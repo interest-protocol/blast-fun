@@ -36,7 +36,7 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { endWithdrawal, isSameSend, knownEnd, mayLandUntil, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
+import { endWithdrawal, isSameSend, knownEnd, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
 import { withdrawToastId } from "./withdraw-toast";
 import { runWithdraw, type WithdrawResult } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
@@ -164,7 +164,7 @@ function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, view
 const isEarlier = (current: WithdrawAttempt, check: SentWithdrawal | undefined) => !check && current.digest !== null;
 
 /** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
-function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, attempt: WithdrawAttempt, earlier: boolean) {
+function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, earlier: boolean) {
   const amount = coinAmt(ask.coin, ask.amount);
   const id = result.digest ? withdrawToastId(result.digest) : undefined;
   if (result.status === "failed") {
@@ -174,7 +174,7 @@ function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResul
   const pending = result.status === "pending";
   toast(pending ? `Sending ${amount}` : earlier ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
     id,
-    sub: pending ? diagnosticMessage(`Not confirmed yet. ${mayLandUntil(attempt)}Retry checks it and never sends it again.`, { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
+    sub: pending ? diagnosticMessage(`Not confirmed yet. Retry checks it and never sends it again.`, { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
     transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
   });
 }
@@ -364,7 +364,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const known = knownEnd(current, answer);
     const result = known ?? answer;
     // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
-    const tell = () => { if (known === null && sameViewer()) withdrawToast(toast, ask, result, current, earlier); };
+    const tell = () => { if (known === null && sameViewer()) withdrawToast(toast, ask, result, earlier); };
     if (result.status === "pending") {
       rememberDigest(result.digest);
       tell();

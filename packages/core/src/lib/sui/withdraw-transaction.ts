@@ -28,30 +28,23 @@ export function withdrawTransaction(request: Withdrawal, sender: string): Transa
 
 /** The full bytes of a gasless USDC withdrawal, valid this epoch and the next. */
 export async function buildGaslessWithdrawal(client: ClientWithCoreApi, transaction: Transaction): Promise<Uint8Array> {
-  return (await gaslessWithdrawal(client, transaction)).bytes;
-}
-
-/** The same bytes, with the last epoch they are good for, which is the next one, and about when that is over, with one more to spare. Null when the node does not say. */
-export async function gaslessWithdrawal(client: ClientWithCoreApi, transaction: Transaction): Promise<Readonly<{ bytes: Uint8Array; sendByMs: number | null; lastEpoch: string }>> {
   const [{ systemState }, { chainIdentifier }] = await Promise.all([
     client.core.getCurrentSystemState(),
     client.core.getChainIdentifier(),
   ]);
   const epoch = BigInt(systemState.epoch);
-  const lastEpoch = String(epoch + 1n);
   // Sui checks expiry during simulation when the transfer draws only from an address balance.
   transaction.setExpiration({
     ValidDuring: {
       minEpoch: String(epoch),
-      maxEpoch: lastEpoch,
+      maxEpoch: String(epoch + 1n),
       minTimestamp: null,
       maxTimestamp: null,
       chain: chainIdentifier,
       nonce: crypto.getRandomValues(new Uint32Array(1))[0]!,
     },
   });
-  const sendByMs = Number(systemState.epochStartTimestampMs) + 3 * Number(systemState.parameters?.epochDurationMs);
-  return { bytes: await transaction.build({ client }), sendByMs: Number.isSafeInteger(sendByMs) ? sendByMs : null, lastEpoch };
+  return transaction.build({ client });
 }
 
 /** The current Sui SDK reports a coin or address balance that is too small as an ordinary Error. */

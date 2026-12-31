@@ -2,17 +2,12 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { localAt } from "@blast/core/lib/format.ts";
-
 import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 
 import type { WithdrawResult } from "./withdraw-flow.ts";
 
-/**
- * The last moment at which one send may start, by the server's or Sui's own time. `id`: the gas reserved for it.
- * One that needs no gas has none, and `lastEpoch`: the last Sui epoch its signed bytes are good for.
- */
-export type SendReservation = Readonly<{ id: string; sendByMs: number; lastEpoch?: undefined } | { id: null; sendByMs: number; lastEpoch: string }>;
+/** The gas reserved for one send. Blast's server starts that send before `sendByMs` (its own time), or never. */
+export type SendReservation = Readonly<{ id: string; sendByMs: number }>;
 type Receipt = Readonly<{ requestId: string; digest: string; reservation?: SendReservation }>;
 const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
@@ -50,7 +45,7 @@ function recoveryValue(key: string): string | undefined {
 }
 
 function receiptText({ requestId, digest, reservation }: Receipt): string {
-  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id ?? "", reservation.lastEpoch ?? ""] : [])].join(":");
+  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id] : [])].join(":");
 }
 
 function persistReceipts(): boolean {
@@ -111,11 +106,10 @@ function savedReceipt(key: string): Receipt | null {
   } catch {
     // The usual session-storage path still works when cookies cannot be read.
   }
-  const [requestId, digest, sendBy, id, lastEpoch] = saved?.split(":") ?? [];
+  const [requestId, digest, sendBy, id] = saved?.split(":") ?? [];
   if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
   const sendByMs = Number(sendBy);
-  const reservation: SendReservation | null = !(sendByMs > 0) ? null : id ? { id, sendByMs } : lastEpoch ? { id: null, sendByMs, lastEpoch } : null;
-  return { requestId, digest, ...(reservation && { reservation }) };
+  return id && sendByMs > 0 ? { requestId, digest, reservation: { id, sendByMs } } : { requestId, digest };
 }
 
 export type WithdrawAttempt = { key: string; requestId: string; digest: string | null; reservation?: SendReservation };
@@ -168,12 +162,6 @@ export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string 
   attempt.digest = digest;
   attempt.reservation = reservation;
   saveWithdrawReceipt(attempt.key, { requestId: attempt.requestId, digest, reservation });
-}
-
-/** Until when a send without gas may still land, as a sentence with a space after it. One with gas can be let go within minutes. */
-export function mayLandUntil({ reservation }: Pick<WithdrawAttempt, "reservation">): string {
-  if (!reservation || reservation.id !== null || reservation.sendByMs <= Date.now()) return "";
-  return `It may still go through until ${localAt(reservation.sendByMs)}. `;
 }
 
 type Sent = Pick<WithdrawAttempt, "requestId" | "digest">;

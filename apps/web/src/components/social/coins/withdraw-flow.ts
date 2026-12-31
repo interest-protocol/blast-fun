@@ -1,5 +1,5 @@
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
-import type { SuiGrpcClient } from "@mysten/sui/grpc";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
@@ -20,8 +20,8 @@ import type { ApiResult, SocialApiOptions } from "#web/components/social/social-
 import { putTransfer } from "./coins-client";
 import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { gaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
-import { epochsEndedUnused, missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
+import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
 
 /**
  * One withdrawal from the Blast wallet (canonical UI §14.2): record it under
@@ -39,7 +39,8 @@ import { epochsEndedUnused, missingTransaction, wasNeverSent } from "@blast/core
  *
  * A retry with the same request id never sends twice once a digest is known:
  * the recorded digest (or the one this sheet already got) is settled instead.
- * Only one that Sui does not have, and that can no longer run, was never sent, and the next press is a new withdrawal.
+ * Only a sponsored one that Sui does not have and whose reservation ended unused was
+ * never sent, and the next press is a new withdrawal.
  */
 
 /** The Blast wallet's signer, on Blast's gas: it signs only, and the flow submits. */
@@ -55,11 +56,11 @@ export type WithdrawRequest = Readonly<{
 export type WithdrawDependencies = Readonly<{
   api: SocialApiOptions;
   /** Mainnet, to resolve the wallet's coins while building. */
-  client: SuiGrpcClient;
+  client: ClientWithCoreApi;
   signer: WithdrawSigner;
   /** A digest an earlier attempt of this request already got (never sent twice). */
   knownDigest?: string | null;
-  /** Until when that digest may be sent, and the gas reserved for it. */
+  /** The gas reserved for that digest. */
   reservation?: SendReservation;
   /** Called before a send, so a retry settles that digest instead of sending again, also after a reload. `null`: refused, nothing was sent. */
   onDigest?: (digest: string | null, reservation?: SendReservation) => void;
@@ -114,25 +115,28 @@ export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok
 const LOOK_MS = 5_000;
 
 /** Whether Sui does not have it, by a node's own "not found" past its time. An unreadable node proves nothing. */
-async function missingOnSui(client: SuiGrpcClient, digest: string, { sendByMs, lastEpoch }: SendReservation): Promise<boolean> {
-  const answer: unknown = await client.core.getTransaction({ digest, signal: AbortSignal.timeout(LOOK_MS) }).then(() => null, (error: unknown) => error);
-  const missing = missingTransaction(answer);
-  if (missing === null || !wasNeverSent(missing, sendByMs)) return false;
-  return lastEpoch === undefined || epochsEndedUnused(client, answer, BigInt(lastEpoch), AbortSignal.timeout(LOOK_MS)).catch(() => false);
+async function missingOnSui(client: ClientWithCoreApi, digest: string, sendByMs: number): Promise<boolean> {
+  try {
+    await client.core.getTransaction({ digest, signal: AbortSignal.timeout(LOOK_MS) });
+    return false;
+  } catch (error) {
+    const missing = missingTransaction(error);
+    return missing !== null && wasNeverSent(missing, sendByMs);
+  }
 }
 
 /**
  * A send that never left the browser (the page closed first) would otherwise look pending for ever.
  * Sui must not have it, no other tab may have sent this request, and its reservation must have ended
  * unused: the gas pool may still hold one that was submitted, and a new withdrawal would pay twice.
- * One without gas has no reservation: once Sui is past its last epoch the bytes cannot run.
+ * One without gas has no reservation, so it stays until Sui says how it ended.
  */
 async function neverSent({ api, client, knownDigest, reservation }: WithdrawDependencies, request: WithdrawRequest): Promise<boolean> {
-  if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation)) return false;
+  if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation.sendByMs)) return false;
   const look = { ...api, signal: AbortSignal.timeout(LOOK_MS) };
   const [recorded, endedUnused] = await Promise.all([
     putTransfer(look, request.requestId, transferRecord(request)),
-    reservation.id === null || reservationEndedUnused(look, reservation.id),
+    reservationEndedUnused(look, reservation.id),
   ]);
   return endedUnused && recorded.status === "ok" && recorded.body.status === "pending" && recorded.body.digest === null;
 }
@@ -176,21 +180,20 @@ async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): P
 
 /** Native USDC: the Blast wallet signs Sui's gasless transfer exactly and Blast submits it, no sponsor. */
 async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner): Promise<WithdrawResult> {
-  let built: Awaited<ReturnType<typeof gaslessWithdrawal>>;
+  let bytes: Uint8Array;
   try {
-    built = await gaslessWithdrawal(deps.client, transaction);
+    bytes = await buildGaslessWithdrawal(deps.client, transaction);
   } catch (error) {
     return preparationFailed(error);
   }
 
-  const { bytes, sendByMs, lastEpoch } = built;
   const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") return unsignedResult(signed);
   if (deps.api.signal?.aborted) return cancelled();
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const sent = await duringWithdrawalBroadcast(() => {
-    deps.onDigest?.(digest, sendByMs === null ? undefined : { id: null, sendByMs, lastEpoch });
+    deps.onDigest?.(digest);
     return executeOnFullnode(deps.client, bytes, signed.signature);
   });
   return settleSent(deps, request, sent, digest, bytes);

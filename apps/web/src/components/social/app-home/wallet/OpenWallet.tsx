@@ -1,7 +1,7 @@
 "use client";
 
 import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
-import type { SuiGrpcClient } from "@mysten/sui/grpc";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -25,7 +25,7 @@ import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { withdrawToastId } from "../../coins/withdraw-toast.ts";
-import { endOf, endWithdrawal, isSameSend, knownEnd, mayLandUntil, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { endOf, endWithdrawal, isSameSend, knownEnd, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
@@ -47,10 +47,9 @@ const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts")
 const noToken = async () => null;
 
 function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
-  const until = mayLandUntil(attempt);
   const message = attempt.earlier
-    ? `Your earlier withdrawal is still confirming, so nothing new was sent. ${until}Press again to check it.`
-    : `Still confirming. ${until}Press again to check; it won’t send twice.`;
+    ? `Your earlier withdrawal is still confirming, so nothing new was sent. Press again to check it.`
+    : `Still confirming. Press again to check; it won’t send twice.`;
   return { status: "pending", message: diagnosticMessage(message, { code: "execution_unconfirmed" }), attempt };
 }
 
@@ -66,7 +65,7 @@ function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boo
   if (result.status === "pending" && result.attempt) {
     const { digest } = result.attempt;
     // Where nobody looks at the form it stays until it is read.
-    showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: `Not confirmed yet. ${mayLandUntil(result.attempt)}Open it to see if it landed.`, transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
+    showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: `Not confirmed yet. Open it to see if it landed.`, transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
     return;
   }
   const failed = result.status === "failed" ? result : null;
@@ -197,7 +196,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   const addressProblem = useMissingAddress(read, readsWallet, privy, refreshWallet);
 
   const attempt = useRef<WithdrawAttempt | null>(null);
-  const client = useRef<SuiGrpcClient | null>(null);
+  const client = useRef<ClientWithCoreApi | null>(null);
   useEffect(() => {
     if (active && view === "withdraw") void loadWithdrawal().catch(() => undefined);
   }, [active, view]);

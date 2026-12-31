@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { localAt } from "@blast/core/lib/format.ts";
-
-import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, mayLandUntil, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
+import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
 
 test("account replacement waits for the send and its memory-only receipt", async () => {
   const submitted = Promise.withResolvers<void>();
@@ -50,7 +48,7 @@ test("a memory-only receipt remains recoverable on another route after switching
     Reflect.deleteProperty(globalThis, "document");
   });
   const key = "source-account|withdrawal";
-  const receipt = { requestId: "request", digest: "11111111111111111111111111111111", reservation: { id: null, sendByMs: 1_798_106_400_000, lastEpoch: "101" } };
+  const receipt = { requestId: "request", digest: "11111111111111111111111111111111", reservation: { id: "6f1a5c2e-1111-4222-8333-944445555666", sendByMs: 1_798_106_400_000 } };
   saveWithdrawReceipt(key, receipt);
   assert.match(document.cookie, /__Host-blast_withdraw_/, "kept at once: the trader may refresh the page");
   let reloaded = false;
@@ -154,12 +152,4 @@ test("a look at a refused withdrawal never touches the one sent after it", async
   endWithdrawal(look, { status: "failed", message: "Not sent", digest: null, neverSent: true });
   assert.equal(withdrawAttempt(key, look).digest, newer, "the next press asks after the newer one");
   clearWithdrawReceipt(key);
-});
-
-test("only a send without gas says until when it may still land", () => {
-  const sendByMs = Date.now() + 86_400_000;
-  assert.equal(mayLandUntil({ reservation: { id: null, sendByMs, lastEpoch: "101" } }), `It may still go through until ${localAt(sendByMs)}. `);
-  assert.equal(mayLandUntil({ reservation: { id: null, sendByMs: Date.now(), lastEpoch: "101" } }), "");
-  assert.equal(mayLandUntil({ reservation: { id: "reservation", sendByMs } }), "");
-  assert.equal(mayLandUntil({}), "");
 });

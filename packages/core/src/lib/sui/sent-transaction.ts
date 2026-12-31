@@ -1,5 +1,5 @@
 import { TransactionError } from "@mysten/sui/client";
-import { RpcError, type SuiGrpcClient } from "@mysten/sui/grpc";
+import { RpcError } from "@mysten/sui/grpc";
 
 /**
  * A transaction Blast's gas pays for is sent before its reservation ends, or not at all. A node that is this far past
@@ -31,23 +31,4 @@ export function wasNeverSent({ missingAtMs }: MissingTransaction, sendByMs: numb
   if (missingAtMs === null) return false;
   const sinceMs = missingAtMs - sendByMs;
   return sinceMs > SEND_SETTLES_WITHIN_MS && sinceMs <= MISSING_PROVES_UNSENT_FOR_MS;
-}
-
-/**
- * Whether bytes that were good for `lastEpoch` and the one before it can no longer run, by the node that does not have
- * them: it is past that epoch, and still keeps every transaction since they could first run. Epochs end by votes, not by
- * the clock, so only the epoch the node names counts.
- */
-export async function epochsEndedUnused(client: Pick<SuiGrpcClient, "ledgerService">, missing: unknown, lastEpoch: bigint, signal: AbortSignal): Promise<boolean> {
-  if (missingTransaction(missing) === null) return false;
-  const [epoch, keptFrom] = ["x-sui-epoch", "x-sui-lowest-available-checkpoint"].map((name) => nodeNumber((missing as TransactionError).cause, name));
-  if (epoch == null || keptFrom == null || epoch <= lastEpoch) return false;
-  const { response } = await client.ledgerService.getEpoch({ epoch: lastEpoch - 1n, readMask: { paths: ["epoch", "first_checkpoint"] } }, { abort: signal });
-  const first = response.epoch?.firstCheckpoint;
-  return first !== undefined && keptFrom <= first;
-}
-
-function nodeNumber(cause: unknown, name: string): bigint | null {
-  const said = cause instanceof RpcError ? cause.meta[name] : undefined;
-  return typeof said === "string" && /^\d+$/.test(said) ? BigInt(said) : null;
 }
