@@ -4,6 +4,7 @@ import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/follow
 import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { callSocialApi, type TokenSource } from "#web/components/social/social-api.ts";
+import { noSuchRead } from "#web/lib/unknown-route.ts";
 import { MARKET_ROUTE_PREFIX } from "../blast-infra-browser.ts";
 import { noSuchList } from "./following-lists.ts";
 import { CLEAR, type Cohort, type Filters } from "./inspection.ts";
@@ -98,8 +99,10 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
     throw noSuchList(answer) ? new TradesNotKept(NOT_KEPT) : new Error("Could not load");
   }
   const response = await request(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/trades?${params}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal: limits });
-  if (response.status === 400 || response.status === 404) notKept(launchId);
-  if (!response.ok) throw new Error("Could not load");
+  if (!response.ok) {
+    if (await noSuchRead(response)) notKept(launchId);
+    throw new Error("Could not load");
+  }
   const page = padTradesPageSchema.safeParse(await response.json());
   return page.success ? page.data : notKept(launchId);
 }

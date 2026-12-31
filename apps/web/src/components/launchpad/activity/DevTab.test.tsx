@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { row as vesting } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import test, { type TestContext } from "node:test";
+import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
@@ -20,7 +21,7 @@ const made = (n: number, symbol: string, more: object = {}) => ({
 });
 const holding = { address: dev, balance: "400", share_bps: "4", value_usd: "2.00", sold_usd: "0", bought: "400", history_known: true };
 
-async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[]; /** Each page of the coin's vestings, or null where it fails. */ pages?: readonly (readonly object[] | null)[] }>, launchId: string | null = id(1), missing = 404) {
+async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[]; /** Each page of the coin's vestings, or null where it fails. */ pages?: readonly (readonly object[] | null)[] }>, launchId: string | null = id(1), missing: number | ((path: string) => Response) = 404) {
   askAgain();
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -32,7 +33,7 @@ async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?:
     if (pathname === "/api/vesting") return Response.json({ schedules: answers.vestings ?? [], next: null });
     if (pathname.includes("/pads/")) asked.push(pathname + search);
     const body = pathname.endsWith("/pads/coins") ? answers.coins : pathname.includes("/pads/coins/") ? answers.wallet : undefined;
-    return body ? Response.json(body) : Response.json({}, { status: missing });
+    return body ? Response.json(body) : typeof missing === "number" ? Response.json({}, { status: missing }) : missing(pathname);
   });
   const page = dom.document.createElement("div");
   page.dataset.blastUi = "";
@@ -81,6 +82,20 @@ test("a server without the dev's coins shows no error, and is not asked again fo
   assert.deepEqual(figures(), { "Dev holds": "—", "Dev sold": "—", "Dev locked": "None" });
   assert.equal(page.querySelector('[role="alert"]'), null);
   assert.equal(asked.filter(path => path.includes("creator=")).length, 1);
+});
+
+// Fails if a line of the Dev tab stands with nothing but a dash because the server cannot say it yet.
+test("on an API from before the dev's reads, only what its older ones say has a line", async t => {
+  const older = (coins: readonly object[]) => (path: string) => path.endsWith("/trades") ? Response.json(trades)
+    : path.endsWith("/wallets/" + dev) && !path.includes("/pads/") ? Response.json({ address: dev, callsign: null, pnl: PROFILE_PNL, coins })
+    : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 });
+  const held = { coin_type: type(1, "PICO"), symbol: "PICO", decimals: 6, balance: "5000000", value_usd: "42.00", basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
+  const trades = { address: dev, scope: "indexed_blast_trades", trades: [], next: null, summary: [], market_through: "1", receipts_through: "1" };
+  const holds = await open(t, {}, id(1), older([held]));
+  assert.deepEqual(holds.figures(), { "Dev holds": "$42", "Dev sold": "$0", "Dev locked": "None" });
+  const none = await open(t, {}, id(1), older([]));
+  assert.deepEqual(none.figures(), { "Dev sold": "$0", "Dev locked": "None" });
+  assert.equal(none.page.querySelector('[role="alert"]'), null);
 });
 
 test("a failed read says so and never reads as zero coins; a coin launched elsewhere has no holding", async t => {
