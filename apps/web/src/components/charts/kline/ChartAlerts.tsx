@@ -10,6 +10,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useChartAbove } from "#web/components/launchpad/trade/chart-above.ts";
 import { ALERT_STEPS, alertAt, alertAxisText, alertLevelText, alertValue, crosses, crossingKey, isSet, typedLevel, type AlertPlot } from "#web/components/social/price-alerts/price-alert-model.ts";
+import { NEW_ALERT } from "#web/components/social/price-alerts/use-alert-changes.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { ALERT_REMOVE, BLAST_ALERT, type AlertLine, type AlertPaint } from "./alert-studies.ts";
@@ -40,10 +41,7 @@ type LayerProps = Omit<AlertsProps, "now" | "anchor"> & Readonly<{
   choice: ChartAlertChoice; now: number; anchor: number; live: boolean;
   /** The line being set, and the one of every other scale it was set on while the panel is open. */
   draft: Signal<Draft | null>; places: RefObject<Map<string, Draft>>;
-  /** The alerts with a change on its way: they hold still, and take no other one. `NEW` is one that is not set yet. */
-  busy: ReadonlySet<string>; change: (id: string, work: () => Promise<boolean>) => Promise<boolean>;
 }>;
-const NEW = "new";
 
 /**
  * The line being set. `step`: the percentage that put it there, until it is dragged; `level`: the digits typed for it.
@@ -65,31 +63,13 @@ function CoinAlerts({ now, anchor, ...props }: AlertsProps & Readonly<{ choice: 
   const [draft] = useState(() => signal<Draft | null>(null));
   const places = useRef(new Map<string, Draft>());
   useEffect(() => { if (!open) places.current.clear(); }, [open]);
-  const changes = useChanges();
   const scale = scaleOf(props.plot);
   const [known, setKnown] = useState<Readonly<{ now: number; anchor: number; scale: string }> | null>(null);
   const live = now !== null && now > 0 && anchor !== undefined;
   // Nothing to keep in place, nothing to remember: most charts have no alert.
   if (live && (open || alerts.length > 0) && (known?.now !== now || known.anchor !== anchor || known.scale !== scale)) setKnown({ now, anchor, scale });
   const at = live ? { now, anchor } : known?.scale === scale ? known : null;
-  return at && <AlertLayer {...props} {...changes} draft={draft} places={places} now={at.now} anchor={at.anchor} live={live} />;
-}
-
-/** One change of an alert at a time: what is asked of one that has a change on its way is not done. */
-function useChanges(): Pick<LayerProps, "busy" | "change"> {
-  const under = useRef(new Set<string>());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
-  const change = (id: string, work: () => Promise<boolean>) => {
-    const { current } = under;
-    if (current.has(id)) return Promise.resolve(false);
-    current.add(id);
-    setBusy(new Set(current));
-    return work().finally(() => {
-      current.delete(id);
-      setBusy(new Set(current));
-    });
-  };
-  return { busy, change };
+  return at && <AlertLayer {...props} draft={draft} places={places} now={at.now} anchor={at.anchor} live={live} />;
 }
 
 function AlertLayer(props: LayerProps) {
@@ -104,7 +84,8 @@ function AlertLayer(props: LayerProps) {
 }
 
 /** Draws the lines after the chart exists, and moves one where the viewer lets it go. */
-function useAlertLines({ chart, pointer, plot, now, anchor, theme, touch, paint, choice, draft, busy, change }: LayerProps) {
+function useAlertLines({ chart, pointer, plot, now, anchor, theme, touch, paint, choice, draft }: LayerProps) {
+  const { busy } = choice;
   /** The line under a press. The chart's own copy leads until it is let go, and until the server has the new place. */
   const held = useRef<{ id: string; moved: boolean } | null>(null);
   const [putBack, setPutBack] = useState(0);
@@ -127,7 +108,7 @@ function useAlertLines({ chart, pointer, plot, now, anchor, theme, touch, paint,
     pointer.release();
     if (id === DRAFT || !press?.moved) return;
     const put = value === undefined ? null : alertAt(value, now, plot, choice.coin);
-    if (put && !isSet(choice.alerts, put, id)) await change(id, () => choice.save(id, put));
+    if (put && !isSet(choice.alerts, put, id)) await choice.save(id, put);
     setPutBack((times) => times + 1);
   };
   const started = useEffectEvent((id: string) => {
@@ -141,7 +122,7 @@ function useAlertLines({ chart, pointer, plot, now, anchor, theme, touch, paint,
     chart.current?.overrideOverlay({ id, extendData: { level: levelAt(value) ?? "" } });
   });
   const ended = useEffectEvent((id: string, value?: number) => { void letGo(id, value); });
-  const removed = useEffectEvent((id: string) => { void change(id, () => choice.remove(id)); });
+  const removed = useEffectEvent((id: string) => { void choice.remove(id); });
   const draw = useEffectEvent((id: string, value: number, line: AlertLine) => {
     const current = chart.current;
     if (!current || held.current?.id === id) return;
@@ -236,7 +217,7 @@ function valueAt(chart: Chart | null, clientY: number, pane = chart?.getDom(PANE
 }
 
 /** A + beside the price axis at the pointer's height: one press sets an alert there. The bell does the same from the keyboard. Not with a drawing tool in hand, whose presses are the plot's. */
-function AlertHere({ chart, plot, now, choice, live, change }: LayerProps) {
+function AlertHere({ chart, plot, now, choice, live }: LayerProps) {
   const button = useRef<HTMLDivElement>(null);
   /** The height on the screen that it stands at. */
   const at = useRef<number | null>(null);
@@ -268,7 +249,7 @@ function AlertHere({ chart, plot, now, choice, live, change }: LayerProps) {
     const value = at.current === null || !live ? null : valueAt(chart.current, at.current);
     const put = value === null ? null : alertAt(value, now, plot, choice.coin);
     // The second click of a double one, and one where the same alert stands, set nothing.
-    if (put && event.detail <= 1 && !isSet(choice.alerts, put)) void change(NEW, () => choice.save(crypto.randomUUID(), put));
+    if (put && event.detail <= 1 && !isSet(choice.alerts, put)) void choice.save(crypto.randomUUID(), put);
   };
   return <div ref={button} className={styles.here} hidden>
     <IconButton size="xs" square tabIndex={-1} title="Set a price alert here" aria-label="Set a price alert here" onClick={set}><PlusIcon /></IconButton>
@@ -360,7 +341,7 @@ function useWritten(level: string, onLevel: (level: string) => void) {
 
 /** What the panel sets, and the one press that sends it. */
 function usePlacedAlert(props: LayerProps) {
-  const { choice, plot, now, live, draft, busy, change } = props;
+  const { choice, plot, now, live, draft } = props;
   const placed = useSignal(draft);
   /** From the press until the server answered, on every scale. */
   const sending = useRef(false);
@@ -368,10 +349,11 @@ function usePlacedAlert(props: LayerProps) {
   const [id] = useState(() => crypto.randomUUID());
   const put = placed && alertAt(placed.value, now, plot, choice.coin, placed.level);
   const sent = placed?.sent === true;
-  const moves = placed?.moves;
+  // One that is gone meanwhile, removed or reached, is not brought back: the line is then a new alert's.
+  const moves = choice.alerts.some(({ alert_id }) => alert_id === placed?.moves) ? placed?.moves : undefined;
   const field = useWritten(put?.level ?? "", (level) => place({ value: Number(level), step: null, level, moves }));
   const again = put !== null && isSet(choice.alerts, put, moves);
-  const ready = put !== null && !again && !field.wrong && !sent && live && !busy.has(moves ?? NEW);
+  const ready = put !== null && !again && !field.wrong && !sent && live && !choice.busy.has(moves ?? NEW_ALERT);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -381,7 +363,7 @@ function usePlacedAlert(props: LayerProps) {
     if (!ready || sending.current) return;
     sending.current = true;
     draft.set({ ...placed!, sent: true });
-    void change(moves ?? NEW, () => choice.save(moves ?? id, put)).then((set) => {
+    void choice.save(moves ?? id, put).then((set) => {
       sending.current = false;
       // Closed meanwhile, and maybe open again for another one: this answer is not about that.
       if (!open.current) return;
@@ -395,7 +377,7 @@ function usePlacedAlert(props: LayerProps) {
 }
 
 function AlertPanel({ className, onMount, ...props }: LayerProps & Readonly<{ className?: string; onMount?: (panel: HTMLElement | null) => void }>) {
-  const { choice, plot, now, touch, draft, change } = props;
+  const { choice, plot, now, touch, draft } = props;
   const { placed, put, sent, moves, field, ready, button, save, place, step } = usePlacedAlert(props);
   const panel = useRef<HTMLElement>(null);
   usePanelFocus(panel, () => choice.setOpen(false));
@@ -403,7 +385,7 @@ function AlertPanel({ className, onMount, ...props }: LayerProps & Readonly<{ cl
   const remove = (alertId: string) => {
     if (alertId === moves && placed) draft.set({ ...placed, moves: undefined });
     // Its row goes, and the button that was pressed with it.
-    void change(alertId, () => choice.remove(alertId)).then((gone) => { if (gone) panel.current?.focus({ preventScroll: true }); });
+    void choice.remove(alertId).then((gone) => { if (gone) panel.current?.focus({ preventScroll: true }); });
   };
   // react-doctor-disable-next-line react-doctor/prefer-html-dialog -- It is not modal: the line on the chart beside it is dragged while it is open.
   return <section ref={(element) => { panel.current = element; onMount?.(element); }} role="dialog" aria-label="Price alert" tabIndex={-1} className={clsx(styles.panel, className)} data-alert-panel="">
@@ -429,7 +411,7 @@ function AlertPanel({ className, onMount, ...props }: LayerProps & Readonly<{ cl
 }
 
 /** The alerts that wait on the coin, at the amount their lines stand at. One that was set at another figure, before coins were burned or unlocked, says so. */
-function AlertList({ choice, plot, busy, sent, move, remove }: LayerProps & Readonly<{ sent: boolean; move: (alertId: string, value: number) => void; remove: (alertId: string) => void }>) {
+function AlertList({ choice, plot, sent, move, remove }: LayerProps & Readonly<{ sent: boolean; move: (alertId: string, value: number) => void; remove: (alertId: string) => void }>) {
   return <ul className={styles.list} aria-label="Your alerts on this coin">
     {choice.alerts.map((alert) => {
       const value = alertValue(alert, plot), set = alertLevelText(alert, alert.coin.quote_symbol);
@@ -437,8 +419,8 @@ function AlertList({ choice, plot, busy, sent, move, remove }: LayerProps & Read
       return <li key={alert.alert_id}>
         <span>{level}{level !== set && <small className={styles.was}> Set at {set}</small>}</span>
         {alert.trades_lost && <small>Possibly missed</small>}
-        {value !== null && <KitButton variant="text" size="sm" disabled={sent || busy.has(alert.alert_id)} aria-label={`Move the alert at ${level}`} onClick={() => move(alert.alert_id, value)}>Move</KitButton>}
-        <KitButton variant="text" size="sm" disabled={sent || busy.has(alert.alert_id)} aria-label={`Remove the alert at ${level}`} onClick={() => remove(alert.alert_id)}>Remove</KitButton>
+        {value !== null && <KitButton variant="text" size="sm" disabled={sent || choice.busy.has(alert.alert_id)} aria-label={`Move the alert at ${level}`} onClick={() => move(alert.alert_id, value)}>Move</KitButton>}
+        <KitButton variant="text" size="sm" disabled={sent || choice.busy.has(alert.alert_id)} aria-label={`Remove the alert at ${level}`} onClick={() => remove(alert.alert_id)}>Remove</KitButton>
       </li>;
     })}
   </ul>;

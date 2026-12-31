@@ -10,7 +10,7 @@ import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { alertLevelText, crossingKey, unseenAlerts } from "./price-alert-model.ts";
 import { takeCrossings } from "./told-crossings.ts";
-import { usePriceAlertCalls, usePriceAlerts } from "./use-price-alerts.ts";
+import { useAlertVisit, usePriceAlertCalls, usePriceAlerts } from "./use-price-alerts.ts";
 
 /** Messages at once. More than these were reached while Blast was closed: the last one counts the rest. */
 const AT_ONCE = 3;
@@ -21,6 +21,11 @@ const reachedText = (alert: PriceAlert) => `${alert.coin.symbol} reached your ${
 
 /** Says on any page that a price alert was reached, also one from while Blast was closed. Every crossing is said once. One per account: what it said goes with it. */
 export function PriceAlertNews() {
+  const accountId = useAlertVisit();
+  return accountId === null ? null : <AccountNews key={accountId} />;
+}
+
+function AccountNews() {
   const list = usePriceAlerts();
   const calls = usePriceAlertCalls();
   const toast = useToast();

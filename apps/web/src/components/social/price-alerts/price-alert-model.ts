@@ -2,7 +2,7 @@ import type { PriceAlert, PriceAlertPut, PriceAlerts } from "@blast/core/web/con
 
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { exactDecimal, fixedExact, shiftExact } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, fixedExact, isGrouped, shiftExact } from "@blast/core/lib/exact-amount.ts";
 import { levelDecimal, levelFigure } from "#web/lib/market-format.ts";
 import { plotValue, type PlotScale } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
@@ -39,15 +39,20 @@ function plainLevel(text: string, places = 0): string | null {
   return digits.length > SHOWN_DIGITS || alertLevel(Number(level)) === null ? null : level;
 }
 
-/** A level written by hand, every digit of it kept: `4,962,317`, `$4.962317M` or `0.0021`. Null for anything else. */
+/** A level written by hand, every digit of it kept: `4,962,317`, `$4.962317M` or `0.0021`. Null for anything else, also for commas that group no thousands. */
 export function typedLevel(text: string): string | null {
+  const [number = ""] = /[\d.,]+/.exec(text) ?? [];
+  if (number.includes(",") && !isGrouped(number)) return null;
   const [, digits, short = ""] = TYPED.exec(text.trim().replaceAll(",", "")) ?? [];
   return digits ? plainLevel(digits.replace(/^0+(?=\d)/, "").replace(/^\./, "0.").replace(/\.$/, ""), SHORT[short.toLowerCase() as keyof typeof SHORT]) : null;
 }
 
+/** One name for what an alert waits for, however its amount is written. */
+export const levelKey = ({ unit, level }: Pick<PriceAlertPut, "unit" | "level">) => `${unit} ${plainLevel(level) ?? level}`;
+
 /** Whether an alert other than `except` already waits for this. */
-export const isSet = (alerts: readonly PriceAlert[], { unit, level }: Pick<PriceAlertPut, "unit" | "level">, except?: string) =>
-  alerts.some((alert) => alert.alert_id !== except && alert.unit === unit && plainLevel(alert.level) === plainLevel(level));
+export const isSet = (alerts: readonly PriceAlert[], put: Pick<PriceAlertPut, "unit" | "level">, except?: string) =>
+  alerts.some((alert) => alert.alert_id !== except && levelKey(alert) === levelKey(put));
 
 const unitOf = (plot: AlertPlot): PriceAlert["unit"] => plot.marketCap ? "market_cap_usd" : plot.dollar ? "price_usd" : "price_quote";
 

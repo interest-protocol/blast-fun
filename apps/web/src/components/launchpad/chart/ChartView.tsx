@@ -61,6 +61,7 @@ import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type M
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 import { waits } from "#web/components/social/price-alerts/price-alert-model.ts";
+import { useAlertChanges } from "#web/components/social/price-alerts/use-alert-changes.ts";
 import { usePriceAlertCalls, usePriceAlerts } from "#web/components/social/price-alerts/use-price-alerts.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
@@ -1152,12 +1153,13 @@ function useAlertChoice(page: boolean): ChartAlertChoice | null {
   const coin = useContext(ChartCoin);
   const list = usePriceAlerts();
   const calls = usePriceAlertCalls();
+  const changes = useAlertChanges(calls, list?.alerts);
   const [open, setOpen] = useState(false);
   return useMemo(() => {
-    if (!page || coin === null || !list || !calls) return null;
+    if (!page || coin === null || !list || !calls || !changes) return null;
     const type = normalizeStructTag(coin);
-    return { ...calls, coin: type, alerts: list.alerts.filter(alert => waits(alert) && alert.coin.coin_type === type), open, setOpen };
-  }, [page, coin, list, calls, open]);
+    return { ...changes, read: calls.read, coin: type, alerts: list.alerts.filter(alert => waits(alert) && alert.coin.coin_type === type), open, setOpen };
+  }, [page, coin, list, calls, changes, open]);
 }
 
 function AlertBell({ alerts }: Readonly<{ alerts: ChartAlertChoice | null }>) {

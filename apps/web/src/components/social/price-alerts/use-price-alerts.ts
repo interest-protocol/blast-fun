@@ -5,6 +5,7 @@ import type { PriceAlert, PriceAlertPut, PriceAlerts } from "@blast/core/web/con
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useContext, useLayoutEffect, useMemo } from "react";
 
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
@@ -21,11 +22,15 @@ const ALERTS_POLL_MS = 30_000;
 /** A change without an answer by then is said to have failed, and lets the next one go. */
 const WRITE_MS = 15_000;
 
+/** What a change of this account's alerts says when it failed. */
+const FAILED = "price-alert";
+
 /** The account the page is signed in to, and what ends its requests once it is not: also one that waits for its turn or its token. */
 let present: Readonly<{ accountId: string | null; left: AbortController }> = { accountId: null, left: new AbortController() };
 function arrive(accountId: string | null) {
   if (present.accountId === accountId) return;
   present.left.abort();
+  dismissToast(FAILED);
   present = { accountId, left: new AbortController() };
 }
 
@@ -43,6 +48,19 @@ function visit(accountId: string | null, getAccessToken: SocialApiOptions["getAc
       return token;
     },
   };
+}
+
+/** `AbortSignal.any` is newer than the oldest browsers we support. `ms`: how long the work may take. */
+async function under<T>(signals: readonly AbortSignal[], work: (signal: AbortSignal) => Promise<T>, ms?: number): Promise<T> {
+  const over = new AbortController();
+  const end = () => over.abort();
+  if (signals.some(({ aborted }) => aborted)) end();
+  for (const signal of signals) signal.addEventListener("abort", end, { once: true });
+  const timer = ms === undefined ? undefined : setTimeout(end, ms);
+  return work(over.signal).finally(() => {
+    clearTimeout(timer);
+    for (const signal of signals) signal.removeEventListener("abort", end);
+  });
 }
 
 /** The last change on its way: each waits for the one before, so the newest is also the last that the server hears. */
@@ -72,7 +90,7 @@ function priceAlertsQuery(getAccessToken: SocialApiOptions["getAccessToken"], ac
     queryKey: queryKeys.me.priceAlerts(accountId ?? ""),
     queryFn: async ({ signal }) => {
       const now = visit(accountId, getAccessToken);
-      return unwrapApiResult(await fetchPriceAlerts({ getAccessToken: now.getAccessToken, signal: AbortSignal.any([signal, now.signal]) }));
+      return unwrapApiResult(await under([signal, now.signal], (either) => fetchPriceAlerts({ getAccessToken: now.getAccessToken, signal: either })));
     },
     enabled: accountId !== null,
     staleTime: VIEWER_STALE_MS,
@@ -93,6 +111,13 @@ function useAlertOwner() {
   // Before any read of the account starts.
   useLayoutEffect(() => arrive(accountId), [accountId]);
   return { accountId, getAccessToken: getAccessToken ?? NO_TOKEN };
+}
+
+/** For the page's frame, which is there on every page: the visit ends with the account also where nothing else reads alerts. */
+export function useAlertVisit(): string | null {
+  const { accountId } = useAlertOwner();
+  useLayoutEffect(() => () => arrive(null), []);
+  return accountId;
 }
 
 /** The signed-in viewer's alerts, or null until a read answered. A server without them answers none, and the chart then offers none. */
@@ -129,12 +154,12 @@ export function usePriceAlertCalls(): PriceAlertCalls | null {
     /** One change, in its turn, for the visit it was asked in. */
     const change = (work: (now: Visit, options: SocialApiOptions) => Promise<boolean>) => {
       const now = visit(accountId, getAccessToken);
-      return inTurn(async () => now.mine() && await work(now, { getAccessToken: now.getAccessToken, signal: AbortSignal.any([now.signal, AbortSignal.timeout(WRITE_MS)]) }));
+      return inTurn(async () => now.mine() && await under([now.signal], (signal) => work(now, { getAccessToken: now.getAccessToken, signal }), WRITE_MS));
     };
     const failed = (now: Visit, title: string, code?: string) => {
       if (!now.mine()) return false;
       const said = code && code in SOCIAL_ERROR_MESSAGES ? SOCIAL_ERROR_MESSAGES[code as keyof typeof SOCIAL_ERROR_MESSAGES] : null;
-      toast(title, { id: "price-alert", sub: said ?? "Try again in a moment.", tone: "error" });
+      toast(title, { id: FAILED, sub: said ?? "Try again in a moment.", tone: "error" });
       // The change may stand although its answer never came.
       read();
       return false;
