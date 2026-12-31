@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { blastColumns, moveColumn } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -62,6 +63,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new"],
+    table: moveColumn(blastColumns(new Set(["mc", "vol"])), "vol", 0),
   };
   const line = appHomePrefsCookieLine(prefs, true);
   assert.match(line, new RegExp(`^${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=`));

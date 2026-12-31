@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { pickColumn, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
@@ -158,6 +159,8 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     headerSort: prefs.headerSort,
     /** A List header press: its list or chip (Movers, Most holders, Market cap) or its own sort, never both. */
     setHeaderSort: (press: Readonly<{ sort?: string; headerSort: string | null }>) => update((now) => ({ ...now, ...press })),
+    table: prefs.table ?? null,
+    setTable: (press: Readonly<{ table: OwnColumns | null; headerSort: string | null }>) => update((now) => ({ ...now, table: press.table ?? undefined, headerSort: press.headerSort })),
     trendingWindow: prefs.trendingWindow,
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,

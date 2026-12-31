@@ -1,0 +1,24 @@
+.anchor { position: relative; }
+/*
+ * The list's drag handle (`tb-h`) has no kit control, so it is drawn with IconButton;
+ * these put back the board's own look over the kit's circle. Delete them once the kit has it.
+ */
+.handle.handle.handle { position: static; border-radius: var(--rd-s, 0.375rem); color: var(--muted); }
+.handle.handle.handle::before { display: none; }
+.handle.handle.handle:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .handle.handle.handle:hover { color: var(--ink); background: var(--chip); }
+}
+
+/* The sortable row stays in the layout; only its feedback follows the pointer. */
+.row.row, .lifted.lifted { grid-template-columns: 2.5rem minmax(0, 1fr); user-select: none; }
+.row[data-drag-source] { opacity: 0; }
+.overlay:not([data-dnd-dragging]) { display: none; }
+.lifted.lifted {
+  height: 100%;
+  background: var(--raised);
+  box-shadow: 0 0 0 0.0625rem var(--board-tint-14),
+    0 0.75rem 1.5rem -0.5rem var(--board-shadow-80);
+}
+/* With a control at the end of each row. */
+.row.ended { grid-template-columns: 2.5rem minmax(0, 1fr) auto; }

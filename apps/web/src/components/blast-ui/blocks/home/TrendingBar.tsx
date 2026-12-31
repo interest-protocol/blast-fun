@@ -31,12 +31,14 @@ export type TrendingBarProps = Readonly<{
   unavailable?: readonly TrendingTimeframe[];
   /** Positions and Following (`LaunchFilterControls`). */
   filters?: ReactNode;
+  /** Which columns the desktop table shows (`TableColumns`). */
+  columns?: ReactNode;
   /** The Filters that are on, on their own line. */
   filtersOn?: readonly FilterOn[];
 }>;
 
 /** Trending's controls over its list: the lists inside it, the timeframe, and the filters for your own coins. */
-export function TrendingBar({ frame, list, onList, timeframe, onTimeframe, unavailable = [], filters, filtersOn = [] }: TrendingBarProps) {
+export function TrendingBar({ frame, list, onList, timeframe, onTimeframe, unavailable = [], filters, columns, filtersOn = [] }: TrendingBarProps) {
   const lists = <ChipGroup aria-label="List" className={styles.lists} onValueChange={onList} options={TRENDING_LISTS} value={list} />;
   const times = <Seg aria-label="Timeframe" className={clsx(kitSlots.trendingTimeframe, controls.control)} fit={frame === "desktop"}
     items={TIMEFRAMES.map(({ value, label, say }) => {
@@ -44,7 +46,7 @@ export function TrendingBar({ frame, list, onList, timeframe, onTimeframe, unava
       return { value, label: <span>{label}</span>, "aria-label": off ? `${say}, not with your own coins` : say, disabled: off };
     })} onValueChange={onTimeframe} value={timeframe} />;
   if (frame === "desktop") return <>
-    <div className="tr-ctl">{lists}<div className={styles.end}>{times}{filters}</div></div>
+    <div className="tr-ctl">{lists}<div className={styles.end}>{times}{filters}{columns}</div></div>
     <FiltersOn className={styles.on} filters={filtersOn} />
   </>;
   return <div className={styles.phone}>

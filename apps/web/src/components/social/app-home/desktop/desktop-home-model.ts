@@ -16,6 +16,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { trendingListOf } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { NEVER_BOUGHT, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
@@ -138,6 +139,12 @@ export function headerPress(sort: string, headerSort: string | null, key: Header
     return { sort: headerSort === null && target === sort ? "trending" : target, headerSort: null };
   }
   return { headerSort: headerSort === target ? null : target };
+}
+
+/** The table's new columns. Without the one a header sorts it by, it goes back to the list's own order. */
+export function tableChange(table: OwnColumns | null, headerSort: string | null): Readonly<{ table: OwnColumns | null; headerSort: string | null }> {
+  const sorted = headerSort === null ? null : headerOfSort(headerSort);
+  return { table, headerSort: table?.some(({ id, on }) => id === sorted && !on) ? null : headerSort };
 }
 
 /** What a key press runs on Home. */

@@ -5,6 +5,7 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { columnsText, savedTable, type OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { COLUMN_WORD, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
@@ -81,6 +82,8 @@ export type AppHomePrefs = Readonly<{
   side?: boolean;
   /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
   columns?: readonly LaunchColumn[];
+  /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
+  table?: OwnColumns;
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -246,6 +249,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     ...(prefs.top === false && { top: false }),
     ...(prefs.side === false && { side: false }),
     ...columnsPref(prefs.columns),
+    ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -267,6 +271,8 @@ function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
   const columns = savedColumns(value);
   return columns ? { columns } : {};
 }
+
+const tablePref = (table: OwnColumns | null): Pick<AppHomePrefs, "table"> => table ? { table } : {};
 
 /** Top is the default, which the cookie leaves out. */
 const savedOrder = (theses: ThesisOrder = "top") => theses === "top" ? {} : { theses };
@@ -312,6 +318,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     ...(prefs.top === false && { top: false }),
     ...(prefs.side === false && { side: false }),
     ...columnsPref(prefs.columns),
+    ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following && { following: true }), ...(prefs.positions && { positions: true }),

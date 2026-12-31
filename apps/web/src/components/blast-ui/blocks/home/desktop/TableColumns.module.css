@@ -1,0 +1,6 @@
+[data-blast-ui] .panel.panel {
+  max-block-size: calc(var(--available-height, 100dvh) - var(--anchor-height, 2.5rem) - .5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.note { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }

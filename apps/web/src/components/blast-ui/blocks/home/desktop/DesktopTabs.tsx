@@ -6,19 +6,13 @@ import { DisplayMenu, SideToggle, TopToggle } from "../Display.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Accessibility, PointerActivationConstraints, PointerSensor } from "@dnd-kit/dom";
-import { DragOverlay, type DragDropEventHandlers } from "@dnd-kit/react";
-import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { DragDropProvider } from "#web/components/ui-libraries/DragDropProvider.tsx";
-
-import { GridIcon, GripIcon, ListIcon } from "../../../Icons.tsx";
-import { IconButton } from "../../../kit/IconButton.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
+import { GridIcon, ListIcon } from "../../../Icons.tsx";
 import { UnderlineTabs } from "../../../kit/UnderlineTabs.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import controls from "../../../kit/Toolbar.module.css";
+import { OrderList } from "./OrderList.tsx";
 import styles from "./DesktopTabs.module.css";
 
 import { DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
@@ -107,85 +101,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
   );
 }
 
-const TAB_SENSORS = [PointerSensor.configure({
-  activationConstraints: () => [new PointerActivationConstraints.Distance({ value: 4 })],
-})];
-
 export function TabOrder({ tabs, onMove, onReset, changed }: DesktopTabOrderProps & Pick<DesktopTabsProps, "tabs">) {
-  const [message, setMessage] = useState("");
-  const list = useRef<HTMLOListElement>(null);
-  const instructions = useId();
-  const move = (id: DesktopHomeTab, to: number) => {
-    if (to < 0 || to >= tabs.length || tabs.indexOf(id) === to) return;
-    onMove(id, to);
-    setMessage(`${DESKTOP_TAB_NAME[id]} moved to position ${to + 1}`);
-  };
-
-  const drop: DragDropEventHandlers["onDragEnd"] = ({ canceled, operation: { source } }) => {
-    if (canceled || !isSortable(source)) return;
-    const id = tabs.find((tab) => tab === source.id);
-    if (id) move(id, source.sortable.index);
-  };
-
-  const keyDown = (id: DesktopHomeTab, index: number, event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-    event.preventDefault();
-    move(id, index + (event.key === "ArrowUp" ? -1 : 1));
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-tb="${id}"] .tb-h`)?.focus());
-  };
-
-  return (
-    <div className={styles.anchor}>
-      <div className="tb-hd">
-        <strong>Tab order</strong>
-        <KitButton aria-disabled={!changed} size="sm" variant="text"
-          onClick={() => {
-            onReset();
-            setMessage("Tabs reset");
-          }}>Reset</KitButton>
-      </div>
-      <DragDropProvider onDragEnd={drop} plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)} sensors={TAB_SENSORS}>
-        <ol aria-label="Tabs" className="tb-list" ref={list}>
-          {tabs.map((id, index) => (
-            <TabOrderRow id={id} index={index} instructions={instructions} key={id}
-              onKeyDown={(event) => keyDown(id, index, event)} total={tabs.length} />
-          ))}
-        </ol>
-        <DragOverlay className={styles.overlay}>
-          {(source) => {
-            const id = tabs.find((tab) => tab === source.id);
-            return id ? (
-              <div aria-hidden="true" className={clsx("tb-r", styles.lifted)}>
-                <span className="tb-h"><GripIcon /></span>
-                <span className="tb-n">{DESKTOP_TAB_NAME[id]}</span>
-              </div>
-            ) : null;
-          }}
-        </DragOverlay>
-      </DragDropProvider>
-      <span className="vh" id={instructions}>Drag, or press Alt and an arrow key, to move this tab.</span>
-      <span className="vh" role="status">{message}</span>
-    </div>
-  );
-}
-
-function TabOrderRow({ id, index, instructions, onKeyDown, total }: Readonly<{
-  id: DesktopHomeTab;
-  index: number;
-  instructions: string;
-  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  total: number;
-}>) {
-  const { handleRef, isDragSource, ref } = useSortable({ id, index });
-  const name = DESKTOP_TAB_NAME[id];
-  return (
-    <li className={clsx("tb-r", styles.row)} data-drag-source={isDragSource || undefined} data-tb={id} ref={ref}>
-      <IconButton aria-describedby={instructions} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        aria-label={`Move ${name}, position ${index + 1} of ${total}`} className={clsx(kitSlots.dragHandle, styles.handle)} data-handle=""
-        onKeyDown={onKeyDown} ref={handleRef}>
-        <GripIcon />
-      </IconButton>
-      <span className="tb-n">{name}</span>
-    </li>
-  );
+  return <OrderList changed={changed} label="Tabs" noun="tab" onMove={onMove} onReset={onReset} resetWord="Tabs reset" title="Tab order"
+    items={tabs.map((id) => ({ id, name: DESKTOP_TAB_NAME[id] }))} />;
 }

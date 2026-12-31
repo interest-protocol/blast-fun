@@ -469,3 +469,37 @@ test("phone: a graduation lights the Graduated button and moves no row", async (
   assert.deepEqual(await home.row("MOON").boundingBox(), before);
   await light.waitFor({ state: "detached" });
 });
+
+test("desktop: the reader picks Trending's columns and their order, and Reset brings Blast's back", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
+  const { page } = home;
+  await waitForDesktopToolbar(page);
+  await page.getByRole("tab", { name: "Trending" }).first().click();
+  await page.locator("[data-list-row]").first().waitFor();
+  const shown = () => page.locator("[data-column]").evaluateAll((heads) => heads.filter((head) => (head as HTMLElement).offsetParent).map((head) => (head as HTMLElement).dataset.column));
+  const blast = await shown();
+  assert.ok(blast.includes("tx") && !blast.includes("price"), blast.join(" "));
+  const button = page.getByRole("button", { name: /^Columns/ });
+  await button.click();
+  assert.equal(await page.getByRole("switch", { name: "Trades" }).getAttribute("aria-checked"), "true", "the switches start from what the table shows");
+  assert.equal(await page.getByRole("switch", { name: "Price" }).getAttribute("aria-checked"), "false");
+  await page.getByRole("switch", { name: "Trades" }).click();
+  await page.getByRole("switch", { name: "Price" }).click();
+  await page.getByRole("button", { name: "Move Volume, position 5 of 12" }).focus();
+  for (let at = 4; at > 0; at--) {
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.getByRole("button", { name: `Move Volume, position ${at} of 12` }).waitFor();
+  }
+  const own = ["vol", "trend", "mc", "c1", ...blast.slice(blast.indexOf("vol") + 1).filter((column) => column !== "tx")];
+  own.splice(own.indexOf("hold") + 1, 0, "price");
+  await eventually(async () => (await shown()).join() === own.join(), async () => `${own} not ${await shown()}`);
+  const texts = await page.locator("[data-list-row] [role=row]").first().getByRole("cell").allTextContents();
+  assert.match(texts[2], /^\$/, "a row's figures follow the heads");
+  await page.reload();
+  await page.locator("[data-list-row]").first().waitFor();
+  assert.deepEqual(await shown(), own, "kept on this device");
+  await waitForDesktopToolbar(page);
+  await button.click();
+  await page.getByRole("button", { name: "Reset" }).last().click();
+  await eventually(async () => (await shown()).join() === blast.join(), "Blast's columns");
+});

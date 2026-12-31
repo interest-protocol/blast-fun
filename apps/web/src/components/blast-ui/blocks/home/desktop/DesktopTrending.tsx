@@ -36,6 +36,7 @@ import type { BuyModeCoin } from "./buy-mode.ts";
 import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
+import { TABLE_COLUMNS, type TableColumn } from "./table-columns.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
 import styles from "./DesktopTrending.module.css";
 import standout from "../Standout.module.css";
@@ -102,6 +103,8 @@ export type DesktopTrendingProps = Readonly<{
   other: string;
   /** False leaves the Liquidity column out. */
   liquidity: boolean;
+  /** The reader's own columns, in their order; left out, Blast's, which step aside one by one with the width. */
+  columns?: readonly TableColumn[];
   /** Home's side panels are open: on a window with room for them, Top 10 and Dev step aside. */
   sided?: boolean;
   rows: readonly DesktopTrendingRow[];
@@ -122,10 +125,9 @@ export type DesktopTrendingProps = Readonly<{
   onQuickBuy: QuickBuyPress;
 }>;
 
-type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
+type Head = Readonly<{ column: TableColumn; key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-
-export function DesktopTrending({ label, timeframe, other, liquidity, sided = false, rows, rankGroup, read, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
+export function DesktopTrending({ label, timeframe, other, liquidity, columns: own, sided = false, rows, rankGroup, read, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
   const { rows: shown, inactive, controls, anchor, news } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group, { read });
   const waiting = wait !== undefined;
@@ -133,12 +135,13 @@ export function DesktopTrending({ label, timeframe, other, liquidity, sided = fa
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
   // when the first figure arrives.
   const hasBuy = (wait ?? trendingShape(shown, liquidity)).buy;
-  const heads = trendingHeads(timeframe, other, liquidity);
+  const columns = own ?? (liquidity ? TABLE_COLUMNS : TABLE_COLUMNS_DRY);
+  const heads = trendingHeads(timeframe, other, columns);
   // A sort on a column this table does not draw (one the data left out) shows no arrow.
   const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
   return <>
     {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
-    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, shownSort?.key === "price" && styles.byPrice, (shownSort?.key === "net" || shownSort?.key === "dev") && styles.bySideStat,
+    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, own ? styles.own : styles.auto, !liquidity && styles.noLiq, shownSort?.key === "price" && styles.byPrice, (shownSort?.key === "net" || shownSort?.key === "dev") && styles.bySideStat,
       sided && shownSort?.key !== "top10" && shownSort?.key !== "dev" && styles.sided, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
@@ -147,7 +150,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, sided = fa
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} data-stat={row.watch?.key} ref={missing ? undefined : row.watch?.ref} inert={missing} key={row.coin.key} role="presentation">
             <RowBuyMode value={buyMode}>
-              <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? nothing : onQuickBuy}
+              <TrendingRow columns={columns} timeframe={timeframe} other={other} onQuickBuy={missing ? nothing : onQuickBuy}
                 row={{ ...row, buyMode: buyMode !== undefined }} />
             </RowBuyMode>
           </div>;
@@ -164,20 +167,25 @@ function trendPeriod(timeframe: string): string {
   return timeframe === "6h" ? "6h" : "24h";
 }
 
-/** The table's figure headers, in column order; Liquidity only where a read carries it. */
-function trendingHeads(timeframe: string, other: string, liquidity: boolean): readonly Head[] {
-  return [
-    { key: null, label: `Trend ${trendPeriod(timeframe)}`, cls: "tr-sp" },
-    { key: "mc", label: "Market cap", cls: "" },
-    { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
-    { key: "c2", label: other, cls: "tr-c2", spoken: `${other} change` },
-    { key: "vol", label: `Vol ${timeframe}`, cls: "tr-vol", spoken: `volume ${timeframe}` },
-    { key: "hold", label: "Holders", cls: "tr-hold" },
-    { key: "price", label: "Price", cls: "tr-pr" },
-    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: "tr-liq" } as const] : []),
-    { key: "tx", label: "Trades", cls: "tr-tx" },
-    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: statColumn(key), spoken: LIST_STAT_SPOKEN[key] })),
-  ];
+/** Blast's columns without Liquidity, where no read carries it. */
+const TABLE_COLUMNS_DRY = TABLE_COLUMNS.filter((column) => column !== "liq");
+
+/** The table's figure headers, in column order. */
+function trendingHeads(timeframe: string, other: string, columns: readonly TableColumn[]): readonly Head[] {
+  const stat = (key: ListStat) => ({ key, label: STAT_WORD[key], cls: statColumn(key), spoken: LIST_STAT_SPOKEN[key] });
+  const heads: Readonly<Record<TableColumn, Omit<Head, "column">>> = {
+    trend: { key: null, label: `Trend ${trendPeriod(timeframe)}`, cls: "tr-sp" },
+    mc: { key: "mc", label: "Market cap", cls: "" },
+    c1: { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
+    c2: { key: "c2", label: other, cls: "tr-c2", spoken: `${other} change` },
+    vol: { key: "vol", label: `Vol ${timeframe}`, cls: "tr-vol", spoken: `volume ${timeframe}` },
+    hold: { key: "hold", label: "Holders", cls: "tr-hold" },
+    price: { key: "price", label: "Price", cls: "tr-pr" },
+    liq: { key: "liq", label: "Liquidity", cls: "tr-liq" },
+    tx: { key: "tx", label: "Trades", cls: "tr-tx" },
+    net: stat("net"), top10: stat("top10"), dev: stat("dev"),
+  };
+  return columns.map((column) => ({ column, ...heads[column] }));
 }
 
 /**
@@ -221,8 +229,8 @@ function TrendingHeader({ heads, sort, sortable, onSort }: Readonly<{
         </span> : null}
       </span>
       {heads.map((head) => sorts(head.key)
-        ? <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />
-        : <span className={clsx("tr-h", head.cls)} key={head.label} role="columnheader">{head.label}</span>)}
+        ? <SortHead head={head as Head & { key: TrendingColumn }} key={head.column} onSort={onSort} sort={sort} />
+        : <span className={clsx("tr-h", head.cls)} data-column={head.column} key={head.column} role="columnheader">{head.label}</span>)}
     </div>
   );
 }
@@ -230,7 +238,7 @@ function TrendingHeader({ heads, sort, sortable, onSort }: Readonly<{
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {
   const on = sort?.key === head.key ? sort : null;
   return (
-    <span aria-sort={on ? (on.asc ? "ascending" : "descending") : "none"} className={clsx("tr-h", head.cls)} role="columnheader">
+    <span aria-sort={on ? (on.asc ? "ascending" : "descending") : "none"} className={clsx("tr-h", head.cls)} data-column={head.column} role="columnheader">
       <SortButton label={head.label} onSort={() => onSort(head.key)} sort={on ? (on.asc ? "asc" : "desc") : null} spoken={head.spoken} />
     </span>
   );
@@ -265,32 +273,40 @@ function RowBuyModeWords() {
   return <BuyModeWords coin={use(RowBuyMode)} />;
 }
 
-const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<{
-  row: RowData; liquidity: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
-}>) {
+type CellProps = Readonly<{ row: RowData; onQuickBuy: QuickBuyPress; timeframe: string; other: string }>;
+
+/** A row's figure in one column. */
+function FigureCell({ column, row, onQuickBuy, timeframe, other }: CellProps & Readonly<{ column: TableColumn }>) {
   const pending = row.detailsPending ?? false;
   const { coin } = row;
   const notable = coin.standout;
+  switch (column) {
+    case "trend": return <SparkCell row={row} usual={trendPeriod(timeframe)} />;
+    case "mc": return <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
+      say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
+      pop={row.pop} mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
+      {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
+      {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
+    </Figure>;
+    case "c1": return <ChangeCell change={row.c1} className={clsx("tr-n", styles.leadChange)} pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />;
+    case "c2": return <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />;
+    case "vol": return <VolumeCell onQuickBuy={onQuickBuy} notable={notable?.volume} row={row} timeframe={timeframe} />;
+    case "hold": return <HoldersCell change={coin.holderChange} count={coin.holders} notable={notable?.holders} pending={pending} text={row.holders} />;
+    case "price": return <Figure className="tr-pr" note={priceNote(row)} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />;
+    case "liq": return <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} />;
+    case "tx": return <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />;
+    default: return <StatCell name={column} pending={row.detailsPending} stat={coin.stats?.[column]} />;
+  }
+}
+
+const TrendingRow = memo(function TrendingRow({ columns, row, onQuickBuy, timeframe, other }: CellProps & Readonly<{ columns: readonly TableColumn[] }>) {
+  const { coin } = row;
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className={clsx("tr-c0 num", styles.place)} role="cell"><RowFollow className={styles.follow} coin={coin} />{rank}</span>
-      <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
-      <SparkCell row={row} usual={trendPeriod(timeframe)} />
-      <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
-        say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
-        pop={row.pop} mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
-        {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
-        {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
-      </Figure>
-      <ChangeCell change={row.c1} className={clsx("tr-n", styles.leadChange)} pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
-      <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
-      <VolumeCell onQuickBuy={onQuickBuy} notable={notable?.volume} row={row} timeframe={timeframe} />
-      <HoldersCell change={coin.holderChange} count={coin.holders} notable={notable?.holders} pending={pending} text={row.holders} />
-      <Figure className="tr-pr" note={priceNote(row)} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
-      {liquidity ? <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} /> : null}
-      <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
-      {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
+      <TrendingCoinCell boosted={paid} columns={columns} row={row} onQuickBuy={onQuickBuy} />
+      {columns.map((column) => <FigureCell column={column} key={column} onQuickBuy={onQuickBuy} other={other} row={row} timeframe={timeframe} />)}
       <RowBuyModeFace />
     </div>
   );
@@ -330,7 +346,7 @@ function LiquidityCell({ row, notable, pending }: Readonly<{ row: RowData; notab
   );
 }
 
-function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: RowData; boosted: boolean; onQuickBuy: QuickBuyPress }>) {
+function TrendingCoinCell({ row, boosted, columns, onQuickBuy }: Readonly<{ row: RowData; columns: readonly TableColumn[]; boosted: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, pop } = row;
   return (
     <span className="tr-c1" role="cell">
@@ -346,7 +362,7 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: RowData;
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>
-        <TrendingByline row={row} />
+        <TrendingByline columns={columns} row={row} />
         {/* `RecentVolume` draws nothing for a complete zero, so skip the wrapper too: an empty flex item still takes the row's gap. */}
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
         <RowBuyModeWords />
@@ -356,14 +372,15 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: RowData;
 }
 
 /** The row's second line: ticker and age, creator, holders where their column is hidden, and "old" for held figures. */
-function TrendingByline({ row }: Readonly<{ row: RowData }>) {
+function TrendingByline({ row, columns }: Readonly<{ row: RowData; columns: readonly TableColumn[] }>) {
   const { coin } = row;
+  const held = (key: ListStat | "liq") => columns.includes(key) && coin.stats?.[key]?.old;
   const creator = coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
     : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null;
   return (
     <span className={clsx("k-row-sub", styles.coinSub)}>
       <span className={styles.identity}>{row.sub}</span>
-      {coin.soloPrice ? <span className={clsx("num", styles.narrowPrice)}><span className="vh">Price </span><LiveRollText text={coin.soloPrice} /></span> : null}
+      {coin.soloPrice ? <span className={clsx("num", columns.includes("price") ? styles.narrowPrice : styles.onlyPrice)}><span className="vh">Price </span><LiveRollText text={coin.soloPrice} /></span> : null}
       <NarrowActivity row={row} />
       {creator}
       <span className={styles.inlineHolders}>
@@ -372,9 +389,9 @@ function TrendingByline({ row }: Readonly<{ row: RowData }>) {
       {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted.
           `data-side`: only Net or Dev is held, so the word leaves with their columns, as it does with Liquidity's.
           `data-share`: only Top 10 or Dev is. */}
-      {LIST_STATS.some((key) => coin.stats?.[key]?.old)
-        ? <span aria-hidden="true" className={styles.old} data-share={!coin.stats?.net?.old || undefined} data-side={!coin.stats?.top10?.old || undefined}>old</span>
-        : coin.stats?.liq?.old ? <span aria-hidden="true" className={clsx(styles.old, "tr-liq")}>old</span> : null}
+      {LIST_STATS.some(held)
+        ? <span aria-hidden="true" className={styles.old} data-share={!held("net") || undefined} data-side={!held("top10") || undefined}>old</span>
+        : held("liq") ? <span aria-hidden="true" className={clsx(styles.old, "tr-liq")}>old</span> : null}
     </span>
   );
 }

@@ -28,6 +28,8 @@ import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.t
 import { COLUMN_WORD, isStage, type ColumnList, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { TableColumns } from "#web/components/blast-ui/blocks/home/desktop/TableColumns.tsx";
+import { shownColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { trendingShape, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/trending-shape.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -53,7 +55,7 @@ import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import { useCoinBuy, useQuickBuyState, type HomeController } from "../use-home-controller";
-import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn } from "./desktop-home-model";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, headerPress, shownRows, tableChange, UNBACKED_FIELDS, type HeaderSortColumn } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
@@ -563,7 +565,7 @@ type TrendingProps = DesktopListContext & TabListing & Readonly<{
  * Following on. All draw the same table and grid.
  */
 export function TrendingPanel({ bar, own, onAll, portfolio, ...props }: Omit<TrendingProps, "window"> & Readonly<{
-  bar: Omit<TrendingBarProps, "frame">;
+  bar: Omit<TrendingBarProps, "frame" | "columns">;
   /** The filters for your own coins that are on (none while signed out). */
   own: OwnFilters;
   portfolio: Holdings;
@@ -573,7 +575,8 @@ export function TrendingPanel({ bar, own, onAll, portfolio, ...props }: Omit<Tre
   const list = { ...props, window: bar.timeframe };
   const ranked = rankedListOf(props.home.sort);
   return <div aria-label="Trending" className="tr" role="tabpanel">
-    <TrendingBar {...bar} frame="desktop" />
+    <TrendingBar {...bar} frame="desktop"
+      columns={props.view === "list" ? <TableColumns onChange={(table) => props.home.setTable(tableChange(table, props.home.headerSort))} other={OTHER_WINDOW[bar.timeframe]} own={props.home.table} timeframe={bar.timeframe} /> : null} />
     {own.positions || own.following ? <PersonalCoins key={JSON.stringify(own)} {...list} onAll={onAll} own={own} portfolio={portfolio} />
       : ranked ? <RankedCoins key={ranked} {...list} list={ranked} /> : <AllTrending {...list} />}
   </div>;
@@ -745,7 +748,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   }, [tap]);
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);
   if (tableRows.length > 0 || wait) {
-    return <DesktopTrending rankGroup={rankGroup} read={read} label={label} liquidity sided={sided} motionVersion={motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending columns={ctx.home.table ? shownColumns(ctx.home.table) : undefined} rankGroup={rankGroup} read={read} label={label} liquidity sided={sided} motionVersion={motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
       onQuickBuy={onQuickBuy}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;

@@ -8,6 +8,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { blastColumns, switchColumn, TABLE_COLUMNS } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { TRENDING_LISTS, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
@@ -29,6 +30,7 @@ import {
   moveTab,
   portfolioCoinOf,
   shownRows,
+  tableChange,
   headerPress,
   type HotkeyPress,
 } from "./desktop-home-model.ts";
@@ -433,4 +435,11 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
   assert.equal(markets[0]?.marketCap, views[0]?.marketCap);
   assert.equal(markets[0]?.verified, true);
   assert.deepEqual(boardCoins(null, liveFigures, now), { views: [], markets: [] });
+});
+
+test("a table loses its header's sort with the column, and only then", () => {
+  const all = blastColumns(new Set(TABLE_COLUMNS));
+  assert.equal(tableChange(switchColumn(all, "net", false), "net").headerSort, null);
+  assert.equal(tableChange(switchColumn(all, "dev", false), "net").headerSort, "net");
+  assert.deepEqual(tableChange(null, "net"), { table: null, headerSort: "net" });
 });
