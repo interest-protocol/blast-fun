@@ -20,9 +20,11 @@ export function presetChosen(): void {
 
 /** Notes when each press begins, and what is still held. Returning to a tab by pressing a Buy brings the other tab's amount first, then the press. */
 export function watchPresses(): () => void {
-  const watching = new AbortController();
-  const listen = <Type extends keyof WindowEventMap>(type: Type, note: (event: WindowEventMap[Type]) => void) =>
-    window.addEventListener(type, note, { capture: true, signal: watching.signal });
+  const stops: (() => void)[] = [];
+  const listen = <Type extends keyof WindowEventMap>(type: Type, note: (event: WindowEventMap[Type]) => void) => {
+    window.addEventListener(type, note, true);
+    stops.push(() => window.removeEventListener(type, note, true));
+  };
   // A key or a second finger during a press doesn't begin another one.
   const began = () => {
     if (held.size > 0) return;
@@ -50,7 +52,7 @@ export function watchPresses(): () => void {
     if (event.target === window) held.clear();
   });
   return () => {
-    watching.abort();
+    for (const stop of stops) stop();
     held.clear();
   };
 }
