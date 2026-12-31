@@ -1,9 +1,10 @@
 import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
+import { inStep } from "#web/components/social/trade/trade-turns.ts";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
-import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } from "./aftermath-orders.ts";
+import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee, type SentOrder } from "./aftermath-orders.ts";
 
 /**
  * Paying for an order with a coin other than the order's quote coin (owner
@@ -31,6 +32,15 @@ export class PaySwapShortError extends PaySwapError {
   }
 }
 
+/** The swap would bring `brings`, less than the press agreed to: the trader is asked about it. */
+export class PaySwapLessError extends PaySwapError {
+  readonly brings: bigint;
+  constructor(brings: bigint) {
+    super("The swap brings less than it did. Nothing was sent.");
+    this.brings = brings;
+  }
+}
+
 /** The wallet signed and the swap was sent, but what came of it is not known. */
 export class PaySwapUnsureError extends PaySwapError {}
 
@@ -39,12 +49,15 @@ export type PaySwap = Readonly<{
   payAmount: bigint;
   quoteType: string;
   fee: OrderFee | null;
+  /** The least the press agreed the swap is quoted at; undefined when the form could show no figure, so it has to ask. */
+  agreed: bigint | undefined;
   /** Whether the order can be placed with what arrives: asked about the least the swap allows, before anything is signed. */
   covers: (received: bigint) => boolean;
   /** Whether the order can take all that arrives: asked about what the swap is expected to bring. */
   fits: (received: bigint) => boolean;
   /** The last thing before the wallet is asked: throws when the order the swap pays for would no longer be placed. */
   checkPrice: () => Promise<void>;
+  sent: SentOrder;
 }>;
 
 export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
@@ -60,22 +73,26 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   const client = createMainnetClient();
   const transaction = Transaction.fromKind(txKind);
   transaction.setSender(signer.address);
-  const bytes = await transaction.build({ client });
+  const bytes = await inStep(() => transaction.build({ client }));
   // Asked of the quote, not of the simulation: the swap may land anywhere down to the quote less its slippage and all its gas.
   const gas = BigInt(transaction.getData().gasData.budget ?? GAS_ALLOWANCE);
   const quoted = quotedOut(route);
   if (!swap.covers(leastReceived(quoted, swap.quoteType, gas))) throw new PaySwapShortError((pay) => leastReceived(quoted * pay / swap.payAmount, swap.quoteType, gas));
-  const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true } });
+  const simulated = await inStep(() => client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true } }));
   if (simulated.$kind !== "Transaction") throw new PaySwapError("The swap would fail on chain. Nothing was signed.");
   const { balanceChanges } = simulated.Transaction;
   const problem = unexpectedChange(balanceChanges, signer.address, swap);
   if (problem) throw new PaySwapError(`The swap moved coins Blast did not expect (${problem}). Nothing was signed.`);
-  const brings = [quoted, gained(balanceChanges, signer.address, swap.quoteType)];
-  if (!brings.every(swap.fits)) throw new PaySwapError("The swap would bring more than one order can hold. Nothing was sent. Enter a smaller amount.");
+  const arrives = gained(balanceChanges, signer.address, swap.quoteType);
+  if (!(swap.fits(quoted) && swap.fits(arrives))) throw new PaySwapError("The swap would bring more than one order can hold. Nothing was sent. Enter a smaller amount.");
+  // SUI that arrives was simulated with its gas already paid.
+  const swapped = sameCoin(swap.quoteType, SUI_TYPE) ? arrives + gas : arrives;
+  const least = swapped < quoted ? swapped : quoted;
+  if (swap.agreed === undefined || least < swap.agreed) throw new PaySwapLessError(least);
   await swap.checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } })
+  const answer = await swap.sent(bytes, () => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } }))
     .catch(() => { throw new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again."); });
   if (answer.$kind !== "Transaction") throw new PaySwapError("The swap failed on chain. Only the network fee was spent.");
   const received = gained(answer.Transaction.balanceChanges, signer.address, swap.quoteType);

@@ -7,6 +7,7 @@ import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/soci
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import type { TradeAsk, TradeOutcome } from "./SwapForm";
 import type { TradeSettlement } from "../trade/trade-kit.ts";
+import type { OpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import type { TradeAmount } from "../trade/trade-ticket.ts";
 
 installTestDom();
@@ -18,26 +19,60 @@ const { publishMarket } = await import("#web/components/launchpad/trade/orders/o
 const { typedAmount } = await import("../trade/trade-ticket.ts");
 const { maxFeeText } = await import("../trade/trade-settlement.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
+const { saveSentTrade } = await import("../trade/sent-trades.ts");
 const { SwapForm } = await import("./SwapForm");
+const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, lookForOpenTrades, refuseRepeat } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 const usd = FIXTURE_COINS[0]!;
 const coin = FIXTURE_COINS[2]!;
+const place = { coin: coin.coinType, address: `0x${"5e11".padStart(64, "0")}` };
+const RECORD = `blast:open-trade:v1:${place.address}:`;
+
+/** Sui, as the tests tell it: how each sent trade ended. */
+const sui = new Map<string, TradeSettlement>();
+let digests = 0;
+
+/** One of this page's trades goes out, by its press (`trade-send.ts`). */
+function goes({ idempotencyKey }: TradeAsk): string {
+  const digest = `sent-${digests += 1}`;
+  sui.set(digest, "pending");
+  saveSentTrade(place.address, { digest, sentAt: Date.now(), sponsored: false, objects: [], coins: [{ side: "buy", coin: place.coin, symbol: coin.symbol, amount: "10 USDC" }] }, idempotencyKey);
+  return digest;
+}
+
+/** One of this page's trades was sent, and nobody can say yet how it ended (`trade-send.ts`). */
+function undecided(side: "buy" | "sell" = "buy"): TradeOutcome & Readonly<{ status: "pending"; digest: string }> {
+  const digest = `sent-${digests += 1}`;
+  sui.set(digest, "pending");
+  keepOpenTrade(place, { digest, side, sponsored: false, tapped: true });
+  leaveOpenTrade(digest);
+  return { status: "pending", digest };
+}
+
+/** Another tab sends one, or finds out how one ended: this tab reads it in the browser's record. */
+function elsewhere(change: (trades: readonly OpenTrade[]) => readonly OpenTrade[]) {
+  const key = Object.keys(window.localStorage).find((name) => name.startsWith(RECORD)) ?? RECORD + coin.coinType;
+  window.localStorage.setItem(key, JSON.stringify(change(JSON.parse(window.localStorage.getItem(key) ?? "[]"))));
+  window.dispatchEvent(testEvent("storage"));
+}
 
 /** A pooled coin's page with time under the test's control, and a wallet that answers when the test says so. */
-async function openPage(t: test.TestContext, { price = () => 100n, quoted = async () => {}, trade }: Readonly<{ price?: () => bigint; /** When a quote is answered. */ quoted?: () => Promise<void>; trade: (ask: TradeAsk) => Promise<TradeOutcome> }>) {
+async function openPage(t: test.TestContext, { price = () => 100n, quoted = async () => {}, trade, pair = { inCoin: usd, outCoin: coin, focus: coin.key } }: Readonly<{ pair?: Readonly<{ inCoin: typeof usd; outCoin: typeof usd; focus: string }>;  price?: () => bigint; /** When a quote is answered. */ quoted?: () => Promise<void>; trade: (ask: TradeAsk) => Promise<TradeOutcome> }>) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_791_000_000_000 });
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => Response.json({ address: place.address, coin_type: new URL(String(input), "https://blast.test").searchParams.get("balance_coin"), atoms: "900000000000", as_of_ms: Date.now() }));
   publishMarket(coin.coinType, { observed: 1, poolKey: "cetus:0x9", cap: 1_600_000, quotePerToken: 0.002, quoteUsd: 1, quote: usd });
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const root = createRoot(container);
+  let root = createRoot(container);
   const client = createTestQueryClient();
   let quotes = 0;
   let mounted = true;
   function Page({ active }: Readonly<{ active: boolean }>) {
     const [field, setField] = useState<TradeAmount>(() => typedAmount("10", usd.decimals));
-    return <SwapForm active={active} persistent focus={coin.key} inCoin={usd} outCoin={coin} field={field} onField={setField}
+    return <SwapForm active={active} persistent {...pair} field={field} onField={setField}
       detail onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], trade,
+      trading={{ signedIn: true, walletAddress: place.address, onSignIn: () => undefined, listCoins: async () => [], trade,
+        look: (where) => lookForOpenTrades(where, async (digest) => sui.get(digest) ?? "pending", () => mounted, () => {}),
         requestQuote: async (body) => {
           const quote = fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
           await quoted();
@@ -87,9 +122,12 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
       await act(async () => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!.click());
       await settle();
     },
-    async look() {
-      await act(async () => window.dispatchEvent(testEvent("focus")));
-      await settle();
+    /** The page is loaded again: what the form knew is gone, and what the browser kept is not. */
+    async reload() {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await show(true);
+      await page.wait(350);
     },
     async close() {
       if (!mounted) return;
@@ -99,6 +137,7 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
       container.remove();
       publishMarket(coin.coinType, null);
       t.mock.timers.reset();
+      window.localStorage.clear();
     },
   };
   t.after(() => page.close());
@@ -107,12 +146,11 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
   return page;
 }
 
-const never = async () => "pending" as const;
 const held = () => Promise.withResolvers<TradeOutcome>();
 
 test("a trade that may still go through holds the form for its own result, then the next press only asks", async (t) => {
   const asks: TradeAsk[] = [];
-  const page = await openPage(t, { trade: async (ask) => { asks.push(ask); return { status: "pending", recheck: never }; } });
+  const page = await openPage(t, { trade: async (ask) => { asks.push(ask); return undecided(); } });
   await page.press();
   assert.deepEqual([asks.length, page.label(), page.off(), page.amount().disabled], [1, "Checking your last buy", true, true]);
   await page.press();
@@ -132,12 +170,12 @@ test("a trade that may still go through holds the form for its own result, then 
 });
 
 for (const how of ["confirmed", "failed"] as const) test(`its own result frees the form at once: ${how}`, async (t) => {
-  let now: "pending" | "confirmed" | "failed" = "pending";
+  let digest = "";
   let trades = 0;
-  const page = await openPage(t, { trade: async () => { trades += 1; return { status: "pending", recheck: async () => now }; } });
+  const page = await openPage(t, { trade: async () => { trades += 1; const sent = undecided(); digest = sent.digest; return sent; } });
   await page.press();
-  now = how;
-  await page.look();
+  sui.set(digest, how);
+  await page.wait(8_000);
   assert.deepEqual([page.amount().disabled, page.amount().value], [false, ""]);
   assert.equal(/Swap failed on Sui/.test(page.text()), how === "failed");
   await page.type("10");
@@ -211,17 +249,59 @@ test("a fee question that comes back to a closed form is asked anew, and not lef
   assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null]);
 });
 
-type Sent = { now: TradeSettlement };
-const ANSWERS = ["fee", "fee", "fee", "refused", "expired", "moved", "broken", "traded", "undecided", "undecided"] as const;
+test("a trade sent before a reload holds the form, and the next one is asked about first", async (t) => {
+  const asks: TradeAsk[] = [];
+  const page = await openPage(t, { trade: async (ask) => { asks.push(ask); return undecided(); } });
+  await page.press();
+  await page.reload();
+  assert.deepEqual([page.label(), page.off()], ["Checking your last buy", true]);
+  await page.wait(31_000);
+  assert.match(page.text(), /Your last buy may still go through/);
+  await page.reload();
+  await page.press();
+  assert.deepEqual([asks.length, page.label()], [1, "You may buy twice. Confirm buy"]);
+  await page.press();
+  assert.deepEqual([asks.length, asks[1]!.asked?.beside], [2, ["sent-" + (digests - 1)]], "it goes out with its answer");
+});
 
-function outcomeOf(how: Exclude<typeof ANSWERS[number], "broken">, feeMist: string, sent: () => () => Promise<TradeSettlement>): TradeOutcome {
+test("a buy in another tab takes back a yes given here, and a press that still waits for its price", async (t) => {
+  const asks: TradeAsk[] = [];
+  let answered = Promise.withResolvers<void>();
+  answered.resolve();
+  const page = await openPage(t, { quoted: () => answered.promise, trade: async (ask) => { asks.push(ask); return { status: "traded" }; } });
+  const other = (digest: string, ago: number): OpenTrade => ({ digest, side: "buy", atMs: Date.now() - ago, untilMs: Date.now() + 900_000 });
+  answered = Promise.withResolvers();
+  await page.press();
+  assert.equal(page.label(), "Buying…");
+  await act(async () => elsewhere(() => [other("tab-1", 0)]));
+  await page.wait(1);
+  assert.equal(page.label(), "Checking your last buy");
+  answered.resolve();
+  await page.wait(31_000);
+  assert.deepEqual([asks.length, page.off()], [0, false], "the press is over");
+  await page.press();
+  assert.equal(page.label(), "You may buy twice. Confirm buy");
+  await act(async () => elsewhere((trades) => [...trades, other("tab-2", 0)]));
+  await page.wait(32_000);
+  assert.doesNotMatch(page.label(), /twice/, "there are two of them now, and the yes was about one");
+  await page.press();
+  assert.equal(asks.length, 0);
+  await act(async () => elsewhere(() => []));
+  await page.wait(1);
+  await page.press();
+  assert.equal(asks.length, 1, "with none left there is nothing to ask");
+});
+
+const ANSWERS = ["fee", "fee", "fee", "refused", "expired", "moved", "broken", "traded", "undecided", "undecided", "lost"] as const;
+
+function outcomeOf(how: Exclude<typeof ANSWERS[number], "broken" | "lost">, feeMist: string): TradeOutcome {
   if (how === "fee") return { status: "fee_required", feeMist };
   if (how === "traded") return { status: "traded" };
-  if (how === "undecided") return { status: "pending", recheck: sent() };
+  if (how === "undecided") return undecided();
   return { status: "failed", message: "Nothing was sent.", code: { refused: "rejected", expired: "quote_expired", moved: "price_moved" }[how] };
 }
 
-type Screen = Readonly<{ label: string; fee: string; minimum: number; amount: number }>;
+type Screen = Readonly<{ label: string; fee: string; minimum: number; amount: number; open: readonly string[] }>;
 
 /** What is signed is what the trader pressed on, and what is on screen. */
 function checkSigned(ask: TradeAsk, pressed: Screen, now: Screen, told: (why: string) => string) {
@@ -233,32 +313,35 @@ function checkSigned(ask: TradeAsk, pressed: Screen, now: Screen, told: (why: st
 
 const figure = (text: string) => Number(text.replace(/[^\d.]/g, ""));
 
-const nothingSeen = { sent: 0, fees: 0, repeats: 0, moved: 0, late: 0 };
+const nothingSeen = { sent: 0, fees: 0, repeats: 0, moved: 0, late: 0, reloads: 0, refused: 0 };
 
-/** One trader's afternoon on the page, repeatable by its number. */
+/** One trader's afternoon with the coin's page and another tab of it, repeatable by its number. */
 async function randomRun(t: test.TestContext, run: number, seen: typeof nothingSeen) {
   const random = randomFrom(run);
   const trail: string[] = [];
   const told = (why: string) => `${why}. Run ${run}: ${trail.join(", ")}`;
-  /** What the world knows: the trade that is signed or sent now, and those that may still go through. */
-  let running: ReturnType<typeof held> | null = null;
-  const open = new Set<Sent>();
-  const screen = (): Screen => ({ label: page.label(), fee: page.fee(), minimum: figure(page.minimum()), amount: figure(page.amount().value) });
-  let pressed: Screen = { label: "", fee: "", minimum: 0, amount: 0 };
+  /** What the world knows: the trade in the wallet now, and the buys that may still go through. */
+  let running: Readonly<{ ask: TradeAsk; answer: ReturnType<typeof held>; allowed: () => Promise<void> }> | null = null;
+  const open = new Set<string>();
+  const screen = (): Screen => ({ label: page.label(), fee: page.fee(), minimum: figure(page.minimum()), amount: figure(page.amount().value), open: [...open] });
+  let pressed: Screen = { label: "", fee: "", minimum: 0, amount: 0, open: [] };
+  /** Nothing goes out beside a buy that the press did not ask about. */
+  const checkAsked = () => {
+    for (const digest of open) assert.ok(/twice/.test(pressed.label) && pressed.open.includes(digest), told(`a second trade beside ${digest}, and nobody was asked`));
+  };
   const page = await openPage(t, {
     price: () => BigInt(random.pick([100, 100, 100, 99, 101])),
-    trade: (ask) => {
+    trade: async (ask) => {
       assert.equal(running, null, told("a second trade beside one that is signed or sent"));
-      assert.ok(open.size === 0 || /twice/.test(pressed.label), told("a second trade nobody was asked about"));
       checkSigned(ask, pressed, screen(), told);
       assert.ok(page.market(), told("sent from another order type"));
-      seen.sent += 1;
+      trail.push("SIGNING");
+      const answer = held();
+      const allowed = () => refuseRepeat(place, "buy", ask.asked?.beside);
+      running = { ask, answer, allowed };
       seen.fees += ask.maxFeeMist === null ? 0 : 1;
-      seen.repeats += open.size > 0 ? 1 : 0;
       seen.moved += /Price changed/.test(pressed.label) ? 1 : 0;
-      trail.push("SENT");
-      running = held();
-      return running.promise;
+      return answer.promise;
     },
   });
   const press = async () => {
@@ -267,31 +350,87 @@ async function randomRun(t: test.TestContext, run: number, seen: typeof nothingS
     trail.push(`press "${pressed.label}"`);
     await page.press();
   };
+  /** The wallet signs, and the last check runs (`trade-send.ts`). Whether the trade went out. */
+  const goesOut = async (allowed: () => Promise<void>): Promise<boolean> => {
+    let out: boolean | null = null;
+    void allowed().then(() => { out = true; }, () => { out = false; });
+    for (let waited = 0; out === null && waited < 60; waited += 1) await page.wait(250);
+    if (out) {
+      checkAsked();
+      seen.sent += 1;
+      seen.repeats += open.size > 0 ? 1 : 0;
+      trail.push("SENT");
+    } else {
+      seen.refused += 1;
+      trail.push("refused beside another");
+    }
+    return out === true;
+  };
   const answer = async () => {
     if (running === null) return;
-    const { resolve, reject } = running;
-    running = null;
+    const { ask, answer: { resolve, reject }, allowed } = running;
     const how = random.pick(ANSWERS);
+    if (how === "traded" || how === "undecided" || how === "lost") {
+      // Another tab sends one while the wallet is open.
+      if (random.below(3) === 0) await otherTab();
+      if (!await goesOut(allowed)) resolve({ status: "failed", message: "Nothing was sent.", code: "not_sent" });
+      else if (how === "lost") {
+        // It went out, and then something broke on the way back. The page's shell looks no more, as it does after a reload.
+        const digest = goes(ask);
+        open.add(digest);
+        leaveOpenTrade(digest);
+        reject(new Error("broken"));
+      } else {
+        const outcome = outcomeOf(how, "0");
+        if (outcome.status === "pending") open.add(outcome.digest!);
+        resolve(outcome);
+      }
+    } else if (how === "broken") reject(new Error("no connection"));
+    else resolve(outcomeOf(how, String(1_000_000 + random.below(9))));
     trail.push(how);
-    if (how === "broken") reject(new Error("no connection"));
-    else resolve(outcomeOf(how, String(1_000_000 + random.below(9)), () => {
-      const trade: Sent = { now: "pending" };
-      open.add(trade);
-      return async () => trade.now;
-    }));
+    running = null;
     await page.wait(350);
   };
   const settleOne = async () => {
-    const trade = random.pick([...open]);
-    if (!trade) return;
-    open.delete(trade);
-    trade.now = random.pick(["confirmed", "failed"]);
-    trail.push(trade.now);
-    await page.look();
+    const digest = random.pick([...open]);
+    if (!digest) return;
+    open.delete(digest);
+    const end = random.pick(["confirmed", "failed"] as const);
+    trail.push(`${digest} ${end}`);
+    sui.set(digest, end);
+    await random.pick([
+      // The form's own look finds it.
+      () => page.wait(5_000),
+      // This page's shell, or another tab.
+      () => act(async () => void dropOpenTrade(place, digest, end)),
+      () => act(async () => elsewhere((trades) => trades.filter((trade) => trade.digest !== digest))),
+    ])();
+    await page.wait(350);
+  };
+  /** The other tab asks by the same rule: it is a press there. */
+  const otherTab = async () => {
+    if (open.size > 1) return;
+    const digest = `tab-${digests += 1}`;
+    trail.push(digest);
+    open.add(digest);
+    await act(async () => elsewhere((trades) => [...trades, { digest, side: "buy", atMs: Date.now(), untilMs: Date.now() + 900_000 }]));
+    await page.wait(1);
+  };
+  const reload = async () => {
+    trail.push("reload");
+    seen.reloads += 1;
+    if (running !== null) {
+      // Its answer has nobody to come back to: it went out before the page closed, or it never does.
+      const { allowed } = running;
+      if (random.below(2) === 0 && await goesOut(allowed)) open.add(undecided().digest);
+      running = null;
+    }
+    await page.reload();
+    await page.type("10");
   };
   const wait = async (ms: number) => { trail.push(`${ms} ms`); await page.wait(ms); };
   const steps = [
-    press, press, press, press, press, press, answer, answer, answer, answer, answer, settleOne,
+    press, press, press, press, press, press, answer, answer, answer, answer, answer, settleOne, settleOne, otherTab, otherTab, reload,
     async () => { const amount = random.pick(["10", "10.0", "20"]); trail.push(`type ${amount}`); await page.type(amount); },
     async () => {
       trail.push("Limit and back");
@@ -311,18 +450,78 @@ async function randomRun(t: test.TestContext, run: number, seen: typeof nothingS
     } else await random.pick(steps)();
   }
   // However it went, the next trade is a few presses away.
-  if (running !== null) await answer();
+  while (running !== null) await answer();
   await page.wait(31_000);
   await page.type("20");
-  const before = seen.sent;
-  for (let tries = 0; tries < 5 && seen.sent === before; tries += 1) await press();
-  assert.equal(seen.sent, before + 1, told("locked"));
+  for (let tries = 0; tries < 5 && running === null; tries += 1) await press();
+  assert.ok(running !== null, told("locked"));
+  assert.ok(await goesOut((running as { allowed: () => Promise<void> }).allowed), told("locked at the last check"));
   await page.close();
 }
 
-for (const part of [0, 1, 2, 3]) test(`random orders of presses, edits, order types, closing, refusals, expiry and late answers: one trade a press, and the one on screen (${part + 1} of 4)`, async (t) => {
-  const seen = { ...nothingSeen };
-  for (let run = part; run < 32; run += 4) await randomRun(t, run, seen);
-  for (const [what, times] of Object.entries(seen)) assert.ok(times > 0, `${what}: never`);
-  t.diagnostic(JSON.stringify(seen));
+const allSeen = { ...nothingSeen };
+for (const part of [0, 1, 2, 3]) test(`random orders of presses, edits, order types, reloads, another tab, refusals, expiry and late answers: one trade a press, and the one on screen (${part + 1} of 4)`, async (t) => {
+  for (let run = part; run < 32; run += 4) await randomRun(t, run, allSeen);
+});
+test("the random orders came by everything they are for", (t) => {
+  for (const [what, times] of Object.entries(allSeen)) assert.ok(times > 2, `${what}: ${times}`);
+  t.diagnostic(JSON.stringify(allSeen));
+});
+
+/** Every way to leave the form while its trade is on its way: the record is not the form's, so the next one waits and asks. */
+for (const [how, leave] of [
+  ["closed and opened again", async (page) => { await page.show(false); await page.show(true); }],
+  ["left for the coin picker and back", (page) => page.reload()],
+] as const satisfies readonly (readonly [string, (page: Awaited<ReturnType<typeof openPage>>) => Promise<void>])[]) {
+  for (const when of ["before it goes out", "while it is sent", "once nobody can say"] as const) test(`a trade is not forgotten by a form that is ${how}, ${when}`, async (t) => {
+    const answer = held();
+    let ask!: TradeAsk;
+    let asks = 0;
+    const page = await openPage(t, { trade: async (one) => { asks += 1; if (asks > 1) return { status: "traded" }; ask = one; return answer.promise; } });
+    await page.press();
+    let digest = "";
+    const nobodyKnows = async () => { await act(async () => { leaveOpenTrade(digest); answer.resolve({ status: "pending", digest }); }); };
+    if (when === "before it goes out") await leave(page);
+    await act(async () => { digest = goes(ask); });
+    if (when === "while it is sent") await leave(page);
+    if (when !== "once nobody can say") assert.deepEqual([page.off(), asks], [true, 1], "the next form waits for it at once");
+    await nobodyKnows();
+    if (when === "once nobody can say") await leave(page);
+    await page.wait(5_000);
+    assert.deepEqual([page.label(), page.off()], ["Checking your last buy", true]);
+    await page.wait(26_000);
+    assert.match(page.text(), /Your last buy may still go through/);
+    await page.press();
+    assert.deepEqual([asks, page.label()], [1, "You may buy twice. Confirm buy"]);
+    await page.press();
+    assert.equal(asks, 2, "nobody is locked out");
+  });
+}
+
+for (const end of ["pending", "confirmed", "failed"] as const) test(`an error after the trade went out never says that nothing was sent: ${end}`, async (t) => {
+  let digest = "";
+  const page = await openPage(t, { trade: async (ask) => {
+    digest = goes(ask);
+    if (end === "pending") leaveOpenTrade(digest);
+    else dropOpenTrade(place, digest, end);
+    throw new Error("the page broke while it showed it");
+  } });
+  await page.press();
+  assert.doesNotMatch(page.text(), /Nothing was sent/);
+  assert.match(page.label(), { pending: /^Checking your last buy$/, confirmed: /^Successful$/, failed: /^Buy / }[end]);
+  assert.equal(/Swap failed on Sui/.test(page.text()), end === "failed");
+});
+
+test("Sell X for Y asks about the sell of X, in its own word, and Buy Y about the buy of Y", async (t) => {
+  const [x, y] = [FIXTURE_COINS[2]!, FIXTURE_COINS[3]!];
+  const asks: TradeAsk[] = [];
+  const page = await openPage(t, { pair: { inCoin: x, outCoin: y, focus: x.key }, trade: async (ask) => { asks.push(ask); return { status: "traded" }; } });
+  keepOpenTrade({ coin: x.coinType, address: place.address }, { digest: "sold-x", side: "sell", sponsored: false, tapped: true }, Date.now() - 40_000);
+  await act(async () => leaveOpenTrade("sold-x"));
+  await page.wait(5_000);
+  assert.match(page.text(), /Your last sell may still go through/);
+  await page.press();
+  assert.deepEqual([asks.length, page.label()], [0, "You may sell twice. Confirm sell"]);
+  await page.press();
+  assert.deepEqual(asks[0]!.asked, { coin: x.coinType, side: "sell", word: "sell", beside: ["sold-x"] });
 });

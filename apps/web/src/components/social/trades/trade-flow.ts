@@ -20,7 +20,9 @@ import {
 } from "#web/components/social/sponsored-transaction.ts";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { tradeBalanceMessage } from "../trade/trade-balance";
-import { createTrade, settleTrade } from "./trades-client";
+import { ANSWER_MS } from "../trade/trade-settlement.ts";
+import { inTime, SIGNING_MS, STEP_MS } from "../trade/trade-turns.ts";
+import { createTrade, settleTrade, type CreatedTrade } from "./trades-client";
 
 /**
  * One trade (social feed R3-31; FEATURE-MAP-R3 §14.1 and §21.3's
@@ -64,6 +66,10 @@ export type TradeDependencies = Readonly<{
   signer: TransactionSigner;
   onPhase?: (phase: TradePhase) => void;
   canSubmit?: () => boolean;
+  /** The last check before the wallet is asked, and again before it is sent. `NotSent` ends the trade with its words. */
+  checkOpen?: () => Promise<void>;
+  /** It is signed and goes out now. */
+  onSending?: (trade: SocialTrade & Readonly<{ digest: string }>, bytes: Uint8Array) => void;
 }>;
 
 export type TradeResult =
@@ -121,12 +127,12 @@ function feeAbove(maxFeeMist: string | null | undefined, sender: string, bytes: 
   return { status: "fee_required", feeMist: (budget * 5n / 6n).toString(), requiredMist: budget.toString() };
 }
 
-/** Reads the trade until the chain shows it or the waits run out; a read that fails keeps the trade last read and waits again. */
+/** Reads the trade until the chain shows it or the waits run out; a read that fails, or is about another trade, keeps the trade last read and waits again. */
 async function settled(deps: TradeDependencies, trade: SocialTrade): Promise<SocialTrade> {
   let latest = trade;
   async function read(): Promise<ApiResult<SocialTrade>> {
     const answer = await settleTrade(deps.api, trade.trade_id);
-    if (answer.status === "ok") latest = answer.body;
+    if (answer.status === "ok" && answer.body.trade_id === trade.trade_id && answer.body.digest === trade.digest) latest = answer.body;
     // A failed read is answered as the trade last read (its status synthesized), so the poll keeps waiting.
     return { status: "ok", body: latest, httpStatus: answer.httpStatus ?? 0 };
   }
@@ -141,8 +147,8 @@ function isBuilt(trade: SocialTrade): boolean {
 function ended(trade: SocialTrade, request: TradeRequest, mayHaveSubmitted: boolean): TradeResult {
   if (trade.status === "confirmed") return { status: "traded", trade };
   if (trade.status === "failed") {
-    // Settlement can expire before indexing, or report price_moved after execution: it may still land, and a second try could buy twice.
-    const undecided = mayHaveSubmitted && trade.digest !== null && (trade.failure_code === "expired" || trade.failure_code === "price_moved");
+    // Only an execution that failed is over. Settlement can expire before indexing, or report price_moved after execution: it may still land, and a second try could buy twice.
+    const undecided = mayHaveSubmitted && trade.digest !== null && trade.failure_code !== "execution_failed";
     return undecided ? { status: "pending", trade } : failure(trade.failure_code, request.inSymbol, trade, {}, request.inDecimals);
   }
   return { status: "pending", trade };
@@ -168,13 +174,13 @@ function changedAccount(trade: SocialTrade | null): TradeResult {
 export async function runTrade(deps: TradeDependencies, request: TradeRequest): Promise<TradeResult> {
   if (!canSend(deps)) return changedAccount(null);
   deps.onPhase?.("preparing");
-  const created = await createTrade(deps.api, {
+  const created = await inTime(() => createTrade(deps.api, {
     quote_id: request.quoteId,
     amount_in: request.amountIn,
     min_out: request.minOut,
     idempotency_key: request.idempotencyKey,
     ...(request.maxFeeMist ? { accept_fee: true, max_fee_mist: request.maxFeeMist } : {}),
-  });
+  }), STEP_MS, noAnswer).catch((): CreatedTrade => ({ status: "error", code: "network_unavailable" }));
   if (created.status === "fee_required") return created;
   if (created.status === "error") return failure(created.code ?? "network_unavailable", request.inSymbol, null, created);
   // A server from before the maximum. It is never asked without one: it could record a trade at a fee nobody agreed to.
@@ -189,10 +195,18 @@ export async function runTrade(deps: TradeDependencies, request: TradeRequest): 
   return executeBuiltTrade(deps, request, trade, trade.transaction_bytes, created.fresh);
 }
 
+const noAnswer = () => new Error("no answer");
+const signingMs = ({ expires_at_ms }: SocialTrade) => expires_at_ms === null ? SIGNING_MS : Math.max(0, expires_at_ms - Date.now());
+
 const hasExpired = (trade: SocialTrade) => trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms;
 
 function expiredUnsent(trade: SocialTrade): TradeResult {
   return { status: "failed", message: diagnosticMessage(EXPIRED_UNSENT, { code: "quote_expired" }), code: "quote_expired", trade };
+}
+
+/** This press did not send it. One that is not new may have been sent before: only the chain can say. */
+async function expiredHere(deps: TradeDependencies, request: TradeRequest, trade: SocialTrade, fresh: boolean): Promise<TradeResult> {
+  return fresh ? expiredUnsent(trade) : ended(await settled(deps, trade), request, true);
 }
 
 async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest, trade: SocialTrade, transactionBytes: string, fresh: boolean): Promise<TradeResult> {
@@ -203,25 +217,30 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   if (higherFee) return higherFee;
   if (!canSend(deps)) return changedAccount(trade);
   if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
+  await deps.checkOpen?.();
   if (!canSend(deps)) return changedAccount(trade);
-  // A trade that is not new may have been sent before: only the chain can say.
-  if (hasExpired(trade)) return fresh ? expiredUnsent(trade) : ended(await settled(deps, trade), request, true);
+  if (hasExpired(trade)) return expiredHere(deps, request, trade, fresh);
   deps.onPhase?.("signing");
-  const signed = await signExactly(deps.signer, bytes);
+  // A wallet left open does not hold the form past the price, and a signature that comes later goes nowhere.
+  const signed = await inTime(() => signExactly(deps.signer, bytes), signingMs(trade), noAnswer).catch(() => null);
+  if (signed === null) return expiredHere(deps, request, trade, fresh);
   if (signed.status === "unsigned") return unsignedFailure(signed, trade);
+  // Another tab can have sent one while the wallet was open.
+  await deps.checkOpen?.();
 
   // A fresh creation and a signature still held here prove this sale never reached execution.
   if (fresh && hasExpired(trade)) return expiredUnsent(trade);
   if (!canSend(deps)) return changedAccount(trade);
   deps.onPhase?.("trading");
-  try {
-    const sent = await sendBuiltTrade(deps, trade, bytes, signed.signature);
-    // A refused execute sent nothing; anything else may have: settle by the digest, which the chain decides.
-    if (sent.status === "refused") return failure(sent.refusal.code, request.inSymbol, trade, sent.refusal);
-    deps.onPhase?.("settling");
-    return ended(await settled(deps, trade), request, true);
-  } catch {
-    // Whatever went wrong here, it may be on its way.
-    return { status: "pending", trade };
-  }
+  if (trade.digest !== null) deps.onSending?.({ ...trade, digest: trade.digest }, bytes);
+  // Whatever goes wrong here, or takes too long, it may be on its way.
+  return inTime(() => sendSigned(deps, request, trade, { bytes, signature: signed.signature, fresh }), ANSWER_MS, noAnswer).catch(() => ({ status: "pending", trade }));
+}
+
+async function sendSigned(deps: TradeDependencies, request: TradeRequest, trade: SocialTrade, { bytes, signature, fresh }: Readonly<{ bytes: Uint8Array; signature: string; fresh: boolean }>): Promise<TradeResult> {
+  const sent = await sendBuiltTrade(deps, trade, bytes, signature);
+  // A refused execute sent nothing, unless an earlier press did; anything else may have: settle by the digest, which the chain decides.
+  if (sent.status === "refused" && (fresh || sent.refusal.code === "reservation_expired")) return failure(sent.refusal.code, request.inSymbol, trade, sent.refusal);
+  deps.onPhase?.("settling");
+  return ended(await settled(deps, trade), request, true);
 }

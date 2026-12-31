@@ -35,3 +35,25 @@ export function removeBrowserStorage(scope: StorageScope, key: string): void {
     // A storage that refuses this is not read either.
   }
 }
+
+/** Lists kept in this browser, by key. While it refuses to store one, this page still knows it. */
+export function browserLists<Item>(isItem: (kept: unknown) => kept is Item): Readonly<{ read(key: string): readonly Item[]; write(key: string, items: readonly Item[]): void }> {
+  const refused = new Map<string, readonly Item[]>();
+  return {
+    read(key) {
+      const here = refused.get(key);
+      if (here) return here;
+      try {
+        const kept: unknown = JSON.parse(readBrowserStorage("local", key) ?? "[]");
+        return Array.isArray(kept) ? kept.filter(isItem) : [];
+      } catch {
+        return [];
+      }
+    },
+    write(key, items) {
+      refused.delete(key);
+      if (items.length === 0) removeBrowserStorage("local", key);
+      else if (!writeBrowserStorage("local", key, JSON.stringify(items))) refused.set(key, items);
+    },
+  };
+}

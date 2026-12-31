@@ -38,6 +38,8 @@ export type CurveTradeInput = Readonly<{
   minimumOut?: bigint;
   /** Blast cannot pay the network fee, and the trader agreed to pay up to this much of it. */
   maxFeeMist?: bigint;
+  /** The open trades the trader was asked about before this one (`refuseRepeat`). */
+  beside?: readonly string[];
   /** A sealed, wallet-bound swap funds this buy in the same transaction. */
   payment?: Readonly<{ coinType: string; symbol: string; decimals: number; quoteId: string; quoteAmount: string; expiresAtMs: number }>;
 }>;

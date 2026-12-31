@@ -1,9 +1,10 @@
 import { TransactionError } from "@mysten/sui/client";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
-import { followTrade, LOST_ANSWER_MS } from "#web/components/social/trade/trade-settlement.ts";
+import { browserLists } from "#web/lib/browser-storage.ts";
+import { ANSWER_MS, followTrade, lastMayLand, LOST_ANSWER_MS, type TradeWord } from "#web/components/social/trade/trade-settlement.ts";
 import type { TradeLook, TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
+import { inTime, NotSent } from "#web/components/social/trade/trade-turns.ts";
 
 import type { TradeDirection } from "./curve-adapter";
 import type { LastTrade } from "./use-open-trade";
@@ -14,11 +15,15 @@ export type OpenTrade = Readonly<{
   side: TradeDirection;
   atMs: number;
   untilMs: number;
-  /** A one-tap trade: its own coin says the end, also after a reload (`sent-trades.ts`), so a form stays quiet. */
+  /** The site says its end, also after a reload (`sent-trades.ts`), so a form stays quiet. */
   tapped?: boolean;
 }>;
 
-type Place = Readonly<{ launchId: string; address: string }>;
+/**
+ * Where a trade is looked for: a wallet, and the launch while the coin is on its curve, or the coin type on a pool. A
+ * curve trade is kept under both, because the coin can leave its curve before the trade's end is known.
+ */
+export type Place = Readonly<{ coin: string; address: string }>;
 
 /**
  * How long a trade can still go through. Blast's gas is held for two minutes, and Sui can be ten minutes behind; one
@@ -28,56 +33,116 @@ const SPONSORED_MS = 15 * 60_000;
 const OWN_GAS_MS = 48 * 60 * 60_000;
 export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs + (sponsored ? SPONSORED_MS : OWN_GAS_MS);
 
+export type TradeEnd = Exclude<TradeLook, "pending">;
+
 /** How long the form that sent it has to say the end itself. */
 const OWN_FORM_MS = 4_000;
 
-const keyOf = ({ launchId, address }: Place) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:${launchId}`;
+const keyOf = ({ coin, address }: Place) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:${coin.includes("::") ? normalizeStructTag(coin) : coin}`;
+const kept = browserLists(isOpenTrade);
+const openTrades = (place: Place) => kept.read(keyOf(place));
 /** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
 const attended = new Set<string>();
+/** Of those, the ones that are not late: only their own form shows them. */
+const onTime = new Set<string>();
+/** How each trade ended that this tab saw end. */
+const ends = new Map<string, TradeEnd>();
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
 
-function openTrades(place: Place): readonly OpenTrade[] {
-  try {
-    const kept: unknown = JSON.parse(readBrowserStorage("local", keyOf(place)) ?? "[]");
-    return Array.isArray(kept) ? kept.filter(isOpenTrade) : [];
-  } catch {
-    return [];
-  }
-}
-
-function isOpenTrade(kept: unknown): kept is OpenTrade {
-  const { digest, side, atMs, untilMs } = (kept ?? {}) as Partial<OpenTrade>;
+function isOpenTrade(value: unknown): value is OpenTrade {
+  const { digest, side, atMs, untilMs } = (value ?? {}) as Partial<OpenTrade>;
   return typeof digest === "string" && (side === "buy" || side === "sell") && typeof atMs === "number" && typeof untilMs === "number";
 }
 
 /** Written before the trade is sent, so a reload or another tab knows of it. */
 export function keepOpenTrade(place: Place, { sponsored, ...sent }: Pick<OpenTrade, "digest" | "side" | "tapped"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
   attended.add(sent.digest);
-  const trade: OpenTrade = { ...sent, atMs, untilMs: lastMoment(atMs, sponsored) };
-  writeBrowserStorage("local", keyOf(place), JSON.stringify([...openTrades(place), trade]));
+  onTime.add(sent.digest);
+  const others = openTrades(place).filter(({ digest }) => digest !== sent.digest);
+  kept.write(keyOf(place), [...others, { ...sent, atMs, untilMs: lastMoment(atMs, sponsored) }]);
   changed();
+}
+
+/** Its form still waits, and longer than a trade takes: the coin's other forms hear of it. */
+export function lateOpenTrade(digest: string): void {
+  if (onTime.delete(digest)) changed();
 }
 
 /** Its form has gone, or no longer waits for it. */
 export function leaveOpenTrade(digest: string): void {
+  onTime.delete(digest);
   if (attended.delete(digest)) changed();
 }
 
 /** Its end is known. Whether it was still open: whoever closes it says how it ended. */
-export function dropOpenTrade(place: Place, digest: string): boolean {
+export function dropOpenTrade(place: Place, digest: string, end?: TradeEnd): boolean {
+  if (end) ends.set(digest, end);
   attended.add(digest);
+  onTime.add(digest);
   const trades = openTrades(place);
   const others = trades.filter((trade) => trade.digest !== digest);
-  if (others.length === 0) removeBrowserStorage("local", keyOf(place));
-  else writeBrowserStorage("local", keyOf(place), JSON.stringify(others));
+  kept.write(keyOf(place), others);
   changed();
   return others.length < trades.length;
 }
 
-/** The open trades no form of this tab is on, the oldest first. */
+/** The open trades a form of the coin tells of, the oldest first. */
 export function leftOpen(place: Place): readonly OpenTrade[] {
-  return openTrades(place).filter(({ digest }) => !attended.has(digest));
+  return openTrades(place).filter(({ digest }) => !onTime.has(digest));
+}
+
+/** Of those, the ones no form of this tab waits for. */
+export const unattended = (place: Place): readonly OpenTrade[] => leftOpen(place).filter(({ digest }) => !attended.has(digest));
+
+/** How long ago an open trade was sent. */
+export const openTradeAge = (place: Place, digest: string): number => Math.max(0, Date.now() - (openTrades(place).find((trade) => trade.digest === digest)?.atMs ?? Date.now()));
+
+/** How a trade ended, or `gone` when another tab closed it; null while it is open. */
+export function endOfTrade(place: Place, digest: string): TradeEnd | null {
+  return openTrades(place).some((trade) => trade.digest === digest) ? null : ends.get(digest) ?? "gone";
+}
+
+/** How often it is checked whether a trade on its way is over. */
+const RECHECK_MS = 250;
+
+/** What a node answers about a transaction it was sent. */
+export type SentAnswer = Readonly<{ Transaction?: Readonly<{ digest: string }>; FailedTransaction?: Readonly<{ digest: string }> }>;
+
+/**
+ * Sends a signed transaction, and keeps it as an open trade until its answer is in: one about this very transaction, in
+ * time. Any other one, or none, throws and leaves the trade open. The first of `places` says how it ended then.
+ */
+export async function sendOpenTrade<Answer extends SentAnswer>(places: readonly Place[], trade: Pick<OpenTrade, "digest" | "side">, send: () => Promise<Answer>): Promise<Answer> {
+  for (const place of places) keepOpenTrade(place, { ...trade, sponsored: false, ...(place === places[0] ? {} : { tapped: true }) });
+  // The coin's other forms hear of it from now on.
+  lateOpenTrade(trade.digest);
+  try {
+    const answer = await inTime(send, ANSWER_MS, () => new Error("no answer"));
+    if ((answer.Transaction ?? answer.FailedTransaction)?.digest !== trade.digest) throw new Error("an answer about another transaction");
+    for (const place of places) dropOpenTrade(place, trade.digest, answer.Transaction ? "confirmed" : "failed");
+    return answer;
+  } catch (error) {
+    leaveOpenTrade(trade.digest);
+    throw error;
+  }
+}
+
+/**
+ * The last check before a trade is signed, and once more before it is sent, in every form and tab: while another one
+ * of its side may still go through, this one is not sent. One that just went out gets the time a trade takes. `beside`:
+ * the open trades the trader was asked about, whose yes was for this trade alone.
+ */
+export async function refuseRepeat(place: Place, side: TradeDirection, beside: readonly string[] = [], word: TradeWord = side): Promise<void> {
+  const from = Date.now();
+  const agreed = new Set(beside);
+  for (;;) {
+    const open = openTrades(place).filter((trade) => trade.side === side && !agreed.has(trade.digest));
+    if (open.length === 0) return;
+    // At least one more look: another tab's news can come a moment after its turn.
+    if (Date.now() > from && open.some(({ atMs }) => Date.now() - Math.min(atMs, from) > OWN_FORM_MS)) throw new NotSent(`Nothing was sent. ${lastMayLand(word)}`);
+    await new Promise((resolve) => setTimeout(resolve, RECHECK_MS));
+  }
 }
 
 /** Hears a change made here, and one made in another tab. */
@@ -101,7 +166,7 @@ type Tell = (trade: OpenTrade, end: "confirmed" | "failed") => void;
 
 /** Looks for each open trade no form is on, while the viewer is the same, and tells its end once. */
 export function lookForOpenTrades(place: Place, settlement: (digest: string) => Promise<TradeSettlement>, sameViewer: () => boolean, tell: Tell): void {
-  for (const trade of leftOpen(place)) {
+  for (const trade of unattended(place)) {
     if (!looks.get(trade.digest)?.wanted()) void lookFor(place, trade, () => settlement(trade.digest), sameViewer, tell);
   }
 }
@@ -116,7 +181,7 @@ async function lookFor(place: Place, trade: OpenTrade, ask: () => Promise<TradeS
   // The viewer left: the trade stays open for the day they are back.
   if (end === "pending" || !wanted()) return unsure();
   looks.delete(trade.digest);
-  if (dropOpenTrade(place, trade.digest) && end !== "gone" && !trade.tapped) tell(trade, end);
+  if (dropOpenTrade(place, trade.digest, end) && end !== "gone" && !trade.tapped) tell(trade, end);
 }
 
 /**

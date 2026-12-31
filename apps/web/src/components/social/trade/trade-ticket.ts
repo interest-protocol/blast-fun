@@ -92,7 +92,8 @@ export function typedPreset(typed: string, parse: (text: string) => bigint | nul
   return onlyPick(amountPicks(percents).filter((pick) => parse(figure(pick)) === atoms));
 }
 
-const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;
+/** The coins trades are paid in: not what a trade is about. */
+export const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;
 export function tradeSide(inType: string, outType: string): SocialTradeSide {
   if (isBase(inType) !== isBase(outType)) return isBase(inType) ? "buy" : "sell";
   if (isBase(inType)) return inType === USDC_COIN_TYPE ? "buy" : "sell";

@@ -71,6 +71,7 @@ type Session<Input> = Readonly<{
   /** Reads the balances alone, in place: the number on screen stays until the new one lands. */
   rereadBalances(): void;
   lastTrade?: LastTrade | null;
+  launchId?: string;
 }>;
 
 function quoteCoin(quote: QuoteAsset): UnitCoin {
@@ -189,7 +190,10 @@ function useSides<Input extends TradeInput>({ controllers, direction, setDirecti
   useTradeSideRequest(side => {
     if (sent === null && direction !== side) setDirection(side);
   });
-  return { state: { buy, sell }[direction], unresolved };
+  const state = { buy, sell }[direction];
+  // The other side's press holds the order types too, unless it only waits for a choice of wallet.
+  const other = { buy: sell, sell: buy }[direction].phase;
+  return { state, unresolved, underWay: UNDER_WAY.has(state.phase) || (other !== "choosing-signer" && UNDER_WAY.has(other)) };
 }
 
 export function TradeRail<Input extends TradeInput>({
@@ -219,7 +223,7 @@ export function TradeRail<Input extends TradeInput>({
   const amountRef = useRef<HTMLInputElement>(null);
   const { direction } = session;
   const controller = session.controllers[direction];
-  const { state, unresolved } = useSides(session);
+  const { state, unresolved, underWay } = useSides(session);
   const amountAsset = payment.payAsset ?? asset;
   const amount = amountView(session, state, amountAsset, payment.payBalance);
   const phone = usePhoneLayout();
@@ -236,7 +240,7 @@ export function TradeRail<Input extends TradeInput>({
   const tradable = payable && preview?.minimumAtomic !== undefined;
   usePublishBondPreview(shownEstimate?.bond, tradable, state.phase);
   const bonded = useConfirmedBondPreview(shownEstimate?.bond);
-  const orders = useOrderTabs(asset, coin, direction, session.setDirection, UNDER_WAY.has(state.phase));
+  const orders = useOrderTabs(asset, coin, direction, session.setDirection, underWay);
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
   const action = useCurveAction({
     state, controller,
@@ -254,7 +258,7 @@ export function TradeRail<Input extends TradeInput>({
   return (
     <CoinTradeCard id={id} side={orders.side} sideLocked={orders.locked} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
       data-coin-trade="blast_curve" data-trade-dock={docked || undefined}>
-      <OrderHost orders={orders} id={id} coin={traded} balances={session.balances} docked={phone}>
+      <OrderHost orders={orders} id={id} coin={traded} balances={session.balances} docked={phone} launchId={session.launchId}>
       <div
         id={`${id}-panel-${direction}`}
         role="tabpanel"
@@ -473,7 +477,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
   const questions = useTradeQuestions({
-    last: lastTrade ?? null, side, changed: state.phase === "review", fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined }),
+    last: lastTrade ?? null, side, changed: state.phase === "review", fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined, beside: undefined }),
     terms: [wallet?.identity, ...terms, state.input.amount, state.input.slippageBps.toString()],
   });
   const choosing = state.phase === "choosing-signer";

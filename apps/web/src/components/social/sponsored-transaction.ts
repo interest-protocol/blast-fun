@@ -182,6 +182,9 @@ export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
  * Executes through the sponsor. A refusal before submission (an expired
  * reservation, a refused signature) is final; anything else — a 5xx, a lost
  * reply, `execution_unconfirmed` — may have reached Sui, so it is `unknown`.
+ * It stays so when a repeat is refused: a limit says nothing about the first
+ * request. Only `reservation_expired` does, which the server answers for a
+ * reservation it never submitted and never will.
  * An executed answer carries the digest the sponsor ran.
  *
  * A busy 503 (the backend's lane or the gas pool had no room, nothing was
@@ -195,6 +198,7 @@ function isBusy(answer: ApiResult<unknown>): boolean {
 
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let answer = await executeSponsored(api, reservationId, signature);
+  const repeated = isBusy(answer);
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
     if (!isBusy(answer) || api.signal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
@@ -205,7 +209,7 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  if (answer.status === "refused" && answer.code !== "execution_unconfirmed" && (answer.httpStatus ?? 500) < 500) {
+  if (answer.status === "refused" && (repeated ? answer.code === "reservation_expired" : answer.code !== "execution_unconfirmed" && (answer.httpStatus ?? 500) < 500)) {
     return { status: "refused", refusal: answer };
   }
 

@@ -251,10 +251,10 @@ for (const [ran, how] of [[RAN_WELL, "confirmed"], [stoppedAt(0), "failed"]] as 
   test(`a round whose answer got lost is looked for, and each of its coins ends as it ${how}`, async (t) => {
     browserStorage(t);
     const { wallet, world, ends, rounds, press, pass } = trader(t, "privy");
-    const place = { launchId: normalizeSuiAddress("0x1a"), address: wallet };
+    const place = { coin: normalizeSuiAddress("0x1a"), address: wallet };
     world.execute = () => Response.json({ error: { code: "execution_unconfirmed", message: "?" } }, { status: 502 });
     world.outcome = () => null;
-    press("MOON", { launchId: place.launchId });
+    press("MOON", { launchId: place.coin });
     press("NOVA");
     await pass(40_000);
     assert.deepEqual([kinds(ends), leftOpen(place)], [[[], []], []], "the round still waits");

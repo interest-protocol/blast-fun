@@ -1,6 +1,6 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
-import { inTurn, NotSent, pressPrice, type TurnNews } from "#web/components/social/trade/trade-turns.ts";
+import { inStep, inTurn, NotSent, pressPrice, type TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
@@ -17,7 +17,7 @@ import {
   type SignerSummary,
 } from "./action-machine.ts";
 import { describeError } from "./errors.ts";
-import { reconcileTransaction, signAndSubmitOnce } from "./execution.ts";
+import { reconcileTransaction, signAndSubmitOnce, type ActionLimits } from "./execution.ts";
 import { runFreshPreflight, type CompletionExpectation, type LaunchpadActionAdapter, type LaunchpadChain } from "./preflight.ts";
 import type { LaunchpadSigner } from "./signer.ts";
 
@@ -58,6 +58,8 @@ type ActionReceipt = Readonly<{
 export type CaptureReceipt = (signer: LaunchpadSigner) => ((receipt: ActionReceipt) => void) | undefined;
 
 const LEFT = "Your wallet changed. Nothing was sent.";
+/** The least time a read of a sent transaction gets, however late it is. */
+const READ_MS = 3_000;
 const NOT_PREPARED = "Blast could not prepare this transaction. Nothing was sent. Try again.";
 
 /** The phases in which an action uses the wallet's coins, from its build until Sui says how it ended. */
@@ -88,9 +90,11 @@ export function createActionController<Input, Fresh>({
   signers,
   input,
   newReviewId = () => crypto.randomUUID(),
+  checkOpen,
   onSigned,
   captureReceipt,
   restart,
+  limits,
 }: Readonly<{
   adapter: LaunchpadActionAdapter<Input, Fresh>;
   canSubmit?: () => boolean;
@@ -98,6 +102,8 @@ export function createActionController<Input, Fresh>({
   signers: SignerSource;
   input: Input;
   newReviewId?: () => string;
+  /** Optional: a last check, its turn come and the transaction ready. `NotSent` ends the action with its words. */
+  checkOpen?: (address: string, input: Input) => Promise<void>;
   /**
    * Optional: told the signed transaction's digest, its review and the input it was
    * reviewed for, once per signature, after the wallet returns a valid
@@ -113,6 +119,8 @@ export function createActionController<Input, Fresh>({
    * the last input stays. Failures and rejections always keep the input.
    */
   restart?: (input: Input) => Input;
+  /** Optional: without it, an action waits for as long as its wallet and Sui take. */
+  limits?: ActionLimits;
 }>): ActionController<Input> {
   const account = accountSwitchSignal;
   let state = initialActionState(input);
@@ -120,6 +128,7 @@ export function createActionController<Input, Fresh>({
   let connectedForAttempt: number | null = null;
   let deployment: BlastDeployment | null = null;
   let notifyReceipt: ReturnType<CaptureReceipt>;
+  let signedAt = 0;
   // The evidence the last ready review's transaction must show to succeed.
   let completion: CompletionExpectation = adapter.completion;
   const listeners = new Set<() => void>();
@@ -217,7 +226,7 @@ export function createActionController<Input, Fresh>({
   }
 
   async function resolvePreflight(current: Extract<ActionState<Input>, { phase: "preflighting" }>, signer: LaunchpadSigner) {
-    const result = await runFreshPreflight({ chain, signer, adapter, input: current.input, reviewId: newReviewId() });
+    const result = await inStep(() => runFreshPreflight({ chain, signer, adapter, input: current.input, reviewId: newReviewId() }), limits?.prepareMs ?? Infinity);
     if (result.outcome.status === "ready") {
       deployment = result.deployment;
       completion = result.completion ?? adapter.completion;
@@ -227,6 +236,14 @@ export function createActionController<Input, Fresh>({
 
   async function sign(current: Extract<ActionState<Input>, { phase: "signing" }>) {
     const { attempt, review } = current;
+    if (checkOpen) {
+      try {
+        await checkOpen(review.signer.address, current.input);
+      } catch (error) {
+        dispatch({ type: "signature-failed", attempt, message: error instanceof NotSent ? error.message : NOT_PREPARED });
+        return;
+      }
+    }
     signer = signers.current();
     if (!signer || signer.address !== review.signer.address || signer.chain !== review.signer.chain || signer.kind !== review.signer.kind) {
       dispatch({ type: "signature-failed", attempt, message: "The signing wallet changed. Review the transaction again." });
@@ -246,15 +263,17 @@ export function createActionController<Input, Fresh>({
       client: chain.client,
       signer,
       review,
-      onSigned:
-        onSigned &&
-        ((digest) => {
-          try {
-            onSigned({ digest, input: current.input, review });
-          } catch {
-            // The hook is optional; the submission goes ahead.
-          }
-        }),
+      limits,
+      onSigned: async (digest) => {
+        // Another tab can have sent one while the wallet was open.
+        await checkOpen?.(review.signer.address, current.input);
+        signedAt = Date.now();
+        try {
+          onSigned?.({ digest, input: current.input, review });
+        } catch {
+          // The hook is optional; the submission goes ahead.
+        }
+      },
     });
     switch (result.status) {
       case "rejected":
@@ -273,7 +292,7 @@ export function createActionController<Input, Fresh>({
     // Reconciling always follows a ready preflight, which records the deployment.
     // Should that ever fail, say so rather than leave the action reconciling.
     const outcome: ReconciliationOutcome = deployment
-      ? await reconcileTransaction({ client: chain.client, deployment, digest: current.digest, completion })
+      ? await reconcileTransaction({ client: chain.client, deployment, digest: current.digest, completion, timeoutMs: limits && Math.max(READ_MS, signedAt + limits.knownMs - Date.now()) })
       : {
           status: "pending",
           reason: "confirmation-pending",

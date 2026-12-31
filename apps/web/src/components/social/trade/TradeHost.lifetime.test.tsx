@@ -25,6 +25,7 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { setAccountSwitchVerifying } = await import("../account-selection.ts");
+const { sentTrades } = await import("./sent-trades.ts");
 const { useTradeHost } = await import("./TradeHost");
 const { walletIdentityQuery, walletIdentityScope } = await import("../queries");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -118,8 +119,10 @@ test("the shell looks for a trade that is still on its way after its panel is do
   assert.equal(moved, 1);
   await render("mia");
   settled = true;
-  assert.equal(sent.status === "pending" && await sent.recheck(), "confirmed");
+  await new Promise((resolve) => setTimeout(resolve, 4_500));
   assert.equal(moved, 1);
+  assert.deepEqual(sentTrades(fixtureWallet("wallet").address!).map((trade) => trade.digest), [digest], "it stays open for the day its trader is back");
+  window.localStorage.clear();
 });
 
 const OTHER_WALLET = normalizeSuiAddress("0xb0b");

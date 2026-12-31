@@ -82,7 +82,7 @@ export type ExecutedTrade = Readonly<{
 }>;
 
 export interface TradeLookup {
-  /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject. */
+  /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject, and so does an answer about another transaction or one with no checkpoint. */
   executed(digest: string, signal?: AbortSignal): Promise<ExecutedTrade | null>;
 }
 
@@ -100,7 +100,10 @@ export function fullnodeTradeLookup(client: () => Pick<ClientWithCoreApi, "core"
       const transaction = result.Transaction ?? result.FailedTransaction;
       const sender = transaction?.transaction?.sender;
       const effects = transaction?.effects;
-      if (!transaction || !effects || typeof sender !== "string") return null;
+      // An answer about another transaction, or one that is not final yet, settles nothing, and it does not mean unknown either.
+      if (!transaction || !effects || typeof sender !== "string" || effects.transactionDigest !== digest || transaction.checkpoint == null) {
+        throw new Error("The node did not answer about this transaction.");
+      }
       const used = effects.gasUsed;
       const gas = BigInt(used.computationCost) + BigInt(used.storageCost) - BigInt(used.storageRebate);
       const error = effects.status.error;
