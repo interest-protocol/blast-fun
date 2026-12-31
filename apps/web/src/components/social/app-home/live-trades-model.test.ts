@@ -11,7 +11,7 @@ const NOW = 1_800_000_000_000;
 const TYPE = `0x${"a".repeat(64)}::moon::MOON`;
 const WALLET = `0x${"7".repeat(64)}`;
 const coin = { coin_type: TYPE, presale_id: null, symbol: "MOON", name: "Moon", icon_url: null };
-const nobody = { people: new Map(), trades: new Map(), naming: true };
+const nobody = { trades: new Map(), naming: true };
 const shows = () => false;
 const AT = { nowMs: NOW, namedAtMs: 0 };
 
@@ -34,7 +34,7 @@ const tapeEvent = (cap: string | null, over: Partial<HomeActivityStreamEvent> = 
   ...event({ actor: { type: "account", callsign: "mooncat", avatar_url: null } as never, ...over }), market_cap_usd: cap,
 }) as never;
 /** One whole answer of the server; `more`: it stopped at its limit. */
-const read = (events: readonly ReadEvent[], more = false) => readTrades({ events, readAtMs: NOW, more });
+const read = (events: readonly ReadEvent[], more = false) => readTrades({ events, saidAtMs: NOW, more });
 const amountOf = (trade: LiveTrade) => sideTrade(trade, nobody, AT, shows).amount;
 
 const quiet = (type: string, atMs: number) => ({
@@ -94,10 +94,11 @@ test("a name the server's list brought lapses as one on the tape does, so a trad
   const tape = { ...nobody, trades: new Map([["100:4:0:0", { callsign: "mooncat", avatar: null, tone: "blue" as never }]]) };
   assert.equal(nameAt(named!, NOW + ANSWER_TTL_MS, tape), "mooncat", "the tape has asked since");
   // The reader holds the row, and the list was read again after its trader went private.
-  const [now] = readTrades({ events: [event()], readAtMs: NOW + 50_000, more: false }, { events: [tapeEvent("45000.00")], readAtMs: NOW, more: false, followed: true });
-  assert.deepEqual([now!.account, now!.capUsd], [undefined, 45_000], "of two answers the later one says who");
+  const [now] = readTrades({ events: [event()], saidAtMs: NOW + 50_000, more: false }, { events: [tapeEvent("45000.00")], saidAtMs: NOW, more: false, followed: true });
+  assert.deepEqual([now!.account, now!.followed, now!.capUsd], [undefined, undefined, 45_000], "of two answers the later one says who, and Following does not list them");
   assert.equal(nameAt(heldTrades([named!], [now!])[0]!, NOW + 50_000), "0x77…7777");
-  assert.deepEqual(heldTrades([named!], []), [named], "a row the panel no longer lists stays until the reader leaves");
+  const rows = [named!];
+  assert.equal(heldTrades(rows, []), rows, "a row the page no longer knows stays until the reader leaves");
 });
 
 test("the server's row replaces the same trade that landed", () => {
@@ -109,12 +110,12 @@ test("the server's row replaces the same trade that landed", () => {
 
 test("a trade made before its trader went public stays a wallet, also for the people who follow them now", () => {
   const person = { callsign: "mooncat", avatar: null, tone: "blue" as never };
-  const names = { people: new Map([[WALLET, person]]), trades: new Map(), naming: true };
+  const names = { trades: new Map(), naming: true };
   const [early] = read([event()]);
   assert.equal(sideTrade(early!, names, AT, shows).who!.href, `/wallet/${WALLET}`);
   assert.equal(sideTrade(landed({ position: "100:4:0:0" }), names, AT, shows).who!.href, `/wallet/${WALLET}`, "nor before the server has answered");
   assert.equal(sideTrade(landed({ position: "100:4:0:0" }), { ...names, trades: new Map([["100:4:0:0", person]]) }, AT, shows).who!.name, "mooncat");
-  const following = (answer: readonly LiveTrade[]) => followedTrades(mergeTrades(answer, [landed()], []), { people: names.people, coins: new Set() });
+  const following = (answer: readonly LiveTrade[]) => followedTrades(mergeTrades(answer, [landed()], []), { people: new Set(["mooncat"]), coins: new Set() });
   assert.deepEqual(following([early!]), [], "Following would say whose it is");
   assert.deepEqual(following([]), [], "also once the trade has left the server's page, or before it is there");
 });
@@ -162,7 +163,7 @@ test("a trade the server's page stops in the middle of keeps every part that was
   assert.deepEqual(shown(cut, [landed({ fills: new Map([[tickerFill("100:4"), { usd: 42, quote: null }]]) })]), ["$42"], "from the ticker, which had the whole of it");
   assert.deepEqual(shown(cut, []), [], "with nothing else to go by, no amount is better than a wrong one");
   assert.deepEqual(shown(whole, both), ["$42"], "a whole answer counts each part once");
-  assert.deepEqual(readTrades({ events: [newer, last], readAtMs: NOW, more: true }, { events: [last, first], readAtMs: NOW, more: false }).map(amountOf), ["$30", "$42"], "another page has the rest");
+  assert.deepEqual(readTrades({ events: [newer, last], saidAtMs: NOW, more: true }, { events: [last, first], saidAtMs: NOW, more: false }).map(amountOf), ["$30", "$42"], "another page has the rest");
 });
 
 test("a part seen before its checkpoint gives way whole to its own row, and only to that", () => {
@@ -184,16 +185,16 @@ test("a part seen before its checkpoint gives way whole to its own row, and only
 
 test("Following keeps trades by the people you follow, and of the coins you follow", () => {
   const person = { callsign: "rho", avatar: null, tone: "blue" as never };
-  const trades = [landed({ id: "wallet" }), landed({ id: "account", wallet: undefined, account: { ...person, readAtMs: NOW } }), landed({ id: "stranger", wallet: `0x${"9".repeat(64)}` })];
-  const people = new Map([[WALLET, person]]);
+  const trades = [landed({ id: "wallet" }), landed({ id: "account", wallet: undefined, account: { ...person, saidAtMs: NOW } }), landed({ id: "stranger", wallet: `0x${"9".repeat(64)}` })];
+  const people = new Set(["rho"]);
   assert.deepEqual(followedTrades(trades, { people, coins: new Set() }).map(({ id }) => id), ["account"], "a wallet alone never says whose a trade is");
-  const nobodyYet = { people: new Map(), coins: new Set<string>() };
+  const nobodyYet = { people: new Set<string>(), coins: new Set<string>() };
   const capped = [tapeEvent("45000.00")];
-  assert.equal(followedTrades(readTrades({ events: capped, readAtMs: NOW, more: false, followed: true }), nobodyYet).length, 1, "the viewer's own Following read does");
+  assert.equal(followedTrades(readTrades({ events: capped, saidAtMs: NOW, more: false, followed: true }), nobodyYet).length, 1, "the viewer's own Following read does");
   const everyone = read(capped);
   assert.equal(followedTrades(everyone, nobodyYet).length, 0, "everyone's feed doesn't, also when it brings the market cap");
   assert.equal(everyone[0]!.capUsd, 45_000);
-  assert.equal(followedTrades(trades, { people: new Map(), coins: new Set([TYPE]) }).length, 3);
+  assert.equal(followedTrades(trades, { people: new Set(), coins: new Set([TYPE]) }).length, 3);
 });
 
 test("a row says who, what and at which market cap, and hides the amount of the viewer's own trade", () => {

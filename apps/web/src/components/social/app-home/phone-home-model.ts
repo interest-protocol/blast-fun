@@ -62,10 +62,8 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, usd, venue } = trade;
   const fee = tickerFee(trade);
   const sellReturn = side === "sell" && venue === "blast_curve" && trade.position ? names.returns?.get(trade.position) : undefined;
-  // This fill's own answer first: it was read for this trade at this trade's time, so it is the exact
-  // one. Then the people the viewer follows, which names them on their very first fill, before any
-  // read lands, and covers a fill the indexer holds no row for.
-  const person = (trade.position ? names.trades.get(trade.position) : undefined) ?? (actor ? names.people.get(actor) : undefined);
+  // Only the server's answer for this very trade names its trader: whose a wallet is today says nothing about it.
+  const person = trade.position ? names.trades.get(trade.position) : undefined;
   return {
     id,
     expiresAt,

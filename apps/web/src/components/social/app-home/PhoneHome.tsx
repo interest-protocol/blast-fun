@@ -107,10 +107,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const { refresh: traded } = useShellPortfolioContext();
   const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live, home: {
     initial,
-    onTopTen: () => {
-      home.openTopTen();
-      window.scrollTo({ top: 0, behavior: "instant" });
-    },
+    onTopTen: home.openTopTen,
   } });
   useScrollAway("homeTop");
   // Off Launches, Swap reads its own rows while the reader picks a coin.

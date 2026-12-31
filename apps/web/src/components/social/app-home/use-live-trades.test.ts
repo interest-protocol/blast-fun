@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { landTrade } from "./live-trades-model.ts";
-import { heardTrade, NAMES_EVERY_MS, readAgainInMs, SHARED_MS } from "./use-live-trades.ts";
+import { heardTrade, NAMES_EVERY_MS, readAgainInMs, renewInMs, renewOnReturn, SHARED_MS } from "./use-live-trades.ts";
 
 const NOW = 1_800_000_000_000;
 const state = (over: object) => ({ state: { status: "success" as const, error: null, dataUpdatedAt: 0, errorUpdatedAt: 0, errorUpdateCount: 0, ...over } });
@@ -32,4 +32,17 @@ test("the committed hint of a trade replaces the early one's amount and dollars"
   assert.equal(rest.length, 0);
   assert.deepEqual([...trade!.fills.values()].map(({ usd, quote }) => [usd, quote?.atoms]), [[19.2, "6000000000"]]);
   assert.equal(trade!.position, "150:2:3:0", "now the server can say who made it");
+});
+
+test("a list that names somebody is read again before the names lapse, and one that names nobody is left alone", () => {
+  const listed = (type: "account" | "address", over: object = {}) => state({ data: { events: [{ actor: { type } }], saidAtMs: NOW }, dataUpdatedAt: NOW, ...over }) as unknown as Parameters<typeof renewInMs>[0];
+  const wait = renewInMs(listed("account"));
+  assert.ok(typeof wait === "number" && wait > 50_000 && wait < 60_000, String(wait));
+  assert.equal(renewInMs(listed("address")), false);
+  assert.equal(renewInMs(listed("account", { data: { events: [{ actor: { type: "account" } }], saidAtMs: NOW - 30_000 } })), 40_000, "an answer that was old already doesn't have it read twice as often");
+  const failed = listed("account", { status: "error", error: refusal(null), errorUpdatedAt: NOW, errorUpdateCount: 1 });
+  assert.ok(Number(renewInMs(failed)) >= 40_000);
+  assert.equal(renewOnReturn(listed("account"), NOW + 1_000), true, "the ordinary rule: only when stale");
+  assert.equal(renewOnReturn(listed("account"), NOW + 60_000), "always", "its turn passed while the tab was away");
+  assert.equal(renewOnReturn(failed, NOW + 1_000), false, "a failure's wait holds on return too");
 });

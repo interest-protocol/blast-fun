@@ -112,6 +112,9 @@ export function useQuickPreset(): QuickBuy {
   return useMemo(() => ({ ...preset, balancesHidden: amountsHidden }), [preset, amountsHidden]);
 }
 
+/** The tabs share the page's one scroll, so a tab opens at its top and not where the last one was left. */
+const toPageTop = () => window.scrollTo({ top: 0, behavior: "instant" });
+
 /**
  * Home's choices, shared by the phone and desktop trees: the tab, the lane, the view, each lane's
  * Filters sheet choices, each tab's Filters, Trending's sort, timeframe and Following chip and the ⚡ amount per pay
@@ -126,9 +129,15 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
   const quick = useQuickPreset();
   return {
     tab: prefs.tab,
-    openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
+    openTab: (tab: AppHomeTab) => {
+      update((now) => ({ ...now, tab }));
+      toPageTop();
+    },
     /** The whole Top 10: Trending over the day, in its own order and with every coin. */
-    openTopTen: () => update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, myCoins: false })),
+    openTopTen: () => {
+      update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, myCoins: false }));
+      toPageTop();
+    },
     lane: prefs.lane,
     pickLane: (lane: AppHomeColumn) => update((now) => ({ ...now, lane })),
     /** The desktop's Launches columns, and whether the reader changed them. */

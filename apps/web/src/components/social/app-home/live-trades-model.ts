@@ -33,9 +33,9 @@ export type LiveTrade = Readonly<{
   fills: ReadonlyMap<string, Fill>;
   /**
    * The trader's public account, or the wallet when no account names it; neither on a trade nobody reported a trader for.
-   * `readAtMs`: when the server said so. The account may go private after that, so its name lapses as one on the tape does.
+   * `saidAtMs`: when the server said so. The account may go private after that, so its name lapses as one on the tape does.
    */
-  account?: Readonly<{ callsign: string; avatar: string | null; readAtMs: number }>;
+  account?: Readonly<{ callsign: string; avatar: string | null; saidAtMs: number }>;
   wallet?: string;
   /** The viewer's own Following read has it. */
   followed?: true;
@@ -53,8 +53,8 @@ export const LIVE_KEPT = 200;
 export const LIVE_SHOWN = 40;
 /** A row of either read: everyone's newest trades, or the ones by people the viewer follows. */
 export type ReadEvent = HomeActivityStreamEvent | Extract<HomeFollowingResponse, { mode: "tape" }>["events"][number];
-/** One answer of the server, newest first. `more`: it stopped at its limit, with older rows left out. `followed`: it is the viewer's own Following read. */
-export type ReadPage = Readonly<{ events: readonly ReadEvent[]; readAtMs: number; more: boolean; followed?: true }>;
+/** One answer of the server, newest first. `saidAtMs`: when it said so, on this device's clock. `more`: it stopped at its limit, with older rows left out. `followed`: it is the viewer's own Following read. */
+export type ReadPage = Readonly<{ events: readonly ReadEvent[]; saidAtMs: number; more: boolean; followed?: true }>;
 const SIDES = { trade_buy: "buy", trade_sell: "sell", presale_commit: "join" } as const;
 
 /** `checkpoint:slot` of an event cursor: its transaction. */
@@ -89,10 +89,10 @@ function cutTransactions(pages: readonly ReadPage[]): ReadonlySet<string> {
   return new Set(ends.flatMap((end) => end === null || passed(end) ? [] : [end]));
 }
 
-/** Who made each row, by the page that was read last: an account that went private since the other page is not named again. */
+/** Who made each row, by the page the server said last: an account that went private since the other page is not named again. */
 function traders(pages: readonly ReadPage[]): ReadonlyMap<string, Pick<LiveTrade, "account" | "wallet">> {
-  return new Map(pages.toSorted((a, b) => a.readAtMs - b.readAtMs).flatMap(({ events, readAtMs }) => events.map(({ activity_id, actor }) => [
-    activity_id, actor.type === "account" ? { account: { callsign: actor.callsign, avatar: actor.avatar_url, readAtMs } } : { wallet: actor.address },
+  return new Map(pages.toSorted((a, b) => a.saidAtMs - b.saidAtMs).flatMap(({ events, saidAtMs }) => events.map(({ activity_id, actor }) => [
+    activity_id, actor.type === "account" ? { account: { callsign: actor.callsign, avatar: actor.avatar_url, saidAtMs } } : { wallet: actor.address },
   ] as const)));
 }
 
@@ -112,7 +112,8 @@ export function readTrades(...pages: readonly ReadPage[]): readonly LiveTrade[] 
       ...(cut.has(transactionOf(event.activity_id)) && { cut: true }),
       ...who.get(event.activity_id),
     };
-    trades.set(id, { ...last, ...(mine.has(event.activity_id) && { followed: true }), fills: new Map([...last.fills, ...fillsOf(event)]) });
+    // Nobody the viewer follows, once the last answer names nobody.
+    trades.set(id, { ...last, ...(mine.has(event.activity_id) && who.get(event.activity_id)?.account && { followed: true }), fills: new Map([...last.fills, ...fillsOf(event)]) });
   }
   return [...trades.values()];
 }
@@ -180,10 +181,14 @@ export function keepParts(before: readonly LiveTrade[], now: readonly LiveTrade[
   });
 }
 
-/** The rows the reader holds in place, each as the panel knows it now: a name that is gone or a corrected amount shows there too. */
-export function heldTrades(held: readonly LiveTrade[], now: readonly LiveTrade[]): readonly LiveTrade[] {
-  const known = new Map(now.map((trade) => [trade.id, trade]));
-  return held.map((trade) => known.get(trade.id) ?? trade);
+/**
+ * The rows the reader holds in place, each as the page knows it now (`known`, also past the end of the panel): a name that
+ * is gone or a corrected amount shows there too. The same list while nothing changed, so the caller can keep it.
+ */
+export function heldTrades(held: readonly LiveTrade[], known: readonly LiveTrade[]): readonly LiveTrade[] {
+  const now = new Map(known.map((trade) => [trade.id, trade]));
+  const rows = held.map((trade) => now.get(trade.id) ?? trade);
+  return rows.every((trade, at) => trade === held[at]) ? held : rows;
 }
 
 /** A new trade at the front of what has landed. A later report of the same trade can only add a part or its trader. */
@@ -237,7 +242,8 @@ export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTra
   return [...trades.values(), ...older].sort(byNewest);
 }
 
-export type Followed = Readonly<{ people: TapeNames["people"]; coins: ReadonlySet<string> }>;
+/** The callsigns and the coins the viewer follows. */
+export type Followed = Readonly<{ people: ReadonlySet<string>; coins: ReadonlySet<string> }>;
 
 /**
  * Only the trades of people the viewer follows, and of coins the viewer follows. Whose a trade is comes from the server's
@@ -245,15 +251,14 @@ export type Followed = Readonly<{ people: TapeNames["people"]; coins: ReadonlySe
  * owner may have been anonymous when they made the trade. So a trade that just landed joins at the next answer.
  */
 export function followedTrades(trades: readonly LiveTrade[], { people, coins }: Followed): readonly LiveTrade[] {
-  const names = new Set([...people.values()].map(({ callsign }) => callsign));
   const keys = new Set([...coins].map(statKey));
   return trades.filter(({ account, followed, coin }) =>
-    followed || (account !== undefined && names.has(account.callsign))
+    followed || (account !== undefined && people.has(account.callsign))
     || keys.has(statKey(coin.coin_type)) || (coin.presale_id !== null && keys.has(statKey(coin.presale_id))));
 }
 
 /** The names a read brought stand this long, as one on the tape does. */
-const lapseOf = ({ readAtMs }: NonNullable<LiveTrade["account"]>) => readAtMs + ANSWER_TTL_MS;
+const lapseOf = ({ saidAtMs }: NonNullable<LiveTrade["account"]>) => saidAtMs + ANSWER_TTL_MS;
 
 /** When a name last lapsed on these trades (0: none has), and when the next one does (null: none is left). */
 export function nameLapses(trades: readonly LiveTrade[], nowMs: number): Readonly<{ last: number; next: number | null }> {

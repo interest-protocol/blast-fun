@@ -265,7 +265,7 @@ function SocialShellContent({
           <CelebrationHost />
           <ThesisWindow />
           <LiveQueries />
-          <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />
+          <TapeNames />
           {commit.node}
           {claim.node}
           {trade.node}

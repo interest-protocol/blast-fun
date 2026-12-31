@@ -70,8 +70,8 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
 });
 
 test("ticker: a fill carries its side, wallet, and verified venue", () => {
-  /** Nobody is known here: no fill has been read and the viewer follows no one who has traded. */
-  const nobody = { trades: new Map(), people: new Map(), naming: true };
+  /** Nobody is known here: no fill has been read. */
+  const nobody = { trades: new Map(), naming: true };
   assert.equal(tickerTrade(null, nobody), null);
   const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false };
   const pill = tickerTrade({ ...fill, side: "buy" }, nobody);
@@ -91,7 +91,7 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
 test("ticker: a trade on its pool opens a graduated sale's coin at once", () => {
   const fill = { id: "t1", expiresAt: 8_000, coin: coin({ presale_id: `0x${"3".repeat(64)}` }), atMs: NOW, actor: null, amount: 12, pay: "SUI", big: false, side: "buy" } as const;
   const opens = (venue?: "blast_curve" | "bluefin" | "aftermath") => {
-    const pill = tickerTrade({ ...fill, venue }, { trades: new Map(), people: new Map(), naming: true })!;
+    const pill = tickerTrade({ ...fill, venue }, { trades: new Map(), naming: true })!;
     assert.match(pill.coin.href, /^\/presale\//);
     return opensMarket(pill.coin.href, desktopBuyOf(pill)!.coin as OpeningCoin);
   };
@@ -104,23 +104,17 @@ test("ticker: a buy by a public Blast account carries their callsign and face", 
   const fill = { id: "t1", position: "150:2:3:1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
   const maya = { callsign: "maya", avatar: "https://img/maya.png", tone: "violet" } as const;
   /** What this fill's own read answered: the exact answer, for this trade at this trade's time. */
-  const byTrade = { trades: new Map([[fill.position, maya]] as const), people: new Map(), naming: true };
-  /** And what the viewer's follows say, which names a person on any fill of theirs. */
-  const byFollow = { trades: new Map(), people: new Map([[fill.actor, maya]] as const), naming: true };
-
-  for (const [names, how] of [[byTrade, "read for this fill"], [byFollow, "followed by the viewer"]] as const) {
-    assert.deepEqual(tickerTrade(fill, names)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, `the pill draws her face and her callsign (${how})`);
-  }
+  const byTrade = { trades: new Map([[fill.position, maya]] as const), naming: true };
+  assert.deepEqual(tickerTrade(fill, byTrade)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, "the pill draws her face and her callsign");
   const stranger = tickerTrade({ ...fill, position: "150:9:9:9", actor: "0xsomebody" }, byTrade)?.who;
   assert.equal(stranger?.name.startsWith("0xso"), true, "a stranger keeps the short address");
   // A ball either way: a name landing while the fill is on screen must not shove the pill wider.
   assert.ok(stranger?.tone, "and still gets a ball, tinted from their wallet");
   assert.equal(stranger?.avatar, null);
-  assert.equal(tickerTrade({ ...fill, side: "sell" }, byFollow)?.who.name, "maya", "a later trade of hers is hers too, by the follow");
-  assert.equal(tickerTrade({ ...fill, position: undefined }, byFollow)?.who.name, "maya", "and a fill with no row of its own still carries the follow's name");
-  assert.ok(tickerTrade({ ...fill, position: undefined }, byTrade)?.who.name.startsWith("0x12"), "but such a fill cannot be read, so a stranger stays an address");
-  assert.equal(tickerTrade({ ...fill, actor: null }, { trades: new Map(), people: new Map(), naming: true })?.who.name, "A trader", "a fill that names no wallet names no one");
-  assert.ok(tickerTrade(fill, { trades: new Map(), people: new Map(), naming: true })?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
+  assert.ok(tickerTrade({ ...fill, position: "150:9:9:9" }, byTrade)?.who.name.startsWith("0x12"), "another trade of her wallet waits for its own answer: she may be private since");
+  assert.ok(tickerTrade({ ...fill, position: undefined }, byTrade)?.who.name.startsWith("0x12"), "and a fill nobody can be asked about stays an address");
+  assert.equal(tickerTrade({ ...fill, actor: null }, { trades: new Map(), naming: true })?.who.name, "A trader", "a fill that names no wallet names no one");
+  assert.ok(tickerTrade(fill, { trades: new Map(), naming: true })?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {
@@ -147,6 +141,9 @@ test("ticker: a corrected amount brings its own dollars, or none", () => {
     const { amount, usd } = reports.reduce<HomeTickerTrade>((now, report) => latestHomeTickerTrade(now, { ...early, usd: undefined, ...report })!, early);
     return [amount, usd];
   };
+  const guess = { ...early, early: true as const };
+  assert.deepEqual([latestHomeTickerTrade(guess, { ...early, position, usd: undefined })].map((now) => [now?.amount, now?.usd, now?.early]), [[10, undefined, undefined]], "the committed trade has no dollars, so the estimate's go too");
+  assert.equal(latestHomeTickerTrade(guess, { ...guess, usd: undefined })?.usd, "32", "another early report keeps them");
   assert.deepEqual(after({ position, amount: 6, usd: "19.2" }), [6, "19.2"]);
   assert.deepEqual(after({ position, amount: 6 }), [6, undefined], "the old amount's dollars are not its own");
   assert.deepEqual(after({ position, amount: 6, usd: null }, { position, amount: 6, usd: "19.2" }), [6, "19.2"], "its dollars can come later");
@@ -280,7 +277,7 @@ test("phone Home offers Sell on a tradable coin, in either view", () => {
 test("the ticker shows a return only for the exact curve sell, never another trade by that wallet", () => {
   const fill = { id: "150:2:3:0", position: "150:2:3:0", expiresAt: 8_000, coin: coin(), atMs: NOW, actor: "0x1234", amount: 12, pay: "SUI", big: false, side: "sell", venue: "blast_curve" } as const;
   const sellReturn = { costAtoms: "4", proceedsAtoms: "12" };
-  const names = { trades: new Map(), people: new Map(), naming: true, returns: new Map([[fill.position, sellReturn]]) };
+  const names = { trades: new Map(), naming: true, returns: new Map([[fill.position, sellReturn]]) };
   assert.deepEqual(tickerTrade(fill, names)?.sellReturn, sellReturn);
   assert.equal(tickerTrade({ ...fill, position: "150:2:4:0" }, names)?.sellReturn, undefined);
   assert.equal(tickerTrade({ ...fill, position: undefined }, names)?.sellReturn, undefined);

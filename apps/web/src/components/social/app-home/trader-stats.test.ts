@@ -408,9 +408,9 @@ test("a minute's dollars, count and net are of the same trades", () => {
   const slice = (ago: number, buys: number, sells: number, usd: string | null) => ({ slice_ms: NOW + 1_000 - ago, buys, sells, trades: buys + sells, volume_usd: usd, unpriced: usd === null ? 1 : 0 });
   // The calendar minute holds one sell; the 60 seconds hold the buy before it too.
   const across = { buys: 0, sells: 1, trades: 1, volume_usd: "7", buy_usd: "0", sell_usd: "7", unpriced: 0, change_bps: null, slices: [slice(50_000, 1, 0, "10"), slice(1_000, 0, 1, "7")] };
-  assert.deepEqual(minuteOf(across, NOW + 2_000), { usd: "$17", trades: [1, 1], net: null }, "two trades beside the dollars of two, and no net of one");
-  assert.deepEqual(minuteOf(across, NOW + 12_000), { usd: "$7", trades: [0, 1], net: null }, "the buy left both");
-  assert.deepEqual(minuteOf(across, NOW + 61_000), { usd: null, trades: [0, 0], net: null }, "nothing left: no trades, not the read's seven, nor its net of them");
+  assert.deepEqual(minuteOf(across, NOW + 2_000), { usd: "$17", trades: [1, 1], net: 3 }, "two trades beside the dollars and the net of two");
+  assert.deepEqual(minuteOf(across, NOW + 12_000), { usd: "$7", trades: [0, 1], net: -7 }, "the buy left all three");
+  assert.deepEqual(minuteOf(across, NOW + 61_000), { usd: null, trades: [0, 0], net: 0 }, "nothing left: no trades and no net, not the read's seven, nor its net of them");
   const swaps = { dex_swaps: { count: 7, to_ms: NOW, market_checkpoint: 1, sides: { buys: 4, sells: 3 } }, dex_volume: { usd: "50.00", usd_complete: true } };
   assert.deepEqual(minuteOf(across, NOW + 2_000, swaps).trades, [1, 1], "the read's count goes with the read's dollars");
   assert.deepEqual([minuteOf(across, NOW + 2_000, swaps, false).usd, minuteOf(across, NOW + 2_000, swaps, false).trades], ["$50", [4, 3]], "a feed that is down: both are the read's");
@@ -419,7 +419,16 @@ test("a minute's dollars, count and net are of the same trades", () => {
   assert.deepEqual(minuteOf(within, NOW + 2_000), { usd: "$17", trades: [1, 1], net: 3 }, "all in one minute: the net is of the same two");
   const unpriced = { ...within, volume_usd: null, buy_usd: null, unpriced: 1, slices: [slice(20_000, 1, 0, null), slice(1_000, 0, 1, "7")] };
   assert.deepEqual(minuteOf(unpriced, NOW + 2_000), { usd: null, trades: [1, 1], net: null }, "a trade without a price: counted, no dollars, and never the read's older net");
-  assert.deepEqual(minuteOf(unpriced, NOW + 42_000), { usd: "$7", trades: [0, 1], net: null }, "its slice left: dollars again");
+  assert.deepEqual(minuteOf(unpriced, NOW + 42_000), { usd: "$7", trades: [0, 1], net: -7 }, "its slice left: dollars again");
+});
+
+test("a minute's net stays while the seconds pass, and a slice that holds both sides says none", () => {
+  const slice = (ago: number, buys: number, sells: number, usd: string) => ({ slice_ms: NOW + 1_000 - ago, buys, sells, trades: buys + sells, volume_usd: usd, unpriced: 0 });
+  const frame = (slices: readonly object[]) => ({ buys: 1, sells: 1, trades: 2, volume_usd: "17", buy_usd: "10", sell_usd: "7", unpriced: 0, change_bps: null, slices });
+  const steady = frame([slice(40_000, 1, 0, "10"), slice(20_000, 0, 1, "7")]);
+  assert.deepEqual([2, 10, 19].map((after) => minuteOf(steady, NOW + after * 1_000).net), [3, 3, 3]);
+  assert.equal(minuteOf(steady, NOW + 30_000).net, -7, "the buy left");
+  assert.equal(minuteOf(frame([slice(40_000, 1, 0, "10"), slice(20_000, 1, 1, "17")]), NOW + 30_000).net, null, "one sum of both sides says no net");
 });
 
 test("trader stats: Top 10 states it leaves out service wallets only when the read says so, and a frame's figure keeps the rule", () => {

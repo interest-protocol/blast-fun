@@ -410,7 +410,7 @@ function netUsdOf(frame: CoinStatsFrame, each: NonNullable<NonNullable<CoinStats
  * Each window's flow the frame carries: [buyers, sellers, net buy USD]. Buyers and sellers are the launch
  * curve's. The net is what was bought less what was sold over every pool of the coin, so a graduated coin has one
  * too: in dollars of each trade's time, or from a server without those the quote (`buy_quote`, `sell_quote`, else the
- * curve's `net_quote_flow`) at its latest price. None beside a rolled volume that holds other trades.
+ * curve's `net_quote_flow`) at its latest price. A window counted over other trades than its rolled volume is left out.
  */
 function flowOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets): Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> {
   const f: Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> = {};
@@ -418,8 +418,9 @@ function flowOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets): Partial<Record
     const each = frame.windows?.[window];
     const sided = each?.buy_usd !== undefined || each?.sell_usd !== undefined || tapeNetQuote(each?.buy_quote, each?.sell_quote) !== null;
     if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined && !sided)) continue;
+    if (countsOtherTrades(frame, window, buckets)) continue;
     const tallyOf = (value: number | null | undefined) => (value == null ? null : Math.min(value, TALLY_MAX));
-    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), countsOtherTrades(frame, window, buckets) ? null : netUsdOf(frame, each)];
+    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), netUsdOf(frame, each)];
   }
   return f;
 }
@@ -518,6 +519,20 @@ export function rolledHomeLaneTrades(buckets: readonly HomeLaneBucket[], nowMs: 
     sells += sold;
   }
   return { buys, sells };
+}
+
+/**
+ * What those buckets bought less what they sold, in dollars to the cent. Null when one of them does not say: it holds a
+ * trade without a price, or both buys and sells, whose dollars come as one sum.
+ */
+export function rolledHomeLaneNet(buckets: readonly HomeLaneBucket[], nowMs: number): string | null {
+  const bought: string[] = [], sold: string[] = [];
+  for (const [until, usd, buys, sells] of buckets) {
+    if (until < nowMs) continue;
+    if (usd === null || buys === undefined || sells === undefined || (buys > 0 && sells > 0)) return null;
+    (sells > 0 ? sold : bought).push(usd);
+  }
+  return sidesNetUsd(decimalSum(bought), decimalSum(sold));
 }
 
 /** The exact sum of unsigned decimal strings. */

@@ -9,7 +9,7 @@ installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MarketStreamHub, coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
-const { usePortfolioPrices } = await import("./use-portfolio.tsx");
+const { boardPrices, usePortfolioPrices } = await import("./use-portfolio.tsx");
 const SUI = coinKey(SUI_COIN_TYPE)!;
 
 type Reread = Parameters<typeof usePortfolioPrices>[2];
@@ -148,4 +148,19 @@ test("a kept price goes too once the stream itself is lost, and a server's remov
   await s.state("over_budget");
   await s.lose("removed");
   assert.equal(s.text(), "null");
+});
+
+test("the board's price fills in for a coin the stream has no price for, and never replaces the stream's", () => {
+  const now = 1_800_000_000_000;
+  const type = `0x${"a".repeat(64)}::moon::MOON`;
+  const key = coinKey(type)!;
+  const wallet = { prices_as_of_ms: now - 60_000, coins: [{ coin_type: type }] } as unknown as SocialPortfolio;
+  const row = { coin_type: type };
+  const board = (asOfMs: number) => ({ board: { new: [row], graduating: [], graduated: [] }, nowMs: now, figuresOf: () => ({ priceUsd: "3", asOfMs }) }) as unknown as Parameters<typeof boardPrices>[2];
+  const none = new Map<string, number | null>();
+  assert.equal(boardPrices(new Map([[key, 6]]), wallet, board(now)).get(key), 6);
+  assert.equal(boardPrices(new Map([[key, null]]), wallet, board(now)).get(key), null, "a price the stream took back stays away");
+  assert.equal(boardPrices(none, wallet, board(now - 10_000)).get(key), 3);
+  assert.equal(boardPrices(none, wallet, board(now - 90_000)), none, "older than the wallet's own");
+  assert.equal(boardPrices(none, { ...wallet, prices_as_of_ms: undefined } as never, board(now - 600_000)), none, "too old to show");
 });

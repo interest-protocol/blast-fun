@@ -61,6 +61,7 @@ test("quick buys publish every tap at once and stay local to the mounted board",
 });
 
 test("choices: each applies to the latest prefs, so two in one press both hold", () => {
+  const scrolled: unknown[] = [];
   let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, sort: "gainers", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "5K" } } } } };
   const update = (change: (now: AppHomePrefs) => AppHomePrefs) => { saved = change(saved); };
   function Probe() {
@@ -69,7 +70,9 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
     home.setTabFilter("trending", NO_TAB_FILTER);
     home.setSort("trending");
     home.pickLane("graduated");
+    Object.assign(globalThis, { window: { scrollTo: (to: unknown) => { scrolled.push(to); } } });
     home.openTab("posts");
+    Reflect.deleteProperty(globalThis, "window");
     return null;
   }
   renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
@@ -77,4 +80,5 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
   assert.equal(saved.sort, "trending");
   assert.equal(saved.lane, "graduated");
   assert.equal(saved.tab, "posts");
+  assert.deepEqual(scrolled, [{ top: 0, behavior: "instant" }], "a tab opens at its top");
 });

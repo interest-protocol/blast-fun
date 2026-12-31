@@ -92,6 +92,8 @@ export type HomeTickerTrade = Readonly<{
   pay: string;
   /** What it was worth in dollars, when the trade's own report says. */
   usd?: string | null;
+  /** Only seen executed so far: its figures are an estimate, and its committed report replaces them whole. */
+  early?: boolean;
   big: boolean;
   expiresAt: number;
 }>;
@@ -106,10 +108,12 @@ export function sameHomeTrade(a: HomeTradeIdentity, b: HomeTradeIdentity) {
 
 /**
  * What a trade is worth after another report of it. The indexed fill's figures replace a preliminary report's whole, dollars
- * included, so a corrected amount never keeps the old one's dollars. Later reports of the same amount only bring their dollars.
+ * included, also when it has none, so neither a corrected amount nor an unpriced one keeps the estimate's dollars. Later
+ * reports of the same amount only bring their dollars.
  */
-function reportedQuote(current: HomeTickerTrade, incoming: HomeTickerTrade): Pick<HomeTickerTrade, "amount" | "pay" | "usd"> {
-  const { amount, pay, usd } = current;
+function reportedQuote(current: HomeTickerTrade, incoming: HomeTickerTrade): Pick<HomeTickerTrade, "amount" | "pay" | "usd" | "early"> {
+  const { amount, pay, usd, early } = current;
+  if (early && !incoming.early) return { amount: incoming.amount, pay: incoming.pay, usd: incoming.usd, early: undefined };
   const first = incoming.position !== undefined && !current.position;
   if (incoming.amount !== amount || incoming.pay !== pay) return first ? { amount: incoming.amount, pay: incoming.pay, usd: incoming.usd } : { amount, pay, usd };
   const verified = first || (incoming.position !== undefined && incoming.position === current.position);
@@ -130,7 +134,7 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
     // The verified fill can refine the amount while the cue keeps its original animation.
     const quote = reportedQuote(current, incoming);
     if (actor === current.actor && position === current.position && venue === current.venue && fees === current.fees
-      && quote.amount === current.amount && quote.pay === current.pay && quote.usd === current.usd) return current;
+      && quote.amount === current.amount && quote.pay === current.pay && quote.usd === current.usd && quote.early === current.early) return current;
     return { ...current, ...quote, actor, fees, position, venue };
   }
   const order = compareEventCursors(incoming.position ?? incoming.id, current.position ?? current.id);
@@ -465,7 +469,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, swap = false, physical = false, indexed = false }: Readonly<{
+  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, provisional = false, swap = false, physical = false, indexed = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
@@ -475,6 +479,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     quoteType?: string;
     quoteAtoms?: string;
     actor?: string;
+    provisional?: boolean;
     swap?: boolean;
     physical?: boolean;
     /**
@@ -502,6 +507,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       ? {
         id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, usd, big: solidLarge(usd),
         expiresAt: Date.now() + BUY_TICKER_MS,
+        early: provisional,
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;

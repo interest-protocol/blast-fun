@@ -4,11 +4,9 @@ import { useEffect } from "react";
 
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 
-import { useViewerStateStore } from "../ViewerState";
-import { useFollowingWallets, type FollowingAccount } from "./use-following-wallets.ts";
-import { EXPIRE_EVERY_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
+import { EXPIRE_EVERY_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, NAME_SHARED_MS, nameReadWait } from "./tape-name-pacing.ts";
 import { loadTraderName, TraderNameMissing, TraderNameRefused } from "./trader-name-read.ts";
-import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted, wantsSellReturn } from "./tape-names";
+import { expireTapeNames, learnTapeName, missTapeName, refuseTapeName, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted, wantsSellReturn } from "./tape-names";
 
 /** What one read came back with. A read never throws here, so the loop below needs no try of its own. */
 type NameAnswer =
@@ -57,44 +55,23 @@ async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<N
  * record of who the tape's wallets are, so a trade carries a name and a face instead of a short
  * address (`tape-names.ts`).
  *
- * Both of the map's fills live here. The followed-wallets read needs an account and answers before any
- * trade, so somebody the viewer follows is named immediately, even before a curve sell return arrives. The
- * per-fill read needs no account and names everybody else, one read per fill the tape shows by someone
- * this tab cannot already name. Nothing per viewer runs on the server when a trade lands.
+ * One read per fill the tape shows, the same for every viewer: it needs no account, and nothing per
+ * viewer runs on the server when a trade lands.
  *
  * Off when the device's "Show trader names" switch is off, and then nobody is named and nothing is
  * read. Asleep while the tab is hidden: a tape nobody is looking at needs no names.
  */
-export function TapeNames({ account, read: readName = loadTraderName }: Readonly<{
-  account: FollowingAccount | null;
+export function TapeNames({ read: readName = loadTraderName }: Readonly<{
   /** Tests: the one read this host makes on its own behalf. */
   read?: typeof loadTraderName;
 }>) {
   const { buyAlerts } = useDevicePrefs();
-  const viewer = useViewerStateStore();
-  const accountId = account?.accountId ?? null;
-  const { people, dataUpdatedAt } = useFollowingWallets(account);
 
   // Before the reads below, so a switch turned off collects no wallets in the meantime.
   useEffect(() => {
     setTapeNamesEnabled(buyAlerts);
     return () => setTapeNamesEnabled(false);
   }, [buyAlerts]);
-
-  // `dataUpdatedAt` as well as the people themselves: an unfollow drops a name below (and so does a
-  // failed refresh), and the next answer may be the very array we already had, which React Query hands
-  // back by the same reference. Every landed read reconciles; an answer that changes nothing is a no-op.
-  useEffect(() => {
-    if (people) setFollowedNames(people);
-    else forgetFollowedNames();
-  }, [people, dataUpdatedAt]);
-  // An unfollow here takes the followed fill's name off at once; the invalidated read then confirms it.
-  useEffect(() => viewer?.subscribeFollowWrites((target, following) => {
-    if (!following && target.kind === "account") forgetFollowedName(target.callsign);
-  }), [viewer]);
-  // Signing out or switching account: the next viewer follows their own people. A looked-up name is
-  // nobody's in particular, so it stays and its own window decides when it lapses.
-  useEffect(() => forgetFollowedNames, [accountId, buyAlerts]);
 
   // On its own clock, and whether or not the tab is in front: a name past its window comes off the
   // tape even when nothing is trading, which is what going private must mean for a tab left open.
@@ -146,12 +123,16 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
       const next = tapeNamesWanted()[0];
       if (!next) return;
       asking = true;
+      // As old as the answer can be: it may have been shared since before this tab asked, and the device may sleep before it lands.
+      const saidAt = Date.now() - NAME_SHARED_MS;
       const answer = await readOneName(next, readName);
       asking = false;
       if (!live) return;
       if (answer.outcome === "named") {
         failures = 0;
-        learnTapeName(next, answer.profile);
+        learnTapeName(next, answer.profile, saidAt);
+        // One that lapsed on its way names nobody.
+        expireTapeNames();
       } else if (answer.outcome === "refused") {
         refuseTapeName(next);
       } else if (answer.outcome === "missing") {
@@ -161,8 +142,6 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
         if (!missTapeName(next)) refuseTapeName(next);
       } else {
         failures += 1;
-        // A name that was holding the screen while this answer was on its way goes now.
-        failTapeName(next);
       }
       const wait = nameReadWait(failures);
       allowedAt = Date.now() + wait;
@@ -177,8 +156,12 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
     // What a hold, a hidden tab or a lost notification left behind, at whatever the holding-off says:
     // through `schedule`, so a sweep during an outage cannot shorten the hold or start a second chain.
     const sweep = window.setInterval(() => schedule(nameReadWait(failures)), LOOKUP_SWEEP_MS);
-    // A tab brought back to the front catches up on the fills it slept through, spread like any other.
-    const woke = () => void (document.visibilityState === "visible" && schedule(spread(LOOKUP_WAIT_MS)));
+    // A tab brought back to the front drops the names that lapsed while it slept, then catches up on the fills, spread like any other.
+    const woke = () => {
+      if (document.visibilityState === "hidden") return;
+      expireTapeNames();
+      schedule(spread(LOOKUP_WAIT_MS));
+    };
     document.addEventListener("visibilitychange", woke);
     return () => {
       live = false;

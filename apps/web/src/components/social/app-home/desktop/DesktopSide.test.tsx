@@ -5,6 +5,7 @@ import type { HomeActivityStreamPage } from "@blast/core/modules/social/contract
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { installTestDom, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { UseSocialAccount } from "../../use-social-account.ts";
 import type { Portfolio } from "../portfolio/use-portfolio.tsx";
 
 const { document } = installTestDom();
@@ -13,6 +14,8 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { environmentManager } = await import("@tanstack/react-query");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { SocialViewerProvider } = await import("../../SignInGate.tsx");
+const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { DesktopSide } = await import("./DesktopSide.tsx");
 const { ANSWER_TTL_MS, forgetTapeNames, setTapeNamesEnabled } = await import("../../buy-alerts/tape-names.ts");
 
@@ -33,10 +36,15 @@ const pageOf = (actor: object): HomeActivityStreamPage => ({
   window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, clock_ms: NOW, next_cursor: null, as_of: { checkpoint: 100, timestamp_ms: NOW, lag_ms: 0 },
 }) as unknown as HomeActivityStreamPage;
 
-async function side(t: TestContext, answer: () => Response) {
+/** An answer as the shared cache hands it out, `ageMs` after the server wrote it. */
+const said = (page: HomeActivityStreamPage, ageMs = 0) => Response.json({ ...page, clock_ms: Date.now() - ageMs }, { headers: { date: new Date(Date.now()).toUTCString() } });
+const wallet = { coins: null, state: { status: "loading" }, toggle: () => undefined } as unknown as Portfolio;
+const token = async () => "token";
+
+async function side(t: TestContext, answer: (path: string) => Response, account: string | null = null) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   let reads = 0;
-  t.mock.method(globalThis, "fetch", async () => { reads += 1; return answer(); });
+  t.mock.method(globalThis, "fetch", async (path: unknown) => { reads += 1; return answer(String(path)); });
   const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -50,12 +58,27 @@ async function side(t: TestContext, answer: () => Response) {
   const settle = async () => {
     for (let turn = 0; turn < 4; turn += 1) await act(async () => { await new Promise((resolve) => setImmediate(resolve)); t.mock.timers.tick(0); });
   };
-  await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
-    <DesktopSide board={null} guest latest={null} nowMs={NOW} on onHide={() => undefined} portfolio={{} as Portfolio} signIn={() => undefined} />
-  </AppRouterContext>)));
-  await settle();
+  const show = async (id: string | null) => {
+    const social = { status: id ? "ready" : "idle", account: id ? { account_id: id, wallets: [] } : null } as unknown as UseSocialAccount;
+    await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+      <SocialViewerProvider accountId={id} getAccessToken={id ? token : undefined} signedIn={id !== null}>
+        <SocialAccountContext value={social}>
+          <DesktopSide board={null} guest={id === null} latest={null} nowMs={NOW} on onHide={() => undefined} portfolio={wallet} signIn={() => undefined} />
+        </SocialAccountContext>
+      </SocialViewerProvider>
+    </AppRouterContext>)));
+    await settle();
+  };
+  await show(account);
   assert.match(container.textContent, /MOON/);
   return {
+    show,
+    text: () => container.textContent,
+    following: async () => {
+      const chip = [...container.querySelectorAll("button")].find((button) => button.textContent === "Following")!;
+      await act(async () => chip.click());
+      await settle();
+    },
     row: () => container.querySelector("li")!.textContent,
     reads: () => reads,
     pass: async (ms: number) => { await act(async () => t.mock.timers.tick(ms)); await settle(); },
@@ -65,12 +88,12 @@ async function side(t: TestContext, answer: () => Response) {
 
 test("a trader who went private leaves Live before their name lapses, also from a row the reader holds", async (t) => {
   let actor: object = MOONCAT;
-  const { row, reads, pass, hold } = await side(t, () => Response.json(pageOf(actor)));
+  const { row, reads, pass, hold } = await side(t, () => said(pageOf(actor)));
   assert.match(row(), /mooncat/);
-  await pass(ANSWER_TTL_MS - 5_000);
+  await pass(ANSWER_TTL_MS - 2_000);
   assert.match(row(), /mooncat/, "read again, and still true");
   assert.equal(reads(), 2);
-  await pass(20_000);
+  await pass(17_000);
   assert.match(row(), /mooncat/, "past the first answer's time");
   await hold();
   actor = WALLET;
@@ -82,7 +105,7 @@ test("a trader who went private leaves Live before their name lapses, also from 
 
 test("a name lapses when the list can't be read again, and names switched off and on don't bring it back", async (t) => {
   let busy = false;
-  const { row, pass } = await side(t, () => busy ? Response.json({ error: "busy" }, { status: 503 }) : Response.json(pageOf(MOONCAT)));
+  const { row, pass } = await side(t, () => busy ? Response.json({ error: "busy" }, { status: 503 }) : said(pageOf(MOONCAT)));
   busy = true;
   await pass(ANSWER_TTL_MS - 1);
   assert.match(row(), /mooncat/);
@@ -93,3 +116,31 @@ test("a name lapses when the list can't be read again, and names switched off an
   assert.doesNotMatch(row(), /mooncat/);
   assert.match(row(), /MOON/, "the trade itself stays");
 });
+
+test("a name in an answer the cache had held for 25 s lapses 25 s sooner", async (t) => {
+  let busy = false;
+  const { row, pass } = await side(t, () => busy ? Response.json({ error: "busy" }, { status: 503 }) : said(pageOf(MOONCAT), 25_000));
+  busy = true;
+  await pass(ANSWER_TTL_MS - 25_000 - 1);
+  assert.match(row(), /mooncat/);
+  await pass(1);
+  assert.doesNotMatch(row(), /mooncat/);
+});
+
+for (const [next, who] of [["other", "another account"], [null, "nobody"]] as const) {
+  test(`what one account follows leaves the panel at once when ${who} is looking, also under the pointer`, async (t) => {
+    const friend = pageOf({ ...MOONCAT, callsign: "friend" });
+    const mine = { events: friend.events.map(({ coin: { coin_type, presale_id, symbol, name, icon_url, lifecycle }, ...event }) => ({ ...event, coin: { coin_type, presale_id, symbol, name, icon_url, lifecycle }, activity_id: "95:2:0:0", entry_id: "a:95:2:0:0" })), window: "24h", clock_ms: NOW, mode: "tape", as_of: friend.as_of };
+    const { show, text, following, hold } = await side(t, (path) => {
+      if (path.includes("/following/wallets")) return Response.json({ wallets: [], people: [] });
+      if (path.includes("following")) return Response.json(mine);
+      return said(pageOf(WALLET));
+    }, "first");
+    await following();
+    assert.match(text(), /friend/);
+    await hold();
+    await show(next);
+    assert.doesNotMatch(text(), /friend/);
+    assert.match(text(), /0x77…7777/, "everyone's trades instead");
+  });
+}

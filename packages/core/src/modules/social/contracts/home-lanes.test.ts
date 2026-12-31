@@ -373,7 +373,7 @@ test("the net is of the dollars of each trade's own time, unknown while a side h
   assert.equal(net({ buy_usd: "2", sell_usd: null }), null);
   assert.equal(net({}), "1.00", "a server without the dollar sides: the quote at its latest price, as before");
   assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), "-1");
-  assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE - 40_000, ...sums("1") }, { slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), null,
+  assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE - 40_000, ...sums("1") }, { slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), undefined,
     "the calendar minute's net is not of the 60 s the volume beside it sums");
 });
 

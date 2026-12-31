@@ -300,7 +300,7 @@ async function homeLine(t: import("node:test").TestContext, { answer, shown = tr
 
 const list = (...events: readonly object[]) => async () => Response.json({
   window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, clock_ms: NOW, events, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 },
-});
+}, { headers: { date: new Date(NOW).toUTCString() } });
 const never = () => new Promise<Response>(() => undefined);
 
 test("Home's live line starts with the newest trade by someone else, and keeps the Top 10 under it when a trade lands", async (t) => {
@@ -373,7 +373,7 @@ test("only the trade on the line is asked about again, and only while it is ther
   await waitFor(() => /mooncat/.test(line()), "the newest trade");
   await lands(30_000, { position: "93:1:0:0" });
   assert.match(line(), /mooncat/, "an older trade that comes late is not news");
-  await act(async () => { learnTapeName("93:1:0:0", null); expireTapeNames(Date.now() + ANSWER_TTL_MS); });
+  await act(async () => { learnTapeName("93:1:0:0", null); expireTapeNames(Date.now() + ANSWER_TTL_MS - 4_000); });
   assert.deepEqual(tapeNamesWanted(), ["95:1:0:0"]);
   assert.match(line(), /mooncat/, "it keeps its name meanwhile");
   await leave();

@@ -3,6 +3,7 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { rolledHomeLaneNet } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
@@ -72,27 +73,53 @@ function usd(cents: string | null | undefined): number | null {
 
 /**
  * The window's net: the frame's when it carries one and is the newer count, else the read's. A frame
- * whose window has rolled past it, or one older than the read, gives way to the read.
+ * whose window has rolled past it, or one older than the read, gives way to the read. A 1m or 5m net the
+ * frame did not count over the trades its volume shows, or that a slice has left since, is added up from
+ * the slices still in the window while the feed is live (`old`: it is not, so the clock proves nothing).
  */
-function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
+function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null, old: boolean): TraderHealth {
   const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
-  const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
-  // A server older than `net_as_of_ms` dates its net by the activity window's end.
-  const readAtMs = readNet === null ? null : row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
+  const readAtMs = readNet === null ? null : readNetAtMs(row);
   const staler = readAtMs !== null && flowAtMs !== undefined && readAtMs > flowAtMs;
   // A 1m or 5m net sums slices: once a slice it counted has left the window the sum is wrong, and may even have
   // the wrong sign. The net is unknown until a count made after that slice left.
   const buckets = stat.windows[window]?.buckets;
-  const read: TraderHealth = readAtMs === null || !sliceLeftSince(buckets, readAtMs, nowMs) ? fromRead : { netRolled: true };
-  const sent = lapsed || staler ? undefined : stat.flow?.[window];
+  const read: TraderHealth = sliceLeftSince(buckets, readAtMs ?? undefined, nowMs) ? { netRolled: true } : fromRead;
+  const sent = staler ? undefined : flowNow(stat, window, nowMs);
   const live = usd(sent?.[2]);
+  if (live !== null && !sliceLeftSince(buckets, flowAtMs, nowMs)) return { netUsd: live };
+  const countedAtMs = stat.windows[window]?.atMs;
+  const rolled = netOfSlices(old ? undefined : buckets, countedAtMs, readAtMs, nowMs);
+  if (rolled !== null) return { netUsd: rolled };
   // The newest count knows of trades it cannot put in dollars: an older read's net, without them, is not the window's.
   if (sent && live === null) return {};
-  if (live === null) return read;
-  if (!sliceLeftSince(buckets, flowAtMs, nowMs)) return { netUsd: live };
-  return read.netUsd != null ? read : { netRolled: true };
+  if (live !== null) return read.netUsd != null ? read : { netRolled: true };
+  // The slices hold a trade the read came too early for.
+  return tradedSince(buckets, window, readAtMs, countedAtMs) ? {} : read;
+}
+
+/** The frame's own count of a window; undefined once the window has rolled past the whole of it. */
+function flowNow({ flow, flowAtMs }: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined) {
+  return nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window] ? undefined : flow?.[window];
+}
+
+/** When the read counted its net. A server older than `net_as_of_ms` dates it by the activity window's end. */
+function readNetAtMs(row: ReadTraderStats | undefined): number | null {
+  return row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
+}
+
+/** The net of the slices still in the window, counted at `countedAtMs`; null when they do not say, or a read is newer. */
+function netOfSlices(buckets: LiveWindow["buckets"], countedAtMs: number | undefined, readAtMs: number | null, nowMs: number | undefined): number | null {
+  if (!buckets || countedAtMs === undefined || (readAtMs ?? 0) > countedAtMs) return null;
+  return usd(rolledHomeLaneNet(buckets, nowMs ?? countedAtMs));
+}
+
+/** Whether a slice counted at `countedAtMs` may hold a trade from after `readAtMs`: it ended later than that. */
+function tradedSince(buckets: LiveWindow["buckets"], window: HomeTrendingWindow, readAtMs: number | null, countedAtMs: number | undefined): boolean {
+  if (!buckets || readAtMs === null || countedAtMs === undefined || countedAtMs <= readAtMs) return false;
+  return buckets.some(([until]) => until - HOME_WINDOW_MS[window] > readAtMs);
 }
 
 /** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */
@@ -201,7 +228,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
   // The rule is read from the held row even once its figures lapse: it is the server's policy, not a figure.
   const top10 = top10Share(stat, row, held?.trader_stats?.top10_excludes_services === true);
   if (!stat) return read ? merged(devShare(undefined, row), top10, readNetOf(row, window, readNet)) : top10;
-  return merged(devShare(stat, row), top10, netOf(stat, window, nowMs, row, readNet), {
+  return merged(devShare(stat, row), top10, netOf(stat, window, nowMs, row, readNet, old), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),

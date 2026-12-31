@@ -677,15 +677,22 @@ function useHoldings(input: HoldingsInput) {
   return { holdingsError, holdings, coinsRead: Boolean(finished ?? data), walletAt: walletReadAt(finished, data, isError), owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, confirmed, holdingsPending: wanted && !holdings, positions };
 }
 
-/** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
-function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
+/**
+ * The stream's prices, and a board row's for a held coin the stream has none of (a curve coin, or one past the tab's
+ * budget). The stream lets its own go when they age, so a row's price stands only while it is as young, and newer than the
+ * wallet's read.
+ */
+export function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
   if (!board?.board || !portfolio?.coins?.length) return streamed;
+  const readAsOf = Math.max(portfolio.prices_as_of_ms ?? 0, board.nowMs - PORTFOLIO_PRICE_MAX_AGE_MS);
   let prices: Map<string, number | null> | null = null;
   for (const coin of portfolio.coins) {
-    const row = boardCoin(board.board, coin.coin_type, coinKey);
     const type = coinKey(coin.coin_type);
-    const price = row ? Number(board.figuresOf(row).priceUsd) : Number.NaN;
-    if (!type || streamed.get(type) === null || !(price > 0) || !Number.isFinite(price)) continue;
+    const row = type && !streamed.has(type) ? boardCoin(board.board, coin.coin_type, coinKey) : undefined;
+    if (!type || !row) continue;
+    const { priceUsd, asOfMs } = board.figuresOf(row);
+    const price = Number(priceUsd);
+    if (!(price > 0) || !Number.isFinite(price) || (asOfMs ?? 0) <= readAsOf) continue;
     prices ??= new Map(streamed);
     prices.set(type, price);
   }

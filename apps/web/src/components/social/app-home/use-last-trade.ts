@@ -50,11 +50,11 @@ function useOneRead(on: boolean) {
  */
 function useNamed(trade: LiveTrade | null): void {
   const position = trade?.position;
-  const { callsign, avatar = null, readAtMs = 0 } = trade?.account ?? {};
+  const { callsign, avatar = null, saidAtMs = 0 } = trade?.account ?? {};
   useLayoutEffect(() => {
-    if (position === undefined || callsign === undefined || Date.now() - readAtMs >= ANSWER_TTL_MS) return;
-    learnTapeName(position, { callsign, avatarUrl: avatar }, readAtMs);
-  }, [position, callsign, avatar, readAtMs]);
+    if (position === undefined || callsign === undefined || Date.now() - saidAtMs >= ANSWER_TTL_MS) return;
+    learnTapeName(position, { callsign, avatarUrl: avatar }, saidAtMs);
+  }, [position, callsign, avatar, saidAtMs]);
 }
 
 /**
@@ -63,9 +63,9 @@ function useNamed(trade: LiveTrade | null): void {
  * line may ask the server, which it does only until a trade lands here.
  */
 export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeTickerTrade | null): LiveTrade | null {
-  const { data, dataUpdatedAt } = useOneRead(on && !ticker);
+  const { data } = useOneRead(on && !ticker);
   const board = useMemo(() => boardTrades(rowsOf(initial?.columns ?? null)), [initial]);
-  const trades = useMemo(() => mergeTrades(readTrades(everyonesPage(data, dataUpdatedAt)), [], board), [data, dataUpdatedAt, board]);
+  const trades = useMemo(() => mergeTrades(readTrades(everyonesPage(data)), [], board), [data, board]);
   const own = ownKeys(useContext(SocialAccountContext));
   const hides = useHidesOwn();
   const newest = trades.find(({ account, wallet }) => {

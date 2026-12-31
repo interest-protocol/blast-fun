@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { alive, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { alive, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, waitForPress, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
@@ -311,6 +311,20 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await eventually(() => page.evaluate(y => window.scrollY === y, top), `Back restores ${symbol}`);
   }
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: a tab opens at its top, not where the one before was scrolled to`, async (t) => {
+    const { page, row } = await openHome(t, { frame });
+    if (frame === "desktop") await page.setViewportSize({ width: 1024, height: 420 });
+    await waitForPress(page);
+    await row("MOON").waitFor();
+    await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
+    assert.equal(await page.evaluate(() => window.scrollY), 200);
+    await page.getByRole("tab", { name: "Trending", exact: true }).filter({ visible: true }).click();
+    await page.getByRole("tabpanel", { name: "Trending", exact: true }).waitFor();
+    await eventually(() => page.evaluate(() => window.scrollY === 0), "Trending opens at its top");
+  });
+}
 
 test("phone: Back from a followed coin restores Following and focus on that coin", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
