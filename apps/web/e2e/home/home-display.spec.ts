@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
+import { test, type TestContext } from "node:test";
+import { APP_HOME_PREFS_COOKIE, type AppHomePrefs } from "../../src/components/social/app-home/app-home-model.ts";
 
-import type { Page } from "playwright-core";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { eventually, openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
@@ -430,19 +429,37 @@ test("phone: a boost that starts while the list is open marks its coin at once, 
   assert.equal(await above("HALO", "QUILL"), true);
 });
 
-/** Presses the switch of Home's side panel, which starts closed. */
-const sideSwitch = (page: Page) => page.getByRole("button", { name: "Side panel", exact: true });
-
-test("desktop: the live trades stand beside the lanes from one press to the next", async (t) => {
-  const { page, row, live } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+/** Home on the desktop with these columns picked, and what its head and rows say. */
+async function openColumns(t: TestContext, prefs: Partial<AppHomePrefs>, { width = 1440, height = 900, ...options }: Partial<Parameters<typeof openHome>[1]> & Readonly<{ width?: number; height?: number }> = {}) {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify(prefs)) }, ...options });
+  const { page } = home;
+  await page.setViewportSize({ width, height });
   await waitForDesktopToolbar(page);
+  const lanes = page.getByRole("tabpanel", { name: "Launches" });
+  return {
+    ...home, lanes,
+    column: (name: string) => lanes.locator(".lane-col").filter({ has: page.getByRole("button", { name: `${name}, change this column` }) }),
+    names: async () => (await lanes.getByRole("heading", { level: 3 }).allInnerTexts()).map((name) => name.trim()),
+    /** Presses one line of the menu behind a column's name. */
+    menu: async (name: string, item: string) => {
+      await lanes.getByRole("button", { name: `${name}, change this column` }).click();
+      await page.getByRole("menuitem", { name: item }).click();
+      await page.getByRole("menu").waitFor({ state: "detached" });
+    },
+    add: async (name: string) => {
+      await page.getByRole("button", { name: "Add a column" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+      await lanes.getByRole("button", { name: `${name}, change this column` }).waitFor();
+    },
+  };
+}
+
+test("desktop: Live is one of the columns, and a reader's pointer holds its trades still", async (t) => {
+  const { page, row, live, column, add, names } = await openColumns(t, {});
   await live();
-  const trades = page.getByRole("region", { name: "Live trades" });
-  const toggle = sideSwitch(page);
-  assert.equal(await toggle.getAttribute("aria-expanded"), "false", "closed until the reader opens it");
-  const wide = (await row("MOON").boundingBox())!.width;
-  await toggle.click();
+  await add("Live");
+  assert.deepEqual(await names(), ["New", "Bonding", "Graduated", "Live"]);
+  const trades = column("Live");
   // Somebody they follow traded today, so it opens on Following.
   await trades.getByText("nova_k").first().waitFor();
   assert.deepEqual([...new Set(await trades.getByRole("listitem").locator("a").filter({ hasText: /^(rho|nova_k|sable|0x.*)$/ }).allInnerTexts())].sort(), ["nova_k", "rho", "sable"]);
@@ -462,67 +479,145 @@ test("desktop: the live trades stand beside the lanes from one press to the next
   assert.match(await newest.innerText(), /HALO/);
   await page.mouse.move(10, 10);
   await newest.getByRole("link", { name: /sold \$32 of PICO/ }).waitFor();
-
   await trades.getByRole("link", { name: /bought \$\d+ of \w+ at \$[\d.]+K market cap, / }).first().waitFor();
 
-  // Open, and on All, is how the next visit finds it.
+  // The column, on All, is how the next visit finds it.
   await page.reload();
   await waitForDesktopToolbar(page);
   await trades.getByText("0x66…6661").first().waitFor();
-  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-  assert.ok(wide > (await row("MOON").boundingBox())!.width + 60, "it takes its room from the lanes");
-  await trades.getByRole("button", { name: "Hide side panel" }).click();
-  await trades.waitFor({ state: "detached" });
-  await eventually(async () => Math.abs((await row("MOON").boundingBox())!.width - wide) <= 1, "the lanes take the room back");
-  await toggle.click();
-  await trades.getByText("0x66…6661").first().waitFor();
-
-  // On a short laptop Live still shows two trades above the bottom bar and scrolls to its last.
-  await page.setViewportSize({ width: 1366, height: 550 });
-  await page.mouse.move(400, 350);
-  await page.mouse.wheel(0, 700);
-  const bar = page.getByRole("button", { name: /^Buy preset/ });
-  const shown = async (index: number) => {
-    const [trade, frame] = await Promise.all([trades.getByRole("listitem").nth(index).boundingBox(), bar.boundingBox()]);
-    return trade !== null && frame !== null && trade.y + trade.height <= frame.y;
-  };
-  await eventually(() => shown(1), "two trades above the bottom bar");
-  const last = trades.getByRole("listitem").last();
-  await last.scrollIntoViewIfNeeded();
-  await eventually(() => shown(-1), "the last trade scrolls into view");
-
-  // The grid's extra control fits the same row.
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByRole("radio", { name: "Grid", exact: true }).click();
-  const tops = await Promise.all([page.getByRole("tab", { name: "Launches", exact: true }), toggle].map(async (item) => (await item.boundingBox())!.y));
-  assert.ok(Math.abs(tops[0]! - tops[1]!) < 8, "the toolbar stays one row");
-  await page.getByRole("radio", { name: "List", exact: true }).click();
-
-  // A window without room for them gives the lanes everything, and loses the switch.
-  await page.setViewportSize({ width: 1200, height: 900 });
-  await trades.waitFor({ state: "hidden" });
-  assert.equal(await toggle.isVisible(), false);
+  assert.deepEqual(await names(), ["New", "Bonding", "Graduated", "Live"]);
 });
 
-test("desktop: Trending has the side panel too, and Top 10 and Dev step aside while it is open", async (t) => {
-  const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await waitForDesktopToolbar(page);
-  await sideSwitch(page).click();
-  await page.getByRole("tab", { name: "Trending", exact: true }).click();
-  const trades = page.getByRole("region", { name: "Live trades" });
-  await trades.getByRole("listitem").nth(3).waitFor();
-  const table = page.getByRole("table", { name: /^Trending coins/ });
-  const head = (name: string) => table.locator("[role=columnheader]", { hasText: new RegExp(`^${name}$`) });
-  await head("Net").waitFor();
-  await head("Liquidity").waitFor();
-  for (const name of ["Top 10", "Dev"]) assert.equal(await head(name).isVisible(), false, `${name} steps aside`);
+test("desktop: a visitor's Live shows everybody's trades, and Following asks them to sign in", async (t) => {
+  const { page, column, add } = await openColumns(t, {}, { signedIn: false });
+  await add("Live");
+  const trades = column("Live");
+  await trades.getByRole("listitem").nth(7).waitFor();
+  await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
+  await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
+});
 
-  await page.getByRole("button", { name: "Hide side panel" }).click();
-  await trades.waitFor({ state: "detached" });
-  for (const name of ["Net", "Top 10", "Dev"]) await head(name).waitFor();
-  await page.getByRole("tab", { name: "Launches", exact: true }).click();
-  assert.equal(await sideSwitch(page).getAttribute("aria-expanded"), "false", "one choice for both tabs");
+test("desktop: up to six columns are added, moved and removed, and the next visit has them in that order", async (t) => {
+  const { page, names, menu, add } = await openColumns(t, {});
+  const layouts = page.getByRole("radiogroup", { name: "Column layout" }).or(page.getByRole("tablist", { name: "Column layout" }));
+  assert.equal(await layouts.count(), 0, "three columns look the same in every layout");
+  for (const name of ["Positions", "Movers", "Most holders"]) await add(name);
+  await layouts.waitFor();
+  assert.equal(await page.getByRole("button", { name: "Add a column, 6 is the most" }).getAttribute("aria-disabled"), "true");
+  await menu("Positions", "Move left");
+  await menu("New", "Move right");
+  await menu("Movers", "Remove column");
+  const left = ["Bonding", "New", "Positions", "Graduated", "Most holders"];
+  assert.deepEqual(await names(), left);
+  await page.reload();
+  await waitForDesktopToolbar(page);
+  assert.deepEqual(await names(), left);
+  await menu("Bonding", "Back to Blast’s columns");
+  assert.deepEqual(await names(), ["New", "Bonding", "Graduated"]);
+  await layouts.waitFor({ state: "detached" });
+});
+
+const SIX = ["new", "graduating", "graduated", "positions", "live", "movers"] as const;
+
+test("desktop: six columns stand in one row that scrolls, in two rows, or all side by side, and the choice is kept", async (t) => {
+  const { page, lanes, column } = await openColumns(t, { columns: SIX, top: false }, { width: 1470, height: 650 });
+  const layout = (name: string) => page.getByRole("radio", { name }).or(page.getByRole("tab", { name }));
+  const boxes = () => lanes.locator(".lane-col").evaluateAll((all) => all.map((lane) => { const { x, y, right } = lane.parentElement!.getBoundingClientRect(); return { x, y, right }; }));
+  const rowsOf = (all: Awaited<ReturnType<typeof boxes>>) => new Set(all.map(({ y }) => Math.round(y))).size;
+  await column("New").locator("[data-list-row]").first().waitFor();
+
+  const one = await boxes();
+  assert.equal(rowsOf(one), 1);
+  assert.ok(one.at(-1)!.right > 1470, "the last ones wait past the edge");
+  await layout("Two rows").click();
+  await eventually(async () => rowsOf(await boxes()) === 2, "two rows");
+  await layout("All in one row").click();
+  await eventually(async () => { const all = await boxes(); return rowsOf(all) === 1 && all.every(({ x, right }) => x >= 0 && right <= 1470); }, "all six on the screen");
+  const cut = await lanes.locator("[data-list-row] b").evaluateAll((names) => names.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent));
+  assert.deepEqual(cut, [], "no name is cut");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), "the page itself has nowhere to scroll");
+
+  await page.reload();
+  await waitForDesktopToolbar(page);
+  await column("Movers").locator("[data-list-row]").first().waitFor();
+  assert.ok((await boxes()).at(-1)!.right <= 1470, "still all in one row");
+});
+
+test("desktop: Back from a coin finds each column where it was left", async (t) => {
+  const { page, lanes, column } = await openColumns(t, { columns: SIX, top: false }, { width: 1470, height: 650 });
+  await column("Movers").locator("[data-list-row]").nth(6).waitFor();
+  const places = () => page.locator("[data-scrolls]").evaluateAll((all) => all.map(({ scrollTop, scrollLeft }) => [Math.round(scrollTop), Math.round(scrollLeft)]));
+  await lanes.locator("[data-scrolls=board]").evaluate((board) => { board.scrollLeft = board.scrollWidth; });
+  await lanes.locator("[data-scrolls=new]").evaluate((lane) => { lane.scrollTop = 144; });
+  await lanes.locator("[data-scrolls=movers]").evaluate((lane) => { lane.scrollTop = 216; });
+  await page.waitForTimeout(300);
+  const left = await places();
+  assert.ok(left[0]![1]! > 300, "the last column is in view");
+  assert.deepEqual([left[1]![0], left[6]![0]], [144, 216]);
+  await column("Movers").locator("[data-list-row] a.lr2-lnk").nth(4).click();
+  await page.waitForURL(/\/coin\//);
+  await page.goBack({ waitUntil: "commit" });
+  await eventually(async () => JSON.stringify(await places()) === JSON.stringify(left), async () => `${JSON.stringify(await places())} is not ${JSON.stringify(left)}`);
+});
+
+test("desktop: a column leaves out what its reader takes out, one press does the same in all, and it is kept", async (t) => {
+  const { page, column } = await openColumns(t, { columns: ["new", "graduating", "movers"] }, { width: 1470 });
+  const coin = (name: string) => column(name).locator("[data-list-row]").first();
+  const facts = async (name: string) => { const row = coin(name); return {
+    graph: await row.locator("[data-signals]").isVisible(), cap: /\$[\d.]+K/.test(await row.locator(".lr-end").innerText()), copy: await row.getByRole("button", { name: /^Copy/ }).first().isVisible(), buy: await row.getByRole("button", { name: /^Quick buy/ }).count() > 0,
+  }; };
+  await coin("Movers").waitFor();
+  const all = { graph: true, cap: true, copy: true, buy: true };
+  assert.deepEqual([await facts("New"), await facts("Movers")], [all, all]);
+
+  await column("Movers").getByRole("button", { name: "What Movers shows" }).click();
+  const part = (name: string) => page.getByRole("group", { name: "Show" }).getByRole("button", { name, exact: true });
+  for (const name of ["Graph", "Copy and links", "Quick buy"]) await part(name).click();
+  assert.equal(await part("Graph").getAttribute("aria-pressed"), "false");
+  const less = { graph: false, cap: true, copy: false, buy: false };
+  assert.deepEqual([await facts("New"), await facts("Movers")], [all, less], "the other columns keep theirs");
+  await page.getByRole("button", { name: "Use for all columns" }).click();
+  await page.keyboard.press("Escape");
+  await eventually(async () => JSON.stringify(await facts("New")) === JSON.stringify(less), "New follows");
+  await page.reload();
+  await waitForDesktopToolbar(page);
+  await coin("Movers").waitFor();
+  assert.deepEqual([await facts("Bonding"), await facts("Movers")], [less, less]);
+
+  // One of Blast's stages has them under its filters.
+  await column("New").getByRole("button", { name: /filter/i }).first().click();
+  for (const name of ["Graph", "Quick buy"]) await part(name).click();
+  assert.deepEqual([await facts("New"), await facts("Movers")], [{ ...less, graph: true, buy: true }, less]);
+});
+
+test("desktop: with the keyboard a column is changed, moved and removed, and the focus stays on the board", async (t) => {
+  const { page, lanes, names } = await openColumns(t, {});
+  const press = async (name: string, item: string, role: "menuitem" | "menuitemradio" = "menuitem") => {
+    await lanes.getByRole("button", { name: `${name}, change this column` }).press("Enter");
+    await page.getByRole(role, { name: item, exact: true }).press("Enter");
+    await page.getByRole("menu").waitFor({ state: "detached" });
+  };
+  const focused = (name: string) => eventually(() => page.evaluate((label) => document.activeElement?.getAttribute("aria-label") === label, `${name}, change this column`), async () => `the focus is on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}, not ${name}`);
+  await press("Bonding", "Movers", "menuitemradio");
+  await focused("Movers");
+  await press("Movers", "Move left");
+  await focused("Movers");
+  assert.deepEqual(await names(), ["Movers", "New", "Graduated"]);
+  await press("Movers", "Remove column");
+  await focused("New");
+  await press("Graduated", "Remove column");
+  await focused("New");
+});
+
+test("desktop: a list that did not load says so in its column, beside Retry", async (t) => {
+  const { page, add, column } = await openColumns(t, {});
+  let down = true;
+  await page.route((url) => url.pathname.startsWith("/api/") && /trending/.test(url.href), (route) => down ? route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } }) : route.fallback());
+  await add("Movers");
+  await column("Movers").getByText("Movers did not load").waitFor({ timeout: 30_000 });
+  down = false;
+  await column("Movers").getByRole("button", { name: "Retry Movers" }).click();
+  await column("Movers").locator("[data-list-row]").first().waitFor();
 });
 
 for (const frame of ["desktop", "phone"] as const) {
@@ -558,19 +653,7 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 }
 
-test("desktop: a visitor's side panel starts closed on All, and Following asks them to sign in", async (t) => {
-  const { page } = await openHome(t, { frame: "desktop", signedIn: false, reducedMotion: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await waitForDesktopToolbar(page);
-  const trades = page.getByRole("region", { name: "Live trades" });
-  assert.equal(await trades.count(), 0);
-  await sideSwitch(page).click();
-  await trades.getByRole("listitem").nth(7).waitFor();
-  await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
-  await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
-});
-
-test("desktop: a column's name puts another list there, which is kept until Blast's order comes back", async (t) => {
+test("desktop: a column's name puts another list there, which is kept until Blast's columns come back", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForDesktopToolbar(page);
@@ -612,7 +695,7 @@ test("desktop: a column's name puts another list there, which is kept until Blas
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await lanes.getByRole("button", { name: "Movers, change this column" }).click();
-  await page.getByRole("menuitem", { name: "Back to Blast’s order" }).click();
+  await page.getByRole("menuitem", { name: "Back to Blast’s columns" }).click();
   await lanes.getByRole("button", { name: "New, change this column" }).waitFor();
   assert.deepEqual(await names(), ["New", "Bonding", "Graduated"]);
   await page.reload();

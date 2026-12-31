@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 
-import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
 for (const view of ["list", "grid"] as const) {
@@ -472,8 +471,10 @@ test("phone: a graduation lights the Graduated button and moves no row", async (
 });
 
 test("desktop: the reader picks Trending's columns and their order, and Reset brings Blast's back", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: true })) } });
+  const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
   const { page } = home;
+  // A window with no room for Price, so the first press has a column to add.
+  await page.setViewportSize({ width: 1400, height: 900 });
   await waitForDesktopToolbar(page);
   await page.getByRole("tab", { name: "Trending" }).first().click();
   await page.locator("[data-list-row]").first().waitFor();
@@ -491,9 +492,11 @@ test("desktop: the reader picks Trending's columns and their order, and Reset br
     await page.keyboard.press("Alt+ArrowUp");
     await page.getByRole("button", { name: `Move Volume, position ${at} of 12` }).waitFor();
   }
-  const own = ["vol", "trend", "mc", "c1", ...blast.slice(blast.indexOf("vol") + 1).filter((column) => column !== "tx")];
-  own.splice(own.indexOf("hold") + 1, 0, "price");
-  await eventually(async () => (await shown()).join() === own.join(), async () => `${own} not ${await shown()}`);
+  // The order is the reader's; how many of them stand is the window's, and Price takes more room than Trades did.
+  const order = ["vol", ...blast.filter((column) => column !== "vol" && column !== "tx")];
+  order.splice(order.indexOf("hold") + 1, 0, "price");
+  await eventually(async () => { const now = await shown(); return now.includes("price") && now[0] === "vol" && now.join() === order.filter((column) => now.includes(column)).join(); }, async () => `${order} not ${await shown()}`);
+  const own = await shown();
   const texts = await page.locator("[data-list-row] [role=row]").first().getByRole("cell").allTextContents();
   assert.match(texts[2], /^\$/, "a row's figures follow the heads");
   await page.reload();

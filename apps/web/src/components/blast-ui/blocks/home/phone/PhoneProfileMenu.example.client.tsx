@@ -13,7 +13,7 @@ const viewer = { accountId: "kai", callsign: "kaimoreno", displayName: "Kai More
 
 /** Home lends Display, Theme and its guide to the menu. */
 function HomeMenus({ children }: Readonly<{ children: ReactNode }>) {
-  return <HomeDisplay value={{ open: false, setOpen: none, focus: false, setFocus: none, top: false, setTop: none, side: false, setSide: none }}><HomeAppearanceMenu value={none}>{children}</HomeAppearanceMenu></HomeDisplay>;
+  return <HomeDisplay value={{ open: false, setOpen: none, focus: false, setFocus: none, top: false, setTop: none }}><HomeAppearanceMenu value={none}>{children}</HomeAppearanceMenu></HomeDisplay>;
 }
 
 /** `children` is the wallet list; `unfolded` shows it open. */

@@ -33,6 +33,8 @@
   padding: 0 var(--gap) 4rem var(--page-gutter);
 }
 .shell[data-no-aside] .main { padding-right: var(--page-gutter); }
+/* Home with four columns or more fits the screen by itself (`DesktopHome.module.css`). */
+.main:has(:global([data-arranged])) { min-height: 0; }
 
 /* A right column with nothing in it is not kept, so a missing presale or a receipt stands in the middle.
    A presale's own page keeps it: its side box is on its way. */

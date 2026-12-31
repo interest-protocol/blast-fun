@@ -14,9 +14,6 @@ type Display = {
   top: boolean;
   setFocus: (focus: boolean) => void;
   setTop: (open: boolean) => void;
-  /** The desktop's side panel (Live, or Traders to follow on the Theses tab). */
-  side: boolean;
-  setSide: (open: boolean) => void;
 };
 export type DisplaySettings = Pick<Display, "open" | "setOpen" | "focus" | "setFocus">;
 export const HomeDisplay = createContext<Display | null>(null);

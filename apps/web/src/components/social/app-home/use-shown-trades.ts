@@ -46,7 +46,7 @@ const NO_TRADES: readonly LiveTrade[] = [];
  * it now, and the newer ones wait in `now`, for `showNew` or for the reader to leave.
  */
 export function useShownTrades({ still, nowMs, ...input }: Parameters<typeof useLiveTrades>[0] & Readonly<{ still: boolean; nowMs: number }>) {
-  const { trades: now, known, names, answered, failed, onRetry } = useLiveTrades(input);
+  const { trades: now, known, names, answered, listed, failed, onRetry } = useLiveTrades(input);
   const { following } = input;
   const hides = useHidesOwn();
   const [held, setHeld] = useViewers<Readonly<{ following: boolean; trades: readonly LiveTrade[] }> | null>(null);
@@ -65,6 +65,7 @@ export function useShownTrades({ still, nowMs, ...input }: Parameters<typeof use
     now,
     line: (trade: LiveTrade): TradeLineModel => tradeLine(trade, names, { nowMs, namedAtMs }, hides),
     showNew: () => { if (now) setHeld({ following, trades: now }); },
+    listed,
     failed,
     onRetry,
   };

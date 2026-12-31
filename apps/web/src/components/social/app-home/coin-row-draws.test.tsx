@@ -75,7 +75,7 @@ function Desktop({ coins, tab, tap = noop, view, following = false, nowMs = NOW,
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
   if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} live={false} onAll={noop} own={{ positions: false, following }} portfolio={HOLDINGS}
     bar={{ list: "trending", onList: noop, timeframe: "24h", onTimeframe: noop }} />;
-  return <LaunchesPanel {...shared} portfolio={PORTFOLIO} signIn={noop} streaming={false} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
+  return <LaunchesPanel latest={null} {...shared} portfolio={PORTFOLIO} signIn={noop} streaming={false} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
     live={{ arrivals: { seq: 0, items: [] }, trails: new Map(), health: "live" } as unknown as ComponentProps<typeof LaunchesPanel>["live"]}
     paid={{ coins: [], until: new Map(), clockMs: NOW }} personal={PERSONAL} pops={new Map()}
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;

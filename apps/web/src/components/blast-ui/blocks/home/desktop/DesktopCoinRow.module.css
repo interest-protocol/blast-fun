@@ -215,3 +215,28 @@
 [data-blast-ui] .details > svg { width:100%; height:3rem; margin-block-end:.25rem; }
 /* The caution mark hangs in front of the market cap. */
 [data-blast-ui] .cap { position: relative; }
+
+/* Six columns side by side: the name comes first. The icons and the graph wait for a wider column, the figures step down. */
+@container (width < 17rem) {
+  [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals],
+  [data-blast-ui] [data-desktop-home] .row .line > :is(button, [data-links]),
+  [data-desktop-home] .row .line :global(.lr2-hot) { display: none; }
+  [data-density] [data-desktop-home] .row:global(.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
+  [data-density] [data-desktop-home] .tile { --picture: 2.25rem; }
+  [data-desktop-home] .row :global(.lr-end) { min-inline-size: 0; }
+  [data-blast-ui] [data-desktop-home] .row .line > b.ticker { font-size: .9375rem; }
+  [data-blast-ui] [data-desktop-home] .row :global(.lr-end)[data-cap]::before,
+  [data-blast-ui] [data-desktop-home] .row :global(.lr-mc) { font-size: 1rem; }
+}
+
+/* What the reader took out of this column's rows (`ColumnParts`). */
+:global([data-hide~="graph"]) .row:global(.lr2) > [data-signals],
+:global([data-hide~="cap"]) .row :global(.lr-end) > :global(.lr-mc),
+:global([data-hide~="change"]) .row :global(.lr-end) > :global(.k-delta),
+:global([data-hide~="cap"][data-hide~="change"]) .row > :global(.lr-end),
+:global([data-hide~="details"]) .row > .main > :global(.k-row-sub),
+:global([data-hide~="links"]) .row .line > :is(button, [data-links]) { display: none; }
+/* Without the graph a narrow row keeps no room for it under the words. */
+:global([data-hide~="graph"]) .row:global(.lr2.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
+/* The ticker alone stands in the middle of its picture. */
+:global([data-hide~="details"]) .row:global(.lr2) > .main:global(.k-row-main) { display: flex; flex-direction: column; justify-content: center; }

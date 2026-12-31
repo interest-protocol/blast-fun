@@ -39,7 +39,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     queryKey: ["fixture"], queryFn: () => new Promise<AppHome>(() => {}),
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: board, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
-  return <LaunchesPanel portfolio={{} as ComponentProps<typeof LaunchesPanel>["portfolio"]} signIn={noop} streaming={false}
+  return <LaunchesPanel latest={null} portfolio={{} as ComponentProps<typeof LaunchesPanel>["portfolio"]} signIn={noop} streaming={false}
     personal={{ held: false, heldOf: undefined, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
     buyMode={buyMode}
@@ -81,6 +81,13 @@ test("an empty desktop Launches grid uses one quiet lane message", () => {
   assert.match(html, /data-empty-state.*?<svg/);
   assert.match(html, /No new launches/);
   assert.doesNotMatch(renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid pending /></PresetPrefsProvider>), mascot);
+});
+
+// Fails if anything besides rows stands in an empty column: it would then say nothing at all.
+test("in the list every empty column says so, beside one with coins", () => {
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid coins={[CAT]} view="list" /></PresetPrefsProvider>);
+  for (const words of [/No bonding coins/, /No graduated coins/]) assert.match(html, words);
+  assert.doesNotMatch(html, /No new launches/);
 });
 
 test("a failed personal filter never claims the lane is empty", () => {

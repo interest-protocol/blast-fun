@@ -6,7 +6,7 @@ import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { columnsText, savedTable, type OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
-import { COLUMN_WORD, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { COLUMN_LAYOUTS, COLUMN_WORD, partsText, savedColumns, savedParts, type ColumnLayout, type HiddenParts, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
@@ -82,12 +82,14 @@ export type AppHomePrefs = Readonly<{
   focus?: boolean;
   /** The Top 10 strip. Open until the reader closes it, so only a close is kept. */
   top?: boolean;
-  /** The desktop's side panel. Closed until the reader opens it, so only an open one is kept. */
-  side?: boolean;
   /** Whose trades that panel's Live lists, once the reader picked. */
   live?: LiveBy;
   /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
   columns?: readonly LaunchColumn[];
+  /** How four columns or more are laid out; one row that scrolls sideways when it is left out. */
+  layout?: Exclude<ColumnLayout, "row">;
+  /** What the columns' rows leave out. */
+  hidden?: HiddenParts;
   /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
   table?: OwnColumns;
   view: AppHomeView;
@@ -255,9 +257,10 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   return {
     ...(prefs.focus === true && { focus: true }),
     ...(prefs.top === false && { top: false }),
-    ...(prefs.side === true && { side: true }),
     ...livePref(prefs.live),
     ...columnsPref(prefs.columns),
+    ...layoutPref(prefs.layout),
+    ...hiddenPref(savedParts(prefs.hidden)),
     ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
@@ -286,6 +289,13 @@ function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
   const columns = savedColumns(value);
   return columns ? { columns } : {};
 }
+
+export function layoutPref(value: unknown): Pick<AppHomePrefs, "layout"> {
+  const layout = pick(value, COLUMN_LAYOUTS, "row");
+  return layout === "row" ? {} : { layout };
+}
+
+const hiddenPref = (hidden: HiddenParts | null): Pick<AppHomePrefs, "hidden"> => hidden ? { hidden } : {};
 
 const tablePref = (table: OwnColumns | null): Pick<AppHomePrefs, "table"> => table ? { table } : {};
 
@@ -331,9 +341,10 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   return encodeURIComponent(JSON.stringify({
     ...(prefs.focus && { focus: true }),
     ...(prefs.top === false && { top: false }),
-    ...(prefs.side === true && { side: true }),
     ...livePref(prefs.live),
     ...columnsPref(prefs.columns),
+    ...layoutPref(prefs.layout),
+    ...(prefs.hidden && { hidden: partsText(prefs.hidden) }),
     ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
