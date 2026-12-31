@@ -92,3 +92,26 @@ test("unexpected worker exit and invalid cloned output fail closed without leavi
     for (let attempt = 0; attempt < 3; attempt++) await assert.rejects(execute(coin, deployment));
   }
 });
+
+test("a build nobody waits for any more gives back its place in line", async () => {
+  const kinds = {
+    presale: (worker: () => Worker) => { const build = createCoinTemplateExecutor({ timeoutMs: 60_000, worker }); return () => build(coin, deployment); },
+    launch: (worker: () => Worker) => { const build = createMemeTemplateExecutor({ timeoutMs: 60_000, worker }); return () => build.bytecode({} as MemeBytecodeInput); },
+  };
+  for (const [kind, executor] of Object.entries(kinds)) {
+    let starts = 0;
+    const build = executor(() => { starts++; return new Worker(hanging, { env: {}, stdout: true, stderr: true }); });
+    const scope = createRequestWork(createAfterResponseScheduler());
+    const asked = Array.from({ length: 3 }, () => new AbortController());
+    const [first, second, third] = asked.map(({ signal }) => runWithRequestWork(scope, async (): Promise<unknown> => build(), signal).catch((error: unknown) => error));
+    while (starts < 2) await pause(1);
+    const gone = new Error("The page was closed");
+    asked[2]!.abort(gone);
+    assert.equal(await Promise.race([third, pause(5_000, "still in line")]), gone, kind);
+    asked[0]!.abort();
+    asked[1]!.abort();
+    await Promise.all([first, second]);
+    assert.equal(starts, 2, `${kind}: its worker never starts`);
+    await scope.complete();
+  }
+});

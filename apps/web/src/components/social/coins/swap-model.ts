@@ -1,6 +1,6 @@
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
-import type { TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
+import { quoteGaveUp, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { EMPTY_TRADE_AMOUNT, tradeSide, tradeTicketCta, type TradeBlock, type TradeTicketCta, type TradeAmount } from "../trade/trade-ticket.ts";
 import { canTrade, openPresaleOf } from "./pay-route";
 import { atomsToField } from "#web/components/social/trade/trade-ticket.ts";
@@ -642,19 +642,20 @@ export function tradeOpening(argument: string | undefined): Readonly<{ pair: Swa
 }
 
 const PRICES_UNAVAILABLE = "Couldn’t get a price. Try again.";
-/** An outage is asked again on its own every 5 s (`tradeQuoteDueInMs`), so the line says so instead of asking for a retry. */
+/** An outage and a busy server are asked again on their own (`tradeQuoteDueInMs`), so the line says so instead of asking for a retry. */
 const PRICES_RETRYING = "Couldn’t get a price. Checking again…";
 
 /**
  * Why there is no price, when the read failed, with what to do next (WS-4); a short
- * balance is the off button's reason on the line above it, said once. An outage reads
- * that prices are asked again (they are, every 5 s), an unknown failure the prices'
+ * balance is the off button's reason on the line above it, said once. An outage and a busy server read
+ * that prices are asked again while they are, an unknown failure the prices'
  * own sentence, never the generic "temporarily unavailable"; the code line stays
  * under it (docs/errors.md).
  */
 export function quoteDiagnostic(snapshot: Pick<TradeQuoteSnapshot, "error" | "loading">): string | null {
   if (snapshot.error === null || snapshot.loading) return null;
   const { code } = snapshot.error;
-  const text = code === "service_unavailable" ? PRICES_RETRYING : code === null ? PRICES_UNAVAILABLE : publicErrorCopy(code, PRICES_UNAVAILABLE);
+  const again = code === "service_unavailable" || (code === "busy" && !quoteGaveUp(snapshot));
+  const text = again ? PRICES_RETRYING : code === null || code === "busy" ? PRICES_UNAVAILABLE : publicErrorCopy(code, PRICES_UNAVAILABLE);
   return diagnosticMessage(text, snapshot.error);
 }

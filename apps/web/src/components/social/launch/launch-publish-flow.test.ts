@@ -340,3 +340,13 @@ test("a refunded publication says what to do for the server that answered it", a
     }), words);
   }
 });
+
+test("a full server after the fee was paid never reads as a step that didn’t start", async () => {
+  const terms = { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" };
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "busy" } }, { status: 503 }) },
+    client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: "00000000-0000-4000-8000-000000000605", version: 1, creator: CREATOR, fee: "wallet", progress: () => {},
+    postQuantum: terms, paymentState: "paid", refundsToDraft: true, sign: () => assert.fail(),
+  }), { code: "busy", message: /couldn’t confirm delivery to your wallet/ });
+});

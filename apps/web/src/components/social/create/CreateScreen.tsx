@@ -22,7 +22,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { useActiveWallet } from "../use-active-wallet";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import { AllowlistReview } from "./AllowlistReview";
-import { fetchDraft, fetchLatestDraftId, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
+import { fetchDraft, fetchLatestDraftId, oneAtATime, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
 import { createStore, guestDispositionForOwner, persistGuestDraft, restoreGuestDraft, useCreateState, type CreateState, type GuestChoice, type GuestDisposition } from "./create-store";
 import { CreateView, DRAFT_NOT_LOADED } from "./CreateView";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
@@ -523,6 +523,8 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
   ensureSaved: () => Promise<boolean>;
   toast: CreateToast;
 }>) {
+  const [inTurn] = useState(oneAtATime);
+
   const onLogo = useCallback(
     async (file: File) => {
       const controller = session.current;
@@ -543,13 +545,13 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
         toast("Your logo couldn’t upload", { tone: "error", sub: diagnosticMessage("Check your connection, then try again.") });
         return;
       }
-      const result = await uploadLogo(api(controller.signal), createStore.get().draftId!, file);
+      const result = await inTurn(() => uploadLogo(api(controller.signal), createStore.get().draftId!, file));
       if (controller.signal.aborted) { finish(); return; }
       if (result.status === "ok") createStore.adopt(result.body, true);
       else toast("Your logo couldn’t upload", { tone: "error", sub: diagnosticMessage((result.status === "refused" && LOGO_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
       finish();
     },
-    [api, ensureSaved, toast, session],
+    [api, ensureSaved, inTurn, toast, session],
   );
 
   /** R3-25: the sale's cover, uploaded as it is picked (the gate refuses one over 4 MB before reading it). */
@@ -573,24 +575,25 @@ function useCreateImages({ api, session, ensureSaved, toast }: Readonly<{
         toast("Your banner couldn’t upload", { tone: "error", sub: diagnosticMessage("Check your connection, then try again.") });
         return;
       }
-      const result = await uploadCover(api(controller.signal), createStore.get().draftId!, file);
+      const result = await inTurn(() => uploadCover(api(controller.signal), createStore.get().draftId!, file));
       if (controller.signal.aborted) { finish(); return; }
       if (result.status === "ok") createStore.adopt(result.body, true);
       else toast("Your banner couldn’t upload", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
       finish();
     },
-    [api, ensureSaved, toast, session],
+    [api, ensureSaved, inTurn, toast, session],
   );
 
   const onCoverRemove = useCallback(async () => {
     const current = createStore.get();
     const controller = session.current;
     if (current.phase !== "ready" || !controller || controller.signal.aborted || !current.draftId || current.version === 0) return;
-    const result = await removeCover(api(controller.signal), current.draftId);
+    const { draftId } = current;
+    const result = await inTurn(() => removeCover(api(controller.signal), draftId));
     if (controller.signal.aborted) return;
     if (result.status === "ok") createStore.adopt(result.body, true);
     else toast("The banner is still there", { tone: "error", sub: diagnosticMessage((result.status === "refused" && COVER_REFUSALS[result.code]) || "Check your connection, then try again.", result) });
-  }, [api, toast, session]);
+  }, [api, inTurn, toast, session]);
 
   return { onLogo, onCover, onCoverRemove };
 }

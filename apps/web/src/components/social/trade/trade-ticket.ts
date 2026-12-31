@@ -117,6 +117,8 @@ export const WAITING = { session: "Restoring your session", balance: "Checking y
 
 /** The one-press fix for a balance that could not be read. */
 export const BALANCE_FAILED = "Balance didn’t load. Try again";
+/** The one-press fix for a price that is not asked again on its own. */
+export const PRICE_FAILED = "Price didn’t load. Try again";
 
 /** The coin takes no trades: no amount and no wallet changes that. */
 export const NOT_TRADING: TradeBlock = { reason: "This coin isn’t trading right now", tone: "wrong" };

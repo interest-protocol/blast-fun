@@ -46,7 +46,8 @@ export type TradeQuoteSnapshot = Readonly<{
   quote: SocialTradeQuote | null;
   shown: SocialTradeQuote | null;
   loading: boolean;
-  error: Readonly<{ code: string | null; requestId?: string; httpStatus?: number | null; retryAfterSeconds?: number | null }> | null;
+  /** `waitMs` comes with `busy` only: `busyQuoteWaitMs`. */
+  error: Readonly<{ code: string | null; requestId?: string; httpStatus?: number | null; retryAfterSeconds?: number | null; waitMs?: number | null }> | null;
 }>;
 
 export const IDLE_TRADE_QUOTE: TradeQuoteSnapshot = { key: null, quote: null, shown: null, loading: false, error: null };
@@ -81,7 +82,24 @@ export const DEFAULT_TRADE_QUOTE_POLICY: TradeQuotePolicy = {
 };
 
 /** Why the last ask failed: a published refusal's code (and its `Retry-After`), or null for anything else. */
-export type TradeQuoteFailure = Readonly<{ code: string | null; retryAfterSeconds: number | null; requestId?: string; httpStatus?: number | null }>;
+export type TradeQuoteFailure = Readonly<{ code: string | null; retryAfterSeconds: number | null; requestId?: string; httpStatus?: number | null; waitMs?: number | null }>;
+
+/** The waits after one `busy` answer in a row, two, and so on, before their spread. */
+const BUSY_QUOTE_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
+
+/**
+ * How long a quote waits after its `answers`th `busy` in a row, so that a full server is asked less and less, and
+ * never by everyone in the same second. Null once it has been asked often enough: then the surface offers Retry.
+ */
+export function busyQuoteWaitMs(answers: number, retryAfterSeconds: number | null, spread = Math.random()): number | null {
+  const wait = BUSY_QUOTE_WAITS_MS[answers - 1];
+  return wait === undefined ? null : Math.max(wait, (retryAfterSeconds ?? 0) * 1_000) + spread * wait;
+}
+
+/** Blast was busy each time and is not asked again on its own: only the trader's press asks. */
+export function quoteGaveUp({ error }: Pick<TradeQuoteSnapshot, "error">): boolean {
+  return error?.code === "busy" && error.waitMs === null;
+}
 
 function quoteBusyRetryMs(seconds: number | null): number {
   return (seconds !== null && Number.isFinite(seconds) && seconds > 0 ? seconds : SOCIAL_TRADE_QUOTE_BUSY_RETRY_SECONDS) * 1_000;
@@ -92,7 +110,8 @@ function quoteBusyRetryMs(seconds: number | null): number {
  * before it expires (at least 1 s on), a browser-routed estimate after `shownRefreshMs`
  * (a coin not trading yet, or a pool out for a moment, is retried until it is; `no_pool` is not: nothing routes it, so
  * it waits for another amount or pair), `rate_limited` after its `Retry-After`,
- * `pool_unavailable`, `service_unavailable` and `busy` after their `Retry-After` or 5 s on every surface, another failure after
+ * `pool_unavailable` and `service_unavailable` after their `Retry-After` or 5 s on every surface, `busy` after its own
+ * growing wait and then no more (`busyQuoteWaitMs`), another failure after
  * its `Retry-After` or `retryMs` where the surface re-asks failures. Null:
  * not until the question changes.
  */
@@ -101,14 +120,17 @@ export function tradeQuoteDueInMs(
   nowMs: number,
   policy: TradeQuotePolicy,
 ): number | null {
-  if (state.failure !== null) {
-    const after = state.failure.retryAfterSeconds === null ? null : state.failure.retryAfterSeconds * 1_000;
-    if (state.failure.code === "quote_busy") return quoteBusyRetryMs(state.failure.retryAfterSeconds);
-    if (state.failure.code === "rate_limited") return after ?? policy.rateLimitedMs;
-    // A moved pool or an outage passes: ask again on its own, so no surface needs a Retry button for it.
-    if (["pool_unavailable", "service_unavailable", "busy"].includes(state.failure.code ?? "")) return after ?? TRADE_QUOTE_RETRY_MS;
-    return policy.retryMs === null ? null : (after ?? policy.retryMs);
-  }
+  if (state.failure !== null) return failureDueInMs(state.failure, policy);
   if (state.quote === null) return null;
   return requoteInMs(state.quote, nowMs) ?? (["not_tradable", "pool_unavailable"].includes(state.quote.unavailable_reason ?? "") ? TRADE_QUOTE_RETRY_MS : state.routed === true ? policy.shownRefreshMs : null);
+}
+
+function failureDueInMs({ code, retryAfterSeconds, waitMs }: TradeQuoteFailure, policy: TradeQuotePolicy): number | null {
+  const after = retryAfterSeconds === null ? null : retryAfterSeconds * 1_000;
+  if (code === "busy") return waitMs ?? null;
+  if (code === "quote_busy") return quoteBusyRetryMs(retryAfterSeconds);
+  if (code === "rate_limited") return after ?? policy.rateLimitedMs;
+  // A moved pool or an outage passes: ask again on its own, so no surface needs a Retry button for it.
+  if (code === "pool_unavailable" || code === "service_unavailable") return after ?? TRADE_QUOTE_RETRY_MS;
+  return policy.retryMs === null ? null : (after ?? policy.retryMs);
 }

@@ -11,7 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
 import { useSocialViewer } from "../SignInGate";
-import { DEFAULT_TRADE_QUOTE_POLICY, tradeQuoteDueInMs, tradeQuoteKey, type TradeQuoteFailure, type TradeQuotePolicy, type TradeQuoteRead, type TradeQuoteSnapshot } from "./trade-quotes";
+import { busyQuoteWaitMs, DEFAULT_TRADE_QUOTE_POLICY, tradeQuoteDueInMs, tradeQuoteKey, type TradeQuoteFailure, type TradeQuotePolicy, type TradeQuoteRead, type TradeQuoteSnapshot } from "./trade-quotes";
 
 /**
  * The one trade-quote engine (OA-38; the rules are `trade-quotes.ts`): a
@@ -92,8 +92,25 @@ class QuoteBusyRefusal extends QueryRefusal {
   readonly retryJitterMs = Math.random() * 1_000;
 }
 
+/** Blast had no free place for the question. `waitMs` is drawn once per answer, as above; null: not asked again on its own. */
+class BusyRefusal extends QueryRefusal {
+  readonly waitMs: number | null;
+  constructor(answers: number, options: Readonly<{ retryAfterSeconds: number | null; requestId?: string; httpStatus?: number | null }>) {
+    super("busy", options);
+    this.waitMs = busyQuoteWaitMs(answers, options.retryAfterSeconds);
+  }
+}
+
+/** How many `busy` answers in a row each question got. A press of Retry, or coming back to the question, starts over. */
+const busyAnswers = new WeakMap<object, number>();
+const questionOf = (client: QueryClient, queryKey: readonly unknown[]) => client.getQueryCache().find({ queryKey, exact: true });
+function forgetBusy(client: QueryClient, queryKey: readonly unknown[]): void {
+  const question = questionOf(client, queryKey);
+  if (question) busyAnswers.delete(question);
+}
+
 const failureOf = (error: unknown): TradeQuoteFailure =>
-  error instanceof PublicError ? { code: error.code, retryAfterSeconds: error.retryAfterSeconds, ...(error.requestId ? { requestId: error.requestId } : {}), ...(error.httpStatus !== null ? { httpStatus: error.httpStatus } : {}) } : { code: null, retryAfterSeconds: null };
+  error instanceof PublicError ? { ...(error instanceof BusyRefusal ? { waitMs: error.waitMs } : {}), code: error.code, retryAfterSeconds: error.retryAfterSeconds, ...(error.requestId ? { requestId: error.requestId } : {}), ...(error.httpStatus !== null ? { httpStatus: error.httpStatus } : {}) } : { code: null, retryAfterSeconds: null };
 
 /** The cache key: the request, who asks and the viewer, as plain values (equal requests are one entry). */
 function cacheKey(request: SocialTradeQuoteRequest | null, scope: string, viewer: string | null) {
@@ -161,7 +178,9 @@ export function useTradeQuoteQuery(options: TradeQuoteOptions): TradeQuoteState 
     invalidate: () => { void client.invalidateQueries({ queryKey: quoteRead.queryKey, exact: true, refetchType: "none" }); },
     show: (quote) => { if (key !== null) client.setQueryData<Answered>(quoteRead.queryKey, { quote, at: Date.now(), routed: false }); },
     refresh: (refreshOptions = {}) => {
-      if (key !== null) void refetch({ cancelRefetch: refreshOptions.cancel === true });
+      if (key === null) return;
+      forgetBusy(client, quoteRead.queryKey);
+      void refetch({ cancelRefetch: refreshOptions.cancel === true });
     },
   };
 }
@@ -169,10 +188,17 @@ export function useTradeQuoteQuery(options: TradeQuoteOptions): TradeQuoteState 
 function quoteQueryOptions(request: SocialTradeQuoteRequest | null, read: TradeQuoteRead, scope: string, viewerKey: string | null, policy: TradeQuotePolicy) {
   const quoteRead = {
     queryKey: cacheKey(request, scope, viewerKey),
-    queryFn: async ({ signal }: Readonly<{ signal: AbortSignal }>): Promise<Answered> => {
+    queryFn: async ({ signal, client, queryKey }: Readonly<{ signal: AbortSignal; client: QueryClient; queryKey: readonly unknown[] }>): Promise<Answered> => {
       if (request === null) throw new QueryTransientError("Nothing to quote.");
       const at = Date.now();
       const answer = await read(request, signal);
+      if (answer.status === "refused" && answer.code === "busy") {
+        const question = questionOf(client, queryKey);
+        const answers = (question ? busyAnswers.get(question) ?? 0 : 0) + 1;
+        if (question && !signal.aborted) busyAnswers.set(question, answers);
+        throw new BusyRefusal(answers, answer);
+      }
+      forgetBusy(client, queryKey);
       if (answer.status === "ok") return { quote: answer.quote, at, routed: answer.routed === true };
       if (answer.status === "refused") {
         const Refusal = answer.code === "quote_busy" ? QuoteBusyRefusal : QueryRefusal;
@@ -220,8 +246,8 @@ function useTradeQuoteLiveness(
       const answeredAt = state.failure === null ? dataUpdatedAt : errorUpdatedAt;
       const due = tradeQuoteDueInMs(state, answeredAt, state.policy);
       if (due === null) return;
-      const busy = error instanceof QuoteBusyRefusal;
-      const deadline = answeredAt + due + (busy ? error.retryJitterMs : 0);
+      const busy = error instanceof QuoteBusyRefusal || error instanceof BusyRefusal;
+      const deadline = answeredAt + due + (error instanceof QuoteBusyRefusal ? error.retryJitterMs : 0);
       const retry = () => {
         handle = undefined;
         if (document.visibilityState === "hidden") return;
@@ -295,7 +321,10 @@ function useSettledTradeRequest(client: QueryClient, quoteRead: ReturnType<typeo
   // in flight when one is out); `settled` then enables the query, which joins that read.
   const askSettled = useRef<() => void>(() => undefined);
   useEffect(() => {
-    askSettled.current = () => void client.prefetchQuery(quoteRead);
+    askSettled.current = () => {
+      forgetBusy(client, quoteRead.queryKey);
+      void client.prefetchQuery(quoteRead);
+    };
   });
   const [settled, setSettled] = useState<string | null>(null);
   // A question that changes (even back to one asked before) waits for its own pause, unless its answer is
