@@ -134,7 +134,7 @@ export function fullnodeTradeLookup(client: () => SuiGrpcClient): TradeLookup {
         minimumOutFailed: minimumOutFailed(error, () => transaction.transaction?.kind.ProgrammableTransaction?.commands),
       };
     },
-    neverRuns: ({ digest, bytes }, signal) => expiredWithoutExecution(client(), { digest, transaction: toBase64(bytes) }, signal, true),
+    neverRuns: ({ digest, bytes }, signal) => expiredWithoutExecution(client(), { digest, transaction: toBase64(bytes) }, signal),
   };
 }
 

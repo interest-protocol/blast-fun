@@ -11,15 +11,19 @@ export type ChainPayment = "paid" | "unpaid" | "unknown";
  * past the moment the payment had to be sent by, and not so far past it that the node may have dropped it since; any
  * other answer, or none, leaves it `unknown`. `settle-unanswered.ts` asks every minute, so a payment only gets too old
  * for that if no node answered for a week.
+ *
+ * `neverRuns` may ask for more than that before the reservation is closed: a missing payment it cannot rule out stays
+ * `unknown`.
  */
 export async function chainPayment(
   { signal, store, reservation }: Readonly<{ signal: AbortSignal; store: Pick<PostgresSponsorExecutions, "settle" | "abandon">; reservation: Pick<SponsorExecutionRow, "id" | "digest" | "expiresAt"> }>,
   find: typeof findPresaleTransaction = findPresaleTransaction,
+  neverRuns: () => Promise<boolean> = async () => true,
 ): Promise<ChainPayment> {
   const found = await find(reservation.digest, { signal: AbortSignal.any([signal, AbortSignal.timeout(4_000)]) }).catch(() => null);
   if (found === null) return "unknown";
   if ("missingAtMs" in found) {
-    if (!wasNeverSent(found, reservation.expiresAt.getTime())) return "unknown";
+    if (!wasNeverSent(found, reservation.expiresAt.getTime()) || !await neverRuns().catch(() => false)) return "unknown";
     await store.abandon(reservation.id, new Date());
     return "unpaid";
   }

@@ -188,7 +188,7 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
  * The presale identity's node (the runtime config's `presaleDeployment` and
  * `suiNodeUrl`), built on first use. Without a ready identity it throws.
  */
-function presaleNodeClient(): SuiGrpcClient {
+export function presaleNodeClient(): SuiGrpcClient {
   return processSingleton("presale.sponsor-node", () => {
     const config = runtimeConfig();
     const state = config.presaleDeployment;

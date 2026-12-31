@@ -23,22 +23,12 @@ function timestamp(value: string | undefined): number {
   return result;
 }
 
-/** Where an earlier collection stopped, as it printed it. */
-function cursor(value: string): SwapTrackingCursor {
-  const match = /^(\d{1,15}):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(value);
-  if (!match) {
-    throw new Error("Use --after <created_at_ms>:<trade_id>, as the last collection printed it.");
-  }
-  return { createdAtMs: match[1]!, tradeId: match[2]! };
-}
-
 async function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { from: { type: "string" }, to: { type: "string" }, after: { type: "string" } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { from: { type: "string" }, to: { type: "string" } } });
   if (positionals.length !== 1 || !["collect", "export"].includes(positionals[0])) {
-    throw new Error("Usage: swaps:track collect [--after <created_at_ms>:<trade_id>] | export --from <ISO> --to <ISO>");
+    throw new Error("Usage: swaps:track collect | export --from <ISO> --to <ISO>");
   }
   const command = positionals[0];
-  const after = values.after === undefined ? undefined : cursor(values.after);
   const from = command === "export" ? timestamp(values.from) : 0;
   const to = command === "export" ? timestamp(values.to) : 0;
   if (command === "export" && from >= to) {
@@ -48,7 +38,7 @@ async function main() {
   try {
     const database = autocommitReader(pool, "social", { label: "social.swap-tracking" });
     if (command === "collect") {
-      await collectPage(pool, database, after);
+      await collectAll(pool, database);
     } else {
       await withTransaction(pool, (tx) => exportReceipts(tx, from, to), { isolationLevel: "REPEATABLE READ", label: "social.swap-export" });
     }
@@ -57,19 +47,21 @@ async function main() {
   }
 }
 
-/** One page of at most 100 open trades a run. The next run goes on from the `--after` this one names. */
-async function collectPage(pool: Pool, database: ReadableDatabase, after?: SwapTrackingCursor): Promise<void> {
+async function collectAll(pool: Pool, database: ReadableDatabase): Promise<void> {
   const node = new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
-  const page = await collectSwapReceipts({
-    database,
-    transactions: fullnodeTradeLookup(() => node),
-    transaction: (operation) => withTransaction(pool, (tx) => operation(tx.forModule("social")), { label: "social.swap-tracking" }),
-  }, after);
-  await writeJsonLine(page);
-  if (page.next) {
-    console.error(`More open trades are left. Go on with: collect --after ${page.next.createdAtMs}:${page.next.tradeId}`);
-  }
-  if (page.unavailable > 0) {
+  let after: SwapTrackingCursor | undefined;
+  let unavailable = 0;
+  do {
+    const page = await collectSwapReceipts({
+      database,
+      transactions: fullnodeTradeLookup(() => node),
+      transaction: (operation) => withTransaction(pool, (tx) => operation(tx.forModule("social")), { label: "social.swap-tracking" }),
+    }, after);
+    await writeJsonLine(page);
+    unavailable += page.unavailable;
+    after = page.next ?? undefined;
+  } while (after);
+  if (unavailable > 0) {
     throw new Error("Some chain lookups were unavailable. Rerun collection before using the export.");
   }
 }

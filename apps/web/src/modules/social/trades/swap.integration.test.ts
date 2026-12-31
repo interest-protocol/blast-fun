@@ -782,7 +782,7 @@ test("tracking retires checkpointed failures while retrying delayed swaps and ex
   });
 });
 
-test("tracking reads at most 100 open trades a pass, and the next pass goes on from there", { skip }, async () => {
+test("tracking reads 100 open trades a page, and the next page goes on past the ones still open", { skip }, async () => {
   await withFixture(async ({ admin, url, create }) => {
     const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });
     await tradeOf(await create(requestFor(quoteId, quote)), 201);
@@ -805,14 +805,6 @@ test("tracking reads at most 100 open trades a pass, and the next pass goes on f
       assert.deepEqual([first.scanned, seen.size], [100, 100]);
       const second = await collect(first.next!);
       assert.deepEqual([second.scanned, seen.size, second.next], [21, 121, null]);
-      // The command takes the place that a pass printed. Past the last trade it asks no node.
-      const last = (await admin.query("SELECT created_at_ms, trade_id FROM social_swap_intents ORDER BY created_at_ms DESC, trade_id DESC LIMIT 1")).rows[0];
-      const printed = execFileSync(process.execPath, [
-        "--no-warnings", "--experimental-strip-types",
-        fileURLToPath(new URL("../../../../scripts/swap-tracking.ts", import.meta.url)),
-        "collect", "--after", `${last.created_at_ms}:${last.trade_id}`,
-      ], { env: { ...process.env, DATABASE_URL: urlAs(url, "blast_web") }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-      assert.equal(JSON.parse(printed.trim()).scanned, 0);
     } finally {
       await runtime.end();
     }
