@@ -104,8 +104,8 @@ test("the stream's move over a period is taken to the price on screen and ends t
   assert.equal(move(shown("0.5", "2.02", { poolKey: "cetus:0x2" })), undefined, "another pool's price");
   assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, DAY, shown("0.5", "2.02"), 1), undefined, "a frame without its rate");
   assert.equal(move(null, 120_000), 100);
-  assert.equal(move(null, 120_001), undefined);
-  assert.equal(move(shown("0.5", "2.02", {}, 120_001)), undefined, "a price from two minutes later");
+  assert.equal(move(null, 120_001), null, "too old: it says no move, and no older answer stands in");
+  assert.equal(move(shown("0.5", "2.02", {}, 120_001)), null, "a price from two minutes later");
   assert.equal(streamedMove(stats, null, DAY, null, 1), undefined);
 });
 

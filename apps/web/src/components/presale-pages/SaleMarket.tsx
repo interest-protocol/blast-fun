@@ -22,9 +22,9 @@ import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
-import { frameDay, hourMove, leadingMove, measuredAt, type HourMove, type PeriodMove } from "#web/components/social/prices/day-move.ts";
-import { homeDay, homeHour, homeRead, type HomeRead } from "#web/components/social/prices/home-move.ts";
-import { inPeriod, moveAt, shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
+import { frameDay, leadingMove, periodMove, type Opening, type PeriodMove } from "#web/components/social/prices/day-move.ts";
+import { coinBegan, homeDay, homeHour, homeRead, type HomeRead } from "#web/components/social/prices/home-move.ts";
+import { shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
@@ -49,7 +49,7 @@ import type {
 import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
-import { liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
+import { presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
@@ -710,36 +710,23 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, home: HomeRe
   const serves = (priceAsOf?: number | null, forMs?: number) => dayOpenServes({ until: market.windows["24h"].to_ms + OPENS_SERVE_MS, priceAsOf, readAt: readAsOf(readAt, market.as_of), now, forMs });
   const measured = serves(live?.provenance.timestampMs);
   const shown = shownPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, currency, live);
-  const lastDay = (forMs?: number) => leadingMove(saleDay(market, move, shown, serves(shown?.asOfMs, forMs)), (home && homeDay(home, shown, now, forMs))?.day, frameDay(stats, shown, now, forMs));
+  const beganMs = coinBegan(home, launchedMs);
+  const saleWindow = (window: "1h" | "24h", bps: number | null | undefined, forMs?: number) => saleMove(market, window, bps ?? null, shown, { serves: (at) => serves(at, forMs), beganMs });
+  const lastDay = (forMs?: number) => leadingMove(saleWindow("24h", move?.bps, forMs), (home && homeDay(home, shown, now, forMs))?.day, frameDay(stats, shown, now, forMs));
   const day = lastDay()?.bps;
-  const hour = leadingMove(saleHour(market, shown, (at) => serves(at, TILE_OPENS_MS)), homeHour(home, shown, now, TILE_OPENS_MS));
-  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day, hour, stats, shown, launchedMs, lastDay: lastDay(TILE_OPENS_MS) });
+  const hour = leadingMove(saleWindow("1h", market.windows["1h"].change_bps, TILE_OPENS_MS), homeHour(home, shown, now, TILE_OPENS_MS));
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, hour, stats, shown, launchedMs, beganMs, lastDay: lastDay(TILE_OPENS_MS) });
   const cap = caps != null || leads;
   const waiting = (last == null && (prices.usd || cap)) || (caps == null && currency?.reading === true) || !measured;
   const change = presaleChange(market, day == null ? null : returns["24h"], last, prices.usd, cap, waiting);
   return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, returns };
 }
 
-/** The market read's own hour. */
-function saleHour(market: HomeCoinMarket, shown: ShownPrice | null, serves: HourMove["serves"]): PeriodMove | undefined {
-  const { from_ms: fromMs, change_bps: bps, open_usd: open } = market.windows["1h"];
+/** One of the market read's windows at the price on screen. `bps`: the move that is shown without an exact opening price. */
+function saleMove(market: HomeCoinMarket, window: "1h" | "24h", bps: number | null, shown: ShownPrice | null, more: Pick<Opening, "serves" | "beganMs">): PeriodMove | undefined {
+  const { from_ms: fromMs, open_usd: open } = market.windows[window];
   const answer = market.as_of.checkpoint;
-  return hourMove({ fromMs, answer, price: answer, bps, usd: market.price_usd, open, serves }, shown);
-}
-
-/** The day's move at the price on screen: from the exact price the day opened at, else the market read's own (`own`) taken to it. A price from before that day has none. */
-function moveOfTheDay({ windows: { "24h": day }, price_usd: usd }: HomeCoinMarket, own: PriceMove | null | undefined, shown: ShownPrice | null): PriceMove | null | undefined {
-  if (!shown) return own;
-  if (!inPeriod(shown, day.from_ms)) return null;
-  const bps = own ? moveAt(shown, own.bps, usd) : null;
-  return liveDayMove(shown.usd, day.open_usd) ?? (bps === null ? null : { bps });
-}
-
-/** The market read's day among the page's other answers (`leadingMove`), while it serves (`serves`). */
-function saleDay(market: HomeCoinMarket, own: PriceMove | null | undefined, shown: ShownPrice | null, serves: boolean): PeriodMove | undefined {
-  const { open_usd: open, change_bps: change } = market.windows["24h"];
-  const answer = market.as_of.checkpoint;
-  return open === null && change === null ? undefined : { bps: serves ? moveOfTheDay(market, own, shown)?.bps ?? null : null, answer, price: measuredAt(shown, answer) };
+  return periodMove({ fromMs, open, bps, usd: market.price_usd, answer, price: answer, ...more }, shown);
 }
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
