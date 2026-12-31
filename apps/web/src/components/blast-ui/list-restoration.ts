@@ -208,7 +208,7 @@ export function useListRestoration<T>(
       const { value } = current.current;
       const snapshot = typeof value === "function" ? (value as () => T)() : value;
       const saved = { value: snapshot, position, ...(positionKey ? { positionKey } : {}) };
-      window.history.replaceState({ ...state, [STATE_KEY]: { ...state[STATE_KEY], [identity]: saved } }, "");
+      writeState({ ...state, [STATE_KEY]: { ...state[STATE_KEY], [identity]: saved } });
     };
     const saveCurrent = () => {
       // A visible preview can change while its content still delays the scroll anchor.
@@ -364,16 +364,32 @@ export function savedListContent<T>(identity: string): T | undefined {
   return choicesHere()[identity] as T | undefined;
 }
 
+const MOST_ENTRIES = 50;
+
+function hold(identity: string, value: unknown): void {
+  const entry = entryKey();
+  if (entry === undefined) return;
+  const content = { ...made.get(entry), [identity]: value };
+  // The entry in use goes last, so the longest unused one is forgotten first.
+  made.delete(entry);
+  made.set(entry, content);
+  const [oldest] = made.keys();
+  if (made.size > MOST_ENTRIES && oldest !== undefined) made.delete(oldest);
+}
+
+/** Safari refuses more than 100 writes in 30 seconds. A place or choice that was not saved must not stop the page. */
+function writeState(state: unknown): void {
+  try {
+    window.history.replaceState(state, "");
+  } catch { /* It is saved with the next change. */ }
+}
+
 /** One history write for them all, and none for what the entry already holds. */
 function writeContent(content: Content): void {
   const state = window.history.state ?? {};
   const saved = (state.blastListContent ?? {}) as Content;
   if (Object.entries(content).every(([identity, value]) => identity in saved && JSON.stringify(saved[identity]) === JSON.stringify(value))) return;
-  try {
-    window.history.replaceState({ ...state, blastListContent: { ...saved, ...content } }, "");
-  } catch {
-    // Safari refuses more than 100 writes in 30 seconds. A choice that was not saved must not stop the page.
-  }
+  writeState({ ...state, blastListContent: { ...saved, ...content } });
 }
 
 let batch: Record<string, unknown> | null = null;
@@ -409,8 +425,7 @@ function adoptCarried(): void {
 
 /** Record control choices at interaction time; pagehide can run after a reload has saved its entry. */
 export function saveListContent<T>(identity: string, value: T): void {
-  const entry = entryKey();
-  if (entry !== undefined) made.set(entry, { ...made.get(entry), [identity]: value });
+  hold(identity, value);
   if (batch) batch[identity] = value;
   else writeContent({ [identity]: value });
 }
@@ -485,8 +500,7 @@ export function useListContent<T>(
   useLayoutEffect(() => {
     if (identity === null || written === null || written === first.current) return;
     first.current = null;
-    const entry = entryKey();
-    if (entry !== undefined) made.set(entry, { ...made.get(entry), [identity]: current.current.value });
+    hold(identity, current.current.value);
     const page = pageKey();
     const timer = setTimeout(() => {
       if (pageKey() === page) saveListContent(identity, current.current.value);
@@ -507,7 +521,8 @@ export function useListContent<T>(
     const saved = savedListContent<T>(identity);
     const choice = saved !== undefined ? saved : same ? previous.value : initial.current;
     visitRef.current = { identity, entry, pathname, value: choice };
-    if (same && saved === undefined && choice !== initial.current) saveListContent(identity, choice);
+    const lost = window.history.state?.blastListContent?.[identity] === undefined;
+    if (lost && (same || saved !== undefined) && choice !== initial.current) saveListContent(identity, choice);
     if (choice !== current.current.value) current.current.restore(choice);
   });
 }

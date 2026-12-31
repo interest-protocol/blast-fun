@@ -136,6 +136,25 @@ test("nothing is read without an amount or behind a closed panel, and either cat
   assert.equal(page.reads.n, reads, "nor does a trade right after it: that waits for the five seconds");
 });
 
+test("a trade missed while the amount was retyped shows once the five seconds are over", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  wait();
+  await page.told();
+  const before = page.text();
+  const reads = page.reads.n;
+  await page.type("");
+  buyBySomeoneElse(page);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await page.type("1");
+  assert.equal(page.reads.n, reads);
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
+  assert.notEqual(page.text(), before);
+});
+
 test("only the side on screen counts, and a finished trade on the other side does not stop it", async (t) => {
   const page = await mount(t);
   const { sell } = page.session().controllers;

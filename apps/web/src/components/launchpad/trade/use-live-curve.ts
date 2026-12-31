@@ -67,12 +67,16 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
         if (again) look(again);
       });
     }
-    if (Date.now() - readAt >= NEW_POSTS_MIN_GAP_MS) look();
+    // A trade may have been missed while nothing was priced: the first look is as soon as the gap allows.
+    const wait = readAt + NEW_POSTS_MIN_GAP_MS - Date.now();
+    const catchUp = wait > 0 ? setTimeout(look, wait) : undefined;
+    if (wait <= 0) look();
     const off = liveFreshness("curve-quote", NEW_POSTS_POLL_MS, (hint) => hint.cause !== "hint" || coinKey(hint.trade?.coinType) === coin).subscribe(look);
     return () => {
       stopped = true;
       off();
       gate.cancel();
+      clearTimeout(catchUp);
       clearTimeout(timeout);
       reading?.abort();
     };

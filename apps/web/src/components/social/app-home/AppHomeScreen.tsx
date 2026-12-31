@@ -53,12 +53,10 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   const [navigation] = useState(initialNavigation);
   if (navigation) use(navigation);
   const [displayOpen, setDisplayOpen] = useState(false);
-  const [prefs, update] = useHomePrefs(initialPrefs);
+  const [prefs, update, restore] = useHomePrefs(initialPrefs);
   // Snapshot only list choices. Wallet data, balances and financial presets
   // never enter browser history.
-  const list = useListRestoration("home", prefs, (saved) => {
-    update(() => parseAppHomePrefs(JSON.stringify(saved)));
-  }, { restoreOnMount: "history-traversal" });
+  const list = useListRestoration("home", prefs, (saved) => restore(parseAppHomePrefs(JSON.stringify(saved))), { restoreOnMount: "history-traversal" });
   // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
   const onPhone = useOnPhone();
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);

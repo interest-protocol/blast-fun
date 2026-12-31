@@ -24,9 +24,9 @@ async function freshTab(name: string, cookie: (write: (line: string) => void, re
   const write = (line: string) => { writes.push(line); real.set!.call(dom.window.document, line); };
   const read = () => real.get!.call(dom.window.document) as string;
   Object.defineProperty(dom.window.document, "cookie", { configurable: true, ...cookie(write, read) });
-  const view = { seen: APP_HOME_DEFAULT_PREFS as AppHomePrefs, update: (() => {}) as Update };
+  const view = { seen: APP_HOME_DEFAULT_PREFS as AppHomePrefs, update: (() => {}) as Update, restore: (() => {}) as (saved: AppHomePrefs) => void };
   function Probe({ initial }: Readonly<{ initial: AppHomePrefs }>) {
-    [view.seen, view.update] = useHomePrefs(initial);
+    [view.seen, view.update, view.restore] = useHomePrefs(initial);
     return null;
   }
   const mount = dom.window.document.getElementById("mount")!;
@@ -144,6 +144,9 @@ test("Launches' switches hold when Home opens again without them in its URL, and
     assert.deepEqual([view.seen.held, view.seen.followed], [true, false], "the link's own board");
     assert.equal(tab.writes.length, writes);
     assert.equal(tab.stored().followed, true, "the saved choice stays");
+    await act(async () => view.restore({ ...view.seen, focus: true }));
+    assert.equal(view.seen.focus, true);
+    assert.equal(tab.writes.length, writes, "nor does Back to a board a link opened replace it");
   } finally {
     await tab.close();
   }

@@ -26,6 +26,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const { page, row } = await openHome(t, { frame, signedIn: true });
     const following = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
     await row("PICO").waitFor({ timeout: 45_000 });
+    // The server paints the switches. Home drops the other layout once it answers to a press.
+    await page.locator(frame === "desktop" ? "[data-phone-home]" : "[data-desktop-home]").waitFor({ state: "detached", timeout: 30_000 });
     await following.click();
     await row("PICO").waitFor({ state: "detached", timeout: 30_000 });
     await row("MOON").click();
