@@ -438,8 +438,6 @@ export function swapCta(input: Readonly<{
   nowMs: number;
   /** `trading` from the press until the outcome. */
   busy: boolean;
-  /** A trade just failed: the button is off for a moment while the line above says what failed. */
-  failed: boolean;
   /** OA-48: the coin a Buy or Sell opened the trade for (`tradeLabel`); none for a plain swap. */
   focus?: string | null;
   /** The snapshot is the browser's estimate (`tradeTicketCta`). */
