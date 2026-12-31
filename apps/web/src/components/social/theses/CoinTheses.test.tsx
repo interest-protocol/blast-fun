@@ -385,6 +385,22 @@ test("a server that gets the request while the page is open takes over from its 
   await waitFor(() => !POSITION.test(allRows(container)), "the viewer's own answer");
 });
 
+// Fails if a server older than the request brings back what the viewer was just not told: a private or blocked author.
+test("once a server has answered, an older one beside it never brings the list's word back", async (t) => {
+  const more = THESES.map((card, at) => ({ ...thesisCard(50 + at, `later${at}`), position: card.position }));
+  const pages = (url: URL): Reply => ({ body: url.searchParams.has("before") ? { ...thesisFeed(), theses: more } : { ...thesisFeed([], "next"), theses: THESES } });
+  const { container, routes, client, count } = await tab(t, { holdings: { body: thesisHoldings([]) }, theses: pages });
+  await waitFor(() => rowsOf(container).length === THESES.length && count("holdings") === 1, "the first page, all of it withheld");
+  routes.holdings = NO_ROUTE;
+  await act(async () => button(container, "Show more")!.click());
+  await waitFor(() => rowsOf(container).length === 2 * THESES.length && count("holdings") > 1, "a later page meets an older server");
+  await act(() => client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("thesis-holdings") }));
+  assert.doesNotMatch(allRows(container), POSITION, "neither for the first page nor for the later one");
+  routes.holdings = { body: thesisHoldings([more[0]!]) };
+  await act(() => client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("thesis-holdings") }));
+  await waitFor(() => POSITION.test(text(rowsOf(container)[THESES.length])), "the next answer speaks of it again");
+});
+
 test("the list's word goes six minutes after the server last said that it has no such request, however new the list is", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
   const { container, routes, client } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });

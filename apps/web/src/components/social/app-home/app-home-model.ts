@@ -276,6 +276,13 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   };
 }
 
+/** How Home is set up, whatever its lists show. */
+const SETUP = ["focus", "top", "live", "columns", "layout", "hidden", "focusHidden", "table"] as const;
+
+/** A return in the browser's history brings back what the lists showed there. How Home is set up stays as it is now: another account can have changed it since. */
+export const returnedPrefs = (saved: AppHomePrefs, now: AppHomePrefs): AppHomePrefs =>
+  parseAppHomePrefs(JSON.stringify({ ...saved, ...Object.fromEntries(SETUP.map((key) => [key, now[key]])) }));
+
 /** Blast's own order is the default, which the cookie leaves out. */
 const livePref = (value: unknown): Pick<AppHomePrefs, "live"> => {
   const live = LIVE_BY.find((by) => by === value);

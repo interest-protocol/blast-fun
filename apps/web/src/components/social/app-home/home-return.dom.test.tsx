@@ -27,7 +27,7 @@ const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { discoverQuery, followedFiguresQuery, followingCoinPagesQuery } = await import("../coin-home/home-client");
 const { AppHomeScreen } = await import("./AppHomeScreen");
-const { APP_HOME_DEFAULT_PREFS, appHomePrefsCookieLine } = await import("./app-home-model");
+const { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, parseAppHomePrefs } = await import("./app-home-model");
 const { trendingQuery } = await import("./phone-home-model");
 
 notifyManager.setScheduler(queueMicrotask);
@@ -202,4 +202,16 @@ for (const list of LISTS) test(`${list.name}: Back has every row it was left wit
   await frame();
   assert.equal(longest(), list.first, "a fresh Home does not take the older visit's number");
   assert.equal(scrolled, 0);
+});
+
+// Fails if Back brings the columns of the entry it returns to over the ones chosen since, by whoever uses the page now.
+test("Back brings a list's choices back, and leaves the columns as they were chosen since", async (t) => {
+  const at = openHome(t, { name: "", phone: false, prefs: { tab: "trending", sort: "movers", columns: ["graduating", "new"] }, first: 0, grown: 0 });
+  await at.open();
+  await at.pressCoin(columns()[0]![0]!);
+  document.cookie = appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, focus: true, columns: ["graduated"], hidden: { new: ["graph"] } }, false);
+  await at.back();
+  await frame();
+  const { tab, sort, focus, columns: kept, hidden } = parseAppHomePrefs(document.cookie.split("; ").find((pair) => pair.startsWith(APP_HOME_PREFS_COOKIE))!.split("=")[1]);
+  assert.deepEqual({ tab, sort, focus, kept, hidden }, { tab: "trending", sort: "movers", focus: true, kept: ["graduated"], hidden: { new: ["graph"] } });
 });

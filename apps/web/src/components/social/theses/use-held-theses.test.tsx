@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { thesisCard, thesisHoldings } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
@@ -16,7 +16,7 @@ const { useHeldTheses } = await import("./use-theses.ts");
 // It took this process for a server, where a query sets no timer.
 environmentManager.setIsServer(() => false);
 
-const MANY = Array.from({ length: 120 }, (_, at) => ({ ...thesisCard(at + 1, `author${at + 1}`), position: { state: "holds" as const } }));
+const MANY = Array.from({ length: 400 }, (_, at) => ({ ...thesisCard(at + 1, `author${at + 1}`), position: { state: "holds" as const } }));
 const idOf = (at: number) => MANY[at]!.thesis_id;
 
 /** What the list says of each thesis, and whether all of them are known. */
@@ -26,8 +26,8 @@ function List({ count, all }: Readonly<{ count: number; all: boolean }>) {
   return <ol data-known={known}>{theses?.map(({ thesis_id: id, position }) => <li data-stat={id} key={id} ref={observe}>{position?.state}</li>)}</ol>;
 }
 
-// Fails if every thesis of a long list is asked about at every refresh, or one question asks about more than fifty.
-test("a long list is asked about fifty at a time, then only the theses on screen, and one that comes into view late at once", async (t) => {
+/** A list on a page whose screen and clock the test moves. */
+function openList(t: TestContext) {
   t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: Date.now() });
   let cross!: (entries: readonly object[]) => void;
   class TestObserver {
@@ -68,7 +68,12 @@ test("a long list is asked about fifty at a time, then only the theses on screen
     await pass(100);
   };
   const again = async () => { void client.refetchQueries(); await pass(0); };
+  return { container, questions, pass, show, row, see, again };
+}
 
+// Fails if every thesis of a long list is asked about at every refresh, or one question asks about more than fifty.
+test("a long list is asked about fifty at a time, then only the theses on screen, and one that comes into view late at once", async (t) => {
+  const { container, questions, pass, show, row, see, again } = openList(t);
   await show(50);
   assert.equal(row(49).textContent, "holds", "the first page");
   await see(0, true);
@@ -94,4 +99,42 @@ test("a long list is asked about fifty at a time, then only the theses on screen
   for (let question = 0; question < 3; question += 1) await pass(100);
   assert.equal(container.querySelector("ol")!.dataset.known, "true", "every one of them");
   assert.ok(questions.length <= 5 && questions.every((ids) => ids.length <= 50), "in as few questions as it takes");
+});
+
+// Fails if Still holding goes through every page a reader has loaded, or leaves what is on screen for later.
+test("Still holding asks about what is on screen first and at most three times at once, and the refreshes bring the rest", async (t) => {
+  const { container, questions, pass, show, see, again } = openList(t);
+  await show(400);
+  await see(320, true);
+  questions.length = 0;
+  await pass(80_000);
+  questions.length = 0;
+  await show(400, true);
+  for (let wait = 0; wait < 10; wait += 1) await pass(100);
+  assert.ok(questions.length <= 3, `${questions.length} questions`);
+  assert.equal(questions[0]?.[0], idOf(320), "what is on screen first");
+  assert.equal(container.querySelector("ol")!.dataset.known, "false");
+  const before = questions.length;
+  await again();
+  for (let wait = 0; wait < 10; wait += 1) await pass(100);
+  assert.equal(questions.length, before + 1, "one refresh, one question");
+});
+
+// Fails if a thesis that missed its refresh off screen keeps its old position until six minutes have passed.
+test("a thesis that comes back into view is asked about at once if it missed a refresh", async (t) => {
+  const { questions, pass, show, row, see } = openList(t);
+  await show(50);
+  await see(0, true);
+  await see(0, false);
+  questions.length = 0;
+  await see(0, true);
+  assert.deepEqual(questions, [], "not a moment after it was asked about");
+  await see(0, false);
+  await see(1, true);
+  await pass(80_000);
+  await see(1, false);
+  questions.length = 0;
+  await see(0, true);
+  assert.deepEqual(questions, [[idOf(0)]]);
+  assert.equal(row(0).textContent, "holds");
 });
