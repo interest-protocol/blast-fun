@@ -218,18 +218,19 @@ const BLAST_PAID_MS = 3 * 24 * 60 * 60_000;
  * Whether the node that does not know a trade is past the last moment it could run in. Every answer names the node's
  * chain, its epoch and its time, the one that says it does not have a digest too. A trade whose last epoch this page
  * does not know (kept by an older version, or its bytes never came) ends by the node's time, and only when Blast pays
- * its gas: one the wallet pays for may have no end.
+ * its gas: one the wallet pays for may have no end. Its time also has to go by here, because this device's clock says when
+ * it was sent, and it may be days slow.
  */
-function pastItsEnd(error: TransactionError, { atMs, untilMs, lastEpoch }: Ending): boolean {
+function pastItsEnd(error: TransactionError, { digest, atMs, untilMs, lastEpoch }: Ending): boolean {
   const meta = (error.cause as Readonly<{ meta?: Readonly<Record<string, unknown>> }> | undefined)?.meta ?? {};
   const count = (name: string) => typeof meta[name] === "string" && /^\d{1,20}$/.test(meta[name]) ? BigInt(meta[name]) : 0n;
-  if (meta["x-sui-chain-id"] !== MAINNET || lastEpoch === null) return false;
-  if (lastEpoch === undefined) return untilMs - atMs < OWN_GAS_MS && count("x-sui-timestamp-ms") > BigInt(atMs + BLAST_PAID_MS);
+  if (error.digest !== digest || meta["x-sui-chain-id"] !== MAINNET || lastEpoch === null) return false;
+  if (lastEpoch === undefined) return untilMs - atMs < OWN_GAS_MS && Date.now() > atMs + BLAST_PAID_MS && count("x-sui-timestamp-ms") > BigInt(atMs + BLAST_PAID_MS);
   const past = count("x-sui-epoch") - BigInt(lastEpoch);
   return past > 0n && past <= MOST_EPOCHS_ON;
 }
 
-type Ending = Pick<OpenTrade, "atMs" | "untilMs" | "lastEpoch">;
+type Ending = Pick<OpenTrade, "digest" | "atMs" | "untilMs" | "lastEpoch">;
 
 /**
  * One look at a sent trade. `gone`: a node that is past the last moment the trade could run in does not know it, so it

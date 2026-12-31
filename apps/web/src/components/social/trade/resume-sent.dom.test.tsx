@@ -56,12 +56,12 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   const place = { coin: normalizeSuiAddress("0x1b"), address: wallet };
   const [digest, sentAt] = ["D".repeat(43), Date.now() - 16 * 60_000];
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
-    { digest, sentAt, sponsored: true, coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.coin }], objects: [] },
+    { digest, sentAt, sponsored: true, lastEpoch: "7", coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.coin }], objects: [] },
   ]));
-  keepOpenTrade(place, { digest, side: "buy", sponsored: true, tapped: true }, sentAt);
+  keepOpenTrade(place, { digest, side: "buy", sponsored: true, lastEpoch: "7", tapped: true }, sentAt);
   const world = batchWorld(wallet);
   world.outcome = () => null;
-  world.nodeMs = () => sentAt + 4 * 24 * 60 * 60_000;
+  world.epoch = 8;
   void resumeSentTrades({ batch: async () => world.deps });
   await waitFor(() => /LOST: Couldn’t check the trade\. See your activity before trying again\./.test(words()) && !/Buying LOST/.test(words()), "the coin's end");
   assert.doesNotMatch(words(), /LOST not bought|Bought LOST/);
@@ -89,7 +89,7 @@ test("the coins of a Sell all have one message after a reload, however many they
   const wallet = normalizeSuiAddress("0xf3");
   const [landed, stopped, lost] = ["E", "F", "G"].map((letter) => letter.repeat(43)) as [string, string, string];
   const sale = (digest: string, sentAt: number, symbols: readonly string[]) => ({
-    digest, sentAt, sponsored: true, sellAll: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
+    digest, sentAt, sponsored: true, lastEpoch: "7", sellAll: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
   });
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
     sale(landed, Date.now(), ["ONE", "TWO", "THREE"]), sale(stopped, Date.now(), ["FOUR", "FIVE"]), sale(lost, Date.now() - 16 * 60_000, ["SIX", "SEVEN", "EIGHT", "NINE"]),
@@ -97,7 +97,7 @@ test("the coins of a Sell all have one message after a reload, however many they
   const world = batchWorld(wallet);
   const known = new Map([[landed, RAN_WELL], [stopped, stoppedAt(0)]]);
   world.outcome = (digest) => known.get(digest) ?? null;
-  world.nodeMs = () => Date.now() + 4 * 24 * 60 * 60_000;
+  world.epoch = 8;
   await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
   await waitFor(() => /Sold 3 coins/.test(words()) && /The sale failed on Sui\. You still have your coins/.test(words()) && /4 coins: Couldn’t check the trade/.test(words()), "how each sale ended");
   assert.doesNotMatch(words(), /ONE|FOUR|SIX/, "no coin has a message of its own");

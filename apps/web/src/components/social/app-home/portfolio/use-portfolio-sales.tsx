@@ -8,6 +8,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
 import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showNotTraded, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { TradeLook } from "#web/components/social/trade/trade-kit.ts";
@@ -36,8 +37,8 @@ export type SellJob = Readonly<{
   toast: string;
 }>;
 
-/** How long a sale that nobody can say the end of holds the coin's next one. */
-const HOLDS_MS = 2 * 60_000;
+/** By then a sale on its way has ended. After it, a press is shown the coin's own form, which can ask before a second one. */
+const TAKES_MS = 2 * 60_000;
 type PendingSale = Readonly<{ job: SellJob; digest: string; atMs: number; recheck: () => Promise<TradeLook> }>;
 
 /** A Sell all under way: its page can close and open again meanwhile. `id`: its message's. */
@@ -184,15 +185,11 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     const status = await pending.recheck().catch(() => "pending" as const);
     const free = endPress(scopedKey);
     if (!isCurrentViewer() || pendingSales.current.get(scopedKey) !== pending) return free();
-    // It may never have gone out, and then no node ever says so.
-    if (status === "pending" && Math.abs(Date.now() - pending.atMs) > HOLDS_MS) {
-      const { job } = pending;
-      pendingSales.current.delete(scopedKey);
-      setSpent((current) => releaseSale(current, job));
-      const message = `${job.coin.symbol}: Your last sale may still go through. Check your activity, or press again to sell more.`;
-      showToast(message, { tone: "neutral", id: job.toast, onShown: () => { free(); job.show("unknown", NOBODY_KNOWS.message); } });
-    } else if (status === "pending") showTradeReceipt({ ...saleReceipt(pending.job, "pending", pending.digest), onShown: free });
-    else settlePending(scopedKey, pending, status, free);
+    if (status !== "pending") return settlePending(scopedKey, pending, status, free);
+    if (Math.abs(Date.now() - pending.atMs) < TAKES_MS) return showTradeReceipt({ ...saleReceipt(pending.job, "pending", pending.digest), onShown: free });
+    // It may never have gone out, and then no node ever says so. It stays reserved and followed: one tap can't ask.
+    const { coin, toast } = pending.job;
+    showToast(notTraded("sell", coin.symbol, "Nothing was sent. Your last sale may still go through. Open the coin to check it."), { tone: "neutral", id: toast, href: coinPagePath(coin.coin_type), link: `Open ${coin.symbol}`, onShown: free });
   };
 
   // An equal balance later may be a new deposit. Retire a confirmed debit once a newer

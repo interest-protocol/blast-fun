@@ -17,7 +17,6 @@ import { TRADE_BYTES_CHANGED, TRADE_BYTES_UNEXPECTED, TRADE_NOT_SIGNED } from ".
 import { LOOK_MS, boundsOf, neverRuns, sentTradeCheck } from "./sent-trade-check.ts";
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook } from "./trade-kit.ts";
-import { LOST_ANSWER_MS } from "./trade-settlement.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
 import { inTime, STEP_MS } from "./trade-turns.ts";
 
@@ -102,27 +101,18 @@ export async function askForBatch(deps: BatchDependencies, asks: readonly BatchA
 /** One tap can't ask, and nobody looks for an old order's end from here: so that selling never gets stuck, a sale minds only what went out this recently. */
 const SALE_MINDS_MS = 2 * 60_000;
 /** The coin's own form looks up how the last buy ended, and can ask before another one. */
-const MAY_BUY_TWICE = "Your last buy may still go through, so you may buy twice.";
 const BUY_REFUSED = "Nothing was sent. Your last buy may still go through. Open the coin to check it.";
-
-/** `ask`: the trades it could repeat, once their time to answer is over. The trader may buy again knowing of them. */
-export type Repeat = Readonly<{ why: string; ask?: readonly string[] }>;
 
 /**
  * Why this trade may not go out: another one of its coin and side may still go through, whichever form sent it. Null
  * when none may. It answers at once: after the signature, a wait would let the wallet or the price change unseen.
  * `beside`: the open trades it was pressed next to, knowingly.
  */
-export function repeatOf(wallet: string, { trade }: BatchAsk, side: "buy" | "sell", beside: readonly string[]): Repeat | null {
+export function repeatOf(wallet: string, { trade }: BatchAsk, side: "buy" | "sell", beside: readonly string[]): string | null {
   const places = [trade.coin_type, ...("launch_id" in trade && trade.launch_id ? [trade.launch_id] : [])];
   // A clock that was set back since must not hold a sale longer.
   const minds = ({ atMs }: OpenTrade) => side === "buy" || Math.abs(Date.now() - atMs) < SALE_MINDS_MS;
-  const open = places.flatMap((coin) => couldRepeat({ coin, address: wallet }, side, beside).filter(minds));
-  if (open.length === 0) return null;
-  if (side === "sell") return { why: repeatRefused(side) };
-  // Until then the coin's own form does not ask either.
-  if (open.some(({ atMs }) => Math.abs(Date.now() - atMs) < LOST_ANSWER_MS)) return { why: BUY_REFUSED };
-  return { why: MAY_BUY_TWICE, ask: [...new Set(open.map(({ digest }) => digest))] };
+  return places.some((coin) => couldRepeat({ coin, address: wallet }, side, beside).some(minds)) ? (side === "buy" ? BUY_REFUSED : repeatRefused(side)) : null;
 }
 
 type BatchTransaction = NonNullable<TradeBatchBuild["transaction"]>;

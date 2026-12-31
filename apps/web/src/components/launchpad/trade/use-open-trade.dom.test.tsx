@@ -245,8 +245,10 @@ test("a trade past its time stays open while Sui does not answer or still settle
   await wait(240_000);
   assert.equal(page.last()?.now, "unsure", "no time that goes by here ends it");
   // It was kept without its last epoch, so the node's own time has to be past any that Blast's gas could give it.
-  answer = (digest) => notFound(digest, { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-timestamp-ms": String(Date.now() + 3 * 24 * 60 * 60_000) });
+  answer = (digest) => notFound(digest, { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-timestamp-ms": String(Date.now() + 4 * 24 * 60 * 60_000) });
   await wait(600_000);
+  assert.equal(page.last()?.now, "unsure", "nor does a node days ahead of this device");
+  await wait(4 * 24 * 60 * 60_000);
   assert.equal(page.last(), null);
   assert.deepEqual([leftOpen(place), page.ends], [[], []]);
 });

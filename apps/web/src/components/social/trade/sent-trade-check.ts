@@ -52,8 +52,8 @@ export async function readOpenTrade(client: ClientWithCoreApi, trade: Pick<OpenT
  * is `gone`, not failed: a node may have dropped it, and only `neverRuns` is proof that nothing was traded.
  */
 export function sentTradeCheck(client: ClientWithCoreApi, wallet: string, sent: SentTrade, settled: (now: Exclude<TradeLook, "pending">) => void): () => Promise<TradeLook> {
-  const { sentAt, sponsored, lastEpoch } = sent;
-  const until = { atMs: sentAt, untilMs: lastMoment(sentAt, sponsored), lastEpoch };
+  const { digest, sentAt, sponsored, lastEpoch } = sent;
+  const until = { digest, atMs: sentAt, untilMs: lastMoment(sentAt, sponsored), lastEpoch };
   let look: Promise<TradeLook> | null = null;
   const read = async (): Promise<TradeLook> => {
     const now = await lookAtTrade(() => readOpenTrade(client, sent), until).catch(() => "pending" as const);

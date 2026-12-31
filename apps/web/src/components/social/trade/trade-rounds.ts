@@ -73,8 +73,8 @@ export type PressEnd =
   /** Sui does not show it yet, and `recheck` finds out. */
   | Readonly<{ kind: "ok"; sent: true; digest: string; paid?: string; recheck: () => Promise<TradeLook> }>
   /** `unsure`: it may have been sent, and nobody could say. */
-  /** `ask`: nothing was sent, because these trades may still go through. A press that knows of them (`knows`) goes out. */
-  | Readonly<{ kind: "failed"; message: string; unsure?: true; ask?: readonly string[] }>
+  /** `repeat`: nothing was sent, because another trade of the coin may still go through. The coin's own form can ask. */
+  | Readonly<{ kind: "failed"; message: string; unsure?: true; repeat?: true }>
   /** The trader said no: nothing was sent. `together`: with every other buy that waited, which one message says. */
   | Readonly<{ kind: "cancelled"; message: string; together?: true }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. */
@@ -95,8 +95,6 @@ export type PricedPress = Readonly<{
 
 export type RoundPress = Readonly<{
   shown: ShownTrade;
-  /** The open trades the trader was told of, and pressed again. */
-  knows?: readonly string[];
   kit: Pick<TradeKit, "batch">;
   isCurrentViewer: () => boolean;
   /** Asks the price, once, at the press. */
@@ -335,15 +333,15 @@ function walletRounds(wallet: string) {
    */
   function withoutRepeats({ repeatOf }: typeof import("./batch-send.ts"), round: number, presses: readonly Press[], signed = false): readonly Press[] {
     const checked = presses.map((press) => ({
-      press, repeat: repeatOf(wallet, press.priced!.ask, press.shown.side, [...press.knows ?? [], ...press.beside.flatMap(({ digest }) => digest ?? [])]),
+      press, why: repeatOf(wallet, press.priced!.ask, press.shown.side, press.beside.flatMap(({ digest }) => digest ?? [])),
     }));
-    const first = checked.find(({ repeat }) => repeat !== null);
+    const first = checked.find(({ why }) => why !== null);
     if (!first) return presses;
     const others = signed ? stoppedToo(first.press.shown.symbol) : null;
-    return checked.flatMap(({ press, repeat }) => {
-      const message = repeat?.why ?? others;
+    return checked.flatMap(({ press, why }) => {
+      const message = why ?? others;
       if (message === null) return press;
-      finish(round, press, { ...failed(message), ...(repeat?.ask && { ask: repeat.ask }) });
+      finish(round, press, { ...failed(message), ...(why !== null && { repeat: true }) });
       return [];
     });
   }

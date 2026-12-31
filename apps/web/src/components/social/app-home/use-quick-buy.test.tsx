@@ -37,7 +37,7 @@ const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [{
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
 /** Home over the wallet in the shell, each with its own buy buttons. */
-async function open(t: import("node:test").TestContext, quote: TradeKit["quote"], batch: () => Promise<unknown> = async () => ({ refused: "never sent" })) {
+async function open(t: import("node:test").TestContext, quote: TradeKit["quote"], batch: () => Promise<unknown> = async () => ({ refused: "never sent" }), push: (href: string) => void = () => {}) {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
   const kit = {
     signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
@@ -59,7 +59,7 @@ async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]
   });
   const other = createQuickBuys();
   const page = (home: boolean, session = "first") => act(async () => root.render(
-    <AppRouterContext value={{ push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
+    <AppRouterContext value={{ push, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
       {withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity={session} getAccessToken={async () => null}>
         <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}<Board name="portfolio" store={other} /></ToastProvider></FeedOverlaysProvider></SocialAccountContext>
       </SocialViewerProvider>)}
@@ -233,25 +233,24 @@ test("Sign in again goes to the sign-in page where no sign-in window is there to
   assert.deepEqual(opened.map((href) => href.split("?")[0]), ["/sign-in"]);
 });
 
-test("a last buy nobody can say the end of asks before a second one, and Buy again sends the same buy", async (t) => {
+test("a last buy nobody can say the end of lets no second one go, in Blast mode too, and the message opens the coin's form", async (t) => {
   window.localStorage.clear();
   t.after(() => window.localStorage.clear());
   const signs = "0x00000000000000000000000000000000000000000000000000000000000a11ce";
   const quote = (async (request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: { coins: [{ coin_type: request.in_coin, atoms: request.amount_in }] } as never }) })) as TradeKit["quote"];
-  let asks = 0;
+  const opened: string[] = [];
   const { busy, taps } = await open(t, quote, async () => ({
-    api: { getAccessToken: async () => "token", fetch: async () => { asks += 1; return new Response("{}", { status: 503 }); } },
+    api: { getAccessToken: async () => "token", fetch: () => assert.fail("nothing is asked of the server") },
     canSubmit: () => true, stillActive: () => true, moved() {}, client: () => assert.fail("nothing is sent"),
     wallet: async () => ({ address: signs, signer: "privy" }), embedded: () => ({ fee: "sponsored", address: signs, signTransaction: () => assert.fail("nothing is signed") }),
-  }));
+  }), (href) => opened.push(href));
   keepOpenTrade({ coin: NOVA, address: signs }, { digest: "lost", side: "buy", sponsored: false, lastEpoch: null }, Date.now() - 60_000);
-  taps.home!(buy, { ...at, walletAddress: signs });
-  await waitFor(() => words().includes("NOVA not bought. Your last buy may still go through, so you may buy twice."), "it asks");
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("button")].filter((button) => button.textContent === "Open NOVA");
+  for (const again of [undefined, true, true] as const) taps.home!(buy, { ...at, walletAddress: signs, ...(again && { again }) });
+  await waitFor(() => buttons().length > 0, "it says so");
   await waitFor(() => !busy(), "and the button is free");
-  assert.equal(asks, 0);
-  const again = [...document.querySelectorAll("button")].find((button) => button.textContent === "Buy again for 2 SUI");
-  assert.ok(again, "the button names what it pays");
-  await act(async () => again.click());
-  await waitFor(() => asks === 1, "the same buy goes on to the server");
-  await waitFor(() => !busy(), "and ends");
+  assert.ok(words().includes("Your last buy may still go through. Open the coin to check it."));
+  await act(async () => buttons()[0]!.click());
+  assert.deepEqual(opened, [at.href]);
+  assert.ok(!busy(), "opening it buys nothing");
 });

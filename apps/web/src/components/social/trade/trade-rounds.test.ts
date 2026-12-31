@@ -32,14 +32,13 @@ function trader(t: TestContext, signer: "privy" | "wallet") {
     rounds: () => tradeRounds.getState().get(wallet)!,
     pass: (ms: number) => pass(t.mock.timers, ms),
     /** One click. Its price is there after `priceMs`; null for one that never comes. `landed` reads its receipt. `launchId`: the curve it buys on. */
-    press(symbol: string, { priceMs = 300, side = "buy", landed, launchId, knows }: Readonly<{ knows?: readonly string[];  priceMs?: number | null; side?: "buy" | "sell"; landed?: () => never; launchId?: string }> = {}) {
+    press(symbol: string, { priceMs = 300, side = "buy", landed, launchId }: Readonly<{ priceMs?: number | null; side?: "buy" | "sell"; landed?: () => never; launchId?: string }> = {}) {
       const asked = batchAsk(symbol, side);
       const ask = world.offer(launchId ? { ...asked, trade: { kind: "curve_buy", coin_type: asked.outCoin, launch_id: launchId, quote_id: `curve-${symbol}`, min_out: `${asked.minOut}` } } : asked);
       const said: PressEnd[] = ends[`${side} ${symbol}`] = [];
       const heard: string[] = turns[`${side} ${symbol}`] = [];
       pressTrade({
         shown: { side, coin: fixtureCoinType(symbol), symbol, wallet, amount: "1 SUI" },
-        knows,
         kit: { batch: async () => world.deps },
         isCurrentViewer: () => world.viewer,
         price: () => new Promise((resolve) => { if (priceMs !== null) setTimeout(() => resolve({ ask, ...(landed ? { landed } : {}) }), priceMs); }),
@@ -509,7 +508,7 @@ test("a buy refused while the trader's settings are still read takes no other bu
 
 const ANOTHER = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
 const MAY_LAND = {
-  buy: /^Your last buy may still go through, so you may buy twice\.$/,
+  buy: /^Nothing was sent\. Your last buy may still go through\. Open the coin to check it\.$/,
   sell: /^Nothing was sent\. Your last sell may still go through\. Blast on another device won’t warn you about it\./,
 };
 const CURVE = normalizeSuiAddress("0x1a");
@@ -552,33 +551,17 @@ for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while
   assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [ANOTHER]);
 });
 
-test("Quick Buy says that it may buy twice once the last buy had its half minute, and goes out beside that one only", async (t) => {
+test("Quick Buy never goes out beside a buy that may still go through, however old, and says which form can ask", async (t) => {
   browserStorage(t);
   const { wallet, world, ends, press, pass } = trader(t, "wallet");
-  const place = { coin: fixtureCoinType("MOON"), address: wallet };
-  // Astra, 2026-12-31: a buy that never went out has no end on Sui, and Quick Buy refused the coin for good.
-  const open = (digest: string, ago: number) => { keepOpenTrade(place, { digest, side: "buy", sponsored: false, lastEpoch: null }, Date.now() - ago); leaveOpenTrade(digest); };
-  open(ANOTHER, 29_000);
-  press("MOON");
-  await pass(900);
-  const [early] = ends["buy MOON"]!;
-  assert.deepEqual(early, { kind: "failed", message: "Nothing was sent. Your last buy may still go through. Open the coin to check it." });
-  await pass(1_100);
-  press("MOON");
-  await pass(2_000);
-  const [end] = ends["buy MOON"]!;
-  assert.ok(end?.kind === "failed");
-  assert.deepEqual([end.ask, world.sent.length], [[ANOTHER], 0]);
-  open("another one meanwhile", 40_000);
-  press("MOON", { knows: end.ask });
-  await pass(2_000);
-  const [met] = ends["buy MOON"]!;
-  assert.ok(met?.kind === "failed");
-  assert.deepEqual([met.ask, world.sent.length], [["another one meanwhile"], 0], "a yes is for the trades it was asked about");
-  press("MOON", { knows: [ANOTHER, ...met.ask!] });
-  await pass(2_000);
-  assert.deepEqual([ends["buy MOON"]!.map(({ kind }) => kind), world.sent.length], [["ok"], 1]);
-  assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [ANOTHER, "another one meanwhile"], "their records stay");
+  // A buy the wallet pays for that never went out has no end on Sui.
+  keepOpenTrade({ coin: fixtureCoinType("MOON"), address: wallet }, { digest: ANOTHER, side: "buy", sponsored: false, lastEpoch: null }, Date.now() - 9 * 24 * 60 * 60_000);
+  leaveOpenTrade(ANOTHER);
+  for (let turn = 0; turn < 3; turn += 1) {
+    press("MOON");
+    await pass(2_000);
+    assert.deepEqual([ends["buy MOON"], world.sent.length], [[{ kind: "failed", message: "Nothing was sent. Your last buy may still go through. Open the coin to check it.", repeat: true }], 0]);
+  }
 });
 
 test("a signed buy that meets another one ends at once: it never waits, so it can't leave with another wallet or an old price", async (t) => {

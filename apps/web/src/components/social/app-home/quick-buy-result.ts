@@ -11,17 +11,16 @@ export type QuickBuyJob = Readonly<{
   key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
   /** The press's toast (`showTradeStarted`). */
   toast: string;
-  /** The same buy once more, beside these trades that may still go through. */
-  buyBeside: (open: readonly string[]) => void;
+  /** Opens the coin's own form, which can ask before a second buy. */
+  openForm: () => void;
 }>;
 
 /** How a tap ended, in its toast; a buy that was only sent is followed until Sui settles it. */
 export function showBuyResult(job: QuickBuyJob, end: Extract<PressEnd, { kind: "ok" | "failed" | "cancelled" }>, onShown: () => void): void {
   const { symbol } = job.buy.action.coin;
   if (end.kind !== "ok") {
-    const open = end.kind === "failed" ? end.ask : undefined;
-    const { amount, coin } = job.buy.pill;
-    return showNotTraded({ id: job.toast, side: "buy", symbol, end, onShown, ...(open && { action: { label: `Buy again for ${amount} ${coin}`, onClick: () => job.buyBeside(open) } }) });
+    const repeat = end.kind === "failed" && end.repeat;
+    return showNotTraded({ id: job.toast, side: "buy", symbol, end, onShown, ...(repeat && { action: { label: `Open ${symbol}`, onClick: job.openForm } }) });
   }
   const started = buyReceipt(job.buy);
   const receipt = { ...started, id: job.toast, digest: end.digest, paid: end.paid ?? started.paid };

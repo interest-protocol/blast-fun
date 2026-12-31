@@ -230,7 +230,7 @@ test("a signature that comes after the form was told that nothing was sent goes 
 /** One look on Sui for a trade whose record stayed, `after` its press. */
 const SENT: SentTrade = { digest: trade("blast").digest, sentAt: NOW, sponsored: true, lastEpoch: LAST_EPOCH, objects: [{ id: normalizeSuiAddress("0xc0"), version: "7" }], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
 const shown = (digest: string, success: boolean, checkpoint: string | null = "100") => async () => ({ [success ? "Transaction" : "FailedTransaction"]: { digest, checkpoint, effects: { status: { success }, transactionDigest: digest, changedObjects: [] } } });
-const unknownIn = (meta: Record<string, string>) => async () => { throw new TransactionError("notFound", SENT.digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
+const unknownIn = (meta: Record<string, string>, digest = SENT.digest) => async () => { throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
 /** What a node of Blast's chain says beside its answer. */
 const MAINNET = { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier };
 const unknown = unknownIn({ ...MAINNET, "x-sui-epoch": LAST_EPOCH });
@@ -250,6 +250,7 @@ const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: st
   // Astra, 2026-12-31: fifteen minutes were enough to forget a trade that could still go through.
   ["a day later Sui does not know it, in its last epoch", "stays", "pending", DAY, unknown],
   ["a node past its last epoch does not know it", "goes", "gone", 5_000, epochOver],
+  ["a node past its last epoch does not know another transaction", "stays", "pending", 9 * DAY, unknownIn({ ...MAINNET, "x-sui-epoch": "1346" }, OTHER_DIGEST)],
   ["a node that does not say its epoch does not know it", "stays", "pending", 9 * DAY, unknownIn(MAINNET)],
   // Astra, 2026-12-31: a node of another chain, in a later epoch, was believed.
   ["a node of another chain, in a later epoch, does not know it", "stays", "pending", 9 * DAY, unknownIn({ "x-sui-chain-id": "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD", "x-sui-epoch": "1346" })],
@@ -259,7 +260,9 @@ const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: st
   ["it has no last epoch, and another transaction used up its coins", "goes", "failed", 5_000, epochOver, {}, { lastEpoch: null }],
   ["an older page kept it without its last epoch, and the node is two days on", "stays", "pending", 9 * DAY, daysOn(2), null, { lastEpoch: undefined }],
   ["an older page kept it without its last epoch, and the node does not say its time", "stays", "pending", 9 * DAY, unknown, null, { lastEpoch: undefined }],
-  ["an older page kept it without its last epoch, and the node is three days on", "goes", "gone", 5_000, daysOn(3), null, { lastEpoch: undefined }],
+  ["an older page kept it without its last epoch, and the node is three days on", "goes", "gone", 3 * DAY + 1, daysOn(3), null, { lastEpoch: undefined }],
+  // Astra, 2026-12-31: with a device clock days slow, a fresh trade was days old at once.
+  ["an older page kept it without its last epoch, on a device four days slow", "stays", "pending", 5_000, daysOn(4), null, { lastEpoch: undefined }],
   ["an older page kept one the wallet pays for without its last epoch, and the node is weeks on", "stays", "pending", 9 * DAY, daysOn(21), null, { lastEpoch: undefined, sponsored: false }],
   ["Sui does not know it, and another transaction used up its coins", "goes", "failed", 5_000, unknown, {}],
   // Astra, 2026-12-31: the answer about the later transaction was this very trade's, which had landed.
