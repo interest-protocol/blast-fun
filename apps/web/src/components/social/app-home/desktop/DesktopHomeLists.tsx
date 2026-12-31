@@ -526,7 +526,7 @@ function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, 
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
-      const coin = rankedHomeCoinView(row, ctx.nowMs);
+      const coin = { ...rankedHomeCoinView(row, ctx.nowMs), standout: standouts.get(key) };
       return view === "grid"
         ? <DesktopCoinCard buyMode={shownOnly(ctx, coin)} coin={coin} inactive={held.inactive.has(key)} key={key} onQuickBuy={() => {}} quickBuy={null} />
         : <DesktopCoinRow buyMode={shownOnly(ctx, coin)} coin={coin} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;

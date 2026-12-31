@@ -298,12 +298,13 @@ export function nameLapses(trades: readonly LiveTrade[], nowMs: number): Readonl
 
 /**
  * Named by the server's answer for this trade alone while it stands, then by the tape's, and by nobody while the device's
- * "Show trader names" is off. Who a followed wallet is today says nothing about a trade made before they shared it.
+ * "Show trader names" is off or either answer says nobody. Who a followed wallet is today says nothing about a trade made before they shared it.
  */
 export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): SideTrade["who"] {
   if (trade.account && !names.naming) return null;
   const read = trade.account && namedAtMs < lapseOf(trade.account) ? trade.account : undefined;
-  const named = read ?? (trade.nobody || trade.position === undefined ? undefined : names.trades.get(trade.position));
+  const nobody = trade.nobody || (trade.position !== undefined && names.nobody?.has(trade.position));
+  const named = nobody ? undefined : read ?? (trade.position === undefined ? undefined : names.trades.get(trade.position));
   if (named) return { name: named.callsign, src: named.avatar, toneKey: named.callsign, href: profilePath(named.callsign) };
   return trade.wallet === undefined ? null : { name: shortAddress(trade.wallet, 4, 4), toneKey: trade.wallet, href: `/wallet/${trade.wallet}` };
 }

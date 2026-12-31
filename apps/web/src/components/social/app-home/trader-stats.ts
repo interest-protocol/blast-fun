@@ -3,7 +3,6 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { rolledHomeLaneNet } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
@@ -73,30 +72,25 @@ function usd(cents: string | null | undefined): number | null {
 
 /**
  * The window's net: the frame's when it carries one and is the newer count, else the read's. A frame
- * whose window has rolled past it, or one older than the read, gives way to the read. A 1m or 5m net the
- * frame did not count over the trades its volume shows, or that a slice has left since, is added up from
- * the slices still in the window while the feed is live (`old`: it is not, so the clock proves nothing).
+ * whose window has rolled past it, or one older than the read, gives way to the read. A 1m or 5m net is one whole
+ * answer or nothing: it goes once a slice it counted has left the window, and is never added up here.
  */
-function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null, old: boolean): TraderHealth {
+function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
   const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
   const readAtMs = readNet === null ? null : readNetAtMs(row);
   const staler = readAtMs !== null && flowAtMs !== undefined && readAtMs > flowAtMs;
-  // A 1m or 5m net sums slices: once a slice it counted has left the window the sum is wrong, and may even have
-  // the wrong sign. The net is unknown until a count made after that slice left.
-  const buckets = stat.windows[window]?.buckets;
-  const read: TraderHealth = sliceLeftSince(buckets, readAtMs ?? undefined, nowMs) ? { netRolled: true } : fromRead;
+  const counted = stat.windows[window];
+  const read: TraderHealth = readAtMs !== null && sliceMayHaveLeft(counted, readAtMs, nowMs) ? { netRolled: true } : fromRead;
   const sent = staler ? undefined : flowNow(stat, window, nowMs);
   const live = usd(sent?.[2]);
-  if (live !== null && !sliceLeftSince(buckets, flowAtMs, nowMs)) return { netUsd: live };
-  const countedAtMs = stat.windows[window]?.atMs;
-  const rolled = netOfSlices(old ? undefined : buckets, countedAtMs, readAtMs, nowMs);
-  if (rolled !== null) return { netUsd: rolled };
+  if (live !== null && !sliceMayHaveLeft(counted, flowAtMs, nowMs)) return { netUsd: live };
   // The newest count knows of trades it cannot put in dollars: an older read's net, without them, is not the window's.
   if (sent && live === null) return {};
   if (live !== null) return read.netUsd != null ? read : { netRolled: true };
-  return isOutdated(stat.windows[window], window, readAtMs) ? {} : read;
+  // Nor is one from before the stream said it lost the window.
+  return counted?.withdrawn && readAtMs !== null && (counted.atMs ?? 0) > readAtMs ? {} : read;
 }
 
 /** The frame's own count of a window; undefined once the window has rolled past the whole of it. */
@@ -109,25 +103,13 @@ function readNetAtMs(row: ReadTraderStats | undefined): number | null {
   return row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
 }
 
-/** The net of the slices still in the window, counted at `countedAtMs`; null when they do not say, or a read is newer. */
-function netOfSlices(buckets: LiveWindow["buckets"], countedAtMs: number | undefined, readAtMs: number | null, nowMs: number | undefined): number | null {
-  if (!buckets || countedAtMs === undefined || (readAtMs ?? 0) > countedAtMs) return null;
-  return usd(rolledHomeLaneNet(buckets, nowMs ?? countedAtMs));
-}
-
-/** How long one slice of a window's volume is: ten seconds of the last minute, a minute of the last five. */
-const sliceMs = (window: HomeTrendingWindow) => window === "1m" ? 10_000 : 60_000;
-
-/** Whether a net read at `readAtMs` is older than what the stream says since: that it lost the window, or a slice that can hold a later trade. */
-function isOutdated(live: LiveWindow | undefined, window: HomeTrendingWindow, readAtMs: number | null): boolean {
-  if (live?.atMs === undefined || readAtMs === null || live.atMs <= readAtMs) return false;
-  return live.withdrawn === true || live.buckets?.some(([until]) => until - HOME_WINDOW_MS[window] + sliceMs(window) > readAtMs) === true;
-}
-
-/** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */
-function sliceLeftSince(buckets: LiveWindow["buckets"], countedAtMs: number | undefined, nowMs: number | undefined): boolean {
-  if (!buckets || countedAtMs === undefined || nowMs === undefined) return false;
-  return buckets.some(([until]) => until >= countedAtMs && until < nowMs);
+/**
+ * Whether a net counted at `atMs` may hold a slice that has left the window since. A later count lists only the slices it
+ * still has, not the ones that left before it, so it never proves an earlier net.
+ */
+function sliceMayHaveLeft(counted: LiveWindow | undefined, atMs: number | undefined, nowMs: number | undefined): boolean {
+  if (!counted?.buckets || atMs === undefined || nowMs === undefined) return false;
+  return (counted.atMs ?? 0) > atMs || counted.buckets.some(([until]) => until >= atMs && until < nowMs);
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
@@ -230,7 +212,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
   // The rule is read from the held row even once its figures lapse: it is the server's policy, not a figure.
   const top10 = top10Share(stat, row, held?.trader_stats?.top10_excludes_services === true);
   if (!stat) return read ? merged(devShare(undefined, row), top10, readNetOf(row, window, readNet)) : top10;
-  return merged(devShare(stat, row), top10, netOf(stat, window, nowMs, row, readNet, old), {
+  return merged(devShare(stat, row), top10, netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),

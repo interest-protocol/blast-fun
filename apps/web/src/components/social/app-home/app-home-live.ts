@@ -122,6 +122,8 @@ export type LiveStat = Readonly<{
   marketCapUsd: string | null;
   /** When the market cap was observed, once a later frame came without one; else `atMs`. */
   capAtMs?: number;
+  /** A lane's market cap: the server keeps the last one under a newer frame's time, so nobody knows how old it is. */
+  capUndated?: true;
   /** The stream had a market cap and no longer knows it, so an older one does not stand in. */
   capGone?: true;
   /** The market cap's 24 h move, in basis points. */
@@ -497,7 +499,7 @@ function laneTapeTrades(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, 
   return tapeTrades;
 }
 
-const laneCap = ({ m, gone }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capGone"> => gone ? { marketCapUsd: null, capGone: true } : { marketCapUsd: m };
+const laneCap = ({ m, gone }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capGone" | "capUndated"> => gone ? { marketCapUsd: null, capGone: true } : { marketCapUsd: m, ...(m !== null && { capUndated: true }) };
 
 /** An indexed lane snapshot can carry dated observations even before the first live price. */
 export function laneStat(stat: HomeLaneStat): LiveStat | null {
@@ -609,6 +611,7 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
       progressAtMs: lane.progressAtMs ?? lane.atMs,
       marketCapUsd: pool.capGone ? null : pool.marketCapUsd ?? lane.marketCapUsd,
       capAtMs: pool.marketCapUsd === null ? lane.capAtMs ?? lane.atMs : pool.capAtMs,
+      capUndated: pool.marketCapUsd === null ? lane.capUndated : undefined,
       capGone: pool.capGone ?? (pool.marketCapUsd === null ? lane.capGone : undefined),
       changeBps: pool.windows["24h"] ? pool.changeBps : pool.changeBps ?? lane.changeBps,
       windows: pool.windows,

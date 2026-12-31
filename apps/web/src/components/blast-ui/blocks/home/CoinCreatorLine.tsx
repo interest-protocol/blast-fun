@@ -28,12 +28,12 @@ function creatorInitial(creator: Pick<CoinCreator, "name" | "named">): string {
   return [...creator.name.replace(/^@/, "")][0]?.toUpperCase() ?? "";
 }
 
-/** The creator's ball in the byline: their picture, or their initial on a creator tint. */
-export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
+/** The creator's ball in the byline: their picture, or their initial on a creator tint. `title`: what pointing at it says. */
+export function CreatorBall({ creator, title }: Readonly<{ creator: CoinCreator; title?: string }>) {
   const url = avatarSource(creator.avatar);
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <span className={clsx("gc-av", styles.ball)} data-tone={creatorTone(creator.name)}>
+    <span className={clsx("gc-av", styles.ball)} data-tone={creatorTone(creator.name)} title={title}>
       {url && failed !== url ? (
         // A remote picture of any host; a failure falls back to the initial.
         // eslint-disable-next-line @next/next/no-img-element
@@ -47,13 +47,14 @@ export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
 
 /**
  * Who launched it: the ball and the @handle (or the short wallet). A wallet byline is `CopyAddress`: the glyph and the short wallet are one copy
- * button with shared hover, focus and feedback, and the exact wallet is what is copied. `inline` fits it into a card's line.
+ * button with shared hover, focus and feedback, and the exact wallet is what is copied. `inline` fits it into a card's line, which may
+ * have no room for the launches beside it, so pointing at the ball says them.
  */
 export function CreatorLine({ creator, className, inline }: Readonly<{ creator: CoinCreator; className?: string; inline?: boolean }>) {
   const wallet = creator.named === false ? creator.address : undefined;
   return (
     <span className={clsx(styles.line, className)}>
-      <CreatorBall creator={creator} />
+      <CreatorBall creator={creator} title={inline && creator.launches ? creator.say : undefined} />
       {wallet ? <CopyAddress inline={inline} className={clsx(styles.wallet, uiSlots.number)} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
         : <span aria-hidden="true" className={styles.name}>{creator.madeFor ? `for ${creator.name}` : creator.name}</span>}
       <span className="vh">{creator.say ?? `by ${creator.name}`}</span>

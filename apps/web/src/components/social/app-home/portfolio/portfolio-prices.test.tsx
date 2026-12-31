@@ -10,6 +10,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MarketStreamHub, coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { boardPrices, usePortfolioPrices } = await import("./use-portfolio.tsx");
+const { laneStat } = await import("../app-home-live.ts");
+const { homeLaneStatSchema } = await import("@blast/core/modules/social/contracts/home-lanes.ts");
 const SUI = coinKey(SUI_COIN_TYPE)!;
 
 type Reread = Parameters<typeof usePortfolioPrices>[2];
@@ -163,4 +165,18 @@ test("the board's price fills in for a coin the stream has no price for, and nev
   assert.equal(boardPrices(none, wallet, board(now - 10_000)).get(key), 3);
   assert.equal(boardPrices(none, wallet, board(now - 90_000)), none, "older than the wallet's own, however new its other figures");
   assert.equal(boardPrices(none, { ...wallet, prices_as_of_ms: undefined } as never, board(now - 600_000)), none, "too old to show");
+});
+
+test("a lane's price never stands in for the wallet's: a holder update dates an old market cap anew", async () => {
+  const { liveFigures } = await import("../app-home-model.ts");
+  const now = 1_800_000_000_000;
+  const type = `0x${"a".repeat(64)}::moon::MOON`;
+  const wallet = { prices_as_of_ms: now - 60_000, coins: [{ coin_type: type }] } as unknown as SocialPortfolio;
+  const row = { coin_type: type, decimals: 9, price_usd: "2", price_as_of_ms: now - 200_000, live_inputs: { circulating_supply: "1000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now }, activity: { window: "24h", to_ms: now - 200_000, bought: [], sold: [], committed: [] } };
+  const stat = laneStat(homeLaneStatSchema.parse({ k: 5, t: now, l: "live", m: "3000.00", c: 0, h: 21, p: 100, w: {} }))!;
+  const figures = liveFigures(row as never, { stat, nowMs: now });
+  assert.equal(figures.priceUsd, "3", "the board's own row shows it");
+  const board = { board: { new: [row], graduating: [], graduated: [] }, nowMs: now, figuresOf: () => figures } as unknown as Parameters<typeof boardPrices>[2];
+  const none = new Map<string, number | null>();
+  assert.equal(boardPrices(none, wallet, board), none);
 });

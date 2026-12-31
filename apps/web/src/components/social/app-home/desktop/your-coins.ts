@@ -25,8 +25,8 @@ export function coinsTotal({ coins, holdingsCurrent, holdingsMessage, state }: P
 /** What the viewer holds, as Home's side lists it; undefined for a visitor. */
 export function yourCoins(portfolio: Pick<Portfolio, "coins" | "desktop" | "hidden" | "holdingsCurrent" | "holdingsMessage" | "state" | "toggle">, guest: boolean): SidePanelsProps["coins"] {
   const { coins, desktop, hidden, holdingsMessage, state } = portfolio;
-  // A failed read says so in the header and in the portfolio. Here Live takes the room.
-  if (guest || state.status === "unavailable" || (holdingsMessage && !coins)) return undefined;
+  if (guest) return undefined;
+  if (state.status === "unavailable" || (holdingsMessage && !coins)) return { rows: [], failed: true, total: null, more: 0, onMore: portfolio.toggle };
   // Cash is not a coin you picked, and it has no buy of its own (`DesktopPortfolioCoin.buy`).
   const rows = coins && desktop?.coins ? desktop.coins.filter(({ buy, dust }) => buy && !dust) : null;
   const { usd, note } = coinsTotal(portfolio);

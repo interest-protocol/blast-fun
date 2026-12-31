@@ -513,20 +513,6 @@ export function rolledHomeLaneTrades(buckets: readonly HomeLaneBucket[], nowMs: 
   return { buys, sells };
 }
 
-/**
- * What those buckets bought less what they sold, in dollars to the cent. Null when one of them does not say: it holds a
- * trade without a price, or both buys and sells, whose dollars come as one sum.
- */
-export function rolledHomeLaneNet(buckets: readonly HomeLaneBucket[], nowMs: number): string | null {
-  const bought: string[] = [], sold: string[] = [];
-  for (const [until, usd, buys, sells] of buckets) {
-    if (until < nowMs) continue;
-    if (usd === null || buys === undefined || sells === undefined || (buys > 0 && sells > 0)) return null;
-    (sells > 0 ? sold : bought).push(usd);
-  }
-  return sidesNetUsd(decimalSum(bought), decimalSum(sold));
-}
-
 /** The exact sum of unsigned decimal strings. */
 function decimalSum(values: readonly string[]): string {
   const scale = Math.max(0, ...values.map(fractionDigits));

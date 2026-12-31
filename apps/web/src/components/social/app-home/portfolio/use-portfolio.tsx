@@ -680,7 +680,7 @@ function useHoldings(input: HoldingsInput) {
 /**
  * The stream's prices, and a board row's for a held coin the stream has none of (a curve coin, or one past the tab's
  * budget). The stream lets its own go when they age, so a row's price stands only while it is as young, and newer than the
- * wallet's read.
+ * wallet's read. One whose time nobody knows (a lane's) never does.
  */
 export function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, board: PortfolioInput["board"]): LivePrices {
   if (!board?.board || !portfolio?.coins?.length) return streamed;
@@ -690,9 +690,9 @@ export function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | n
     const type = coinKey(coin.coin_type);
     const row = type && !streamed.has(type) ? boardCoin(board.board, coin.coin_type, coinKey) : undefined;
     if (!type || !row) continue;
-    const { priceUsd, priceAtMs } = board.figuresOf(row);
+    const { priceUsd, priceAtMs, priceUndated } = board.figuresOf(row);
     const price = Number(priceUsd);
-    if (!(price > 0) || !Number.isFinite(price) || (priceAtMs ?? 0) <= readAsOf) continue;
+    if (!(price > 0) || !Number.isFinite(price) || priceUndated || (priceAtMs ?? 0) <= readAsOf) continue;
     prices ??= new Map(streamed);
     prices.set(type, price);
   }

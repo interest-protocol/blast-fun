@@ -24,5 +24,5 @@ test("Your coins says when its figures are old", () => {
   assert.deepEqual(side(["25.00"], { state: { status: "ready", summary: { outdated: true } } as never }), [1, "$25.00", "Not up to date."]);
   assert.deepEqual(side(["25.00"], { holdingsCurrent: false }), [1, "$25.00", "Not up to date."], "kept from before the balance changed");
   assert.deepEqual(side(["25.00"], { holdingsMessage: "Your coins did not load." }), [1, "$25.00", "Not up to date."]);
-  assert.equal(side([], { coins: null, holdingsMessage: "Your coins did not load." }), undefined, "a failed first read gives Live the room");
+  assert.deepEqual(side([], { coins: null, holdingsMessage: "Your coins did not load." }), [0, null, undefined], "a failed first read shows no figure, and the card keeps its place");
 });

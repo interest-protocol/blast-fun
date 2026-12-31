@@ -17,7 +17,7 @@ const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { DesktopSide } = await import("./DesktopSide.tsx");
-const { ANSWER_TTL_MS, forgetTapeNames, setTapeNamesEnabled } = await import("../../buy-alerts/tape-names.ts");
+const { ANSWER_TTL_MS, forgetTapeNames, learnTapeName, setTapeNamesEnabled } = await import("../../buy-alerts/tape-names.ts");
 
 // It took this process for a server, where a query sets no timer.
 environmentManager.setIsServer(() => false);
@@ -101,6 +101,17 @@ test("a trader who went private leaves Live before their name lapses, also from 
   await pass(ANSWER_TTL_MS);
   assert.doesNotMatch(row(), /mooncat/);
   assert.match(row(), /0x77…7777/);
+});
+
+test("the tape's word that a trade is nobody's reaches a held row that has left the list", async (t) => {
+  let gone = false;
+  const { row, pass, hold } = await side(t, () => said(gone ? { ...pageOf(MOONCAT), events: [] } : pageOf(MOONCAT)));
+  await hold();
+  gone = true;
+  await pass(ANSWER_TTL_MS - 2_000);
+  assert.match(row(), /mooncat/);
+  await act(async () => learnTapeName("95:1:0:0", null, Date.now()));
+  assert.doesNotMatch(row(), /mooncat/);
 });
 
 test("a name lapses when the list can't be read again, and names switched off and on don't bring it back", async (t) => {

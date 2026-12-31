@@ -10,7 +10,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { ANSWER_TTL_MS, learnTapeName } from "../buy-alerts/tape-names.ts";
 import { SocialAccountContext } from "../use-social-account";
-import { boardTrades, landedAfter, mergeTrades, readTrades, type LiveTrade } from "./live-trades-model.ts";
+import { boardTrades, landedAfter, liveTradeId, mergeTrades, readTrades, worthOf, type LiveTrade } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 import { everyonesPage, liveTradesQuery, rowsOf } from "./use-live-trades.ts";
 import { useHidesOwn } from "./use-own-wallets.ts";
@@ -57,9 +57,12 @@ function useNamed(trade: LiveTrade | null): void {
   }, [position, callsign, avatar, saidAtMs]);
 }
 
+/** Whether the server's row is the ticker's own trade, with its settled dollars in place of the ones it executed at. */
+const settles = (trade: LiveTrade, { id, position, coin, side }: HomeTickerTrade) => trade.id === liveTradeId(position ?? id, coin.coin_type, side) && worthOf(trade) !== null;
+
 /**
  * The newest real trade from before the page opened, by anyone but the viewer: the last one the first board knows of,
- * then the day's newest from the server, which names its trader. Null once the ticker has one that is as new. `on`: the
+ * then the day's newest from the server, which names its trader. Null once the ticker has a newer one. `on`: the
  * line may ask the server, which it does only until a trade lands here.
  */
 export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeTickerTrade | null): LiveTrade | null {
@@ -72,7 +75,7 @@ export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeT
     const who = account?.callsign ?? wallet ?? null;
     return !hides(who) && !(who && own?.has(who));
   });
-  const last = newest && !(ticker && !landedAfter(newest, ticker)) ? newest : null;
+  const last = newest && (!ticker || landedAfter(newest, ticker) || settles(newest, ticker)) ? newest : null;
   useNamed(last);
   return last;
 }

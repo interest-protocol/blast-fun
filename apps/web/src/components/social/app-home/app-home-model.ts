@@ -354,6 +354,8 @@ export type LiveFigures = Readonly<{
   asOfMs: number | null;
   /** When the price itself was observed. A later figure without one moves `asOfMs` alone. */
   priceAtMs: number | null;
+  /** `priceAtMs` is only the latest the price can be from (`capUndated`), so it never takes the place of a dated one elsewhere. */
+  priceUndated?: true | undefined;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
 }>;
@@ -421,9 +423,9 @@ function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics
 }
 
 /** The price a market cap observed at `atMs` gives, else the one known, with its own time. */
-function pricedByCap(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, capUsd: string | null | undefined, atMs: number): Pick<Figures, "priceUsd" | "priceAtMs"> {
+function pricedByCap(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, capUsd: string | null | undefined, atMs: number, capUndated?: true): Pick<Figures, "priceUsd" | "priceAtMs" | "priceUndated"> {
   const price = capUsd ? priceFromCap(row, capUsd) : null;
-  return price === null ? { priceUsd, priceAtMs } : { priceUsd: price, priceAtMs: atMs };
+  return price === null ? { priceUsd, priceAtMs } : { priceUsd: price, priceAtMs: atMs, ...(capUndated && { priceUndated: true }) };
 }
 
 /** A newer `coin_stats` frame updates the price-based figures. */
@@ -432,7 +434,7 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
   const progressBps = currentProgress(row, stat, figures.progressBps);
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
   const cap = stat.marketCapUsd;
-  const priced = pricedByCap(row, figures, cap, stat.capAtMs ?? stat.atMs);
+  const priced = pricedByCap(row, figures, cap, stat.capAtMs ?? stat.atMs, stat.capUndated);
   return {
     ...priced,
     ...(stat.capGone && { priceUsd: null }),
@@ -572,7 +574,7 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
   const change = windowChange(row, figures, live);
-  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, priceAtMs: quoted.priceAtMs, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
+  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, priceAtMs: quoted.priceAtMs, priceUndated: undefined, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
   if (live.price === null && row.lifecycle === "migrated") {
     return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, priceAtMs: null, changeBps: null };
   }
@@ -858,7 +860,7 @@ function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][Ho
 /**
  * A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1234%"); 10,000 % and over, in K or M.
  * Every step is cut down, never rounded up: 99.96 % reads "+99.9%", not "+100.0%". A real move under 0.1 % keeps
- * its sign as "+0.0%" or "−0.0%", so it never reads as flat; only no move at all is "0.0%". Its window is said around it.
+ * its sign as "+<0.1%" or "−<0.1%", so it never reads as flat; only no move at all is "0.0%". Its window is said around it.
  */
 export function changeText(bps: number | null): string {
   if (bps === null) return "";
@@ -866,7 +868,7 @@ export function changeText(bps: number | null): string {
   const whole = Math.floor(tenths / 10);
   const digits = whole >= 1e6 ? `${whole < 1e7 ? Math.floor(whole / 1e5) / 10 : Math.floor(whole / 1e6)}M`
     : whole >= 1e4 ? `${Math.floor(whole / 1e3)}K`
-    : whole >= 100 ? `${whole}` : `${whole}.${tenths % 10}`;
+    : whole >= 100 ? `${whole}` : tenths === 0 ? "<0.1" : `${whole}.${tenths % 10}`;
   if (bps === 0) return "0.0%";
   return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }

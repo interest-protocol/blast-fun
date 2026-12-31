@@ -128,6 +128,22 @@ test("a frame without a market cap never makes the price it leaves look newer", 
   assert.equal(mergeStat(now, frame(1, { checkpoint: 102, timestamp_ms: NOW + 5 })).capAtMs, undefined, "a new one is as new as its frame");
 });
 
+test("a cap and a move the server takes back leave the row, and the board's older ones don't come back", async () => {
+  const { liveFigures } = await import("./app-home-model.ts");
+  const { applyHomeLaneFrame, EMPTY_HOME_LANE } = await import("@blast/core/modules/social/contracts/home-lanes.ts");
+  const frames = (seq: number, body: object) => ({ lane: "new", seq, ...body }) as unknown as Parameters<typeof applyHomeLaneFrame>[1];
+  const known = laneCoin(1, 0, { s: stat({ t: NOW - 5_000, m: "80.00", c: 400, w: { "24h": ["42.00", 400], "1h": ["40.00", 120] } }) });
+  const lane = applyHomeLaneFrame(EMPTY_HOME_LANE, frames(1, { part: [0, 1], add: [known], order: view([known]).order }))!;
+  const lost = applyHomeLaneFrame(lane, frames(2, { add: [{ ...known, s: stat({ k: 101, m: null, c: null, w: { "24h": [null, null], "1h": [null, null] } }) }] }))!;
+  const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 9_000, bought: [], sold: [], committed: [] }, price_usd: "7", market_cap_usd: "77.00", change_24h_bps: 200, price_as_of_ms: NOW - 9_000 };
+  const shown = (state: typeof lane, window: "24h" | "1h") => {
+    const figures = liveFigures(row as never, { stat: laneStats({ new: state.view! }).get(statKey(row.coin_type))!, window, nowMs: NOW });
+    return [figures.marketCapUsd, figures.changeBps];
+  };
+  assert.deepEqual([shown(lane, "24h"), shown(lane, "1h")], [["80.00", 400], ["80.00", 120]]);
+  assert.deepEqual([shown(lost, "24h"), shown(lost, "1h")], [[null, null], [null, null]]);
+});
+
 test("an unpriced tape tally is live activity for its own window until it expires", () => {
   const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW, bought: [], sold: [], committed: [] } };
   const tally = mergeStat(undefined, frame(1, {
@@ -179,7 +195,7 @@ test("price updates cannot revive an older lane total after a newer full-day cur
 
 test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint wins across lanes", () => {
   assert.equal(laneStat(stat({ k: 0 })), null);
-  assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: null, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
+  assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", capUndated: true, changeBps: 350, holders: 12, holdersAtMs: null, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
   const stats = laneStats({ new: view([laneCoin(1, 0, { s: stat({ k: 5, m: "1.00" }) })]), graduating: view([laneCoin(1, 0, { s: stat({ k: 9, m: "2.00" }) })]) });
   assert.equal(stats.get(statKey(`${ID(1)}::c::C`))?.marketCapUsd, "2.00");
 });

@@ -10,7 +10,7 @@ import { recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { ANSWER_TTL_MS, useTapeNames } from "../buy-alerts/tape-names.ts";
+import { ANSWER_TTL_MS, learnListed, useTapeNames } from "../buy-alerts/tape-names.ts";
 import { useFollowingWallets } from "../buy-alerts/use-following-wallets.ts";
 import { followingTapeQuery, readHomeSaid } from "../coin-home/home-client.ts";
 import { tabActivityHints } from "../home/activity-hints.ts";
@@ -43,7 +43,12 @@ type LivePage = HomeActivityStreamPage & Readonly<{ saidAtMs: number }>;
 
 export const liveTradesQuery = () => queryOptions({
   queryKey: queryKeys.home.liveTrades,
-  queryFn: ({ signal }): Promise<LivePage> => readHomeSaid<HomeActivityStreamPage>(LIVE_PAGE, "Live trades", homeActivityStreamReadSchema, signal),
+  queryFn: async ({ signal }): Promise<LivePage> => {
+    const page = await readHomeSaid<HomeActivityStreamPage>(LIVE_PAGE, "Live trades", homeActivityStreamReadSchema, signal);
+    // Every place that shows a trade goes by the tape's names, so it hears first of an account that went private.
+    learnListed(page.events.map(({ activity_id, actor }) => ({ id: activity_id, named: actor.type === "account" })), page.saidAtMs);
+    return page;
+  },
   staleTime: NAMES_EVERY_MS,
 });
 

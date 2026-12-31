@@ -62,8 +62,8 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(blank.progress, null, "graduated has no curve");
   assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat", bps: 0 }, "zero is neutral");
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down", bps: -600 });
-  assert.deepEqual(changeView(-9), { text: "\u22120.0%", dir: "down", bps: -9 }, "a move under 0.1% keeps its direction");
-  assert.deepEqual(changeView(4), { text: "+0.0%", dir: "up", bps: 4 });
+  assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down", bps: -9 }, "a move under 0.1% keeps its direction");
+  assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up", bps: 4 });
 });
 
 test("a coin with no market here leads with its price and its day's move, at any window, and no cap or trades", () => {
@@ -780,6 +780,11 @@ test("emphasis is a rule of every Home list: Trending and Following mark their o
   assert.equal(standouts.size, 4);
   assert.equal(standouts.has(homeCoinKey(ranked as unknown as AppHomeCoin)), false);
   assert.deepEqual(rows.map((row) => standouts.get(homeCoinKey(row))?.marketCap), [false, false, false, true]);
+  // Its ticker is known, so both coins of one ticker say their names from the first draw.
+  const twin = { ...ranked, coin_type: "0xq::c::C", symbol: rows[0]!.symbol.toLowerCase() } as unknown as AppHomeCoin;
+  const named = listStandouts([twin, ...rows], (row) => liveFigures(row));
+  assert.deepEqual([twin, ...rows].map((row) => named.get(homeCoinKey(row))?.sharesTicker), [true, true, undefined, undefined, undefined]);
+  assert.equal(named.get(homeCoinKey(rows[3]!))?.marketCap, true);
 });
 
 test("pink change follows the move the row shows: Trending's timeframe picker, not the day figure", () => {

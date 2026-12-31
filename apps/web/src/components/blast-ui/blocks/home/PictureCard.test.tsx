@@ -71,14 +71,16 @@ test("a desktop card says who launched the coin and their earlier launches, on a
   const lines = async (coin: typeof wheel) => {
     const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
     const text = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.lastElementChild!.textContent;
+    const pointed = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.lastElementChild!.querySelector(".gc-av")?.getAttribute("title");
     const count = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.childElementCount;
     await card.done();
-    return { text, count };
+    return { text, count, pointed };
   };
   const [before, after] = [await lines({ ...wheel, creator: undefined, stats: undefined }), await lines({ ...wheel, creator, stats: undefined })];
   assert.equal(before.text, "");
   assert.equal(before.count, after.count);
   assert.match(after.text!, /@rclubdev.*by @rclubdev, earlier 4 launches, 1 graduated4 launches$/, "the graduates are spoken, and shown on pointing");
+  assert.equal(after.pointed, creator.say, "a narrow card has no room for the launches, so its creator's picture says them");
 });
 
 test("the phone card's progress carries the mark a theme colours it by", async () => {

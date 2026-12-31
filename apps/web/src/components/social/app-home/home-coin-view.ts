@@ -315,6 +315,13 @@ const ownMove: ChangeOf = (row, figure) => comparableMove(row, figure, windowHas
 
 const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 100, buys: 3, liquidity: 1_000 } as const;
 
+const tickerOf = ({ symbol }: Pick<AppHomeCoin, "symbol">) => symbol.toUpperCase();
+/** The tickers more than one of these coins has. */
+function sharedTickers(rows: readonly Pick<AppHomeCoin, "symbol">[]): ReadonlySet<string> {
+  const tickers = rows.map(tickerOf);
+  return new Set(tickers.filter((ticker, index) => tickers.indexOf(ticker) !== index));
+}
+
 /**
  * `changeOf` picks the move a row's change cell shows, when that is not the figure's own (Trending
  * shows the selected timeframe's move, or nothing), so weight never ranks a hidden figure.
@@ -330,10 +337,9 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
   // The buys the activity line draws: from the trade count's own reading, so the standout never lands on a hidden figure.
   const buys = of("buys", (row, figure) => windowTrades(row, figure, figure.volume.window)?.buys);
   const liquidity = of("liquidity", (row) => currentPoolLiquidity(row)?.usd);
-  const tickers = rows.map(({ symbol }) => symbol.toUpperCase());
-  const shared = new Set(tickers.filter((ticker, index) => tickers.indexOf(ticker) !== index));
-  return rows.map((_, index) => ({
-    ...(shared.has(tickers[index]!) && { sharesTicker: true }),
+  const shared = sharedTickers(rows);
+  return rows.map((row, index) => ({
+    ...(shared.has(tickerOf(row)) && { sharesTicker: true }),
     marketCap: marketCap[index], change: change[index], holders: holders[index],
     volume: volume[index], buys: buys[index], liquidity: liquidity[index],
   }));
@@ -342,12 +348,15 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
 /**
  * The standouts of a mixed Home list (Trending, Following), keyed by `homeCoinKey`, so a reordered
  * view still finds each row's own. A ranked-only row has no figures yet, so it stays out of the
- * comparison and gets none.
+ * comparison of those, and says only whether its ticker is another's too.
  */
 export function listStandouts(rows: readonly (AppHomeCoin | RankedTrendingCoin)[], figuresOf: (row: AppHomeCoin) => LiveFigures, changeOf?: ChangeOf): Map<string, Standouts> {
   const full = rows.filter((row): row is AppHomeCoin => "activity" in row);
   const standouts = laneStandouts(full, full.map((row) => figuresOf(row)), changeOf);
-  return new Map(full.map((row, index) => [homeCoinKey(row), standouts[index]!]));
+  const shared = sharedTickers(rows);
+  const all = new Map<string, Standouts>(full.map((row, index) => [homeCoinKey(row), standouts[index]!]));
+  for (const row of rows) if (shared.has(tickerOf(row))) all.set(homeCoinKey(row), { ...all.get(homeCoinKey(row)), sharesTicker: true });
+  return all;
 }
 
 /**

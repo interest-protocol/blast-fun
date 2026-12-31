@@ -333,6 +333,30 @@ test("a report that comes late does not take the live line from a newer trade", 
   assert.match(line(), /soldCAT/, "a newer one does");
 });
 
+test("the list's settled dollars take the place of the ones a trade executed at", async (t) => {
+  let answer: (page: Response) => void = () => undefined;
+  const { line, lands } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+  const mine = event("95:1:0:0", 0, MOONCAT, { quote: { atoms: "6000000000", usd: "19.20", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 } });
+  await lands(0, { id: "95:1:0:0", position: "95:1:0:0", side: "buy", usd: "32", coin: mine.coin });
+  assert.match(line(), /\$32/);
+  await act(async () => answer(await list(mine)()));
+  await waitFor(() => /\$19/.test(line()), "the settled amount");
+  assert.doesNotMatch(line(), /\$32/);
+});
+
+test("a name the line knows goes as soon as the list names nobody on that trade", async (t) => {
+  let answer: (page: Response) => void = () => undefined;
+  const { line, lands } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+  const mine = event("95:1:0:0", 0, wallet(OTHER), { quote: null });
+  await act(async () => learnTapeName("95:1:0:0", { callsign: "mooncat", avatarUrl: null }, Date.now() - 5_000));
+  await lands(0, { id: "95:1:0:0", position: "95:1:0:0", side: "buy", coin: mine.coin });
+  assert.match(line(), /mooncat/);
+  await act(async () => answer(await list(mine)()));
+  await waitFor(() => !/mooncat/.test(line()), "the name to go");
+  await act(async () => learnTapeName("95:1:0:0", { callsign: "mooncat", avatarUrl: null }, Date.now() - 4_000));
+  assert.doesNotMatch(line(), /mooncat/, "an older answer that comes late doesn't bring it back");
+});
+
 test("the live line's trader goes with the device's names, and once the read is too old to vouch for them", async (t) => {
   const { line } = await homeLine(t, { answer: list(event("95:1:0:0", 5_000, MOONCAT)) });
   await waitFor(() => /mooncat/.test(line()), "the trader's name");
