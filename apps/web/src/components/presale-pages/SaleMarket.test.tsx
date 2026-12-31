@@ -968,7 +968,8 @@ test("a graduated sale's header, tile and block say one move, from the newest op
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: at, observedAt: at, lagMs: 0 } as never,
   }));
   const moves = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent)[0] ?? "";
-  const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  // The row under the chart holds the names; each one's label says its move.
+  const tile = () => /Price change (\S+)/.exec(container.querySelector('[data-return-window="24h"]')?.getAttribute("aria-label") ?? "")?.[1];
   await publish("0.0004127", 20);
   await waitFor(() => /\+3\.43% 24h/.test(moves()), "the market read's day before any message", 5_000);
   const block = () => [...container.querySelectorAll("[data-coin-flow] button[aria-pressed]")].map((button) => button.textContent).join(" ");
@@ -979,13 +980,13 @@ test("a graduated sale's header, tile and block say one move, from the newest op
   });
   // Reviewed at 68ae7b459: on a coin's page an older opening price stood in the header and its tile after the stream sent a newer one. Here it did too.
   await frame(21);
-  assert.deepEqual([moves(), tile(), block()], ["+50.00% 24h", "1D+50%", "5m+1.00% 1h+2.00% 6h+3.00% 24h+50.00%"], "the stream's newer opening price");
+  assert.deepEqual([moves(), tile(), block()], ["+50.00% 24h", "+50.00%", "5m+1.00% 1h+2.00% 6h+3.00% 24h+50.00%"], "the stream's newer opening price");
   assert.match(container.querySelector("[data-coin-flow]")!.textContent!, /Bought9 trades.*Sold2 trades/, "and its trades");
   await publish("0.0008254", 22);
-  assert.deepEqual([moves(), tile(), block()], ["+200% 24h", "1D+200%", "5m+102% 1h+104% 6h+106% 24h+200%"], "at the next trade's price");
+  assert.deepEqual([moves(), tile(), block()], ["+200% 24h", "+200.00%", "5m+102% 1h+104% 6h+106% 24h+200%"], "at the next trade's price");
   // Reviewed at 61fb0238f: a price from before the day was measured from that day's later opening.
   await publish("0.0008254", 23, market.windows["24h"].from_ms - 1, true);
-  assert.deepEqual([moves(), tile(), block()], ["", "1D—", "5m— 1h— 6h— 24h—"], "no move");
+  assert.deepEqual([moves(), tile(), block()], ["", "unavailable", "5m— 1h— 6h— 24h—"], "no move");
 });
 
 test("on the live screen, a graduated sale keeps one socket: its trades open it and its pool joins by a set once known", async (t) => {
