@@ -450,6 +450,17 @@ test("that a withdrawal was never sent goes as soon as it is sent again", async 
   assert.equal(said(), false);
 });
 
+test("a withdrawal that broke off with nothing to check is not said to be checked by the next press", async (t) => {
+  const { fill, press } = await sheetWithdrawal(t);
+  answers.push(() => { throw new Error("connection lost"); });
+  early.on = true;
+  t.after(() => { early.on = false; });
+  await fill();
+  await press();
+  const said = await waitFor(() => document.querySelector('[role="dialog"] [role="alert"]')?.textContent, "what is known");
+  assert.match(said, /We can’t tell if this was sent\. Check your wallet before trying again\./);
+});
+
 const STILL_SENDING = /Your earlier withdrawal is still being sent, so nothing new was sent\./;
 const SENT: WithdrawResult = { status: "sent", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", transfer: null };
 

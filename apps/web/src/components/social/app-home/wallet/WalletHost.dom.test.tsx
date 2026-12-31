@@ -304,6 +304,24 @@ for (const [how, result, words] of [
   });
 }
 
+// Astra, 2026-12-31: the next withdrawal took this warning away, and the first one may have gone out.
+test("that nobody knows whether a withdrawal was sent stays on screen when another one starts", async (t) => {
+  const lost = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => lost.promise, sent);
+  early.on = true;
+  t.after(() => { early.on = false; });
+  const { close, fill, press } = await withdrawal(t);
+  await press();
+  await close();
+  await act(async () => lost.reject(new Error("connection lost")));
+  const said = await waitFor(() => toasts().find((each) => /1 SUI is not confirmed.*We can’t tell if this was sent\. Check your wallet/.test(toastText(each))), "the warning");
+  assert.equal(said.duration, Infinity);
+  await fill("2");
+  await press();
+  assert.ok(toasts().includes(said));
+  await close();
+});
+
 test("closing the wallet ends a withdrawal that waits for a signature", async (t) => {
   answers.push(() => new Promise(() => undefined));
   early.on = true;
