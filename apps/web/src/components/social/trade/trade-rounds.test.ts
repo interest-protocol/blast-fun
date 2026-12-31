@@ -507,7 +507,10 @@ test("a buy refused while the trader's settings are still read takes no other bu
 });
 
 const ANOTHER = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
-const MAY_LAND = /^Nothing was sent\. Your last (buy|sell) may still go through\. Blast on another device won’t warn you about it\./;
+const MAY_LAND = {
+  buy: /^Nothing was sent\. Your last buy may still go through\. Open the coin to check it\.$/,
+  sell: /^Nothing was sent\. Your last sell may still go through\. Blast on another device won’t warn you about it\./,
+};
 const CURVE = normalizeSuiAddress("0x1a");
 
 /**
@@ -544,7 +547,7 @@ for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while
   await pass(2_000);
   const [end] = ends[`${side} MOON`]!;
   assert.deepEqual([world.signed.length, world.sent.length, end?.kind], [signed, sent, sent ? "ok" : "failed"]);
-  if (end?.kind === "failed") assert.match(end.message, MAY_LAND);
+  if (end?.kind === "failed") assert.match(end.message, MAY_LAND[side]);
   assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [ANOTHER]);
 });
 
@@ -599,5 +602,5 @@ test("a click made while the coin's last buy is on its way is a second buy on pu
   press("MOON");
   await pass(6_000);
   assert.equal(world.sent.length, 2);
-  assert.match((first()?.[0] as { message?: string }).message ?? "", MAY_LAND);
+  assert.match((first()?.[0] as { message?: string }).message ?? "", MAY_LAND.buy);
 });

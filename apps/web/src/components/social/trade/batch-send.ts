@@ -100,6 +100,8 @@ export async function askForBatch(deps: BatchDependencies, asks: readonly BatchA
 
 /** One tap can't ask, and nobody looks for an old order's end from here: so that selling never gets stuck, a sale minds only what went out this recently. */
 const SALE_MINDS_MS = 2 * 60_000;
+/** The coin's own form looks up how the last buy ended, and can ask before another one. */
+const BUY_REFUSED = "Nothing was sent. Your last buy may still go through. Open the coin to check it.";
 
 /**
  * Why this trade may not go out: another one of its coin and side may still go through, whichever form sent it. Null
@@ -110,7 +112,7 @@ export function repeatOf(wallet: string, { trade }: BatchAsk, side: "buy" | "sel
   const places = [trade.coin_type, ...("launch_id" in trade && trade.launch_id ? [trade.launch_id] : [])];
   // A clock that was set back since must not hold a sale longer.
   const minds = ({ atMs }: OpenTrade) => side === "buy" || Math.abs(Date.now() - atMs) < SALE_MINDS_MS;
-  return places.some((coin) => couldRepeat({ coin, address: wallet }, side, beside).some(minds)) ? repeatRefused(side) : null;
+  return places.some((coin) => couldRepeat({ coin, address: wallet }, side, beside).some(minds)) ? (side === "buy" ? BUY_REFUSED : repeatRefused(side)) : null;
 }
 
 type BatchTransaction = NonNullable<TradeBatchBuild["transaction"]>;
