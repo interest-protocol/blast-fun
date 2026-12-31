@@ -25,7 +25,8 @@ const dollars = (amount: bigint) => (Number(amount) / 1e6).toFixed(2).replace(/^
 /**
  * $1-$3 parallel arrays: a wallet, a coin, the checkpoint its profit is of. Those whose coins moved or were traded after
  * it. Coins sent away and got back leave the balance as it was, but not what they cost. A trade is asked for by itself,
- * as one that buys and sells alike changes no balance.
+ * as one that buys and sells alike changes no balance. The newest is the one of the highest checkpoint: several
+ * checkpoints can have one time.
  */
 export const MOVED_SINCE_SQL = `SELECT k.owner, k.coin_type
   FROM unnest($1::text[], $2::text[], $3::bigint[]) AS k(owner, coin_type, through_checkpoint)
@@ -33,7 +34,7 @@ export const MOVED_SINCE_SQL = `SELECT k.owner, k.coin_type
       WHERE c.owner = k.owner AND c.coin_type = k.coin_type AND c.checkpoint > k.through_checkpoint)
     OR (SELECT a.checkpoint FROM chain_read_v1.activity a
       WHERE a.actor = k.owner AND a.coin_type = k.coin_type AND a.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved')
-      ORDER BY a.timestamp_ms DESC LIMIT 1) > k.through_checkpoint`;
+      ORDER BY a.timestamp_ms DESC, a.checkpoint DESC LIMIT 1) > k.through_checkpoint`;
 assertChainReadThroughViews(MOVED_SINCE_SQL);
 
 /** One coin's profits by wallet. */
@@ -51,12 +52,13 @@ export async function withoutMoved(db: ReadableDatabase, profits: ReadonlyMap<st
 
 /**
  * What the author has in the coin now: `held` by the `wallets` whose position is shown. The profit is said only when it
- * is known of every one of them (`withoutMoved`) and of exactly `held`, so both figures are of the same checkpoint.
+ * is known of every one of them (`withoutMoved`), at one checkpoint, and of exactly `held`: added up from two, the price
+ * may have moved between them, and the sum was never true.
  */
 export function thesisHoldingOf(held: string, wallets: readonly string[], profits: CoinProfits | undefined): ThesisHolding {
   const all = wallets.flatMap((wallet) => profits?.get(wallet) ?? []);
   const traded = all.filter((row) => row.traded);
-  const whole = all.length === wallets.length && traded.length > 0 && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
+  const whole = all.length === wallets.length && new Set(all.map((row) => row.checkpoint)).size === 1 && traded.length > 0 && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
   const [profit, bought] = whole ? [micros(traded.map((row) => row.profitUsd)), micros(traded.map((row) => row.boughtUsd))] : [null, null];
   return {
     balance_atoms: held,

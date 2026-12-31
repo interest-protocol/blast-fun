@@ -633,11 +633,11 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
     assert.deepEqual(profitsAsked, [[W.maya, W.nova, W.kai].sort()]);
     // Since those profits were worked out Nova bought and sold as much again, and Kai sent it all away and got it back:
-    // the balances are the same and what they cost is not. What Maya got before is in Maya's profit.
+    // the balances are the same and what they cost is not. Nova's two trades have one time, as those of near checkpoints can. What Maya got before is in Maya's profit.
     const balanceMoved = (wallet: string, checkpoint: number, change: number) => admin.query("INSERT INTO blast_infra_fixture.wallet_coin_changes (owner, coin_type, checkpoint, tx_slot, change) VALUES ($1, $2, $3, 0, $4)", [wallet, COIN, checkpoint, change]);
     await balanceMoved(W.maya, PROFITS_OF, 1_000);
     assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
-    await seedChainRead(admin, { activity: [swap(W.nova, BOUGHT_AT + 1), { ...swap(W.nova, BOUGHT_AT + 2, "trade_sell"), checkpoint: PROFITS_OF + 1 }] });
+    await seedChainRead(admin, { activity: [swap(W.nova, BOUGHT_AT + 1), { ...swap(W.nova, BOUGHT_AT + 1, "trade_sell"), checkpoint: PROFITS_OF + 1 }] });
     await balanceMoved(W.kai, PROFITS_OF + 1, -1_000);
     await balanceMoved(W.kai, PROFITS_OF + 2, 1_000);
     const unsaid = { balance_atoms: "1000", profit_usd: null, profit_bps: null };

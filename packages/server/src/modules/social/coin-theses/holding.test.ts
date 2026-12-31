@@ -23,6 +23,9 @@ test("a profit that is not known of every wallet, or is not of what they hold, i
   assert.equal(said("4000", ["0xa", "0xb"]), null, "a sale came between the two reads");
   assert.equal(said("2500", ["0xa", "0xnever"]), null, "a wallet that never traded holds some too");
   assert.equal(said("0", ["0xnever"]), null, "nobody traded");
+  const later = new Map([...profits, ["0xb", { ...profits.get("0xb")!, checkpoint: 10 }]]);
+  assert.equal(said("5000", ["0xa", "0xb"], later), null, "one is of a later checkpoint, and maybe another price");
+  assert.equal(said("3000", ["0xb"], later), "52.51", "one wallet has one checkpoint");
 });
 
 test("a profit stands only while the wallet's coins have not moved since its checkpoint", async () => {
