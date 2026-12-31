@@ -278,6 +278,24 @@ export function ledgerAt(cwd, base, path) {
   }
 }
 
+const kindsIn = (source) => [...source.matchAll(/`([a-z][^`$:]+): \$\{/g)].map(([, kind]) => kind);
+
+/**
+ * The kinds of fault this branch teaches a detector: it may list what the screens show on its first day. A kind the
+ * base already looks for has had that day, and keeps its words: the ledgers name a fault by them.
+ */
+export function newKinds(cwd, base, detector) {
+  requireCwd(cwd);
+  const old = new Set(kindsIn(git(['show', `${base}:${detector}`], { cwd, stdio: ['ignore', 'pipe', 'ignore'] })));
+  const now = kindsIn(readFileSync(join(cwd, detector), 'utf8'));
+  const gone = [...old].filter((kind) => !now.includes(kind));
+  if (gone.length) throw new Error(`${detector} no longer says "${gone.join('", "')}": keep the words of a kind of fault`);
+  return now.filter((kind) => !old.has(kind));
+}
+
+/** Whether an entry, "<screen>: <width>px, <kind>: <what it is on>" as `ledgerGrowth` writes it, is of one of these kinds. */
+export const isOfKind = (entry, kinds) => kinds.some((kind) => entry.replace(/^[^:]+: (\d+px, )?/, '').startsWith(`${kind}: `));
+
 /**
  * The ledger as it stands in the working tree, or null if it is gone or unreadable. This
  * is the "after" side on purpose: in CI it is the commit, and locally it is the edit you

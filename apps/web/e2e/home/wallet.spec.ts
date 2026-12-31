@@ -117,7 +117,7 @@ test("desktop: a withdrawal the wallet approves after the drawer is closed sends
   await root.locator("#ws-wd-to").fill(FRIEND);
   await slowDrawerExit(page, "30s");
   await root.locator("#ws-wd-go").click();
-  await home.wallet.next();
+  await home.wallet.next().catch(async (error: Error) => { throw new Error(`${error.message}\nThe drawer says: ${await root.innerText()}`); });
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-closed"), "");
 

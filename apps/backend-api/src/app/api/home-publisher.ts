@@ -1,3 +1,4 @@
+import { PAD_HOME_TICK_MS } from "@blast/server/modules/launchpad-market/pad-home.ts";
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { isSocialEnabled, isTradingVisible } from "@blast/core/lib/social-flag.ts";
@@ -107,5 +108,16 @@ export function startTraderPnlPublisher(redis: RedisCommands, namespace: string,
           observeMetric(metric, { outcome: "release_failed", error: errorLabel(error) });
         }
       }),
+  ).pipe(Effect.forkScoped, Effect.asVoid);
+}
+
+/** Keeps the iPhone app's first screen ready (`pad-home.ts`). The processes share its reads, so all of them do this. */
+export function keepPadHomeReady(
+  home: Readonly<{ keepReady: () => Promise<void>; stop: () => void }>,
+) {
+  return Effect.acquireUseRelease(
+    Effect.succeed(home),
+    () => Effect.promise(home.keepReady).pipe(Effect.repeat(Schedule.spaced(PAD_HOME_TICK_MS))),
+    () => Effect.sync(home.stop),
   ).pipe(Effect.forkScoped, Effect.asVoid);
 }

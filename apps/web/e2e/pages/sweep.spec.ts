@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Page } from "playwright-core";
 
-import { alignmentFaults, layoutFaults, motionThatStays } from "../../scripts/layout-faults.ts";
+import { alignmentFaults, layoutFaults, motionThatStays, smallTargets, strangeFocusRings } from "../../scripts/layout-faults.ts";
 import { openHome } from "../lib/home.ts";
 import { PAGES } from "./addresses.ts";
 
@@ -161,10 +161,12 @@ async function look(t: TestContext, frame: "phone" | "desktop", folder: string, 
   for (const width of WIDTHS[frame]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    faults.push(...[...await layoutFaults(page), ...await alignmentFaults(page)].map((fault) => ({ fault, seen: `at ${width}px` })));
+    const small = frame === "phone" ? await smallTargets(page) : [];
+    faults.push(...[...await layoutFaults(page), ...await alignmentFaults(page), ...small].map((fault) => ({ fault, seen: `at ${width}px` })));
   }
   faults.push(...(await motionThatStays(page)).map((fault) => ({ fault, seen: "it has no end" })));
   await page.emulateMedia({ reducedMotion: null });
+  faults.push(...(await strangeFocusRings(page)).map((fault) => ({ fault, seen: "with the Tab key" })));
   // The connection drops and comes back, as in a tunnel: what a trader was reading stays.
   await page.setViewportSize({ width: WIDTHS[frame][0], height: 844 });
   await settled(page);

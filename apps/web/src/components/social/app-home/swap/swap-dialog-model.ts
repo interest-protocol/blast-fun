@@ -364,7 +364,6 @@ export function usdFigure(text: string | null, amountTyped: boolean): string | n
 export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | "page" | null; block?: TradeBlock }>;
   successful: boolean;
-  pending: boolean;
   /** The sent trade is being looked for on Sui, and the form is free again soon. */
   checking?: string | null;
   waiting: boolean;
@@ -410,10 +409,6 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
   if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
-  if (controls.pending) return {
-    error: null, notice: "Check your wallet or explorer before submitting again.",
-    action: { verb, block: { reason: "Status unknown", tone: "wrong" } },
-  };
   if (controls.cta.busy || controls.waiting) return { ...quiet, action: { verb, working: `${doing}…` } };
   const { quoteError, cancelled = false } = controls;
   return { action: readyAction(controls, verb, kind === "buy"), error: cancelled ? null : quoteError, notice: cancelled ? quoteError : null };

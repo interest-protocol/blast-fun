@@ -3,15 +3,14 @@
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
-import { isValidSuiNSName, normalizeSuiNSName } from "@mysten/sui/utils";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { diagnosticMessage } from "./errors.ts";
 import { isEnterSubmit } from "./ime-enter.ts";
+import { dotSuiName, suiName, SUI_ADDRESS_WANTED } from "./sui-address-format.ts";
 
+export { dotSuiName, SUI_ADDRESS_WANTED };
 export const SUI_ADDRESS_PLACEHOLDER = "0x… or name.sui";
-/** What every address field answers when what was typed is neither. */
-export const SUI_ADDRESS_WANTED = "Use a 0x address or name.sui";
 export const SUI_NAME_LOOKUP_LABEL = "Looking up SuiNS name";
 
 export const SUI_NAME_LOOKUP_ERROR_CODE = "service_unavailable";
@@ -29,16 +28,6 @@ export function suiNode(): Promise<SuiGrpcClient> {
     },
   );
   return client;
-}
-
-function suiName(value: string): string | null {
-  const name = value.trim();
-  return isValidSuiNSName(name) ? normalizeSuiNSName(name, "dot") : null;
-}
-
-/** A name written with dots, as it is looked up. Never one with an @: `@alice` is a trader on Blast, and alice.sui can be somebody else. */
-export function dotSuiName(value: string): string | null {
-  return value.includes("@") ? null : suiName(value);
 }
 
 export async function resolveSuiName(value: string): Promise<string | null> {

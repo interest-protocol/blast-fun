@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { Locator } from "playwright-core";
 
-import { COINS, openHome } from "../lib/home.ts";
+import { COINS, eventually, openHome } from "../lib/home.ts";
 
 /** The coin's page on a phone, its trade sheet opened by Buy. No wallet signs anything here. */
 async function openSheet(t: TestContext, coin: "AUG" | "MOON", { width = 390, height = 659, reducedMotion = true, openBuy = false } = {}) {
@@ -21,13 +22,15 @@ async function openSheet(t: TestContext, coin: "AUG" | "MOON", { width = 390, he
   const plot = page.locator("[data-kline-plot][data-timing-state=settled]").first();
   await plot.waitFor({ timeout: 60_000 });
   const buy = page.locator("[data-coin-trade-dock]").getByRole("button", { name: "Buy", exact: true });
-  const before = await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY }));
+  const before = await place(plot);
   await buy.tap();
   const sheet = page.getByRole("dialog", { name: /Trade/ });
   await sheet.locator("[data-keypad-keys]").waitFor({ timeout: 30_000 });
   const type = async (keys: string) => { for (const key of keys) await sheet.getByRole("button", { name: key === "." ? "Decimal point" : key, exact: true }).tap(); };
   return { ...home, plot, sheet, before, type, close: () => page.keyboard.press("Escape").then(() => sheet.waitFor({ state: "hidden" })) };
 }
+/** The chart's size, the room it takes and how far the page is scrolled. */
+const place = (plot: Locator) => plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY }));
 const top = async (target: Locator) => Math.round((await target.boundingBox())!.y);
 
 test("the live chart stands whole between the coin's header and the trade sheet, and closing puts the page back", async (t) => {
@@ -38,8 +41,8 @@ test("the live chart stands whole between the coin's header and the trade sheet,
   assert.ok(chart.height >= 72);
   assert.equal(await sheet.evaluate((element) => getComputedStyle(element.parentElement!.querySelector(".k-scrim")!).backgroundImage + getComputedStyle(element.parentElement!.querySelector(".k-scrim")!).backgroundColor), "nonergba(0, 0, 0, 0)", "and keeps its light");
   await close();
-  await page.waitForFunction((was) => scrollY === was, before.scroll);
-  assert.deepEqual(await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, room: element.offsetHeight + parseFloat(getComputedStyle(element).marginBottom), scroll: scrollY })), before);
+  // The chart may be drawn anew as the sheet leaves, so the page is read until it stands still.
+  await eventually(async () => isDeepStrictEqual(await place(plot), before), "the page as it was");
 });
 
 for (const way of ["Close", "a pull down", "a press above"] as const) test(`${way} closes the sheet`, async (t) => {

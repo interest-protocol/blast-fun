@@ -3,6 +3,7 @@ import { ArrivingTickerExample, HintLifecycleExample, LiveTickerExample, TabsExa
 import { EXAMPLE_LEADERS } from "./example-phone-coins.ts";
 import { ExampleTopTen, PhoneStage, StageSection } from "./example-phone-stage.tsx";
 import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
+import { TickerToRetry } from "./PhoneTicker.example.client.tsx";
 import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
 
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
@@ -110,7 +111,7 @@ const examples: KitExample[] = [
   { id: "phone-ticker-movers", title: "Ticker, no trade on show: Home’s Top 10, with a paid place", frame: "phone", height: 844, render: () => <PhoneStage><ExampleTopTen /></PhoneStage> },
   { id: "phone-ticker-one-mover", title: "Ticker, a Top 10 of one coin", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} leaders={EXAMPLE_LEADERS.slice(0, 1)} /></PhoneStage> },
   { id: "phone-ticker-start", title: "Ticker, a board with nothing on it: the one thing to do", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={null} leaders={[]} startHref="#create" /></PhoneStage> },
-  { id: "phone-ticker-retry", title: "Ticker, no trade yet and the Top 10 did not load", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} onRetry={() => {}} /> },
+  { id: "phone-ticker-retry", title: "Ticker, no trade yet and the Top 10 did not load", frame: "phone", height: 60, render: () => <TickerToRetry /> },
   {
     id: "phone-ticker-movers-worst",
     title: "Worst case: a 32-character ticker, a four-figure move and a move over a shorter time in the Top 10",

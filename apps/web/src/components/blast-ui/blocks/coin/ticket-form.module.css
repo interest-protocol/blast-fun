@@ -10,15 +10,17 @@
 .ticket.ticket input { scroll-margin-block-end: 0; }
 
 /* The amount and its two lines hold one height; only a long failure takes more. */
-.hero { --amount-max-size: 3.25rem; display: flex; flex-direction: column; justify-content: center; min-block-size: 6.75rem; text-align: center; }
+.hero { --amount-max-size: 3.25rem; --amount-line: 3.5rem; display: flex; flex-direction: column; justify-content: center; min-block-size: 6.75rem; text-align: center; }
+/* A message of three lines gets its room from the amount, so nothing under it moves. */
+.hero[data-long] { --amount-max-size: 2.25rem; --amount-line: 2.5rem; }
 .hero > * { min-inline-size: 0; }
 .hero > [data-amount-fit] { flex: none; inline-size: 100%; }
-.amount { display: flex; align-items: baseline; justify-content: center; font-size: var(--amount-font-size, 3.25rem); font-weight: 600; line-height: 3.5rem; block-size: 3.5rem; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount { display: flex; align-items: baseline; justify-content: center; font-size: var(--amount-font-size, 3.25rem); font-weight: 600; line-height: var(--amount-line); block-size: var(--amount-line); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .amount[data-empty] { color: var(--muted); }
 /* A copy of the digits gives the field their width, so the amount stays centered as it is typed. */
 .digits { display: inline-grid; min-inline-size: 0; }
 .digits::before { content: attr(data-value); grid-area: 1 / 1; padding-inline: .03em; visibility: hidden; white-space: pre; }
-[data-blast-ui] .digits.digits.digits input { grid-area: 1 / 1; inline-size: 0; min-inline-size: 100%; min-block-size: 0; block-size: 3.5rem; border: 0; padding: 0 .03em; font: inherit; line-height: 3.5rem; letter-spacing: inherit; color: inherit; background: none; box-shadow: none !important; }
+[data-blast-ui] .digits.digits.digits input { grid-area: 1 / 1; inline-size: 0; min-inline-size: 100%; min-block-size: 0; block-size: var(--amount-line); border: 0; padding: 0 .03em; font: inherit; line-height: var(--amount-line); letter-spacing: inherit; color: inherit; background: none; box-shadow: none !important; }
 /* Where the next key lands while the field is not in use: the browser draws its own caret then. */
 .digits:not(:has(:focus, :disabled))::after { content: ""; grid-area: 1 / 1; justify-self: end; align-self: center; inline-size: .125rem; block-size: .8em; background: var(--ink); animation: caret 1.1s step-end infinite; }
 @keyframes caret { 50% { opacity: 0; } }
@@ -48,7 +50,8 @@
 /* The foot stands on the sheet's own ground, over what scrolls behind it. */
 .foot { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-direction: column; margin-inline: -.5rem; padding-inline: .5rem; background: var(--card); }
 .keys { block-size: var(--ticket-keys, 11rem); }
-.fees { max-block-size: var(--ticket-keys, 11rem); overflow-y: auto; overscroll-behavior: contain; padding-block: var(--blast-space-2); }
+/* As wide as the foot: the slippage choices hang half a rem past the figures over them, and a list that scrolls would slide by that much. */
+.fees { max-block-size: var(--ticket-keys, 11rem); overflow-y: auto; overscroll-behavior: contain; margin-inline: -.5rem; padding: var(--blast-space-2) .5rem; }
 .fees[hidden] { display: none; }
 /* Opened over a trade's keys, the list takes exactly their room and that of the shares over them. */
 .ticket[data-fees-open]:not(:has([data-order-mode])) .fees { block-size: calc(var(--ticket-keys, 11rem) + 44px + 2 * var(--blast-space-1)); max-block-size: none; }
