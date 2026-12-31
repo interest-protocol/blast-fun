@@ -4,14 +4,17 @@ import { TRADER_PROFILES_PATH } from "@blast/core/modules/social/contracts/trade
 import { SMART_MONEY_PATH } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { TradeRowFacts } from "./TradeRow.tsx";
 
 const dom = installTestDom();
-const { act } = await import("react");
+const { act, useContext, useEffect } = await import("react");
+const { InspectWallet } = await import("#web/components/blast-ui/blocks/coin/inspect-wallet.ts");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("./TradeInspection.tsx");
 const { TradeFilters } = await import("./TradeFilters.tsx");
 const { TraderBody, TraderName } = await import("./TraderPanel.tsx");
 const { FoundTrades, useSearchesTrades } = await import("./FoundTrades.tsx");
+const { useInspection, usePublishTrades } = await import("./trade-view.ts");
 const { askTradesAgain } = await import("./pad-trades.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -112,16 +115,46 @@ test("nothing stands under a name while the names cannot be read", async t => {
   assert.equal(rows(), 0);
 });
 
+// Fails if a name the list drew before it was taken back still says whose trade it is, or the panel then says there were none.
+for (const down of [false, true]) test(`trades of the page stand under a name only on the server's word${down ? ", and say so when it cannot be had" : ""}`, async t => {
+  const row = (at: number): TradeRowFacts => ({
+    position: String(at), side: "buy", timestampMs: at, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
+    profile: { callsign: "nova", avatarUrl: null }, wallet, digest: null, explorer: null,
+  });
+  const drawn = [row(3_000), row(1_000)], same = (facts: TradeRowFacts) => facts;
+  function Page() {
+    const trader = useInspection()?.trader, inspect = useContext(InspectWallet);
+    usePublishTrades(drawn, same);
+    useEffect(() => { if (!trader) inspect?.select(wallet, "nova"); }, [trader, inspect]);
+    return null;
+  }
+  const { text, rows } = await open(t, <Page />, { shares: false, down });
+  await waitFor(() => down ? /couldn’t load/.test(text()) : rows() === 1, "what the server says");
+  assert.equal(rows(), down ? 0 : 1);
+});
+
+// Fails if figures that count a trade nobody said is theirs stand under their name.
+test("no figures stand under a name while its newest trade cannot be checked", async t => {
+  const { client, text } = await open(t, <TraderBody trader={{ address: wallet, name: "nova" }} />, { since: 0 });
+  await waitFor(() => /holds now/.test(text()), "their figures");
+  server.down = true;
+  trades.unshift(Date.now());
+  await again(client, ([kind]) => kind !== "trader-names" && kind !== "trader-profiles");
+  await waitFor(() => /couldn’t load/.test(text()), "that the names did not load");
+  assert.doesNotMatch(text(), /holds now|Avg buy/);
+});
+
 function Table() {
   return useSearchesTrades() ? <FoundTrades headOf={() => "9:1:0:0"} units={{ symbol: "PICO", decimals: 0, quote: { symbol: "SUI", decimals: 9 } }} explorer={null} sample={[]} /> : null;
 }
 
-for (const [name, since, count, says] of [["nova", 2_000, 1, "leaves out what the wallet did before it was theirs"], ["cafe", 2_000, 1, "that an address could have in it does so as well"], ["nova", 0, 2, "finds every trade of a wallet that was always theirs"]] as const) test(`a search for a name ${says}`, async t => {
+for (const [name, since, count, says, typed = name] of [["nova", 2_000, 1, "leaves out what the wallet did before it was theirs"], ["cafe", 2_000, 1, "that an address could have in it does so as well"], ["222", 2_000, 2, "that is also part of the address finds all that address did"],
+  ["222", 2_000, 1, "after an @ is not looked for in addresses", "@222"], ["nova", 0, 2, "finds every trade of a wallet that was always theirs"]] as const) test(`a search for a name ${says}`, async t => {
   const { page, rows } = await open(t, <><TradeFilters active /><Table /></>, { since, name });
   await act(async () => [...page.querySelectorAll<HTMLElement>("button")].find(button => button.getAttribute("aria-label") === "Find a trader")!.click());
   await act(async () => {
     const field = page.querySelector<HTMLInputElement>('input[type="search"]')!;
-    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, name);
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, typed);
     field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
   await waitFor(() => rows() > 0, "their trades");

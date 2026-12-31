@@ -22,6 +22,7 @@ test("a trader is found by name, by either end of the wallet, and by the short f
   for (const words of ["nova", "@Nova", "0x615D", "fffb", "0x615d…fffb", "0x615d...fffb", wallet]) assert.ok(findsTrader(words, wallet, "nova_trades"), words);
   for (const words of ["mika", "0x615e", "0x615d…aaaa"]) assert.ok(!findsTrader(words, wallet, "nova_trades"), words);
   assert.ok(!findsTrader("0x615d", null, null));
+  assert.ok(!findsTrader("@fffb", wallet, null), "after an @ it is a name, not a part of an address");
 });
 
 test("each choice of whose trades keeps only theirs", () => {

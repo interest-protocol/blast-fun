@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { row as vesting } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import test, { type TestContext } from "node:test";
+import { TRADER_PROFILES_PATH } from "@blast/core/web/contracts/trader-profiles.ts";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -11,9 +12,10 @@ const { bagText } = await import("#web/components/blast-ui/blocks/coin/dev-coins
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { askAgain } = await import("#web/components/social/bonding/coin-people.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { TradeInspection } = await import("./TradeInspection.tsx");
 const { DevTab } = await import("./DevTab.tsx");
 
-const DAY = 86_400_000, dev = "0x" + "d".repeat(64);
+const DAY = 86_400_000, LAUNCHED = 500, dev = "0x" + "d".repeat(64);
 const id = (n: number) => "0x" + String(n).repeat(64), type = (n: number, name: string) => `${id(n)}::${name.toLowerCase()}::${name}`;
 const made = (n: number, symbol: string, more: object = {}) => ({
   pad: "blast", launch_id: id(n), coin_type: type(n, symbol), symbol, icon_url: null, status: "bonding", launched_ms: Date.now() - (n * 15 + .5) * DAY,
@@ -21,16 +23,30 @@ const made = (n: number, symbol: string, more: object = {}) => ({
 });
 const holding = { address: dev, balance: "400", share_bps: "4", value_usd: "2.00", sold_usd: "0", bought: "400", history_known: true };
 
-async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[]; /** Each page of the coin's vestings, or null where it fails. */ pages?: readonly (readonly object[] | null)[] }>, launchId: string | null = id(1), missing: number | ((path: string) => Response) = 404) {
+type Answers = Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[]; /** Each page of the coin's vestings, or null where it fails. */ pages?: readonly (readonly object[] | null)[]; /** Whose the wallet was at that moment. */ named?: (atMs: number) => string | null }>;
+
+/** Each page of the coin's vestings by its cursor; without pages, the first is all there is. */
+function vestingsAt(search: string, { pages, vestings = [] }: Pick<Answers, "pages" | "vestings">) {
+  const at = Number(new URLSearchParams(search).get("after") ?? 0), schedules = (pages ?? [vestings])[at];
+  return schedules ? Response.json({ schedules, next: pages && at + 1 < pages.length ? String(at + 1) : null }) : Response.json({}, { status: 503 });
+}
+
+/** Whose each wallet asked about was at the moment asked about. */
+function namedAt(search: string, whose: (atMs: number) => string | null) {
+  const traders = JSON.parse(new URLSearchParams(search).get("traders")!) as { address: string; timestampMs: number }[];
+  return Object.fromEntries(traders.map(({ address, timestampMs }) => {
+    const callsign = whose(timestampMs);
+    return [`${address}:${timestampMs}`, callsign && { callsign, avatarUrl: null, sharesPortfolio: true }];
+  }));
+}
+
+async function open(t: TestContext, answers: Answers, launchId: string | null = id(1), missing: number | ((path: string) => Response) = 404) {
   askAgain();
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, search } = new URL(String(input), "https://blast.test");
-    if (pathname === "/api/vesting" && answers.pages) {
-      const at = Number(new URLSearchParams(search).get("after") ?? 0), schedules = answers.pages[at];
-      return schedules ? Response.json({ schedules, next: at + 1 < answers.pages.length ? String(at + 1) : null }) : Response.json({}, { status: 503 });
-    }
-    if (pathname === "/api/vesting") return Response.json({ schedules: answers.vestings ?? [], next: null });
+    if (pathname === "/api/vesting") return vestingsAt(search, answers);
+    if (pathname === TRADER_PROFILES_PATH && answers.named) return Response.json(namedAt(search, answers.named));
     if (pathname.includes("/pads/")) asked.push(pathname + search);
     const body = pathname.endsWith("/pads/coins") ? answers.coins : pathname.includes("/pads/coins/") ? answers.wallet : undefined;
     return body ? Response.json(body) : typeof missing === "number" ? Response.json({}, { status: missing }) : missing(pathname);
@@ -41,7 +57,7 @@ async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?:
   const client = createTestQueryClient({ queries: { gcTime: Infinity } }), root = createRoot(page);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn={false} callsign={null} getAccessToken={async () => null}>
-    <DevTab dev={dev} coinType={type(1, "PICO")} launchId={launchId} />
+    <TradeInspection coin={null} launchedMs={LAUNCHED} dev={dev}><DevTab dev={dev} coinType={type(1, "PICO")} launchId={launchId} /></TradeInspection>
   </SocialViewerProvider>)));
   await act(async () => settleQueries(client));
   const press = (name: string) => act(async () => { [...page.querySelectorAll("button")].find(button => button.textContent === name)!.click(); await settleQueries(client); });
@@ -60,6 +76,16 @@ test("the Dev tab says what the dev holds and sold, and how each other coin of t
   assert.match(rows[1]!.textContent!, /Graduated No.*Sold all, day 2/);
   assert.equal(rows[1]!.querySelector("a")!.getAttribute("href"), "/coin/" + encodeURIComponent(type(3, "FROGE")));
   assert.ok(asked.some(path => path.endsWith(`/pads/coins?pad=blast&creator=${dev}&limit=100`)));
+});
+
+// Fails if a name the dev had at the launch stands beside something they sold after it was taken back, here or in another coin.
+for (const [where, here, elsewhere] of [["no later sale", 900, 900], ["a later sale here", Infinity, 900], ["a later sale of another coin of theirs", 900, Infinity]] as const) test(`the dev is ${where === "no later sale" ? "named with" : "an address after"} ${where}`, async t => {
+  const now = Date.now(), at = (when: number) => Math.min(when, now);
+  const { page } = await open(t, {
+    named: atMs => atMs < now ? "nova" : null, wallet: { wallet: { ...holding, last_action: "sell_part", last_action_ms: at(here) } },
+    coins: { coins: [made(1, "PICO"), made(2, "NAP", { dev: { status: "sold_all", last_sell_ms: at(elsewhere) } })], next_offset: null },
+  });
+  await waitFor(() => /nova/.test(page.textContent!) === (where === "no later sale") && /nova|0xdddd/.test(page.textContent!), "who the dev is");
 });
 
 test("a dev who never held the coin holds 0%, and one coin is said to be the only one", async t => {

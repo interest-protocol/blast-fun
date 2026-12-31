@@ -17,7 +17,7 @@ import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts
 import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
 import { goesBy, partOfAddress, useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
 import { findsTrader } from "#web/components/launchpad/activity/inspection.ts";
-import { NAME_MS, useLaunchNames, useNamesNow } from "#web/components/launchpad/activity/trader-names.ts";
+import { NAME_MS, together, useLaunchNames, useNamesNow, useNamesThroughout } from "#web/components/launchpad/activity/trader-names.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
@@ -223,6 +223,13 @@ function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>,
   };
 }
 
+/** Of the rows a name's wallets have, those whose last trade is still under it, and the viewer's own: the name may have been taken back since it was looked up. */
+function useStillNamed(rows: readonly PersonRow[], byName: boolean, find: string) {
+  const { owns } = useOwnAmounts();
+  const names = useNamesThroughout((byName ? rows : []).flatMap(({ wallet, actionMs }) => wallet && !owns(wallet) ? [{ wallet, lastMs: actionMs }] : []));
+  return { ...names, rows: byName ? rows.filter(({ wallet }) => wallet && (owns(wallet) || goesBy(names.nameOf(wallet)?.callsign ?? null, find))) : rows };
+}
+
 /** While too few of a list's rows are picked, each page that lands asks for the next, up to a budget. `further` gives it another. */
 function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean) {
   const [budget, setBudget] = useState(FILL_BUDGET);
@@ -242,13 +249,6 @@ function looksUp(find: string, who: Who, { wallets, byName, pending, nobody, fai
 
 const hasWallet = (wallets: ReadonlySet<string>, wallet: string | null) => wallet !== null && wallets.has(wallet);
 
-type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
-/** Reads that answer only together: a press reads the first one that failed again. */
-const together = (reads: readonly Read[]): Read => ({
-  pending: reads.some(read => read.pending), failed: reads.some(read => read.failed),
-  retry: () => reads.find(read => read.failed)?.retry(),
-});
-
 /**
  * `list` narrowed to whom the viewer asked for. Names and whole addresses are looked up; Smart Money and part of an
  * address are picked out of the list, which reads on by itself until the first rows are full.
@@ -260,13 +260,14 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   const found = useFoundWallets(find);
   const shown = useShownByName(found, find);
   const named = useNamed(kind, coin, sorting, period, shown.wallets, filter);
+  const still = useStillNamed(named.rows, found.byName, find);
   const looks = looksUp(find, who, found);
   // Snipers are the server's own answer. So are the people followed, but a list read before an unfollow still has them.
-  const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(shown.wallets);
-  const rows = once(looks ? named.rows : [...named.rows, ...list.rows]).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
+  const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(found.byName ? still.rows.map(row => row.wallet!) : shown.wallets);
+  const rows = once(looks ? still.rows : [...still.rows, ...list.rows]).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
   const { fill, further } = useFill(list, picks && rows.length < FILL);
-  if (looks) return { ...list, rows, ...together([found, shown, named]), changing: false, loadingMore: false, moreFailed: false, more: undefined };
+  if (looks) return { ...list, rows, ...together([found, shown, named, still]), changing: false, loadingMore: false, moreFailed: false, more: undefined };
   if (!picks) return { ...list, rows };
   return { ...list, rows, more: further, pending: list.pending || (!rows.length && (fill || list.loadingMore)) };
 }
@@ -280,13 +281,13 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
   const audience = useInspection()?.audience;
   const vested = useContext(VestedWallets);
   const [now, launch] = useMemo(() => {
-    const asked = rows.filter(row => row.wallet && !row.profile && !row.service && visible?.has(row.key)), of = (from: PersonRow["namedFrom"]) => asked.flatMap(row => row.wallet && row.namedFrom === from ? [row.wallet] : []);
-    return [of(undefined), of("launch")];
+    const asked = rows.filter(row => row.wallet && !row.profile && !row.service && visible?.has(row.key)), of = (from: PersonRow["namedFrom"]) => asked.flatMap(row => row.wallet && row.namedFrom === from ? [{ wallet: row.wallet, lastMs: row.actionMs }] : []);
+    return [of(undefined).map(({ wallet }) => wallet), of("launch")];
   }, [rows, visible]);
-  const today = useNamesNow(now), all = useLaunchNames(launch);
+  const today = useNamesNow(now), all = useNamesThroughout(launch);
   // Only those who show what they hold.
   const nameIn = ({ nameOf }: Pick<typeof all, "nameOf">, wallet: string) => { const name = nameOf(wallet); return name?.sharesPortfolio ? name : null; };
-  const suiNames = useSuiNames([...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...all.pending ? [] : launch.filter(wallet => !nameIn(all, wallet))]);
+  const suiNames = useSuiNames([...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...launch.flatMap(({ wallet }) => all.settled(wallet) && !nameIn(all, wallet) ? [wallet] : [])]);
   const own = ownKeys(viewer), account = viewer?.account;
   return rows.map(row => {
     const { wallet, namedFrom } = row;

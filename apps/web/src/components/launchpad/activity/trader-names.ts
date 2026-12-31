@@ -13,7 +13,7 @@ import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES
  * chart, in a search, in Holders, Top traders and Dev, and beside a vesting. Only the server says, and for a moment:
  * - what a wallet holds now stands under the name it has now (`useNamesNow`);
  * - what it did stands under the name it had then: one trade by its own time (`useTradeNames`), and all it ever did in
- *   the coin only if the name was there when the coin launched (`useLaunchNames`).
+ *   the coin only if the name was there when the coin launched, and still at the last thing it did (`useNamesThroughout`).
  * A trade from before somebody linked its wallet or shared it is never said to be theirs, and a name taken back goes with
  * the first answer without it (`dropTakenBack`). Whatever is not known shows the address.
  */
@@ -27,6 +27,12 @@ type Names<Key> = Read & Readonly<{ /** Null: nobody is named, or it is not know
 
 const readOf = (reads: readonly Readonly<{ isPending: boolean; isError: boolean; refetch: () => unknown }>[]): Read => ({
   pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }),
+});
+
+/** Reads that answer only together: a press reads the first one that failed again. */
+export const together = (reads: readonly Read[]): Read => ({
+  pending: reads.some(read => read.pending), failed: reads.some(read => read.failed),
+  retry: () => reads.find(read => read.failed)?.retry(),
 });
 
 async function nameAt(trader: TraderProfileRequest) {
@@ -51,6 +57,7 @@ function useNamesAt(trades: readonly TraderProfileRequest[]) {
   const answers = new Map(asks.map((trader, i) => [traderProfileKey(trader), reads[i]]));
   return {
     ...readOf(reads), nameOf: (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.data ?? null,
+    settled: (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.isPending === false,
     /** When that was answered. It says nothing of what came later. */
     answeredAt: (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.dataUpdatedAt ?? 0,
   };
@@ -76,26 +83,46 @@ export function useNamesNow(wallets: readonly string[]): Names<string> & Readonl
  * The names that may stand over all that a wallet ever did in the page's coin: whoever had it when the coin launched made
  * every trade under that name. Where the launch is not known, nobody's.
  */
-export function useLaunchNames(wallets: readonly string[]): Names<string> & Readonly<{ /** Whether a trade at this moment is under that name. */ covers: (wallet: string, timestampMs: number) => boolean }> {
+export function useLaunchNames(wallets: readonly string[]): Names<string> & Readonly<{ /** Whether a trade at this moment is under that name. */ covers: (wallet: string, timestampMs: number) => boolean; settled: (wallet: string) => boolean }> {
   const at = useInspection()?.launchedMs ?? null;
-  const { nameOf, answeredAt, ...read } = useNamesAt(at === null ? [] : [...new Set(wallets)].map(address => ({ address, timestampMs: at })));
+  const { nameOf, answeredAt, settled, ...read } = useNamesAt(at === null ? [] : [...new Set(wallets)].map(address => ({ address, timestampMs: at })));
   const named = (address: string) => at === null ? null : nameOf({ address, timestampMs: at });
-  return { ...read, nameOf: named, covers: (address, timestampMs) => named(address) !== null && timestampMs < answeredAt({ address, timestampMs: at! }) - CLOCKS_MS };
+  return { ...read, nameOf: named, settled: address => at === null || settled({ address, timestampMs: at }), covers: (address, timestampMs) => named(address) !== null && timestampMs < answeredAt({ address, timestampMs: at! }) - CLOCKS_MS };
 }
 
-type NamedTrade = Readonly<{ wallet: string | null; timestampMs: number; /** Already told with the trade. */ profile?: Omit<TraderProfile, "sharesPortfolio"> | null }>;
+type Doings = Readonly<{ wallet: string; /** Its newest trade that is told; null when none is. */ lastMs: number | null }>;
+
+/**
+ * The names that may stand over figures of all that a wallet did in the page's coin. A name read earlier says nothing of
+ * a trade that came later, so that trade is asked about too: until the server says it is still theirs, nobody is named.
+ */
+export function useNamesThroughout(wallets: readonly Doings[]): Names<string> & Readonly<{ /** Whether the wallet's own answer is in, or will not come. */ settled: (wallet: string) => boolean }> {
+  const launch = useLaunchNames(wallets.map(({ wallet }) => wallet));
+  const later = new Map(wallets.flatMap(({ wallet, lastMs }) => lastMs !== null && launch.nameOf(wallet) && !launch.covers(wallet, lastMs) ? [[wallet, { address: wallet, timestampMs: lastMs }]] : []));
+  const last = useNamesAt([...later.values()]);
+  return {
+    ...together([launch, last]),
+    nameOf: wallet => {
+      const name = launch.nameOf(wallet), trade = later.get(wallet);
+      return !trade || last.nameOf(trade)?.callsign === name?.callsign ? name : null;
+    },
+    settled: wallet => { const trade = later.get(wallet); return trade ? last.settled(trade) : launch.settled(wallet); },
+  };
+}
+
+type NamedTrade = Readonly<{ wallet: string | null; timestampMs: number }>;
 
 /**
  * Who the server says made each of these trades. One question answers for all that a wallet named since the launch did
  * until it was asked. Any other trade is asked about by itself, a newer one too: its trader may have taken the name back.
+ * The name a list once drew beside a trade is no answer, for the same reason.
  */
-export function useTradeNames(trades: readonly NamedTrade[]): Readonly<{ callsignOf: (trade: NamedTrade) => string | null }> & Read {
-  const unsaid = trades.flatMap(({ wallet, timestampMs, profile }) => wallet && !profile ? [{ address: wallet, timestampMs }] : []);
-  const launch = useLaunchNames(unsaid.map(({ address }) => address));
-  const each = useNamesAt(launch.pending ? [] : unsaid.filter(({ address, timestampMs }) => !launch.covers(address, timestampMs)));
-  const nameOf = (address: string, timestampMs: number) => launch.covers(address, timestampMs) ? launch.nameOf(address) : each.nameOf({ address, timestampMs });
+export function useTradeNames(trades: readonly NamedTrade[]): Names<NamedTrade> {
+  const asks = trades.flatMap(({ wallet, timestampMs }) => wallet ? [{ address: wallet, timestampMs }] : []);
+  const launch = useLaunchNames(asks.map(({ address }) => address));
+  const each = useNamesAt(launch.pending ? [] : asks.filter(({ address, timestampMs }) => !launch.covers(address, timestampMs)));
   return {
-    callsignOf: ({ wallet, timestampMs, profile }) => (profile ?? (wallet ? nameOf(wallet, timestampMs) : null))?.callsign ?? null,
+    nameOf: ({ wallet, timestampMs }) => !wallet ? null : launch.covers(wallet, timestampMs) ? launch.nameOf(wallet) : each.nameOf({ address: wallet, timestampMs }),
     pending: launch.pending || each.pending, failed: each.failed, retry: each.retry,
   };
 }
