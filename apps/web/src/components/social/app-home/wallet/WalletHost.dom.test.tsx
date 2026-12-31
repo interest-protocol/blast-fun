@@ -67,12 +67,13 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
   const host = document.body.appendChild(document.createElement("div"));
   host.setAttribute("data-blast-ui", "");
   const root = createRoot(host);
-  await act(async () => root.render(withQueryClient(createTestQueryClient(),
+  const client = createTestQueryClient();
+  const render = (sessionIdentity: string) => act(async () => root.render(withQueryClient(client,
     <AppRouterContext value={router}>
       <PathnameContext value="/">
         <PrivySessionContext value={privySessionValue(runtime, true, async () => runtime, () => () => undefined)}>
           <PrivySourceWalletsContext value={store}>
-            <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={user.id} signedIn>
+            <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={sessionIdentity} signedIn>
               <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
                 <BridgeProvider enabled={bridge}><WalletHost frame="desktop" /></BridgeProvider>
               </SocialAccountContext>
@@ -82,6 +83,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
       </PathnameContext>
     </AppRouterContext>,
   )));
+  await render(user.id);
   t.after(async () => {
     await act(async () => closeWallet("sheet"));
     await act(async () => root.unmount());
@@ -94,6 +96,8 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     createWallet,
     server,
     open,
+    /** Another account takes this page over. */
+    switchAccount: () => render(`did:privy:new-${accounts += 1}`),
     close: () => act(async () => closeWallet("sheet")),
     timeUp: (ms = WAIT_MS) => act(async () => timers.get(ms)?.()),
     text: () => document.body.textContent ?? "",
@@ -284,6 +288,38 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
     await close();
   });
 }
+
+test("another account sees nothing of a withdrawal, neither what was said nor what comes later", async (t) => {
+  const late = Promise.withResolvers<WithdrawResult>();
+  answers.push(pending, () => late.promise);
+  const { button, press, switchAccount } = await withdrawal(t);
+  await press();
+  const about = () => sonner.getToasts().filter(({ id }) => id === `withdraw:${DIGEST}`);
+  await waitFor(() => about().length === 1, "that it is not confirmed yet");
+  await waitFor(() => button()?.textContent === "Check withdrawal", "the way to check it");
+  await press();
+  await switchAccount();
+  assert.deepEqual(about(), []);
+  await act(async () => late.resolve(sent()));
+  assert.deepEqual(about(), []);
+});
+
+test("an answer that comes late never takes back that a withdrawal was sent", async (t) => {
+  const late = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => late.promise, sent);
+  const { button, close, fill, press, text } = await withdrawal(t);
+  const first = await press();
+  await close();
+  await fill();
+  assert.deepEqual(await press(), { requestId: first.requestId, knownDigest: DIGEST });
+  await waitFor(() => /Your earlier withdrawal of 1 SUI went through/.test(text()), "that it was sent");
+  await act(async () => late.resolve(pending()));
+  assert.equal(button().textContent, "Withdraw 1 SUI", "nothing waits any more");
+  const next = await press();
+  assert.equal(next.knownDigest, null);
+  assert.notEqual(next.requestId, first.requestId);
+  await close();
+});
 
 for (const [how, result] of [["landed", sent()], ["failed", { status: "failed", message: "Withdrawals are paused.", digest: null }]] as const satisfies readonly (readonly [string, WithdrawResult])[]) {
   test(`a withdrawal still on its way when its window closed is not sent beside itself, and once it has ${how} the next one goes`, async (t) => {

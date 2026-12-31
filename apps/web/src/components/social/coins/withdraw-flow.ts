@@ -231,11 +231,12 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
     return refusedWithdrawal(sent.refusal);
   }
 
-  return settleSent(deps, request, sent, signed.digest, signed.bytes);
+  // The bytes prove the digest to the server, which then counts it as sent for good: only what reached Sui for certain is proven so.
+  return settleSent(deps, request, sent, signed.digest, sent.executed === "unknown" ? undefined : signed.bytes);
 }
 
 /** After a send: a failure on chain is reported at once; anything else is settled by its digest. */
-async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, sent: Sent, digest: string, bytes: Uint8Array): Promise<WithdrawResult> {
+async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, sent: Sent, digest: string, bytes?: Uint8Array): Promise<WithdrawResult> {
   if (sent.status === "executed" && sent.executed === "failure") {
     await settle(deps, request, digest, bytes);
     return { status: "failed", message: FAILED_ON_SUI, digest };
@@ -247,7 +248,9 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {
   if (deps.api.signal?.aborted) return Promise.resolve(null);
   const body = { ...transferRecord(request), digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
-  return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted");
+  // Without its bytes the server knows it only once Sui shows it, and answers that it cannot say until then.
+  const unseen = (answer: ApiResult<unknown>) => bytes === undefined && answer.status === "refused" && answer.code === "service_unavailable";
+  return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted", unseen);
 }
 
 function settledResult(transfer: SocialTransfer | null, digest: string): WithdrawResult {

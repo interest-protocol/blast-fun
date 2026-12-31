@@ -233,14 +233,15 @@ export async function executeOnFullnode(client: ClientWithCoreApi, bytes: Uint8A
 export async function pollSettlement<Settled>(
   read: () => Promise<ApiResult<Settled>>,
   isPending: (settled: Settled) => boolean,
+  /** An answer that only means the record is not there yet, so it is read again. */
+  isUnseen: (answer: ApiResult<Settled>) => boolean = () => false,
 ): Promise<Settled | null> {
   for (let attempt = 0; ; attempt += 1) {
     const result = await read();
+    const last = attempt >= SETTLE_DELAYS_MS.length;
     if (result.status !== "ok") {
-      return null;
-    }
-
-    if (!isPending(result.body) || attempt >= SETTLE_DELAYS_MS.length) {
+      if (last || !isUnseen(result)) return null;
+    } else if (last || !isPending(result.body)) {
       return result.body;
     }
 

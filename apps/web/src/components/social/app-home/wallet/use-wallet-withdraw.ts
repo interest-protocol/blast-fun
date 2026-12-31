@@ -11,6 +11,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
+import { useCaptureViewerScope } from "../../SignInGate.tsx";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { checkForm, cleanAmount, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
@@ -22,10 +23,10 @@ export type SentAttempt = Readonly<WithdrawAttempt & { digest: string; earlier: 
 type WithdrawWaiting = Readonly<{ status: "pending"; message: string; attempt: SentAttempt }>;
 
 export type WithdrawSendResult =
-  /** `earlier`: see `SentAttempt`. */
-  | Readonly<{ status: "sent"; digest: string; earlier?: boolean }>
+  /** `earlier`: see `SentAttempt`. `told`: its toast has said so already. */
+  | Readonly<{ status: "sent"; digest: string; earlier?: boolean; told?: true }>
   /** `cancelled`: the trader said no in the wallet; the line under the form stays calm. `digest`: it failed on Sui. `neverSent`: the digest of one that never got there. */
-  | Readonly<{ status: "failed"; message: string; digest: string | null; cancelled?: true; neverSent?: string }>
+  | Readonly<{ status: "failed"; message: string; digest: string | null; cancelled?: true; neverSent?: string; told?: true }>
   | WithdrawWaiting
   /** Nobody can tell whether anything was sent. */
   | Readonly<{ status: "pending"; message: string; attempt?: undefined }>;
@@ -119,6 +120,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
+  const captureViewer = useCaptureViewerScope();
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
   const held = useRef(false);
@@ -226,15 +228,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const fire = async (ready: Ready, check?: WithdrawWaiting) => {
     held.current = true;
     setSending(ready);
+    const sameViewer = captureViewer();
     // A check that broke off knows no more than before it.
     const result = await send(ready.coin, ready.atoms, ready.recipient, check?.attempt).catch(() => check ?? UNKNOWN);
     held.current = false;
-    const here = mounted.current && shown.current.own === ready.own;
+    // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
+    const mine = sameViewer();
+    const here = mine && mounted.current && shown.current.own === ready.own;
     const seen = here && shown.current.active;
-    onResult(result, ready.amountText, seen);
+    if (mine) onResult(result, ready.amountText, seen);
     if (!mounted.current) return;
     setSending(null);
-    const waits = result.status === "pending" && result.attempt !== undefined;
+    const waits = mine && result.status === "pending" && result.attempt !== undefined;
     setSent(waits ? { ready, result } : null);
     // Another wallet's form hears of it by the toast alone.
     if (here && !waits) settle(result, ready, seen);

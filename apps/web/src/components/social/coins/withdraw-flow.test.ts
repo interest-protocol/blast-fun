@@ -498,6 +498,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     reservation: refused(410, "reservation_expired"),
   };
   const asked: string[] = [];
+  const puts: Record<string, unknown>[] = [];
   const api: typeof globalThis.fetch = async (path, init) => {
     const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
     const route = String(path);
@@ -505,6 +506,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
       if (asked.push(route) === 1) throw new TypeError("Failed to fetch");
       assert.equal(route, `/api/presale/sponsor/${RESERVATION}/execute`);
     }
+    if (init!.method === "PUT") puts.push(body);
     // The server cannot vouch for a digest it never saw.
     const [status, answer] = route.endsWith("/execute") ? says.reservation() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
     return Response.json(answer, { status });
@@ -517,7 +519,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
     }, { ...request, coinType, requestId: attempt.requestId });
   };
-  return { asked, press, refused, says, signed };
+  return { asked, press, puts, refused, says, signed };
 }
 
 const nodeWithout = (meta: Record<string, string>) => async () => {
@@ -582,6 +584,29 @@ for (const [why, coinType, saved] of [
     assert.deepEqual(asked, [], "there is no reservation to ask about");
   });
 }
+
+test("a send whose first answer was that Blast is busy, and whose repeat was refused, does not stay unconfirmed for good", async (t) => {
+  const { press, says, signed, puts } = lostSend(t, "viewer|wallet|sui|busy");
+  assert.equal((await press()).status, "pending");
+  assert.ok(puts.some((body) => body.digest), "the server is asked after the digest");
+  assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to it that a digest nobody saw was sent");
+  says.node = nodeWithoutAt(SETTLED_MS + 1);
+  const ended = await press();
+  assert.equal(ended.status === "failed" && ended.neverSent, true);
+  assert.equal(signed.length, 1);
+});
+
+test("a send whose answer was lost is confirmed as soon as the server sees it on Sui", async () => {
+  const signed: Uint8Array[] = [];
+  const unseen = (): [number, unknown] => [503, { error: { code: "service_unavailable" } }];
+  const { fetch } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), unseen, (body) => transfer("confirmed", String(body.digest))(body)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [unseen],
+  });
+  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, client, signer: sponsoredSigner(signed) }, request);
+  assert.equal(result.status, "sent");
+});
 
 test("a press continues the send that got its digest after this form opened", (t) => {
   const key = "viewer|wallet|sui|1|friend";

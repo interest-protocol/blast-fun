@@ -480,16 +480,38 @@ for (const [name, answer] of [["answers that it is not confirmed", () => PENDING
     await waitFor(checkButton, "Check withdrawal");
     // The first press hears how it ended, so its receipt is gone.
     await act(async () => first.resolve({ status: "failed", message: "Refused by Sui", digest: DIGEST }));
-    answers.push(() => PENDING, () => PENDING);
-    for (const count of [3, 4]) {
-      await waitFor(() => !isOff(checkButton()), "the button to check again");
-      await act(async () => checkButton()!.click());
-      await waitFor(() => presses.length === before + count, `press ${count}`);
-    }
+    answers.push(() => PENDING);
+    await waitFor(() => !isOff(checkButton()), "the button to check again");
+    await act(async () => checkButton()!.click());
+    await waitFor(() => presses.length === before + 3, "the third press");
     const { requestId } = presses[before]!;
-    assert.deepEqual(presses.slice(before + 1), Array(3).fill({ requestId, knownDigest: DIGEST }), "every later press only asks after the first");
+    assert.deepEqual(presses.slice(before + 1), Array(2).fill({ requestId, knownDigest: DIGEST }), "every later press only asks after the first");
+    await waitFor(() => checkButton() === null, "how the first one ended, which the late answer does not know");
   });
 }
+
+test("an answer that comes late never takes back that a withdrawal was sent", async (t) => {
+  const { close, fill, press, said } = await sheetWithdrawal(t);
+  const first = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => first.promise, () => SENT);
+  await fill();
+  const before = presses.length;
+  await press();
+  await waitFor(() => presses.length === before + 1, "the first one, sent with its digest");
+  await close();
+  await fill();
+  await press();
+  await waitFor(() => /Sent 1\sSUI/.test(said()), "that it was sent");
+  // The trader is about to send an equal one, on purpose.
+  await fill();
+  await act(async () => first.resolve(PENDING));
+  assert.doesNotMatch(said(), /Not confirmed yet/);
+  assert.equal(checkButton(), null);
+  await press();
+  await waitFor(() => presses.length === before + 3, "the new one");
+  assert.equal(presses[before + 2]!.knownDigest, null, "nothing is left of the first");
+  assert.notEqual(presses[before + 2]!.requestId, presses[before]!.requestId);
+});
 
 for (const from of ["the wallet sheet", "the wallet window"] as const) {
   test(`a withdrawal on its way from ${from} is not sent beside itself from the other`, async (t) => {
