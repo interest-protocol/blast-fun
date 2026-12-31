@@ -151,6 +151,8 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     return { hit: null, ownsLock: false };
   }
 
+  const entryKey = (inputKey: string) => `${namespace}:public:v2:{${createHash("sha256").update(inputKey).digest("hex")}}`;
+
   function maxTtlMs(inputKey: string): number {
     return options.snapshotPrefix && inputKey.startsWith(options.snapshotPrefix) ? 300_000 : 10_000;
   }
@@ -161,8 +163,7 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     if (!z.number().int().min(1).max(maxMs).safeParse(ttlMs).success) {
       throw new TypeError(`Public cache TTL must be at most ${maxMs} ms.`);
     }
-    const digest = createHash("sha256").update(inputKey).digest("hex");
-    const key = `${namespace}:public:v2:{${digest}}`;
+    const key = entryKey(inputKey);
     const lock = `${key}:loading`;
     const token = randomUUID();
     let ownsLock = false;
@@ -205,7 +206,7 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
   }
 
   // A composed answer can carry an older source read time, which caps its signed expiry.
-  return function publicRead<T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
+  function publicRead<T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
     const hit = pending.get(key);
     if (hit) return hit as Promise<T>;
     const promise = read(key, load, ttlMs, valueReadAt);
@@ -214,5 +215,10 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     void promise.then(clear, clear);
     if (pending.size > 500) pending.delete(pending.keys().next().value!);
     return promise;
-  };
+  }
+  /** What is stored now, or null. It takes no writer lease, so it never holds up whoever fills the cache. */
+  async function peek<T>(inputKey: string): Promise<T | null> {
+    return (await cached<T>(entryKey(inputKey)).catch(() => null))?.data ?? null;
+  }
+  return Object.assign(publicRead, { peek });
 }

@@ -123,6 +123,7 @@ export type CompletedSponsorReservation = SponsorReservationCompletion & Readonl
   gasBudget: bigint;
 }>;
 
+/** The `mayan_bridge_out_*` reasons are only in rows stored before 2026-12-30, when bridge sends had daily limits. */
 export type SponsorBudgetRefusal = "mayan_bridge_out_account_daily" | "mayan_bridge_out_global_daily" | "presale_sponsor_ip" | "presale_sponsor_account_daily" | "presale_sponsor_global" | "open_reservations" | "claim_busy";
 export type SponsorBudgetAttempt = Readonly<{ state: "started" | "completed" | "refused"; refusalReason: SponsorBudgetRefusal | null }>;
 
@@ -169,7 +170,7 @@ export function expireUnsubmittedCreation(sponsor: ModuleTransaction<"presale-sp
 export type SponsorReservationStore = UnansweredBuysStore & Readonly<{
   /** Exact retained bytes, including after expiry/execution, for a server-owned idempotency key. */
   completed?(id: string): Promise<CompletedSponsorReservation | null>;
-  /** Durable once-only permission to attempt shared budget consumption. Never automatically reset. */
+  /** Durable once-only permission to attempt this reservation. Never automatically reset. */
   beginBudgetAttempt?(id: string, now: Date): Promise<boolean>;
   budgetAttempt?(id: string): Promise<SponsorBudgetAttempt | null>;
   refuseBudgetAttempt?(id: string, reason: SponsorBudgetRefusal, now: Date): Promise<void>;

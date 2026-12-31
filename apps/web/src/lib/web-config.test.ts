@@ -93,11 +93,12 @@ test("outside production every value is optional and an unset one turns its feat
   assert.equal(parseWebConfig({ ...preview, PRIVY_APP_ID: "  " }).privyAppId, null);
 });
 
-test("Bridge needs its flag and stays off in production", () => {
+test("Bridge follows its flag, in production too", () => {
   const enabled = { NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
   assert.equal(parseWebConfig(preview).bridge, false);
   assert.equal(parseWebConfig({ ...preview, ...enabled }).bridge, true);
-  assert.equal(parseWebConfig({ ...production, ...enabled }).bridge, false);
+  assert.equal(parseWebConfig(production).bridge, false);
+  assert.equal(parseWebConfig({ ...production, ...enabled }).bridge, true);
 });
 
 test("the dev catalog is on everywhere but production", () => {
@@ -116,14 +117,17 @@ test("canonical Dev is the dev branch on dev.blast.fun and nothing else", () => 
   assert.equal(parseWebConfig({ ...production, NEXT_PUBLIC_SITE_URL: site, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" }).canonicalDev, false);
 });
 
-test("reverse Bridge requires both flags and the exact dev site", () => {
+test("reverse Bridge requires both flags and an allowed site", () => {
   const dev = { ...preview, NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
   const reverse = { NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV: "1" };
   assert.equal(parseWebConfig(dev).bridgeOut, false);
   assert.equal(parseWebConfig({ ...dev, ...reverse }).bridgeOut, true);
   assert.equal(parseWebConfig({ ...dev, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: undefined }).bridgeOut, false);
   assert.equal(parseWebConfig({ ...dev, ...reverse, NEXT_PUBLIC_SITE_URL: "https://blast.fun" }).bridgeOut, false);
-  assert.equal(parseWebConfig({ ...production, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" }).bridgeOut, false);
+  const live = { ...production, NEXT_PUBLIC_SITE_URL: "https://www.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
+  assert.equal(parseWebConfig(live).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...live, ...reverse }).bridgeOut, true);
+  assert.equal(parseWebConfig({ ...live, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: undefined }).bridgeOut, false);
 });
 
 // This fails if the direct socket can be configured without the secret its

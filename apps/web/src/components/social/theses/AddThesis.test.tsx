@@ -15,7 +15,7 @@ const { matchMedia } = window;
 window.matchMedia = (query) => ({ ...matchMedia(query), matches: query.includes("pointer: fine") });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { portfolioQuery } = await import("../queries.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
@@ -63,7 +63,7 @@ async function tab(t: TestContext, coins: readonly ReturnType<typeof held>[], { 
     <SocialViewerProvider signedIn callsign="jose" sessionIdentity="did:jose" getAccessToken={token}>
       <SocialAccountContext value={account}><ToastProvider><AddThesis /><ThesisWindow /></ToastProvider></SocialAccountContext>
     </SocialViewerProvider>)));
-  await waitFor(() => client.isFetching() === 0, "the first reads");
+  await act(async () => settleQueries(client));
   const button = (name: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("button:enabled")].find((each) => name.test(each.getAttribute("aria-label") ?? each.textContent)) ?? null;
   return { posts, markets, button, press: (name: RegExp) => act(async () => button(name)!.click()), field: () => document.querySelector("textarea") };
 }
