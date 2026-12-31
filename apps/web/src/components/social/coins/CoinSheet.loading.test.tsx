@@ -85,12 +85,14 @@ test("an odd amount typed in Withdraw stays on screen, marked, and its button is
     await act(async () => button(words)!.click());
   }
   assert.deepEqual(sent, []);
-  // Astra, 2026-12-31: 1 234,56 went out as 123,456.
-  await type(amount, "10.123456");
-  for (const text of ["1 234,56", "1,234", "1,2 4"]) {
+  // Astra, 2026-12-31: 1 234,56 went out as 123,456, and "1 USDC" pasted over an amount left that amount to be sent.
+  for (const text of ["1 234,56", "1,234", "1,2 4", "1 USDC"]) {
+    await type(amount, "10.123456");
     await act(async () => { amount.select(); pasteText(amount, text); });
-    assert.equal(amount.value, "10.123456", text);
+    assert.equal(amount.value, "", text);
+    assert.equal(button("Enter an amount")?.disabled, true, text);
   }
+  await type(amount, "10.123456");
   assert.equal(amount.getAttribute("aria-invalid"), null);
   await act(async () => [...container.querySelectorAll("button")].find((each) => each.textContent!.startsWith("Withdraw 10"))!.click());
   assert.deepEqual(sent, [10_123_456n], "every decimal typed is sent");

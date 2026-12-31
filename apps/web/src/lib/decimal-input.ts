@@ -5,18 +5,18 @@ import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 /** Whether `text` is what an amount field may hold: a plain number, or one on its way ("1.", ".5"). */
 const isPlain = (text: string) => /^\d*\.?\d*$/.test(text);
 
-/** What a strict field does with text it cannot take: it keeps what it had, and the trader hears why. */
+/** Which text a strict field takes. Any other empties it: the amount from before was not meant any more, and must not be left ready to send. */
 type Reads = (text: string) => boolean;
 
-const NOT_PLAIN: Refusal = { title: "That isn’t a plain number", sub: "Nothing changed. Use one like 1234.56." };
+const NOT_PLAIN: Refusal = { title: "That isn’t a plain number", sub: "The field is now empty. Use one like 1234.56." };
 
 type Refusal = Readonly<{ title: string; sub: string }>;
 
-/** Why `arriving` stays out of the field, for the trader; null when it goes in and leaves `text`. */
+/** Why `arriving` does not go in, for the trader; null when it does and leaves `text`. */
 function refusal(arriving: string, text: string, reads: Reads): Refusal | null {
   if (readsTwoWays(arriving)) {
     const number = arriving.replace(/[^\d,]/g, "");
-    return { title: `${number} can be read two ways`, sub: `Nothing changed. Use ${number.replace(",", "")} or ${number.replace(",", ".")}.` };
+    return { title: `${number} can be read two ways`, sub: `The field is now empty. Use ${number.replace(",", "")} or ${number.replace(",", ".")}.` };
   }
   return reads(text) ? null : NOT_PLAIN;
 }
@@ -60,7 +60,7 @@ const joined = ({ before, read, after }: DecimalEdit) => before + read + after;
  * wrong with it. More than a key (autocorrect, a paste the browser made itself) is taken as a paste is. So no comma
  * but the field's own grouping is ever in the field, whatever is typed, taken out or put in after it.
  */
-function strictText(event: FormEvent<HTMLInputElement>, reads: Reads): string | null {
+function strictText(event: FormEvent<HTMLInputElement>, reads: Reads): string {
   const edit = editOf(event);
   const text = joined(edit);
   if (edit.typed?.length === 1) return text;
@@ -71,12 +71,12 @@ function strictText(event: FormEvent<HTMLInputElement>, reads: Reads): string | 
   const why = refusal(arriving, text, edit.typed === null ? (left) => !left.includes(",") : reads);
   if (why === null) return text;
   say(why);
-  return null;
+  return "";
 }
 
 /**
  * A paste goes in over the real selection, read on its own: `1,500.00` over `500` is 1500, and `1,5` over `1,000` is
- * 1.5. With `reads`, one that leaves the field unreadable does not go in.
+ * 1.5. With `reads`, one that would leave the field unreadable empties it.
  */
 export function pasteDecimal(event: ClipboardEvent<HTMLInputElement>, apply: (text: string) => void, reads?: Reads): void {
   const pasted = event.clipboardData.getData("text");
@@ -88,7 +88,10 @@ export function pasteDecimal(event: ClipboardEvent<HTMLInputElement>, apply: (te
 
 function put(input: HTMLInputElement, arriving: string, edit: DecimalEdit, apply: (text: string) => void, reads: Reads | undefined): void {
   const why = reads ? refusal(arriving, joined(edit), reads) : null;
-  if (why !== null) return say(why);
+  if (why !== null) {
+    say(why);
+    return apply("");
+  }
   apply(capped(input, edit));
   keepCaret(input, edit.after.length);
 }
@@ -137,8 +140,8 @@ function capped(input: HTMLInputElement, { before, read, after }: DecimalEdit): 
  * typed, pasted or dropped, with the caret where the trader was typing. Every `inputMode="decimal"` field spreads these;
  * `scripts/eslint/shared-controls.mjs` fails one that does not.
  *
- * A paste that makes no number, or that reads two ways (`1,234`), does not go in: the field keeps what it had and a
- * message says why. `reads` says which text the field may hold after a paste, where that is more than a plain number
+ * A paste that makes no number, or that reads two ways (`1,234`), empties the field and a message says why: with the
+ * amount from before still in it, the next press would send that (Astra, 2026-12-31). `reads` says which text the field may hold after a paste, where that is more than a plain number
  * ("$1.5M"). `filter` is a bound to look by, where nothing is paid: `1,234` is grouping there, and the field judges the rest.
  *
  * `locked` is a field that holds still while its form counts or sends: a paste and a drop still reach a `readOnly`
@@ -153,8 +156,6 @@ export function decimalFieldProps(apply: (text: string) => void, options?: Reado
       const input = event.currentTarget;
       const behind = input.value.slice(input.selectionEnd ?? input.value.length).replaceAll(",", "").length;
       const text = reads ? strictText(event, reads) : decimalText(event);
-      // React writes back what the field had.
-      if (text === null) return;
       apply(text);
       keepCaret(input, behind);
     },

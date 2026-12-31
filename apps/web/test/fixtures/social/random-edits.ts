@@ -23,8 +23,8 @@ export function shownAtoms(text: string, decimals: number): bigint | null {
   return atoms < 2n ** 64n ? atoms : null;
 }
 
-/** What the field must hold after an edit: `text` once its grouping is out, with `behind` of its characters after the caret (null: the caret says nothing). Null text: anything that is no amount. `kept`: a paste that did not go in. */
-export type Meant = Readonly<{ did: string; text: string | null; behind: number | null; kept?: boolean }>;
+/** What the field must hold after an edit: `text` once its grouping is out, with `behind` of its characters after the caret (null: the caret says nothing). Null text: anything that is no amount. `cleared`: a paste that did not go in, and emptied the field. */
+export type Meant = Readonly<{ did: string; text: string | null; behind: number | null; cleared?: boolean }>;
 
 const plain = (text: string) => text.replaceAll(",", "");
 /** A space after the number is nothing yet: only what is typed behind it makes two numbers. */
@@ -64,7 +64,6 @@ function erase(input: HTMLInputElement, { start, end, before, after, at }: Place
 }
 
 function paste(input: HTMLInputElement, [text, means]: (typeof PASTES)[number], { start, end, before, after, at }: Place): Meant {
-  const { value } = input;
   const { Event } = input.ownerDocument.defaultView as unknown as { Event: typeof globalThis.Event };
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", { value: { getData: () => text } });
@@ -74,8 +73,8 @@ function paste(input: HTMLInputElement, [text, means]: (typeof PASTES)[number], 
   const read = means !== null && /\s/.test(text) && before + after !== "" ? text : means;
   const whole = read === null ? null : before + read + after;
   const did = `paste "${text}" ${at}`;
-  // Only a paste that leaves a plain number goes in.
-  if (whole === null || !/^\d*\.?\d*$/.test(whole)) return { did, text: plain(value), behind: null, kept: true };
+  // Only a paste that leaves a plain number goes in. Any other empties the field.
+  if (whole === null || !/^\d*\.?\d*$/.test(whole)) return { did, text: "", behind: null, cleared: true };
   return { did, text: meant(whole), behind: after.length };
 }
 

@@ -124,11 +124,15 @@ test("an odd amount stays on screen, marked, and a press commits nothing", async
     await act(async () => goOf(container).click());
   }
   assert.deepEqual(sent, []);
-  await type("20.5");
-  for (const text of ["1 234,56", "1,234", "1,2 4"]) {
+  // Astra, 2026-12-31: "1 SUI" pasted over an amount left that amount to be sent.
+  for (const text of ["1 234,56", "1,234", "1,2 4", "1 SUI"]) {
+    await type("20.5");
     await act(async () => { field.select(); pasteText(field, text); });
-    assert.equal(field.value, "20.5", text);
+    assert.equal(field.value, "", text);
+    await act(async () => goOf(container).click());
   }
+  assert.deepEqual(sent, []);
+  await type("20.5");
   await waitFor(() => !isOff(goOf(container)), "a ready button");
   await act(async () => goOf(container).click());
   assert.deepEqual(sent, ["20500000000"]);

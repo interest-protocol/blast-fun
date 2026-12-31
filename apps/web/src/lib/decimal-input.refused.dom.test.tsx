@@ -36,30 +36,32 @@ async function field(t: TestContext, options?: Parameters<typeof decimalFieldPro
   };
 }
 
-// Astra, 2026-12-31: 1,2 4 put right to 1,234 paid 1234, where it had been 1.234.
+// Astra, 2026-12-31: "1 SUI" pasted over 100 left the 100 ready to send. And 1,2 4 put right to 1,234 paid 1234, where it had been 1.234.
 for (const [text, says] of [
-  ["1,234", "1,234 can be read two waysNothing changed. Use 1234 or 1.234."],
-  ["$1,500", "1,500 can be read two waysNothing changed. Use 1500 or 1.500."],
-  ["1,2 4", "That isn’t a plain numberNothing changed. Use one like 1234.56."],
-  ["1 234,56", "That isn’t a plain numberNothing changed. Use one like 1234.56."],
-  ["1,2,3", "That isn’t a plain numberNothing changed. Use one like 1234.56."],
-  ["-5", "That isn’t a plain numberNothing changed. Use one like 1234.56."],
-  ["1e-3", "That isn’t a plain numberNothing changed. Use one like 1234.56."],
+  ["1,234", "1,234 can be read two waysThe field is now empty. Use 1234 or 1.234."],
+  ["$1,500", "1,500 can be read two waysThe field is now empty. Use 1500 or 1.500."],
+  ["1,2 4", "That isn’t a plain numberThe field is now empty. Use one like 1234.56."],
+  ["1 234,56", "That isn’t a plain numberThe field is now empty. Use one like 1234.56."],
+  ["1,2,3", "That isn’t a plain numberThe field is now empty. Use one like 1234.56."],
+  ["-5", "That isn’t a plain numberThe field is now empty. Use one like 1234.56."],
+  ["1 SUI", "That isn’t a plain numberThe field is now empty. Use one like 1234.56."],
+  ["1e-3", "That isn’t a plain numberThe field is now empty. Use one like 1234.56."],
 ] as const) test(`${text} never goes into an amount, however it comes, and the trader hears why`, async (t) => {
   const { input, set, paste, drop, edit, said } = await field(t);
   await paste(text);
   assert.equal(input.value, "");
   await waitFor(() => said() === says, "the reason");
-  await set("7500");
-  assert.equal(input.value, "7,500");
-  await paste(text);
-  assert.equal(input.value, "7,500", "pasted over all of it");
-  await paste(text, 1, 1);
-  assert.equal(input.value, "7,500", "pasted inside it");
-  await drop(text);
-  assert.equal(input.value, "7,500", "dropped on it");
-  await edit(text, { data: text, inputType: "insertReplacementText" });
-  assert.equal(input.value, "7,500", "written by the keyboard's own suggestion");
+  for (const [how, tries] of [
+    ["pasted over all of it", () => paste(text)],
+    ["pasted inside it", () => paste(text, 1, 1)],
+    ["dropped on it", () => drop(text)],
+    ["written by the keyboard's own suggestion", () => edit(text, { data: text, inputType: "insertReplacementText" })],
+  ] as const) {
+    await set("7500");
+    assert.equal(input.value, "7,500");
+    await tries();
+    assert.equal(input.value, "", `the amount from before is not left to send: ${how}`);
+  }
   assert.equal(said(), says, "said once, not once for each try");
 });
 
@@ -68,8 +70,6 @@ test("what a key types stays in the field for the button to name, and a paste ma
   await edit("1", { data: "1", inputType: "insertText" });
   await edit("1-", { data: "-", inputType: "insertText" });
   assert.equal(input.value, "1-");
-  await paste("5", 2, 2);
-  assert.equal(input.value, "1-", "it would still be no number");
   await paste("5");
   assert.equal(input.value, "5");
 });
@@ -87,7 +87,7 @@ test("a market cap takes a money mark and a size, and a filter reads one comma a
   await cap.paste("$1.5M");
   assert.equal(cap.input.value, "$1.5M");
   await cap.paste("$1,500");
-  assert.equal(cap.input.value, "$1.5M");
+  assert.equal(cap.input.value, "");
   const filter = await field(t, { filter: true });
   await filter.paste("12,500");
   assert.equal(filter.input.value, "12,500");

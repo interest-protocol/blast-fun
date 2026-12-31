@@ -116,11 +116,16 @@ test("an odd amount typed over a good one stays on screen, marked, and a press s
   assert.equal(send.mock.callCount(), 0);
   await type("1.5");
   assert.equal(field().getAttribute("aria-invalid"), "false");
-  // Astra, 2026-12-31: 1 234,56 went out as 123,456.
-  for (const text of ["1 234,56", "1,234", "1,2 4"]) {
+  // Astra, 2026-12-31: 1 234,56 went out as 123,456, and "1 SUI" pasted over an amount left that amount to be sent.
+  for (const text of ["1 234,56", "1,234", "1,2 4", "1 SUI"]) {
+    await type("1.5");
     await act(async () => { field().select(); pasteText(field(), text); });
-    assert.equal(field().value, "1.5", text);
+    assert.equal(field().value, "", text);
+    await press();
+    assert.equal(form().counting, false, text);
   }
+  assert.equal(send.mock.callCount(), 0);
+  await type("1.5");
   await press();
   assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms] }) => atoms), [1_500_000_000n]);
 });
