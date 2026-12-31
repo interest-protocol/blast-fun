@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { claimTotal, crowdBuy, crowdToDo, dayOf, devSales, itemsOf, moveSince, personItem, personWeek, saleToDo, signalItems, signalPeople, signalRow, signalWords, steady, uniqueItems, type SignalFacts, type SignalItem } from "./signals-model.ts";
+import { NO_VALUE } from "@blast/core/lib/format.ts";
 import { BUSY, COINS, DAY, EMPTY, HOUR, NOW, account, note, sale, trade } from "./signals.example-data.ts";
 
 const FACTS: SignalFacts = { now: NOW, priceOf: () => null, curveOf: () => null, heldOf: () => null, person: null, hidden: false };
@@ -27,6 +28,7 @@ test("a trade without a price leaves its figures empty and makes a week's total 
   const unknown = signalItems({ ...EMPTY, trades: [trade("buy", COINS.FERRO, [{ who: "mira", usd: null, price: null }]), trade("buy", COINS.PUFF, [{ who: "mira", usd: "5" }])] });
   const shown = signalRow(unknown[0]!, { ...FACTS, priceOf: () => "0.002" });
   assert.deepEqual([shown.value, shown.note], ["", ""]);
+  assert.equal(signalRow(find(`buy:${COINS.FERRO.coin_key}`), { ...FACTS, priceOf: () => null }).note, NO_VALUE, "the move since keeps its place until the coin's price is there");
   assert.equal(personWeek(unknown, "mira", NOW).bought, "$5+");
   const large = signalItems({ ...EMPTY, trades: [trade("buy", COINS.FERRO, [{ who: "mira", usd: null, price: null }]), trade("buy", COINS.PUFF, [{ who: "mira", usd: "100600" }])] });
   assert.equal(personWeek(large, "mira", NOW).bought, "$100K+", "a floor never rounds up past what is known");

@@ -155,7 +155,7 @@ function ReportShown({ onShown }: Readonly<{ onShown: () => void }>) {
 /** Between two toasts, and between the lowest one and the button it clears. */
 const GAP = 8;
 
-/** What a message never covers: the coin page's Buy or Sell, and what a form in a drawer or sheet pays with its button. */
+/** What a message never covers: the coin page's Buy or Sell, what a form in a drawer or sheet pays with its button, and a phone's open menu. */
 const CLEARED = [["--over-button", "#coin-trade [data-trade]"], ["--over-foot", "[data-toast-clear]"]] as const;
 /** The boxes whose size says that one of those moved. */
 const CLEARED_BOXES = "#coin-trade, [data-toast-clear]";
@@ -168,15 +168,16 @@ function clearTradeButton(list: HTMLElement): void {
   for (const [over] of CLEARED) list.style.removeProperty(over);
   const toasts = [...list.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"], [data-visible="false"])')];
   const stack = list.getBoundingClientRect();
-  const top = stack.bottom - toasts.reduce((sum, toast) => sum + toast.offsetHeight + GAP, 0);
+  const height = toasts.reduce((sum, toast) => sum + toast.offsetHeight + GAP, 0);
+  const top = stack.bottom - height;
   for (const [over, what] of CLEARED) {
+    let foot = 0;
     for (const button of document.querySelectorAll(what)) {
       const { width, left, right, top: above, bottom } = button.getBoundingClientRect();
-      if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) {
-        list.style.setProperty(over, `${Math.ceil(window.innerHeight - above) + GAP}px`);
-        break;
-      }
+      if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) foot = Math.max(foot, Math.ceil(window.innerHeight - above) + GAP);
     }
+    // Over a menu as tall as the screen it still has to be on it.
+    if (foot) list.style.setProperty(over, `${Math.min(foot, Math.max(0, window.innerHeight - height))}px`);
   }
 }
 

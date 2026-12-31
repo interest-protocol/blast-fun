@@ -879,6 +879,24 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
 });
 
+// Fails if a message that comes by itself takes the tap meant for a place in the menu.
+test("phone: a message stands over the open profile menu, on the smallest screen too", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", signedIn: true });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await row("MOON").first().waitFor();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Your profile/ }).tap();
+  const menu = page.getByRole("menu", { name: "Profile menu" });
+  await menu.waitFor();
+  const message = page.locator("[data-sonner-toast]", { hasText: "Vesting ready to claim" });
+  await message.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const [toast, sheet] = ["[data-sonner-toast]", "[role=menu]"].map((what) => document.querySelector(what)!.getBoundingClientRect());
+    return toast!.top >= 0 && toast!.bottom <= sheet!.top;
+  });
+  await message.getByRole("button", { name: "Dismiss" }).tap();
+  await message.waitFor({ state: "detached" });
+});
+
 test("phone: Back in every sheet the profile menu opens returns to it, and Close leaves it shut", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", signedIn: true });
   await page.setViewportSize({ width: 320, height: 640 });
