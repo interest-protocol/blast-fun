@@ -154,6 +154,8 @@ const ROWS: readonly Row[] = [
   ["busy, then too many requests", "goes", "refused", { execute: [BUSY, refusal(429, "rate_limited")] }],
   ["busy, then any other refusal", "goes", "refused", { execute: [BUSY, refusal(400, "invalid_signature")] }],
   ["busy each time", "goes", "refused", { execute: [BUSY] }],
+  // Astra, 2026-12-31: three of them took longer than the form waits, and it threw the last clear no away.
+  ["busy each time, after its time in line", "goes", "refused", { execute: [() => new Promise((resolve) => setTimeout(resolve, 4_300, BUSY))] }],
   // "service_unavailable" does not: the first request may still be on its way.
   ["unavailable, then sent", "goes", "traded", { execute: [UNAVAILABLE, executed(trade("blast").digest)] }],
   ["unavailable, then its hold on the gas ended", "stays", "pending", { execute: [UNAVAILABLE, refusal(410, "reservation_expired")], settle: {} }],

@@ -330,6 +330,27 @@ test("a sponsored trade is sent in a browser without AbortSignal.any", async (t)
   assert.deepEqual(result, { status: "submitted", digest });
 });
 
+// Astra, 2026-12-31: three of these took longer than the form waits, and it threw the last clear no away.
+test("a sponsor that says each time, after its time in line, that it is busy is a refusal within the form's limit", async (t) => {
+  const { fixture, review } = await prepared();
+  let calls = 0;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  t.mock.method(globalThis, "fetch", () => {
+    calls += 1;
+    return new Promise((resolve) => setTimeout(() => resolve(Response.json({ error: { code: "busy" } }, { status: 503 })), 4_300));
+  });
+  let result: Awaited<ReturnType<typeof signAndSubmitOnce>> | undefined;
+  void signAndSubmitOnce({
+    client: fixture.client, signer: fixtureWalletSigner(), review: { ...review, sponsorReservationId: "reservation-1" },
+    limits: { prepareMs: 30_000, signMs: 60_000, sendMs: 15_000, knownMs: 30_000 },
+  }).then((answer) => { result = answer; });
+  for (let ms = 0; ms < 16_000 && !result; ms += 500) {
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(500);
+  }
+  assert.deepEqual([result?.status, calls], ["signature-failed", 2]);
+});
+
 test("a sponsor that executed another digest leaves the action unconfirmed, never submitted", async (t) => {
   const { result, digest } = await sponsoredSubmission(t, () => Response.json({ digest: "another-digest", effects: { status: "success" } }));
   assert.deepEqual(result, {

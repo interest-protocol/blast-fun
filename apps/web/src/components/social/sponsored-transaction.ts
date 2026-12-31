@@ -186,10 +186,10 @@ const isUnavailable = (answer: ApiResult<unknown>) =>
 const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
   httpStatus < 500 ? code !== "execution_unconfirmed" : httpStatus === 503 && (code === "busy" || code === "identity_unavailable");
 
-/** The refusal, if the call sent nothing: it never left the page, for want of a sign-in token too, or the server says so. */
+/** The refusal, if the call sent nothing: it never left the page, or the server says so. */
 function unsentRefusal(answer: ApiResult<unknown>): SponsorRefusal | null {
-  if (answer.status === "error" && answer.code === "authentication_unavailable") return { status: "refused", code: answer.code, retryAfterSeconds: null };
-  return answer.status === "refused" && (isUnsent(answer) || provesUnsent(answer)) ? answer : null;
+  if (isUnsent(answer)) return { status: "refused", code: answer.code, retryAfterSeconds: null };
+  return answer.status === "refused" && provesUnsent(answer) ? answer : null;
 }
 
 /**
@@ -221,6 +221,7 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   }, {
     signal: api.signal,
     busyWaitsMs: api.busyWaitsMs,
+    withinMs: api.withinMs,
     onBusy: (waitMs) => { if (!unsure) api.onBusy?.(waitMs); },
     onRepeat: api.onRepeat,
     alsoAgain: (answered) => isUnavailable(answered) && ++repeats <= UNAVAILABLE_REPEATS,

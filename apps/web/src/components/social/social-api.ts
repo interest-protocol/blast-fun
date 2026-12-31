@@ -150,9 +150,12 @@ function transportFailureCode(signal?: AbortSignal): string {
   return signal?.aborted ? "request_cancelled" : "network_unavailable";
 }
 
-const UNSENT = { status: "refused", code: "request_cancelled", retryAfterSeconds: null } as const;
-/** Whether `leave` ended the call before it went out. */
-export const isUnsent = (answer: ApiResult<unknown>): boolean => answer === UNSENT;
+/** Why a call never went out: `leave` ended it, or `signal` did while its sign-in was read, or that could not be read. */
+const LEFT = { status: "refused", code: "request_cancelled", retryAfterSeconds: null } as const;
+const CANCELLED = { status: "error", code: "request_cancelled" } as const;
+const NO_SIGN_IN = { status: "error", code: "authentication_unavailable" } as const;
+export const isUnsent = (answer: ApiResult<unknown>): answer is typeof LEFT | typeof CANCELLED | typeof NO_SIGN_IN =>
+  answer === LEFT || answer === CANCELLED || answer === NO_SIGN_IN;
 
 /** An action is sent again while Blast is busy. A read is not: whoever reads has its own retry (`shouldRetry`). */
 export function callSocialApi<Body>(
@@ -190,9 +193,9 @@ async function sendSocialApi<Body>(
     });
   };
   const auth = await socialRequestAuth(options.getAccessToken);
-  if (options.signal?.aborted) return { status: "error", code: "request_cancelled" };
-  if (options.leave?.aborted) return UNSENT;
-  if (!auth) return { status: "error", code: "authentication_unavailable" };
+  if (options.signal?.aborted) return CANCELLED;
+  if (options.leave?.aborted) return LEFT;
+  if (!auth) return NO_SIGN_IN;
   let response: Response;
   let body: unknown;
   try {

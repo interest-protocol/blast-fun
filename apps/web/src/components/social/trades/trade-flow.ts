@@ -158,7 +158,7 @@ function ended(trade: SocialTrade, request: TradeRequest, mayHaveSubmitted: bool
 /** Through the sponsor when Blast pays, else on the fullnode. */
 function sendBuiltTrade(deps: TradeDependencies, trade: SocialTrade, bytes: Uint8Array, signature: string): Promise<Sent> {
   return trade.network_fee?.payer === "blast" && trade.reservation_id
-    ? sendSponsored(deps.api, trade.reservation_id, signature)
+    ? sendSponsored({ ...deps.api, withinMs: ANSWER_MS }, trade.reservation_id, signature)
     : executeOnFullnode(deps.client, bytes, signature);
 }
 
