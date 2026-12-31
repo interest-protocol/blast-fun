@@ -53,8 +53,8 @@ const TRADERS_SHOWN = 8;
 
 /** The same side on the Theses tab, whose feed already has the trades: who made the most in seven days, to follow. */
 export function ThesesSide({ portfolio, guest, on, onHide, signIn }: Side) {
-  const { data, isPending } = useWeekTraders(on);
-  const rows = data?.traders.slice(0, TRADERS_SHOWN).map(({ actor, pnl_usd }) => ({
+  const traders = useWeekTraders(on);
+  const rows = traders?.slice(0, TRADERS_SHOWN).map(({ actor, pnl_usd }) => ({
     key: actor.callsign, name: personName(actor), src: actor.avatar_url, href: profilePath(actor.callsign), profit: readableUsd(pnl_usd),
     follow: guest ? <CoinFollow callsign={actor.callsign} following={false} onToggle={signIn} /> : <PostFollow callsign={actor.callsign} persistent />,
   }));
@@ -62,6 +62,6 @@ export function ThesesSide({ portfolio, guest, on, onHide, signIn }: Side) {
     coins={yourCoins(portfolio, guest)}
     onHide={onHide}
     // A server without the list, or a week nobody made money in: no card, never an empty one.
-    traders={rows?.length || isPending ? { rows: rows ?? null, allHref: LEADERBOARD_PATH } : undefined}
+    traders={rows?.length === 0 ? undefined : { rows: rows ?? null, allHref: LEADERBOARD_PATH }}
   />;
 }
