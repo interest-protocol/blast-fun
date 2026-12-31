@@ -20,6 +20,7 @@ import {
 import {
   executeHarness,
   executeRequest,
+  fakeClock,
   NET_GAS_USED,
   poolEffects,
   reservedRow,
@@ -186,6 +187,7 @@ test("T-018-AC-1: a signature from another key, over other bytes, or malformed i
     assert.equal(h.executions.rows[0]?.state, "reserved", label);
   }
   assert.equal(h.consumed(), 0);
+  assert.deepEqual(h.failures, Array(4).fill("execute:invalid_signature:commit"), "each one is counted for the alert");
   // Review H2: a wrong signature never spends the platform's daily cap; each one is counted for this reservation.
   assert.equal(
     (h.limiter as MemoryLimiter).calls.filter(
@@ -237,6 +239,55 @@ test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unav
     0,
     "never counted toward the three wrong signatures",
   );
+  assert.deepEqual(h.failures, ["execute:signature_check_unavailable:commit"]);
+});
+
+test("each failed execution is counted for the alert, a success is not, and a failed count changes no answer", async () => {
+  for (const [mode, failures] of [
+    ["success", []],
+    ["failure", ["execute:failed_execution:trade"]],
+    ["pool_error", ["execute:unconfirmed:trade"]],
+  ] as const) {
+    const { h, reservation, signature } = await reserved({ mode }, { intent: "trade", presaleId: null });
+    await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+    assert.deepEqual(h.failures, failures, mode);
+  }
+  // An unconfirmed execution that later turns out to have failed was already counted.
+  const late = await reserved({}, { intent: "trade", presaleId: null, state: "unconfirmed" });
+  late.h.pool.state.chain.set(late.reservation.digest, { digest: late.reservation.digest, status: "failure", gasUsed: 1n });
+  await late.h.route(executeRequest(late.reservation.id, { user_signature: late.signature }), testClient());
+  assert.equal(late.h.executions.rows[0]?.state, "failed_execution");
+  assert.deepEqual(late.h.failures, []);
+  const h = executeHarness({
+    failures: { countRefusal: () => Promise.reject(new Error("database down")) },
+  });
+  const { reservation } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(
+    await h.route(
+      executeRequest(reservation.id, { user_signature: await signed(reservation.txBytes, otherKey) }), testClient()
+    ),
+    "invalid_signature",
+  );
+});
+
+test("a reservation that expires while the node checks its signature submits nothing and spends no budget", async () => {
+  const time = fakeClock();
+  const h = executeHarness({
+    async verifySignature() {
+      time.advance(10 * 60_000);
+      return true;
+    },
+  }, { time });
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(
+    await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()),
+    "reservation_expired",
+  );
+  assert.equal(h.pool.state.submissions.length, 0);
+  assert.equal(h.executions.rows[0]?.state, "expired");
+  assert.ok(!(h.limiter as MemoryLimiter).calls.includes("presale_sponsor_exec_global"));
 });
 
 test("review H2: the third wrong signature expires the reservation; the platform cap counts only a valid, unexpired one", async () => {
@@ -272,6 +323,7 @@ test("review H2: the third wrong signature expires the reservation; the platform
     "nothing reached the platform cap",
   );
 
+  assert.deepEqual(h.failures, ["execute:invalid_signature:commit"], "one reservation counts once for the alert");
   // Another reservation keeps its own count: two wrong signatures, then the right one executes and counts once.
   const second = await signedReservation();
   h.executions.rows.push(second.reservation);

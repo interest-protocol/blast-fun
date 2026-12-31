@@ -786,6 +786,7 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   // Review H1, H2: counted after the dry run and per reservation.
   ["presale_sponsor_account_daily", "modules/sponsor/service.ts"],
   ["presale_sponsor_bad_signature", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_failure", "modules/sponsor/execute.ts"],
   // Review M2, M3: API key lookups per IP; the public card image outside /api.
   ["presale_api_key_ip", "modules/presale/route-kit/route.ts"],
   [

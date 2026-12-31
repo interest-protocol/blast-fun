@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import { MultiSigPublicKey } from "@mysten/sui/multisig";
 import { getZkLoginSignature, toZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
 import type { Pool } from "pg";
@@ -35,7 +36,9 @@ import {
   verifyLaunchpadSignature,
   type LaunchpadIdentityServiceDependencies,
 } from "@blast/server/modules/launchpad-identity/service.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 import { installRuntimeConfig } from "../../../test/fixtures/config/runtime-config.ts";
+import { aliasNode } from "../../../test/fixtures/lib/alias-node.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 
 // The default wallet verifier reads its node URL from the API runtime config.
@@ -74,6 +77,9 @@ interface Harness {
   limiter: RateLimitPort;
   csrf: string;
 }
+
+/** The key the Slush account moved to in its quantum-safe upgrade, keeping its address. */
+const QUANTUM_KEY = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(95));
 
 async function withHarness(
   body: (harness: Harness) => Promise<void>,
@@ -123,11 +129,13 @@ async function withHarness(
     verifierFails: false,
     identity: options.defaultVerifier ? new LaunchpadIdentityService(web, dependencies) : new LaunchpadIdentityService(web, {
       ...dependencies,
-      // The production verifier (local for these Ed25519 and secp256k1
-      // signers), with a fixture failure standing in for an unreachable fullnode.
+      // The production verifier on a fixture node, with a fixture failure
+      // standing in for an unreachable fullnode.
       verifyPersonalMessage: async (message, signature, address) => {
         if (harness.verifierFails) throw new Error("fullnode unreachable");
-        return verifyLaunchpadSignature(message, signature, address);
+        return verifyLaunchpadSignature(message, signature, address, createSuiPersonalMessageVerifier({
+          client: aliasNode({ [syntheticSlushSigner.toSuiAddress()]: [QUANTUM_KEY.toSuiAddress()] }),
+        }));
       },
     }),
     limiter,
@@ -295,6 +303,21 @@ test("a Wallet Proof is issued, verified, and authorizes exactly one protected w
       Object.keys(stored.rows[0] ?? {}).sort(),
       ["action", "challenge_id", "consumed_at", "expires_at", "issued_at", "message_hash", "nonce_hash", "origin", "wallet_address"],
     );
+  });
+});
+
+test("regression (Slush quantum-safe key): a proof signed by the account's replacement key authorizes its write", { skip }, async () => {
+  await withHarness(async (harness) => {
+    const attempt = async (id: string, signer: typeof syntheticSlushSigner | typeof syntheticEmbeddedSigner) => {
+      const { address, challengeId, message } = await issue(harness, "social_post", signer);
+      const { signature } = await QUANTUM_KEY.signPersonalMessage(new TextEncoder().encode(message));
+      return mutate(harness)(proofRequest(harness, id, { address, challengeId, message, signature }), testClient());
+    };
+    assert.equal((await attempt(launchId(1), syntheticSlushSigner)).status, 201);
+    assert.equal(await writes(harness, launchId(1)), 1);
+    // The key signs only where the chain accepts it.
+    assert.equal((await attempt(launchId(2), syntheticEmbeddedSigner)).status, 401);
+    assert.equal(await writes(harness, launchId(2)), 0);
   });
 });
 

@@ -254,6 +254,12 @@ export function graduationLabelX(x: number, width: number, ticks: readonly { coo
     && clearances.every(({ coord, gap }) => Math.abs(at - coord) >= gap)) ?? null;
 }
 
+/** The word of a trade the viewer pressed. It is what they asked for, so it covers a timestamp that leaves it no room. */
+export function momentLabelX(x: number, width: number, ticks: readonly { coord: number; text: string | number }[]): number {
+  const half = 16; // "Sell" at 11px with 4px padding on either side
+  return graduationLabelX(x, width, ticks) ?? Math.min(Math.max(x, half), width - half);
+}
+
 /** High and low marks need a move of at least this share of the price. */
 const MARKED_SHARE = .02;
 /** The price axis spans at least this share of the price in view, so a flat line reads as flat and a real move fills the plot. */

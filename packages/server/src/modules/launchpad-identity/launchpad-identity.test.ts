@@ -493,10 +493,11 @@ test("only a fullnode outage or transport failure is reported as unavailable", a
     );
   }
 
-  // Signatures verified locally never need the network: any throw is a malformed signature.
+  // A plain key's signature asks the node only when it signs for another address (a replaced key), so a throw is an outage.
   const ed25519 = (await syntheticSlushSigner.signPersonalMessage(SIGNED)).signature;
-  assert.equal(await verifyLaunchpadSignature(SIGNED, ed25519, address, throwing(rpcError("UNAVAILABLE"))), false);
-  assert.equal(await verifyLaunchpadSignature(SIGNED, ed25519, address, throwing(new TypeError("fetch failed"))), false);
+  for (const error of [rpcError("UNAVAILABLE"), new TypeError("fetch failed")]) {
+    await assert.rejects(verifyLaunchpadSignature(SIGNED, ed25519, address, throwing(error)), (thrown) => thrown === error);
+  }
 });
 
 test("launchpad reports a failed multisig with a zkLogin member as an invalid proof", async () => {
