@@ -100,7 +100,7 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const share = buyShare(reading);
   const note = flowNote(picked, reading, tracked);
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
-    {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window">
+    {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window" data-day-move={model["24h"]?.move === null ? undefined : ""}>
       {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window]!.move} /></MetricButton>)}
     </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
     <KitPopover>

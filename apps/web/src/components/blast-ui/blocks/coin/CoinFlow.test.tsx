@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -88,4 +89,12 @@ test("while the page wakes the block keeps its place and cannot be reached", () 
   assert.ok(html.matches("[aria-hidden][inert]"));
   assert.equal(html.querySelectorAll('[role="group"] button').length, 4);
   assert.doesNotMatch(html.textContent!, /—/);
+});
+
+test("the header leaves the day's move out only while the block has it", () => {
+  const css = readFileSync(new URL("./bonding-coin.module.css", import.meta.url), "utf8");
+  assert.match(css, /^\s*\.page\[data-coin-page\]:has\(\[data-day-move\]\) .*\.priceChange:not\(:has\(\[data-short-period\]\)\) \{ display: none; \}$/m);
+  const marks = (move: number | null | undefined) => renderToStaticMarkup(<CoinFlow model={{ "5m": { trades: null, move }, "24h": { trades: null, move } }} />).includes("data-day-move");
+  assert.deepEqual([undefined, 35, null].map(marks), [true, true, false], "waiting, known, and nowhere to be had");
+  assert.ok(!renderToStaticMarkup(<CoinFlow model={{ "24h": { trades: { buys: 456, sells: 727 }, asOf: "12:04" } }} />).includes("data-day-move"), "a listed coin's block has its trades alone");
 });
