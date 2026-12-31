@@ -13,8 +13,9 @@ const REFRESH_MS = 60_000;
 
 async function readFromApi(): Promise<CoveredPicturesResponse> {
   const response = await readPrivateBackendPage(COVERED_PICTURES_PATH, sharedPageRead, AbortSignal.timeout(READ_TIMEOUT_MS));
-  const { pictures } = JSON.parse(await boundedPageText(response, LIST_MAX_BYTES, "The covered pictures are unavailable.")) as CoveredPicturesResponse;
-  return { pictures };
+  const answer = JSON.parse(await boundedPageText(response, LIST_MAX_BYTES, "The covered pictures are unavailable.")) as Partial<CoveredPicturesResponse> | null;
+  if (!Array.isArray(answer?.pictures)) throw new TypeError("The covered pictures have no list.");
+  return { pictures: answer.pictures };
 }
 
 /** One read a minute for a whole region. */

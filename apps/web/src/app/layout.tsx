@@ -61,10 +61,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
       <body>
-        {covered?.pictures.length ? (
-          <script id={PAGE_COVERED_ID} type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(covered).replace(/</g, "\\u003c") }} />
-        ) : null}
         <PageCoins>
+          {covered?.pictures.length ? (
+            <script id={PAGE_COVERED_ID} type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(covered).replace(/</g, "\\u003c") }} />
+          ) : null}
           <GateAwareFetch />
           <DisclosureMotion />
           {children}

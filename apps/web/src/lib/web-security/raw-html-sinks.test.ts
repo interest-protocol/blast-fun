@@ -21,7 +21,7 @@ const SINK = /dangerouslySetInnerHTML|\b(?:inner|outer)HTML\b(?!\s*!?==)|insertA
 
 /** File (from the repository root): number of sinks, and why each is safe. */
 const KNOWN: Readonly<Record<string, readonly [number, string]>> = {
-  "apps/web/src/app/layout.tsx": [1, "JSON-LD from source constants, `<` escaped"],
+  "apps/web/src/app/layout.tsx": [2, "JSON-LD from source constants, and the covered pictures as JSON in a data block that never runs; `<` escaped in both"],
   "apps/web/src/components/PageCoins.tsx": [1, "the coin list as JSON in a data block that never runs, `<` escaped"],
   "apps/web/src/components/blast-ui/ShellPrefsBoot.tsx": [1, "static boot script constant"],
   "apps/web/src/components/shared-copy/SharedCopy.tsx": [1, "static boot script constant; the build time goes in a data attribute, not the script"],
