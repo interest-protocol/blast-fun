@@ -412,7 +412,7 @@ function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs, hour,
   const live = liveUsdPrice(price.units, useCoinPriceCurrency(), price.read);
   const home = useHomeCoin(price.coinType, streamed);
   const current = homeServes(home.coin, home.readAt, useServingClock(home.coin !== null))();
-  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day, lastDay, hour: current ? hour : null, stats: streamed, live, launchedMs });
+  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, quoteDecimals: price.units?.quoteDecimals, day, lastDay, hour: current ? hour : null, stats: streamed, live, launchedMs });
   return <CoinTerminal {...panel} price={<>
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={price.coinType === null ? returns["24h"] : changeBps} dayPeriod={dayPeriod} />

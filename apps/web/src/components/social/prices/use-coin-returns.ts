@@ -70,6 +70,13 @@ function priceNow(read: OpensRead | undefined, failed: boolean, live: LiveUsd | 
 /** Digits enough for the dollars of the cheapest coin's first price. */
 const FIRST_PRICE_DIGITS = 24;
 
+/** The newest price the stream has told of, in dollars: its last trade, or the frame that counted since. */
+function streamedUsd(frame: LiveCoinStats | null, live: LiveUsd | null, decimals: number | null | undefined, quoteDecimals: number | undefined): string | null {
+  if (!frame || (live?.close.provenance.checkpoint ?? -1) >= frame.checkpoint) return live?.usd ?? null;
+  if (frame.price === null || !frame.quoteUsd?.rate || decimals == null || quoteDecimals === undefined) return null;
+  return poolPrices(decimals, quoteDecimals, frame.quoteUsd.rate).price(frame.price);
+}
+
 /** The chart's first price in dollars per whole coin: undefined while it is read, null without one. */
 function useFirstPrice(coinType: string | null, decimals: number | null | undefined): string | null | undefined {
   const perAtom = useSharedLifetimeUsd(coinType, "firstUsd");
@@ -100,8 +107,8 @@ function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | nul
  * the page's own 1h move, for a read that does not serve. "All" compares with the price the chart opens at.
  * A move is undefined while it is read, and null when it could not be.
  */
-export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDay, hour, stats, latest = stats, live, launchedMs }: Readonly<{
-  coinType: string | null; decimals: number | null | undefined; enabled?: boolean; day: number | null | undefined; lastDay?: DayMove; hour?: number | null;
+export function useCoinReturns({ coinType, decimals, quoteDecimals, enabled = true, day, lastDay, hour, stats, latest = stats, live, launchedMs }: Readonly<{
+  coinType: string | null; decimals: number | null | undefined; quoteDecimals?: number; enabled?: boolean; day: number | null | undefined; lastDay?: DayMove; hour?: number | null;
   /** `latest`: the newest frame whatever the reads have: only the stream knows the last five minutes. */
   stats: LiveCoinStats | null; latest?: LiveCoinStats | null; live: LiveUsd | null; launchedMs?: number | null;
 }>): CoinReturns {
@@ -130,7 +137,7 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   // The last read says which periods began before the coin had a price, even once a refresh fails; before any read, its launch does.
   // A trade that neither the stream's last frame nor its last price has: its five minutes end before it.
   const passed = data !== undefined && !(live && leads(live, data)) && (data.asOf.checkpoint ?? -1) > (latest?.checkpoint ?? -1)
-    && (live === null || Math.abs(changeBps(data.price?.price_usd ?? null, live.usd) ?? 0) > SAME_PRICE_BPS);
+    && Math.abs(changeBps(data.price?.price_usd ?? null, streamedUsd(latest, live, decimals, quoteDecimals)) ?? Infinity) > SAME_PRICE_BPS;
   const early = (window: PriceOpenWindow) => lastOpens ? lastOpens[window] === null : launchedMs != null && openedAt - launchedMs < PRICE_WINDOW_MS[window];
   return {
     ...Object.fromEntries(PRICE_OPEN_WINDOWS.map((window) => [window, settled(known[window] ?? move(opens?.[window]))])),

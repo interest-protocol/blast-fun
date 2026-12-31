@@ -81,9 +81,10 @@
   :global([data-coin-page]) .readoutStats > :last-child:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
 }
 
-/* Four precise caps on the narrowest phones: closer together, so the close is never cut. */
+/* Four precise caps on the narrowest phones: the low and the close go under the open and the high, so none is cut. */
 @container (width < 22rem) {
-  :global([data-coin-page]) .readoutPrices { gap: 0 .25rem; font-size: .625rem; letter-spacing: -.03em; }
+  :global([data-coin-page]) .readout { grid-template-rows: auto 1rem; }
+  :global([data-coin-page]) .readoutPrices { flex-wrap: wrap; }
 }
 
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */

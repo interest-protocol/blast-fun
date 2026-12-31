@@ -13,6 +13,9 @@ type ChartTouchOptions = Readonly<{
   minSpacing?: () => number;
 }>;
 
+/** The library keeps this much of the prices' foot, px, for the line between two panes. */
+const SEPARATOR = 8;
+
 /** A finger that lands this near the screen's left edge, px, is on its way back to the last page. */
 const BACK_SWIPE = 20;
 
@@ -37,7 +40,7 @@ export function bindChartTouch(
   let grip: Touch | null = null;
   const onPrices = ({ clientX, clientY }: Touch) => {
     const plot = chart.getDom("candle_pane", "main")?.getBoundingClientRect();
-    return !!plot && clientX >= plot.left && clientX < plot.right && clientY >= plot.top && clientY < plot.bottom;
+    return !!plot && clientX >= plot.left && clientX < plot.right && clientY >= plot.top && clientY < plot.bottom - SEPARATOR;
   };
   /** Puts a dragged drawing back, and ends its press in the library as well: it would follow the next finger. */
   const breakOff = () => {

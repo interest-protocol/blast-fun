@@ -63,7 +63,7 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
   });
   const Tiles = ({ read }: { read: ChartPriceRead | null }) => {
     const live = liveUsdPrice({ memeDecimals: 6, quoteDecimals: 6 }, currency, read);
-    const { "5m": five, "1h": hour, "6h": sixth, "24h": day, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, lastDay, stats, latest, live });
+    const { "5m": five, "1h": hour, "6h": sixth, "24h": day, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, quoteDecimals: 6, day: null, lastDay, stats, latest, live });
     const [one, two] = latest ? [five, hour] : lastDay ? [day, week] : stats ? [hour, sixth] : [week, all];
     return <output>{`${one ?? "—"} ${two ?? "—"}`}</output>;
   };
@@ -176,12 +176,13 @@ test("the last five minutes come from the newest frame whatever the reads have, 
 // This fails if the last five minutes go on past a trade that only the read knows, or go although the frame is the newer one.
 test("the last five minutes end at a newer price that only the read has", async (t) => {
   const cases: readonly (readonly [string, number, string, ChartPriceRead | null, string])[] = [
-    ["nothing newer than the read", 5, "0.98", null, "—"], ["a close from before it", 5, "0.98", close("1", 5), "—"],
+    ["nothing newer than the read", 5, "0.98", null, "—"], ["a quiet coin without a close", 5, "1", null, "40"],
+    ["a close from before it", 5, "0.98", close("1", 5), "—"], ["a close of its price from before the frame", 5, "0.98", close("0.98", 4), "—"],
     ["a read of the same price", 5, "1", close("1", 5), "40"], ["a frame after the read", 7, "0.98", close("1", 5), "40"],
     ["a close after the read", 5, "0.98", close("0.98", 7), "-161"],
   ];
   for (const [name, frame, price, read, five] of cases) await t.test(name, async (t) => {
-    const latest = { checkpoint: frame, asOfMs: NOW, price: "1", poolKey: "bluefin:0x1", quoteUsd: null, windows: { "5m": { changeBps: 40 }, "1h": { changeBps: 70 }, "6h": { changeBps: 70 } } } as unknown as LiveCoinStats;
+    const latest = { checkpoint: frame, asOfMs: NOW, price: "1", poolKey: "bluefin:0x1", quoteUsd: { rate: "1", rateAsOf: NOW }, windows: { "5m": { changeBps: 40 }, "1h": { changeBps: 70 }, "6h": { changeBps: 70 } } } as unknown as LiveCoinStats;
     const { show, pass, text } = await tiles(t, () => ({ aged: 0, checkpoint: 6, price }), { latest });
     await show(read);
     await pass(1);
