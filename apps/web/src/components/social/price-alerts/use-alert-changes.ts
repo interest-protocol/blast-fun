@@ -19,7 +19,11 @@ const taken = signal<ReadonlySet<string>>(new Set());
 async function change(names: readonly string[], work: () => Promise<boolean>): Promise<boolean> {
   if (names.some((name) => taken.get().has(name))) return false;
   taken.set(new Set([...taken.get(), ...names]));
-  return work().finally(() => taken.set(new Set([...taken.get()].filter((name) => !names.includes(name)))));
+  try {
+    return await work();
+  } finally {
+    taken.set(new Set([...taken.get()].filter((name) => !names.includes(name))));
+  }
 }
 
 /** One change of an alert at a time, and one alert for an amount: what is asked of one that has a change on its way is not done. */

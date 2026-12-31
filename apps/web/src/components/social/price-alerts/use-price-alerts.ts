@@ -7,7 +7,7 @@ import { useContext, useLayoutEffect, useMemo } from "react";
 
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import type { SocialApiOptions } from "#web/components/social/social-api.ts";
+import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { PublicError } from "#web/lib/errors.ts";
@@ -50,14 +50,15 @@ function visit(accountId: string | null, getAccessToken: SocialApiOptions["getAc
   };
 }
 
-/** `AbortSignal.any` is newer than the oldest browsers we support. `ms`: how long the work may take. */
+/** Fails as soon as a signal says so or `ms` have passed, also while the work itself hears neither. `AbortSignal.any` is newer than the oldest browsers we support. */
 async function under<T>(signals: readonly AbortSignal[], work: (signal: AbortSignal) => Promise<T>, ms?: number): Promise<T> {
   const over = new AbortController();
   const end = () => over.abort();
+  const ended = new Promise<never>((_, reject) => over.signal.addEventListener("abort", () => reject(new Error("Ended before its answer.")), { once: true }));
   if (signals.some(({ aborted }) => aborted)) end();
   for (const signal of signals) signal.addEventListener("abort", end, { once: true });
   const timer = ms === undefined ? undefined : setTimeout(end, ms);
-  return work(over.signal).finally(() => {
+  return Promise.race([ended, work(over.signal)]).finally(() => {
     clearTimeout(timer);
     for (const signal of signals) signal.removeEventListener("abort", end);
   });
@@ -153,39 +154,32 @@ export function usePriceAlertCalls(): PriceAlertCalls | null {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, (held) => held && next(held));
     };
-    /** One change, in its turn, for the visit it was asked in. */
-    const change = (work: (now: Visit, options: SocialApiOptions) => Promise<boolean>) => {
-      const now = visit(accountId, getAccessToken);
-      return inTurn(async () => now.mine() && await under([now.signal], (signal) => work(now, { getAccessToken: now.getAccessToken, signal }), WRITE_MS));
-    };
-    const failed = (now: Visit, title: string, code?: string) => {
-      if (!now.mine()) return false;
+    const failed = (title: string, code?: string) => {
       const said = code && code in SOCIAL_ERROR_MESSAGES ? SOCIAL_ERROR_MESSAGES[code as keyof typeof SOCIAL_ERROR_MESSAGES] : null;
       toast(title, { id: FAILED, sub: said ?? "Try again in a moment.", tone: "error" });
       // The change may stand although its answer never came.
       read();
-      return false;
+    };
+    /** One change, in its turn, for the visit it was asked in. `title`: what is said when it failed, or null for nothing. */
+    const change = <T,>(title: string | null, ask: (options: SocialApiOptions) => Promise<ApiResult<T>>, next: (held: PriceAlerts, answer: T) => PriceAlerts) => {
+      const now = visit(accountId, getAccessToken);
+      return inTurn(async () => {
+        if (!now.mine()) return false;
+        const answer = await under([now.signal], (signal) => ask({ getAccessToken: now.getAccessToken, signal }), WRITE_MS).catch(() => null);
+        if (!now.mine()) return false;
+        if (answer?.status !== "ok") {
+          if (title) failed(title, answer && "code" in answer ? answer.code : undefined);
+          return false;
+        }
+        await hold((held) => next(held, answer.body));
+        return true;
+      });
     };
     return {
       accountId, read,
-      save: (alertId, put) => change(async (now, options) => {
-        const answer = await putPriceAlert(options, alertId, put);
-        if (answer.status !== "ok" || !now.mine()) return failed(now, "Couldn’t set the alert", "code" in answer ? answer.code : undefined);
-        await hold((held) => withAlert(held, answer.body));
-        return true;
-      }),
-      remove: (alertId) => change(async (now, options) => {
-        const answer = await deletePriceAlert(options, alertId);
-        if (answer.status !== "ok" || !now.mine()) return failed(now, "Couldn’t remove the alert", "code" in answer ? answer.code : undefined);
-        await hold((held) => withoutAlert(held, alertId));
-        return true;
-      }),
-      seen: (shown) => change(async (now, options) => {
-        const answer = await markPriceAlertsSeen(options, { alerts: shown.map(({ alert_id, set_no }) => ({ alert_id, set_no })) });
-        if (answer.status !== "ok" || !now.mine()) return false;
-        await hold((held) => withSeen(held, shown));
-        return true;
-      }),
+      save: (alertId, put) => change("Couldn’t set the alert", (options) => putPriceAlert(options, alertId, put), withAlert),
+      remove: (alertId) => change("Couldn’t remove the alert", (options) => deletePriceAlert(options, alertId), (held) => withoutAlert(held, alertId)),
+      seen: (shown) => change(null, (options) => markPriceAlertsSeen(options, { alerts: shown.map(({ alert_id, set_no }) => ({ alert_id, set_no })) }), (held) => withSeen(held, shown)),
     };
   }, [accountId, client, getAccessToken, toast]);
 }
