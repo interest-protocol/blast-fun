@@ -390,7 +390,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades" | "rolledTrades">;
+type Figures = Readonly<{ /** The day's move did not come with the market cap, so no other one may stand in for it. */ moveApart?: true }> & Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades" | "rolledTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
   if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
@@ -429,24 +429,37 @@ function pricedByCap(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, capUsd:
 }
 
 /** A newer `coin_stats` frame updates the price-based figures. */
-function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
+function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined, nowMs = 0): Figures {
   if (!stat) return figures;
   const progressBps = currentProgress(row, stat, figures.progressBps);
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
   // The cap and the move are each as old as they say, and only a newer one takes the place of what is shown.
-  const newer = (atMs: number | undefined) => (atMs ?? stat.atMs) > (figures.asOfMs ?? 0);
-  const [capIsNews, moveIsNews] = [newer(stat.capAtMs), newer(stat.changeAtMs)];
-  const gone = capIsNews && stat.capGone;
-  const cap = capIsNews ? stat.marketCapUsd : null;
-  return {
-    ...pricedByCap(row, figures, cap, stat.capAtMs ?? stat.atMs, stat.capUndated),
+  const readAt = figures.asOfMs ?? 0;
+  const [capAt, moveAt] = [stat.capAtMs ?? stat.atMs, stat.changeAtMs ?? stat.atMs];
+  const gone = capAt > readAt && stat.capGone;
+  const cap = capAt > readAt ? stat.marketCapUsd : null;
+  // A stat with a day window answers for its move: unknown there is unknown, not the older read's.
+  const moved = moveAt > readAt && (stat.windows["24h"] !== undefined || stat.changeBps !== null);
+  const next: Figures = {
+    ...pricedByCap(row, figures, cap, capAt, stat.capUndated),
     ...(gone && { priceUsd: null }),
     marketCapUsd: gone ? null : cap ?? figures.marketCapUsd,
-    // A stat with a day window answers for its move: unknown there is unknown, not the older read's.
-    changeBps: moveIsNews && stat.windows["24h"] ? stat.changeBps : (moveIsNews ? stat.changeBps : null) ?? figures.changeBps,
+    changeBps: moved ? stat.changeBps : figures.changeBps,
     progressBps,
     asOfMs: stat.atMs,
   };
+  const shownAt = cap === null ? readAt : capAt;
+  if (next.marketCapUsd === null || next.changeBps === null || shownAt === (moved ? moveAt : readAt)) return next;
+  return { ...next, changeBps: next.priceAtMs === shownAt ? moveSinceDayOpen(row, next, nowMs) : null, moveApart: true };
+}
+
+/** The day's move at the price shown, as the coin's header measures it: from the exact opening price, and only for a price from inside that day. */
+function moveSinceDayOpen(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, nowMs: number): number | null {
+  const inputs = row.live_inputs;
+  if (!inputs?.open_24h_usd || row.change_24h_bps === null || priceAtMs === null) return null;
+  const from = row.change_24h_from_ms ?? row.activity.to_ms - HOME_WINDOW_MS["24h"];
+  const until = Math.min((row.change_24h_from_ms ?? Infinity) + HOME_WINDOW_MS["24h"], inputs.open_24h_until_ms ?? inputs.baselines_until_ms);
+  return priceAtMs >= from && Math.max(priceAtMs, nowMs) < until + OPEN_GRACE_MS ? changeBps(priceUsd, inputs.open_24h_usd) : null;
 }
 
 /** The read's close must still be the displayed price and inside the rolling minute. */
@@ -481,6 +494,7 @@ type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow">;
 /** The move over the picked window: the stream's, else the read's (`readChange`). */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): WindowChange {
   const window = live.window ?? "24h";
+  if (window === "24h" && figures.moveApart) return { changeBps: figures.changeBps, changeWindow: window };
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
@@ -575,7 +589,7 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   const priceOnly = !row.live_inputs && quoted !== figures;
   figures = withMetric(row, priceOnly ? figures : quoted, live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
-  figures = withStat(row, figures, live.stat);
+  figures = withStat(row, figures, live.stat, live.nowMs);
   const change = windowChange(row, figures, live);
   if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, priceAtMs: quoted.priceAtMs, priceUndated: undefined, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
   if (live.price === null && row.lifecycle === "migrated") {

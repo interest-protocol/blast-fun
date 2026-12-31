@@ -311,24 +311,25 @@ export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): Si
 
 const DID = { buy: "bought", sell: "sold", join: "joined with" } as const;
 
-/** The whole trade as the ticker writes an amount; null while a part has no dollar price, or they were paid in more than one coin. */
-export function paidOf({ fills }: Pick<LiveTrade, "fills">): Readonly<{ amount: number; pay: string; usd: string }> | null {
+/** The parts' dollars together; null while one has no price. */
+const dollarsOf = (parts: readonly Readonly<{ usd: number | null }>[]) =>
+  parts.reduce<number | null>((sum, part) => sum === null || part.usd === null ? null : sum + part.usd, 0);
+
+/** The whole trade as the ticker writes an amount: its dollars, null while a part has no price, and what was paid when that was one known coin. */
+export function paidOf({ fills }: Pick<LiveTrade, "fills">): Readonly<{ usd: string | null; amount?: number; pay?: string }> {
   const parts = [...fills.values()];
+  const dollars = dollarsOf(parts);
+  const usd = dollars === null ? null : numberDecimal(dollars);
   const { quote } = parts[0] ?? {};
-  if (!quote?.quote_symbol || quote.quote_decimals === null) return null;
-  let [usd, atoms] = [0, 0n];
-  for (const part of parts) {
-    if (part.usd === null || part.quote?.quote_type !== quote.quote_type) return null;
-    usd += part.usd;
-    atoms += BigInt(part.quote.atoms);
-  }
-  return { amount: Number(atoms) / 10 ** quote.quote_decimals, pay: quote.quote_symbol, usd: numberDecimal(usd) };
+  if (!quote?.quote_symbol || quote.quote_decimals === null || parts.some((part) => part.quote?.quote_type !== quote.quote_type)) return { usd };
+  const atoms = parts.reduce((sum, part) => sum + BigInt(part.quote!.atoms), 0n);
+  return { usd, amount: Number(atoms) / 10 ** quote.quote_decimals, pay: quote.quote_symbol };
 }
 
 /** The whole trade in dollars, or in the coin it was paid in when a part has no dollar price. */
 export function worthOf({ fills }: Pick<LiveTrade, "fills">): string | null {
   const parts = [...fills.values()];
-  const usd = parts.reduce<number | null>((sum, part) => sum === null || part.usd === null ? null : sum + part.usd, 0);
+  const usd = dollarsOf(parts);
   if (usd) return readableUsd(numberDecimal(usd));
   const quotes = parts.flatMap(({ quote }) => quote ?? []);
   const first = quotes[0];

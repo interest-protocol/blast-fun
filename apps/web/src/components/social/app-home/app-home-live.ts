@@ -124,7 +124,7 @@ export type LiveStat = Readonly<{
   marketCapUsd: string | null;
   /** When the market cap was observed, once a later frame came without one; else `atMs`. */
   capAtMs?: number;
-  /** A lane's market cap from a server that dates only the whole stat: it may be older than that, and nobody knows how much. */
+  /** A lane's market cap: the server keeps the last one under a newer frame's time, so nobody knows how old it is. */
   capUndated?: true;
   /** The stream had a market cap and no longer knows it, so an older one does not stand in. */
   capGone?: true;
@@ -314,6 +314,12 @@ function frameCap(current: LiveStat | undefined, cap: string | null | undefined)
   return cap == null && current && known !== null ? { marketCapUsd: known, capAtMs: current.capAtMs ?? current.atMs } : { marketCapUsd: cap ?? null };
 }
 
+/** The day's move after a frame that sent `change`: no word keeps the one known, with its own time. */
+function frameMove(current: LiveStat | undefined, change: string | number | null | undefined): Pick<LiveStat, "changeBps" | "changeAtMs"> {
+  if (change !== undefined || !current) return { changeBps: bpsOrNull(change) };
+  return { changeBps: current.changeBps, changeAtMs: current.changeAtMs ?? current.atMs };
+}
+
 /**
  * The newer of what is known and a `coin_stats` frame (the pool fallback). The newest checkpoint wins; a frame
  * without holders keeps the last known count, and a lifecycle never goes back.
@@ -340,7 +346,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
     ...frameCap(current, cap),
-    changeBps: change === undefined ? current?.changeBps ?? null : bpsOrNull(change),
+    ...frameMove(current, change),
     holders: (counted ?? current)?.holders ?? null,
     holdersAtMs: counted ? frame.timestamp_ms : current?.holdersAtMs ?? null,
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
@@ -469,10 +475,8 @@ const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || sta
 // A later market-only frame must not advance retained volume. A lane can
 // also carry a dated daily total from before its most recent price.
 function laneWindowTimes(stat: HomeLaneStat, window: HomeTrendingWindow) {
-  if (window !== "24h") return { atMs: stat.t };
-  const atMs = Math.min(stat.dv?.[3] ?? stat.t, stat.t);
-  const changeAtMs = stat.ct ?? stat.t;
-  return { atMs, ...(changeAtMs !== atMs && { changeAtMs }) };
+  if (window === "24h" && stat.dv && stat.dv[3] < stat.t) return { atMs: stat.dv[3], changeAtMs: stat.t };
+  return { atMs: stat.t };
 }
 
 /**
@@ -506,11 +510,7 @@ function laneTapeTrades(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, 
   return tapeTrades;
 }
 
-const laneCap = ({ m, gone, mt }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capAtMs" | "capGone" | "capUndated"> => ({
-  marketCapUsd: gone ? null : m, ...(mt !== undefined && { capAtMs: mt }), ...(gone ? { capGone: true } : m !== null && mt === undefined && { capUndated: true }),
-});
-
-const laneMove = ({ c, ct }: HomeLaneStat): Pick<LiveStat, "changeBps" | "changeAtMs"> => ({ changeBps: c, ...(ct !== undefined && { changeAtMs: ct }) });
+const laneCap = ({ m, gone }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capGone" | "capUndated"> => gone ? { marketCapUsd: null, capGone: true } : { marketCapUsd: m, ...(m !== null && { capUndated: true }) };
 
 /** An indexed lane snapshot can carry dated observations even before the first live price. */
 export function laneStat(stat: HomeLaneStat): LiveStat | null {
@@ -525,7 +525,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
   const recentVolume = stat.rv && { usd: stat.rv[0], complete: stat.rv[1], checkpoint: stat.rv[2], atMs: stat.rv[3] };
   const tapeTrades = laneTapeTrades(stat);
   const market = marketLive
-    ? { atMs: stat.t, lifecycle: stat.l, ...laneCap(stat), ...laneMove(stat), progressBps: stat.p }
+    ? { atMs: stat.t, lifecycle: stat.l, ...laneCap(stat), changeBps: stat.c, progressBps: stat.p }
     : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
   return {
     checkpoint: stat.k, ...market, holders: marketLive || stat.ht !== undefined ? stat.h : null, holdersAtMs: stat.ht ?? null, windows,
@@ -612,7 +612,10 @@ function newerPoolProgress(lane: LiveStat, pool: LiveStat): Pick<LiveStat, "prog
 
 function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | null {
   const progress = newerPoolProgress(lane, pool);
-  const moves = pool.windows["24h"] !== undefined || pool.changeBps !== null;
+  const [laneCapAt, laneMoveAt] = [lane.capAtMs ?? lane.atMs, lane.changeAtMs ?? lane.atMs];
+  // Each figure by its own time: a newer pool frame can still hold a cap or a move from before the lane's.
+  const caps = (pool.capGone === true || pool.marketCapUsd !== null) && (pool.capAtMs ?? pool.atMs) >= laneCapAt;
+  const moves = (pool.windows["24h"] !== undefined || pool.changeBps !== null) && (pool.changeAtMs ?? pool.atMs) >= laneMoveAt;
   const lifecycle = later(lane.lifecycle, pool.lifecycle);
   const newer = pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
     && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
@@ -621,12 +624,12 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
     ...(newer && {
       checkpoint: pool.checkpoint, atMs: pool.atMs,
       progressAtMs: lane.progressAtMs ?? lane.atMs,
-      marketCapUsd: pool.capGone ? null : pool.marketCapUsd ?? lane.marketCapUsd,
-      capAtMs: pool.marketCapUsd === null ? lane.capAtMs ?? lane.atMs : pool.capAtMs,
-      capUndated: pool.marketCapUsd === null ? lane.capUndated : undefined,
-      capGone: pool.capGone ?? (pool.marketCapUsd === null ? lane.capGone : undefined),
+      marketCapUsd: (caps ? pool : lane).marketCapUsd,
+      capAtMs: caps ? pool.capAtMs : laneCapAt,
+      capUndated: caps ? undefined : lane.capUndated,
+      capGone: (caps ? pool : lane).capGone,
       changeBps: moves ? pool.changeBps : lane.changeBps,
-      changeAtMs: moves ? pool.changeAtMs : lane.changeAtMs ?? lane.atMs,
+      changeAtMs: moves ? pool.changeAtMs : laneMoveAt,
       windows: pool.windows,
     }),
     ...progress,

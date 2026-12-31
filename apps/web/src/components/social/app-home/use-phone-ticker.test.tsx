@@ -347,10 +347,14 @@ test("the list's settled dollars take the place of the ones a trade executed at"
   assert.doesNotMatch(line(), /\$32/);
 });
 
-test("both headers take the settled dollars of their own trade, also beside a sale in the same transaction", async (t) => {
-  const settled = { atoms: "6000000000", usd: "19.20", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 };
-  for (const [sell, buy] of [["95:1:0:0", "95:1:1:0"], ["95:1:1:0", "95:1:0:0"]] as const) {
-    await t.test(`the buy at ${buy}`, async (each) => {
+test("both headers take the settled amount of their own trade, also beside a sale in the same transaction", async (t) => {
+  const priced = { atoms: "6000000000", usd: "19.20", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 };
+  // Without a dollar price, what was paid takes the place of the estimate.
+  const unpriced = { ...priced, usd: null, usd_complete: false };
+  for (const [sell, buy, settled, shown] of [
+    ["95:1:0:0", "95:1:1:0", priced, String.raw`\$19`], ["95:1:1:0", "95:1:0:0", priced, String.raw`\$19`], ["95:1:0:0", "95:1:1:0", unpriced, "6 SUI"],
+  ] as const) {
+    await t.test(`the buy at ${buy} settles at ${settled.usd}`, async (each) => {
       let answer: (page: Response) => void = () => undefined;
       const { line, lands, queries } = await homeLine(each, { answer: () => new Promise((resolve) => { answer = resolve; }) });
       const mine = event(buy, 0, MOONCAT, { quote: settled });
@@ -368,8 +372,8 @@ test("both headers take the settled dollars of their own trade, also beside a sa
       assert.match(`${line()} ${desktop!.amount}`, /\$32.* \$32/);
       const rows = [mine, event(sell, 0, MOONCAT, { kind: "trade_sell" })];
       await act(async () => answer(await list(...sell > buy ? rows.toReversed() : rows)()));
-      await waitFor(() => /bought.*\$19/.test(line()), "the settled amount");
-      assert.match(desktop!.amount, /^\$19/);
+      await waitFor(() => new RegExp(`bought.*${shown}`).test(line()), "the settled amount");
+      assert.match(desktop!.amount, new RegExp(`^${shown}`));
     });
   }
 });

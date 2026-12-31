@@ -7,7 +7,7 @@ import { HOME_NEW_SPAN_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { homeLaneCoinOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import { liveCoinStats, newerStats, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import {
@@ -124,7 +124,7 @@ test("a frame without a market cap never makes the price it leaves look newer", 
   const old = mergeStat(undefined, frame(1, { timestamp_ms: NOW - 150_000, market: { market_cap_usd: "3000.00", change_24h_bps: "350" } }));
   const now = mergeStat(old, frame(1, { checkpoint: 101, market: { change_24h_bps: "360" } } as Partial<CoinStatsFrame>));
   const figures = liveFigures(row as never, { stat: now, nowMs: NOW });
-  assert.deepEqual([figures.priceUsd, figures.priceAtMs, figures.asOfMs, figures.changeBps], ["3", NOW - 150_000, NOW, 360]);
+  assert.deepEqual([figures.priceUsd, figures.priceAtMs, figures.asOfMs, figures.changeBps], ["3", NOW - 150_000, NOW, null]);
   assert.equal(mergeStat(now, frame(1, { checkpoint: 102, timestamp_ms: NOW + 5 })).capAtMs, undefined, "a new one is as new as its frame");
 });
 
@@ -144,24 +144,24 @@ test("a cap and a move the server takes back leave the row, and the board's olde
   assert.deepEqual([shown(lost, "24h"), shown(lost, "1h")], [[null, null], [null, null]]);
 });
 
-test("a lane's cap and move are each as old as they say: neither passes for new, nor holds the other back", () => {
-  const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 9_000, bought: [], sold: [], committed: [] }, price_usd: "80", market_cap_usd: "80.00", change_24h_bps: 400, price_as_of_ms: NOW - 5_000 };
-  const shown = (over: Partial<HomeLaneStat>) => {
-    const { marketCapUsd, changeBps } = liveFigures(row as never, { stat: laneStat(stat({ m: "77.00", c: -2_500, w: { "24h": ["42.00", -2_500] }, ...over }))!, window: "24h", nowMs: NOW });
+test("a cap and a move of different trades: the move is measured again at the cap's price, from inside the day alone", () => {
+  const DAY = 86_400_000;
+  const inputs = { total_supply: null, circulating_supply: "1000000000", open_1h_usd: null, open_24h_usd: "70", baselines_until_ms: NOW + 60_000 };
+  const row = { ...coin(1), decimals: 9, activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 9_000, bought: [], sold: [], committed: [] }, price_usd: "80", market_cap_usd: "80.00", change_24h_bps: 1_429, price_as_of_ms: NOW - 9_000, live_inputs: inputs };
+  const lane = laneStat(stat({ m: "77.00", c: 5, w: { "24h": ["42.00", 5] } }))!;
+  const shown = (over: object, times: object = { changeAtMs: NOW - 10_000 }, nowMs = NOW) => {
+    const { marketCapUsd, changeBps } = liveFigures({ ...row, ...over } as never, { stat: { ...lane, ...times }, window: "24h", nowMs });
     return [marketCapUsd, changeBps];
   };
-  assert.deepEqual(shown({ mt: NOW - 10_000 }), ["80.00", -2_500], "the board's cap is newer, the move is not");
-  assert.deepEqual(shown({ ct: NOW - 10_000 }), ["77.00", 400]);
-  assert.deepEqual(shown({ mt: 0, ct: 0 }), ["80.00", 400], "nobody knows when");
-  assert.deepEqual(shown({ m: null, gone: true, mt: NOW - 10_000 }), ["80.00", -2_500], "nor does an older clear");
-  assert.deepEqual(shown({}), ["77.00", -2_500]);
-  assert.deepEqual([laneStat(stat())?.capUndated, laneStat(stat({ mt: NOW - 1 }))?.capUndated], [true, undefined]);
-  // What a later frame keeps, it keeps with its time.
-  const held = stat({ mt: NOW - 10_000, ct: NOW - 9_000 });
-  const { m, mt, c, ct } = mergeHomeLaneStat(held, stat({ k: 101, m: null, c: null }));
-  assert.deepEqual([m, mt, c, ct], [held.m, held.mt, held.c, held.ct]);
-  const fresh = mergeHomeLaneStat(held, stat({ k: 101 }));
-  assert.deepEqual([fresh.mt, fresh.ct], [undefined, undefined]);
+  const move = (over: object, nowMs?: number) => shown(over, undefined, nowMs)[1];
+  assert.deepEqual(shown({}, {}), ["77.00", 5], "of one trade, the server's own");
+  assert.deepEqual(shown({}, { capAtMs: NOW - 10_000 }), ["80.00", 1_429], "the read's cap is newer than the stream's");
+  assert.equal(move({}), 1_000);
+  assert.equal(move({ live_inputs: { ...inputs, open_24h_usd: null } }), null, "no exact opening");
+  assert.equal(move({ live_inputs: { ...inputs, circulating_supply: null } }), null, "no price for the cap");
+  assert.equal(move({ change_24h_from_ms: NOW + 1 }), null, "a price from before the day");
+  assert.equal(move({ change_24h_from_ms: NOW - DAY - 150_000 }), null, "a price from after it");
+  assert.equal(move({}, NOW + 200_000), null, "an opening read too long ago");
 });
 
 test("a lane whose read can't sum the window says so, not $0", () => {

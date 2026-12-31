@@ -64,8 +64,8 @@ export function useSettledTrade(ticker: HomeTickerTrade | null): HomeTickerTrade
   return useMemo(() => {
     const id = ticker && liveTradeId(ticker.position ?? ticker.id, ticker.coin.coin_type, ticker.side);
     const row = read.find((trade) => trade.id === id && !trade.cut);
-    const settled = row && paidOf(row);
-    return ticker && settled ? { ...ticker, ...settled } : ticker;
+    // Settled without a dollar price, the estimate it executed at goes too.
+    return ticker && row ? { ...ticker, ...paidOf(row) } : ticker;
   }, [read, ticker]);
 }
 

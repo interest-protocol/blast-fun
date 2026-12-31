@@ -190,7 +190,7 @@ test("view: a coin nobody traded shows no move, since only SUI moved its dollar 
   // A trade since the read: live volume says so before the next board read does.
   const traded = still();
   const live = liveFigures(traded, { window: "24h", stat: {
-    checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: null, changeBps: 180,
+    checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "21000.00", changeBps: 180,
     holders: null, holdersAtMs: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: 180 } },
   } });
   assert.equal(live.liveTradeWindow, "24h");
