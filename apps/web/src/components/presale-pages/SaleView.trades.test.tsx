@@ -16,6 +16,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { SaleView } = await import("./SaleView");
+const { askTradesAgain } = await import("#web/components/launchpad/activity/pad-trades.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 
@@ -329,7 +330,9 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
 });
 
 /** A sale page whose trade reads `answer` serves; its market socket is connected and caught up at checkpoint 100. */
-async function mountSale(t: TestContext, answer: (path: string) => Response | Promise<Response>, ownWallet?: string) {
+async function mountSale(t: TestContext, answer: (path: string) => Response | Promise<Response>, ownWallet?: string, /** The newest trades with what each was to its trader. */ facts?: () => Response) {
+  // An earlier test's server had no such list, which the tab remembers for a while.
+  askTradesAgain();
   t.mock.method(Date, "now", () => FIXTURE_NOW + 5_000);
   const live = installLiveSocket();
   const client = createTestQueryClient();
@@ -340,6 +343,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path === LIVE_TICKET_PATH) return liveTicket();
+    if (facts && /\/pads\/coins\/[^/]+\/trades/.test(path)) return facts();
     return path.startsWith(activityPath) ? answer(path) : new Response(null, { status: 404 });
   });
   const fixture = fixtureDetail("kstl");
@@ -508,6 +512,21 @@ test("after Show small trades, a failed read keeps the keyboard in the list", as
   assert.match(sale.panel(), /Trades couldn’t load/);
   assert.ok(sale.button("Try again"));
   assert.equal(document.activeElement, sale.list(), "focus stays in the list, not the page body");
+});
+
+// Fails if what a wallet holds stands beside its trade once nobody could say for six minutes that it is still nobody's.
+test("a sale's trade of nobody's says what the wallet holds only while the feed can be read", async (t) => {
+  let down = false;
+  const sale = await mountSale(t, () => down ? new Response(null, { status: 500 }) : Response.json(tradePage(101)), undefined, () => Response.json({ next_before: null, trades: [{
+    cursor: "101-0-0", timestamp_ms: FIXTURE_NOW + 1_000, digest, venue: "curve", trader: address, side: "buy", quote_amount: "1234567890", coin_amount: "1000000000",
+    amount_usd: "1000.00", action: "buy_more", sold_bps: null, held: "5000000000", labels: [], history_known: true,
+  }] }));
+  await waitFor(() => /0x1111.*holds/.test(sale.panel()), "what the wallet holds");
+  down = true;
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await waitFor(() => !/holds/.test(sale.panel()), "it to go");
+  assert.match(sale.panel(), /0x1111.*\$1K/s, "the trade stays");
 });
 
 // Fails if a name the feed gave a trade stands on, in the list or on the chart, while the feed cannot say it again.

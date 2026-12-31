@@ -64,7 +64,7 @@ function tradeRows(page: HomeThreadPage) {
   ).sort((a, b) => compareEventCursors(b.position, a.position));
 }
 
-/** `streamed`: it came with a wallet alone, and nobody has said yet whose that is. */
+/** `streamed`: it came with a wallet alone, and nobody has said yet whose that is, or not for too long. */
 type ReadRow = ReturnType<typeof tradeRows>[number] & Readonly<{ streamed?: true }>;
 type TradeRead = Readonly<{
   rows: readonly ReadRow[];
@@ -365,9 +365,9 @@ function useNamed(data: Pick<TradeRead, "namedMs"> | undefined): boolean {
   return useSure([at])(at);
 }
 
-/** A read's trades as they may be told now. Everything here that lists, searches or draws one reads these, so a name that no longer stands is on none. */
+/** A read's trades as they may be told now. Everything here that lists, searches or draws one reads these, so a name that no longer stands is on none, and nobody's is not known. */
 function toldRows(rows: readonly ReadRow[], named: boolean): readonly SaleTradeEvent[] {
-  return named ? rows : rows.map(row => row.actor.type === "account" ? { ...row, actor: GONE } : row);
+  return named ? rows : rows.map(row => row.actor.type === "account" ? { ...row, actor: GONE } : { ...row, streamed: true });
 }
 
 /** The sale's trades as they arrive, over the page's last read of them. */

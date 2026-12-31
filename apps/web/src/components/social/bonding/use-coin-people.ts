@@ -82,8 +82,9 @@ function useListViewer(following: boolean): string | null {
   return following ? `${sessionIdentity ?? ""}:${followed}` : null;
 }
 
-/** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's. */
-const keptFor = (viewer: string | null) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) => query?.queryKey.at(-1) === viewer ? previous : undefined;
+/** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's, nor one period's figures for another's. */
+const keptFor = (viewer: string | null, period?: TraderPeriod) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) =>
+  query?.queryKey.at(-1) === viewer && (!period || query.queryKey.at(-2) === period) ? previous : undefined;
 
 export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
@@ -142,7 +143,7 @@ export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>,
       return { rows: insights.public_traders.map((row, i) => ({ ...rankedTraderRow(row, i + 1), namedMs: Date.now() })), next: null, total: null, at: Date.now(), ranked: true };
     },
     getNextPageParam: last => last.next,
-    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer), refetchInterval: peoplePoll(listening, seen),
+    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer, period), refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const ranked = pages?.[0]?.ranked === true;
@@ -186,9 +187,9 @@ const FILL = 25, FILL_BUDGET = 500;
 
 type List = ReturnType<typeof listState> & Readonly<{ rows: readonly PersonRow[]; whole: boolean }>;
 
-/** The wallets looked for, each with its own read: they are found wherever they stand in the list, where the list's own filter keeps them. */
+/** The wallets looked for, each with its own read, as often as the list's: they are found wherever they stand in it, where its own filter keeps them. */
 function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, decimals }: PeopleCoin, sorting: PeopleSorting, period: TraderPeriod, wallets: readonly string[], filter: HolderFilter | undefined) {
-  const units = { symbol, decimals };
+  const units = { symbol, decimals }, poll = marketPoll(useLiveListening());
   const reads = useQueries({ queries: wallets.map(address => ({
     queryKey: [...queryKeys.home.all, "coin-people", coinType, "named", kind, launchId, address, ...(kind === "traders" ? [sorting, period] : [])],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -199,7 +200,7 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
       const page = await readTraders(tradersPath(launchId!, sorting, period, 0, 1, address), signal);
       return page?.wallet && page.wallet.rank !== null ? { row: padTraderRow(page.wallet, units) } : null;
     },
-    enabled: launchId !== null, staleTime: 15_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
+    enabled: launchId !== null, staleTime: 15_000, gcTime: 60_000, retry: false, refetchInterval: poll,
   })) }, useAppQueryClient());
   return {
     rows: reads.flatMap(({ data }) => data && (!data.holder || !filter || passes(data.holder, filter)) ? [data.row] : []), pending: reads.some(read => read.isPending),
@@ -272,7 +273,8 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   const looks = looksUp(find, who, found);
   // Snipers are the server's own answer. So are the people followed, but a list read before an unfollow still has them.
   const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(found.byName ? still.rows.map(row => row.wallet!) : shown.wallets);
-  const rows = once(looks ? still.rows : [...still.rows, ...list.rows]).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
+  // Whom of those followed a list may show is the server's to say, so a search only picks from its rows.
+  const rows = once(looks ? still.rows : who === "following" ? list.rows : [...still.rows, ...list.rows]).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
   const { fill, further } = useFill(list, picks && rows.length < FILL);
   if (looks) return { ...list, rows, ...together([found, shown, named, still]), changing: false, loadingMore: false, moreFailed: false, more: undefined };

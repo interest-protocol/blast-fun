@@ -8,6 +8,7 @@ import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useOwnTrader } from "#web/components/charts/kline/own-chart-trades.ts";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
+import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useSmartMoney } from "#web/components/social/bonding/use-smart-money.ts";
 import { ChartCandles, ChartMoment, ChartTrader, type ChartCandlesView, type ChartMomentRequest, type ChartTraderMarks } from "../chart/chart-focus.ts";
 import { CLEAR, normalized, type Filters } from "./inspection.ts";
@@ -58,7 +59,10 @@ function useWatched() {
 
 /** The one trader the page has open, whichever tab they were opened from. */
 function useOpenTrader() {
-  const [trader, setTrader] = useState<OpenTrader | null>(null);
+  const { owns } = useOwnAmounts();
+  const [trader, setTrader] = useState<OpenTrader & Readonly<{ mine: boolean }> | null>(null);
+  // One opened as the viewer's own is not "You" to whoever signs in next, nor to nobody.
+  if (trader?.mine && !owns(trader.address)) setTrader(null);
   const [loaded, setLoaded] = useState<LoadedTrader | null>(null);
   // The list tells it on every new trade: the same trades again change nothing.
   const publishLoaded = useCallback((next: LoadedTrader | null) => setLoaded(held => held && next && sameTrades(held, next) ? held : next), []);
@@ -77,8 +81,8 @@ function useOpenTrader() {
     if (address === trader?.address) return closeTrader();
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     publishLoaded(null);
-    setTrader({ address, name });
-  }, [trader, closeTrader, publishLoaded]);
+    setTrader({ address, name, mine: owns(address) });
+  }, [trader, owns, closeTrader, publishLoaded]);
   return { trader, loaded, publishLoaded, dismiss, closeTrader, select };
 }
 

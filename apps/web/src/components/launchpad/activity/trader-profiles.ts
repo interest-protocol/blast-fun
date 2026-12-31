@@ -137,9 +137,9 @@ function takeBack(client: QueryClient, query: Query, wallet: string, at: number,
   if (!nobody || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
 }
 
-/** Takes what lets a person's name stand beside what they hold off one cached answer, which stays as old as it was. */
-function stopSharing(client: QueryClient, query: Query, wallet: string, callsign: string) {
-  const names = namesIn(query), shares = ([ask, named]: (typeof names)[number]) => named?.callsign === callsign && named.sharesPortfolio === true && ask.startsWith(wallet);
+/** Takes what lets a person's name stand beside what they hold off one cached answer, whichever wallet of theirs it is about. It stays as old as it was. */
+function stopSharing(client: QueryClient, query: Query, callsign: string) {
+  const names = namesIn(query), shares = ([, named]: (typeof names)[number]) => named?.callsign === callsign && named.sharesPortfolio === true;
   if (!names.some(shares)) return;
   const kept = names.map(entry => [entry[0], shares(entry) ? { ...entry[1]!, sharesPortfolio: false } : entry[1]] as const);
   client.setQueryData(query.queryKey, query.queryKey[1] === "trade" ? Object.fromEntries(kept) : kept[0]![1], { updatedAt: query.state.dataUpdatedAt });
@@ -148,7 +148,7 @@ function stopSharing(client: QueryClient, query: Query, wallet: string, callsign
 /**
  * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
  * trades were given: those answers go, or change where they are on screen. Whether they show their portfolio is a fact of
- * today, whatever moment was asked about: once an answer no longer says so, none does. An answer that takes back the name
+ * today and of all their wallets, whatever was asked about: once an answer says they don't, none says they do. An answer that takes back the name
  * it gave before says that the wallet was linked again since, or shared again: from when is not known, so the names of its
  * later trades go too, until each is asked again.
  */
@@ -159,7 +159,7 @@ export function dropTakenBack(client: QueryClient, answers: TraderProfiles): voi
     const split = key.lastIndexOf(":"), wallet = key.slice(0, split + 1), until = Number(key.slice(split + 1));
     const changed = known.some(query => namesIn(query).some(([ask, named]) => ask === key && named && named.callsign !== profile?.callsign));
     for (const query of known) {
-      if (profile && !profile.sharesPortfolio) stopSharing(client, query, wallet, profile.callsign);
+      if (profile?.sharesPortfolio === false) stopSharing(client, query, profile.callsign);
       takeBack(client, query, wallet, until, profile, changed);
     }
   }
@@ -298,14 +298,13 @@ function useSellReturns(rows: readonly ActivityRow[], confirmed: ReadonlySet<str
 
 /**
  * One answer's names as they stand now: each by its trade's own answer, which the next one about that wallet changes or
- * ends wherever it was asked (`dropTakenBack`), and not known once that is too old (`useSure`), which is not nobody's.
+ * ends wherever it was asked (`dropTakenBack`), and not known once that is too old (`useSure`), nobody's no less.
  */
 function useStanding(client: QueryClient, profiles: TraderProfiles): TraderProfiles {
-  const named = Object.keys(profiles).filter(key => profiles[key]);
-  const reads = useQueries({ queries: named.map(key => ({ queryKey: [TRADER_PROFILES_QUERY, "trade", key], queryFn: skipToken as typeof skipToken | (() => Promise<TraderProfiles>) })) }, client);
+  const keys = Object.keys(profiles);
+  const reads = useQueries({ queries: keys.map(key => ({ queryKey: [TRADER_PROFILES_QUERY, "trade", key], queryFn: skipToken as typeof skipToken | (() => Promise<TraderProfiles>) })) }, client);
   const sure = useSure(reads.map(read => read.dataUpdatedAt));
-  const now = new Map<string, Who>(named.map((key, i) => [key, sure(reads[i]!.dataUpdatedAt) ? reads[i]!.data?.[key] : undefined]));
-  return Object.fromEntries(Object.entries(profiles).flatMap(([key, profile]) => { const who = now.has(key) ? now.get(key) : profile; return who === undefined ? [] : [[key, who]]; }));
+  return Object.fromEntries(keys.flatMap((key, i) => { const { data, dataUpdatedAt } = reads[i]!, who: Who = sure(dataUpdatedAt) ? data?.[key] : undefined; return who === undefined ? [] : [[key, who]]; }));
 }
 
 /** Keep a failed confirmed answer empty, including for cursors the tape still remembers. */

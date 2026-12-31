@@ -19,7 +19,10 @@ import { readHomeBounds, ROW_ORDER, type HomeBounds } from "../home/sql.ts";
 /** Wallets the naming rule names, and the time from which it does. */
 export type NamedWallets = ReadonlyMap<string, Readonly<{ accountId: string; fromMs: number }>>;
 
-const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'account'`;
+/** Not those either of whom blocked the other: a block ends the blocker's follow, and the blocked person is not told and keeps theirs. */
+const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'account'
+    AND NOT EXISTS (SELECT 1 FROM social_account_blocks b WHERE (b.blocker_account_id = f.target_id::uuid AND b.blocked_account_id = $1::uuid)
+      OR (b.blocker_account_id = $1::uuid AND b.blocked_account_id = f.target_id::uuid))`;
 /** $1 viewer: the wallets of the accounts the viewer follows, found by address so the owners view ranks those alone. */
 const FOLLOWED_WALLETS_SQL = `SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
   WHERE n.account_id IN (${FOLLOWED_SQL})`;

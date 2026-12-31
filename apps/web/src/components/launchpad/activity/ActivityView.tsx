@@ -2,7 +2,7 @@ import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.ts
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import Link from "next/link";
-import { shortAddress as shortId } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -153,7 +153,8 @@ function unitOf(units: ActivityUnits, unit: Unit) {
 }
 
 function Amounts({ row, units }: Readonly<{ row: ActivityRow; units: ActivityUnits }>) {
-  const { amounts } = row;
+  const { amounts } = row, { hides } = useOwnAmounts();
+  if (row.actor && hides(row.actor)) return <span>{HIDDEN_AMOUNT}</span>;
   const received = TRADE_RECEIVED[row.kind];
   const paid = received === "quote" ? "meme" : "quote";
   const definitions: readonly AmountEntry[] = received ? [

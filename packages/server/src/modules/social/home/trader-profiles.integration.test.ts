@@ -33,7 +33,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     const maya = await one(tradeId(23));
     assert.equal(maya.status, 200);
     assert.equal(maya.headers.get("cache-control"), "public, s-maxage=10", "shared ten seconds, so one fill costs the origin one read");
-    assert.deepEqual(await maya.json(), { callsign: "maya", avatarUrl: null, sharesPortfolio: true });
+    assert.deepEqual(await maya.json(), { callsign: "maya", avatarUrl: null }, "a shared answer says who, not whether they show their portfolio");
     // The rule at the trade's own time, which the trade decides and no caller can move: late shares
     // from a second before now, and this trade of theirs is two minutes old.
     assert.equal(await (await one(tradeId(21))).json(), null, "a trade from before its trader began sharing");
@@ -72,7 +72,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null, sharesPortfolio: true } });
     // Trading in the open is one choice and showing a portfolio another: the name stays, and says that it is for the trade alone.
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(3)]);
-    assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null } });
+    assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null, sharesPortfolio: false } });
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accountId(3)]);
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: null });
     // A coin page asks about its dev as of a few minutes ago: an account that is not public now is unnamed at every time.

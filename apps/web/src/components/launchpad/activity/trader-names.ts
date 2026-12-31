@@ -104,15 +104,18 @@ export function useNamesNow(wallets: readonly string[]): Names<string> & Readonl
 }
 
 /**
- * The name that a trade's own answer gave its maker, for as long as the server goes on saying that the trade is theirs,
- * and whether they still show their portfolio. Undefined while that is not known.
+ * Whom a trade's own answer gave as its maker, a person or nobody, for as long as the server goes on saying so, and
+ * whether they still show their portfolio. Undefined while that is not known. An account that is set up, or comes back,
+ * may have a trade that was nobody's. The answer that a shared cache keeps does not say what they show, so that is asked
+ * at once; the name stands meanwhile.
  */
 export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: Who, seen = true): Who {
-  const client = useAppQueryClient(), trader = { address: profile && wallet || "", timestampMs }, asks = trader.address !== "";
+  const client = useAppQueryClient(), trader = { address: profile !== undefined && wallet || "", timestampMs }, asks = trader.address !== "";
   const readMs = () => client.getQueryState(traderQueryKey(trader))?.dataUpdatedAt ?? 0;
   const { data, dataUpdatedAt } = useQuery({
     ...nameThen(client, trader), enabled: seen && asks,
-    initialData: () => profile && Date.now() - readMs() < NAME_MS ? profile : undefined, initialDataUpdatedAt: readMs,
+    initialData: () => Date.now() - readMs() < NAME_MS ? profile : undefined,
+    initialDataUpdatedAt: () => readMs() - (profile && profile.sharesPortfolio === undefined ? NAME_MS : 0),
   }, client);
   const sure = useSure([dataUpdatedAt]);
   if (!asks) return profile;

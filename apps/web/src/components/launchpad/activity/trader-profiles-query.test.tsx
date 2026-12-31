@@ -90,7 +90,7 @@ test("public profile links stay visible during refresh and clear on errors, stal
 });
 
 // Fails if the newest trades keep the name, or what lets a holding stand beside it, after another part of the page heard that it ended.
-for (const [ends, later, left] of [["their name", null, null], ["sharing their portfolio", { callsign: "alice", avatarUrl: null }, false], ["saying who they are, for six minutes,", undefined, null]] as const) test(`the newest trades say so once somebody stops ${ends}`, async t => {
+for (const [ends, later, left] of [["their name", null, null], ["sharing their portfolio, asked about another wallet of theirs", { callsign: "alice", avatarUrl: null, sharesPortfolio: false }, false], ["saying who they are, for six minutes,", undefined, null]] as const) test(`the newest trades say so once somebody stops ${ends}`, async t => {
   const body = classifiedActivityBody("migrated", { limit: 100 }, 1_790_235_061_630), page = parseClassifiedActivityPage(COIN_FIXTURE.launchId, body);
   const activity = afterRefresh(initialList<ActivityRow>(), { kind: "rows", rows: page.activity, next: null, provenance: parseInfraProvenance(body.provenance), lagging: false }, activityKey);
   const [row] = recentTrades(page.activity), key = traderProfileKey({ address: row!.actor!, timestampMs: row!.timestampMs });
@@ -105,7 +105,12 @@ for (const [ends, later, left] of [["their name", null, null], ["sharing their p
   if (later === undefined) {
     const at = Date.now() + 361_000;
     t.mock.method(Date, "now", () => at);
-  } else await act(async () => dropTakenBack(client, { [`${row!.actor}:${Date.now()}`]: later }));
+  } else {
+    // The answer that a shared cache keeps says who, and nothing of what they show: it ends nothing.
+    if (later) await act(async () => { dropTakenBack(client, { [key]: { callsign: "alice", avatarUrl: null } }); await settleQueries(client); });
+    assert.equal(shown[key]?.sharesPortfolio, true);
+    await act(async () => dropTakenBack(client, { [`${later ? "0x" + "9".repeat(64) : row!.actor}:${Date.now()}`]: later }));
+  }
   await waitFor(() => later === undefined ? !(key in shown) : left === null ? shown[key] === null : shown[key]?.callsign === "alice" && !shown[key].sharesPortfolio, "the end of it");
 });
 

@@ -739,7 +739,7 @@ test("recent trades show only a matched curve sell’s return, including two fil
 });
 
 for (const { kind, title, older, fresh, minuteOld } of [
-  { kind: "curve_buy", title: "a trade far down the list names its trader too, from the answers the chart reads", older: ["15:0:1:0", "14:0:1:0"], fresh: ["30:0:1:0"], minuteOld: ["30:0:1:0"] },
+  { kind: "curve_buy", title: "a trade far down the list names its trader too, from the answers the chart reads", older: ["15:0:1:0", "14:0:1:0", 1], fresh: ["30:0:1:0"], minuteOld: ["30:0:1:0"] },
   { kind: "venue_buy", title: "a pool's swaps, which no two tabs can share, are read together, and only once they are a minute old", older: [2], fresh: [], minuteOld: [1] },
 ] as const) test(title, async (t) => {
   const state = activity("live");
@@ -749,7 +749,8 @@ for (const { kind, title, older, fresh, minuteOld } of [
   const rows = [1, 2, 3, 4, 5, 6, 7].map((index) => ({ ...buy, position: `${20 - index}:0:1:0`, actor: actorOf(index), timestampMs: buy.timestampMs - index }));
   const dev = rows[5]!, below = rows[6]!;
   const shown = { ...state, view: { ...state.view!, rows } };
-  // The name reads this page sent: a shared one says how many wallets it named, a trade's own says which trade.
+  // The name reads this page sent: a shared one says how many wallets it named, a trade's own says which trade. That one is
+  // kept by a shared cache, so whether the person it names shows their portfolio takes one more.
   const requests: (number | string)[] = [];
   const named = (address: string | null) => address === dev.actor ? { callsign: "dev", avatarUrl: null } : null;
   t.mock.method(globalThis, "fetch", async (resource: string) => {
@@ -761,7 +762,7 @@ for (const { kind, title, older, fresh, minuteOld } of [
     }
     const traders = parseTraderProfilesRequest(url, Date.now())!;
     requests.push(traders.length);
-    return Response.json(Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), named(trader.address)])));
+    return Response.json(Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), named(trader.address) && { ...named(trader.address), sharesPortfolio: true }])));
   });
   const { document } = installTestDom();
   // Every row is on screen but the last.
@@ -790,6 +791,7 @@ for (const { kind, title, older, fresh, minuteOld } of [
   const names = () => [...container.querySelectorAll('[aria-label="Recent trades"] > li')].map((row) => row.querySelector(".name")?.textContent);
   await show(shown);
   await waitFor(() => names()[5] === "dev", "the dev's name");
+  await act(async () => settleQueries(client));
   assert.deepEqual(requests, [4, ...older], "one read for the newest, then the rest on screen");
   assert.equal(names()[4], shortAddress(actorOf(5)), "a wallet nobody is named by keeps its address");
   const seen = rememberProfiles(new Map(), client.getQueryCache().findAll({ queryKey: ["trader-profiles"] }).map((query) => query.state.data));
@@ -812,6 +814,26 @@ for (const { kind, title, older, fresh, minuteOld } of [
   await pass(1_000);
   await pass(4_000);
   assert.deepEqual(requests, minuteOld);
+});
+
+// Fails if the full history says what the viewer's own trade came to while they hide it.
+test("with balances hidden, the history gives no amount of the viewer's own", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+  const container = document.createElement("div"), client = createTestQueryClient(), root = createRoot(container);
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  t.after(async () => { await act(async () => { setShellPref("amountsHidden", false); root.unmount(); }); client.clear(); container.remove(); });
+  container.dataset.blastUi = "";
+  document.body.append(container);
+  const shown = activity("migrated"), own = shown.view!.rows.find(item => item.actor)!.actor!;
+  await act(async () => root.render(withQueryClient(client, <SocialAccountContext value={{ account: { callsign: "me", wallets: [{ address: own }] } } as never}>{activityElement({ activity: shown })}</SocialAccountContext>)));
+  const amounts = (mine: boolean) => shown.view!.rows.filter(item => item.actor && (item.actor === own) === mine).map(item => cells(container.innerHTML, item.position).Amounts);
+  assert.ok(amounts(true).length && amounts(true).every(text => /\d/.test(text!)));
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.ok(amounts(true).every(text => text === "••••"));
+  assert.ok(amounts(false).some(text => /\d/.test(text!)), "everybody else's stand");
 });
 
 test("recent trades link only named event-time profiles and retain wallet identities", () => {
@@ -866,7 +888,10 @@ test("with blast-infra's reasons, a trade's tag gives its figure and the cutoff 
   };
   const listed = { ...state, view: { ...state.view!, rows: [tagged] } }, shown = { compact: true, activity: listed, confirmedActivity: listed };
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
-  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { profiles: { [traderProfileKey({ address: row.actor!, timestampMs: row.timestampMs })]: null }, sellReturns: {} });
+  const nobody = { [traderProfileKey({ address: row.actor!, timestampMs: row.timestampMs })]: null };
+  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { profiles: nobody, sellReturns: {} });
+  // Each trade keeps its own answer, which the next one about its wallet changes.
+  client.setQueryData(["trader-profiles", "trade", ...Object.keys(nobody)], nobody);
   const html = renderToStaticMarkup(withQueryClient(client, activityElement(shown)));
   client.clear();
   assert.match(html, /Whale\. Trade of \$12,401 · whale size \$10,000/);

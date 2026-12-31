@@ -9,7 +9,7 @@ import type { ChartTraderMarks } from "../chart/chart-focus.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
 
 const dom = installTestDom();
-const { act, useContext, useEffect } = await import("react");
+const { act, useContext, useEffect, useState } = await import("react");
 const { InspectWallet } = await import("#web/components/blast-ui/blocks/coin/inspect-wallet.ts");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("./TradeInspection.tsx");
@@ -51,21 +51,28 @@ const found = (at: number, trader = wallet) => ({
 const whose = (address: string, timestampMs: number) =>
   address === wallet && timestampMs >= server.since ? { callsign: server.name, avatarUrl: null, ...(server.portfolio && { sharesPortfolio: true }) } : null;
 
-function answer(url: URL): object | null {
+/** Who made one trade. A shared cache keeps this answer, so it says who and not whether they show their portfolio. */
+function ofTrade(at: string) {
+  if (server.mute) return undefined;
+  const named = whose(at === "2500" ? cafe : wallet, Number(at));
+  return named && { callsign: named.callsign, avatarUrl: null };
+}
+
+/** Undefined where the server does not answer. */
+function answer(url: URL): object | null | undefined {
   if (url.pathname === TRADER_PROFILES_PATH) {
-    if (server.down) return null;
+    if (server.down) return undefined;
     const asked = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
     return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, whose(address, timestampMs)]));
   }
   // A curve trade is asked about by its own place.
   const [, at] = /^\/api\/social\/home\/trade\/(\d+):1:0:0\/trader$/.exec(url.pathname) ?? [];
-  if (at && server.mute) return null;
-  if (at) return whose(at === "2500" ? cafe : wallet, Number(at));
+  if (at) return ofTrade(at);
   if (url.pathname === SMART_MONEY_PATH) return { asOfMs: 1, checkpoint: "1", trades: [], next: null, wallets: [], accountWallets: [wallet] };
   if (url.pathname === "/api/social/search") return { query: server.name, presales: [], people: [{ callsign: server.name, display_name: null, avatar_url: null, verified: false }], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
   if (url.pathname === `/api/social/wallets/${wallet}/trades`) return { address: wallet, scope: "indexed_blast_trades", market_through: "1", receipts_through: "1", next: null, trades: trades.map(fill), summary: [total("trade_buy"), total("trade_sell")] };
   if (url.pathname === `/api/social/wallets/${wallet}`) return { address: wallet, callsign: server.shares ? server.name : null, pnl: { ...PROFILE_PNL, assets: [ASSET] }, coins: [HOLDING] };
-  if (!url.pathname.endsWith("/trades")) return null;
+  if (!url.pathname.endsWith("/trades")) return undefined;
   const by = url.searchParams.get("trader");
   return { trades: [found(3_000), found(2_500, cafe), found(1_000)].filter(({ trader }) => !by || trader === by), next_before: null };
 }
@@ -79,7 +86,7 @@ async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof
     const url = new URL(String(input), "https://blast.test");
     if (url.pathname === TRADER_PROFILES_PATH) await server.wait;
     const body = answer(url);
-    return body ? Response.json(body) : Response.json({}, { status: 503 });
+    return body !== undefined ? Response.json(body) : Response.json({}, { status: 503 });
   });
   const page = dom.document.createElement("div");
   page.dataset.blastUi = "";
@@ -224,6 +231,33 @@ test("a named trade says what they hold only while they show their portfolio", a
   assert.equal(theirs().length, 2, "the trades are still theirs");
 });
 
+// Fails if a wallet that was nobody's keeps its figures, in the list or in a trade opened from it, while nobody can say whose it is by now.
+test("a trade that was nobody's says what the wallet holds only for six minutes after the last answer", async t => {
+  allInView(t);
+  const { client, page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: Infinity });
+  const holding = () => [...page.querySelectorAll("ol li")].filter(row => row.textContent!.includes("holds")).length;
+  await waitFor(() => holding() === 3, "what each wallet holds");
+  const details = () => dom.document.querySelector("[role=dialog]")?.textContent ?? "";
+  await act(async () => page.querySelector<HTMLElement>('ol li button[aria-haspopup="dialog"]')!.click());
+  await waitFor(() => /holds/.test(details()), "the trade in full");
+  server.down = server.mute = true;
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await again(client, names);
+  await waitFor(() => holding() === 0 && /Bought/.test(details()) && !/holds/.test(details()), "the holdings to go");
+});
+
+// Fails if a wallet that was nobody's is never asked about again: whoever set up their account since keeps what they hold to themselves.
+test("a trade that was nobody's takes the name it has by now, without what they keep to themselves", async t => {
+  allInView(t);
+  const { client, page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: Infinity });
+  const theirs = () => [...page.querySelectorAll("ol li")].map(row => row.textContent!).filter(row => row.includes("nova"));
+  await waitFor(() => [...page.querySelectorAll("ol li")].every(row => row.textContent!.includes("holds")), "what each wallet holds");
+  Object.assign(server, { since: 0, portfolio: false });
+  await again(client, names);
+  await waitFor(() => theirs().length === 2 && theirs().every(row => !row.includes("holds")), "their name on both trades");
+});
+
 /** Looks for them by name. */
 function Look() {
   const view = useInspection();
@@ -285,6 +319,27 @@ test("an opened trader's name and figures go once the name could not be confirme
   await again(client, ([kind]) => names([kind]) || kind === "trader-profiles");
   await waitFor(() => !/nova/.test(text()) && /0x2222/.test(text()), "the address");
   assert.doesNotMatch(text(), /holds now|Profit|\$120/, "nobody said it is nobody's");
+});
+
+// Fails if a panel opened as the viewer's own goes on saying "You" of that wallet to whoever signs in next.
+test("the viewer's own open panel closes once the account is somebody else's", async t => {
+  let sign: (wallets: readonly string[]) => void = () => {};
+  function Account({ children }: Readonly<{ children: React.ReactNode }>) {
+    const [wallets, setWallets] = useState<readonly string[]>([wallet]);
+    useEffect(() => { sign = setWallets; }, []);
+    return <SocialAccountContext value={{ account: { callsign: "me", wallets: wallets.map(address => ({ address })) } } as never}>{children}</SocialAccountContext>;
+  }
+  function Panel() {
+    const trader = useInspection()?.trader, inspect = useContext(InspectWallet);
+    return <><button type="button" onClick={() => inspect?.select(wallet, "You")}>Open</button>{trader ? <TraderName trader={trader} /> : "Nobody is open"}</>;
+  }
+  const { page, text } = await open(t, <Panel />, {}, node => <Account>{node}</Account>);
+  await act(async () => page.querySelector("button")!.click());
+  assert.match(text(), /You/);
+  await act(async () => sign([wallet, cafe]));
+  assert.match(text(), /You/, "one more wallet changes nothing");
+  await act(async () => sign([cafe]));
+  assert.match(text(), /Nobody is open/);
 });
 
 /** The page's list holds one trade of the wallet's, and its panel is opened from it under `name`. */

@@ -22,9 +22,10 @@ test("Lately says the last trade, and after a month without one that nothing hap
 });
 
 test("whether a trader still holds, from the part left or, without it, from the dollars", () => {
-  const row = { received: false, valueUsd: null };
+  const row = { received: false, valueUsd: null, action: "sell_all" } as const;
   assert.deepEqual([10_000, 9_950, 8_140, 5_500, 5_020, 4_499, 60, 0].map(heldBps => stillHolds({ ...row, heldBps })),
     ["Holds all", "Holds 99%", "Holds 81%", "Holds 55%", "Holds half", "Holds 44%", "Holds under 1%", "Sold all"]);
+  assert.equal(stillHolds({ ...row, action: "sell_part", heldBps: 0 }), "Holds none", "the rest left without a sale");
   assert.equal(stillHolds({ ...row, heldBps: null }), null);
   assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "0.00" }), "Holds $0", "dollars to the cent cannot say that all of it is sold");
   assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "3.10" }), "Holds $3.10");

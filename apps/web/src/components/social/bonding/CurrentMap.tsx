@@ -10,6 +10,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useSure } from "#web/components/launchpad/activity/name-age.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -45,11 +46,11 @@ export function useCountingHolders(coinType: string, enabled: boolean): boolean 
 
 /** Mounted on the visible map while the coin's holders are counted, or after both history reads return not found. */
 export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; units: LinkedUnits }>) {
-  const read = useMapHolders(coinType, true), sure = useSure([read.dataUpdatedAt])(read.dataUpdatedAt);
+  const hides = useHidesOwn(), read = useMapHolders(coinType, true), sure = useSure([read.dataUpdatedAt])(read.dataUpdatedAt);
   if (read.isError) return <EmptyState role="alert" title="Holders couldn’t load"
     action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
   // It names people beside what they hold, so one from before the tab was left or offline is not drawn.
   if (!read.data || !sure) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
   if (!read.data.holders.length && countsHolders(coinType)) return <EmptyState title={COUNTING_HOLDERS} />;
-  return <CurrentHolderMap holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;
+  return <CurrentHolderMap hides={hides} holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;
 }

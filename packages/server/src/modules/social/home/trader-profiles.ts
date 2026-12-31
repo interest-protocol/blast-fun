@@ -31,7 +31,7 @@ export async function readTraderProfiles(db: ReadableDatabase, traders: readonly
     ) p ON true) AS profiles`, [JSON.stringify(traders.map(({ address, timestampMs }) => ({ address, timestamp_ms: timestampMs })))]);
   return Object.fromEntries(rows.map((row) => [
     traderProfileKey({ address: row.address, timestampMs: Number(row.timestamp_ms) }),
-    row.callsign ? { callsign: row.callsign, avatarUrl: row.avatar_url, ...(row.shares_portfolio && { sharesPortfolio: true }) } : null,
+    row.callsign ? { callsign: row.callsign, avatarUrl: row.avatar_url, sharesPortfolio: row.shares_portfolio === true } : null,
   ]));
 }
 
@@ -118,7 +118,8 @@ export async function readTradeTrader(db: ReadableDatabase, activityId: string, 
     readTraderProfiles(db, [trader]),
     withReturn && row.kind === "trade_sell" ? readSellReturns(db, [{ ...trader, position: activityId }]) : null,
   ]);
-  const profile = profiles[traderProfileKey(trader)] ?? null;
+  // A shared cache keeps this answer, so it does not say whether they show their portfolio: that ends the moment they stop.
+  const named = profiles[traderProfileKey(trader)], profile = named ? { callsign: named.callsign, avatarUrl: named.avatarUrl } : null;
   if (!withReturn) return profile;
   const sellReturn = returns?.[activityId];
   return sellReturn ? { profile, sellReturn } : { profile };
