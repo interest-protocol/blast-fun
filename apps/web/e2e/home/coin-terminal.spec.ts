@@ -323,6 +323,29 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+// Fails if what waits for the older trades takes room over the newest ones.
+for (const frame of ["phone", "desktop"] as const) test(frame + " the newest trades stay where they are as the older ones arrive", async t => {
+  const { page } = await openHome(t, { frame, path });
+  const release = Promise.withResolvers<void>();
+  t.after(() => release.resolve());
+  await page.route(({ pathname, searchParams }) => pathname.endsWith("/activity") && searchParams.has("cursor"), async route => {
+    await release.promise;
+    await route.fallback();
+  });
+  const panel = page.locator('[data-activity-panel="trades"]'), rows = panel.locator('[aria-label="Recent trades"] > li');
+  if (frame === "phone") {
+    await drawn(page);
+    await page.getByRole("tab", { name: /^Trades/ }).click();
+  }
+  await panel.locator("[data-trade-page]").waitFor({ state: "attached" });
+  const top = () => rows.first().evaluate(row => row.getBoundingClientRect().y - row.closest("[data-activity-panel]")!.getBoundingClientRect().y);
+  const before = await top(), loaded = await rows.count();
+  release.resolve();
+  await rows.nth(loaded).waitFor({ state: "attached", timeout: 30_000 });
+  await panel.locator("[data-trade-page]").waitFor({ state: "detached" });
+  assert.equal(await top(), before);
+});
+
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " coin activity keeps the chosen tab on reload and starts fresh on a new visit", async t => {
     const { page } = await openHome(t, { frame, path });
