@@ -2,7 +2,7 @@
 
 import { keyShortcuts } from "./hotkeys.ts";
 
-import { DisplayMenu, SideToggle, TopToggle } from "../Display.tsx";
+import { DisplayMenu, TopToggle } from "../Display.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -41,9 +41,8 @@ export type DesktopTabsProps = Readonly<{
   /** The switch's keyboard shortcut ("G"). */
   viewKey?: string;
   /**
-   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), beside the view switch. A tab with
-   * none (Launches filters in its lanes; Posts) keeps the button's room, so the switch beside it does
-   * not slide when the tab changes.
+   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), or on Launches the button for one more
+   * column (`AddColumn`), beside the view switch.
    */
   filters?: ReactNode;
   /** Display reorders tabs by pointer or keyboard. */
@@ -93,7 +92,6 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
             ]} />
         ) : null}
         {filters ?? <span aria-hidden="true" className={styles.slot} />}
-        <SideToggle />
       </div>
     </div>
   );

@@ -2359,6 +2359,17 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 | `bridge-phone-moving` | Phone wallet, Bridge: on the way | phone |
 | `bridge-phone-done` | Phone wallet, Bridge: arrived | phone |
 
+### AddColumn
+
+[blocks/home/desktop/AddColumn.tsx](blocks/home/desktop/AddColumn.tsx) · examples [blocks/home/desktop/AddColumn.example.tsx](blocks/home/desktop/AddColumn.example.tsx) · `/dev/ui#blocks/home/desktop/AddColumn`
+
+Puts one more list on the desktop's Launches board, at its end.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `add-column` | One more column: only the lists that are not on the board | desktop |
+| `add-column-full` | Six columns: no more fit | desktop |
+
 ### BlastModeBar
 
 [blocks/home/desktop/BlastModeBar.tsx](blocks/home/desktop/BlastModeBar.tsx) · examples [blocks/home/desktop/BlastModeBar.example.tsx](blocks/home/desktop/BlastModeBar.example.tsx) · `/dev/ui#blocks/home/desktop/BlastModeBar`
@@ -2393,6 +2404,27 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `buy-mode-table` | Blast mode on the Trending table | desktop |
 | `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
 | `buy-mode-parts` | Blast mode, a trade under a coin's name | desktop |
+
+### ColumnLayouts
+
+[blocks/home/desktop/ColumnLayouts.tsx](blocks/home/desktop/ColumnLayouts.tsx) · examples [blocks/home/desktop/ColumnLayouts.example.tsx](blocks/home/desktop/ColumnLayouts.example.tsx) · `/dev/ui#blocks/home/desktop/ColumnLayouts`
+
+How the desktop's Launches columns are laid out, beside the view switch.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `column-layouts` | How more than three columns are laid out: one row, two rows, all in one row | desktop |
+
+### ColumnParts
+
+[blocks/home/desktop/ColumnParts.tsx](blocks/home/desktop/ColumnParts.tsx) · examples [blocks/home/desktop/ColumnParts.example.tsx](blocks/home/desktop/ColumnParts.example.tsx) · `/dev/ui#blocks/home/desktop/ColumnParts`
+
+What a column's rows show: press a part to leave it out, press again to bring it back.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `column-parts` | What a column's rows show, behind its sliders | desktop |
+| `column-parts-positions` | Positions: worth and gain in place of the market cap and the change | desktop |
 
 ### DesktopCoinCard
 
@@ -2577,18 +2609,17 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
-### SidePanel
+### LiveLane
 
-[blocks/home/desktop/SidePanel.tsx](blocks/home/desktop/SidePanel.tsx) · examples [blocks/home/desktop/SidePanel.example.tsx](blocks/home/desktop/SidePanel.example.tsx) · `/dev/ui#blocks/home/desktop/SidePanel`
+[blocks/home/desktop/LiveLane.tsx](blocks/home/desktop/LiveLane.tsx) · examples [blocks/home/desktop/LiveLane.example.tsx](blocks/home/desktop/LiveLane.example.tsx) · `/dev/ui#blocks/home/desktop/LiveLane`
 
-Home's right side on a wide screen: everyone's trades as they land, or the traders to follow.
+Trades as they land, in a column of the desktop Home: everyone's, or only those of the people and coins the reader follows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `side-panel` | Live: everyone's trades as they land | desktop |
-| `side-panel-loading` | Loading | desktop |
-| `side-panel-empty` | Nobody you follow traded | desktop |
-| `side-panel-traders` | The Theses tab: the week's best traders | desktop |
+| `live-lane` | Live: everyone's trades as they land | desktop |
+| `live-lane-loading` | Loading | desktop |
+| `live-lane-empty` | Nobody you follow traded | desktop |
 
 ### TableColumns
 
@@ -2600,6 +2631,17 @@ Which columns the table shows, and their order.
 | --- | --- | --- |
 | `table-columns` | Blast’s columns | desktop |
 | `table-columns-own` | The reader’s own columns | desktop |
+
+### TradersToFollow
+
+[blocks/home/desktop/TradersToFollow.tsx](blocks/home/desktop/TradersToFollow.tsx) · examples [blocks/home/desktop/TradersToFollow.example.tsx](blocks/home/desktop/TradersToFollow.example.tsx) · `/dev/ui#blocks/home/desktop/TradersToFollow`
+
+Who did best this week, each with a Follow button, beside the Theses feed on a wide screen.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `traders-to-follow` | The week's best traders, beside the Theses | desktop |
+| `traders-to-follow-loading` | Loading | desktop |
 
 ### LanePill
 

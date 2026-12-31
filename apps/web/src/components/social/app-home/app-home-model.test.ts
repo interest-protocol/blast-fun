@@ -49,14 +49,13 @@ test("prefs: a saved tape view keeps only the Top 10 preference", () => {
   assert.doesNotMatch(decodeURIComponent(appHomePrefsCookieLine(legacy, false)), /"tape"/);
 });
 
-test("prefs: the Top 10 strip stays closed and the side panel open once the reader said so, and going back leaves no cookie", () => {
-  const picked = { ...APP_HOME_DEFAULT_PREFS, top: false, side: true, live: "following" } as const;
+test("prefs: the Top 10 strip stays closed once the reader said so, and going back leaves no cookie", () => {
+  const picked = { ...APP_HOME_DEFAULT_PREFS, top: false, live: "following" } as const;
   assert.deepEqual(parseAppHomePrefs(JSON.stringify(picked)), picked);
-  assert.match(decodeURIComponent(appHomePrefsCookieLine(picked, false)), /"top":false,"side":true,"live":"following"/);
-  assert.match(appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, top: true, side: false }, false), /=; Max-Age=0/);
+  assert.match(decodeURIComponent(appHomePrefsCookieLine(picked, false)), /"top":false,"live":"following"/);
+  assert.match(appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, top: true }, false), /=; Max-Age=0/);
   assert.equal(parseAppHomePrefs(JSON.stringify({ ...picked, live: "mine" })).live, undefined);
-  // Closed is how it starts, so a cookie from when it started open says nothing.
-  assert.equal(parseAppHomePrefs(JSON.stringify({ ...picked, side: false })).side, undefined);
+  assert.equal("side" in parseAppHomePrefs(JSON.stringify({ ...picked, side: true })), false, "the side panel is a column now");
   // A cookie from when the strip started closed says nothing about it, so the strip opens.
   assert.equal(parseAppHomePrefs(JSON.stringify(APP_HOME_DEFAULT_PREFS)).top, undefined);
 });
@@ -65,7 +64,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   const prefs: AppHomePrefs = {
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
-    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new"],
+    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new", "live"], layout: "fit", hidden: { movers: ["graph", "buy"] },
     table: moveColumn(blastColumns(new Set(["mc", "vol"])), "vol", 0),
   };
   const line = appHomePrefsCookieLine(prefs, true);
@@ -80,9 +79,11 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal("filters" in tampered, false, "an old cookie's per-column filters (no control sets them) are dropped");
   const junk = parseAppHomePrefs(JSON.stringify({ lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
-  for (const columns of [["new", "new", "movers"], ["new", "graduating"], ["new", "graduating", "watchlist"], ["new", "graduating", "graduated"], "movers"]) {
-    assert.equal(parseAppHomePrefs(JSON.stringify({ columns })).columns, undefined, "columns are three different lists, and Blast's own order is not saved");
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ columns: ["new", "new", "watchlist", "movers"] })).columns, ["new", "movers"], "columns are different lists this version knows");
+  for (const columns of [[], ["watchlist"], ["new", "graduating", "graduated"], "movers"]) {
+    assert.equal(parseAppHomePrefs(JSON.stringify({ columns })).columns, undefined, "none is left, or it is Blast's own order");
   }
+  for (const layout of ["row", "grid", 2]) assert.equal("layout" in parseAppHomePrefs(JSON.stringify({ layout })), false, "one row is how it starts");
   assert.equal(parseAppHomePrefs(JSON.stringify({ headerSort: "newest" })).headerSort, null, "a chip word is never a header sort");
   assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");

@@ -7,7 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
-const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
+const { captureLists, positionOf, restorePosition, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
 test("history entries restore multiple expansions, loaded pages, focus and a nested scroll anchor once", async t => {
@@ -458,4 +458,24 @@ test("selecting Profile keeps the reader where they are, or where it starts, whi
     host.remove();
     window.history.replaceState({}, "", "/");
   }
+});
+
+test("parts that scroll by themselves go back to where each was left, and one gives its row's place to coins that came in above", () => {
+  const board = document.body.appendChild(document.createElement("div"));
+  board.innerHTML = `<div data-scrolls="board"><div data-scrolls="new"><i data-list-lane="new" data-list-row="a"></i></div><div data-scrolls="movers"></div></div>`;
+  const [all, newest, movers] = board.querySelectorAll<HTMLElement>("[data-scrolls]");
+  const row = board.querySelector<HTMLElement>("[data-list-row]")!;
+  let above = 700;
+  row.getBoundingClientRect = () => ({ top: above - newest!.scrollTop, bottom: above + 72 - newest!.scrollTop }) as DOMRect;
+  assert.equal(positionOf(board).inner, undefined, "a page where nothing did saves nothing more");
+  [all!.scrollLeft, newest!.scrollTop, movers!.scrollTop] = [300, 500, 90];
+  const left = positionOf(board, row);
+  assert.deepEqual(left.inner, { board: [0, 300], new: [500, 0], movers: [90, 0] });
+
+  [all!.scrollLeft, newest!.scrollTop, movers!.scrollTop] = [0, 0, 40];
+  above += 72;
+  restorePosition(board, left);
+  assert.deepEqual([all!.scrollLeft, newest!.scrollTop, movers!.scrollTop], [300, 572, 90]);
+  assert.equal(document.documentElement.scrollTop, left.top, "the page itself stays");
+  board.remove();
 });

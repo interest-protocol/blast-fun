@@ -31,7 +31,7 @@ export type ListRead = Pick<ReturnType<typeof useRowFigures>, "figuresOf" | "pop
   loading: boolean;
   failed: boolean;
   fetching: boolean;
-  retry?: () => Promise<unknown>;
+  retry?: () => unknown;
 }>;
 
 /** The coins a figure ranks, highest first; one without it is left out. */

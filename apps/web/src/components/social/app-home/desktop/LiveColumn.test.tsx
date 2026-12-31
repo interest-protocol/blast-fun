@@ -16,7 +16,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
-const { DesktopSide, ThesesSide } = await import("./DesktopSide.tsx");
+const { LiveColumn } = await import("./LiveColumn.tsx");
+const { ThesesSide } = await import("./ThesesSide.tsx");
 const { ANSWER_TTL_MS, forgetTapeNames, learnTapeName, setTapeNamesEnabled } = await import("../../buy-alerts/tape-names.ts");
 
 // It took this process for a server, where a query sets no timer.
@@ -39,7 +40,7 @@ const pageOf = (actor: object): HomeActivityStreamPage => ({
 /** An answer as the shared cache hands it out, `ageMs` after the server wrote it. */
 const said = (page: HomeActivityStreamPage, ageMs = 0) => Response.json({ ...page, clock_ms: Date.now() - ageMs }, { headers: { date: new Date(Date.now()).toUTCString() } });
 
-async function side(t: TestContext, answer: (path: string, token: string | null) => Response, account: string | null = null, live: LiveBy | null = null) {
+async function side(t: TestContext, answer: (path: string, token: string | null) => Response | Promise<Response>, account: string | null = null, live: LiveBy | null = null, shows: RegExp | null = /MOON/) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   let reads = 0;
   t.mock.method(globalThis, "fetch", async (path: unknown, init?: RequestInit) => { reads += 1; return answer(String(path), new Headers(init?.headers).get("authorization")); });
@@ -61,15 +62,16 @@ async function side(t: TestContext, answer: (path: string, token: string | null)
     await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
       <SocialViewerProvider accountId={id} getAccessToken={id ? async () => id : undefined} signedIn={id !== null}>
         <SocialAccountContext value={social}>
-          <DesktopSide board={null} guest={id === null} home={{ live, setLive: (next) => { live = next; void show(id); } }} latest={null} nowMs={NOW} on onHide={() => undefined} signIn={() => undefined} />
+          <LiveColumn board={null} guest={id === null} home={{ live, setLive: (next) => { live = next; void show(id); } }} latest={null} nowMs={NOW} on signIn={() => undefined} />
         </SocialAccountContext>
       </SocialViewerProvider>
     </AppRouterContext>)));
     await settle();
   };
   await show(account);
-  assert.match(container.textContent, /MOON/);
+  if (shows) assert.match(container.textContent, shows);
   return {
+    settle,
     show,
     text: () => container.textContent,
     row: () => container.querySelector("li")!.textContent,
@@ -167,6 +169,15 @@ test("Live opens on Following when somebody they follow traded today, on All oth
     const { text } = await side(t, answers({ ...followedPage(0), events: [] }), "first");
     assert.match(text(), /0x77…7777/);
   });
+  await t.test("whom they follow is not known yet", async (t) => {
+    let here: (answer: Response) => void = () => {};
+    const people = new Promise<Response>((resolve) => { here = resolve; });
+    const { text, settle } = await side(t, (path) => path.includes("/following/wallets") ? people : answers({ ...followedPage(0), events: [] })(path), "first", null, null);
+    assert.doesNotMatch(text(), /0x77…7777/, "All would jump to Following a moment later");
+    here(Response.json({ wallets: [], people: [] }));
+    await settle();
+    assert.match(text(), /0x77…7777/);
+  });
   await t.test("picked All", async (t) => {
     const { text } = await side(t, answers(followedPage(60_000)), "first", "all");
     assert.match(text(), /0x77…7777/);
@@ -192,7 +203,7 @@ test("a trader to follow leaves with their profit when nobody has confirmed it f
   };
   const show = (open: boolean) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
     <SocialViewerProvider signedIn={false}>
-      {open && <ThesesSide guest on onHide={() => undefined} signIn={() => undefined} />}
+      {open && <ThesesSide guest on signIn={() => undefined} />}
     </SocialViewerProvider>
   </AppRouterContext>)));
   await show(true);

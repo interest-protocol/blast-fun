@@ -30,8 +30,14 @@
 @container (max-width: 11rem) {
   .cap { display: none; }
 }
+/* Nor has one of six columns on a laptop room for it beside the coin's name. */
+@container (max-width: 14.5rem) {
+  .beside .cap { display: none; }
+}
 .who, .open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.who { position: relative; z-index: 1; font-weight: 600; }
+.who { position: relative; z-index: 1; margin-block: -.125rem; font-weight: 600; }
+/* The line is 20px high. The link takes 24. */
+.who a { display: block; overflow: hidden; padding-block: .125rem; text-overflow: ellipsis; }
 .who a, .open a { color: var(--ink); text-decoration: none; }
 .who a:hover { text-decoration: underline; }
 /* The line's box would cut the link's own ring. */
@@ -49,7 +55,7 @@
 .open a::after { content: ""; position: absolute; inset: 0; }
 .open a:focus-visible { outline: none; }
 .open a:focus-visible::after { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; border-radius: var(--rd-m); }
-:global([data-blast-ui]) .line :global(.k-tile.k-tile) { --k-s: 1rem; --k-r: .25rem; font-size: .625rem; }
+:global([data-blast-ui]) .line :global(.k-tile.k-tile) { --k-s: 1rem; --k-r: .25rem; font-size: .75rem; }
 :global([data-blast-ui]) .feed .line :global(.k-tile.k-tile) { --k-s: 1.25rem; }
 
 .buy { position: relative; z-index: 1; display: flex; }

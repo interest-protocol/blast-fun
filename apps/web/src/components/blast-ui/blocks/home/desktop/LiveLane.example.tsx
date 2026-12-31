@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { SidePanelExample } from "./SidePanel.example.client.tsx";
 import type { TradeLineModel } from "../TradeLine.tsx";
+import { LiveLaneExample } from "./LiveLane.example.client.tsx";
 
 const COINS: readonly TradeLineModel["coin"][] = [
   { symbol: "AUG", toneKey: "0xaug::august::AUGUST", href: "#aug" },
@@ -18,41 +18,10 @@ const TRADES: readonly TradeLineModel[] = [
   { id: "5", side: "sell", who: who("deepblue"), amount: null, cap: "$4.6M", age: "4d", coin: COINS[3]!, label: "deepblue sold of AVERYLONGTICKERNAME at $4.6M market cap, 4d ago" },
 ];
 
-const TRADERS = [
-  { key: "mooncat", name: "mooncat", href: "#mooncat", profit: "$1.24K" },
-  { key: "deepblue", name: "deepblue", href: "#deepblue", profit: "$812" },
-  { key: "long", name: "Aleksandra Konstantinopoulou-Whitfield", href: "#long", profit: "$42.10" },
-];
-
 const examples: KitExample[] = [
-  {
-    id: "side-panel",
-    title: "Live: everyone's trades as they land",
-    frame: "desktop",
-    height: 760,
-    render: () => <SidePanelExample trades={TRADES} />,
-  },
-  {
-    id: "side-panel-loading",
-    title: "Loading",
-    frame: "desktop",
-    height: 760,
-    render: () => <SidePanelExample trades={null} />,
-  },
-  {
-    id: "side-panel-empty",
-    title: "Nobody you follow traded",
-    frame: "desktop",
-    height: 760,
-    render: () => <SidePanelExample following trades={[]} />,
-  },
-  {
-    id: "side-panel-traders",
-    title: "The Theses tab: the week's best traders",
-    frame: "desktop",
-    height: 760,
-    render: () => <SidePanelExample traders={TRADERS} />,
-  },
+  { id: "live-lane", title: "Live: everyone's trades as they land", frame: "desktop", height: 420, render: () => <LiveLaneExample rows={TRADES} /> },
+  { id: "live-lane-loading", title: "Loading", frame: "desktop", height: 420, render: () => <LiveLaneExample rows={null} /> },
+  { id: "live-lane-empty", title: "Nobody you follow traded", frame: "desktop", height: 420, render: () => <LiveLaneExample following rows={[]} /> },
 ];
 
 export default examples;

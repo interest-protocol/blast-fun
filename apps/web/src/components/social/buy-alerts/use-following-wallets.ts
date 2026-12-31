@@ -38,5 +38,5 @@ export function useFollowingWallets(account: FollowingAccount | null) {
     refetchOnWindowFocus: false,
   }, useAppQueryClient());
   const following = buyAlerts && !read.isError ? read.data : undefined;
-  return { wallets: following?.wallets, people: following?.people, dataUpdatedAt: read.dataUpdatedAt };
+  return { wallets: following?.wallets, people: following?.people, waits: read.isLoading, dataUpdatedAt: read.dataUpdatedAt };
 }

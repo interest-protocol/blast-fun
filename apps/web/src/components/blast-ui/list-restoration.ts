@@ -3,7 +3,8 @@
 import { isOverviewReturn } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
-export type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
+/** `inner`: the places inside the parts that scroll by themselves (`data-scrolls`), by name: down and across. */
+export type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null; inner?: Readonly<Record<string, readonly [number, number]>> }>;
 type SavedList<T> = Readonly<{ value: T; position: Position; positionKey?: string }>;
 const STATE_KEY = "blastLists";
 const LIST_TRAVERSAL_EVENT = "blast:list-traversal";
@@ -122,6 +123,14 @@ function scroller(root: HTMLElement): HTMLElement {
   return (document.scrollingElement ?? document.documentElement) as HTMLElement;
 }
 
+const innerOf = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>("[data-scrolls]"));
+
+/** Only the parts that were scrolled, so a page without any saves what it always did. */
+function innerPlaces(root: HTMLElement): Pick<Position, "inner"> {
+  const moved = innerOf(root).filter(({ scrollTop, scrollLeft }) => scrollTop || scrollLeft);
+  return moved.length ? { inner: Object.fromEntries(moved.map((part) => [part.dataset.scrolls!, [part.scrollTop, part.scrollLeft]])) } : {};
+}
+
 const restorableRow = "[data-list-row]:not([data-visual-copy] *)";
 
 // A coin can occupy several lanes at once. Keep the public coin key intact
@@ -139,7 +148,7 @@ export function positionOf(root: HTMLElement, target?: Element | null, scroll = 
   const focused = document.activeElement;
   const origin = target && root.contains(target) ? target : focused && root.contains(focused) ? focused : null;
   const row = origin?.closest<HTMLElement>(restorableRow) ?? Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => row.getBoundingClientRect().bottom > edge);
-  return { top: scroll.scrollTop, left: scroll.scrollLeft, row: row ? anchorOf(row) ?? null : null, offset: (row?.getBoundingClientRect().top ?? edge) - edge,
+  return { ...innerPlaces(root), top: scroll.scrollTop, left: scroll.scrollLeft, row: row ? anchorOf(row) ?? null : null, offset: (row?.getBoundingClientRect().top ?? edge) - edge,
     focus: target?.closest("a[href]")?.getAttribute("href") ?? (focused?.matches("a[href]") && root.contains(focused) ? focused.getAttribute("href") : null) };
 }
 
@@ -164,9 +173,15 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
 
 /** Returns how to keep the place for one more frame when the pressed link is focused again. */
 export function restorePosition(root: HTMLElement, position: Position, scroll = scroller(root)): (() => void) | undefined {
+  for (const part of innerOf(root)) [part.scrollTop, part.scrollLeft] = position.inner?.[part.dataset.scrolls!] ?? [0, 0];
   const row = rowAt(root, position.row);
   const edge = scroll === document.scrollingElement ? 0 : scroll.getBoundingClientRect().top;
-  scroll.scrollTop = row ? scroll.scrollTop + row.getBoundingClientRect().top - edge - position.offset : position.top;
+  const part = row?.closest<HTMLElement>("[data-scrolls]");
+  if (row && part && position.inner?.[part.dataset.scrolls!]) {
+    // The page goes back first, and its part of the page brings the row where it was.
+    scroll.scrollTop = position.top;
+    part.scrollTop += row.getBoundingClientRect().top - edge - position.offset;
+  } else scroll.scrollTop = row ? scroll.scrollTop + row.getBoundingClientRect().top - edge - position.offset : position.top;
   scroll.scrollLeft = position.left;
   const focus = position.focus && [row ?? root, ...(row ?? root).querySelectorAll<HTMLElement>("a[href]")].find(
     link => link.matches("a[href]") && link.getAttribute("href") === position.focus && !link.closest("[inert]"),
@@ -174,7 +189,11 @@ export function restorePosition(root: HTMLElement, position: Position, scroll = 
   if (!focus) return;
   focus.focus({ preventScroll: true });
   const { scrollTop } = scroll;
-  return () => { scroll.scrollTop = scrollTop; };
+  const partTop = part?.scrollTop;
+  return () => {
+    scroll.scrollTop = scrollTop;
+    if (part && partTop !== undefined) part.scrollTop = partTop;
+  };
 }
 
 /** Restore content first, then anchor once its local loading has settled. No timed scroll retries. */
@@ -217,14 +236,15 @@ export function useListRestoration<T>(
     const saveScroll = (event: Event) => {
       if (!keepEntryCurrent) return;
       const scroll = scroller(element);
-      if (event.target !== scroll && event.target !== document) return;
+      const inner = event.target instanceof HTMLElement && event.target.dataset.scrolls !== undefined && element.contains(event.target);
+      if (!inner && event.target !== scroll && event.target !== document) return;
       const entry = savedList<T>(identity);
       if (!entry?.positionKey) return;
       const top = scroll.scrollTop;
       // Keep scroll in memory until it settles so immediate history traversal
       // sees the latest offset without rewriting history on every scroll event.
-      pendingScrollPositions.set(entry.positionKey, {
-        ...entry.position, top, left: scroll.scrollLeft, offset: entry.position.offset + entry.position.top - top,
+      pendingScrollPositions.set(entry.positionKey, inner ? positionOf(element) : {
+        ...entry.position, ...innerPlaces(element), top, left: scroll.scrollLeft, offset: entry.position.offset + entry.position.top - top,
       });
       window.clearTimeout(scrollTimer);
       if (event.type === "scrollend") {

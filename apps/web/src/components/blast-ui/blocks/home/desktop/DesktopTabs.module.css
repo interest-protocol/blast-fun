@@ -87,9 +87,9 @@
 @media (min-width:1220px) and (max-width:1279px) {
   [data-blast-ui] .toolbar.toolbar:has(> .beside) > :global(.hm-srch.md) { flex-basis:17%; }
 }
-/* The grid's filter button and the side panel's switch take their room from search too. */
+/* The grid's filter button and the one for another column take their room from search too. */
 @media (min-width:1220px) {
-  [data-blast-ui] .toolbar.toolbar[data-personal] > :global(.hm-srch.md) { flex-basis:17%; }
+  [data-blast-ui] .toolbar.toolbar[data-personal] > :global(.hm-srch.md) { flex:1 1 12%; max-width:min(20rem, 17%); }
 }
 @media (max-width:1219px) {
   [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
@@ -103,3 +103,14 @@
 [data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); border-radius:var(--rd-inset); }
 [data-blast-ui] .toolbar .actions :global(.hm-view) { order:1; }
 [data-blast-ui] .toolbar .actions > [aria-expanded] { order:2; }
+
+/* The column layouts stand beside the view switch: the tabs give them their room, so the row stays one row. */
+@media (min-width: 1001px) {
+  [data-blast-ui] .toolbar.toolbar[data-personal]:has(.actions > :global(.hm-view) ~ :global(.hm-view)) .tabs { flex-basis: 25%; min-width: 12.5rem; }
+}
+@media (min-width: 1001px) and (max-width: 1099px) {
+  [data-blast-ui] .toolbar.toolbar[data-personal]:has(.actions > :global(.hm-view) ~ :global(.hm-view)) .tabs { flex-basis: 12.5rem; }
+}
+@media (min-width: 1220px) and (max-width: 1279px) {
+  [data-blast-ui] .toolbar.toolbar[data-personal]:has(.actions > :global(.hm-view) ~ :global(.hm-view)) .tabs { flex-basis: 22%; }
+}

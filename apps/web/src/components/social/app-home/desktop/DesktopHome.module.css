@@ -13,21 +13,21 @@
  * so their edges stay together at every width. */
 .gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding-block: 0 6rem; }
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
-.page[data-launches] .body { container: launches / inline-size; }
+.page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
 .beside { margin-top: 1rem; }
 .body { min-width: 0; }
-/* The side column (`DesktopSide`) needs the width in `use-side-room.ts`. Under it, or once hidden, the lists have it all. */
+/* Beside the Theses (`ThesesSide`), in the width of `use-side-room.ts`. Under it the feed has all the room. */
 .side { display: none; }
 @media (width >= 82rem) {
   .beside[data-side] { display: grid; grid-template-columns: minmax(0, 1fr) 15.5rem; column-gap: .5rem; }
-  /* Nothing to show there (a visitor, and a server without the traders): the lists take the room. */
+  /* Nothing to show there (a server without the traders): the feed takes the room. */
   .beside[data-side]:has(> .side:empty) { grid-template-columns: minmax(0, 1fr); }
   .side:empty { display: none; }
   .side { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); display: block; min-width: 0; }
 }
 
-.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 0 .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
+.lanes { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .5rem; padding: 0 0 .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
 .lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
@@ -39,17 +39,16 @@
 }
 .laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
 .launchesEnd { block-size: 1px; visibility: hidden; }
-.laneList .compactSwitch, .compactEnd { display: none; }
+.laneList .compactSwitch { display: none; }
 
-/* Preserve three lanes down to the compact laptop layout. */
+/* As many lanes as were picked, down to the compact laptop layout. */
 @container launches (width < 55rem) {
+  [data-blast-ui] .layouts { display: none; }
   .laneList {
     --lane-switch-height: 3.25rem;
     --lane-header-top: calc(var(--pin-top) + var(--lane-switch-height));
   }
-  .lanes { grid-template-columns: minmax(0, 1fr); }
-  .lane:not([data-current="true"]), .wideEnd { display: none; }
-  .compactEnd { display: block; }
+  .lane:not([data-current="true"]) { display: none; }
   .laneList .compactSwitch {
     display: flex;
     align-items: center;
@@ -59,6 +58,37 @@
     background: var(--bg);
   }
   .laneList .compactSwitch::after { display: none; }
+}
+
+/* Four columns or more: the board fills the screen down to the dock, and each column scrolls by itself. A screen too low
+   for it scrolls the page as well. */
+.page[data-arranged], .page[data-arranged] .column { min-height: 0; }
+@container launches (width >= 55rem) {
+  .page[data-arranged] .lists {
+    --dock-room: 4.75rem;
+    display: flex; flex-direction: column;
+    min-block-size: calc(100dvh - var(--shell-header-height, 4rem) - var(--dock-room));
+    /* The room the page keeps under its lists is more than the dock takes. */
+    margin-block-end: calc(var(--dock-room) - 6rem);
+  }
+  .page[data-arranged] .beside { display: flex; flex: 1 0 18rem; contain: size; }
+  .page[data-arranged] .beside:has(.lanes[data-layout="rows"]) { flex-basis: 27.5rem; }
+  .page[data-arranged] :is(.body, .body > .kit > *, .lanePanel) { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
+  .laneList:has(> .lanes[data-layout]) { --lane-header-top: 0px; --held-news-top: 2.75rem; }
+  /* In one row a column is as wide as one of three on a laptop, so its graph stands beside the name. */
+  .lanes[data-layout] {
+    flex: 1; min-block-size: 0; padding: 0;
+    grid-auto-columns: minmax(26rem, 1fr); grid-auto-flow: column; grid-template: minmax(0, 1fr) / none;
+    overflow-x: auto; overscroll-behavior-x: contain;
+  }
+  .lanes[data-layout="fit"] { grid-auto-columns: minmax(13.25rem, 1fr); }
+  .lanes[data-layout="rows"] { grid-auto-flow: row; grid-template: repeat(2, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); }
+  .lanes[data-layout="rows"] > .lane { grid-column: span 2; }
+  /* Four stand two by two, and five as three over two. */
+  .lanes[data-layout="rows"] > .lane:first-child:nth-last-child(4), .lanes[data-layout="rows"] > .lane:first-child:nth-last-child(4) ~ .lane,
+  .lanes[data-layout="rows"] > .lane:first-child:nth-last-child(5) ~ .lane:nth-child(n + 4) { grid-column: span 3; }
+  .lanes[data-layout] > .lane { overflow-y: auto; border-radius: var(--rd-board); scrollbar-width: none; }
+  .lanes[data-layout] > .lane > :global(.lane-col) { flex: 1 0 auto; }
 }
 
 /* The lane switch pins under the Home toolbar and its key hints (z-index 19). */
