@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { PAD_WALLETS_MAX } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_WALLETS_MAX, type PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts";
@@ -48,13 +49,16 @@ test("each list asks blast-infra for the followed wallets alone, with the public
   const { get, sent } = world({ answer: page({ total: 0 }) });
   await get("trades", "?side=buy&min_usd=100&from=5&to=9&label=whale&before=9-1-2&limit=200");
   await get("holders", "?sort=profit&trend=buying&limit=50&offset=100");
-  await get("traders", `?period=7d&wallet=${OTHER}`);
+  await get("traders", `?period=7d&wallet=${FRIEND}`);
+  await get("traders", `?wallet=${OTHER}`);
   await get("mine", "?side=sell");
   assert.deepEqual(sent, [
     // A trade from before its wallet was linked is left out there, so that no page and no cursor tells of it.
     { path: "/v1/pads/trades", body: { pad: "blast", wallets: [FRIEND], since: [1_001], launch_ids: [LAUNCH], side: "buy", min_usd: "100", from: 5, to: 9, label: "whale", before: "9-1-2", limit: 200 } },
     { path: `/v1/pads/coins/${LAUNCH}/holders`, body: { pad: "blast", wallets: [FRIEND], sort: "profit", trend: "buying", limit: 50, offset: 100 } },
-    { path: `/v1/pads/coins/${LAUNCH}/traders`, body: { pad: "blast", wallets: [FRIEND], period: "7d", wallet: OTHER } },
+    { path: `/v1/pads/coins/${LAUNCH}/traders`, body: { pad: "blast", wallets: [FRIEND], period: "7d", wallet: FRIEND } },
+    // A stranger's own row is not asked for.
+    { path: `/v1/pads/coins/${LAUNCH}/traders`, body: { pad: "blast", wallets: [FRIEND] } },
     { path: "/v1/pads/trades", body: { pad: "blast", wallets: [FRIEND], since: [0], launch_ids: [LAUNCH], side: "sell" } },
   ]);
 });
@@ -112,6 +116,7 @@ test("a list that doesn't say how far it counts, or is unsure of a profit it tel
   // Zero stays zero, and unknown stays unknown.
   assert.deepEqual((await body({ traders: [row, unknown] })).traders, [row, unknown]);
   assert.deepEqual(await (await world({ answer: () => Response.json({ wallets_checkpoint: 7, holders: null }) }).get("holders")).json(), { wallets_checkpoint: 7, holders: null });
+  assert.deepEqual(await (await world({ answer: () => Response.json({ wallets_checkpoint: null, holders: null }) }).get("holders")).json(), { wallets_checkpoint: null, holders: null });
   await assert.rejects(world({ answer: () => Response.json({ wallets_checkpoint: null, holders: [] }) }).get("holders"), failsWith("service_unavailable"));
   for (const answer of [
     () => Response.json({ traders: [row] }),
@@ -120,4 +125,23 @@ test("a list that doesn't say how far it counts, or is unsure of a profit it tel
     page({ traders: [], wallet: { ...unknown, profit_usd: "12.5" } }),
     page({ traders: [{ address: FRIEND }] }),
   ]) await assert.rejects(world({ answer }).get("traders"), failsWith("service_unavailable"));
+});
+
+/** What blast-infra's reader answered in its own tests, every figure it can be unsure of among them (`pads.test.ts` in packages/core). */
+const REAL = JSON.parse(readFileSync(new URL("../../../../../core/test/fixtures/modules/launchpad-contract/pad-answers-unknown.json", import.meta.url), "utf8")) as readonly { list: PadAmong | "wallet"; sort?: string; body: Record<string, unknown> }[];
+
+test("blast-infra's real answers reach who asked unchanged, whatever they don't know", async () => {
+  let passed = 0;
+  for (const { list, sort, body } of REAL) {
+    if (list === "wallet" || (body.wallets_checkpoint === null && body[list] !== null)) continue;
+    const wallet = body.wallet as { address: string } | null | undefined;
+    const rows = (body[list] as readonly { address?: string; trader?: string | null }[] | null)?.filter((row) => row.trader !== null) ?? null;
+    const answer = { ...body, [list]: rows };
+    const people = [...new Set([...(rows ?? []).map((row) => (row.trader ?? row.address)!), ...(wallet ? [wallet.address] : [])])];
+    const query = new URLSearchParams({ ...(sort ? { sort } : {}), ...(wallet ? { wallet: wallet.address } : {}) });
+    const { get } = world({ follows: people.length ? people : [FRIEND], owns: [], answer: () => Response.json(answer) });
+    assert.deepEqual(await (await get(list, `?${query}`)).json(), answer);
+    passed += 1;
+  }
+  assert.ok(passed > 20, `${passed} answers`);
 });

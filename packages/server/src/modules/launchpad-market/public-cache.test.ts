@@ -281,10 +281,10 @@ test("a wallet that is named is read for each viewer, and a creator's hidden lau
     const body = await response.json();
     return [body.coins.map(({ launch_id: launch }: { launch_id: string }) => launch[2]).join(""), body.next_offset];
   };
-  for (const hint of ["", "&at=101"]) assert.deepEqual(await list(`&limit=2${hint}`), ["ae", 3], "the next page goes on after both");
+  for (const hint of ["", "&at=101"]) assert.deepEqual(await list(`&limit=2${hint}`), ["ae", 5], "the next page starts with the next shown one");
   assert.deepEqual(await list("&limit=2&offset=3"), ["f", null]);
-  assert.deepEqual(await list("&limit=1&offset=1"), ["e", 3]);
-  assert.deepEqual(await list("&limit=1&offset=3"), ["f", 6]);
+  assert.deepEqual(await list("&limit=1&offset=1"), ["e", 5]);
+  assert.deepEqual(await list("&limit=1&offset=3"), ["f", null], "no page of hidden ones alone");
   assert.deepEqual(await list("&limit=1&offset=6"), ["", null]);
   assert.deepEqual(await list(""), ["aef", null]);
 });

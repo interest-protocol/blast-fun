@@ -129,19 +129,18 @@ test("two people and a guest each get their own lists of a coin, and no trace of
     assert.equal(await rowOf("ann", "ann"), 3, "one's own rank needs nobody else in the list");
     // There, nothing says what the wallet holds or made, a field this server doesn't know included.
     assert.deepEqual((await get("trades", "ann")).body.trades, [{
-      place: null, trader: walletOf("cat"), timestamp_ms: LINKED + 5_000, cursor: "9-1-2", amount_usd: "12", labels: ["whale"],
+      place: null, trader: walletOf("cat"), timestamp_ms: LINKED + 5_000, cursor: "9-1-2", amount_usd: "12", labels: [],
       history_known: null, gain_usd: null, realized_usd: null, held: null, action: null, sold_bps: null, added_later: null,
     }]);
-    // Nor does the list of one label tell that it is theirs. A trade's size is plain to all.
+    // Nor does the list of one label tell that it is theirs.
     const asked = blast.bodies.length;
-    for (const label of ["top_trader", "sniper", "dev"]) assert.deepEqual((await get("trades", "ann", `?label=${label}`)).body.trades, [], label);
+    for (const label of ["whale", "top_trader", "sniper", "dev"]) assert.deepEqual((await get("trades", "ann", `?label=${label}`)).body.trades, [], label);
     assert.equal(blast.bodies.length, asked);
-    assert.equal((await get("trades", "ann", "?label=whale")).body.trades.length, 1);
     // One's own trades keep everything, whatever others may see.
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [idOf("ann")]);
     assert.deepEqual((await get("mine", "ann", "?limit=1")).body.trades[0].held, "70");
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [idOf("cat")]);
-    assert.deepEqual((await get("trades", "ann")).body.trades.map(({ held, realized_usd: made }: { held: string; realized_usd: string }) => [held, made]), [["70", "5"]]);
+    assert.deepEqual((await get("trades", "ann", "?label=whale")).body.trades.map(({ held, realized_usd: made }: { held: string; realized_usd: string }) => [held, made]), [["70", "5"]]);
 
     // The public ranking is one read for everybody, and one with a wallet's own row is nobody else's.
     const market = createMarketRoutes({ limiter: null, upstream: () => upstream });

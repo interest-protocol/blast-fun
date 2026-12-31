@@ -192,15 +192,14 @@ const PLAIN_TRADE = new Set([
   "cursor", "launch_id", "timestamp_ms", "digest", "venue", "trader", "side", "quote_amount", "coin_amount", "fee", "price", "amount_usd", "market_cap_usd",
 ]);
 
-/** Whether a list asked for by `label` says of its people what they hold or made: only `whale` is of the trade itself. */
+/** Whether a list asked for by `label` says of its people what they hold or made. Every label does: also `whale` tells how much somebody has. */
 export function tellsOfWallets(list: PadAmong, label: string | null): boolean {
-  return list !== "trades" || (label !== null && label !== "whale");
+  return list !== "trades" || label !== null;
 }
 
 /** `row` of a trade by someone who keeps their portfolio to themselves. A field that blast-infra adds later stays out too. */
 export function plainPadTrade(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const labels = Array.isArray(row.labels) ? row.labels.filter((label) => label === "whale") : [];
-  return { ...Object.fromEntries(Object.entries(row).map(([name, value]) => [name, PLAIN_TRADE.has(name) ? value : null])), labels };
+  return { ...Object.fromEntries(Object.entries(row).map(([name, value]) => [name, PLAIN_TRADE.has(name) ? value : null])), labels: [] };
 }
 
 const FIGURE = z.string().nullable();
@@ -231,21 +230,33 @@ const ledgerRows = {
   wallet: () => ({ wallet: HELD.and(sure("held_bps")).nullable() }),
 } as const satisfies Record<PadLedgerList, (sort: string) => z.ZodRawShape>;
 
-export type PadLedgerPage = Readonly<{ wallets_checkpoint: number; [field: string]: unknown }>;
+export type PadLedgerPage = Readonly<{ wallets_checkpoint: number | null; [field: string]: unknown }>;
 const page = <Checkpoint extends z.ZodType>(checkpoint: Checkpoint, list: PadLedgerList, sort: string) => z.looseObject({ wallets_checkpoint: checkpoint, ...ledgerRows[list](sort) });
 const CHECKPOINT = z.number().int().nonnegative();
+/** What a coin whose balances are not known has for its holders. No ledger comes into it. */
+const NOBODY_KNOWN = z.looseObject({ wallets_checkpoint: CHECKPOINT.nullable(), holders: z.null() });
 /**
  * `body` when it is `list` in the order of `sort`, from a reader whose ledger of wallets is up to date: it says how far that goes, and
  * tells no profit or rank it is not sure of. One whose ledger is too far back says `null` there. An older reader takes a filter it doesn't
  * know for none and answers with everybody's rows, without `wallets_checkpoint`. Neither is the list asked for, so both are `null` here.
  */
 export function padLedgerPage(list: PadLedgerList, body: unknown, sort = "profit"): PadLedgerPage | null {
-  return page(CHECKPOINT, list, sort).safeParse(body).data ?? null;
+  return (page(CHECKPOINT, list, sort).safeParse(body).data ?? (list === "holders" ? NOBODY_KNOWN.safeParse(body).data : undefined)) ?? null;
 }
 
 /** Whether `body` is a list that is there without the ledger too, from a reader that knows of one: its checkpoint can be `null`. */
-export function isPadList(list: PadLedgerList, body: unknown): boolean {
+function isPadList(list: PadAmong, body: unknown): boolean {
   return page(CHECKPOINT.nullable(), list, "profit").safeParse(body).success;
+}
+
+/**
+ * Whether `body` is the coin's `list` asked for by `values`. Only a plain page (`limit`, `before`) can come from a reader that knows of no
+ * ledger: that one says nothing of wallets, and one that knows of it is held to its word there too.
+ */
+export function answersPadList(list: PadAmong, values: ReadonlyMap<string, string>, body: unknown): boolean {
+  if (list === "traders") return padLedgerPage(list, body, values.get("sort")) !== null;
+  if (!asksLedger(values)) return !z.object({ wallets_checkpoint: z.unknown() }).required().safeParse(body).success || isPadList(list, body);
+  return list === "holders" && asksLargest(values) ? isPadList(list, body) : padLedgerPage(list, body) !== null;
 }
 
 /** Whether a list holds Blast's coins of `creator` alone. A reader that knows the filter names it; an older one answers with everybody's. */

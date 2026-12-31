@@ -1,5 +1,7 @@
 import { createSemaphore, type Semaphore } from "@blast/server/lib/concurrency.ts";
-import type { MarketUpstream } from "./routes.ts";
+import { answersPadList, type PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
+import { MARKET_BODY_LIMIT_BYTES, type MarketUpstream } from "./routes.ts";
 
 /** How long a reader waits for a place: a ranking that isn't slow is done by then. */
 const WAIT_MS = 500;
@@ -29,38 +31,64 @@ const WHOLE: Readonly<Record<string, (asked: Asked, wallets: number | null) => b
   traders: () => true,
 };
 
-/** The coin of a read that goes through all of it, or null for one that doesn't. The lists for some wallets alone are `POST`s: their body says what another's query does. */
-function rankedCoin(url: URL, body: unknown): string | null {
+/** A list that takes a place: whose places, what rests when it fails, and whether a body is the list that was asked for. */
+type Bounded = Readonly<{ places: "rankings" | "wallets"; rests: string; answers: (body: unknown) => boolean }>;
+
+/** What a read takes, or null for one that a coin's page or one wallet's place in an index answers. The lists for some wallets are `POST`s: their body says what another's query does. */
+function boundedList(url: URL, body: unknown): Bounded | null {
   const [, path, list] = LISTS.exec(url.pathname) ?? [];
   if (!list) return null;
   const asked: Asked = typeof body === "string" ? (JSON.parse(body) as Asked) : Object.fromEntries(url.searchParams);
-  // Trades in several coins come from an index of each wallet's own. blast-infra bounds them itself, and they would have no one coin to rest.
-  const [named, ...others] = Array.isArray(asked.launch_ids) ? (asked.launch_ids as string[]) : [];
-  const coin = path ?? named;
-  if (!coin || others.length > 0) return null;
-  return WHOLE[list]!(asked, Array.isArray(asked.wallets) ? asked.wallets.length : null) ? coin : null;
+  const coins = path ? [path] : Array.isArray(asked.launch_ids) ? (asked.launch_ids as string[]) : [];
+  const wallets = Array.isArray(asked.wallets) ? asked.wallets.length : null;
+  const whole = coins.length === 1 && WHOLE[list]!(asked, wallets);
+  if (!whole && wallets === null) return null;
+  const places = whole ? "rankings" : "wallets";
+  // Buys in several coins are an older read, which says nothing of a ledger.
+  const values = new Map(Object.entries(asked).filter(([name]) => name !== "launch_ids").map(([name, value]) => [name, String(value)]));
+  const answers = path || asked.since !== undefined ? (page: unknown) => answersPadList(list as PadAmong, values, page) : () => true;
+  return { places, rests: `${places} ${[...coins].sort().join()}`, answers };
 }
 
 const busy = () => Response.json({ error: { code: "not_ready", message: "This list is busy. Try again shortly." } }, { status: 503 });
 
-export type RankingSlots = Readonly<{ slots: Semaphore; rests: Map<string, number> }>;
-export const rankingSlots = (limit: number): RankingSlots => ({ slots: createSemaphore(limit), rests: new Map() });
+export type RankingSlots = Readonly<Record<Bounded["places"], Semaphore> & { rests: Map<string, number> }>;
+/** As many places again for the lists of some wallets: each looks into an index once a wallet, up to 500 times. */
+export const rankingSlots = (limit: number): RankingSlots => ({ rankings: createSemaphore(limit), wallets: createSemaphore(limit), rests: new Map() });
+
+/** `response` with its body read to the end, and whether it is the list that was asked for. One that is too large is a failure of its own. */
+async function readWhole(response: Response, answers: Bounded["answers"]): Promise<Readonly<{ response: Response; answered: boolean }>> {
+  const text = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
+  if (text === null) return { response: Response.json({ error: { code: "too_large", message: "This list is too large." } }, { status: 502 }), answered: false };
+  const headers = new Headers();
+  for (const name of ["content-type", "cache-control", "retry-after"]) if (response.headers.has(name)) headers.set(name, response.headers.get(name)!);
+  let answered = response.status !== 200;
+  if (!answered) {
+    try {
+      answered = answers(JSON.parse(text));
+    } catch {
+      // No JSON is no list.
+    }
+  }
+  return { response: new Response(text, { status: response.status, headers }), answered };
+}
 
 /**
- * At most `slots` rankings of coins at once from this process, so that they never take the places of its other reads, and
- * none of a coin whose last one just failed. blast-infra has a limit of its own for all servers together (`READER_PAD_LISTS`).
+ * At most so many rankings of coins, and lists of some wallets, at once from this process, so that they never take the places
+ * of its other reads, and none of a coin whose last one just failed or answered something else. A place is held until the
+ * body is read. blast-infra has a limit of its own for all servers together (`READER_PAD_LISTS`).
  * The public lists are shared before they come here (`public-cache.ts`).
  */
-export function boundedRankings(fetch: MarketUpstream["fetch"], { slots, rests }: RankingSlots, now = Date.now): MarketUpstream["fetch"] {
+export function boundedRankings(fetch: MarketUpstream["fetch"], { rests, ...slots }: RankingSlots, now = Date.now): MarketUpstream["fetch"] {
   return async (input, init) => {
-    const coin = rankedCoin(new URL(input instanceof Request ? input.url : String(input)), init?.body);
-    if (coin === null) return fetch(input, init);
+    const list = boundedList(new URL(input instanceof Request ? input.url : String(input)), init?.body);
+    if (list === null) return fetch(input, init);
     for (const [rested, until] of rests) if (until <= now()) rests.delete(rested);
-    const resting = () => (rests.get(coin) ?? 0) > now();
+    const resting = () => (rests.get(list.rests) ?? 0) > now();
     if (resting()) return busy();
     let release;
     try {
-      release = await slots.acquire(WAIT_MS);
+      release = await slots[list.places].acquire(WAIT_MS);
     } catch {
       return busy();
     }
@@ -68,12 +96,12 @@ export function boundedRankings(fetch: MarketUpstream["fetch"], { slots, rests }
     if (resting()) return (release(), busy());
     let rest = RANKING_REST_MS;
     try {
-      const response = await fetch(input, init);
+      const { response, answered } = await readWhole(await fetch(input, init), list.answers);
       const asked = Number(response.headers.get("retry-after") ?? 0) * 1_000;
-      rest = response.status >= 500 || response.status === 429 ? Math.min(Math.max(rest, asked || 0), REST_MOST_MS) : 0;
+      rest = !answered || response.status >= 500 || response.status === 429 ? Math.min(Math.max(rest, asked || 0), REST_MOST_MS) : 0;
       return response;
     } finally {
-      if (rest > 0) rests.set(coin, now() + rest);
+      if (rest > 0) rests.set(list.rests, now() + rest);
       release();
     }
   };

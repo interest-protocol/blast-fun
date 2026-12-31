@@ -26,7 +26,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, asksLargest, asksLedger, isPadList, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath, type PadLedgerList } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, answersPadList, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath, type PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { PAD_HOME_PADS, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
@@ -565,9 +565,6 @@ function publishedText(route: MarketRouteName, body: unknown, text: string): str
   return text;
 }
 
-/** Whether a reader answered `list` by its ledger of wallets: an older one takes a filter it doesn't know for none (`padLedgerPage`). */
-const fromLedger = (list: PadLedgerList, sort?: string | null) => ({ answers: (body: unknown): boolean => padLedgerPage(list, body, sort ?? undefined) !== null });
-
 /** Every launchpad's coins: the list, a coin, and its candles, trades, holders, top traders and one wallet's part in it. */
 function padRoute([list, launchId, sub, address, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
   if (list !== "coins" || rest.length > 0 || (address === undefined) === (sub === "wallets")) return null;
@@ -579,23 +576,20 @@ function padRoute([list, launchId, sub, address, ...rest]: readonly string[], pa
     };
   }
   const asked = new Map(params);
-  const filtered = (own: "trades" | "holders") => {
-    if (!asksLedger(asked)) return {};
-    return own === "holders" && asksLargest(asked) ? { answers: (body: unknown) => isPadList(own, body) } : fromLedger(own);
-  };
+  const answersList = (own: PadAmong) => ({ answers: (body: unknown) => answersPadList(own, asked, body) });
   switch (sub) {
   case undefined:
     return { route: "coin", path: () => (marketQuery(params, []), padCoinPath(launchId)), cache: shortCache };
   case "candles":
     return candleRoute(params, (request) => padCandlesPath(launchId, request), padsCommitted);
   case "trades":
-    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache, ...filtered("trades") };
+    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache, ...answersList("trades") };
   case "holders":
-    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache, ...filtered("holders") };
+    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache, ...answersList("holders") };
   case "traders":
-    return { route: "wallets", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache, ...fromLedger("traders", params.get("sort")) };
+    return { route: "wallets", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache, ...answersList("traders") };
   case "wallets":
-    return { route: "wallets", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache, ...fromLedger("wallet") };
+    return { route: "wallets", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache, answers: (body) => padLedgerPage("wallet", body) !== null };
   default:
     return null;
   }

@@ -84,9 +84,9 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
     if (!context.trading) throw new SocialRouteError("not_found");
     const url = new URL(context.request.url);
     const launchId = routeParams(path, url.pathname)?.launch_id ?? "";
-    const readOf = (wallets: readonly PadWallet[]) => {
+    const readOf = (wallets: readonly PadWallet[], params = url.searchParams) => {
       try {
-        return padAmongRead(list, launchId, wallets, marketQuery(url.searchParams, Object.keys(PAD_AMONG[list]).filter((name) => name !== "trader")));
+        return padAmongRead(list, launchId, wallets, marketQuery(params, Object.keys(PAD_AMONG[list]).filter((name) => name !== "trader")));
       } catch {
         throw new SocialRouteError("invalid_parameter");
       }
@@ -98,7 +98,10 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
     const own = asked === null ? [] : (await readOwnWallets(primary(), context.account!.account_id, PAD_WALLETS_MAX)).filter((address) => address === asked);
     // Ranking all of a coin's traders to list none of them is work for nothing, unless the caller's own rank is asked for.
     if (wallets.length === 0 && own.length === 0) return context.json({ wallets_checkpoint: null, ...NOBODY[list] });
-    const page = await read(list, url.searchParams.get("sort"), readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
+    const params = new URLSearchParams(url.searchParams);
+    // Nobody else's row is even asked for.
+    if (own.length === 0 && !wallets.some(({ address, shares }) => shares && address === asked)) params.delete("wallet");
+    const page = await read(list, params.get("sort"), readOf(wallets, params), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
       throw error instanceof SocialRouteError ? error : new SocialRouteError("service_unavailable");
     });
     return context.json(asShared(list, page, wallets, own));
