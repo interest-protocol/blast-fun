@@ -686,7 +686,7 @@ export function useSwapFormControls({
   const payShort = isPayShort(action, funding);
   // What a press sends, but for the live price: the wallet, the coins, the amount and slippage, and a network fee it was asked for.
   const terms = [key, maxFeeMist, walletFee].join(" ");
-  return { terms, maxFeeMist, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forgetTrade: () => { setPressed(null); questions.forget(); networkFee.forgetAgreed(); }, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, amountRefused: balance.problem !== null, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { terms, maxFeeMist, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forgetTrade: () => { setPressed(null); questions.forget(); networkFee.forgetAgreed(); }, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, amountRefused: balance.problem?.tone === "wrong", verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
@@ -754,7 +754,7 @@ function coinPageSides(controls: SwapControls, payLabel: string, onPreset: (pick
   const { inCoin, outCoin, field, onField, onPick, id, locked, inputRef, panels, balanceKnown, balancePending, inBalanceShown, outReading, payShort, amountRefused } = controls;
   return {
     pay: {
-      label: payLabel, labelFor: `${id}-amount`, value: field.typed, symbol: inCoin.symbol, dollar: dollarCoin(inCoin.coinType),
+      label: payLabel, labelFor: `${id}-amount`, value: field.typed, symbol: inCoin.symbol, coinType: inCoin.coinType, dollar: dollarCoin(inCoin.coinType),
       balance: <TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} tone={payShort ? "down" : null} {...balanceParts(panels.inBalance, inCoin.symbol)} />,
       amount: <><AmountInput id={id} field={field} inputRef={inputRef} invalid={payShort || amountRefused} locked={locked} onField={onField} />{field.whole ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
       coin: <CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />,

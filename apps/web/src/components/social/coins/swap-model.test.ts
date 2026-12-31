@@ -143,7 +143,7 @@ test("R3-33-AC-4 (defect 8): a pick writes its share out to the last atom, and t
 for (const [raw, decimals, reason] of [
   ...ODD_AMOUNTS.map(([text, words]) => [text, 6, words] as const),
   ["1.5", 0, "Use fewer decimals"], ["-1,000", 9, "Remove the comma"], ["$1,500", 9, "Remove the comma"], ["1.2.", 9, "Enter a plain number, like 12.5"],
-  ["1,2,3", 9, "Remove the comma"], ["1,2.3", 9, "Remove the comma"], ["1 234,56", 9, "Remove the comma"], ["99999999999999999999", 0, "Enter a smaller amount"],
+  ["1,2,3", 9, "Remove the comma"], ["1,2.3", 9, "Remove the comma"], [" 1,234", 9, "Remove the comma"], ["1 2", 9, "Enter a plain number, like 12.5"], ["1 234,56", 9, "Remove the comma"], ["99999999999999999999", 0, "Enter a smaller amount"],
 ] as const) {
   test(`${raw} on a coin with ${decimals} decimals is shown and refused, never read as another amount`, () => {
     const { typed } = typedAmount(raw);
@@ -154,10 +154,10 @@ for (const [raw, decimals, reason] of [
   });
 }
 
-test("an amount on its way is no mistake, and reads as the number so far", () => {
+test("an amount on its way is no mistake, and one that ends in its point is not sent yet", () => {
   const read = (raw: string) => { const { typed } = typedAmount(raw); return [typed, parseAtoms(typed, 6), typedProblem(typed, 6)]; };
   assert.deepEqual(["", ".", "1.", "007", "10005", "10,005", "0.0"].map(read), [
-    ["", null, null], ["0.", 0n, null], ["1.", 1_000_000n, null], ["7", 7_000_000n, null], ["10,005", 10_005_000_000n, null], ["10,005", 10_005_000_000n, null], ["0.0", 0n, null],
+    ["", null, null], ["0.", null, { reason: "Finish the amount", field: "pay" }], ["1.", null, { reason: "Finish the amount", field: "pay" }], ["7", 7_000_000n, null], ["10,005", 10_005_000_000n, null], ["10,005", 10_005_000_000n, null], ["0.0", 0n, null],
   ]);
 });
 

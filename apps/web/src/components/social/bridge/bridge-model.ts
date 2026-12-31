@@ -3,9 +3,10 @@ import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/so
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
 import { coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
+import { hasUnsureComma, compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
+import { U256_MAX, U64_MAX } from "#web/components/launchpad/trade/amount.ts";
 import { atomsToField, parseAtoms, sellPresetAtoms } from "../trade/trade-ticket.ts";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 
@@ -90,17 +91,21 @@ export const bridgeDestinations = fromCatalog((): Readonly<Record<DestinationTok
   USDC: destination("USDC", USDC_COIN_TYPE),
 }));
 
-/** Validate before parsing so signs, exponents and excess precision cannot change a send. */
-export function parseBridgeAmount(text: string, decimals: number): { atoms: bigint | null; error?: string } {
+/** The most a source chain can carry: 20 POL is more atoms than a Sui coin can have. */
+export const sourceMax = (chain: BridgeChain): bigint => (CHAINS[chain].kind === "evm" ? U256_MAX : U64_MAX);
+
+/** Validate before parsing so signs, exponents and excess precision cannot change a send. `max`: what the chain that sends it can carry. */
+export function parseBridgeAmount(text: string, decimals: number, max = U64_MAX): { atoms: bigint | null; error?: string } {
   const value = text.trim();
   if (value === "" || value === ".") return { atoms: null };
-  if (value.length > 128 || !/^(?:\d*|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) {
+  if (value.length > 128 || hasUnsureComma(text) || !/^(?:\d*|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) {
     return { atoms: null, error: diagnosticMessage("Enter a positive number like 0.01.", { code: "bridge_amount_invalid" }) };
   }
   if ((value.split(".")[1]?.length ?? 0) > decimals) {
     return { atoms: null, error: diagnosticMessage(decimals === 0 ? "Enter a whole number." : `Use up to ${decimals} decimal places.`, { code: "bridge_amount_precision" }) };
   }
-  const atoms = parseAtoms(value, decimals);
+  const atoms = parseAtoms(value, decimals, max);
+  if (atoms === null && !value.endsWith(".")) return { atoms, error: diagnosticMessage("Enter a smaller amount.", { code: "bridge_amount_too_large" }) };
   return { atoms: atoms === 0n ? null : atoms };
 }
 

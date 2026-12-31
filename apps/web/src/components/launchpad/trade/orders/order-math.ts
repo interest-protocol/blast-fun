@@ -1,7 +1,7 @@
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
 
-import { exactNumber } from "@blast/core/lib/exact-amount.ts";
+import { exactNumber, hasUnsureComma } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
@@ -63,6 +63,7 @@ export function capAt(market: OrderMarket, side: OrderSide, rate: number): numbe
 
 /** "20k", "$1.5M", "1,500,000" → dollars; null for anything else, commas that are no thousands grouping included. */
 export function parseCap(text: string): number | null {
+  if (hasUnsureComma(text)) return null;
   const match = /^\$?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([kmb])?$/i.exec(text.trim());
   if (!match) return null;
   const scale = { k: 1e3, m: 1e6, b: 1e9 }[(match[2] ?? "").toLowerCase() as "k" | "m" | "b"] ?? 1;
@@ -297,7 +298,8 @@ export function typedAmountBlock(text: string, typed: ParsedAmount, decimals: nu
     case "overflow": return wrong("amount", "Enter a smaller amount");
     case "negative": return wrong("amount", "Enter an amount above zero");
     case "grouping": return wrong("amount", "Remove the comma from the amount");
-    case "malformed": return /^\d*\.$/.test(text.trim()) ? null : wrong("amount", "Enter a plain number, like 12.5");
+    case "malformed": return wrong("amount", "Enter a plain number, like 12.5");
+    case "unfinished": return missing("amount", "Finish the amount");
     default: return null;
   }
 }

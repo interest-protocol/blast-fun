@@ -121,15 +121,13 @@ test("a press on the page is Done where the blur names nothing", async (t) => {
   assert.deepEqual(form.kept(), [33, 60, 75]);
 });
 
-test("a letter never lands; a fraction or a sign stays as typed, so it never trades as another number", async (t) => {
+// Astra, 2026-12-31: 12% pasted over 100 was turned away, and Max stayed ready to trade.
+test("whatever is no percent stays as typed, in red, and leaves no amount", async (t) => {
   const form = await page(t, (onPick) => <Form onPick={onPick} />);
   await form.press("Edit");
-  await form.type("First", "33");
-  for (const text of ["33x", "1e1", " 5", "x"]) {
-    await form.type("First", text);
-    assert.deepEqual([form.values()[0], form.red(), form.amount()], ["33", [], "330"], `"${text}"`);
-  }
-  for (const text of ["1.", "1.5", "1,5", "-", "-1", "-100"]) {
+  for (const text of ["12%", "33x", "1e1", " 5", "x", "1.", "1.5", "1,5", "-", "-1", "-100"]) {
+    await form.type("First", "100");
+    assert.equal(form.amount(), "1000");
     await form.type("First", text);
     assert.deepEqual([form.values()[0], form.red(), form.amount()], [text, ["First percent"], "0"], `"${text}"`);
   }

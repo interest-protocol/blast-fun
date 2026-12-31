@@ -649,7 +649,7 @@ function orderPay({ id, invalid, short, label, form, pay: { type, decimals, symb
 }>): TicketPay {
   const { amount, setAmount, share, funds: { balance, spendable } } = form;
   return {
-    label, labelFor: `${id}-order-amount`, value: amount, symbol, dollar: dollarCoin(type), coin: unit,
+    label, labelFor: `${id}-order-amount`, value: amount, symbol, coinType: type, dollar: dollarCoin(type), coin: unit,
     balance: balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />,
     amount: <TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
       disabled={locked} {...decimalFieldProps(setAmount)} />,

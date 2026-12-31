@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useRef, type PointerEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type PointerEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 
 import { ButtonBase } from "../ButtonBase.tsx";
 import { BackspaceIcon } from "../Icons.tsx";
@@ -19,9 +19,11 @@ const HOLD_MS = 500;
  * cover it. It types in the field in use, else in the form's first number field (`form`), through the field's own
  * handlers, and never takes the focus. Fields join it by standing inside a `KeypadContext`.
  */
-export function Keypad({ form, disabled = false, className }: Readonly<{
+export function Keypad({ form, types, disabled = false, className }: Readonly<{
   /** The box whose number fields it types in. Null while nothing may be typed: a key that goes down then does nothing, whenever it lifts. */
   form: () => Element | null;
+  /** What is typed, such as "buy" and the coin that pays. A form can keep its field and change this, and then a key that is still down types nothing. */
+  types?: string;
   disabled?: boolean;
   className?: string;
 }>) {
@@ -32,6 +34,8 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
     document.addEventListener("focusin", onFocus);
     return () => document.removeEventListener("focusin", onFocus);
   }, []);
+  // Before the browser can send the lift.
+  useLayoutEffect(() => { downRef.current?.drop(); }, [types]);
   const target = () => keypadTarget(form(), lastRef.current);
   // The keys leave the focus, and so the caret, in the field.
   return <div aria-label="Number pad" className={clsx(styles.keypad, className)} data-keypad-keys="" onMouseDown={(event) => event.preventDefault()} role="group">
@@ -71,7 +75,7 @@ function Key({ label, disabled, downRef, target, onPress, onHold, children }: Re
     answered.current = true;
     if (field && target() === field) act(field);
   }
-  /** Off the key with the press still on: a mouse lets go elsewhere, where no key hears it. */
+  /** Off the key with the press still on, or the press no longer counts: its lift and its click type nothing. */
   function leave(pointerId: number) {
     if (press.current?.id !== pointerId) return;
     end();
@@ -87,7 +91,7 @@ function Key({ label, disabled, downRef, target, onPress, onHold, children }: Re
     const settle = isPrimary || before?.id === pointerId ? before?.drop : before?.type;
     settle?.();
     press.current = { id: pointerId, x: clientX, y: clientY, field };
-    downRef.current = { id: pointerId, type: finish, drop: end };
+    downRef.current = { id: pointerId, type: finish, drop: () => leave(pointerId) };
     if (onHold) hold.current = setTimeout(() => finish(onHold), HOLD_MS);
   }
   function onPointerMove({ pointerId, clientX, clientY }: PointerEvent) {

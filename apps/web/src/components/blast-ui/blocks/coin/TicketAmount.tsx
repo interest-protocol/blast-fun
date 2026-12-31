@@ -12,8 +12,8 @@ import styles from "./ticket-form.module.css";
 
 /** What a trade brings, and the ticker its figure is in. */
 export type TicketGet = Omit<ComponentProps<typeof TradePanel>, "kind" | "className"> & Readonly<{ symbol: string | null }>;
-/** What you pay. `dollar`: its coin is a dollar, so the amount reads as one ("$50"). */
-export type TicketPay = TicketGet & Readonly<{ dollar?: boolean }>;
+/** What you pay. `coinType`: which coin the amount is of, null until it is known. `dollar`: it is a dollar, so the amount reads as one ("$50"). */
+export type TicketPay = TicketGet & Readonly<{ coinType: string | null; dollar?: boolean }>;
 
 /** The one large amount, what it brings, and one line of what to know before the press. */
 export function TicketAmount({ id, pay, get, waiting, alerts, error, notice }: Readonly<{ id: string; pay: TicketPay; get?: TicketGet; waiting: boolean; alerts: readonly FormFact[]; error: string | null; notice: ReactNode }>) {

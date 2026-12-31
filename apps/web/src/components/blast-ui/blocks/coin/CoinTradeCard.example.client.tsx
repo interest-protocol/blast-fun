@@ -117,7 +117,7 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
       <div id={`story-trade-panel-${side}`} role="tabpanel" aria-labelledby={`story-trade-tab-${side}`} className={styles.card}>
         <TicketForm aria-label={verb} side={side}
           pay={{
-            label: side === "buy" ? "You pay" : "You sell", labelFor: "story-amount", symbol: setup.pay.symbol, dollar: setup.pay === USDC,
+            label: side === "buy" ? "You pay" : "You sell", labelFor: "story-amount", symbol: setup.pay.symbol, coinType: setup.pay.symbol, dollar: setup.pay === USDC,
             balance: <PayBalance story={story} setup={setup} />,
             value: amount,
             amount: <TextField line id="story-amount" value={amount} placeholder="0" inputMode="decimal" autoComplete="off" aria-invalid={story === "over"} {...decimalFieldProps(setAmount)} />,
