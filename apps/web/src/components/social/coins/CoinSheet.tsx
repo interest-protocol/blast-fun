@@ -1010,7 +1010,7 @@ function WithdrawForm({
     setBusy(true);
     setFailed(null);
     const done = await onWithdraw(ask, pressOf(), unconfirmed?.attempt).catch((error: unknown) => {
-      setFailed(publicErrorMessage(error, "Withdrawal could not be confirmed. Try again to check it.", "execution_unconfirmed"));
+      setFailed(publicErrorMessage(error, unconfirmed ? "Withdrawal could not be confirmed. Try again to check it." : "We can’t tell if this was sent. Check your wallet before trying again.", "execution_unconfirmed"));
       return unconfirmed?.attempt ?? false;
     }).finally(() => {
       sending.current = false;

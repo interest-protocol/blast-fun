@@ -49,7 +49,7 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   assert.ok(send);
   await act(async () => send.click());
   assert.equal(send.hasAttribute("disabled"), false);
-  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /could not be confirmed/);
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Check your wallet before trying again/);
   await act(async () => send.click());
   assert.equal(attempts, 2);
   assert.equal(document.querySelector('[role="alert"]'), null);
@@ -377,7 +377,7 @@ test("a confirmed presale buy closes the coin window, and a failed read behind i
   assert.equal(dismissed, 1, "a confirmed buy closes its window");
   await act(async () => root.render(render({ status: "error" }, false)));
   assert.equal(container.querySelector('[role="alert"]')?.textContent, undefined);
-  assert.doesNotMatch(container.textContent!, /could not load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
+  assert.doesNotMatch(container.textContent!, /could not load|Check your wallet before trying again|didn’t load|Not enough|Choose another coin/);
 });
 
 test("a searched holding outside the initial wallet page opens its withdrawal form", async (t) => {
