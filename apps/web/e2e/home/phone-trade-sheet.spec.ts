@@ -92,17 +92,18 @@ test("a figure put in the middle of the amount stays there, and a paste is never
   await sheet.getByRole("button", { name: "Buy $9 of AUG" }).waitFor();
   await pick(0, 1);
   await paste("1,5");
-  // It would leave 1.5.00: the field keeps its 9.00 and the page says why, clear of the button and the keys.
+  // It would leave 1.5.00: the field is empty, so the 9.00 can't be sent, and the page says why, clear of the button and the keys.
   const said = page.locator("[data-sonner-toast]");
   await said.getByText("That isn’t a plain number").waitFor();
-  assert.equal(await field.inputValue(), "9.00");
+  assert.equal(await field.inputValue(), "");
+  await paste("9.00");
   await pick(0, 4);
   await paste("1,234");
   await said.getByText("1,234 can be read two ways").waitFor();
-  await said.getByText("Nothing changed. Use 1234 or 1.234.").waitFor();
-  assert.equal(await field.inputValue(), "9.00");
-  await sheet.getByRole("button", { name: "Buy $9 of AUG" }).click({ trial: true });
-  await sheet.getByRole("button", { name: "5", exact: true }).click({ trial: true });
+  await said.getByText("The field is now empty. Use 1234 or 1.234.").waitFor();
+  assert.equal(await field.inputValue(), "");
+  await sheet.getByRole("button", { name: "5", exact: true }).tap();
+  await sheet.getByRole("button", { name: "Buy $5 of AUG" }).click({ trial: true });
   await pick(0, 99);
   await paste("1,5");
   await sheet.getByRole("button", { name: "Buy $1.50 of AUG" }).waitFor();
@@ -168,10 +169,12 @@ test("a chart drawn anew stands over the sheet too, and a phone on its side gets
   const [chart, box] = [(await plot.boundingBox())!, (await sheet.boundingBox())!];
   assert.ok(Math.abs(chart.y + chart.height - box.y) <= 1, `it ends at the sheet: ${chart.y + chart.height} and ${box.y}`);
   await close();
-  const closed = await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom }));
+  const standing = () => plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom }));
+  const closed = await standing();
   await page.reload();
   await plot.waitFor({ timeout: 60_000 });
-  assert.deepEqual(closed, await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom })), "as the page would be had it opened that way");
+  // A page that just loaded may replace its chart as it is read.
+  await eventually(async () => isDeepStrictEqual(await standing(), closed), "as the page would be had it opened that way");
 });
 
 test("the fees' total stands by the button, and one tap lists each fee and the least you get", async (t) => {
@@ -179,7 +182,8 @@ test("the fees' total stands by the button, and one tap lists each fee and the l
   await type("5");
   const total = sheet.getByRole("button", { name: /^Fees/ });
   await sheet.getByRole("button", { name: "Buy 5 SUI of MOON" }).waitFor();
-  assert.equal((await total.innerText()).replace(/\s+/g, " "), "Fees $0.16");
+  // In SUI until SUI's price is read.
+  await eventually(async () => (await total.innerText()).replace(/\s+/g, " ") === "Fees $0.16", "the total in dollars");
   await total.tap();
   const list = sheet.getByLabel("Fees and terms");
   for (const label of ["You get at least", "Curve fee", "Network fee", "Exchange rate", "Max slippage"]) assert.ok(await list.getByText(label, { exact: true }).isVisible(), label);
@@ -237,17 +241,29 @@ test("an order's keys come with the field that is pressed, wherever the finger l
   await keys.waitFor({ state: "detached" });
 });
 
-test("while the last buy may still go through, the first press only asks, and nothing moves or is cut", async (t) => {
-  const { page, sheet, type } = await openSheet(t, "MOON", { width: 375, height: 553, openBuy: true });
+for (const width of [320, 375]) test(`${width}: while the last buy may still go through, the first press only asks, a low payout still shows, and nothing moves or is cut`, async (t) => {
+  const { page, sheet, type } = await openSheet(t, "AUG", { width, height: 553, openBuy: true });
+  // Two fifths of the money would be lost. Astra, 2026-12-31: the word about the last buy stood in place of that warning.
+  await page.route("**/api/social/trades/quote", async (route) => {
+    const response = await route.fetch();
+    const quote = await response.json();
+    await route.fulfill({ response, json: { ...quote, amount_out_usd: (Number(quote.amount_in_usd) * .6).toFixed(2), price_impact_bps: 2_300 } });
+  });
   const zero = sheet.getByRole("button", { name: "0", exact: true });
   await type("5");
   const buy = sheet.locator("[data-trade]");
   const still = [await top(zero), await top(buy)];
   await sheet.getByText("Your last buy may still go through").waitFor({ timeout: 45_000 });
+  const warning = sheet.locator("[data-trade-panel=pay] p").filter({ hasText: "Low payout" });
+  await warning.waitFor();
+  assert.match((await warning.textContent())!, /Price impact/);
   await buy.tap();
   await sheet.getByRole("button", { name: "You may buy twice. Confirm buy" }).waitFor();
+  assert.ok(await warning.isVisible(), "beside the word about the last buy");
   assert.deepEqual([await top(zero), await top(buy)], still);
-  assert.equal(await sheet.locator("[data-transaction-form]").evaluate((form) => form.scrollHeight - form.clientHeight), 0, "the message has room");
+  // The narrowest phone needs one line more for both: the shares scroll by that much under the keys.
+  const over = await sheet.locator("[data-transaction-form]").evaluate((form) => form.scrollHeight - form.clientHeight);
+  assert.ok(over <= (width < 360 ? 16 : 0), `the message and the warning have room, but for ${over}px`);
   assert.equal(await page.getByRole("dialog").count(), 1, "no wallet was asked");
 });
 

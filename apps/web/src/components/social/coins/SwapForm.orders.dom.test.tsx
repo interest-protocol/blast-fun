@@ -362,10 +362,11 @@ for (const tab of ["Limit", "DCA"] as const) test(`${tab}: only an amount the or
     await type("amount", odd);
     assert.deepEqual([field("amount").value, worth()], [odd, null]);
   }
-  await type("amount", "5000");
   for (const text of ["1,234", "1,2,3", "1 234,56"]) {
+    await type("amount", "5000");
+    assert.equal(worth(), good);
     await act(async () => { field("amount").select(); pasteText(field("amount"), text); });
-    assert.deepEqual([field("amount").value, worth()], ["5000", good], text);
+    assert.deepEqual([field("amount").value, worth()], ["", null], text);
   }
 });
 

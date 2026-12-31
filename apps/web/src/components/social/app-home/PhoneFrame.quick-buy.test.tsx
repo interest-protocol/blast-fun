@@ -59,10 +59,10 @@ test("the open quick buy sheet never shows another tab's coin with this tab's am
     await type(odd);
     assert.deepEqual([field().value, saved()], [odd, "7"]);
   }
-  await type("7");
   for (const text of ["1,234", "1,2 4", "1 234,56"]) {
+    await type("7");
     await act(async () => { field().select(); pasteText(field(), text); });
-    assert.deepEqual([field().value, saved()], ["7", "7"], text);
+    assert.deepEqual([field().value, saved()], ["", "7"], text);
   }
   await type("2,5");
   assert.deepEqual([field().value, saved()], ["2.5", "2.5"]);

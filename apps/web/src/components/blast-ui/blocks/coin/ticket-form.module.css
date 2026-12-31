@@ -11,8 +11,9 @@
 
 /* The amount and its two lines hold one height; only a long failure takes more. */
 .hero { --amount-max-size: 3.25rem; --amount-line: 3.5rem; display: flex; flex-direction: column; justify-content: center; min-block-size: 6.75rem; text-align: center; }
-/* A message of three lines gets its room from the amount, so nothing under it moves. */
-.hero[data-long] { --amount-max-size: 2.25rem; --amount-line: 2.5rem; }
+/* A message of three lines gets its room from the amount, so nothing under it moves. One with a warning beside it takes more. */
+.hero[data-room="some"] { --amount-max-size: 2.25rem; --amount-line: 2.5rem; }
+.hero[data-room="more"] { --amount-max-size: 1.5rem; --amount-line: 1.5rem; }
 .hero > * { min-inline-size: 0; }
 .hero > [data-amount-fit] { flex: none; inline-size: 100%; }
 .amount { display: flex; align-items: baseline; justify-content: center; font-size: var(--amount-font-size, 3.25rem); font-weight: 600; line-height: var(--amount-line); block-size: var(--amount-line); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -36,7 +37,7 @@
 .worth { color: var(--muted); }
 .status { min-block-size: 1.25rem; overflow-wrap: anywhere; }
 /* Two lines of a message fit in the height the amount always has, so the shares under it stay whole. */
-.status > :is([role="alert"], [role="status"]) { line-height: 1rem; }
+.status > :is([role="alert"], [role="status"], [role="alert"] + p, [role="status"] + p) { line-height: 1rem; }
 .held { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .75rem; }
 .alerts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .75rem; }
 .alerts b { font-weight: 600; }
@@ -50,7 +51,8 @@
 /* The foot stands on the sheet's own ground, over what scrolls behind it. */
 .foot { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-direction: column; margin-inline: -.5rem; padding-inline: .5rem; background: var(--card); }
 .keys { block-size: var(--ticket-keys, 11rem); }
-.fees { max-block-size: var(--ticket-keys, 11rem); overflow-y: auto; overscroll-behavior: contain; padding-block: var(--blast-space-2); }
+/* As wide as the foot: the slippage choices hang half a rem past the figures over them, and a list that scrolls would slide by that much. */
+.fees { max-block-size: var(--ticket-keys, 11rem); overflow-y: auto; overscroll-behavior: contain; margin-inline: -.5rem; padding: var(--blast-space-2) .5rem; }
 .fees[hidden] { display: none; }
 /* Opened over a trade's keys, the list takes exactly their room and that of the shares over them. */
 .ticket[data-fees-open]:not(:has([data-order-mode])) .fees { block-size: calc(var(--ticket-keys, 11rem) + 44px + 2 * var(--blast-space-1)); max-block-size: none; }

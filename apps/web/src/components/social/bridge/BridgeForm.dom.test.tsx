@@ -426,10 +426,11 @@ test("invalid source amounts stay in the input and cannot reuse a usable quote",
     await form.type("20");
     const amount = form.container.querySelector<HTMLInputElement>("input[inputmode=decimal]")!;
     const quotes = calls.quotes.length;
-    for (const text of ["1,234", "1,2 4", "1 234,56"]) {
-      await act(async () => { amount.select(); pasteText(amount, text); });
-      assert.equal(amount.value, "20", text);
-    }
+    await act(async () => { amount.select(); pasteText(amount, "1 USDC"); });
+    assert.equal(amount.value, "", "the 20 from before is not left to send");
+    assert.equal(form.summary(), undefined);
+    assert.equal(form.blocked(), true);
+    await act(async () => form.button().click());
     for (const value of ["1e-3", "-0.01"]) {
       await act(async () => {
         setInputValue(amount, value);
