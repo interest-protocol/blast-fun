@@ -5,8 +5,8 @@ import { askNodes, mainnetNodes, type SuiNodeOptions } from "@blast/server/lib/s
 
 /** Whether the chain still lets the key `signer` sign for `address` (`0x2::address_alias`); rejects when no node can say. */
 export function createWalletSignerCheck(options: Partial<SuiNodeOptions> = {}): WalletSignerCheck {
-  // A request waits for this once a day: 4 seconds at most.
-  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 2_000 });
+  // A request waits for this once a day.
+  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 4_000 });
   return (signer, address) =>
     askNodes(
       nodes,
