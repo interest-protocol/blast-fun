@@ -39,7 +39,7 @@ function infra() {
     { place: 6, trader: walletOf("ann", 1), timestamp_ms: LINKED - 5_000 },
     { place: 5, trader: walletOf("cat"), timestamp_ms: LINKED - 9_000 },
   ].map((trade) => ({ ...trade, history_known: true, gain_usd: "3", realized_usd: "5", held: "70", action: "sell_part", sold_bps: "3000", labels: ["whale", "top_trader"], amount_usd: "12", added_later: "8", cursor: `${trade.place}-1-2` }));
-  const ranks = [walletOf("dan"), walletOf("cat"), walletOf("ann"), walletOf("bob")].map((address, n) => ({ address, rank: n + 1, history_known: true, realized_usd: "0", unrealized_usd: String(100 - n), profit_usd: String(100 - n), profit_bps: "0" }));
+  const ranks = [walletOf("dan"), walletOf("cat"), walletOf("ann"), walletOf("bob")].map((address, n) => ({ address, balance: "70", held_bps: "10000", rank: n + 1, history_known: true, realized_usd: "0", unrealized_usd: String(100 - n), profit_usd: String(100 - n), profit_bps: "0" }));
   const bodies: Asked[] = [];
   let rankings = 0;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {

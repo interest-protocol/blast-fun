@@ -42,7 +42,8 @@ export const PAD_COINS_QUERY = Object.keys(LISTS) as readonly (keyof typeof LIST
 
 /** Blast's trades can have a fourth number. */
 const TRADE_CURSOR = /^[0-9]{1,16}(?:-[0-9]{1,10}){2,3}$/;
-const MILLIS = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
+/** No longer than a number keeps exactly. */
+const MILLIS = z.string().regex(/^(0|[1-9][0-9]{0,14})$/);
 const ORDER = z.enum(["desc", "asc"]);
 
 const TRADES = {
@@ -93,6 +94,12 @@ const PLAIN = new Set(["limit", "before"]);
 /** Whether a coin's trades or holders are asked for by what blast-infra's ledger of wallets knows. */
 export function asksLedger(values: ReadonlyMap<string, string>): boolean {
   return [...values.keys()].some((name) => !PLAIN.has(name));
+}
+
+/** Whether the holders asked for are the largest ones, in the words of a query: blast-infra lists those also while its ledger is too far back. */
+export function asksLargest(values: ReadonlyMap<string, string>): boolean {
+  return ["balance", "value"].includes(values.get("sort") ?? "balance") && (values.get("order") ?? "desc") === "desc"
+    && !["pnl", "trend", "label"].some((name) => values.has(name));
 }
 
 function checked(values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): [string, string][] {
@@ -201,7 +208,9 @@ const FIGURE = z.string().nullable();
 const sure = <Name extends string>(...figures: readonly Name[]) =>
   z.looseObject({ history_known: z.boolean().nullable(), ...(Object.fromEntries(figures.map((name) => [name, FIGURE])) as Record<Name, typeof FIGURE>) })
     .refine((row) => row.history_known === true || figures.every((name) => (row as Record<string, unknown>)[name] === null));
-const MADE = sure("realized_usd", "unrealized_usd", "profit_usd", "profit_bps");
+/** Whose the figures are, and what it holds: that is `null` for a coin whose balances are not known. */
+const WALLET = z.looseObject({ address: z.string().regex(SUI_OBJECT_ID_PATTERN), balance: FIGURE });
+const MADE = sure("realized_usd", "unrealized_usd", "profit_usd", "profit_bps").and(WALLET);
 /** What a wallet's coins cost it is told where it holds them, not in a ranking. */
 const HELD = MADE.and(sure("cost_usd"));
 const TRADE = sure("gain_usd", "realized_usd").and(z.looseObject({ trader: z.string().nullable(), timestamp_ms: z.number() }));
@@ -209,7 +218,7 @@ const TRADE = sure("gain_usd", "realized_usd").and(z.looseObject({ trader: z.str
 const RANKED_BY = { profit: "profit_usd", realized: "realized_usd", bought: "bought_usd", sold: "sold_usd" } as const;
 const ranked = (sort: string) => {
   const by = RANKED_BY[TRADERS.sort.safeParse(sort).data ?? "profit"];
-  return MADE.and(z.looseObject({ rank: z.number().nullable(), [by]: FIGURE }))
+  return MADE.and(sure("held_bps")).and(z.looseObject({ rank: z.number().nullable(), [by]: FIGURE }))
     .refine((row) => row.rank === null || typeof (row as Record<string, unknown>)[by] === "string");
 };
 
@@ -223,13 +232,20 @@ const ledgerRows = {
 } as const satisfies Record<PadLedgerList, (sort: string) => z.ZodRawShape>;
 
 export type PadLedgerPage = Readonly<{ wallets_checkpoint: number; [field: string]: unknown }>;
+const page = <Checkpoint extends z.ZodType>(checkpoint: Checkpoint, list: PadLedgerList, sort: string) => z.looseObject({ wallets_checkpoint: checkpoint, ...ledgerRows[list](sort) });
+const CHECKPOINT = z.number().int().nonnegative();
 /**
  * `body` when it is `list` in the order of `sort`, from a reader whose ledger of wallets is up to date: it says how far that goes, and
  * tells no profit or rank it is not sure of. One whose ledger is too far back says `null` there. An older reader takes a filter it doesn't
  * know for none and answers with everybody's rows, without `wallets_checkpoint`. Neither is the list asked for, so both are `null` here.
  */
 export function padLedgerPage(list: PadLedgerList, body: unknown, sort = "profit"): PadLedgerPage | null {
-  return z.looseObject({ wallets_checkpoint: z.number().int().nonnegative(), ...ledgerRows[list](sort) }).safeParse(body).data ?? null;
+  return page(CHECKPOINT, list, sort).safeParse(body).data ?? null;
+}
+
+/** Whether `body` is a list that is there without the ledger too, from a reader that knows of one: its checkpoint can be `null`. */
+export function isPadList(list: PadLedgerList, body: unknown): boolean {
+  return page(CHECKPOINT.nullable(), list, "profit").safeParse(body).success;
 }
 
 /** Whether a list holds Blast's coins of `creator` alone. A reader that knows the filter names it; an older one answers with everybody's. */

@@ -161,9 +161,9 @@ test("one wallet's part in a coin is read for its viewer alone", async () => {
 test("a list is relayed only from a reader that knows what was asked, and only for what it is sure of", async () => {
   const provenance = { checkpoint: 9, timestamp_ms: COMMITTED_MS };
   const figures = { realized_usd: null, unrealized_usd: null, profit_usd: null, profit_bps: null, cost_usd: null };
-  const row = { ...figures, history_known: true, profit_usd: "0", rank: 1 };
-  const unknown = { ...figures, history_known: false, rank: null };
   const other = `0x${"7".repeat(64)}`;
+  const row = { ...figures, address: other, balance: "1", held_bps: null, history_known: true, profit_usd: "0", rank: 1 };
+  const unknown = { ...row, ...figures, history_known: false, rank: null };
   const at = async (path: string, body: object, status = 200) => {
     const blast = infra(() => ({ status, body: JSON.stringify(body) }));
     const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(path), testClient());
@@ -190,6 +190,16 @@ test("a list is relayed only from a reader that knows what was asked, and only f
   for (const rows of [[row], [unknown], []]) assert.deepEqual(await sorted(rows, null), refused, "nothing is known without the ledger");
   // A row that leaves out what it doesn't know is of a reader that says something else.
   for (const rows of [[{}], [{ address: other, balance: "1" }], [{ ...row, cost_usd: undefined }]]) assert.deepEqual(await sorted(rows), refused);
+  for (const rows of [[{ ...row, address: undefined }], [{ ...row, balance: undefined }]]) assert.deepEqual(await sorted(rows), refused);
+  // The largest holders are there without the ledger, in any words that ask for them: a reader that knows the words says so.
+  for (const query of ["offset=100", "sort=balance", "sort=value&order=desc&limit=5"]) {
+    const behind = { provenance, wallets_checkpoint: null, holders: [unknown] };
+    assert.deepEqual(await at(`/pads/coins/${LAUNCH}/holders?${query}`, behind), [200, behind], query);
+    assert.deepEqual(await at(`/pads/coins/${LAUNCH}/holders?${query}`, holders), refused, query);
+  }
+  for (const query of ["sort=balance&order=asc", "sort=value&label=dev"]) {
+    assert.deepEqual(await at(`/pads/coins/${LAUNCH}/holders?${query}`, { provenance, wallets_checkpoint: null, holders: [unknown] }), refused, query);
+  }
   for (const path of [`/pads/coins/${LAUNCH}/traders`, `/pads/coins/${LAUNCH}/wallets/${WALLET}`]) {
     assert.deepEqual(await at(path, { error: { code: "not_found", message: "no such route" } }, 404), [404, PRIVATE], path);
   }
@@ -197,6 +207,7 @@ test("a list is relayed only from a reader that knows what was asked, and only f
   assert.equal((await traders([row, unknown], unknown))[0], 200);
   assert.deepEqual(await traders([{ ...unknown, profit_usd: "3" }]), refused);
   assert.deepEqual(await traders([{ ...unknown, rank: 2 }]), refused);
+  assert.deepEqual(await traders([{ ...unknown, held_bps: "10000" }]), refused);
   // What it bought is known where its profit is not, and ranks it by that alone.
   const buyer = { ...unknown, bought_usd: "11", rank: 1 };
   assert.equal((await traders([buyer], buyer, "?period=7d&sort=bought"))[0], 200);
@@ -292,6 +303,7 @@ test("parameters are strict: only the page's query keys, once each, canonical ID
     `/pads/coins/${LAUNCH}/trades?limit=201`,
     `/pads/coins/${LAUNCH}/trades?min_usd=010`,
     `/pads/coins/${LAUNCH}/trades?trader=0x1`,
+    `/pads/coins/${LAUNCH}/trades?from=9999999999999999`,
     `/pads/coins/${LAUNCH}/holders?label=whale`,
     `/pads/coins/${LAUNCH}/holders?wallets=${WALLET}`,
     `/pads/coins/${LAUNCH}/traders?period=1h`,

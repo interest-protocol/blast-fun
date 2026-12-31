@@ -26,7 +26,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, asksLedger, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath, type PadLedgerList } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, asksLargest, asksLedger, isPadList, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath, type PadLedgerList } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { PAD_HOME_PADS, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
@@ -585,7 +585,11 @@ function padRoute([list, launchId, sub, address, ...rest]: readonly string[], pa
       ...(creator === null ? {} : { answers: (body) => padCoinsOf(creator, body), listed: true }),
     };
   }
-  const filtered = (own: "trades" | "holders") => (asksLedger(new Map(params)) ? fromLedger(own) : {});
+  const asked = new Map(params);
+  const filtered = (own: "trades" | "holders") => {
+    if (!asksLedger(asked)) return {};
+    return own === "holders" && asksLargest(asked) ? { answers: (body: unknown) => isPadList(own, body) } : fromLedger(own);
+  };
   switch (sub) {
   case undefined:
     return { route: "coin", path: () => (marketQuery(params, []), padCoinPath(launchId)), cache: shortCache };

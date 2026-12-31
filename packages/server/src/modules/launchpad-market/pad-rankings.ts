@@ -34,7 +34,7 @@ function rankedCoin(url: URL, body: unknown): string | null {
   const [, path, list] = LISTS.exec(url.pathname) ?? [];
   if (!list) return null;
   const asked: Asked = typeof body === "string" ? (JSON.parse(body) as Asked) : Object.fromEntries(url.searchParams);
-  // Trades in several coins come from an index of each wallet's own.
+  // Trades in several coins come from an index of each wallet's own. blast-infra bounds them itself, and they would have no one coin to rest.
   const [named, ...others] = Array.isArray(asked.launch_ids) ? (asked.launch_ids as string[]) : [];
   const coin = path ?? named;
   if (!coin || others.length > 0) return null;
