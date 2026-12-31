@@ -2583,6 +2583,17 @@ Home's right side on a wide screen: what you hold and what it made you, above th
 | `side-panels-loading` | Loading | desktop |
 | `side-panels-empty` | No coins yet, and nobody you follow traded | desktop |
 
+### TableColumns
+
+[blocks/home/desktop/TableColumns.tsx](blocks/home/desktop/TableColumns.tsx) · examples [blocks/home/desktop/TableColumns.example.tsx](blocks/home/desktop/TableColumns.example.tsx) · `/dev/ui#blocks/home/desktop/TableColumns`
+
+Which columns the table shows, and their order.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `table-columns` | Blast’s columns | desktop |
+| `table-columns-own` | The reader’s own columns | desktop |
+
 ### LanePill
 
 [blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`
@@ -2952,7 +2963,7 @@ The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px):
 
 [blocks/home/search/SearchPanel.tsx](blocks/home/search/SearchPanel.tsx) · examples [blocks/home/search/SearchPanel.example.tsx](blocks/home/search/SearchPanel.example.tsx) · `/dev/ui#blocks/home/search/SearchPanel`
 
-The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
+The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or the Hot cards, People and Posts), Buy beside every coin, the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
 
 | Example | Title | Frame |
 | --- | --- | --- |

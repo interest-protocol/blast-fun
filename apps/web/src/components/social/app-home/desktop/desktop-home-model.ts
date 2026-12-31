@@ -33,6 +33,7 @@ import type { Board } from "../app-home-live";
 import type { LaneChoice, LiveFigures } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
+import { searchHomeCoin, type SearchHomeCoin } from "../search/search-panel-model.ts";
 import { swapMarketOf } from "../swap/swap-market-model.ts";
 import { kfmt } from "../wallet/wallet-model.ts";
 
@@ -440,14 +441,14 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
  * The board's rows, each as Home's coin view (the search panel's coins) and as the Swap dialog's market
  * (its picker's Trending and the bought coin's price line), with the figures the lanes show.
  */
-export function boardCoins(board: Board | null, figuresOf: (row: AppHomeCoin) => LiveFigures, nowMs: number): Readonly<{ views: readonly HomeCoinView[]; markets: readonly SwapMarket[] }> {
-  const views: HomeCoinView[] = [];
+export function boardCoins(board: Board | null, figuresOf: (row: AppHomeCoin) => LiveFigures, nowMs: number): Readonly<{ views: readonly SearchHomeCoin[]; markets: readonly SwapMarket[] }> {
+  const views: SearchHomeCoin[] = [];
   const markets: SwapMarket[] = [];
   if (!board) return { views, markets };
   for (const column of APP_HOME_COLUMNS) {
     for (const row of board[column]) {
       const view = homeCoinView(row, figuresOf(row), { column, hot: false, nowMs });
-      views.push(view);
+      views.push(searchHomeCoin(view, row, nowMs));
       const market = swapMarketOf(row as unknown as HomeCoin, view, column, nowMs);
       if (market !== null) markets.push(market);
     }

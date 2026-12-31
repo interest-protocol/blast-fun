@@ -71,7 +71,8 @@ import { PersonalListEmpty, PersonalListFailed, PersonalListNotice } from "./Per
 import { usePersonalRows, type Holdings, type OwnFilters } from "./use-personal-rows";
 import { rankedBy, useRankedList, type BoardLanes } from "./use-ranked-list";
 import { useTrendingFilters } from "./use-trending-filters";
-import { SwapHost, useSwap } from "./swap";
+import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import { swapToBuy, SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/HomePosts.tsx";
@@ -121,6 +122,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     return lanes ? () => boardCoins(lanes, board.figuresOf, nowMs).markets : undefined;
   }, [board, nowMs]);
   const onSwap = () => swap.open();
+  useShellAction("openSwapBuy", (action) => swap.open(swapToBuy(action)));
   const switches = useLaunchSwitches(home.tab === "launches");
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, balances, trading,

@@ -5,12 +5,14 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { SwapDialog } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
+import { decodeTradeAction } from "../../coins/swap-model.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { cashTradeCoin, withRecent, type SwapMarket, type SwapOpen } from "./swap-dialog-model.ts";
 import { SwapSession } from "./SwapSession.tsx";
@@ -50,9 +52,17 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
   return { open, host: { request, onClose } } as const;
 }
 
+/** Swap opened to buy the coin of an encoded trade; SUI is bought with USDC. */
+export function swapToBuy(action: string | undefined): SwapOpen {
+  const coin = decodeTradeAction(action)?.coin;
+  if (!coin) return {};
+  return coin.coin_type === SUI_COIN_TYPE ? { from: cashTradeCoin(USDC_COIN_TYPE), to: coin } : { to: coin };
+}
+
 /** Swap for the whole shell: the rail and the phone's tab, a cash row in the portfolio (from that coin), and the Swap key over the open portfolio. */
 export function useSwapActions(open: (what?: SwapOpener) => void) {
   useShellAction("openHomeSwap", (coinType) => open(coinType ? { from: cashTradeCoin(coinType) } : {}));
+  useShellAction("openSwapBuy", (action) => open(swapToBuy(action)));
   useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
 }
 

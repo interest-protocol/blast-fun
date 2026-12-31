@@ -22,12 +22,12 @@ import { listedCoins, SEARCH_COINS_ASKED } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import { discoverRows, followingColumn } from "../app-home-following.ts";
 import { liveFigures } from "../app-home-model.ts";
-import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
+import { homeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
 import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchHomeCoin, searchTerm, showsHot, standingCoins, type CoinMatch, type SearchHomeCoin } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
 /** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
@@ -37,7 +37,7 @@ const NO_HOT_KEY = queryKeys.home.discover("search-closed");
 const DEBOUNCE_MS = 90;
 
 type Read = Readonly<{ key: string; error: unknown; coinsFailed: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
-const NO_COINS: readonly HomeCoinView[] = [];
+const NO_COINS: readonly SearchHomeCoin[] = [];
 const EMPTY_READ: Read = { key: "", error: null, coinsFailed: false, answer: null, coins: [] };
 
 export type HomeSearchInput = Readonly<{
@@ -45,7 +45,7 @@ export type HomeSearchInput = Readonly<{
   open: boolean;
   topic: SearchTopic;
   /** Reads Home's coins with their live figures: the first matches for a typed term. */
-  coins: () => readonly HomeCoinView[];
+  coins: () => readonly SearchHomeCoin[];
   picks: readonly SearchPanelRow[];
   nowMs: number;
 }>;
@@ -120,7 +120,7 @@ function useStandingCoins(topic: SearchTopic, term: string, ranked: readonly Coi
  * coin on Home has live ones and needs no request. A pasted coin type matches in its canonical form (zero-padded,
  * `0x2` → `0x…02`), as Home's addresses are.
  */
-function useCoinResults(coins: readonly HomeCoinView[], { coinQuery, wants, read, settled }: ReturnType<typeof useSearchReads>, topic: SearchTopic, open: boolean) {
+function useCoinResults(coins: readonly SearchHomeCoin[], { coinQuery, wants, read, settled }: ReturnType<typeof useSearchReads>, topic: SearchTopic, open: boolean) {
   const answered = settled && !read.coinsFailed;
   const ranked = useMemo(
     () => wants.coins ? coinMatches(coins, listedCoins(coinQuery, read.coins, SEARCH_COINS_ASKED, answered), coinQuery, answered) : [],
@@ -133,7 +133,7 @@ function useCoinResults(coins: readonly HomeCoinView[], { coinQuery, wants, read
 }
 
 /** The picked rows on screen. A coin on Home brings its live figures, and the others share the coin rows' market read. */
-function useRecentRows(picks: readonly SearchPanelRow[], coins: readonly HomeCoinView[], topic: SearchTopic, shown: boolean): SearchPanelRow[] {
+function useRecentRows(picks: readonly SearchPanelRow[], coins: readonly SearchHomeCoin[], topic: SearchTopic, shown: boolean): SearchPanelRow[] {
   const homeRows = useMemo(() => coins.map(homeCoinRow), [coins]);
   const asked = useMemo(() => {
     const onHome = new Set(homeRows.map((row) => row.key));
@@ -147,7 +147,7 @@ function useRecentRows(picks: readonly SearchPanelRow[], coins: readonly HomeCoi
  * The Hot strip: the day's Trending order on every screen, from the read the Top 10 already holds. A coin the
  * screen itself lists brings its live figures.
  */
-function useHotCoins(coins: readonly HomeCoinView[], open: boolean, shown: boolean, nowMs: number) {
+function useHotCoins(coins: readonly SearchHomeCoin[], open: boolean, shown: boolean, nowMs: number) {
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
   const options = trendingPageOptions(HOT_WINDOW, "trending", HOME_PAGE_DEFAULT, open && shown);
@@ -157,7 +157,7 @@ function useHotCoins(coins: readonly HomeCoinView[], open: boolean, shown: boole
   const hot = useMemo(() => {
     const listed = new Map(coins.map((coin) => [coin.address, coin]));
     return hotCoinCards(discoverRows(page?.coins ?? []).map((row) => listed.get(row.coin_type)
-      ?? homeCoinView(row, liveFigures(row, { window: HOT_WINDOW, nowMs }), { column: followingColumn(row), hot: true, nowMs })));
+      ?? searchHomeCoin(homeCoinView(row, liveFigures(row, { window: HOT_WINDOW, nowMs }), { column: followingColumn(row), hot: true, nowMs }), row, nowMs)));
   }, [coins, page, nowMs]);
   return { hot, hotPending: shown && page === undefined && !failed, hotRetry: shown && failed ? { waiting, run: () => void retry() } : undefined };
 }

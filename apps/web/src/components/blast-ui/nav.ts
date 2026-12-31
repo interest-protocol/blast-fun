@@ -119,6 +119,8 @@ export type ShellActionName =
   | "openWalletUnlink"
   | "openHomeSearch"
   | "openHomeSwap"
+  /** Swap opened to buy one coin (`encodeTradeAction`): Search's Buy. */
+  | "openSwapBuy"
   /** Swap pressed on Home before Home has loaded: the shell's own copy of the same window. */
   | "openEarlySwap"
   /** The Swap key pressed over the open portfolio. */
