@@ -55,6 +55,10 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
       t.mock.method(Date, "now", () => at);
       await act(async () => { await client.refetchQueries(); await settleQueries(client); });
     },
+    /** The lists' next reads, while every name is still the one read before. */ readLists: () => act(async () => {
+      await client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("coin-people") });
+      await settleQueries(client);
+    }),
     /** Each read of who has a wallet now. */ named, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
     /** Types a name, and waits for `found`: who has the name, then what each of their wallets holds. */
     type: async (text: string, found: () => boolean) => {
@@ -176,6 +180,25 @@ for (const [since, shown] of [[0, true], [1_000, false]] as const) test(`a holde
   await waitFor(() => named.length > 0 && /nova/.test(text()) === shown, "who it is");
   await press("Find a wallet");
   await type("nova", () => shown ? /\$999/.test(text()) : /Nobody found for “nova”/.test(text()));
+});
+
+// Fails if a name read before it was taken back stands beside a trade that came after, in the list or in a search for it.
+for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) for (const search of [false, true]) test(`${key}${search ? ", searched by name," : ""} show no name taken back before the wallet's newest trade`, async t => {
+  t.after(() => { smart.of = {}; smart.since = 0; });
+  smart.of = { nova: [wallet(1)] };
+  allInView(t);
+  let trader: object = person(1, { rank: 1, last_action: "buy_more", last_action_ms: 900 });
+  const { press, readLists, text, type } = await open(t, <Table coin={coin} />, url => Response.json(url.pathname.includes("/wallets/") || url.searchParams.has("wallet")
+    ? { wallet: trader, traders: [], total: 1, next_offset: null } : { [key]: [trader], total: 1, next_offset: null }));
+  await waitFor(() => /nova/.test(text()), "who it is");
+  if (search) {
+    await press("Find a wallet");
+    await type("nova", () => /nova/.test(text()) && !/Nobody/.test(text()));
+  }
+  smart.since = Infinity;
+  trader = { ...trader, last_action: "sell_part", last_action_ms: Date.now() };
+  await readLists();
+  await waitFor(() => search ? /Nobody found for “nova”/.test(text()) : /0x7771/.test(text()) && !/nova/.test(text()), "the name to go");
 });
 
 // Fails if a purchase from before a wallet was linked stands beside the name of who has it now.

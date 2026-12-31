@@ -106,13 +106,13 @@ const NO_ROWS: readonly PadTradeRow[] = [];
 /**
  * Of the trades that a name's wallets made, those the server says were made under it, and the viewer's own. Its wallets
  * may have traded before they were that person's, so until the server says, a trade is left out. Letters that are also part
- * of an address find its trades as well.
+ * of an address find its trades as well, unless an `@` says they are a name.
  */
 function useUnderName(rows: readonly PadTradeRow[], { byName, failed, retry, pending, nobody }: ReturnType<typeof useFoundWallets>, find: string) {
   const { owns } = useOwnAmounts();
   const trades = (byName ? rows : NO_ROWS).filter(row => !owns(row.trader)).map(row => ({ position: row.position, wallet: row.trader, timestampMs: row.timestamp_ms }));
   const names = useTradeNames(trades);
-  const theirs = new Set(trades.filter(trade => goesBy(names.callsignOf(trade), find)).map(({ position }) => position));
+  const theirs = new Set(trades.filter(trade => goesBy(names.nameOf(trade)?.callsign ?? null, find)).map(({ position }) => position));
   return {
     rows: rows.filter(row => !byName || owns(row.trader) || theirs.has(row.position) || findsTrader(find, row.trader)),
     /** The search as a whole: who has the name, and which trades are theirs. */

@@ -7,7 +7,7 @@ import type { PadHolder } from "@blast/core/modules/launchpad-contract/pad-peopl
 import type { PadDevCoin } from "@blast/core/modules/launchpad-contract/pad-dev.ts";
 import type { DevCoin } from "#web/components/blast-ui/blocks/coin/dev-coins.ts";
 import { DevCoins, DevCoinsSkeleton } from "#web/components/blast-ui/blocks/coin/DevCoins.tsx";
-import { dollars, spanText, supplyText, type PersonRow } from "#web/components/blast-ui/blocks/coin/people.ts";
+import { dollars, spanText, supplyText } from "#web/components/blast-ui/blocks/coin/people.ts";
 import { PersonCell } from "#web/components/blast-ui/blocks/coin/PersonCell.tsx";
 import { TabFigures, type TabFigure } from "#web/components/blast-ui/blocks/coin/TabFigures.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -48,17 +48,17 @@ type DevOf = Readonly<{
 
 /** Who made the coin: what they hold, have locked and sold of it, the vestings they are in, what else they made, and whether they stayed in each. */
 export function DevTab({ dev, coinType, launchId, presaleId = null, launchedByOther = false }: DevOf) {
-  const now = useCommitMinute(), maker = useMaker(dev);
+  const now = useCommitMinute();
   const made = useQuery({ ...LIVE, queryKey: [...queryKeys.home.all, "dev-coins", dev], queryFn: ({ signal }) => readDevCoins(dev, signal) }, useAppQueryClient());
-  const hidden = useOwnAmounts().hides(dev), holding = useHolding(dev, launchId, hidden);
+  const hidden = useOwnAmounts().hides(dev), { figures: holding, lastMs } = useHolding(dev, launchId, hidden);
   const wallets = useMemo(() => new Set([dev]), [dev]), vestings = useVestingsOf(wallets, coinType, presaleId);
   const locked = { label: "Dev locked", name: <Explained note="Coins of theirs still locked in a vesting. What they hold leaves these out.">Dev locked</Explained>, value: vestings.locked, pending: vestings.pending };
-  const coins = made.data?.coins;
+  const coins = made.data?.coins, sales = coins?.map(coin => coin.dev?.last_sell_ms ?? null) ?? [];
   const here = coins?.find(coin => coin.coin_type === coinType || coin.launch_id === launchId);
   const rest = [locked, ...totals(made.data, made.isPending)];
   return <div className={styles.dev}>
     <div className={styles.maker}>
-      <PersonCell wallet={dev} profile={maker.profile} name={maker.name} tags={maker.tags} />
+      {holding ? <Maker dev={dev} doneMs={[lastMs, ...sales]} /> : <MakerByTrades dev={dev} coinType={coinType} sales={sales} />}
       {here && <span className={styles.made}>{launchedText(here, launchedByOther, now)}</span>}
     </div>
     {holding ? <TabFigures figures={[...holding, ...rest]} /> : <HoldingByTrades dev={dev} coinType={coinType} rest={rest} />}
@@ -84,17 +84,17 @@ const launchedText = ({ launched_ms: at }: PadDevCoin, byOther: boolean, now: nu
   at !== null && now ? `${byOther ? "This coin launched" : "Made this coin"} ${spanText(now - at)} ago` : null;
 
 /** What the dev has and sold of the coin on the page; null from a server without the read. A coin launched elsewhere has no such count. */
-function useHolding(dev: string, launchId: string | null, hidden: boolean): readonly TabFigure[] | null {
+function useHolding(dev: string, launchId: string | null, hidden: boolean): Readonly<{ figures: readonly TabFigure[] | null; /** Their last trade that these count. */ lastMs: number | null }> {
   const { data, isPending: pending } = useQuery({
     ...LIVE, queryKey: [...queryKeys.home.all, "dev-holding", launchId, dev], queryFn: ({ signal }) => readHolder(launchId!, dev, signal), enabled: launchId !== null && !hidden,
   }, useAppQueryClient());
-  if (launchId === null) return [];
-  if (hidden) return [{ label: "Dev holds", value: HIDDEN_AMOUNT }, { label: "Dev sold", value: HIDDEN_AMOUNT }];
-  if (data === null) return null;
-  return [
+  if (launchId === null) return { figures: [], lastMs: null };
+  if (hidden) return { figures: [{ label: "Dev holds", value: HIDDEN_AMOUNT }, { label: "Dev sold", value: HIDDEN_AMOUNT }], lastMs: null };
+  if (data === null) return { figures: null, lastMs: null };
+  return { lastMs: data?.wallet?.last_action_ms ?? null, figures: [
     { label: "Dev holds", value: data ? shareOf(data.wallet) : null, pending },
     { label: "Dev sold", value: data ? soldOf(data.wallet) : null, pending },
-  ];
+  ] };
 }
 
 /** The same from the wallet's own page and trades, in dollars, which every server has. What they answered without saying is left out. */
@@ -127,9 +127,19 @@ function shareOf(holder: PadHolder | null): string | null {
 /** What they sold in all, only where every trade of theirs is known. A wallet that never had any sold none. */
 const soldOf = (holder: PadHolder | null): string | null => !holder ? "$0" : holder.history_known ? dollars(holder.sold_usd) : null;
 
-/** The dev as every tab names them. What they sold since the launch stands beside it, so the wallet must have been theirs then. */
-function useMaker(dev: string): PersonRow {
-  const asked = useMemo(() => [{ ...UNKNOWN_PERSON, key: dev, wallet: dev, rank: null, profile: null, namedFrom: "launch" as const, tags: ["deployer" as const] }], [dev]);
-  const seen = useMemo(() => new Set([dev]), [dev]);
-  return usePeople(asked, seen)[0]!;
+/**
+ * The dev as every tab names them. What they sold since the launch stands beside it, here and in their other coins, so
+ * the wallet must have been theirs from then to the last of it. `doneMs`: when each was.
+ */
+function Maker({ dev, doneMs }: Readonly<{ dev: string; doneMs: readonly (number | null)[] }>) {
+  const actionMs = Math.max(0, ...doneMs.map(Number)) || null;
+  const asked = useMemo(() => [{ ...UNKNOWN_PERSON, key: dev, wallet: dev, rank: null, profile: null, namedFrom: "launch" as const, tags: ["deployer" as const], actionMs }], [dev, actionMs]);
+  const seen = useMemo(() => new Set([dev]), [dev]), { profile, name, tags } = usePeople(asked, seen)[0]!;
+  return <PersonCell wallet={dev} profile={profile} name={name} tags={tags} />;
+}
+
+/** The same beside what `HoldingByTrades` tells. */
+function MakerByTrades({ dev, coinType, sales }: Readonly<{ dev: string; coinType: string; sales: readonly (number | null)[] }>) {
+  const newest = useWalletInCoin(dev, coinType).trades?.fills[0];
+  return <Maker dev={dev} doneMs={[newest ? Number(newest.timestamp_ms) : null, ...sales]} />;
 }

@@ -31,13 +31,13 @@ export function normalized(filters: Filters): Filters {
   return (Object.keys(filters) as (keyof Filters)[]).every(key => filters[key] === CLEAR[key]) ? CLEAR : filters;
 }
 
-/** `nova`, `@nova`, `0x615d`, `fffb` and a pasted `0x615d…fffb` all find their trader. */
+/** `nova`, `@nova`, `0x615d`, `fffb` and a pasted `0x615d…fffb` all find their trader. After an `@` it is a name, never a part of an address. */
 export function findsTrader(find: string, address: string | null, callsign?: string | null): boolean {
-  const words = find.trim().toLowerCase().replace(/^@/, "");
+  const typed = find.trim().toLowerCase(), words = typed.replace(/^@/, "");
   if (!words) return true;
   if (callsign?.toLowerCase().includes(words)) return true;
   const wallet = address?.toLowerCase();
-  if (!wallet) return false;
+  if (!wallet || typed !== words) return false;
   const [start, end] = words.split(/…|\.\.\./);
   if (end !== undefined) return wallet.startsWith(start!) && wallet.endsWith(end);
   return wallet.startsWith(words) || wallet.endsWith(words);

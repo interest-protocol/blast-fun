@@ -175,7 +175,7 @@
 }
 /* A list in two lines has no column names to stand on, so it takes the space over the first trader's name. */
 @container coin-activity (width < 44rem) {
-  .connection { inset-block-start: 0; margin-block-end: -.875rem; padding-block: 0; line-height: .875rem; }
+  .connection { inset-block-start: 0; margin-block-end: -1rem; padding-block: 0; }
 }
 
 /* A wallet with its tags after it, one tap target each. */
