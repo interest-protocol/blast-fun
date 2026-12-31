@@ -10,6 +10,7 @@ import type { ExecuteResponse } from "@blast/core/modules/presale/contracts/web-
 import type { PresaleOutcomeRecorder } from "../presale/outcomes/recorder.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import { sponsorFailureReason, type SponsorFailure } from "@blast/core/modules/sponsor/failures.ts";
 import { hasDailySponsorshipLimit, recordsCommit } from "@blast/core/modules/sponsor/intents.ts";
 import {
   readJsonBody,
@@ -24,6 +25,7 @@ import type {
   SponsorExecutionRow,
   SponsorExecutionStore,
 } from "./executions.ts";
+import type { SponsorReservationStore } from "./reservations.ts";
 import { requireAnsweredBuys } from "./unanswered-buys.ts";
 import {
   GAS_POOL_EXECUTE_TIMEOUT_MS,
@@ -63,8 +65,10 @@ export type PresaleSponsorExecuteDependencies = Readonly<{
   outcomes: Pick<PresaleOutcomeRecorder, "recordSponsoredCommit">;
   /** Reserve before irreversible submission; only the conditional settlement winner attaches. */
   reserveBackground: () => AfterResponseReservation | null;
-  /** Counts wrong signatures per reservation (`presale_sponsor_bad_signature`, keyed by the reservation id). */
+  /** Counts wrong signatures and the first failure per reservation (`presale_sponsor_bad_signature`, `presale_sponsor_failure`). */
   limits: Pick<RateLimitPort, "consume">;
+  /** Counts a failed execution for the social worker's Discord alerts (`sponsorFailureReason`). */
+  failures: Pick<SponsorReservationStore, "countRefusal">;
   clock?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   /** The pool call's timeout, which also bounds how long another request waits on a fresh submission. */
@@ -231,10 +235,9 @@ export function createPresaleSponsorExecuteRoute(
       );
       work.background = undefined;
     }
-    recordPresaleMetric(METRIC, {
-      outcome: outcome.status === "success" ? "executed" : "failed_execution",
-      intent: row.intent,
-    });
+    if (outcome.status === "success")
+      recordPresaleMetric(METRIC, { outcome: "executed", intent: row.intent });
+    else await recordFailure("failed_execution", row);
     return context.json(executeResponse(row.digest, outcome));
   }
 
@@ -284,10 +287,7 @@ export function createPresaleSponsorExecuteRoute(
       throw unconfirmed(row.digest);
     }
     if (moved) {
-      recordPresaleMetric(METRIC, {
-        outcome: "unconfirmed",
-        intent: row.intent,
-      });
+      await recordFailure("unconfirmed", row);
       throw unconfirmed(row.digest);
     }
     const current = await reread(row);
@@ -315,6 +315,40 @@ export function createPresaleSponsorExecuteRoute(
     if (current.state === "reserved")
       throw new PresaleRouteError("reservation_expired");
     return answer(context, work, current);
+  }
+
+  /**
+   * Logs a failed execution and counts its reservation for the alerts, once
+   * however often it fails. A count that fails is logged and changes no answer.
+   */
+  async function recordFailure(
+    outcome: SponsorFailure,
+    row: SponsorExecutionRow,
+    cause?: string,
+  ): Promise<void> {
+    recordPresaleMetric(METRIC, {
+      outcome,
+      intent: row.intent,
+      ...(cause ? { cause } : {}),
+    });
+    // It was counted when it became unconfirmed.
+    if (row.state === "unconfirmed") return;
+    try {
+      const first = await dependencies.limits.consume(
+        "presale_sponsor_failure",
+        { attemptId: row.id },
+      );
+      if (!first.allowed) return;
+      await dependencies.failures.countRefusal(
+        sponsorFailureReason(outcome, row.intent),
+        clock(),
+      );
+    } catch (error) {
+      recordPresaleMetric(METRIC, {
+        outcome: "failure_count_failed",
+        cause: errorLabel(error),
+      });
+    }
   }
 
   /**
@@ -351,10 +385,7 @@ export function createPresaleSponsorExecuteRoute(
     work: ExecutionWork,
     row: SponsorExecutionRow,
   ): Promise<Response> {
-    recordPresaleMetric(METRIC, {
-      outcome: "pool_not_reached",
-      intent: row.intent,
-    });
+    await recordFailure("pool_not_reached", row);
     if (await executions.putBack(row.id).catch(() => false))
       throw new PresaleRouteError("service_unavailable");
     return confirm(context, work, row, clock().getTime() + confirmWindowMs);
@@ -414,22 +445,24 @@ export function createPresaleSponsorExecuteRoute(
     const now = clock();
     if (now.getTime() >= row.expiresAt.getTime())
       return expired(context, work, row, now);
-    // The reservation's exact sender must sign its exact bytes. A node that
-    // cannot check a zkLogin proof is not a wrong signature: it is not counted.
+    // A key allowed to sign for the reservation's exact sender must sign its
+    // exact bytes. A node that cannot answer is not a wrong signature: it is
+    // not counted.
     const valid = await dependencies
       .verifySignature(row.txBytes, userSignature, row.sender)
-      .catch((error: unknown) => {
-        recordPresaleMetric(METRIC, {
-          outcome: "signature_check_unavailable",
-          cause: errorLabel(error),
-        });
+      .catch(async (error: unknown) => {
+        await recordFailure("signature_check_unavailable", row, errorLabel(error));
         throw new PresaleRouteError("service_unavailable");
       });
     if (!valid) {
-      recordPresaleMetric(METRIC, { outcome: "invalid_signature" });
+      await recordFailure("invalid_signature", row);
       await countWrongSignature(row);
       throw new PresaleRouteError("invalid_signature");
     }
+    // The node may have taken seconds: an expired reservation spends no budget.
+    const checkedAt = clock();
+    if (checkedAt.getTime() >= row.expiresAt.getTime())
+      return expired(context, work, row, checkedAt);
     await dependencies.authorizeSubmission?.(row, context.request.signal);
     const buy = await requireAnsweredBuys(executions, dependencies.transactions, row, now);
     reserve(row, work);

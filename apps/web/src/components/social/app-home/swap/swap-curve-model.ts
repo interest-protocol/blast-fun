@@ -15,7 +15,9 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
+import { openSide } from "#web/components/launchpad/trade/open-trade.ts";
 import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
+import { askedMaxFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
 import { checkingLast, formNotice, lastMayLand } from "../../trade/trade-settlement.ts";
 import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
@@ -154,6 +156,8 @@ export type CurveControlsInput = Readonly<{
   state: ActionState<unknown>;
   /** The wallet's last trade of this coin, while its end is not known. */
   lastTrade: LastTrade | null;
+  /** What the button asks before a second trade while the last one may still go through (`useTradeQuestions`). */
+  repeatQuestion: string | null;
   /** The curve stopped the last press before signing, because its price had moved; the figures are the new ones. */
   moved: boolean;
   /** What the trade gives and costs (`curveQuoteRows`). */
@@ -168,7 +172,7 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const successful = state.phase === "succeeded";
   const checking = state.phase === "ambiguous" ? input.direction : input.lastTrade?.now === "checking" ? input.lastTrade.side : null;
   const problem = curveError(input);
-  const mayLand = problem === null && state.phase === "editing" && input.lastTrade?.now === "unsure" ? lastMayLand(input.lastTrade.side) : null;
+  const mayLand = problem === null && state.phase === "editing" && input.lastTrade?.now === "unsure" ? lastMayLand(openSide(input.lastTrade, input.direction)) : null;
   const pending = checking !== null;
   const busy = BUSY.has(state.phase);
   const locked = busy || successful || pending;
@@ -177,18 +181,22 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   return {
     cta,
     successful,
-    pending,
     checking: checking && checkingLast(checking),
     waiting: false,
-    review: priceChanged ? { verb: `Price changed. Confirm ${input.direction}`, priceChanged } : null,
+    review: secondLook(input, cta.enabled),
     // The new price is on the button and in the rows, so what stopped the press has nothing left to say.
     quoteError: priceChanged ? null : problem ?? mayLand,
-    cancelled: state.phase === "rejected" || mayLand !== null,
+    cancelled: state.phase === "rejected" || askedMaxFee(state) !== undefined || mayLand !== null,
     rows: { ...input.rows, priceChanged },
     reading: input.curve.status === "reading",
     locked,
     out: estimate === null ? { text: "", muted: true } : { text: estimate.outText, muted: false },
   };
+}
+
+function secondLook({ moved: priceChanged, direction, repeatQuestion }: CurveControlsInput, enabled: boolean): ControlsState["review"] {
+  if (!enabled || (!priceChanged && repeatQuestion === null)) return null;
+  return { verb: repeatQuestion ?? `Price changed. Confirm ${direction}`, priceChanged };
 }
 
 function curveButton(input: CurveControlsInput, idle: boolean): Omit<ControlsState["cta"], "busy"> {

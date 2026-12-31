@@ -19,7 +19,17 @@ async function settled(target: Locator) {
   });
 }
 
+/** A dialog whose code just arrived replaces its placeholder: styles read from the node that left are empty. */
 async function glassOf(dialog: Locator) {
+  let glass = await readGlass(dialog);
+  for (let tries = 0; glass && !glass.ink && tries < 50; tries++) {
+    await dialog.page().waitForTimeout(100);
+    glass = await readGlass(dialog);
+  }
+  return glass;
+}
+
+function readGlass(dialog: Locator) {
   return dialog.evaluate((element) => {
     const layer = element.closest(".k-glass-thick") ?? element.querySelector(".k-glass-thick");
     if (!layer) return null;

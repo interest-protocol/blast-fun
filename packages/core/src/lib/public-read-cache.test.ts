@@ -256,3 +256,14 @@ test("an answer expires ttl after it was stored, or after its read began only wh
     assert.equal(loads, expireFromReadStart ? 1 : 0, "a slow short-TTL read stays shared unless the cache opts in");
   }
 });
+
+test("a peek finds what another process stored, and never loads or takes the writer's lease", async () => {
+  const { read, redis, values, contention } = fixture();
+  const other = createPublicReadCache(redis, "test", "s".repeat(32));
+  assert.equal(await other.peek("list"), null);
+  assert.equal(values.size, 0);
+  await read("list", async () => "stored", 1_000);
+  assert.deepEqual([await other.peek("list"), contention()], ["stored", 0]);
+  const away = createPublicReadCache({ execute: async () => { throw new Error("away"); } }, "test", "s".repeat(32));
+  assert.equal(await away.peek("list"), null);
+});

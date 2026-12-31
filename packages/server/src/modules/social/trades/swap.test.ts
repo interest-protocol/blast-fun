@@ -65,7 +65,7 @@ test("a wallet-paid SUI fill excludes storage rebates from its bought amount", a
   const client = { core: { getTransaction: async () => ({
     Transaction: {
       transaction: { sender: SENDER },
-      effects: { status: { success: true, error: null }, gasUsed: { computationCost: "50", storageCost: "50", storageRebate: "200" } },
+      effects: { transactionDigest: row.digest, status: { success: true, error: null }, gasUsed: { computationCost: "50", storageCost: "50", storageRebate: "200" } },
       balanceChanges: [{ coinType: SUI, address: SENDER, amount: "1100" }],
       timestampMs: 1792400000000,
       checkpoint: "326274009",
@@ -77,6 +77,20 @@ test("a wallet-paid SUI fill excludes storage rebates from its bought amount", a
   assert.equal(executed.timestampMs, 1792400000000);
   assert.equal(executed.checkpoint, "326274009");
   assert.equal(filledOut(executed, { ...row, out_coin: SUI, fee_payer: "wallet" }), 1000n);
+});
+
+test("an answer about another transaction, or one with no checkpoint, settles nothing and is not taken for an unknown one", async () => {
+  const answer = (transactionDigest: string, checkpoint: string | null) => ({ core: { getTransaction: async () => ({
+    Transaction: {
+      transaction: { sender: SENDER },
+      effects: { transactionDigest, status: { success: true, error: null }, gasUsed: { computationCost: "1", storageCost: "1", storageRebate: "1" } },
+      balanceChanges: [], timestampMs: 1792400000000, checkpoint,
+    },
+  }) } }) as unknown as ClientWithCoreApi;
+  const read = (client: ClientWithCoreApi) => fullnodeTradeLookup(() => client).executed(row.digest!);
+  await assert.rejects(read(answer("8f7kPL6Fz4hZxVV1r7dE3nZbQnVtqcWMYrRz5p5uC2Ah", "326274009")), /did not answer about this transaction/);
+  await assert.rejects(read(answer(row.digest!, null)), /did not answer about this transaction/);
+  assert.equal((await read(answer(row.digest!, "326274009")))?.success, true);
 });
 
 test("a trade's log row: trade_buy or trade_sell, what it gets as the coin and what it gives as the quote, keyed by the trade", () => {

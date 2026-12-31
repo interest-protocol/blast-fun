@@ -1,0 +1,28 @@
+{
+  "markets": [
+    {"symbol":"BNB","name":"BNB","category":"crypto","objectId":"0x23203557211c931fac840d11627ba2e0ca9220ff796eab2f9eb6d218936366b1","initialSharedVersion":1078846682},
+    {"symbol":"BTC","name":"Bitcoin","category":"crypto","objectId":"0x4b585cafc1fae794704f89da20e3b8e1b36457fbecb2fd5ca862163c9d8e0a85","initialSharedVersion":1070552449},
+    {"symbol":"COPPER","name":"Copper","category":"commodity","objectId":"0x417d4bac6163115a6575cbb4a974f361b11426715bcd8c266f18aaed959fcce7","initialSharedVersion":1109277851},
+    {"symbol":"ETH","name":"Ethereum","category":"crypto","objectId":"0x8abca86bff604c8077991d4d7bedb2d46f859574854849270544b7f68db363a4","initialSharedVersion":1070552449},
+    {"symbol":"EURUSD","name":"Euro / US dollar","category":"currency","objectId":"0xcc954332480deec195e93cbe3137e5c8a4a4bc58e2255123e8dd477b6085ea7f","initialSharedVersion":1159505801},
+    {"symbol":"GBPUSD","name":"British pound / US dollar","category":"currency","objectId":"0x37d7d51498b5a2f65dd0d91c3e8c16c55f76550a68e237e9dac197be8c8d60ef","initialSharedVersion":1159641553},
+    {"symbol":"GOLD","name":"Gold","category":"commodity","objectId":"0x4183d55ff1f43ac9ee5db9173a30843f6740bf01849a65628a2f1315eaf1b10d","initialSharedVersion":1070552449},
+    {"symbol":"GOOGL","name":"Alphabet","category":"stock","objectId":"0x99f43143a3884c6583037f3fa19a845ab86dbac5e6012278ca335eb48ded3d0d","initialSharedVersion":1070552449},
+    {"symbol":"HYPE","name":"Hyperliquid","category":"crypto","objectId":"0xca0cac90b1508bd16eb69ad778719ec3ef5b985125beba9971fcc88fd9ed3844","initialSharedVersion":1078846682},
+    {"symbol":"LIT","name":"Lighter","category":"crypto","objectId":"0x8a8ed13e1ff7f2fa283a66e7be8c5bd1e1c0a6f874302ab3db89fd61b97596e4","initialSharedVersion":1080576954},
+    {"symbol":"NEAR","name":"NEAR Protocol","category":"crypto","objectId":"0xa9e568fb20fd0a3b34ad95f8cde19c3989690f84bd4708021fb3e916ebbe6899","initialSharedVersion":1080576954},
+    {"symbol":"NVDA","name":"NVIDIA","category":"stock","objectId":"0xc3e291492338e7a7039013916437a13e125e3e9fb5d7c1249620fd925df1d14f","initialSharedVersion":1070552449},
+    {"symbol":"PUMP","name":"Pump.fun","category":"crypto","objectId":"0x753985569d6dcbcb3ea683e24d100ff92b3d4fd1561592fae142437d2d525750","initialSharedVersion":1080576954},
+    {"symbol":"SOL","name":"Solana","category":"crypto","objectId":"0x8349359d6b5965725a3f8bba88109be4f0361425eab88c06fd4be0ead99e7caf","initialSharedVersion":1070552449},
+    {"symbol":"SPCX","name":"SpaceX","category":"stock","objectId":"0xa7a043929b30c11bcd039861a861a350e33f14c9a4bfaf97ac94114adf604cc1","initialSharedVersion":1070552449},
+    {"symbol":"SUI","name":"Sui","category":"crypto","objectId":"0x4625d5847b1cbe326296b0fcf341d1ec2663285bd9b2c9fdbb18c42292329602","initialSharedVersion":1070552449},
+    {"symbol":"TSLA","name":"Tesla","category":"stock","objectId":"0xaed91f399323ceca3dbf06333ebbaa4d4b68e83510f7d23220149fafd99176f1","initialSharedVersion":1070552449},
+    {"symbol":"UNI","name":"Uniswap","category":"crypto","objectId":"0xfce2b2062b4473f13df6e7a3f4146661f9203b47ef112bc208e1561f07faf6e4","initialSharedVersion":1092806924},
+    {"symbol":"US500","name":"US 500","category":"index","objectId":"0xb4624c8f89f22add214a853a6e935164ce5a8681fae65332b1d0dc7ce580c93e","initialSharedVersion":1092806924},
+    {"symbol":"USDJPY","name":"US dollar / Japanese yen","category":"currency","objectId":"0x9564a5c8b53566cdf6afddb9b466e3bd978caf14ce079d42b3144266f6adfd78","initialSharedVersion":1159643763},
+    {"symbol":"XAG","name":"Silver","category":"commodity","objectId":"0x9f0d62999539529711d48a0061d8546083224d920861688e3220b48274a47864","initialSharedVersion":1108972310},
+    {"symbol":"XMR","name":"Monero","category":"crypto","objectId":"0xafb4951aebc343250f74f56e77d5f15f4d1756841ab5ceae20b1f7af20b29d2f","initialSharedVersion":1092806924},
+    {"symbol":"XRP","name":"XRP","category":"crypto","objectId":"0xa17f6fe0876766f7f19b976a83c9268d2d3318ccbec80e9ab0ac4a3f59775aed","initialSharedVersion":1078846682},
+    {"symbol":"ZEC","name":"Zcash","category":"crypto","objectId":"0x74c7efd38091cfc4f62e781e233993084b9b0f663615f8731a9afe5da15a7301","initialSharedVersion":1080576954}
+  ]
+}
