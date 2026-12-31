@@ -1,5 +1,5 @@
-import { homeMarketReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { homeHoldersPageSchema, homeChartTradesPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
+import { homeHoldersPageReadSchema, homeMarketReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
+import { homeChartTradesPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 import { WorkspaceDataUnavailable } from "../live-read";
 import {
   socialHomeChartTradesPath,
@@ -58,7 +58,7 @@ export const coinMarketQuery = (coinType: string) => queryOptions({
 export function fetchCoinHolders(coinType: string, signal: AbortSignal, options: Readonly<{ limit?: number; afterRank?: number; why?: boolean; insights?: boolean; averageBuy?: boolean; holderWallet?: boolean; allTraders?: boolean; buys?: boolean }> = {}): Promise<HomeHoldersPage> {
   const { limit = HOME_HOLDERS_DEFAULT, ...asked } = options;
   const path = socialHomeHoldersPath(coinType, limit, asked);
-  return readMarketJson<HomeHoldersPage>(path, "The holders", homeHoldersPageSchema, signal);
+  return readMarketJson<HomeHoldersPage>(path, "The holders", homeHoldersPageReadSchema, signal);
 }
 
 /** The chart's big trades (at least $1,000) in `(fromMs, toMs]`. */

@@ -8,6 +8,7 @@ import { exactAtoms } from "@blast/core/lib/exact-amount.ts";
 import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap-usd.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import type { ChartPriceUpdate } from "../chart/chart-live-price.ts";
 import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
@@ -21,9 +22,12 @@ export type LiveWindow = Readonly<{
   sells: number | null;
   trades: number | null;
   volumeUsd: string | null;
-  /** What wallets paid in and took out, in dollars of the quote coin's price now. */
+  /** What wallets paid in and took out, in dollars: of the quote coin's price at the message, or with `ownRates` of each trade's own time. */
   boughtUsd: string | null;
   soldUsd: string | null;
+  ownRates: boolean;
+  /** How many of the trades have no price, which the dollars leave out. */
+  unpriced: number;
   /** The move over the window in basis points. */
   changeBps: number | null;
 }>;
@@ -119,8 +123,10 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     sells: window?.sells ?? null,
     trades: window?.trades ?? null,
     volumeUsd: window?.volume_usd ?? null,
-    boughtUsd: inUsd(window?.buy_quote),
-    soldUsd: inUsd(window?.sell_quote),
+    boughtUsd: window?.buy_usd ?? inUsd(window?.buy_quote),
+    soldUsd: window?.sell_usd ?? inUsd(window?.sell_quote),
+    ownRates: window?.buy_usd != null || window?.sell_usd != null,
+    unpriced: window?.unpriced ?? 0,
     changeBps: bpsOrNull(window?.change_bps),
   });
   const windows = frame.windows ?? null;
@@ -163,7 +169,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
 /** `next` unless `current` is newer: stats are state, the newest checkpoint wins. The holder count and the proof of a trade keep their own dates. */
 export function newerStats(current: LiveCoinStats | null, next: LiveCoinStats): LiveCoinStats {
   if (!current) return next;
-  if (current.checkpoint > next.checkpoint) return current;
+  if (newestAnswer(current, next, (stats) => stats.checkpoint) === current) return current;
   return { ...next, holderRead: next.holderRead ?? current.holderRead, tradedSinceMs: Math.max(current.tradedSinceMs, next.tradedSinceMs) };
 }
 

@@ -4,6 +4,8 @@ import clsx from "clsx";
 import { Suspense, useState, type ReactNode } from "react";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
+import { CoinFlowSkeleton } from "./CoinFlow.tsx";
+import { CoinBack } from "./CoinScrollHeader.tsx";
 import { HeaderFacts } from "./HeaderFacts.tsx";
 import { PlotSkeleton } from "./PlotSkeleton.tsx";
 import { WaitingFigure } from "./WaitingFigure.tsx";
@@ -12,9 +14,9 @@ import pending from "./CoinLoading.module.css";
 
 /**
  * Reserve the market and execution columns without a quote, account or action. `identity` and `price` are the header a
- * pressed row already knows; without them it holds their places. `chart` may draw the plot in the place it is given. `cover` is for drawing it over another page.
+ * pressed row already knows; without them it holds their places. `chart` may draw the plot in the place it is given. `cover` is for drawing it over another page. `flow`: the coin has the block of buys and sells over the ticket.
  */
-export function CoinLoading({ identity, price, chart, cover = false }: Readonly<{ identity?: ReactNode; price?: ReactNode; chart?: (waiting: ReactNode) => ReactNode; cover?: boolean }>) {
+export function CoinLoading({ identity, price, chart, cover = false, flow = true }: Readonly<{ identity?: ReactNode; price?: ReactNode; chart?: (waiting: ReactNode) => ReactNode; cover?: boolean; flow?: boolean }>) {
   const plot = <PlotSkeleton className={pending.chart} />;
   // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
   // jump sideways when the screen replaces this skeleton. Drawn over another page it leaves that page's columns alone.
@@ -26,11 +28,13 @@ export function CoinLoading({ identity, price, chart, cover = false }: Readonly<
             <div className={styles.marketChart}>
               <div className={styles.terminalHeader} data-unit-shown={price ? "" : undefined}>
                 <div data-recent-coins="" className={pending.history}><SkeletonBox /></div>
+                <CoinBack />
                 {identity ? <div className={styles.headerIdentity}>{identity}</div> : <>
                   <SkeletonBox className={pending.logo} round />
                   <SkeletonBox className={pending.name} />
                 </>}
                 <SkeletonBox className={pending.metadata} />
+                <SkeletonBox className={pending.actions} />
                 <div className={styles.headerPrice}>{price ?? <FiguresLoading />}</div>
               </div>
               {chart ? chart(plot) : plot}
@@ -39,6 +43,7 @@ export function CoinLoading({ identity, price, chart, cover = false }: Readonly<
           </div>
           <div className={styles.aside}>
             <div className={styles.pinZone}>
+              {flow && <div className={styles.flowSlot}><CoinFlowSkeleton /></div>}
               <div className={styles.card}><TradeLoading /></div>
               {identity && <ChecksLoading />}
             </div>
@@ -56,11 +61,7 @@ function FiguresLoading() {
   return <div className={styles.marketPrice} aria-hidden="true">
     <div className={styles.quote}><div className={styles.quoteLead}><span className={styles.quoteLabel} data-cap-label="" />{figure}</div></div>
     <span className={styles.capPrice}><span>Price </span>{figure}</span>
-    <HeaderFacts waiting facts={[
-      { label: "24h volume", value: undefined },
-      { label: "Holders", value: undefined },
-      { label: "USD high", value: undefined },
-    ]} />
+    <HeaderFacts waiting facts={["24h volume", "Liquidity", "Holders", "ATH", "Supply"].map((label) => ({ label, value: undefined }))} />
   </div>;
 }
 

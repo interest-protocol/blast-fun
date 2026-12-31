@@ -13,7 +13,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { useBoughtName, useCoinNameRead } = await import("./use-coin-name.ts");
-const { CoinPromoteLink, LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
+const { CoinPromoteLink, LiveCoinName, LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 type Told = Parameters<Parameters<typeof ToastRoute>[0]["show"]>;
 
@@ -313,7 +313,7 @@ test("the coin page copies the short link of a bought name", async (t) => {
   function Page() {
     const coin = { key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed: true };
     link = useBoughtName(coin);
-    return <CoinPromoteLink coin={coin} />;
+    return <><LiveCoinName coin={coin} /><CoinPromoteLink coin={coin} /></>;
   }
   const copy = () => host.querySelector<HTMLButtonElement>('button[aria-label="x69. Copy coin link"]');
   await act(async () => { root.render(withQueryClient(createTestQueryClient(), <Page />)); });

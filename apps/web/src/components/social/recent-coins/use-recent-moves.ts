@@ -12,7 +12,7 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { cachedMarkets, marketClock, marketPoll, unlistedKeys, type MarketPage } from "../coin-home/market-batch.ts";
 import { readOnReturn } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { coinsByIdsQuery, recentCoinsQuery } from "../coin-home/home-client.ts";
+import { coinPageQuery, recentCoinsQuery } from "../coin-home/home-client.ts";
 import { coinAtPrice, ownDayBps } from "../coin-home/live-market.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { openingKind } from "../app-home/home-coin-view.ts";
@@ -45,7 +45,7 @@ export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1]
 function useTerminalMove(current: string): RecentMove {
   const change = useContext(CoinPageRanges)?.["24h"];
   const header = useQuery({
-    ...coinsByIdsQuery([current], "24h", undefined, "row"),
+    ...coinPageQuery({ coinType: current }),
     enabled: false,
   }, useAppQueryClient());
   const coin = header.data?.coins.find(row => coinKey(row.coin_type) === current);

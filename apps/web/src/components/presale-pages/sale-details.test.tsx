@@ -177,7 +177,8 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
     ["https://audits.example/meridian.pdf", "nofollow noopener"],
   ]);
   assert.deepEqual(links.map((link) => link.textContent), ["Website", "X", "Telegram", "Docs", "Audit report"]);
-  const icons = [...document.querySelectorAll('.sale-head a[target="_blank"]')];
+  // After the project's own links comes the coin on the viewer's explorer, as in a coin's header.
+  const icons = [...document.querySelectorAll('.sale-head a[target="_blank"]:not([aria-label^="Explorer"])')];
   assert.deepEqual(icons.map((link) => [link.getAttribute("href"), link.getAttribute("rel")]), anchors.map(([href]) => [href, "nofollow noopener noreferrer"]), "the head's icons are the same links, and pass no search credit either");
   assert.ok(document.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
   // An audit link is never an Audited pill: only R3-23's operator-set flag is (OA-25 Q8).

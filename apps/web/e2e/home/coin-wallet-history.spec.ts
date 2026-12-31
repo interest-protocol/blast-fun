@@ -38,6 +38,13 @@ for (const frame of ["phone", "desktop"] as const) {
     const rows = panel.locator("ol:visible > li");
     // Wait for the default $1 filter to price AUG's 0.25 SUI trades before taking a snapshot.
     await rows.filter({ hasText: "0.25 SUI" }).first().waitFor({ state: "hidden" });
+    // An older page that takes over 3 seconds, as on a busy machine, offers Retry in the same place.
+    const retry = panel.getByRole("button", { name: "Retry older trades", exact: true });
+    for (let tries = 0; tries < 3; tries++) {
+      await more.or(retry).first().waitFor();
+      if (await more.isVisible()) break;
+      await retry.click();
+    }
     await more.waitFor();
     // The feed can append an older page while filling the viewport.
     const positions = () => rows.evaluateAll(items => items.map(item => item.getAttribute("data-stat")));

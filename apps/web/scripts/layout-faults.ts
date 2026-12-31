@@ -72,7 +72,8 @@ async function someChoices(page: Page) {
     const groups = new Map<Element | null, Element[]>();
     for (const node of document.querySelectorAll(selector)) {
       const { top, bottom } = node.getBoundingClientRect();
-      if (!node.checkVisibility() || node.closest("[inert], :disabled") || bottom < 0 || top > innerHeight) continue;
+      // The press itself scrolls a choice that the screen's edge cuts, so only whole ones say whether the page moved.
+      if (!node.checkVisibility() || node.closest("[inert], :disabled") || top < 0 || bottom > innerHeight) continue;
       const group = node.closest("[role=tablist], [role=radiogroup], li, header, form") ?? node.parentElement;
       groups.set(group, [...(groups.get(group) ?? []), node]);
     }

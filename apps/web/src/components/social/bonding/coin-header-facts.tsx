@@ -8,6 +8,7 @@ import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/b
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useRaiseAllTimeHigh, useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { compactFigure } from "#web/lib/market-format.ts";
 import type { MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure } from "./CoinHeaderParts.tsx";
 import { HEADER_FACT_LABELS } from "./coin-market-facts.ts";
@@ -55,20 +56,32 @@ function ChartHighFigure({ cap, listed }: Readonly<{ cap: string; listed: boolea
   </KitPopover>;
 }
 
-/** All three facts keep their columns when a read has no answer. */
-export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId, pending, listed = false }: Readonly<{
+/** The coins in circulation, short: the count the market cap multiplies. Undefined until its read answers, null when nobody knows it. */
+function useSupplyFigure(): string | null | undefined {
+  const supply = useContext(ChartMarketCapSupply);
+  return supply ? compactFigure(supply.atoms.toString(), supply.decimals) : supply;
+}
+
+/**
+ * Every figure keeps its column when a read has no answer: one on its way is a skeleton, one that did not come is a dash.
+ * `countsHolders={false}`: nobody counts this coin's holders, so it has no place for them at all.
+ */
+export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId, pending, listed = false, countsHolders = true }: Readonly<{
   facts: readonly MarketFact[]; coinType: string | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
-  pending?: ReactNode; listed?: boolean;
+  pending?: ReactNode; listed?: boolean; countsHolders?: boolean;
 }>) {
   useRaiseAllTimeHigh(coinType, price, useQuoteAtomUsd());
   const charted = useChartHigh(coinType);
   let highest: ReactNode = <WaitingFigure sample="00.0K" />;
   if (charted) highest = <ChartHighFigure cap={charted} listed={listed} />;
   else if (charted === null) highest = high ? <RecordedHighFigure high={high} /> : undefined;
-  const shown = Array.from(HEADER_FACT_LABELS, (label) => {
+  const supply = useSupplyFigure();
+  const shown = [...HEADER_FACT_LABELS].filter((label) => countsHolders || label !== "Holders").map((label) => {
     const fact = facts.find((candidate) => candidate.label === label);
-    const value = fact?.value ?? pending;
+    // A coin on its curve has no pool (null), so there is no wait to draw.
+    const value = fact?.value === null ? undefined : fact?.value ?? pending;
     return { ...fact, label, value: label === "Holders" && typeof value === "string" ? <HoldersShortcut count={value} /> : value };
   });
-  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "USD high", value: highest }]} />;
+  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "ATH", value: highest },
+    { label: "Supply", value: supply === undefined ? <WaitingFigure sample="000.0M" /> : supply ?? undefined }]} />;
 }

@@ -8,6 +8,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { CoveredPictureButton } from "#web/components/blast-ui/blocks/coin/CoveredPicture.tsx";
+import { CoinHeadline } from "#web/components/blast-ui/blocks/coin/CoinScrollHeader.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
@@ -17,7 +18,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
+import { formatChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
 
 import { numberTiming, type NumberTiming } from "./number-timing.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -147,9 +148,9 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency, delayed = false }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
-  /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, holders, the high. */
+  /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, liquidity, holders, the high and the supply. */
   facts?: ReactNode;
-  /** The figures stay but live data stopped: the status icon says so, and here only a screen reader hears it. */
+  /** The figures stay but live data stopped: the status icon says so beside each header, and here a screen reader hears it. */
   delayed?: boolean;
 }>) {
   const displayCurrency = useCoinPriceCurrency();
@@ -160,7 +161,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null)}>
     {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(timing)}>
-      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={headline} holder={holder} facts={facts} />}
+      {hasPrice && <MarketFigures coinHeader={coinHeader} delayed={delayed} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={headline} holder={holder} facts={facts} />}
       {activity}
       {coinHeader && <span className="sr-only" role="status">{delayed ? "Prices delayed" : ""}</span>}
     </div> : null}
@@ -210,8 +211,8 @@ function PriceBesideCap({ cap, price, reserve, labelled, children }: Readonly<{
 }
 
 /** The headline figure, its move and the secondary price. */
-function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
-  coinHeader: boolean;
+function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader, delayed }: Readonly<{
+  coinHeader: boolean; delayed: boolean;
   price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode; facts?: ReactNode;
 }>) {
   const lead = cap ? cap.figure : price;
@@ -227,5 +228,6 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
   const move = <HeadlineChange cap={cap} change={change} reserve={leadReserve} namesDollars={coinHeader && inQuote} />;
   const detail = cap !== undefined && <PriceBesideCap cap={cap} price={price} reserve={reserve} labelled={coinHeader}>{coinHeader ? move : holder}</PriceBesideCap>;
   if (!coinHeader) return <>{figure}{move}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}</>;
+  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}
+    <CoinHeadline delayed={delayed}><PriceSlot price={lead} reserve={leadReserve} />{move}</CoinHeadline></>;
 }

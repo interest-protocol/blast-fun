@@ -4,10 +4,9 @@ import type { TraderProfilesWithReturns } from "@blast/core/modules/social/contr
 import { replaceEqualDeep } from "@tanstack/react-query";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { EMPTY, WalletTrades } from "./wallet-trades-context.ts";
 
-const EMPTY: readonly ActivityRow[] = [];
 const LaunchWallet = createContext<string | null>(null);
-const WalletTrades = createContext(EMPTY);
 const NewestTrades = createContext(EMPTY);
 const TradesListed = createContext(true);
 const TradesPending = createContext(false);
