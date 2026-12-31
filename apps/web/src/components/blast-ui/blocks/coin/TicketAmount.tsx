@@ -15,11 +15,15 @@ export type TicketGet = Omit<ComponentProps<typeof TradePanel>, "kind" | "classN
 /** What you pay. `coinType`: which coin the amount is of, null until it is known. `dollar`: it is a dollar, so the amount reads as one ("$50"). */
 export type TicketPay = TicketGet & Readonly<{ coinType: string | null; dollar?: boolean }>;
 
+/** About what two lines hold on the narrowest phone. */
+const TWO_LINES = 84;
+
 /** The one large amount, what it brings, and one line of what to know before the press. */
 export function TicketAmount({ id, pay, get, waiting, alerts, error, notice }: Readonly<{ id: string; pay: TicketPay; get?: TicketGet; waiting: boolean; alerts: readonly FormFact[]; error: string | null; notice: ReactNode }>) {
   const { value, dollar = false, symbol } = pay;
   const unit = dollar || !symbol ? "" : ` ${symbol}`;
-  return <div className={styles.hero} data-trade-panel="pay">
+  const message = error ?? notice;
+  return <div className={styles.hero} data-long={(typeof message === "string" && message.length > TWO_LINES) || undefined} data-trade-panel="pay">
     <label className="vh" htmlFor={pay.labelFor}>{pay.label}{symbol ? `, in ${symbol}` : null}</label>
     <AmountFit value={`${dollar ? "$" : ""}${value || "0"}${unit}`}>
       <div className={styles.amount} data-empty={value === "" || undefined}>

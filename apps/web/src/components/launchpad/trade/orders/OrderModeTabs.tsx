@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { CoinTradeVisibility, onTradeModeRequest, takeTradeModeRequest } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
