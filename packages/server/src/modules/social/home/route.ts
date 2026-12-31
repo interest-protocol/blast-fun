@@ -300,7 +300,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true, includePromoted: promotedSpotsRead() }, readAt), undefined),
       ]);
       // Without it the lanes hold their curves alone, and Graduated reads the plain list: read only then, and never for a build that failed.
-      const all = sales ?? await discoverBase(db, window, "all", ctxRead, readAt);
+      // A copy, so Graduated is still assembled apart from the lanes' sales: how deep `readTopHolders` looks depends on the coins read together.
+      const all = sales ? { ...sales } : await discoverBase(db, window, "all", ctxRead, readAt);
       return assemble({ replica: db, primary: ledgerDatabase() }, ctxRead, { curves, all, ...(sales && { sales }) });
     };
     // Equal filters share one normalized key.
