@@ -5,6 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HomeActivityStreamEvent } from "@blast/core/modules/social/contracts/home.ts";
 
 import { ANSWER_TTL_MS } from "../buy-alerts/tape-names.ts";
+import { landedOver } from "./posts/home-feed.ts";
 import { boardTrades, earlyFill, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, settleTrades, tradeLine, tickerFill, withoutNobody, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
 
 const NOW = 1_800_000_000_000;
@@ -48,6 +49,14 @@ test("a transaction that filled in parts is one trade, in dollars or in the coin
   assert.deepEqual(trades.map((trade) => [trade.side, amountOf(trade)]), [["sell", "$30"], ["buy", "$60"]]);
   const quote = { ...event().quote!, usd: null };
   assert.equal(amountOf(read([event({ quote }), event({ quote, activity_id: "100:4:1:0" })])[0]!), "20 SUI", "no dollar price: every part counts");
+});
+
+test("a coin's next trade on the board is another trade, never the one a reader holds", () => {
+  const held = [quietTrade(NOW - 60_000)];
+  const bought = boardTrades([{ ...quiet("0xb::b::B", NOW), last_trade: { side: "buy", usd: "8.00", at_ms: NOW } } as unknown as AppHomeCoin]);
+  assert.equal(heldTrades(held, bought), held);
+  assert.equal(landedOver(held, [...bought, ...held]), 1, "it waits behind the button");
+  assert.equal(quietTrade(NOW).id, quietTrade(NOW).id);
 });
 
 test("a trade that both feeds bring counts once, at the market cap the server recorded", () => {

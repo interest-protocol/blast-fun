@@ -9,7 +9,7 @@ import { BoardAction } from "../../../kit/BoardAction.tsx";
 import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import thesis from "../../coin/ThesisPost.module.css";
-import { whileRead } from "../while-read.ts";
+import { onceTouched, whileRead } from "../while-read.ts";
 import type { PostFrame } from "./PostParts.tsx";
 import styles from "./PostsFrame.module.css";
 
@@ -36,7 +36,7 @@ export function PostsFrame({ frame, grid, bar, write, waiting = 0, onShowNew, on
   </div>;
   return <>
     {phone && <h2 className="vh">Theses</h2>}
-    <div aria-label="Theses" className={clsx(styles.panel, phone && ["hp-list", styles.phoneList, thesis.flat])} role="tabpanel" {...(onHold && whileRead(onHold))}>
+    <div aria-label="Theses" className={clsx(styles.panel, phone && ["hp-list", styles.phoneList, thesis.flat])} role="tabpanel" {...(onHold && (phone ? onceTouched : whileRead)(onHold))}>
       {bar}
       {pill}
       <PostSurface frame={frame} grid={grid}>

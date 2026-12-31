@@ -169,11 +169,12 @@ test("a trader to follow leaves with their profit when nobody has confirmed it f
     await act(async () => t.mock.timers.tick(ms));
     for (let turn = 0; turn < 4; turn += 1) await act(async () => { await new Promise((resolve) => setImmediate(resolve)); t.mock.timers.tick(0); });
   };
-  await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+  const show = (open: boolean) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
     <SocialViewerProvider signedIn={false}>
-      <ThesesSide guest on onHide={() => undefined} portfolio={wallet} signIn={() => undefined} />
+      {open && <ThesesSide guest on onHide={() => undefined} portfolio={wallet} signIn={() => undefined} />}
     </SocialViewerProvider>
   </AppRouterContext>)));
+  await show(true);
   await pass(0);
   assert.match(container.textContent, /mooncat\+\$812/);
   await pass(5 * 60_000 + 40_000);
@@ -185,4 +186,17 @@ test("a trader to follow leaves with their profit when nobody has confirmed it f
   busy = false;
   await pass(5 * 60_000);
   assert.match(container.textContent, /mooncat/);
+
+  // Closed for longer than that and opened again: what it kept is never drawn, not even until the clock has looked.
+  await show(false);
+  busy = true;
+  await pass(7 * 60_000);
+  let drawn = "";
+  const watch = new window.MutationObserver(() => { drawn += container.textContent; });
+  watch.observe(container, { childList: true, subtree: true, characterData: true });
+  await show(true);
+  await pass(0);
+  watch.disconnect();
+  assert.match(drawn, /Traders to follow/);
+  assert.doesNotMatch(drawn, /mooncat|812/);
 });

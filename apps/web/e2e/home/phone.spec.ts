@@ -103,13 +103,13 @@ async function checkTradeBeside(row: Locator, follow: Locator, name: string, adj
   }
 }
 
-/** Copy and Follow each keep their whole 44px. Follow stands alone on a 320px phone, in a first buy's row and beside the quantum mark. */
-async function checkRowTargets(page: Page, name: string, { adjacent, copies = true }: Readonly<{ adjacent?: "first" | "sell"; copies?: boolean }> = {}) {
+/** Copy and Follow each keep their whole 44px. Follow stands alone on a phone of 320px or less, in a first buy's row and beside the quantum mark. */
+async function checkRowTargets(page: Page, name: string, { adjacent, copies = true, widths = [320, 390, 430] }: Readonly<{ adjacent?: "first" | "sell"; copies?: boolean; widths?: readonly number[] }> = {}) {
   const copy = page.getByRole("button", { name: `Copy ${name} address` }).filter({ visible: true }).first();
   // Copy is told from its neighbours by the coin's name, which its row holds at every width.
   const row = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address`, includeHidden: true }) }).first();
   const follow = row.getByRole("button", { name: /^Follow / });
-  for (const width of [320, 390, 430]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     await row.scrollIntoViewIfNeeded();
     const both = copies && width > 320;
@@ -143,7 +143,8 @@ async function checkRowTargets(page: Page, name: string, { adjacent, copies = tr
 test("phone: the full address target copies without opening the underlying coin", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").waitFor();
-  await checkRowTargets(page, "Radial");
+  // The narrowest folded phones too: Follow is there at every width.
+  await checkRowTargets(page, "Radial", { widths: [280, 320, 390, 430] });
 });
 
 test("phone: the full address target stays clear of First buy, publication and Sell", async (t) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { WEEK_TRADERS_PATH, weekTradersSchema, type WeekTraders } from "@blast/core/modules/social/contracts/week-traders.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
@@ -35,7 +36,9 @@ export function useWeekTraders(on: boolean) {
     refetchOnWindowFocus: true,
   }, useAppQueryClient());
   const endsAtMs = data ? dataUpdatedAt + SURE_MS : null;
-  const clock = useBoundaryClock(endsAtMs, dataUpdatedAt);
+  // An answer kept from before the list was closed can have run out meanwhile: it is told by when the list opened again.
+  const [openedAtMs] = useState(Date.now);
+  const clock = useBoundaryClock(endsAtMs, Math.max(openedAtMs, dataUpdatedAt));
   const ended = endsAtMs !== null && clock >= endsAtMs;
   // Once a server without the list has said so, asking it again is no reason to draw the card.
   return !isFetched || ended ? null : data?.traders ?? [];

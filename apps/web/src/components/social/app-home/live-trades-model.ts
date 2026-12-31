@@ -126,7 +126,8 @@ export function boardTrades(rows: readonly AppHomeCoin[]): readonly LiveTrade[] 
     const last = row.last_trade;
     if (!last?.side || !listed(row, row.quote.type)) return [];
     return [{
-      id: `${LAST}${statKey(row.coin_type)}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
+      // With its time and side: the coin's next trade is news, and never takes this one's place under a reader.
+      id: `${LAST}${statKey(row.coin_type)}|${last.at_ms}|${last.side}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
       fills: new Map([["last", { usd: last.usd === null ? null : Number(last.usd), quote: null }]]),
     }];
   });

@@ -67,10 +67,15 @@ export function PostsFeed({ frame, view, bar, write, latest, ...input }: PostsFe
   // Following is the signed-in reader's own, trades too.
   const following = order === "following";
   const traded = !home.thesesOnly && (!following || signedIn);
-  // A phone's reader has the feed under the thumb all along; a desktop's while on it, or down the page.
+  // The feed holds still while somebody is on it or down the page. On a phone a touch holds it until the top is reached again.
   const [reading, setReading] = useState(false);
   const scrolled = useScrolled();
-  const still = board !== null && (frame === "phone" || reading || scrolled);
+  const [wasScrolled, setWasScrolled] = useState(scrolled);
+  if (wasScrolled !== scrolled) {
+    setWasScrolled(scrolled);
+    if (frame === "phone" && !scrolled) setReading(false);
+  }
+  const still = board !== null && (reading || scrolled);
   const live = useShownTrades({ board, latest, on: traded, following, still, nowMs });
   const trades = traded ? live.trades : NO_TRADES;
   const fresh = useFresh(trades);
@@ -115,6 +120,7 @@ export function PostsFeed({ frame, view, bar, write, latest, ...input }: PostsFe
   return <PostsFrame bar={bar} frame={frame} grid={grid} onHold={setReading} waiting={traded && live.trades && live.now ? landedOver(live.trades, live.now) : 0} write={write}
     onShowNew={() => {
       live.showNew();
+      if (frame === "phone") setReading(false);
       window.scrollTo({ top: 0 });
     }}>
     {feed()}

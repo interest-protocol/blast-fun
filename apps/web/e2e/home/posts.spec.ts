@@ -86,12 +86,12 @@ for (const frame of FRAMES) {
 
   test(`${frame}: a trade that lands under the reader waits behind the button, which puts it on top`, async (t) => {
     const { page, trades, pill } = await openTheses(t, frame);
-    if (frame === "desktop") {
-      // Nobody on the feed: it lands by itself, and never while the pointer is on it.
-      await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 10, usd: 32 });
-      await trades.first().getByRole("link", { name: /sold \$32 of PICO/ }).waitFor();
-      await trades.first().hover();
-    }
+    // Nobody on the feed: it lands by itself, and never while the pointer is on it or once a finger was.
+    await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 10, usd: 32 });
+    await trades.first().getByRole("link", { name: /sold \$32 of PICO/ }).waitFor();
+    assert.equal(await pill.count(), 0);
+    if (frame === "desktop") await trades.first().hover();
+    else await trades.first().dispatchEvent("pointerdown", { pointerType: "touch" });
     const before = await words(trades.first());
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 37.5, usd: 120 });
     await pill.waitFor();
@@ -110,6 +110,14 @@ for (const frame of FRAMES) {
     await pill.click();
     await eventually(() => page.evaluate(() => window.scrollY === 0), "back on top");
     await trades.first().getByRole("link", { name: /bought \$16 of TIDE/ }).waitFor();
+    if (frame === "desktop") return;
+    // Back on top by hand, they come in by themselves again.
+    await page.mouse.wheel(0, 700);
+    await eventually(() => page.evaluate(() => window.scrollY > 300), "down the page");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await eventually(() => page.evaluate(() => window.scrollY === 0), "back on top");
+    await stub.emitTrade({ symbol: "MINT", side: "buy", sui: 5, usd: 17 });
+    await trades.first().getByRole("link", { name: /bought \$17 of MINT/ }).waitFor();
   });
 
   test(`${frame}: a thesis's result follows its coin, and its rocket counts the press`, async (t) => {
