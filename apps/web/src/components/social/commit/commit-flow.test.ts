@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
+/** What another tab does right after this one has read something. */
+let afterRead: (() => void) | null = null;
 /** What the tabs of one browser share. No tab is ever told what another one wrote. */
 const stored: Record<string, string> = Object.create({
-  getItem: (key: string) => stored[key] ?? null,
+  getItem: (key: string) => {
+    const value = stored[key] ?? null;
+    afterRead?.();
+    return value;
+  },
   setItem: (key: string, value: string) => { stored[key] = value; },
   removeItem: (key: string) => { delete stored[key]; },
 });
@@ -800,12 +806,15 @@ async function otherTab() {
 }
 
 /** One whole press in a tab, its digest its own. `during` runs while it asks Sui, while the wallet signs and while its buy is on its way. */
-async function press(during: Partial<Record<"asking" | "signing" | "sending", () => unknown>> = {}, beside?: readonly string[]) {
+async function press(during: Partial<Record<"asking" | "signing" | "sending", () => unknown>> = {}, beside?: readonly string[], end: "success" | "failure" | "refused" = "success") {
   const { kind, full } = await offlineCommit(10_000_000 + (presses += 1));
   const digest = TransactionDataBuilder.getDigestFromBytes(full);
   const { fetcher, paths } = transport({
     [COMMITS]: () => json(built(kind)),
-    [`${SPONSOR}/`]: async () => { await during.sending?.(); return json({ digest, effects: { status: "success", gas_used: "1000" } }); },
+    [`${SPONSOR}/`]: async () => {
+      await during.sending?.();
+      return end === "refused" ? json({ error: { code: "reservation_expired" } }, 410) : json({ digest, effects: { status: end, gas_used: "1000" } });
+    },
     [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), expires_at_ms: 1 }),
     [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
   });
@@ -851,6 +860,50 @@ test("of three tabs that finish signing together, one sends and the others ask a
   const [first, ...more] = ends.filter(({ sent }) => sent);
   assert.deepEqual([first?.result.status, more], ["sent", []]);
   for (const { result } of ends.filter(({ sent }) => !sent)) assert.deepEqual(result, { status: "repeat", open: [first!.digest] });
+});
+
+test("another tab's buy is asked about wherever it falls between this tab's reads, and it can be over at any later moment", async (t) => {
+  const tab = await otherTab();
+  const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+  t.after(() => { afterRead = null; });
+  let crossed = 0;
+  for (let read = 1; ; read += 1) {
+    let reads = 0;
+    const theirs = `their buy after read ${read}`;
+    const isOn = () => reads >= read;
+    afterRead = () => {
+      if ((reads += 1) !== read) return;
+      // As the page does it: first the record, then the sale's last buy.
+      tab.sends(theirs);
+      stored[LAST] = theirs;
+    };
+    const ends = () => { if (isOn()) tab.hearsTheEnd(theirs); };
+    let sending = false;
+    const { result, sent } = await press({ asking: ends, signing: ends, sending: () => { sending = true; } });
+    afterRead = null;
+    for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+    // It came only after this tab's own check, which a lock keeps apart in a browser.
+    if (sending) break;
+    crossed = read;
+    assert.deepEqual([result, sent], [{ status: "repeat", open: [theirs] }, false]);
+  }
+  assert.ok(crossed >= 6, `${crossed} moments`);
+});
+
+for (const end of ["refused", "failure"] as const) test(`a buy that ends as ${end} moved no coins, so no other tab asks about it`, async () => {
+  const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+  const beside = await press({ signing: async () => assert.equal((await press({}, undefined, end)).sent, true) });
+  assert.deepEqual([beside.result.status, stored[LAST]], ["sent", beside.digest]);
+
+  await press({}, undefined, end);
+  assert.equal(stored[LAST], beside.digest, "the last buy that went through is the last one again");
+  const { promise: refused, resolve } = Promise.withResolvers<void>();
+  const slow = press({ sending: () => refused }, undefined, end);
+  while (stored[LAST] === beside.digest) await new Promise((each) => setImmediate(each));
+  const knowingly = await press({}, [stored[LAST]!]);
+  resolve();
+  await slow;
+  assert.equal(stored[LAST], knowingly.digest, "a later buy stays the last one");
 });
 
 test("without locks a press still checks, and is remembered", async (t) => {

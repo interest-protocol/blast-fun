@@ -12,9 +12,9 @@ import {
 } from "@blast/core/web/contracts/commit.ts";
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
-import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
+import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
-import { couldRepeat, dropOpenTrade, keepOpenTrade, lookAtTrade, type Place } from "#web/components/launchpad/trade/open-trade.ts";
+import { couldRepeat, dropOpenTrade, endOfTrade, keepOpenTrade, lookAtTrade, type Place } from "#web/components/launchpad/trade/open-trade.ts";
 import { boundsOf, readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 import { followTrade, lastMayLand, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
@@ -239,46 +239,62 @@ const lastBuy = (place: Place) => readBrowserStorage("local", lastBuyKey(place))
 type OtherBuys = Readonly<{ place: Place; beside: readonly string[] | undefined; seen: Set<string>; last: string | null }>;
 
 function otherBuys(place: Place, beside: readonly string[] | undefined): OtherBuys {
-  return { place, beside, seen: new Set(couldRepeat(place, "buy", beside).map(({ digest }) => digest)), last: lastBuy(place) };
+  // Before the list: a buy that another tab sends in between is then in one of them.
+  const last = lastBuy(place);
+  return { place, beside, seen: new Set(couldRepeat(place, "buy", beside).map(({ digest }) => digest)), last };
 }
 
 /** Stops a buy that could be the second one. */
 function stopForOtherBuys({ place, beside, seen, last }: OtherBuys): CommitResult | null {
   for (const { digest } of couldRepeat(place, "buy", beside)) seen.add(digest);
   const latest = lastBuy(place);
-  if (latest !== null && latest !== last) seen.add(latest);
+  if (latest !== null && latest !== last && endOfTrade(place, latest) !== "failed") seen.add(latest);
   if (seen.size === 0) return null;
   return { status: "repeat", open: [...new Set([...seen, ...couldRepeat(place, "buy").map(({ digest }) => digest)])] };
 }
 
-/**
- * The last check and the record of the buy that is sent next, as one step for every tab: of two that get here together
- * the second one finds the first. A browser without locks takes both without one.
- */
-async function claimBuy(others: OtherBuys, digest: string, bytes: Uint8Array): Promise<CommitResult | null> {
-  const { place } = others;
-  let claim: Readonly<{ stopped: CommitResult | null }> | undefined;
-  const step = () => {
-    const stopped = stopForOtherBuys(others);
-    if (!stopped) {
-      keepOpenTrade(place, { digest, side: "buy", sponsored: true, ...boundsOf(bytes) });
-      writeBrowserStorage("local", lastBuyKey(place), digest);
-    }
-    claim = { stopped };
-    return claim.stopped;
+/** Runs `step` while no other tab does one for this sale and wallet. A browser without locks runs it all the same. */
+async function asOneStep<Answer>(place: Place, step: () => Answer): Promise<Answer> {
+  let done: Readonly<{ answer: Answer }> | null = null;
+  const once = () => {
+    const answer = step();
+    done = { answer };
+    return done;
   };
   try {
-    return await navigator.locks.request(lastBuyKey(place), step);
+    return (await navigator.locks.request(lastBuyKey(place), once)).answer;
   } catch {
-    return claim ? claim.stopped : step();
+    return (done ?? once()).answer;
   }
 }
+
+/** The last check and the record of the buy that is sent next: of two tabs that get here together the second one finds the first. */
+const claimBuy = (others: OtherBuys, digest: string, bytes: Uint8Array) => asOneStep(others.place, () => {
+  const { place } = others;
+  const stopped = stopForOtherBuys(others);
+  const before = lastBuy(place);
+  if (!stopped) {
+    keepOpenTrade(place, { digest, side: "buy", sponsored: true, ...boundsOf(bytes) });
+    writeBrowserStorage("local", lastBuyKey(place), digest);
+  }
+  return { stopped, before };
+});
+
+/** A buy that was turned away or failed moved no coins, so no other press has to ask about it. `before`: the last buy until then. */
+const unclaimBuy = (place: Place, digest: string, before: string | null) => asOneStep(place, () => {
+  dropOpenTrade(place, digest, "failed");
+  if (lastBuy(place) !== digest) return;
+  if (before === null) removeBrowserStorage("local", lastBuyKey(place));
+  else writeBrowserStorage("local", lastBuyKey(place), before);
+});
 
 /** Stops for the other buys once Sui was asked how they ended, also ones from before a reload. */
 async function lookAtOtherBuys({ client = createMainnetClient, onPhase }: CommitDependencies, others: OtherBuys): Promise<CommitResult | null> {
   const { place, beside, seen } = others;
   const open = couldRepeat(place, "buy", beside);
   if (open.length === 0) return stopForOtherBuys(others);
+  // They stay so while Sui is asked: another tab can end and forget one meanwhile.
+  for (const { digest } of open) seen.add(digest);
   onPhase?.("checking");
   const sui = client();
   const ends = await Promise.all(open.map(async (trade) => {
@@ -370,26 +386,29 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   if (signed.status === "unsigned") return notSigned(signed);
 
   // Another tab may have sent one meanwhile.
-  return await claimBuy(others, digest, bytes) ?? sendBuy(deps, others.place, {
+  const claim = await claimBuy(others, digest, bytes);
+  return claim.stopped ?? sendBuy(deps, others.place, {
     digest,
+    before: claim.before,
     amount: order.amount,
     recorded,
     send: () => sendSponsored(inLine("executing"), reservation.reservation_id, signed.signature),
   });
 }
 
-type SignedBuy = Readonly<{ digest: string; amount: string; recorded: Awaited<ReturnType<typeof registerIntentWithin>>; send: () => Promise<Sent> }>;
+type SignedBuy = Readonly<{ digest: string; before: string | null; amount: string; recorded: Awaited<ReturnType<typeof registerIntentWithin>>; send: () => Promise<Sent> }>;
 
 /** Sends a signed buy and finds out how it ended. It is remembered until then (`claimBuy`). */
-async function sendBuy(deps: CommitDependencies, place: Place, { digest, amount, recorded, send }: SignedBuy): Promise<CommitResult> {
+async function sendBuy(deps: CommitDependencies, place: Place, { digest, before, amount, recorded, send }: SignedBuy): Promise<CommitResult> {
   deps.onPhase?.("executing");
   const sent = await send();
   if (sent.status === "refused") {
-    dropOpenTrade(place, digest, "failed");
+    await unclaimBuy(place, digest, before);
     return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
   }
   const end = await settledBuy(deps, digest, sent.executed);
-  if (end !== "pending") dropOpenTrade(place, digest, end);
+  if (end === "failed") await unclaimBuy(place, digest, before);
+  else if (end !== "pending") dropOpenTrade(place, digest, end);
   switch (end) {
     case "pending":
       return {
