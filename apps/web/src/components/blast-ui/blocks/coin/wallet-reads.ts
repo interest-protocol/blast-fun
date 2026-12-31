@@ -1,3 +1,4 @@
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { walletReadConcurrency } from "#web/lib/site.ts";
 
 type Job = { start: () => void };
@@ -34,7 +35,7 @@ export function createWalletReader(limit: number, spacingMs: number) {
       const cancel = () => { waiting.delete(job); reject(signal.reason); };
       const job = { start: () => {
         signal.removeEventListener("abort", cancel);
-        const deadline = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
+        const deadline = anyAbort([signal, AbortSignal.timeout(12_000)]).signal;
         Promise.resolve().then(() => read(deadline)).then(resolve, reject).finally(() => { active--; pump(); });
       } };
       waiting.add(job);

@@ -3,6 +3,7 @@ import { exactDecimal, exactText, unitsAt } from "@blast/core/web/exact-amount.t
 import { socialDigestSchema, socialRequestIdSchema } from "@blast/core/web/contracts/primitives.ts";
 import { z } from "@blast/core/lib/zod.ts";
 
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { socialRequestAuth, type AccessTokenSource } from "#web/components/social/social-fetch.ts";
 
@@ -134,7 +135,7 @@ export function telegramClient(token: AccessTokenSource, signal: AbortSignal) {
       ...auth,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      signal: anyAbort([signal, AbortSignal.timeout(15_000)]).signal,
       ...(body && {
         method: "POST",
         headers: { ...auth.headers, "content-type": "application/json" },

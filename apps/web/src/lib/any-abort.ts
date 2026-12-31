@@ -1,8 +1,10 @@
 /**
- * Ends with the first of `signals`, or after `timeoutMs`. `AbortSignal.any` is newer (Safari 17.4) than the oldest
- * browsers we support (`apps/web/AGENTS.md`): drop this for it once those are past it. `release` once the work is over.
+ * Ends with the first of the signals `given`, or after `timeoutMs`. `AbortSignal.any` is newer (Safari 17.4) than the oldest
+ * browsers we support (`apps/web/AGENTS.md`): drop this for it once those are past it.
+ * `release` it once the work is over when a signal outlives that work.
  */
-export function anyAbort(signals: readonly AbortSignal[], timeoutMs?: number): Readonly<{ signal: AbortSignal; release: () => void }> {
+export function anyAbort(given: readonly (AbortSignal | null | undefined)[], timeoutMs?: number): Readonly<{ signal: AbortSignal; release: () => void }> {
+  const signals = given.filter((signal) => signal != null);
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const release = () => {

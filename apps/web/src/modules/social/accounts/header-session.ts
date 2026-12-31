@@ -1,3 +1,4 @@
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { SOCIAL_ME_SIGN_IN_FIELD_HEADER, privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/session-cookies.ts";
@@ -85,7 +86,7 @@ async function readAccount(
   const startedMs = performance.now();
   const deadline = AbortSignal.timeout(HEADER_SESSION_TIMEOUT_MS);
   try {
-    const signal = AbortSignal.any([request.signal, deadline]);
+    const signal = anyAbort([request.signal, deadline]).signal;
     const response = await readMe(new Request(request.url, { headers, signal }));
     if (!response.ok) {
       // The relay answers its own 503 when either signal aborts it, so the signals say why the wait ended.

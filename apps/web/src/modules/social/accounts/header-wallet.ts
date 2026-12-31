@@ -1,3 +1,4 @@
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { socialPortfolioReadPath, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import type { ServedWallet } from "#web/components/social/served-wallet.tsx";
@@ -34,7 +35,7 @@ async function readSummary(
   const startedMs = performance.now();
   const deadline = AbortSignal.timeout(HEADER_WALLET_TIMEOUT_MS);
   try {
-    const signal = AbortSignal.any([request.signal, deadline]);
+    const signal = anyAbort([request.signal, deadline]).signal;
     const url = new URL(socialPortfolioReadPath({ summary: true, wallet: address }), request.url);
     const response = await read(new Request(url, { headers: pageReadHeaders(request, token), signal }));
     if (!response.ok) {

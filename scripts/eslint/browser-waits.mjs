@@ -55,3 +55,18 @@ export const knownNetwork = {
     };
   },
 };
+
+/** `AbortSignal.any` is missing in Safari 16.4 to 17.3, which we support, and there the call throws before anything is asked or sent. */
+export const olderSafari = {
+  meta: {
+    type: 'problem', schema: [],
+    messages: { any: 'Use anyAbort (apps/web/src/lib/any-abort.ts): Safari before 17.4 has no AbortSignal.any.' },
+  },
+  create(context) {
+    return {
+      'MemberExpression[object.name="AbortSignal"]'(node) {
+        if ((node.property.name ?? node.property.value) === 'any') context.report({ node, messageId: 'any' });
+      },
+    };
+  },
+};

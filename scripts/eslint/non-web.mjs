@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextTs from "eslint-config-next/typescript";
 import sonarjs from "eslint-plugin-sonarjs";
 import { backendLayout } from "./backend-layout.mjs";
-import { knownNetwork, watchedRef } from "./browser-waits.mjs";
+import { knownNetwork, olderSafari, watchedRef } from "./browser-waits.mjs";
 import { editInTheMiddle, screenWait } from "./test-waits.mjs";
 import { guardedReads } from "./guarded-reads.mjs";
 import { loadingWords } from "./loading-words.mjs";
@@ -290,15 +290,20 @@ export default defineConfig([
   {
     files: ["apps/web/src/**/*.tsx"],
     ignores: ["**/*.test.tsx"],
-    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "known-network": knownNetwork, "watched-ref": watchedRef, "loading-words": loadingWords, "own-figures": ownFigures, "shared-controls": sharedControls, "shared-patterns": sharedPatterns, "ssr-style": ssrStyle } } },
-    rules: { "blast-ui/known-network": "error", "blast-ui/watched-ref": "error", "blast-ui/loading-words": "error", "blast-ui/own-figures": "error", "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error", "blast-ui/ssr-style": "error" },
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "known-network": knownNetwork, "older-safari": olderSafari, "watched-ref": watchedRef, "loading-words": loadingWords, "own-figures": ownFigures, "shared-controls": sharedControls, "shared-patterns": sharedPatterns, "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/known-network": "error", "blast-ui/older-safari": "error", "blast-ui/watched-ref": "error", "blast-ui/loading-words": "error", "blast-ui/own-figures": "error", "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error", "blast-ui/ssr-style": "error" },
   },
   {
     // A style written as an attribute or as cssText is dropped by the CSP, in a hook as much as in a component.
     files: ["apps/web/src/**/*.ts"],
     ignores: ["**/*.test.ts"],
-    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "known-network": knownNetwork, "watched-ref": watchedRef, "loading-words": loadingWords, "own-figures": ownFigures, "ssr-style": ssrStyle } } },
-    rules: { "blast-ui/known-network": "error", "blast-ui/watched-ref": "error", "blast-ui/loading-words": "error", "blast-ui/own-figures": "error", "blast-ui/ssr-style": "error" },
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "known-network": knownNetwork, "older-safari": olderSafari, "watched-ref": watchedRef, "loading-words": loadingWords, "own-figures": ownFigures, "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/known-network": "error", "blast-ui/older-safari": "error", "blast-ui/watched-ref": "error", "blast-ui/loading-words": "error", "blast-ui/own-figures": "error", "blast-ui/ssr-style": "error" },
+  },
+  {
+    // Presale payments still use it. They move to anyAbort once #1947, which changes the same files, is in; then this block goes.
+    files: ["apps/web/src/components/social/commit/{CommitHost.tsx,commit-payment.ts,use-commit-swap.ts}"],
+    rules: { "blast-ui/older-safari": "off" },
   },
   {
     files: ["{apps,packages}/**/*.{test,spec}.{ts,tsx}"],

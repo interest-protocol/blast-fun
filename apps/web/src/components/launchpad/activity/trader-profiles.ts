@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
@@ -251,7 +252,7 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
   const query = useQuery({
     queryKey: [TRADER_PROFILES_QUERY, launchId, active],
     queryFn: async ({ signal }) => {
-      const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+      const details = await loadTradeDetails(traders, anyAbort([signal, AbortSignal.timeout(15000)]).signal);
       // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
       for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
       dropTakenBack(client, details.profiles);

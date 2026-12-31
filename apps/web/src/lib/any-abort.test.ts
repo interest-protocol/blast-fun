@@ -5,7 +5,7 @@ import { anyAbort } from "./any-abort.ts";
 
 test("it ends with the first signal that ends, for that one's reason", () => {
   const [one, two] = [new AbortController(), new AbortController()];
-  const { signal } = anyAbort([one.signal, two.signal]);
+  const { signal } = anyAbort([undefined, one.signal, null, two.signal]);
   assert.equal(signal.aborted, false);
   two.abort("two");
   one.abort("one");

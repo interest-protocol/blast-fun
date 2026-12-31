@@ -1,4 +1,5 @@
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
@@ -89,7 +90,7 @@ export function useWalletHolding(
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {
   const deps = browserMarketDependencies(source.expected, (url, init) => fetch(url, {
-    ...init, signal: init?.signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, init.signal]) : init?.signal ?? signal,
+    ...init, signal: anyAbort([signal, init?.signal]).signal,
   }));
   const result = await readHoldersSnapshot(coin, source.launchId, { cursor, limit: "100" }, deps);
   if (result.status !== "fresh" || result.data.kind === "refused" || result.provenance.lagMs == null) throw new Error("Holders unavailable");
