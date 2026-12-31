@@ -12,6 +12,9 @@ import type { IdentityProfile } from "./ProfileFollow.tsx";
 import { useConnectionCounts, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
 import styles from "#web/components/social/profile/Connections.module.css";
 
+/** Most accounts have few followers: a wider place would pull the wallet beside it along when the count arrives. */
+const FEW = "0";
+
 /** "1,204 followers · 312 following" (the Profile board), each a link to its list. */
 export function ProfileConnectionCounts({ profile, inline, loading = false, className }: Readonly<{ profile: IdentityProfile; inline?: boolean; loading?: boolean; className?: string }>) {
   const prefetch = usePrefetchConnections(profile.callsign);
@@ -22,7 +25,7 @@ export function ProfileConnectionCounts({ profile, inline, loading = false, clas
     {(["followers", "following"] as const).map((tab, index) => <Fragment key={tab}>
       {index > 0 ? <span aria-hidden="true">·</span> : null}
       <IntentLink href={connectionsPagePath(profile.callsign, tab)} onMouseEnter={() => prefetch(tab)} onFocus={() => prefetch(tab)}>
-        <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
+        <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>{FEW}</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
       </IntentLink>
     </Fragment>)}
     {counts.isError ? <>
@@ -37,7 +40,7 @@ function ProfileConnectionCountsSkeleton({ className }: Readonly<{ className?: s
   return <div aria-hidden="true" className={clsx(styles.counts, className)}>
     {["followers", "following"].map((label, index) => <Fragment key={label}>
       {index > 0 ? <span>·</span> : null}
-      <span className={styles.countPlaceholder}><b><SkeletonText>000</SkeletonText></b> {label}</span>
+      <span className={styles.countPlaceholder}><b><SkeletonText>{FEW}</SkeletonText></b> {label}</span>
     </Fragment>)}
   </div>;
 }

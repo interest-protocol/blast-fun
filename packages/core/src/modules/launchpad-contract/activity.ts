@@ -454,6 +454,8 @@ function parseActivityTradeFacts(row: Record<string, unknown>, kind: ActivityKin
   };
 }
 
+const AMOUNT_NAMES: ReadonlySet<string> = new Set(Object.values(KIND_RULES).flatMap(({ amounts }) => amounts.flat()));
+
 function parseActivityRow(value: unknown, field: string): ActivityRow {
   const row = record(value, field);
   const stamp = parseStamp(row, field);
@@ -479,8 +481,8 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
     throw new ContractViolation(`${field}.lifecycle`, "is set on lifecycle rows, at sub 1 and up, only");
   }
   const amountsValue = record(row.amounts, `${field}.amounts`);
-  const known: readonly string[] = rules.amounts.flat();
-  const names = Object.keys(amountsValue).filter((name) => known.includes(name)).sort();
+  // A name no kind has is an amount the server added later, so it is left out; another kind's name is a mislabelled row.
+  const names = Object.keys(amountsValue).filter((name) => AMOUNT_NAMES.has(name)).sort();
   if (!rules.amounts.some((allowed) => [...allowed].sort().join() === names.join())) {
     throw new ContractViolation(`${field}.amounts`, `are not ${kind}'s`);
   }

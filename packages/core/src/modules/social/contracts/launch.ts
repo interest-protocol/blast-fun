@@ -228,18 +228,18 @@ export const LAUNCH_UNRESOLVED_LIMIT = 16;
 const launchDigestSchema = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
 const launchRecoveredKindSchema = z.enum(["coin", "launch"]);
 /** A coin or launch an earlier approval of this draft published, read from its effects. */
-export const launchRecoveredSchema = z.strictObject({
+export const launchRecoveredSchema = z.object({
   kind: launchRecoveredKindSchema,
   digest: launchDigestSchema,
   coin_type: z.string().min(1).max(512),
   launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   /** In the draft's quote coin: what the landed launch bought, and what the draft asked for when it landed. */
-  first_buy: z.strictObject({ executed: z.number().nonnegative(), requested: z.number().nonnegative() }).optional(),
+  first_buy: z.object({ executed: z.number().nonnegative(), requested: z.number().nonnegative() }).optional(),
   reason: z.string().min(1).max(32),
   recovered_at_ms: z.number().int().nonnegative(),
 });
 /** A refunded post-quantum publishing fee; the draft is editable again. `recipient` is the wallet that paid. */
-export const launchRefundSchema = z.strictObject({
+export const launchRefundSchema = z.object({
   fee_mist: z.string().regex(/^[1-9][0-9]{0,18}$/),
   recipient: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
   payment_digest: launchDigestSchema,
@@ -248,16 +248,17 @@ export const launchRefundSchema = z.strictObject({
 });
 /**
  * Each entry point reads as absent when it does not parse, so a recovery the client cannot read
- * never stops the draft or the list from loading. Inner objects stay strict.
+ * never stops the draft or the list from loading. That fallback would also hide a refund over one
+ * field the server added later, so these objects leave an unknown field out instead of refusing it.
  */
-export const launchRecoverySchema = z.strictObject({
+export const launchRecoverySchema = z.object({
   recovered: launchRecoveredSchema.optional().catch(undefined),
   refund: launchRefundSchema.optional().catch(undefined),
   /** Earlier approvals that may still land. */
   unresolved: z.number().int().min(0).max(LAUNCH_UNRESOLVED_LIMIT),
 });
 /** A recent recovery on any of the account's drafts. `adopted: false` landed but was not attached: support settles it. */
-export const launchRecoveredDraftSchema = z.strictObject({
+export const launchRecoveredDraftSchema = z.object({
   draft_id: z.string().uuid(),
   symbol: z.string().max(32),
   kind: launchRecoveredKindSchema,

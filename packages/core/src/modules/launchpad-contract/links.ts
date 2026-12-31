@@ -184,7 +184,6 @@ const PROOF_CEILING = 10;
 /** Shown at most; an engine from before its own cap can send more, so the rest count as omitted rather than failing the answer. */
 const MEDIUM_CEILING = 2_000;
 
-
 /** A slice 2 key an older engine leaves out. */
 const absent = (value: unknown): value is null | undefined => value === null || value === undefined;
 

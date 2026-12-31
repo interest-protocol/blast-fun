@@ -5,13 +5,12 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import type { QueryResult, QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { SOCIAL_TRADE_BASE_COINS, SOCIAL_TRADE_VENUES, tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
+import { SOCIAL_TRADE_BASE_COINS, SOCIAL_TRADE_VENUES, socialTradeCoinPageSchema, tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COIN_METADATA_SQL } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
-import { isTradeCoinPage } from "#web/components/social/coins/swap-client.ts";
 import { TRADE_PRICES_SQL, TRADE_SALE_COINS_SQL } from "@blast/server/modules/social/trades/coins.ts";
 import {
   decodeTradeCoinCursor,
@@ -248,7 +247,7 @@ test("exact wallet-coin lookups share quote eligibility, including base, curated
     assert.equal(page.coins[0]!.coin_type, coinType);
     assert.equal(page.coins[0]!.presale_id, null);
     assert.equal(page.coins[0]!.usd_price, coinType === SOCIAL_TRADE_BASE_COINS.usdc ? "1" : null);
-    assert.equal(isTradeCoinPage(page), true, "the browser accepts the quote server's metadata precision");
+    assert.equal(socialTradeCoinPageSchema.safeParse(page).success, true, "the browser accepts the quote server's metadata precision");
     assert.deepEqual(validator.validate("trade-coin-page", page), { valid: true, errors: [] });
     if (coinType === type) assert.equal(page.coins[0]!.decimals, 24);
     if (coinType === brook.coinType) assert.deepEqual([page.coins[0]!.name, page.coins[0]!.decimals, page.coins[0]!.icon_url], [brook.name, 6, brook.logoUrl], "unindexed ecosystem coins use the curated identity");

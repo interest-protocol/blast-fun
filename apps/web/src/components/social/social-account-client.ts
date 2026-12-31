@@ -4,6 +4,7 @@ import { SOCIAL_ME_PATH, SOCIAL_ME_SIGN_IN_FIELD_HEADER, socialXHandleRefreshSch
 
 import { socialRequestAuth, type SocialRequestAuth } from "./social-fetch";
 import { postCreateAccount } from "./create-account-client";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 type AccountRequest = Readonly<{
   getAccessToken: () => Promise<string | null>;
@@ -31,8 +32,8 @@ export async function refreshSocialXHandle(input: Readonly<{
     });
     if (!response.ok) return false;
     const body: unknown = await response.json();
-    const parsed = socialXHandleRefreshSchema.safeParse(body);
-    return parsed.success && parsed.data.updated;
+    const parsed = parseSocialResponse(socialXHandleRefreshSchema, body);
+    return !!parsed?.data.updated;
   } catch {
     return false;
   }

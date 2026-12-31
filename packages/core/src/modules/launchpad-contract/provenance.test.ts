@@ -67,6 +67,7 @@ test("a provenance that breaks the contract is refused, never defaulted", () => 
   ]) {
     assert.throws(() => parseInfraProvenance(bad), ContractViolation, JSON.stringify(bad));
   }
+  assert.deepEqual(parseInfraProvenance({ ...WIRE, added_later: true }), parseInfraProvenance(WIRE), "a field added later is left out");
 });
 
 test("a replica watermark row carries the same provenance, read on the database's clock", () => {

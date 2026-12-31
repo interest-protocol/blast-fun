@@ -16,6 +16,11 @@ const swap = z.strictObject({
   input: asset,
   output: asset,
   net_gas_mist: z.string().regex(/^-?\d+$/),
+  // Said out loud, because a reader leaves out fields it does not know: these make it another receipt.
+  evidence: z.never().optional(),
+  extra_credit: z.never().optional(),
+  extra_recipient: z.never().optional(),
+  paid_atoms: z.never().optional(),
 });
 
 /** A receipt with reconciled net balances. Never merge with indexed fills or position accounting. */

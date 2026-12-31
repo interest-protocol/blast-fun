@@ -34,9 +34,8 @@ export function matchesSchema<Value>(schema: z.ZodType<Value>, value: unknown): 
 const objectSchemas = new Map<string, z.ZodObject>();
 
 /**
- * The fields of an answer this reader knows, each named in its own error when it is missing. A field the server added
- * later is left out and never fails the answer: a backend is released before the pages that read it, and pages stay open
- * (Jose, 2026-12-04: "schemas should not throw with unknown fields only wrong fields").
+ * The named keys of a server's object, each present unless optional. A key the server added later is
+ * left out, because blast-infra goes live before its readers. Every caller still checks each value.
  */
 export function contractObject(value: unknown, field: string, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   contractValue(recordSchema, value, field, "must be an object");

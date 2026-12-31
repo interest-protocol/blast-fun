@@ -137,6 +137,8 @@ test("a chart that conceals the migration, mixes sources or fills a gap is refus
   // A venue page naming another pool, and a page of another pool's chart.
   refuses(BLUEFIN_KEY, CETUS, /migration/);
   refuses(CURVE_KEY, BLUEFIN, /migration/);
+  // A field the server added later, on the page or on a candle, is left out.
+  assert.deepEqual(parsePoolCandlePage(CETUS_KEY, "1m", { ...withCandles(CETUS, candles.map((c) => ({ ...c, added_later: 1 }))), added_later: 1 }), parsePoolCandlePage(CETUS_KEY, "1m", CETUS));
 });
 
 test("the pool reader accepts legacy candles and empty legacy pages without a migration", async () => {

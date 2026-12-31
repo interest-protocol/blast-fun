@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
-import type { SocialSearchResponse } from "@blast/core/modules/social/contracts/search.ts";
+import { socialSearchResponseSchema, type SocialSearchResponse } from "@blast/core/modules/social/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { coinMarks, installCoinCatalog, listedCoins as catalogCoins, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { createSearchClient, isSearchResponse } from "./search-client";
+import { createSearchClient } from "./search-client";
 import {
   RECENTS_KEY,
   coinPriceAsk,
@@ -179,7 +179,7 @@ test("UI-12: the search read: the normalized term (one cached answer per term), 
   assert.equal(await createSearchClient(async () => { throw new TypeError("offline"); }).search("a"), null);
   assert.equal(await createSearchClient(async () => Response.json({ query: "a", presales: [{}], people: [] })).search("a"), null);
   assert.equal(await createSearchClient(async () => Response.json(answer)).search("x".repeat(65)), null);
-  assert.equal(isSearchResponse(answer), true);
+  assert.equal(socialSearchResponseSchema.safeParse(answer).success, true);
 });
 
 const hex64 = (n: number) => n.toString(16).padStart(64, "0");

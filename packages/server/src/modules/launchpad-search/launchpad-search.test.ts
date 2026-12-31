@@ -234,8 +234,8 @@ test("a served search parses group by group; a group that breaks the contract is
 
   const broken = structuredClone(served);
   broken.groups[0].section.data.items[0].launch.lifecycle = "hot";
-  broken.groups[1].section.data.items[0].match = "guess";
-  broken.groups[3].section.data.items[0].thesis.stance = "guess";
+  broken.groups[1].section.data.items[0].launch.lifecycle = "hot";
+  broken.groups[3].section.data.items[0].thesis.id = 7;
   broken.groups.splice(4, 0, { group: "x", section: { state: "empty", provenance: PROVENANCE } });
   const degraded = parseSearchResponse(broken);
   assert.deepEqual(degraded.groups.map((group) => [group.group, group.section.state, "reason" in group.section ? group.section.reason : null]), [
@@ -245,6 +245,11 @@ test("a served search parses group by group; a group that breaks the contract is
     ["theses", "unavailable", "contract-violation"],
     ["profiles", "unavailable", "no-source"],
   ], "an unknown group is not shown; the others keep their own state");
+
+  const newer = structuredClone(served);
+  newer.groups[1].section.data.items[0].extra = true;
+  newer.groups[3].section.data.items[0].thesis.authorIdentityId = "private";
+  assert.deepEqual(parseSearchResponse({ ...newer, extra: true }), served, "a field this page does not know is left out, never passed on");
 
   for (const garbage of [null, [], { groups: {} }]) {
     assert.throws(() => parseSearchResponse(garbage), ContractViolation, JSON.stringify(garbage));
@@ -332,6 +337,6 @@ test("failed search groups preserve their strict contract and accept only safe s
   const sanitized = parseSearchResponse({ ...body, error: { code: "SERVICE_UNAVAILABLE", message: "private provider credential" } });
   assert.equal(sanitized.error?.message, "This service is temporarily unavailable. Please retry.");
   assert.doesNotMatch(JSON.stringify(sanitized), /private provider credential/);
-  assert.deepEqual(parseSearchResponse({ ...body, added_later: "private" }), parsed, "a field added later is left out");
+  assert.deepEqual(parseSearchResponse({ ...body, extra: true }), parsed);
   assert.throws(() => parseSearchResponse({ ...body, error: { code: "unknown", message: "raw" } }), ContractViolation);
 });

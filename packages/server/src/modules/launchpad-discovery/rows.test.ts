@@ -52,8 +52,8 @@ test("a row that breaks the contract makes the section Unavailable, never a part
     const parsed = parseDiscoveryResponse({ ...body, section: { ...body.section, data: { ...body.section.data, rows } } });
     assert.deepEqual(parsed.section, { state: "unavailable", reason: "contract-violation" }, JSON.stringify(change));
   }
-  const later = body.section.data.rows.map((row) => ({ ...row, added_later: 1 }));
-  assert.deepEqual(parseDiscoveryResponse({ ...body, section: { ...body.section, data: { ...body.section.data, rows: later } } }), parseDiscoveryResponse(body), "a field added later is left out");
+  const newer = body.section.data.rows.map((row) => ({ ...row, score: 99 }));
+  assert.deepEqual(parseDiscoveryResponse({ ...body, section: { ...body.section, data: { ...body.section.data, rows: newer } } }), parseDiscoveryResponse(body), "a field added later is left out");
   assert.throws(() => parseDiscoveryResponse({ view: "hot", section: body.section }));
 });
 
