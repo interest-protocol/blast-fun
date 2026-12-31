@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, type HomeLaneCoin, type HomeLanesSnapshot } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
+import { HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, homeLaneFrameSchema as wireFrameSchema, type HomeLaneCoin, type HomeLanesSnapshot } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import { EMPTY_HOME_LANE, applyHomeLaneFrame, homeLaneFrameSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { MarketStreamRelay, type MarketSubscription, type RelaySocket } from "./stream-relay.ts";
 import { HomeLaneFeed, HomeLanes } from "./home-lanes.ts";
@@ -229,6 +229,14 @@ function watchedCoin(t: test.TestContext) {
     lanes.join("new", (bytes) => { state = applyHomeLaneFrame(state, homeLaneFrameSchema.parse(JSON.parse(new TextDecoder().decode(bytes).split("data: ")[1]!)))!; });
     return () => state.view!.coins.get(0)!.s;
   };
+  /** When the cap and the move were observed, as a tab that joins now is told: the live website reads neither. */
+  const times = () => {
+    let last: HomeLaneCoin["s"] | undefined;
+    const joined = (bytes: Uint8Array) => { last = wireFrameSchema.parse(JSON.parse(new TextDecoder().decode(bytes).split("data: ")[1]!)).add![0]!.s; };
+    lanes.join("new", joined);
+    lanes.leave("new", joined);
+    return [last!.mt ?? last!.t, last!.ct ?? last!.t];
+  };
   const read = (revision: number, over: Partial<HomeLaneCoin["s"]>) => {
     const next = membership(revision, [1]);
     next.lanes.new.coins[0] = { ...next.lanes.new.coins[0]!, s: { ...next.lanes.new.coins[0]!.s, ...over } };
@@ -238,7 +246,7 @@ function watchedCoin(t: test.TestContext) {
   read(1, {});
   const connected = tab();
   return {
-    lanes, read,
+    lanes, read, times,
     frame: (checkpoint: number, timestamp_ms: number, over: object) => {
       lanes.stats({ ...stats(1, checkpoint, "42.00"), timestamp_ms, ...over });
       lanes.flush();
@@ -263,8 +271,8 @@ test("a figure the stream no longer knows leaves open and joining tabs, and an o
   read(2, { t: 2, m: "40.00", c: 700, h: 41, w: { "24h": ["64.61", null] } });
   assert.deepEqual([seen().w["24h"], seen().c, seen().m], [[null, null], null, null]);
   read(3, { t: 12_000, m: "44.00", c: 800, w: { "24h": ["65.00", null] } });
-  assert.deepEqual([seen().w["24h"], seen().c, seen().m], [[null, 800], 800, "44.00"], "a read priced later knows them again, but not whether its volume is whole");
-  frame(12, 13_000, dayWindow("66.00", "900"));
+  assert.deepEqual([seen().w["24h"], seen().c, seen().m], [["65.00", 800], 800, "44.00"], "a read priced later knows them again");
+  frame(12, 13_000, dayWindow("66.00", "900", { unpriced: 0 }));
   assert.deepEqual(seen().w["24h"], ["66.00", 900]);
 });
 
@@ -274,31 +282,68 @@ test("a frame made before the read's price replaces and clears none of its marke
   read(2, { t: 13_000, m: "50.00", c: 700, w: { "24h": ["64.61", null] } });
   frame(11, 11_000, { ...dayWindow(null, null), market: { market_cap_usd: null, change_24h_bps: null }, lifecycle: "live" });
   const late = seen();
-  assert.deepEqual([late.w["24h"], late.c, late.m, late.t], [[null, 700], 700, "50.00", 13_000], "only the volume, which the read can't call whole");
+  assert.deepEqual([late.w["24h"], late.c, late.m, late.t], [["64.61", 700], 700, "50.00", 13_000]);
   // A stage says nothing of the price, so the newest one stands.
   lifecycle(12, 14_000);
   assert.deepEqual([seen().m, seen().c], ["50.00", 700]);
-  frame(13, 15_000, { ...dayWindow("9.00", null), market: undefined });
+  frame(13, 15_000, { ...dayWindow("9.00", null, { unpriced: 0 }), market: undefined });
   assert.deepEqual([seen().w["24h"], seen().c, seen().m], [["9.00", null], null, "50.00"], "no market in the frame: the last known cap");
 });
 
 test("a coin the stream keeps no market figures for keeps the read's", (t) => {
-  const { read, frame, seen } = watchedCoin(t);
+  const { read, frame, seen, times } = watchedCoin(t);
   read(2, { t: 2, m: "77.00", c: 300 });
   frame(10, 10_000, { market: { market_cap_usd: null, change_24h_bps: null }, windows: null, lifecycle: null });
-  assert.deepEqual([seen().m, seen().c, seen().t], ["77.00", 300, 2], "with the cap's own time, so a price seen since stays the newer one");
+  assert.deepEqual([seen().m, seen().c, ...times()], ["77.00", 300, 2, 2], "with the read's own times, so a price seen since stays the newer one");
   frame(11, 11_000, { market: { market_cap_usd: "80.00", change_24h_bps: null }, windows: null, lifecycle: null });
   frame(12, 12_000, { market: { market_cap_usd: null, change_24h_bps: null }, windows: null, lifecycle: null });
   assert.deepEqual([seen().m, seen().c], [null, 300], "once the stream had one, its null is news");
 });
 
 test("dollars with an unpriced trade among them are no total", (t) => {
-  const { frame, seen } = watchedCoin(t);
+  const { read, frame, seen } = watchedCoin(t);
   frame(10, 10_000, dayWindow("30.00", "2000"));
   frame(11, 11_000, dayWindow("5.00", "2000", { unpriced: 1 }));
   assert.deepEqual(seen().w["24h"], [null, 2_000]);
   frame(12, 12_000, dayWindow(null, "0", { trades: 0, unpriced: 0 }));
   assert.deepEqual(seen().w["24h"], ["0", 0], "no trades is a confirmed zero");
+  // An older server's dollars don't say whether they are whole, so they never fill in a total called unknown.
+  frame(13, 13_000, dayWindow("5.00", "0", { unpriced: 1 }));
+  frame(14, 14_000, dayWindow("5.00", "100"));
+  assert.deepEqual(seen().w["24h"], [null, 100]);
+  read(2, { t: 13_500, m: "42.00", w: { "24h": [null, null] } });
+  assert.deepEqual(seen().w["24h"], [null, 100], "nor does a read that can't sum it");
+  read(3, { t: 13_600, m: "42.00", w: { "24h": ["42.00", null] } });
+  assert.deepEqual(seen().w["24h"], ["42.00", 100], "a whole one from after it does");
+});
+
+test("the cap and the move each keep their own time, so neither passes for new nor holds the other back", (t) => {
+  const { read, frame, lifecycle, seen, times } = watchedCoin(t);
+  // A coin whose cap only the board knows: the board's cap is of 100, the stream's move of 110.
+  read(2, { t: 100, m: "77.00", c: 300 });
+  frame(10, 110, { market: undefined, ...dayWindow("30.00", "-2500") });
+  assert.deepEqual([seen().m, seen().c, ...times()], ["77.00", -2_500, 100, 110]);
+  frame(11, 120, { ...dayWindow("31.00", "-2400") });
+  assert.deepEqual([seen().m, seen().c, ...times()], ["42.00", -2_400, 120, 120]);
+  // Holders alone say nothing of the price, a stage neither.
+  frame(12, 130, { market: undefined, holders: 5, progress_bps: null });
+  lifecycle(13, 140);
+  assert.deepEqual([seen().h, seen().t, ...times()], [5, 120, 120, 120]);
+  frame(14, 150, { market: { market_cap_usd: "43.00" } });
+  assert.deepEqual([seen().m, seen().c, ...times()], ["43.00", -2_400, 150, 120], "a cap alone leaves the move its age");
+});
+
+test("a value and a clear of the same moment: the stream's word stands, and a later one of either replaces it", (t) => {
+  const { read, frame, seen } = watchedCoin(t);
+  const clear = { market: { market_cap_usd: null, change_24h_bps: null }, lifecycle: "live" };
+  frame(10, 100, {});
+  read(2, { t: 130, m: "77.00" });
+  frame(11, 129, clear);
+  assert.equal(seen().m, "77.00", "a clear from before the board's price");
+  frame(12, 130, clear);
+  assert.equal(seen().m, null);
+  read(3, { t: 131, m: "77.00" });
+  assert.equal(seen().m, "77.00", "the same amount, seen again later");
 });
 
 test("a displaced New coin can retake first place before the next read", () => {

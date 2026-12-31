@@ -8,7 +8,7 @@ import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, appHomeNewRows
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
   homeLaneLaunchOf, homeLanesSnapshotKey, homeLaneNeedsWhole, homeLaneReadOf, homeLanesSnapshotSchema, homeLaneStatOf,
-  homeLaneStreamUnder, lastTrade, mergeHomeLaneStream, shownHomeLaneStat,
+  lastTrade, mergeHomeLaneStream, shownHomeLaneStat,
   type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLaneRead, type HomeLanesSnapshot, type HomeLaneStat, type HomeLaneStream,
 } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -284,7 +284,7 @@ export class HomeLanes {
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
       const { read, stream } = lane.sources.get(coin.i)!;
-      this.#streamed(lane, coin, read, mergeHomeLaneStream(stream, homeLaneStatOf(parsed.data, stream), read));
+      this.#streamed(lane, coin, read, mergeHomeLaneStream(stream, homeLaneStatOf(parsed.data, stream)));
     }
   }
 
@@ -313,7 +313,7 @@ export class HomeLanes {
         if (coin.pool !== pool || checkpoint <= coin.s.k) continue;
         // A stat that names no stage starts from the read's curve stage.
         const { read, stream } = lane.sources.get(coin.i)!;
-        const held = { ...stream ? homeLaneStreamUnder(stream, read) : { k: 0, t: 0, h: null, p: null, w: {} }, l: coin.s.l ?? coin.cl ?? null };
+        const held = { ...stream ?? { k: 0, t: 0, h: null, p: null, w: {}, at: { m: 0, c: 0, h: 0, p: 0, w: 0 } }, l: coin.s.l ?? coin.cl ?? null };
         const next = advanceHomeLaneStat(held, typeof stage === "string" ? stage : null, checkpoint, atMs);
         if (next !== held) this.#streamed(lane, coin, read, next);
       }

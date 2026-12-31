@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { APP_HOME_LAUNCHES_WINDOW, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
-  HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
+  HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesClock, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
 } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 
 // One cached read fits well inside the lease; a pass that outlives it is not published.
@@ -83,14 +83,15 @@ export function createHomeLanesPublisher(options: Readonly<{
     // (`DATABASE_STATEMENT_TIMEOUT_MS`, 8 s by default), well inside the budget.
     const board = await untilAborted(read(), signal);
     if (!visible()) return "disabled";
-    const clockMs = board.clock_ms;
+    const clockMs = homeLanesClock(board);
     const lanes = homeLanesOf({ [APP_HOME_LAUNCHES_WINDOW]: board }, clockMs);
     // Validate what crosses to the hints processes: they refuse anything else.
     const snapshot = homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision, clock_ms: clockMs, lanes });
     const wire = JSON.stringify(snapshot);
     if (Buffer.byteLength(wire) > HOME_LANES_SNAPSHOT_MAX_BYTES) throw new RangeError("Home lanes exceed their bound.");
-    // Numbers' times (`t`, the pass's clock for an unpriced coin) stay out, so unchanged lanes are unchanged.
-    const digest = createHash("sha256").update(JSON.stringify(lanes, (name, value: unknown) => name === "t" && typeof value === "number" ? undefined : value)).digest("hex");
+    // The pass's clock, an unpriced coin's `t`, stays out, so unchanged lanes are unchanged. A price's own time counts:
+    // the same amount seen again later answers for the coin against what the stream said in between.
+    const digest = createHash("sha256").update(JSON.stringify(lanes, (name, value: unknown) => name === "t" && value === clockMs ? undefined : value)).digest("hex");
     const result = await publish(redis, [lease, state, key], [holder, previous, String(revision), digest, wire, String(HOME_LANES_FRESH_MS)]);
     if (result === "published" || result === "unchanged" || result === "lost_lease") return result;
     throw new Error("Invalid lanes publication outcome.");

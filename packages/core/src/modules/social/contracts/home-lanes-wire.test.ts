@@ -5,7 +5,7 @@ import { listedType } from "../../../../test/fixtures/modules/social/listed-coin
 import { createQuoteOf } from "./create.ts";
 import {
   homeLaneCoinSchema, homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
-  homeLaneLaunchId, homeLanesOf, homeLaneCoinOf, homeLaneNeedsWhole, homeLaneReadOf, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat, mergeHomeLaneStream, shownHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
+  homeLaneLaunchId, homeLanesClock, homeLanesOf, homeLaneNeedsWhole, homeLaneReadOf, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat, mergeHomeLaneStream, shownHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes-wire.ts";
 import type { AppHome, AppHomeCoin } from "./app-home.ts";
 
@@ -98,10 +98,28 @@ test("a coin_stats frame becomes cents, and a missing window stays out", () => {
   assert.equal(homeLaneLaunchId(coins[0]!), coins[0]!.pool!.slice("blast_curve:".length));
 });
 
-test("a price of the read's very moment is told from one without a time", () => {
-  const row = { coin_type: coins[0]!.coin, symbol: "A", name: "A", decimals: 9, lifecycle: "live", venue: "blast_curve", quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, market_cap_usd: "77.00" } as AppHomeCoin;
-  const priced = (price_as_of_ms: number | null) => homeLaneReadOf(homeLaneCoinOf({ ...row, price_as_of_ms }, 0, "24h", 130).s, 130).priced;
-  assert.deepEqual([130, 131, 129, null].map(priced), [true, true, true, false]);
+const NO_ACTIVITY = { bought: [], sold: [], committed: [] };
+
+test("a price of the board's very moment keeps its time and is told from one without a time", () => {
+  const row = { coin_type: coins[0]!.coin, symbol: "A", name: "A", decimals: 9, lifecycle: "live", venue: "blast_curve", quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, market_cap_usd: "77.00", activity: NO_ACTIVITY } as unknown as AppHomeCoin;
+  const board = { clock_ms: 130, columns: { new: [130, 131, 129, null].map((price_as_of_ms, i) => ({ ...row, coin_type: coins[i]!.coin, price_as_of_ms })), graduating: [], graduated: [] } } as unknown as AppHome;
+  const clockMs = homeLanesClock(board);
+  assert.equal(clockMs, 128, "the last moment without a price of its own");
+  assert.equal(homeLanesClock({ ...board, columns: { ...board.columns, new: [] } }), 130);
+  const reads = homeLanesOf({ "24h": board }, clockMs).new.coins.map(({ s }) => homeLaneReadOf(s, clockMs));
+  assert.deepEqual(reads.map(({ priced, stat: { t } }) => [priced, t]), [[true, 130], [true, 131], [true, 129], [false, 128]]);
+});
+
+test("a board's dollars that leave an unpriced trade out are unknown", () => {
+  const amount = (usd_complete: boolean) => ({ usd: "5.00", usd_complete });
+  const volume = (over: object) => {
+    const row = { coin_type: coins[0]!.coin, symbol: "A", name: "A", decimals: 9, lifecycle: "live", venue: "cetus", quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, volume_usd: "5.00", activity: NO_ACTIVITY, ...over };
+    return homeLanesOf({ "24h": { columns: { new: [row], graduating: [], graduated: [] } } as unknown as AppHome }, 1).new.coins[0]!.s.w["24h"]![0];
+  };
+  assert.deepEqual([
+    volume({ dex_volume: amount(true) }), volume({ dex_volume: amount(false) }), volume({ dex_volume: amount(true), activity: { ...NO_ACTIVITY, sold: [amount(false)] } }),
+    volume({ activity: { ...NO_ACTIVITY, bought: [amount(true)] } }), volume({ activity: { ...NO_ACTIVITY, bought: [amount(true)], sold: [amount(false)] } }),
+  ], ["5.00", null, "5.00", "5.00", null], "the pools' own total where the coin has one");
 });
 
 test("an older stat never replaces a newer one, and a curve never goes back", () => {
@@ -132,7 +150,7 @@ test("a frame's null is unknown now, a field it leaves out keeps the last known,
   const read = { stat: known, priced: true };
   const merged = (over: object) => {
     const frame = { ...frameOf(), checkpoint: known.k + 1, timestamp_ms: known.t + 1, ...over } as Parameters<typeof homeLaneStatOf>[0];
-    return shownHomeLaneStat(read, mergeHomeLaneStream(undefined, homeLaneStatOf(frame), read));
+    return shownHomeLaneStat(read, mergeHomeLaneStream(undefined, homeLaneStatOf(frame)));
   };
   const market = { market_cap_usd: "9.00", change_24h_bps: "5000" };
   const unknown = merged({ market, windows: { "5m": { trades: 2, volume_usd: null, change_bps: null }, "6h": null, "24h": { trades: 9, volume_usd: null, change_bps: null } } });
@@ -141,14 +159,14 @@ test("a frame's null is unknown now, a field it leaves out keeps the last known,
   const own = merged({ market, windows: { "24h": { trades: 9, volume_usd: "8.00", change_bps: "-2500" } } });
   assert.deepEqual([own.w["24h"], own.c], [["8.00", -2_500], -2_500], "the day window's own move, not the market's with the other sign");
   const omitted = merged({ windows: { "24h": { trades: 9 } } });
-  assert.deepEqual([omitted.w["24h"], omitted.c, omitted.m], [known.w["24h"], known.c, known.m]);
+  assert.deepEqual([omitted.w["24h"], omitted.c, omitted.m], [[known.w["24h"]![0], known.c], known.c, known.m]);
   assert.deepEqual(merged({ windows: { "1h": { trades: 0, volume_usd: null, change_bps: "0" } } }).w["1h"], ["0", 0]);
-  assert.deepEqual([merged({ market, windows: null }).c, merged({ market, windows: null }).w], [5_000, known.w], "a server without windows for the coin: the market's move");
+  assert.deepEqual([merged({ market, windows: null }).c, merged({ market, windows: null }).w], [5_000, { ...known.w, "24h": [known.w["24h"]![0], 5_000] }], "a server without windows for the coin: the market's move");
   assert.deepEqual([merged({ market: null, lifecycle: "live" }).m, merged({ market: null, lifecycle: "live" }).c], [null, null]);
 });
 
 test("a lifecycle frame moves a curve to the stage it reports, never past it or back", () => {
-  const live = { ...stat(1), l: "live" as const };
+  const live = { ...stat(1), l: "live" as const, at: { m: 1, c: 1, h: 1, p: 1, w: 1 } };
   const ready = advanceHomeLaneStat(live, "migration_ready", live.k + 1, live.t + 1);
   assert.equal(ready.l, "migration_ready");
   assert.equal(ready.p, 10_000);
@@ -192,7 +210,7 @@ test("one window's read fills its own order, carries a raising presale's sale, a
     presale_id: `0x${hex(5)}`, coin_type: `0x${hex(6)}::kelp::KELP`, symbol: "KELP", name: "Kelp", icon_url: null, decimals: 9, lifecycle: "open", venue: "cetus",
     tradable: false, launched_ms: null, launch_id: null, graduated_ms: null, curve: null, pool_key: null, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
     sale: { start_ms: opened, end_ms: opened + 86_400_000, raise_target: "100000000000", raised: "73100000000", participants: 41 },
-    price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: "10.00", last_trade_ms: null, progress_bps: 7_310,
+    price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: "10.00", last_trade_ms: null, progress_bps: 7_310, activity: NO_ACTIVITY,
   } as unknown as AppHomeCoin;
   // Its sale stays on the row after the pool opens; it raises no more.
   const migrated = { ...presale, coin_type: `0x${hex(7)}::done::DONE`, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null,
@@ -212,7 +230,7 @@ test("a paid coin its column leaves out joins that lane's coins and none of its 
     presale_id: null, coin_type: `0x${hex(n)}::coin::COIN`, symbol: `C${n}`, name: `Coin ${n}`, icon_url: null, decimals: 9, lifecycle: "migrated", venue: "blast_curve",
     tradable: true, launched_ms: n, launch_id: null, graduated_ms: null, curve: { lifecycle: "live", progress_bps: 1_000, quote_remaining: null }, pool_key: null,
     quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale: null, price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: null,
-    last_trade_ms: null, progress_bps: 1_000, ...over,
+    last_trade_ms: null, progress_bps: 1_000, activity: NO_ACTIVITY, ...over,
   }) as unknown as AppHomeCoin;
   const read = (fresh: readonly AppHomeCoin[], promoted: readonly AppHomeCoin[]) =>
     ({ clock_ms: 5, columns: { new: fresh, graduating: [], graduated: [] }, promoted }) as unknown as AppHome;
