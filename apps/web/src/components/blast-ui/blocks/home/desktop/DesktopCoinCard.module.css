@@ -136,7 +136,7 @@
   flex: 0 1 auto;
   min-inline-size: 0;
   overflow: hidden;
-  color: var(--ink);
+  color: var(--traded, var(--ink));
   font-weight: 600;
   letter-spacing: -.01em;
   text-overflow: ellipsis;
@@ -155,6 +155,8 @@
   font-size: .75rem;
   font-weight: 500;
   line-height: 1rem;
+  /* A trade's size takes its place for a moment (TradeRise). */
+  opacity: var(--beside-trade, 1);
 }
 [data-blast-ui] .cap.cap .pill[data-dir="up"] { background: var(--up-tint-12); }
 [data-blast-ui] .cap.cap .pill[data-dir="down"] { background: var(--down-tint-12); }
