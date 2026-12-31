@@ -2,14 +2,12 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { localAt } from "@blast/core/lib/format.ts";
-
 import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 
 import type { WithdrawResult } from "./withdraw-flow.ts";
 
-/** The last moment at which one send may start, by the server's or Sui's own time. `id`: the gas reserved for it; null for one that needs no gas. */
-export type SendReservation = Readonly<{ id: string | null; sendByMs: number }>;
+/** The gas reserved for one send. Blast's server starts that send before `sendByMs` (its own time), or never. */
+export type SendReservation = Readonly<{ id: string; sendByMs: number }>;
 type Receipt = Readonly<{ requestId: string; digest: string; reservation?: SendReservation }>;
 const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
@@ -47,7 +45,7 @@ function recoveryValue(key: string): string | undefined {
 }
 
 function receiptText({ requestId, digest, reservation }: Receipt): string {
-  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id ?? ""] : [])].join(":");
+  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id] : [])].join(":");
 }
 
 function persistReceipts(): boolean {
@@ -95,7 +93,9 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
 
 /** What this page knows stays known until the withdrawal ends, also when the trader clears the browser's storage. */
 export function readWithdrawReceipt(key: string): Receipt | null {
-  return receipts.get(key) ?? savedReceipt(key);
+  const known = receipts.get(key) ?? savedReceipt(key);
+  if (known) receipts.set(key, known);
+  return known;
 }
 
 function savedReceipt(key: string): Receipt | null {
@@ -109,7 +109,7 @@ function savedReceipt(key: string): Receipt | null {
   const [requestId, digest, sendBy, id] = saved?.split(":") ?? [];
   if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
   const sendByMs = Number(sendBy);
-  return sendByMs > 0 ? { requestId, digest, reservation: { id: id || null, sendByMs } } : { requestId, digest };
+  return id && sendByMs > 0 ? { requestId, digest, reservation: { id, sendByMs } } : { requestId, digest };
 }
 
 export type WithdrawAttempt = { key: string; requestId: string; digest: string | null; reservation?: SendReservation };
@@ -148,8 +148,12 @@ export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: (
 
 /** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent, and the next press is another request. */
 export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, reservation = attempt.reservation): void {
-  // Known since before it was sent. A receipt that is gone by now went with its end, so it is not written again.
-  if (digest !== null && digest === attempt.digest) return;
+  if (digest !== null && digest === attempt.digest) {
+    // Known since before it was sent. What the trader cleared from the storage is kept again, for a reload. A receipt that this page let go went with its end.
+    const known = receipts.get(attempt.key);
+    if (known && isSameSend(known, attempt)) saveWithdrawReceipt(attempt.key, known);
+    return;
+  }
   if (digest === null) {
     dropReceipt(attempt);
     Object.assign(attempt, { requestId: crypto.randomUUID(), digest, reservation: undefined });
@@ -158,12 +162,6 @@ export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string 
   attempt.digest = digest;
   attempt.reservation = reservation;
   saveWithdrawReceipt(attempt.key, { requestId: attempt.requestId, digest, reservation });
-}
-
-/** Until when a send without gas may still land, as a sentence with a space after it. One with gas can be let go within minutes. */
-export function mayLandUntil({ reservation }: Pick<WithdrawAttempt, "reservation">): string {
-  if (!reservation || reservation.id !== null || reservation.sendByMs <= Date.now()) return "";
-  return `It may still go through until ${localAt(reservation.sendByMs)}. `;
 }
 
 type Sent = Pick<WithdrawAttempt, "requestId" | "digest">;

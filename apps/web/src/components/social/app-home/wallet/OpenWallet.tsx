@@ -26,7 +26,7 @@ import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { pressOnPage } from "../../coins/use-form-press.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { withdrawToastId } from "../../coins/withdraw-toast.ts";
-import { endOf, endWithdrawal, isSameSend, knownEnd, mayLandUntil, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { endOf, endWithdrawal, isSameSend, knownEnd, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
@@ -48,10 +48,9 @@ const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts")
 const noToken = async () => null;
 
 function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
-  const until = mayLandUntil(attempt);
   const message = attempt.earlier
-    ? `Your earlier withdrawal is still confirming, so nothing new was sent. ${until}Press again to check it.`
-    : `Still confirming. ${until}Press again to check; it won’t send twice.`;
+    ? `Your earlier withdrawal is still confirming, so nothing new was sent. Press again to check it.`
+    : `Still confirming. Press again to check; it won’t send twice.`;
   return { status: "pending", message: diagnosticMessage(message, { code: "execution_unconfirmed" }), attempt };
 }
 
@@ -67,7 +66,7 @@ function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boo
   if (result.status === "pending" && result.attempt) {
     const { digest } = result.attempt;
     // Where nobody looks at the form it stays until it is read.
-    showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: `Not confirmed yet. ${mayLandUntil(result.attempt)}Open it to see if it landed.`, transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
+    showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: `Not confirmed yet. Open it to see if it landed.`, transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
     return;
   }
   const failed = result.status === "failed" ? result : null;

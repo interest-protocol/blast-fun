@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { localAt } from "@blast/core/lib/format.ts";
-
-import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, mayLandUntil, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
+import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
 
 test("account replacement waits for the send and its memory-only receipt", async () => {
   const submitted = Promise.withResolvers<void>();
@@ -92,6 +90,25 @@ test("a receipt outlives a storage the trader clears, and names nobody in it", a
   clearWithdrawReceipt(key);
 });
 
+// Astra, 2026-12-31: after a reload the receipt was in the storage alone, and a page that lost it sent a second withdrawal.
+test("a receipt found again after a reload outlives a cleared storage too, and its next answer keeps it there again", async (t) => {
+  await browser(t);
+  const key = "viewer|wallet|sui|5|friend";
+  rememberWithdrawDigest(withdrawAttempt(key, null), DIGEST);
+  const [name] = Object.keys(window.sessionStorage);
+  const path = "./withdraw-attempt.ts?reloaded";
+  const page: typeof import("./withdraw-attempt.ts") = await import(path);
+  const found = page.withdrawAttempt(key, null);
+  window.sessionStorage.clear();
+  assert.deepEqual(page.withdrawAttempt(key, null), found);
+  page.rememberWithdrawDigest(found, DIGEST);
+  assert.ok(window.sessionStorage.getItem(name!), "for the next reload");
+  page.endWithdrawal(found, { status: "sent", digest: DIGEST, transfer: null });
+  page.rememberWithdrawDigest(found, DIGEST);
+  assert.deepEqual([page.readWithdrawReceipt(key), window.sessionStorage.length], [null, 0], "a late answer does not bring back one that ended");
+  clearWithdrawReceipt(key);
+});
+
 test("a receipt from before this version is still read, and let go", async (t) => {
   await browser(t);
   const key = "viewer|wallet|sui|4|friend";
@@ -135,12 +152,4 @@ test("a look at a refused withdrawal never touches the one sent after it", async
   endWithdrawal(look, { status: "failed", message: "Not sent", digest: null, neverSent: true });
   assert.equal(withdrawAttempt(key, look).digest, newer, "the next press asks after the newer one");
   clearWithdrawReceipt(key);
-});
-
-test("only a send without gas says until when it may still land", () => {
-  const sendByMs = Date.now() + 86_400_000;
-  assert.equal(mayLandUntil({ reservation: { id: null, sendByMs } }), `It may still go through until ${localAt(sendByMs)}. `);
-  assert.equal(mayLandUntil({ reservation: { id: null, sendByMs: Date.now() } }), "");
-  assert.equal(mayLandUntil({ reservation: { id: "reservation", sendByMs } }), "");
-  assert.equal(mayLandUntil({}), "");
 });

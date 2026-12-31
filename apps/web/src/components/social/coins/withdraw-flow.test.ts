@@ -592,16 +592,15 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     const [status, answer] = route.endsWith("/execute") ? (says.send ?? says.reservation)() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
     return Response.json(answer, { status });
   };
-  const epoch: { epoch: string; epochStartTimestampMs?: string; parameters?: { epochDurationMs: string } } = { epoch: "100" };
   const press = () => {
     const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
     return runWithdraw({
       api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed),
-      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getCurrentSystemState: async () => ({ systemState: epoch }), getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
+      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
     }, { ...request, coinType, requestId: attempt.requestId });
   };
-  return { asked, epoch, press, puts, refused, says, signed };
+  return { asked, press, puts, refused, says, signed };
 }
 
 const nodeWithout = (meta: Record<string, string>) => async () => {
@@ -651,27 +650,9 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
   assert.equal(signed.length, 1, "asking never signs");
 });
 
-test("a USDC withdrawal that never left can be sent again once its bytes can no longer run", async (t) => {
-  const key = "viewer|wallet|usdc|never-sent";
-  const { asked, epoch, press, puts, says, signed } = lostSend(t, key, USDC_COIN_TYPE);
-  const day = 86_400_000;
-  epoch.epochStartTimestampMs = String(SEND_BY_MS);
-  epoch.parameters = { epochDurationMs: String(day) };
-  assert.equal((await press()).status, "pending");
-  const over = SEND_BY_MS + 3 * day;
-  assert.deepEqual(withdrawAttempt(key, null).reservation, { id: null, sendByMs: over });
-  assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to the server that it was sent");
-  says.node = nodeWithoutAt(over);
-  assert.equal((await press()).status, "pending", "it may still land");
-  says.node = nodeWithoutAt(over + SEND_SETTLES_WITHIN_MS + 1);
-  const ended = await press();
-  assert.equal(ended.status === "failed" && ended.neverSent, true);
-  assert.deepEqual([asked, signed.length], [[], 1], "no gas to ask about, and asking never signs");
-});
-
 for (const [why, coinType, saved] of [
   ["a receipt saved before reservations were kept", SUI_COIN_TYPE, { requestId: REQUEST, digest: DIGEST }],
-  ["native USDC from a node that does not say when its bytes end", USDC_COIN_TYPE, null],
+  ["native USDC, which has no gas reservation,", USDC_COIN_TYPE, null],
 ] as const) {
   test(`${why} stays pending however long Sui does not have it`, async (t) => {
     const key = `viewer|wallet|${why}`;
