@@ -90,11 +90,11 @@ export function CoinOrdersSlot() {
   return place && <div ref={place} />;
 }
 
-/** The place above the trade panel for `CoinFlowPlacement`, at the height of what fills it. `holds`: something will. */
-export function CoinFlowSlot({ holds }: Readonly<{ holds: boolean }>) {
+/** The place above the trade panel for `CoinFlowPlacement`, at the height of what fills it. */
+export function CoinFlowSlot() {
   const place = useContext(PlaceFlow);
   const placed = useContext(FlowHost) !== null;
-  return place && <div ref={place} className={styles.flowSlot} data-flow-slot="">{holds && !placed && <CoinFlowSkeleton />}</div>;
+  return place && <div ref={place} className={styles.flowSlot} data-flow-slot="">{!placed && <CoinFlowSkeleton />}</div>;
 }
 
 /** The short windows above the trade panel, or here, under the chart, where the ticket is a sheet. The stylesheet picks one before the page wakes. */

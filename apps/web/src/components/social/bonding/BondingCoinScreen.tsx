@@ -417,7 +417,7 @@ function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs, hour,
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={price.coinType === null ? returns["24h"] : changeBps} dayPeriod={dayPeriod} />
     </>}
-    flow={price.units?.coinType && <ListedFlow coinType={price.units.coinType} quote={price.units.quoteSymbol} major={major} streamed={streamed} />}
+    flow={price.units?.coinType && <ListedFlow coinType={price.units.coinType} quote={price.units.quoteSymbol} major={major} streamed={streamed} joining={streamJoining} />}
     returns={returns} />;
 }
 
@@ -1090,7 +1090,7 @@ function PoolChips({ coinType, launchedMs, links, ...where }: Readonly<{
 
 /** A launch's moves and trades by window. Its own component, so a trade draws this block and not the page. Once it has graduated, others can open pools for it that Blast does not follow. */
 function LaunchFlow({ graduated, ...known }: Readonly<{ graduated: boolean; quote: string; stats: LiveCoinStats | null; waiting: boolean }>) {
-  return <CoinFlow tracked={graduated} model={useCoinFlow({ ...known, kind: "launch" })} />;
+  return <CoinFlow tracked={graduated} model={useCoinFlow(known)} />;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
@@ -1654,10 +1654,10 @@ function ListedHeaderFacts({ read, coinType, ...listed }: ListedMarket & Readonl
     coinType={coinType} price={read?.price == null ? null : priceInView(read)} tradeId={livePriceCursor(read)} />;
 }
 
-/** A listed coin's trades by window: its message's windows once it has them, and until then the DEXes' day. SUI has no such day. */
-function ListedFlow({ coinType, quote, major, streamed }: Readonly<{ coinType: string; quote: string; major: boolean; streamed: LiveCoinStats | null }>) {
+/** A listed coin's trades by window: its message's windows once it has them, and until then the DEXes' day where they count one. SUI has no such day. */
+function ListedFlow({ coinType, quote, major, streamed, joining }: Readonly<{ coinType: string; quote: string; major: boolean; streamed: LiveCoinStats | null; joining: boolean }>) {
   const { dexDay, firstLoading } = useHomeCoin(major ? null : coinType, streamed);
-  return <CoinFlow tracked model={useCoinFlow({ stats: streamed, quote, kind: major ? "other" : "listed", day: dexDay, waiting: firstLoading })} />;
+  return <CoinFlow tracked model={useCoinFlow({ stats: streamed, quote, day: dexDay, waiting: joining || firstLoading })} />;
 }
 
 function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {
@@ -1833,7 +1833,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
-      {trade == null ? null : <CoinTradePlacement holdsFlow={!major} resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
+      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
       <LegacyMarketDetails promotions={<LiveCoinPromotions coin={promoted} />} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>

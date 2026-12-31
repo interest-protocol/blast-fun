@@ -3,7 +3,8 @@ import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { MissingFigure, WaitingFigure } from "./WaitingFigure.tsx";
 import styles from "./bonding-coin.module.css";
 
-export type HeaderFact = Readonly<{ label: string; value: ReactNode; timing?: Readonly<{ pending: boolean; asOf?: number | null; maxAgeMs?: number }> }>;
+/** `place`: the fact whose place in the row it takes, for one that goes by another name there. */
+export type HeaderFact = Readonly<{ label: string; place?: string; value: ReactNode; timing?: Readonly<{ pending: boolean; asOf?: number | null; maxAgeMs?: number }> }>;
 
 type Reading = Readonly<{ tradeId: string | null; waiting: boolean }>;
 
@@ -13,8 +14,8 @@ function FactFigure({ label, value, tradeId, waiting }: HeaderFact & Reading) {
 }
 
 function FactCell({ fact, ...reading }: Readonly<{ fact: HeaderFact }> & Reading) {
-  const { label, timing } = fact;
-  return <div data-market-fact={label}
+  const { label, place = label, timing } = fact;
+  return <div data-market-fact={place}
     data-timing-state={timing && (timing.pending ? "pending" : "settled")}
     data-timing-as-of={timing?.asOf ?? undefined} data-timing-max-age-ms={timing?.maxAgeMs}>
     <dt>{label}</dt>

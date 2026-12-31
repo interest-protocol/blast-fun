@@ -1,5 +1,8 @@
+import { useEffectEvent, useLayoutEffect } from "react";
+
 import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
-import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { rememberShellPref, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { JOIN_HOLD_MS, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { useServingClock } from "#web/components/social/prices/day-open.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -61,30 +64,50 @@ type Known = Readonly<{
   stats: LiveCoinStats | null;
   /** The symbol of the coin it is priced in. */
   quote: string;
-  /**
-   * `launch`: the server counts its four windows. `listed`: until its message has windows, the DEXes' day stands alone.
-   * Both keep their place whatever is known. `other`: nothing is drawn before its message has windows.
-   */
-  kind: "launch" | "listed" | "other";
+  /** The DEXes' own count of a listed coin's day: it stands alone until the message has windows. */
   day?: HomeCoin["dex_swaps"];
   /** The first answer is still on its way. */
   waiting?: boolean;
 }>;
 
-/** The windows to draw. None for a coin that nobody counts. */
-export function flowOf({ stats, quote, kind, day, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
+/** The windows to draw. */
+export function flowOf({ stats, quote, day, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
   if (stats && now !== null && FLOW_WINDOWS.some((window) => stats.windows[window].buys !== null)) {
     const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, stats, now, quote)]));
     // A day the message lacks, or has outlived, is the DEXes' own where they count one, with its own time.
     return day?.sides && !windows["24h"]!.trades ? { ...windows, "24h": { move: null, ...countedDay(day, now) } } : windows;
   }
-  if (kind === "other") return {};
-  const reading = now === null || (waiting && !day);
-  if (kind === "launch") return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, reading ? READING : NOT_KNOWN]));
-  return { "24h": reading ? { trades: undefined } : countedDay(day, now) };
+  if (day?.sides && now !== null) return { "24h": countedDay(day, now) };
+  const reading = now === null || waiting;
+  return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, reading ? READING : NOT_KNOWN]));
+}
+
+/**
+ * Whether the block has a place at all. A server that sends the windows sends them as the page joins its stream, and one
+ * that does not would leave dashes over the ticket. So the first answer of this visit decides for the next: the block
+ * never comes or goes over a ticket someone is reading. Every server sending them makes `coinFlow` true from the start.
+ */
+function useFlowPlace(known: boolean) {
+  const seen = useEffectEvent(() => known);
+  useLayoutEffect(() => {
+    let decided: boolean | null = null;
+    const timer = window.setTimeout(() => {
+      // A page nobody looks at has not joined.
+      if (document.visibilityState === "hidden") return;
+      decided = seen();
+      rememberShellPref("coinFlow", decided);
+    }, JOIN_HOLD_MS);
+    return () => {
+      window.clearTimeout(timer);
+      const next = decided ?? (seen() || null);
+      if (next !== null) setShellPref("coinFlow", next);
+    };
+  }, []);
 }
 
 /** What `CoinFlow` draws, from what the page already hears and reads. */
 export function useCoinFlow(known: Known): CoinFlowModel {
-  return flowOf({ ...known, now: useServingClock(true) });
+  const model = flowOf({ ...known, now: useServingClock(true) });
+  useFlowPlace(FLOW_WINDOWS.some((window) => model[window]?.trades));
+  return model;
 }

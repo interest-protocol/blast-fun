@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { shareText, TOP10_SERVICES_NOTE, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { HeaderFact } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import type { MarketFact } from "./CoinPageParts.tsx";
 
 /**
@@ -21,6 +22,11 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
       : { label: "Top 10", value: shareText(top) ?? waiting },
     { label: "FDV", value: fdv, timing: fdvTiming },
   ];
+}
+
+/** The highest market cap. Blast has the whole history of its own launches; of a listed coin it knows only since it began tracking the pool. */
+export function highFact(listed: boolean, value: ReactNode): HeaderFact {
+  return { label: listed ? "High" : "ATH", place: "ATH", value };
 }
 
 /** The header's own places after market cap and price, in its order, that the row under the chart would repeat. */

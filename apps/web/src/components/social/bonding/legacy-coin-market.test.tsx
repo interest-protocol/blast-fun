@@ -943,7 +943,7 @@ test("a listed coin's desktop header names its volume, liquidity and holders onc
     assert.doesNotMatch(container.textContent!, /Asks for own trades/, "the server keeps none for a coin nobody launched here");
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
-    assert.deepEqual(header, ["24h volume", "Liquidity", "Holders", "ATH", "Supply"]);
+    assert.deepEqual(header, ["24h volume", "Liquidity", "Holders", "High", "Supply"]);
     assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
     assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), ["24h volume", "Holders"], "the row under the chart hides them on a desktop");
     await act(async () => root.unmount());
@@ -964,7 +964,7 @@ test("a listed coin with no volume and no holder count names both with a dash", 
     const root = createRoot(container);
     const header = () => container.querySelector("[data-header-facts]")?.textContent;
     await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
-    assert.equal(header(), "24h volume00.0KLiquidity00.0KHolders00.0KATH00.0KSupply000.0M", "both wait for the read");
+    assert.equal(header(), "24h volume00.0KLiquidity00.0KHolders00.0KHigh00.0KSupply000.0M", "both wait for the read");
     await act(async () => client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00" }],
       missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
@@ -1024,7 +1024,7 @@ test("a graduated coin's desktop header keeps the holder count's place while it 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...poolCoin("Visor")} chart={<p>Chart</p>} trade={null} />)));
-  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Liquidity", "Holders", "ATH", "Supply"]);
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Liquidity", "Holders", "High", "Supply"]);
 });
 
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
@@ -1280,7 +1280,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  // The feed has no daily volume or pool depth. Nobody counted the coin's day, and its block keeps its place.
+  // The feed has no daily volume or pool depth. Nobody counted the coin's day, and that block has no place until a coin page had one (`useCoinFlow`).
   assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|5m|Buys |Sells |.)—/g), ["24h volume—", "Liquidity—", "Buys —", "Sells —"]);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");

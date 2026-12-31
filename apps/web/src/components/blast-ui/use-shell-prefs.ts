@@ -85,6 +85,11 @@ export function previewTableSize(name: keyof typeof TABLE_SIZE_VARS, rem: number
   else root?.style.setProperty(TABLE_SIZE_VARS[name], rem + "rem");
 }
 
+/** Remembers one for the next page this device opens; the page on screen stays as it is until `setShellPref`. */
+export function rememberShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs[K]): void {
+  writeShellPref(storage(), name, value);
+}
+
 /** One of the wallet's own amounts on a screen: dots while balances are hidden. */
 export function OwnAmount({ text }: Readonly<{ text: string }>): string {
   return useShellPrefs().amountsHidden ? HIDDEN_AMOUNT : text;
