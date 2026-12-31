@@ -236,11 +236,11 @@ export function TradeRail<Input extends TradeInput>({
   const tradable = payable && preview?.minimumAtomic !== undefined;
   usePublishBondPreview(shownEstimate?.bond, tradable, state.phase);
   const bonded = useConfirmedBondPreview(shownEstimate?.bond);
-  const orders = useOrderTabs(asset, coin, direction, session.setDirection);
+  const orders = useOrderTabs(asset, coin, direction, session.setDirection, UNDER_WAY.has(state.phase));
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
   const action = useCurveAction({
     state, controller,
-    side: direction, unresolved, lastTrade: session.lastTrade ?? null,
+    side: direction, unresolved, lastTrade: session.lastTrade,
     conditions: { reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
     paths: { toAmount: () => amountRef.current?.focus(), refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
     label: curveLabel(direction, state.input.amount, asset, received, traded?.symbol),
@@ -266,7 +266,7 @@ export function TradeRail<Input extends TradeInput>({
           <TradeReceive id={id} asset={asset} unit={units.receive} received={received} buying={amount.buying} balances={session.balances} pending={session.balancesPending === true} usd={usd.receive} />
         </TradePair>}
           {...quoteRows(rows, <SlippageChoices bps={Number(state.input.slippageBps)} disabled={!amount.editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />)}
-          waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice, session.lastTrade ?? null)} {...action}
+          waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice, session.lastTrade)} {...action}
           dock={(end) => <TradeFooter docked={docked} pinned={pinned}>{end}</TradeFooter>} />
       </div>
       </OrderHost>
@@ -302,6 +302,9 @@ function CurvePay<Input extends TradeInput>({ id, inputRef, amount, amountAsset,
 function TradeFooter({ docked, pinned, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
   return <TradeDock docked={docked} pinned={pinned}>{children}</TradeDock>;
 }
+
+/** A press that is being checked, signed or sent. */
+const UNDER_WAY: ReadonlySet<ActionState<unknown>["phase"]> = new Set(["choosing-signer", "connecting", "preflighting", "signing", "reconciling"]);
 
 function dockTradePhase(phase: ActionState<unknown>["phase"]) {
   return phase !== "review" && phase !== "choosing-signer";
@@ -442,6 +445,12 @@ function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
   return payBalance?.status === "loading" ? WAITING.balance : WAITING.price;
 }
 
+/** A question comes first: its one press answers what changed too. */
+function curveVerb(question: string | null, reviewing: boolean, side: TradeDirection, label: string): string {
+  if (question !== null) return question;
+  return reviewing ? `Trade updated. Confirm ${side}` : label;
+}
+
 /** The one button of a curve trade: it stays in place through every step. */
 function useCurveAction<Input extends TradeInput>({ state, controller, side, unresolved, lastTrade, conditions, paths, label, ready, waitsFor, minimumOut, terms }: Readonly<{
   state: ActionState<Input>;
@@ -449,7 +458,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
   side: TradeDirection;
   /** The side of a sent trade with no known result yet. */
   unresolved: TradeDirection | null;
-  lastTrade: LastTrade | null;
+  lastTrade: LastTrade | null | undefined;
   conditions: Omit<Parameters<typeof curveBlock>[0], "wallet">;
   paths: Parameters<typeof curveBlock>[1];
   label: string;
@@ -464,7 +473,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
   const questions = useTradeQuestions({
-    last: lastTrade, side, changed: state.phase === "review", fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined }),
+    last: lastTrade ?? null, side, changed: state.phase === "review", fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined }),
     terms: [wallet?.identity, ...terms, state.input.amount, state.input.slippageBps.toString()],
   });
   const choosing = state.phase === "choosing-signer";
@@ -479,7 +488,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const verb = questions.question ?? (reviewing ? `Trade updated. Confirm ${side}` : label);
+  const verb = curveVerb(questions.question, reviewing, side, label);
   return {
     action: {
       verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
@@ -492,7 +501,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
 }
 
 /** What the last press came to, else `problem`, which kept the coin from being read. Why the button is off stands on the button. */
-function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direction: TradeDirection, problem: string | null, lastTrade: LastTrade | null): Readonly<{ error?: string | null; notice?: ReactNode }> {
+function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direction: TradeDirection, problem: string | null, lastTrade: LastTrade | null | undefined): Readonly<{ error?: string | null; notice?: ReactNode }> {
   switch (state.phase) {
     case "succeeded":
       return { notice: <>{{ buy: "Buy", sell: "Sell" }[direction]} confirmed. {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}</> };
@@ -506,7 +515,7 @@ function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direc
     case "blocked":
       return askedMaxFee(state) !== undefined ? { notice: state.block.message } : { error: state.block.message };
     case "editing": {
-      const error = formNotice(state.notice, lastTrade) ?? problem;
+      const error = formNotice(state.notice, lastTrade ?? null) ?? problem;
       return error === null && lastTrade?.now === "unsure" ? { notice: lastMayLand(openSide(lastTrade, direction)) } : { error };
     }
     default:

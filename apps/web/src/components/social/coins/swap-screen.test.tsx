@@ -248,7 +248,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   assert.equal(calls, 1, "a double tap on Swap never accepts the fee");
   await screen.press();
   assert.equal(calls, 2);
-  assert.equal(screen.trade().textContent, "Can’t trade right now");
+  assert.equal(screen.trade().textContent, "Swap");
   assert.match(screen.container.querySelector('[role="alert"]')!.textContent!, /Wallet refused/);
   assert.equal(screen.container.querySelector<HTMLInputElement>("input")!.disabled, false);
 });

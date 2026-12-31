@@ -18,39 +18,39 @@ function trading(trade: CoinSheetTrading["trade"]): CoinSheetTrading {
   };
 }
 
-test("zero native SUI fee refusal is a wrapping alert, never a payable button or Free summary", async (t) => {
+test("a wallet without SUI for the network fee gets a wrapping alert, never a fee to agree to or a Free summary, and can ask again once it has some", async (t) => {
   let submits = 0;
-  const kit = trading(async () => { submits += 1; return { status: "fee_required", feeMist: "2350349", payable: false, message: MESSAGE }; });
+  const fees: (string | null)[] = [];
+  const kit = trading(async ({ maxFeeMist }) => { submits += 1; fees.push(maxFeeMist); return { status: "fee_required", feeMist: "2350349", payable: false, message: MESSAGE }; });
   const screen = await mountSwap(t, kit, { inCoin: TSUI });
   await screen.type("100000"); await screen.settle();
   await screen.press();
   assert.equal(submits, 1);
-  assert.equal(isOff(screen.trade()), true);
-  assert.equal(screen.trade().textContent, "Can’t trade right now", "the alert says what to add");
+  assert.equal(isOff(screen.trade()), false);
   assert.equal(screen.container.querySelector('[role="alert"]')?.textContent, MESSAGE);
   assert.doesNotMatch(screen.container.textContent!, /Free|Not enough TSUI/);
-  await screen.act(async () => screen.trade().click());
-  assert.equal(submits, 1);
+  await screen.press();
+  assert.deepEqual(fees, [null, null], "it agrees to no fee");
   await screen.type("100001"); await screen.settle();
   assert.equal(screen.container.querySelector('[role="alert"]'), null, "editing starts a new amount, with no stale error or fee consent");
   assert.doesNotMatch(screen.trade().textContent!, /Pay/);
 });
 
-test("terminal failure stays disabled after the old error timer and quotes cannot retry it", async (t) => {
+test("a failure stays readable and nothing retries it but a press", async (t) => {
   let submits = 0;
-  const message = "This trade could not be confirmed. Check your wallet before retrying.";
-  const screen = await mountSwap(t, trading(async () => { submits += 1; return { status: "failed", code: "execution_unconfirmed", message }; }), { inCoin: TSUI });
+  const message = "This trade could not be sent. Nothing was sent. Try again.";
+  const screen = await mountSwap(t, trading(async () => { submits += 1; return { status: "failed", code: "not_sent", message }; }), { inCoin: TSUI });
   await screen.type("100000"); await screen.settle();
   await screen.press();
   await screen.act(async () => { await new Promise((resolve) => setTimeout(resolve, 3200)); });
-  assert.equal(isOff(screen.trade()), true);
+  assert.equal(submits, 1);
   assert.equal(screen.container.querySelector('[role="alert"]')?.textContent, message);
   assert.ok(screen.trade().textContent!.length < 40, "explanations stay out of the button");
-  await screen.act(async () => screen.trade().click());
-  assert.equal(submits, 1);
+  await screen.press();
+  assert.equal(submits, 2);
 });
 
-test("paying an affordable fee requires a second press with the same attempt key and matching summary", async (t) => {
+test("paying an affordable fee requires a second press and a matching summary", async (t) => {
   const asks: Parameters<CoinSheetTrading["trade"]>[0][] = [];
   const screen = await mountSwap(t, trading(async (ask) => { asks.push(ask); return asks.length === 1 ? { status: "fee_required", feeMist: "2350349" } : { status: "failed", code: "price_moved", message: "Price moved. Refresh the quote." }; }), { inCoin: TSUI });
   await screen.type("100000"); await screen.settle();
@@ -62,7 +62,7 @@ test("paying an affordable fee requires a second press with the same attempt key
   assert.equal(screen.container.querySelector('[role="alert"]'), null, "a question, not a failure");
   await screen.press();
   assert.equal(asks[1]?.maxFeeMist, "2820419");
-  assert.equal(asks[1]?.idempotencyKey, asks[0]?.idempotencyKey);
+  assert.notEqual(asks[1]?.idempotencyKey, asks[0]?.idempotencyKey, "each press is its own trade");
 });
 
 test("a yes to the network fee is for one amount and one attempt", async (t) => {

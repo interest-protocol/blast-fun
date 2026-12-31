@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
+import { repeatQuestion } from "#web/components/social/trade/trade-settlement.ts";
+
 import type { TradeDirection } from "./curve-adapter";
 import { leftOpen, lookIsUnsure, mayRepeat, onOpenTrade, type OpenTrade } from "./open-trade";
 
@@ -45,11 +47,11 @@ export function useTradeQuestions({ last, side, terms, fee, forgetFee, changed =
     /** Another form took this one's place: every question is asked anew. */
     forget: () => setAsked(null),
     /** What the button asks, or null. */
-    question: asking ? `You may ${side} twice. Confirm ${side}` : null,
+    question: asking ? repeatQuestion(side) : null,
     /** What this press agrees to, or null when it only asks. */
     press: (minimumOut: bigint | undefined) => {
-      const agreed = !changed && (asking || maxFeeMist !== undefined) && here?.minimumOut !== undefined ? here.minimumOut : 0n;
-      const least = minimumOut !== undefined && agreed > minimumOut ? agreed : minimumOut;
+      const agreed = !changed && (asking || maxFeeMist !== undefined) ? here?.minimumOut : undefined;
+      const least = minimumOut !== undefined && agreed !== undefined && agreed > minimumOut ? agreed : minimumOut;
       const asks = open && !asking;
       setAsked({ trade, minimumOut: least, asks });
       return asks ? null : { minimumOut: least, maxFeeMist };

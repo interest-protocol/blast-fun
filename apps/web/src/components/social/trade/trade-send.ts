@@ -112,7 +112,6 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   const result = await runTrade(
     { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit },
     {
-      trackPending: input.trackPending,
       quoteId: quote.quote_id,
       amountIn: quote.amount_in,
       minOut: quote.min_out,
@@ -122,32 +121,31 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
       inDecimals: coins.in.decimals,
     },
   );
-  if (deps.api.signal?.aborted || input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
+  if (deps.api.signal?.aborted || input.canSubmit?.() === false) return silentResult(result, client);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
   const moved = () => { try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ } };
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
-  const check = followSent(deps, client, input, result, moved);
-  // Sent, and Sui has not said how it ended: it sounds when it settles, not now.
-  if (result.status === "failed" && check) return { status: "refused", code: result.code, message: result.message };
   if (result.status === "failed") return refuse(result.code, result.message);
-  const title = tradeTitle(deps, input, result);
-  return settlementResult(result, title, input.trackPending ? check : undefined);
+  if (result.status === "traded") return { status: "traded", title: tradeTitle(deps, input, result), digest: result.trade.digest, filled: result.trade.amount_out_filled };
+  // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
+  return { status: "pending", title: tradeTitle(deps, input, result), digest: result.trade.digest, recheck: followSent(deps, client, input, result.trade.digest, moved) };
 }
 
-/** Hands the shell a check of a trade that was sent and may still settle, one a surface reports as refused included. */
-function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, input: TradeSendInput, result: Exclude<TradeResult, { status: "fee_required" }>, moved: () => void) {
-  const digest = result.trade?.digest ?? null;
-  const open = result.status === "pending" || (result.status === "failed" && result.undecided === true);
-  if (!open || digest === null) return undefined;
+/** Hands the shell a check of a trade that was sent and may still settle. */
+function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, input: TradeSendInput, digest: string | null, moved: () => void): () => Promise<TradeSettlement> {
+  if (digest === null) return UNKNOWN;
   const check = tradeCheck(client, digest, (now) => {
     moved();
-    settledToast(deps, input, digest, now, result.status === "pending");
+    settledToast(deps, input, digest, now);
   });
   deps.follow?.(check);
   return check;
 }
+
+/** Without a digest there is nothing to look for. */
+const UNKNOWN = async () => "pending" as const;
 
 /** The coin a trade buys or sells: the side that is not its money. */
 function tradedCoin(input: TradeSendInput) {
@@ -174,8 +172,8 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
   return title;
 }
 
-/** A trade that was only sent has settled: the same toast now says how it ended. One already reported as failed speaks up only if it landed. */
-function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed", announced: boolean) {
+/** A trade that was only sent has settled: the same toast now says how it ended. */
+function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed") {
   const { side } = input.quote;
   const coin = tradedCoin(input);
   const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed", side, coin } } as const;
@@ -187,21 +185,14 @@ function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest
       return;
     }
     dropOwnTrade(shown.id);
-    if (announced) deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
-    else deps.play({ kind: "error" });
+    deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
   } catch { /* Feedback is best effort. */ }
 }
 
-function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPending?: boolean): TradeSendResult {
+function silentResult(result: TradeResult, client: ClientWithCoreApi): TradeSendResult {
   if (result.status === "fee_required") return result;
   if (result.status === "failed") return { status: "refused", code: result.code, message: result.message };
-  const { digest } = result.trade;
-  const recheck = trackPending && digest !== null ? () => readTradeSettlement(client, digest) : undefined;
-  return settlementResult(result, result.status === "pending" ? sentToast().title : "Trade confirmed", recheck);
-}
-
-function settlementResult(result: Extract<TradeResult, { status: "traded" | "pending" }>, title: string, recheck?: () => Promise<TradeSettlement>): TradeSendResult {
-  const { digest } = result.trade;
-  if (result.status === "traded") return { status: "traded", title, digest, filled: result.trade.amount_out_filled };
-  return { status: "pending", title, digest, ...(recheck ? { recheck } : {}) };
+  const { digest, amount_out_filled: filled } = result.trade;
+  if (result.status === "traded") return { status: "traded", title: "Trade confirmed", digest, filled };
+  return { status: "pending", title: sentToast().title, digest, recheck: digest === null ? UNKNOWN : () => readTradeSettlement(client, digest) };
 }

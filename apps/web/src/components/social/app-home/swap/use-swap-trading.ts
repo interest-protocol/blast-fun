@@ -61,7 +61,7 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     onEnd({ status: result.status, inCoin: ask.inCoin, outCoin: ask.outCoin, ask });
-    return { status: result.status };
+    return result.status === "pending" ? { status: result.status, recheck: result.recheck } : { status: result.status };
   };
 
   const ready = identity.data !== undefined || identity.isError;

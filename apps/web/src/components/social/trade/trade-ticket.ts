@@ -140,7 +140,6 @@ export function tradeTicketCta(input: Readonly<{
   sessionPending?: boolean;
   balanceKnown?: boolean;
   busy?: boolean;
-  failed?: boolean;
   amount: bigint | null;
   overBalance: boolean;
   snapshot: TradeQuoteSnapshot;
@@ -153,7 +152,6 @@ export function tradeTicketCta(input: Readonly<{
   if (!input.signedIn) return SIGN_IN;
   if (input.balanceKnown === false) return off({ reason: "Your wallet could not load", tone: "wrong" });
   if (input.busy) return { ...off(undefined, copy.busyLabel), busy: true };
-  if (input.failed) return off(CANT_TRADE);
   if (input.amount === null || input.amount <= 0n) return off({ reason: "Enter an amount", field: "pay" });
   if (input.overBalance) return off(copy.insufficient(false));
   return quotedCta(input, copy, off);

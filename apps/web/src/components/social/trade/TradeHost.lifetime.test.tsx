@@ -112,13 +112,13 @@ test("the shell looks for a trade that is still on its way after its panel is do
   t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   const render = (callsign: string) => act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><SocialViewerProvider signedIn callsign={callsign}><Host /></SocialViewerProvider></AppRouterContext>)));
   await render("kai");
-  const sent = await kit!.send({ quote, trackPending: true, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
+  const sent = await kit!.send({ quote, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
   assert.equal(sent.status, "pending");
   await waitFor(() => looks > 0, "the shell asks the chain by itself", 6_000);
   assert.equal(moved, 1);
   await render("mia");
   settled = true;
-  assert.equal(sent.status === "pending" && await sent.recheck!(), "confirmed");
+  assert.equal(sent.status === "pending" && await sent.recheck(), "confirmed");
   assert.equal(moved, 1);
 });
 

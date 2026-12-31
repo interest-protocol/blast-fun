@@ -298,8 +298,8 @@ test("a fresh sale expiring in the wallet can retry without dispatching its sign
   const quote = sellQuote();
   const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), expires_at_ms: Date.now() - 1 };
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }) });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
-  assert.equal(result.status, "refused");
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL });
+  assert.deepEqual(result, { status: "refused", code: "quote_expired", message: "The price expired. Nothing was sent. Try again. Code: quote_expired." });
   assert.deepEqual(h.calls.map(call => call.url), [SOCIAL_TRADES_PATH]);
 });
 
@@ -318,7 +318,7 @@ test("switching accounts while the wallet signs stops a sale before dispatch", a
         return "c2lnbmF0dXJl";
       },
     }),
-  }, { quote, coins: COINS_SELL, canSubmit: () => current, trackPending: true });
+  }, { quote, coins: COINS_SELL, canSubmit: () => current });
   assert.equal(result.status === "refused" && result.code, "wallet_changed");
   assert.deepEqual(h.calls.map((call) => call.url), [SOCIAL_TRADES_PATH]);
   assert.deepEqual(h.played, []);
@@ -348,14 +348,14 @@ test("replaying an expired sale with a built digest preserves the reservation", 
   const quote = sellQuote();
   const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "expired", transaction_bytes: null };
   const h = setup({ fee: "sponsored", create: () => ({ status: 200, body: trade }) });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL });
   assert.ok(result.status === "pending" && result.recheck);
 });
 
 test("a refused trade plays the error cue and says the route's code (R3-27 logs it server-side)", async () => {
   const quote = sellQuote();
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "price_moved", transaction_bytes: null } }) });
-  const result = await sendTrade({ ...h.deps, follow: () => assert.fail("nothing was sent") }, { quote, coins: COINS_SELL, trackPending: true });
+  const result = await sendTrade({ ...h.deps, follow: () => assert.fail("nothing was sent") }, { quote, coins: COINS_SELL });
   assert.deepEqual(result, { status: "refused", code: "price_moved", message: "That didn’t go through Code: price_moved." });
   assert.deepEqual(h.played, ["error"]);
   assert.deepEqual(h.toasts, []);
@@ -393,7 +393,8 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   const pending = built(quote, "blast", bytes);
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: { ...pending, transaction_bytes: null } });
   const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
-  assert.deepEqual(result, { status: "pending", title: "Trade sent", digest: pending.digest });
+  assert.ok(result.status === "pending");
+  assert.deepEqual([result.title, result.digest, typeof result.recheck], ["Trade sent", pending.digest, "function"]);
   assert.equal(h.toasts[0]!.title, "Buying KSTL");
   assert.equal((h.toasts[0]!.options as { sub?: string }).sub, "Your coins update when it lands");
   assert.deepEqual(h.played, [], "no success cue for a fill nobody has seen");
@@ -441,10 +442,10 @@ test("a trade still on its way is looked for until it settles, with nothing on s
   assert.deepEqual([...waits.slice(0, 9), waits.at(-1)], [2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 128_000, 256_000, 300_000, 300_000]);
 });
 
-test("a swap reported as expired after it was sent is refused, and still followed: it may have gone through", async () => {
+for (const failure_code of ["expired", "price_moved"] as const) test(`a swap reported as ${failure_code} after it was sent is still on its way, and only the chain ends it`, async () => {
   const quote = sellQuote();
   const trade = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
-  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }), settled: { ...trade, status: "failed", failure_code: "expired", transaction_bytes: null } });
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }), settled: { ...trade, status: "failed", failure_code, transaction_bytes: null } });
   const client = h.deps.client();
   let success = false;
   client.core.getTransaction = (async ({ digest }: { digest: string }) => (
@@ -453,15 +454,21 @@ test("a swap reported as expired after it was sent is refused, and still followe
   const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
   const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_SELL });
   const result = await send();
-  assert.ok(result.status === "refused");
-  assert.match(result.message, /not confirmed this trade yet/, "a second try could buy twice");
+  assert.ok(result.status === "pending", "a second try could sell twice");
   assert.deepEqual([followed.length, h.played], [1, []], "nothing sounds before Sui says how it ended");
-  assert.equal(await followed[0]!(), "failed");
-  assert.deepEqual([h.played, h.toasts], [["error"], []]);
+  assert.equal(await result.recheck(), "failed");
+  assert.deepEqual(h.toasts.at(-1)!.title, "Trade failed on Sui");
   success = true;
   await send();
   assert.equal(await followed[1]!(), "confirmed");
-  assert.deepEqual([h.played.length, h.toasts[0]!.options!.transaction!.side], [1, "sell"], "it went through after all, and its toast sounds");
+  assert.deepEqual([h.toasts.at(-1)!.title, h.toasts.at(-1)!.options!.transaction!.side], ["Sold KSTL", "sell"]);
+});
+
+test("whatever breaks once a swap is on its way, it counts as sent", async () => {
+  const quote = sellQuote();
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }) });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, onPhase: (phase) => { if (phase === "settling") throw new Error("broken"); } });
+  assert.equal(result.status, "pending");
 });
 
 test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {
@@ -476,7 +483,7 @@ test("the pending-sale check only accepts checkpointed effects for the original 
     assert.equal(digest, pending.digest);
     return { $kind: "FailedTransaction", FailedTransaction: { checkpoint, effects: { status: { success: false }, transactionDigest: effectDigest } } };
   }) as typeof client.core.getTransaction;
-  const result = await sendTrade({ ...h.deps, client: () => client }, { quote, coins: COINS_SELL, trackPending: true });
+  const result = await sendTrade({ ...h.deps, client: () => client }, { quote, coins: COINS_SELL });
   assert.ok(result.status === "pending" && result.recheck);
   const calls = h.calls.length;
   assert.equal(await result.recheck(), "pending", "an expired server record or another digest cannot release the sale");

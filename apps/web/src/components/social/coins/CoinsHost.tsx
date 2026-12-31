@@ -379,7 +379,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       maxFeeMist: ask.maxFeeMist,
       idempotencyKey: ask.idempotencyKey,
-      trackPending: inline,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };

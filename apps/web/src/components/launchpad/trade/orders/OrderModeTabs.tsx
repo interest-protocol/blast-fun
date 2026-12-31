@@ -30,20 +30,22 @@ type TradedAsset = Readonly<{ symbol: string; decimals: number; coinType?: strin
  * the curve itself, never through a thin SUI pool.
  *
  * While the wallet signs an order, its tab, side and market stay: a press elsewhere on the page that
- * asks for the other side shows once the wallet has answered.
+ * asks for the other side shows once the wallet has answered. `busy`: the market ticket is being signed or sent, and
+ * keeps its place too.
  */
-export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinType?: string | null }> | null | undefined, direction: OrderSide, setDirection: (side: OrderSide) => void) {
+export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinType?: string | null }> | null | undefined, direction: OrderSide, setDirection: (side: OrderSide) => void, busy: boolean) {
   const coinType = asset?.coinType ?? known?.coinType ?? null;
   const figures = useTicketMarket(coinType);
   const [mode, setMode] = useState<TicketMode>(() => takeTradeModeRequest()?.mode ?? "market");
   const [held, setHeld] = useState<Readonly<{ market: OrderMarket; side: OrderSide }> | null>(null);
   const placed = held !== null;
+  const locked = placed || busy;
   useEffect(() => onTradeModeRequest((request) => {
     takeTradeModeRequest();
-    if (placed) return;
+    if (locked) return;
     setMode(request.mode);
     setDirection(request.side);
-  }), [placed, setDirection]);
+  }), [locked, setDirection]);
   const signers = usePublishedSigner(asset !== null);
   // The page's cap is read in its own quote, so the ticket must pay in that same coin; with no wallet session above, nothing could sign.
   const live: OrderMarket | null = signers && asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
@@ -54,7 +56,7 @@ export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinTy
   // A coin whose live price is gone takes the ticket away once the wallet has answered.
   const watched = useWatched(side === direction && live !== null);
   const hold = (next: OrderMarket | null) => setHeld(next && { market: next, side });
-  const tabs = market && <OrderModeTabs mode={mode} locked={placed} onMode={setMode} />;
+  const tabs = market && <OrderModeTabs mode={mode} locked={locked} onMode={setMode} />;
   return { mode: market ? mode : "market", market, side, tabs, locked: placed, placing: { hold, watched } } as const;
 }
 

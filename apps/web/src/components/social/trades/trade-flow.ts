@@ -51,7 +51,6 @@ export type TradeRequest = Readonly<{
   idempotencyKey: string;
   /** The most the person agreed to pay from the wallet's SUI for the network fee (`tradeMaxFee` of `fee_required`). */
   maxFeeMist?: string | null;
-  trackPending?: boolean;
   /** The input coin's symbol, for the gate's `Not enough ${symbol}`. */
   inSymbol: string;
   inDecimals?: number;
@@ -71,14 +70,14 @@ export type TradeResult =
   | Readonly<{ status: "traded"; trade: SocialTrade }>
   /** Blast will not pay the fee today: show the most it can cost (`tradeMaxFee`) and run again with it as `maxFeeMist`. */
   | TradeFeeRequired
-  /** Nothing filled. `code` lets a surface re-quote on `price_moved` or `quote_expired`. `undecided`: it was sent, and only the chain can say for certain. */
-  | Readonly<{ status: "failed"; message: string; code: string | null; trade: SocialTrade | null; undecided?: true }>
-  /** Sent, and the chain does not show it yet: the account's transaction log settles it. */
+  /** Nothing filled. `code` lets a surface re-quote on `price_moved` or `quote_expired`. */
+  | Readonly<{ status: "failed"; message: string; code: string | null; trade: SocialTrade | null }>
+  /** Sent, or it may have been: only the chain can say how it ended. */
   | Readonly<{ status: "pending"; trade: SocialTrade }>;
 
 /** The gate's failure words (§14.1): `Not enough ${symbol}` and `That didn’t go through`. */
 export const TRADE_FAILED = "That didn’t go through";
-const SENT_UNCONFIRMED = "Sui has not confirmed this trade yet. Check your activity before trying again.";
+const EXPIRED_UNSENT = "The price expired. Nothing was sent. Try again.";
 const FEE_NOT_TAKEN = "Your wallet can’t pay the network fee right now. Nothing was sent. Try again in a few minutes.";
 export const TRADE_NOT_SIGNED = "You didn’t confirm it. Nothing was sent.";
 export const TRADE_BYTES_CHANGED = "Your wallet signed a different transaction. Nothing was sent.";
@@ -142,14 +141,9 @@ function isBuilt(trade: SocialTrade): boolean {
 function ended(trade: SocialTrade, request: TradeRequest, mayHaveSubmitted: boolean): TradeResult {
   if (trade.status === "confirmed") return { status: "traded", trade };
   if (trade.status === "failed") {
-    // Settlement can expire before indexing, or report price_moved after execution.
+    // Settlement can expire before indexing, or report price_moved after execution: it may still land, and a second try could buy twice.
     const undecided = mayHaveSubmitted && trade.digest !== null && (trade.failure_code === "expired" || trade.failure_code === "price_moved");
-    if (undecided && request.trackPending) return { status: "pending", trade };
-    const failed = failure(trade.failure_code, request.inSymbol, trade, {}, request.inDecimals);
-    if (!undecided) return failed;
-    // It may still land, so its words never say it failed: a second try could buy twice.
-    const message = trade.failure_code === "expired" ? diagnosticMessage(SENT_UNCONFIRMED, { code: "expired" }) : failed.message;
-    return { ...failed, message, undecided };
+    return undecided ? { status: "pending", trade } : failure(trade.failure_code, request.inSymbol, trade, {}, request.inDecimals);
   }
   return { status: "pending", trade };
 }
@@ -195,6 +189,12 @@ export async function runTrade(deps: TradeDependencies, request: TradeRequest): 
   return executeBuiltTrade(deps, request, trade, trade.transaction_bytes, created.fresh);
 }
 
+const hasExpired = (trade: SocialTrade) => trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms;
+
+function expiredUnsent(trade: SocialTrade): TradeResult {
+  return { status: "failed", message: diagnosticMessage(EXPIRED_UNSENT, { code: "quote_expired" }), code: "quote_expired", trade };
+}
+
 async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest, trade: SocialTrade, transactionBytes: string, fresh: boolean): Promise<TradeResult> {
   const bytes = readBuiltBytes(transactionBytes, trade, deps.signer.address);
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
@@ -204,20 +204,24 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   if (!canSend(deps)) return changedAccount(trade);
   if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
   if (!canSend(deps)) return changedAccount(trade);
-  if (trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms) return failure("expired", request.inSymbol, trade);
+  // A trade that is not new may have been sent before: only the chain can say.
+  if (hasExpired(trade)) return fresh ? expiredUnsent(trade) : ended(await settled(deps, trade), request, true);
   deps.onPhase?.("signing");
   const signed = await signExactly(deps.signer, bytes);
   if (signed.status === "unsigned") return unsignedFailure(signed, trade);
 
   // A fresh creation and a signature still held here prove this sale never reached execution.
-  if (request.trackPending && fresh && trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms) {
-    return failure("expired", request.inSymbol, trade);
-  }
+  if (fresh && hasExpired(trade)) return expiredUnsent(trade);
   if (!canSend(deps)) return changedAccount(trade);
   deps.onPhase?.("trading");
-  const sent = await sendBuiltTrade(deps, trade, bytes, signed.signature);
-  // A refused execute sent nothing; anything else may have: settle by the digest, which the chain decides.
-  if (sent.status === "refused") return failure(sent.refusal.code, request.inSymbol, trade, sent.refusal);
-  deps.onPhase?.("settling");
-  return ended(await settled(deps, trade), request, true);
+  try {
+    const sent = await sendBuiltTrade(deps, trade, bytes, signed.signature);
+    // A refused execute sent nothing; anything else may have: settle by the digest, which the chain decides.
+    if (sent.status === "refused") return failure(sent.refusal.code, request.inSymbol, trade, sent.refusal);
+    deps.onPhase?.("settling");
+    return ended(await settled(deps, trade), request, true);
+  } catch {
+    // Whatever went wrong here, it may be on its way.
+    return { status: "pending", trade };
+  }
 }

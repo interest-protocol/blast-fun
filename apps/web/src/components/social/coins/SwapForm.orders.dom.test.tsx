@@ -92,12 +92,13 @@ function stillController(direction: "buy" | "sell") {
 const railControllers = { buy: stillController("buy"), sell: stillController("sell") };
 const railAsset = { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, quote: { coinType: usd.coinType, symbol: usd.symbol, decimals: usd.decimals, iconUrl: null } };
 const PLENTY = 10n ** 18n;
+const RAIL_ESTIMATE = { receive: "1", minimum: "1", minimumAtomic: 1n };
 
 /** The coin page's own rail, the ticket's other host. */
 function Rail({ first, quote, market }: Readonly<{ first: "buy" | "sell"; quote: bigint; market?: Ticket["market"] }>) {
   const [direction, setDirection] = useState(first);
   return <AppRouterContext value={{} as never}><TradeRail session={{ controllers: market?.controllers ?? railControllers, lastTrade: market?.lastTrade, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {}, rereadBalances() {} }} asset={railAsset}
-    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => market ? { receive: "1", minimum: "1", minimumAtomic: 1n } : null} /></AppRouterContext>;
+    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => market ? RAIL_ESTIMATE : null} /></AppRouterContext>;
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */
@@ -1203,24 +1204,19 @@ test("Limit and back takes back the network fee a pool trade asked about", async
   assert.equal(asks[2]!.maxFeeMist, "2820419");
 });
 
-test("a network fee asked about once the trader is on Limit is not waiting for them on Market", async (t) => {
-  const asks: TradeAsk[] = [];
-  const answer = Promise.withResolvers<{ status: "fee_required"; feeMist: string }>();
-  const { choose, container, settle } = await openTicket(t, { tab: "Limit", side: "buy", market: { amount: "10", trade: async (ask) => { asks.push(ask); return asks.length === 1 ? answer.promise : { status: "failed", code: "rejected", message: "No trade was made." }; } } });
+test("the order type stays while a Market trade is being signed or sent, and is free again after it", async (t) => {
+  const answer = Promise.withResolvers<{ status: "failed"; code: string; message: string }>();
+  let sent = 0;
+  const { choose, container, settle, shown } = await openTicket(t, { tab: "Limit", side: "buy", market: { amount: "10", trade: () => { sent += 1; return answer.promise; } } });
   const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
-  const press = async () => {
-    await waitFor(() => button().getAttribute("aria-disabled") !== "true", "Buy", 5_000);
-    await act(async () => button().click());
-  };
   await choose("Market");
-  await press();
-  await waitFor(() => asks.length === 1, "the first press", 5_000);
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "Buy", 5_000);
+  await act(async () => button().click());
+  await waitFor(() => sent === 1, "the trade on its way", 5_000);
   await choose("Limit");
-  await act(async () => answer.resolve({ status: "fee_required", feeMist: "2350349" }));
+  assert.ok(shown() === null, "no order beside a trade that is not out yet");
+  await act(async () => answer.resolve({ status: "failed", code: "rejected", message: "No trade was made." }));
   await settle();
-  await choose("Market");
-  assert.doesNotMatch(container.textContent!, /Press again to pay|Up to 0\.0028/);
-  await press();
-  await waitFor(() => asks.length === 2, "the next press", 5_000);
-  assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null]);
+  await choose("Limit");
+  assert.ok(shown() !== null);
 });

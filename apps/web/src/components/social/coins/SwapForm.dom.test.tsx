@@ -54,7 +54,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
             trades += 1;
             asks.push(ask);
             if (ending === "reset" && trades === 1) return { status: "fee_required", feeMist: "1000" };
-            return { status: ending === "pending" ? "pending" : "traded" };
+            return ending === "pending" ? { status: "pending", recheck: async () => "pending" } : { status: "traded" };
           },
         }} />;
     }
@@ -78,7 +78,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
       assert.equal(resets, 0);
       if (ending === "pending") {
         assert.doesNotMatch(button.textContent ?? "", /Successful/);
-        assert.equal(container.querySelector('[role="status"]')!.textContent, "");
+        assert.equal(button.textContent, "Checking your last swap");
       } else {
         assert.equal(button.textContent, "Successful");
         assert.equal(button.getAttribute("aria-disabled"), "true");
@@ -354,7 +354,7 @@ test("after the trader's own trade the form reports a balance only once it has r
   }
 });
 
-test("a rejected trade releases the busy controls and asks the person to check their wallet", async () => {
+test("a trade that broke before it was sent releases the controls, says so and can be pressed again", async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -378,8 +378,8 @@ test("a rejected trade releases the busy controls and asks the person to check t
     assert.equal(isOff(button), false);
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.equal(button.textContent, "Can’t trade right now", "the line above says what failed");
-    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Check your wallet before retrying/);
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Nothing was sent/);
+    assert.equal(isOff(button), false);
     assert.equal(button.getAttribute("aria-busy"), null);
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, false);
   } finally {
@@ -684,7 +684,7 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
         walletDraft={{ address: "0x1", amount: "12" }}
         wallet={open ? { status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS } : { status: "loading" }}
         trading={{ signedIn: true, walletAddress: open ? "0x1" : null, onSignIn: () => undefined, listCoins: async () => [],
-          requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending" }) }}
+          requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending", recheck: async () => "pending" }) }}
         onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
     </SocialViewerProvider>,
   )));
@@ -703,7 +703,7 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
   assert.equal(input().value, "", "a consumed draft cannot replay on switching back");
 });
 
-for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening"], ["failed", "reopening"], ["confirmed", "reopening"], ["traded", "reopening"], ["confirmed", "the shell"]] as const) test(`a docked trade is checked for settlement without sending twice (${outcome}, found by ${found})`, async () => {
+for (const [outcome, found] of [["pending", "reopening"], ["failed", "reopening"], ["confirmed", "reopening"], ["traded", "reopening"], ["confirmed", "the shell"]] as const) test(`a docked trade is checked for settlement without sending twice (${outcome}, found by ${found})`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -723,7 +723,6 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
       trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => {
           trades += 1;
           if (outcome === "traded") return { status: "traded" };
-          if (outcome === "unknown") return { status: "pending" };
           return { status: "pending", recheck: async () => closed ? outcome : "pending" };
         } }}
     />)));
@@ -736,8 +735,7 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
       assert.equal(button.textContent, "Successful");
     } else {
       assert.equal(isOff(button), true);
-      assert.equal(button.textContent, "Swapping…");
-      assert.equal(container.querySelector('section [role="status"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
+      assert.equal(button.textContent, "Checking your last swap");
       assert.doesNotMatch(container.textContent!, /Successful/);
     }
     await act(async () => button.click());
@@ -747,7 +745,7 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
     if (found === "reopening") await render(true);
     else await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
     assert.equal(trades, 1);
-    const unresolved = outcome === "pending" || outcome === "unknown";
+    const unresolved = outcome === "pending";
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);
     assert.equal(reset, !unresolved);
   } finally {

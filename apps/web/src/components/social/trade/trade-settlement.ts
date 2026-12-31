@@ -5,11 +5,15 @@ import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 import type { PressEnd } from "./trade-rounds.ts";
 
+type TradeWord = "buy" | "sell" | "swap";
+
 /** How long a form waits for a trade whose answer got lost. It is free again after that, and says that the trade may still land. */
 export const LOST_ANSWER_MS = 30_000;
 /** What a form says meanwhile, and after it. */
-export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
-export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+export const checkingLast = (side: TradeWord) => `Checking your last ${side}`;
+/** What the button asks while another one could be the second. */
+export const repeatQuestion = (side: TradeWord) => `You may ${side} twice. Confirm ${side}`;
+export const lastMayLand = (side: TradeWord) => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
 
 const feeText = (mist: string) => `${atomsGrouped(mist, 9)}\u00a0SUI`;
 /** The most a network fee paid by the wallet can cost, with every digit: the next press agrees to exactly this. */

@@ -40,8 +40,6 @@ export type TradeSendInput = Readonly<{
   onPhase?: (phase: TradePhase) => void;
   /** Whether the account that requested the trade still authorizes submission. */
   canSubmit?: () => boolean;
-  /** Keep a status read available to the caller if the submitted transaction is still pending. */
-  trackPending?: boolean;
 }>;
 
 export type TradeSettlement = "confirmed" | "failed" | "pending";
@@ -51,8 +49,8 @@ export type TradeLook = TradeSettlement | "gone";
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
   | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
-  /** Sent, and the chain does not show it yet: the transaction log settles it. */
-  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
+  /** Sent, or it may have been. Only the chain settles it: `recheck` looks. */
+  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck: () => Promise<TradeSettlement> }>
   /** Blast will not pay this fee today: show the most it can cost, and send again with it as `maxFeeMist`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */
@@ -68,7 +66,7 @@ export type TradeKit = Readonly<{
   route?: TradeRouteFinder;
   /** The Blast wallet (`GET /api/social/me/wallet`), shared for a few seconds; null for a visitor or a failed read. */
   wallet: () => Promise<SocialWallet | null>;
-  /** One trade, through the one trade path. */
+  /** One trade, through the one trade path. Every end but `traded` and `pending`, a throw included, means that nothing is on its way. */
   send: (input: TradeSendInput) => Promise<TradeSendResult>;
   /** What sends many trades as one transaction (`batch-send.ts`), for the account signed in now, or why it may not. */
   batch: () => Promise<BatchDependencies | Readonly<{ refused: string }>>;

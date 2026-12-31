@@ -181,7 +181,6 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   return {
     cta,
     successful,
-    pending,
     checking: checking && checkingLast(checking),
     waiting: false,
     review: secondLook(input, cta.enabled),
