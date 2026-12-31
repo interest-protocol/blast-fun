@@ -279,7 +279,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <Beside board={board} figuresOf={figuresOf} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={launches} signIn={signIn}>
+            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={launches} signIn={signIn}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.

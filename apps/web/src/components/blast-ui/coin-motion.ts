@@ -117,8 +117,9 @@ function shine(overlay: HTMLElement, cue: CoinCue, opacity: number) {
 }
 
 /** Attach only the lifetime of a live event to the current DOM. No persistent row prop.
+ * `stay`: a graduate lights up in its new place without crossing over, because a press on it would reach the coin below.
  * Return visibility separately from motion intensity so sound follows its own preference. */
-export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
+export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0, stay = false) {
   if (document.hidden || behindModal(row) || row.closest("[inert]")) return false;
   const origin = locate(row);
   if (!origin) return false;
@@ -150,7 +151,7 @@ export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
   active.set(row, clean);
   fade.onfinish = fade.oncancel = clean;
   if (!express) return true;
-  if (graduation) travel(row, effects);
+  if (graduation && !stay) travel(row, effects);
   animateLogo(overlay, row, cue, art, small, effects);
   return true;
 }

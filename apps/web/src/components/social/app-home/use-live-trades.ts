@@ -1,12 +1,12 @@
 "use client";
 
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryState } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_HOME_ACTIVITY_STREAM_PATH, type HomeActivityStreamPage } from "@blast/core/modules/social/contracts/home.ts";
 import { homeActivityStreamReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
-import { solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
+import { recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -17,17 +17,17 @@ import type { FreshnessHint } from "../home/feed-freshness.ts";
 import { useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot } from "../watchlist/Watchlist.tsx";
 import { statKey, type Board } from "./app-home-live.ts";
-import type { LiveFigures } from "./app-home-model.ts";
-import { boardTrades, circulating, followedTrades, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, type LiveTrade } from "./live-trades-model.ts";
+import { boardTrades, followedTrades, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, tickerFill, type LiveTrade } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 
 /** The first page of the day's trades: more than the panel lists, since a transaction can fill several rows. */
 const LIVE_PAGE = `${SOCIAL_HOME_ACTIVITY_STREAM_PATH}?window=24h&limit=50`;
 /**
  * After a trade lands, the server's list is read again no sooner than this: it names the trader and carries any coin the
- * board does not show. A tab where nothing trades reads it once. The answer is shared at the edge for ten seconds.
+ * board does not show. Every trade on the board is in the panel before that, from the hint alone. A tab where nothing
+ * trades reads it once. A read that failed counts too. The answer is shared at the edge for ten seconds.
  */
-const NAMES_EVERY_MS = 30_000;
+export const NAMES_EVERY_MS = 60_000;
 /** Tabs hear of one trade together, so each waits a little longer than the last. */
 const SPREAD_MS = 5_000;
 /** A report of an older trade is a catch-up. The next read has it in its place. */
@@ -46,33 +46,38 @@ function rowsOf(board: Board | null): readonly AppHomeCoin[] {
 }
 
 /** A trade the tab just heard of, on a coin the board shows. */
-function heardTrade({ trade }: FreshnessHint, rows: readonly AppHomeCoin[], figuresOf: (coin: AppHomeCoin) => LiveFigures): LiveTrade | null {
+function heardTrade({ trade }: FreshnessHint, rows: readonly AppHomeCoin[]): LiveTrade | null {
   if (!trade?.kind || !trade.timestampMs || Math.abs(Date.now() - trade.timestampMs) > FRESH_MS) return null;
   const type = trade.coinType && statKey(trade.coinType);
   const coin = rows.find((row) => (trade.presaleId && row.presale_id === trade.presaleId) || (type && statKey(row.coin_type) === type));
   if (!coin) return null;
   const side = trade.kind === "trade_buy" ? "buy" : "sell";
-  const cap = figuresOf(coin).marketCapUsd;
-  const paid = trade.quoteType === coin.quote.type && trade.quoteAtoms;
+  const { type: quote_type, symbol: quote_symbol, decimals: quote_decimals } = coin.quote;
+  const atoms = trade.quoteType === quote_type && trade.quoteAtoms;
   return {
     id: liveTradeId(trade.cursor, coin.coin_type, side), side, atMs: trade.timestampMs, coin,
-    usd: trade.usd === undefined ? null : Number(trade.usd),
-    native: paid ? solidNativeAmount(paid, coin.quote.decimals, coin.quote.symbol) : null,
-    wallet: trade.actor, position: trade.provisional ? undefined : trade.cursor, capUsd: cap === null ? null : Number(cap),
+    fills: new Map([[trade.cursor, { usd: trade.usd === undefined ? null : Number(trade.usd), quote: atoms ? { quote_type, quote_symbol, quote_decimals, atoms } : null }]]),
+    wallet: trade.actor, position: trade.provisional ? undefined : trade.cursor, capUsd: null,
   };
 }
+
+/** The ticker writes its amounts as numbers. */
+const TICKER_DECIMALS = 9;
 
 /** The ticker's trade, for the coins whose trades reach Home only through their price stream. */
 function tickerLive({ id, coin, side, atMs, actor, position, usd, amount, pay }: HomeTickerTrade): LiveTrade {
   return {
     id: liveTradeId(position ?? id, coin.coin_type, side), side, atMs, coin,
-    usd: usd == null ? null : Number(usd), native: `${Number(amount.toPrecision(3))}\u00a0${pay}`,
+    fills: new Map([[tickerFill(id), {
+      usd: usd == null ? null : Number(usd),
+      quote: { quote_type: pay, quote_symbol: pay, quote_decimals: TICKER_DECIMALS, atoms: BigInt(Math.round(amount * 10 ** TICKER_DECIMALS)).toString() },
+    }]]),
     wallet: actor ?? undefined, position, capUsd: null,
   };
 }
 
 /** The trades that landed since the panel opened, newest first. */
-function useLandedTrades(rows: readonly AppHomeCoin[], figuresOf: (coin: AppHomeCoin) => LiveFigures, latest: HomeTickerTrade | null, on: boolean, onLanded: () => void) {
+function useLandedTrades(rows: readonly AppHomeCoin[], latest: HomeTickerTrade | null, on: boolean, onLanded: () => void) {
   const [landed, setLanded] = useState<readonly LiveTrade[]>([]);
   const [noted, setNoted] = useState(latest);
   if (noted !== latest) {
@@ -80,7 +85,7 @@ function useLandedTrades(rows: readonly AppHomeCoin[], figuresOf: (coin: AppHome
     if (latest && on) setLanded((now) => landTrade(now, tickerLive(latest)));
   }
   const hear = useEffectEvent((hint: FreshnessHint) => {
-    const trade = heardTrade(hint, rows, figuresOf);
+    const trade = heardTrade(hint, rows);
     if (trade) setLanded((now) => landTrade(now, trade));
     // A trade on a coin the board does not show is in the server's list alone.
     if (hint.trade?.kind || hint.commitment || hint.reconnect) onLanded();
@@ -89,13 +94,43 @@ function useLandedTrades(rows: readonly AppHomeCoin[], figuresOf: (coin: AppHome
   return landed;
 }
 
+type LiveRead = Readonly<{ state: Pick<QueryState, "status" | "error" | "dataUpdatedAt" | "errorUpdatedAt" | "errorUpdateCount"> }>;
+
+/** How long until the server's list may be read again: a while after the last answer or failure, and never inside the wait a refusal asked for. */
+export function readAgainInMs(query: LiveRead | undefined, nowMs: number): number {
+  if (!query) return 0;
+  const { dataUpdatedAt, errorUpdatedAt } = query.state;
+  const refused = recheckFailed(query) || 0;
+  return Math.max(0, Math.max(dataUpdatedAt, errorUpdatedAt) + NAMES_EVERY_MS - nowMs, errorUpdatedAt + refused - nowMs);
+}
+
+/** Asks for the server's list again, once however many trades landed meanwhile, and not at all once the panel is gone. */
+function useReadAgain(on: boolean): () => void {
+  const client = useAppQueryClient();
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (on) return () => { window.clearTimeout(timer.current); timer.current = undefined; };
+  }, [on]);
+  return () => {
+    if (timer.current !== undefined) return;
+    const { queryKey } = liveTradesQuery();
+    const waitMs = () => readAgainInMs(client.getQueryCache().find({ queryKey, exact: true }), Date.now());
+    const read = () => {
+      const left = waitMs();
+      // Another read answered or was refused while this one waited.
+      timer.current = left > 0 ? window.setTimeout(read, left) : undefined;
+      if (left === 0) void client.refetchQueries({ queryKey, exact: true, type: "active" }, { cancelRefetch: false });
+    };
+    timer.current = window.setTimeout(read, waitMs() + Math.random() * SPREAD_MS);
+  };
+}
+
 /**
  * Home's Live panel: the day's newest trades, each one that lands, and the last trade of every quiet coin on the
  * board. `following` keeps the ones by people the viewer follows, and on coins the viewer follows.
  */
-export function useLiveTrades({ board, figuresOf, latest, on, following }: Readonly<{
+export function useLiveTrades({ board, latest, on, following }: Readonly<{
   board: Board | null;
-  figuresOf: (coin: AppHomeCoin) => LiveFigures;
   latest: HomeTickerTrade | null;
   /** The panel is on screen. */
   on: boolean;
@@ -109,23 +144,11 @@ export function useLiveTrades({ board, figuresOf, latest, on, following }: Reado
   const tape = useQuery({ ...followingTapeQuery(viewer.getAccessToken ?? noToken, viewer.callsign ?? "", "24h"), enabled: on && mine }, client);
   const { ids } = useWatchlistSnapshot(mine);
 
-  const waiting = useRef<number | null>(null);
-  const again = () => {
-    if (waiting.current !== null) return;
-    const since = Date.now() - read.dataUpdatedAt;
-    waiting.current = window.setTimeout(() => {
-      waiting.current = null;
-      void read.refetch({ cancelRefetch: false });
-    }, Math.max(0, NAMES_EVERY_MS - since) + Math.random() * SPREAD_MS);
-  };
-  useEffect(() => () => { if (waiting.current !== null) window.clearTimeout(waiting.current); }, []);
-
   const rows = useMemo(() => rowsOf(board), [board]);
-  const landed = useLandedTrades(rows, figuresOf, latest, on, again);
+  const landed = useLandedTrades(rows, latest, on, useReadAgain(on));
   const trades = useMemo(() => {
-    const supply = new Map(rows.map((row) => [statKey(row.coin_type), circulating(row)] as const));
     const events = [...read.data?.events ?? [], ...(mine ? tape.data?.events ?? [] : [])];
-    const all = mergeTrades(readTrades(events, (type) => supply.get(statKey(type)) ?? null), landed, boardTrades(rows));
+    const all = mergeTrades(readTrades(events), landed, boardTrades(rows));
     return (mine ? followedTrades(all, { people: names.people, coins: ids }) : all).slice(0, LIVE_SHOWN);
   }, [rows, read.data, tape.data, landed, mine, names.people, ids]);
 
@@ -134,6 +157,7 @@ export function useLiveTrades({ board, figuresOf, latest, on, following }: Reado
     /** Null until the first answer, so nothing real is ever pushed down by what was there first. */
     trades: settled || landed.length ? trades : null,
     names,
-    onRetry: read.isError && !trades.length ? () => void read.refetch() : undefined,
+    onRetry: (read.isError || (mine && tape.isError)) && !trades.length
+      ? () => void Promise.all([read.isError && read.refetch(), mine && tape.isError && tape.refetch()]) : undefined,
   };
 }

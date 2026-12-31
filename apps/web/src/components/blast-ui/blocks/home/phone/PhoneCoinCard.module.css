@@ -128,15 +128,17 @@
   position: relative;
   z-index: 2;
   display: flex;
-  flex-direction: row-reverse;
+  flex-flow: row-reverse wrap-reverse;
   gap: .25rem;
   min-inline-size: 0;
   min-block-size: 44px;
   margin-block-start: auto;
 }
-[data-blast-ui] .actions > * { flex: 1 1 0; min-inline-size: 0; }
+/* Their words stay whole and they share the rest: on the smallest phone a long amount puts Buy on its own line. */
+[data-blast-ui] .actions > * { --quick-buy-min: 0; flex: 1 0 max-content; min-inline-size: 0; }
 .sell { display: flex; }
-.sell > * { flex: 1; }
+/* The kit's compact Sell keeps its own width. Here it fills its share. */
+[data-blast-ui] .actions.actions .sell > * { flex: 1; }
 
 /* PortfolioSell hides a disabled card Sell on touch; drop its wrapper so Quick Buy keeps the row. */
 @media (hover: none) and (pointer: coarse) {

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeActivityStreamEvent } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boardTrades, followedTrades, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, readTrades, sideTrade, type LiveTrade } from "./live-trades-model.ts";
+import { boardTrades, followedTrades, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, readTrades, sideTrade, tickerFill, type LiveTrade } from "./live-trades-model.ts";
 
 const NOW = 1_800_000_000_000;
 const TYPE = `0x${"a".repeat(64)}::moon::MOON`;
@@ -22,29 +22,55 @@ const event = (over: Partial<HomeActivityStreamEvent> = {}) => ({
   ...over,
 }) as HomeActivityStreamEvent;
 
+const sui = (atoms: string) => ({ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms });
+const fills = (usd: number | null, position = "100:4:0:0") => new Map([[position, { usd, quote: sui("10000000000") }]]);
 const landed = (over: Partial<LiveTrade> = {}): LiveTrade => ({
-  id: liveTradeId("100:4:0:0", TYPE, "buy"), side: "buy", atMs: NOW, usd: 30, native: null, coin, capUsd: 27_600, wallet: WALLET, ...over,
+  id: liveTradeId("100:4:0:0", TYPE, "buy"), side: "buy", atMs: NOW, fills: fills(30), coin, capUsd: null, wallet: WALLET, ...over,
 });
+/** The same trade as Following reports it, with the market cap the server recorded. */
+const tapeEvent = (cap: string | null, over: Partial<HomeActivityStreamEvent> = {}) => ({
+  ...event({ actor: { type: "account", callsign: "mooncat", avatar_url: null } as never, ...over }), market_cap_usd: cap,
+}) as never;
+const amountOf = (trade: LiveTrade) => sideTrade(trade, nobody, NOW, shows).amount;
 
 const quiet = (type: string, atMs: number) => ({
   ...coin, coin_type: type, quote: { type: "0x2::sui::SUI" }, last_trade: { side: "sell", usd: "8.00", at_ms: atMs },
 }) as unknown as AppHomeCoin;
 
-test("a transaction that filled in parts is one trade, at the market cap it traded at", () => {
-  const trades = readTrades([event({ activity_id: "100:4:1:0" }), event(), event({ activity_id: "100:5:0:0", kind: "trade_sell" })], () => 2_000_000);
-  assert.deepEqual(trades.map(({ side, usd, capUsd }) => [side, usd, capUsd]), [["buy", 60, 60_000], ["sell", 30, 60_000]]);
-  assert.equal(readTrades([event()], () => null)[0]!.capUsd, null, "no supply, no market cap");
+test("a transaction that filled in parts is one trade, in dollars or in the coin it was paid in", () => {
+  const trades = readTrades([event({ activity_id: "100:4:1:0" }), event(), event({ activity_id: "100:5:0:0", kind: "trade_sell" })]);
+  assert.deepEqual(trades.map((trade) => [trade.side, amountOf(trade)]), [["sell", "$30"], ["buy", "$60"]]);
+  const quote = { ...event().quote!, usd: null };
+  assert.equal(amountOf(readTrades([event({ quote }), event({ quote, activity_id: "100:4:1:0" })])[0]!), "20 SUI", "no dollar price: every part counts");
+});
+
+test("a trade that both feeds bring counts once, at the market cap the server recorded", () => {
+  for (const events of [[event(), tapeEvent("45000.00")], [tapeEvent("45000.00"), event()]]) {
+    const [trade, ...rest] = readTrades(events);
+    assert.deepEqual([rest.length, amountOf(trade!), trade!.capUsd], [0, "$30", 45_000]);
+  }
+  assert.equal(readTrades([event()])[0]!.capUsd, null, "everyone's feed has no market cap, so none is made up");
 });
 
 test("a presale claim and a coin Home does not list are left out", () => {
-  assert.deepEqual(readTrades([event({ kind: "presale_claim" as never })], () => null), []);
+  assert.deepEqual(readTrades([event({ kind: "presale_claim" as never })]), []);
 });
 
-test("the server's row replaces the same trade that landed, and keeps the market cap seen live", () => {
-  const read = readTrades([event({ activity_id: "100:4:1:0", actor: { type: "account", callsign: "mooncat", avatar_url: null } as never })], () => null);
+test("the server's row replaces the same trade that landed", () => {
+  const read = readTrades([event({ activity_id: "100:4:1:0", actor: { type: "account", callsign: "mooncat", avatar_url: null } as never })]);
   const trades = mergeTrades(read, [landed()], []);
   assert.equal(trades.length, 1);
-  assert.deepEqual([trades[0]!.account?.callsign, trades[0]!.wallet, trades[0]!.capUsd], ["mooncat", WALLET, 27_600]);
+  assert.deepEqual([trades[0]!.account?.callsign, trades[0]!.wallet], ["mooncat", WALLET]);
+});
+
+test("a trade made before its trader went public stays a wallet, also for the people who follow them now", () => {
+  const person = { callsign: "mooncat", avatar: null, tone: "blue" as never };
+  const names = { people: new Map([[WALLET, person]]), trades: new Map(), naming: true };
+  const [early] = readTrades([event()]);
+  assert.equal(sideTrade(early!, names, NOW, shows).who!.href, `/wallet/${WALLET}`);
+  assert.equal(sideTrade(landed({ position: "100:4:0:0" }), names, NOW, shows).who!.href, `/wallet/${WALLET}`, "nor before the server has answered");
+  assert.equal(sideTrade(landed({ position: "100:4:0:0" }), { ...names, trades: new Map([["100:4:0:0", person]]) }, NOW, shows).who!.name, "mooncat");
+  assert.deepEqual(followedTrades(mergeTrades([early!], [landed()], []), { people: names.people, coins: new Set() }), [], "Following would say whose it is");
 });
 
 test("a quiet coin's last trade is listed until a newer one of that coin is known", () => {
@@ -64,6 +90,17 @@ test("a later report of a landed trade adds only its trader, and the list keeps 
   assert.deepEqual([many.length, many[0]!.id], [LIVE_KEPT, String(LIVE_KEPT)]);
 });
 
+test("parts of a trade that lands add up, each once, and the indexer's rows stand for what the ticker said", () => {
+  const ticker = (id: string, usd: number) => landed({ fills: new Map([[tickerFill(id), { usd, quote: null }]]) });
+  const total = (reports: readonly LiveTrade[]) => amountOf(reports.reduce<readonly LiveTrade[]>(landTrade, [])[0]!);
+  const part = landed({ fills: fills(12, "100:4:1:0") });
+  assert.equal(total([landed(), landed(), part, part]), "$42");
+  assert.equal(total([ticker("100:4", 42), landed(), part]), "$42");
+  assert.equal(total([landed(), ticker("100:4", 42), part]), "$42");
+  assert.equal(total([ticker("a", 30), ticker("b", 12), ticker("a", 30)]), "$42");
+  assert.equal(total([landed({ fills: fills(null) }), landed()]), "$30", "a report with the dollars fills them in");
+});
+
 test("Following keeps trades by the people you follow, and of the coins you follow", () => {
   const person = { callsign: "rho", avatar: null, tone: "blue" as never };
   const trades = [landed({ id: "wallet" }), landed({ id: "account", wallet: undefined, account: person }), landed({ id: "stranger", wallet: `0x${"9".repeat(64)}` })];
@@ -73,8 +110,8 @@ test("Following keeps trades by the people you follow, and of the coins you foll
 });
 
 test("a row says who, what and at which market cap, and hides the amount of the viewer's own trade", () => {
-  const row = sideTrade(landed({ atMs: NOW - 120_000 }), nobody, NOW, shows);
+  const row = sideTrade(landed({ atMs: NOW - 120_000, capUsd: 27_600 }), nobody, NOW, shows);
   assert.equal(row.label, `${row.who!.name} bought $30 of MOON at $27.6K market cap, 2m ago`);
   assert.equal(sideTrade(landed(), nobody, NOW, (who) => who === WALLET).amount, null);
-  assert.equal(sideTrade(landed({ usd: null, native: "10 SUI" }), nobody, NOW, shows).amount, "10 SUI", "no dollar price: what was paid");
+  assert.equal(amountOf(landed({ fills: fills(null) })), "10 SUI", "no dollar price: what was paid");
 });
