@@ -446,22 +446,22 @@ test("a signed withdrawal whose form is left before Blast is asked to send it ne
   assert.equal(digests.at(-1), null, "its receipt is let go");
 });
 
-test("once Blast was asked to send it, leaving the form ends the repeats and is never called cancelled", async () => {
-  const form = new AbortController();
+// Astra, 2026-12-31: closing the form after a busy answer left a withdrawal that was never sent on "Sending" for good.
+test("once Blast was asked to send it, leaving the form ends nothing, also while Blast is too busy", async () => {
   const signed: Uint8Array[] = [];
-  const digests: (string | null)[] = [];
+  const form = new AbortController();
   const { fetch, calls } = routes({
-    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("submitted", DIGEST), transfer("submitted", DIGEST), transfer("submitted", DIGEST)],
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), (body) => transfer("confirmed", String(body.digest))(body)],
     "POST /api/presale/sponsor": [sponsor()],
-    "POST /api/presale/sponsor/{r}/execute": [() => {
-      form.abort();
-      return [503, { error: { code: "busy" } }];
-    }],
+    "POST /api/presale/sponsor/{r}/execute": [
+      () => { form.abort(); return [503, { error: { code: "service_unavailable" } }]; },
+      () => [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }],
+    ],
   });
-  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, press: form.signal, client, signer: sponsoredSigner(signed), onDigest: (digest) => digests.push(digest) }, request);
-  assert.equal(calls.filter(({ path }) => path.includes("/execute")).length, 1);
-  assert.deepEqual([result.status, result.digest], ["pending", TransactionDataBuilder.getDigestFromBytes(signed[0]!)]);
-  assert.equal(digests.at(-1), result.digest, "its receipt stays");
+  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, press: form.signal, client, signer: sponsoredSigner(signed) }, request);
+  assert.equal(result.status, "sent");
+  assert.equal(calls.filter(({ path }) => path.endsWith("/execute")).length, 2);
+  assert.equal(signed.length, 1);
 });
 
 test("a SUI withdrawal never takes the sponsor's gas coin", () => {
@@ -575,21 +575,17 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     node: async (): Promise<unknown> => { throw new Error("node unreachable"); },
     record: transfer("pending", null),
     reservation: refused(410, "reservation_expired"),
-    /** What the first send answers; null: nothing, the connection breaks. */
-    send: null as (() => [number, unknown]) | null,
   };
   const asked: string[] = [];
-  const puts: Record<string, unknown>[] = [];
   const api: typeof globalThis.fetch = async (path, init) => {
     const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
     const route = String(path);
     if (route.endsWith("/execute")) {
+      if (asked.push(route) === 1) throw new TypeError("Failed to fetch");
       assert.equal(route, `/api/presale/sponsor/${RESERVATION}/execute`);
-      if (asked.push(route) === 1 && !says.send) throw new TypeError("Failed to fetch");
     }
-    if (init!.method === "PUT") puts.push(body);
     // The server cannot vouch for a digest it never saw.
-    const [status, answer] = route.endsWith("/execute") ? (says.send ?? says.reservation)() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
+    const [status, answer] = route.endsWith("/execute") ? says.reservation() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
     return Response.json(answer, { status });
   };
   const press = (left?: AbortSignal) => {
@@ -601,7 +597,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
     }, { ...request, coinType, requestId: attempt.requestId });
   };
-  return { asked, press, puts, refused, says, signed };
+  return { asked, press, refused, says, signed };
 }
 
 const nodeWithout = (meta: Record<string, string>) => async () => {
@@ -653,7 +649,7 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
 
 for (const [why, coinType, saved] of [
   ["a receipt saved before reservations were kept", SUI_COIN_TYPE, { requestId: REQUEST, digest: DIGEST }],
-  ["native USDC, which has no gas reservation,", USDC_COIN_TYPE, null],
+  ["native USDC, which Blast's gas never sends", USDC_COIN_TYPE, null],
 ] as const) {
   test(`${why} stays pending however long Sui does not have it`, async (t) => {
     const key = `viewer|wallet|${why}`;
@@ -667,48 +663,17 @@ for (const [why, coinType, saved] of [
   });
 }
 
-test("a send that Blast was too busy for, and refused when repeated, does not stay unconfirmed for good", async (t) => {
-  const { asked, press, puts, refused, says, signed } = lostSend(t, "viewer|wallet|sui|busy");
-  const answers = [refused(503, "service_unavailable"), refused(410, "reservation_expired")];
-  says.send = () => (answers.length > 1 ? answers.shift()! : answers[0]!)();
-  assert.equal((await press()).status, "pending");
-  assert.equal(asked.length, 2, "asked again after the busy answer");
-  assert.ok(puts.some((body) => body.digest), "the server is asked after the digest");
-  assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to it that a digest nobody saw was sent");
-  says.send = null;
-  says.node = nodeWithoutAt(SETTLED_MS + 1);
-  const ended = await press();
-  assert.equal(ended.status === "failed" && ended.neverSent, true);
-  assert.equal(signed.length, 1);
-});
-
-// Astra, 2026-12-31: closing the form then left a withdrawal that was never sent on "Sending" for good.
-test("a form closed while Blast is too busy leaves nothing that stays unconfirmed for good", async (t) => {
-  const key = "viewer|wallet|sui|closed-while-busy";
-  const { asked, press, puts, refused, says, signed } = lostSend(t, key);
-  const form = new AbortController();
-  says.send = () => { form.abort(); return refused(503, "service_unavailable")(); };
-  const closed = await press(form.signal);
-  assert.equal(asked.length, 1, "it is not sent again once the form is closed");
-  assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to the server that it was sent");
-  assert.equal(closed.status, "pending", "a busy answer does not say that it was not sent");
-  says.send = null;
-  says.node = nodeWithoutAt(SETTLED_MS + 1);
-  const ended = await press();
-  assert.equal(ended.status === "failed" && ended.neverSent, true);
-  assert.equal(signed.length, 1);
-});
-
-test("a send whose answer was lost is confirmed as soon as the server sees it on Sui", async () => {
+// Astra, 2026-12-31: asked without them, the server spent the one good answer of its node on whose digest it was.
+test("after a send whose answer was lost, the server gets the signed bytes with the digest", async () => {
   const signed: Uint8Array[] = [];
-  const unseen = (): [number, unknown] => [503, { error: { code: "service_unavailable" } }];
-  const { fetch } = routes({
-    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), unseen, (body) => transfer("confirmed", String(body.digest))(body)],
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), (body) => transfer("confirmed", String(body.digest))(body)],
     "POST /api/presale/sponsor": [sponsor()],
-    "POST /api/presale/sponsor/{r}/execute": [unseen],
+    "POST /api/presale/sponsor/{r}/execute": [() => { throw new TypeError("Failed to fetch"); }],
   });
   const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, client, signer: sponsoredSigner(signed) }, request);
   assert.equal(result.status, "sent");
+  assert.equal(calls.at(-1)!.body!.transaction_bytes, toBase64(signed[0]!));
 });
 
 test("a press continues the send that got its digest after this form opened", (t) => {

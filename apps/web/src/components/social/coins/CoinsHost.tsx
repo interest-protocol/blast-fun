@@ -38,7 +38,7 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { endWithdrawal, isSameSend, knownEnd, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
+import { endWithdrawal, isSameSend, knownEnd, recordDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
 import { withdrawToastId } from "./withdraw-toast";
 import { runWithdraw, type WithdrawResult } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
@@ -176,7 +176,7 @@ function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResul
   const pending = result.status === "pending";
   toast(pending ? `Sending ${amount}` : earlier ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
     id,
-    sub: pending ? diagnosticMessage(`Not confirmed yet. Retry checks it and never sends it again.`, { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
+    sub: pending ? diagnosticMessage("Not confirmed yet. Retry checks it and never sends it again.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
     transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
   });
 }
@@ -336,7 +336,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
     if (!check) attempt.current = current;
     const earlier = isEarlier(current, check);
-    const rememberDigest = (digest: string | null, reservation?: SendReservation) => rememberWithdrawDigest(current, digest, reservation);
+    const rememberDigest = (digest: string | null, reservation?: SendReservation) => recordDigest(attempt, current, digest, reservation);
     const releaseAttempt = (ended: WithdrawResult) => {
       endWithdrawal(current, ended);
       if (attempt.current && isSameSend(attempt.current, current)) attempt.current = null;

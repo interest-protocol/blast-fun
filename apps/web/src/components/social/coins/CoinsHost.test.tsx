@@ -523,7 +523,10 @@ for (const [name, answer] of [["answers that it is not confirmed", () => PENDING
     await waitFor(() => presses.length === before + 3, "the third press");
     const { requestId } = presses[before]!;
     assert.deepEqual(presses.slice(before + 1), Array(2).fill({ requestId, knownDigest: DIGEST }), "every later press only asks after the first");
-    await waitFor(() => checkButton() === null, "how the first one ended, which the late answer does not know");
+    answers.push(() => ({ status: "failed", message: "Refused by Sui", digest: DIGEST }));
+    await waitFor(() => !isOff(checkButton()), "the button once more");
+    await act(async () => checkButton()!.click());
+    await waitFor(() => checkButton() === null, "how it ended");
   });
 }
 

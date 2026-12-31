@@ -192,8 +192,8 @@ export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
  * server submits one reservation at most once, so a repeat either submits it
  * now or answers what the first call did. Any other answer is final here.
  *
- * `api.leave` ends it while nothing has gone out: `refused`. After the first call it only ends the repeats, and what
- * that call did stays `unknown`.
+ * `api.leave` ends it while nothing has gone out: `refused`. After the first call it ends nothing: a send that stopped
+ * between its repeats could not be told from one that is on its way.
  */
 function isBusy(answer: ApiResult<unknown>): boolean {
   return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
@@ -202,13 +202,13 @@ function isBusy(answer: ApiResult<unknown>): boolean {
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let answer = await executeSponsored(api, reservationId, signature);
   if (answer.status === "refused" && isUnsent(answer)) return { status: "refused", refusal: answer };
-  const over = () => api.signal?.aborted || api.leave?.aborted;
+  const onItsWay = { ...api, leave: undefined };
   const repeated = isBusy(answer);
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
-    if (!isBusy(answer) || over()) break;
+    if (!isBusy(answer) || api.signal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
-    if (over()) break;
-    answer = await executeSponsored(api, reservationId, signature);
+    if (api.signal?.aborted) break;
+    answer = await executeSponsored(onItsWay, reservationId, signature);
   }
   if (answer.status === "ok") {
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
@@ -238,15 +238,14 @@ export async function executeOnFullnode(client: ClientWithCoreApi, bytes: Uint8A
 export async function pollSettlement<Settled>(
   read: () => Promise<ApiResult<Settled>>,
   isPending: (settled: Settled) => boolean,
-  /** An answer that only means the record is not there yet, so it is read again. */
-  isUnseen: (answer: ApiResult<Settled>) => boolean = () => false,
 ): Promise<Settled | null> {
   for (let attempt = 0; ; attempt += 1) {
     const result = await read();
-    const last = attempt >= SETTLE_DELAYS_MS.length;
     if (result.status !== "ok") {
-      if (last || !isUnseen(result)) return null;
-    } else if (last || !isPending(result.body)) {
+      return null;
+    }
+
+    if (!isPending(result.body) || attempt >= SETTLE_DELAYS_MS.length) {
       return result.body;
     }
 
