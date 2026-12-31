@@ -85,7 +85,6 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
         aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
         className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
         data-home-search-trigger={listId}
-        data-opens-search=""
         ref={trigger}
       >
         <SearchIcon />

@@ -29,7 +29,7 @@ import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
-import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
@@ -45,7 +45,6 @@ import { priceQuery } from "../prices/price-client";
 import { useSocialViewer } from "../SignInGate";
 
 import { createSearchClient, exactCoinSearchTerm, type SearchClient } from "./search-client";
-import { openHomeSearch, useEarlySearch } from "./open-search.ts";
 import { useListedMarkets } from "./use-listed-markets.ts";
 import {
   coinPriceAsk,
@@ -282,7 +281,6 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   const labels = searchLabels(topic);
   useShellAction("openSearch", (next) => {
     if (!next && trading !== undefined) {
-      if (rail || openHomeSearch()) return;
       // Loaded code skips `lazy`: React holds back what a lazy part draws late for 300 ms, even when its code is here.
       setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
       return;
@@ -294,8 +292,6 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     setRecents(readRecents(storage()));
     setOpen(true);
   });
-  const run = useShellActions();
-  useEarlySearch("elsewhere", () => run("openSearch"));
   const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing, peopleOnly);
   const busy = loading || openingCoin;
   // The answer on screen is for the text typed, or the last one while the next is read.

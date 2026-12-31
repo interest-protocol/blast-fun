@@ -117,6 +117,7 @@ export type ShellActionName =
   | "openSignIn"
   | "openWalletLink"
   | "openWalletUnlink"
+  | "openHomeSearch"
   | "openHomeSwap"
   /** Swap opened to buy one coin (`encodeTradeAction`): Search's Buy. */
   | "openSwapBuy"

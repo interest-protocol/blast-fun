@@ -8,7 +8,8 @@ export type PhoneHold = Readonly<{ finger?: boolean; focus?: boolean }>;
  * Touches and not pointers: a pointer is over once the page starts to scroll, with the finger still down.
  */
 export const whileTouched = (onHold: (change: PhoneHold) => void) => {
-  const lifted = (event: TouchEvent) => { if (!event.touches.length) onHold({ finger: false }); };
+  // A finger still down beside the list does not count: nobody would hear it lift.
+  const lifted = ({ currentTarget, touches }: TouchEvent) => onHold({ finger: Array.from(touches).some(({ target }) => currentTarget.contains(target as Node)) });
   return {
     onBlur: (event: FocusEvent) => { if (!event.currentTarget.contains(event.relatedTarget)) onHold({ focus: false }); },
     onFocus: (event: FocusEvent) => { if (event.target.matches(":focus-visible")) onHold({ focus: true }); },

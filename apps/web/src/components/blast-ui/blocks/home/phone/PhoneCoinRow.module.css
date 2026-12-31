@@ -390,7 +390,8 @@
   @container phone-coin (width < 21rem) { [data-phone-home] .row .rank + .copy + .follow { margin-inline-start:-.75rem; } }
   [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) :global(.coinPostQuantumLink) { display:none; }
 }
-/* A list this narrow has room for Follow only where the figures stand under the name (the rule for large text, below). */
+/* No Home list is this narrow: under 20rem the figures stand under the name (below), which leaves Follow its room. Only a
+   list in wider margins has neither. */
 @media (width >= 20rem) {
   @container phone-coin (width < 18rem) { [data-phone-home] .wrap .row .follow { display:none; } }
 }

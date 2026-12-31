@@ -40,7 +40,7 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
         <span aria-hidden="true" className="tab-ln-c"><PlusIcon size={26} strokeWidth={2.4} /></span>
       </Link>
       {onSearch ? (
-        <BoardAction surface="tab" aria-haspopup="dialog" aria-label="Search" data-opens-search="" className={styles.tab} onClick={onSearch}>
+        <BoardAction surface="tab" aria-haspopup="dialog" aria-label="Search" className={styles.tab} onClick={onSearch}>
           <SearchIcon size={24} />
         </BoardAction>
       ) : (
