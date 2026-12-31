@@ -508,12 +508,64 @@ for (const [name, venue] of PAGES) {
 
   // Reviewed at 456bd58ff: a failed read of the tiles hid the page's good answer of the same checkpoint.
   test(`${name} shows the answer that has a move where two are of one checkpoint`, async (t) => {
-    const { page, tiles, tilesFail, chart, day, header, tile } = await mount(t, venue());
+    const { page, tiles, tilesFail, chart, frame, day, header, tile } = await mount(t, venue());
     await tiles(110, "1.02", "1", "with", { hours: "1" });
     await tilesFail();
     await page(110, { ...NEWEST, hour: "1" });
     await chart(120, "1.03", { cursor: "120:0:0:0" });
     assert.deepEqual([header(), day(), tile("1h")], ["+3.00%", "+3.00%", "+3.00%"]);
+    // Reviewed at 922fb0755: the page's answer without a move hid a frame of its checkpoint.
+    await page(110, { ...NEWEST, none: true, more: { change_24h_bps: null } });
+    assert.deepEqual([header(), day(), tile("1h")], [null, null, null], "neither has one");
+    await frame(110, 200, "1.02", 1);
+    assert.deepEqual([header(), day(), tile("1h")], ["+3.00%", "+3.00%", "+3.00%"], "a frame");
+  });
+}
+
+for (const [name, venue] of PAGES) {
+  // Reviewed at 922fb0755: the day went from −6.36% to +3.00% and back, as the second answer without opening prices forgot the first one's price a day before.
+  test(`${name} keeps the newest price of a day before through two answers of the tiles without opening prices`, async (t) => {
+    const { tiles, chart, day, tile } = await mount(t, venue());
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    for (const [step, read] of [["the first", () => tiles(100, "1.045", "1.10", "with", { hours: "1.10" })], ["a day's price alone", () => tiles(105, "1.02", "1", "without")], ["nothing", () => tiles(110, "1.02", null, "without")],
+      ["nothing again", () => tiles(111, null, null)], ["an older answer that comes late", () => tiles(102, "1.045", "1.10", "with", { hours: "1.10" })]] as const) {
+      await read();
+      assert.deepEqual([day(), tile("1h")], [step === "the first" ? "−6.36%" : "+3.00%", "−6.36%"], step);
+    }
+  });
+
+  // This fails if an older answer of the page's own that comes late brings its opening price back.
+  test(`${name} keeps its newest opening price when an older answer comes late`, async (t) => {
+    const { page, chart, frame, day, header, tile } = await mount(t, venue());
+    const shows = (figure: string, step: string) => assert.deepEqual([header(), day(), tile("1h")], [figure, figure, figure], step);
+    await chart(140, "1.03", { cursor: "140:0:0:0" });
+    await page(110, { ...NEWEST, hour: "1" });
+    shows("+3.00%", "the newest");
+    await page(100, { ...BEFORE, hour: "1.10" });
+    shows("+3.00%", "an older one after it");
+    await frame(120, 500, "1.03", 1);
+    shows("+5.00%", "a frame");
+    await frame(115, -500, "1.03", 1);
+    shows("+5.00%", "an older frame after it");
+  });
+}
+
+// Reviewed at 922fb0755: a listed coin's new hour took the checkpoint of its kept price, and the tiles' older hour led, −6.36% where the newest says +3.00%.
+for (const [name, venue, source] of [["a graduated coin", () => coinVenue("migrated"), "page"], ["a graduated sale", () => saleVenue(), "home"]] as const) {
+  test(`${name}'s hour is of its own answer where the price beside it is kept from an earlier one`, async (t) => {
+    const { [source]: home, tiles, chart, day, header, tile } = await mount(t, venue());
+    const listed = { lifecycle: "migrated" };
+    const unread = { ...listed, price_usd: null, price_as_of_ms: null, change_24h_bps: null, mobile_market: { market_cap_usd: null, change_1h_bps: null } };
+    await home(100, { ...NEWEST, hour: "1.20", ago: 60, more: listed });
+    await tiles(105, "1.045", "1.10", "without", { ago: 30 });
+    await tiles(106, "1.045", "1.10", "with", { hours: "1.10", ago: 30 });
+    await home(110, { ...NEWEST, hour: "1", none: true, more: unread });
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    assert.deepEqual([tile("1h"), day(), header()], ["+3.00%", "−6.36%", "−6.36%"], "the hour of 110, and the tiles' day of 106 over Home's of 100");
+    await home(115, { ...NEWEST, none: true, more: unread });
+    assert.equal(tile("1h"), "+3.00%", "through an answer without it");
+    await chart(90, "1.03", { behindFence: true, at: Date.now() - HOUR_MS - 10_000 });
+    assert.equal(tile("1h"), null, "a price from before the newest hour");
   });
 }
 
@@ -635,8 +687,8 @@ for (const [name, venue] of COINS) {
     assert.equal(day(), "−8.18%");
   });
 
-  // This fails if the rule between a frame and Home changes with the one between the page and the tiles.
-  test(`${name}'s frame leads Home by its page, and values Home kept by their price`, async (t) => {
+  // Reviewed at 922fb0755. This fails if a day takes the checkpoint of the coin's price, or of a later page that came without it.
+  test(`${name}'s frame leads Home by the page Home's day came with, whatever checkpoint its price has`, async (t) => {
     const { page, tiles, frame, aged, day } = await mount(t, venue());
     const read = { open: "1", price: "0.90" };
     await tiles(99, "1.01", "1");
@@ -644,10 +696,10 @@ for (const [name, venue] of COINS) {
     await frame(101, 100, "1.01");
     await aged(PAST_HEADER);
     assert.equal(day(), "+1.00%");
-    for (const [market, figure] of [[101, "+1.00%"], [102, "−10%"]] as const) {
+    for (const market of [101, 102]) {
       await page(120, { ...read, market, more: { retainedMarketAsOf: Date.now() - 60_000, retainedMarketCheckpoint: 100 } });
       await aged(PAST_HEADER);
-      assert.equal(day(), figure, `a kept price of ${market}`);
+      assert.equal(day(), "+1.00%", `a kept price of ${market}`);
     }
   });
 

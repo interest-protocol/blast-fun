@@ -22,7 +22,7 @@ import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
-import { frameDay, leadingMove, periodMove, type Opening, type PeriodMove } from "#web/components/social/prices/day-move.ts";
+import { frameMove, leadingMove, periodMove, type Opening, type PeriodMove } from "#web/components/social/prices/day-move.ts";
 import { coinBegan, homeDay, homeHour, homeRead, type HomeRead } from "#web/components/social/prices/home-move.ts";
 import { shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
@@ -715,7 +715,7 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, home: HomeRe
   const shown = shownPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, currency, live);
   const beganMs = coinBegan(home, launchedMs);
   const saleWindow = (window: "1h" | "24h", bps: number | null | undefined, forMs?: number) => saleMove(market, window, bps ?? null, shown, { serves: (at) => serves(at, forMs), beganMs });
-  const lastDay = (forMs?: number) => leadingMove(saleWindow("24h", move?.bps, forMs), (home && homeDay(home, shown, now, forMs))?.day, frameDay(stats, shown, now, forMs));
+  const lastDay = (forMs?: number) => leadingMove(saleWindow("24h", move?.bps, forMs), (home && homeDay(home, shown, now, forMs))?.day, frameMove(stats, "24h", shown, now, forMs));
   const day = lastDay()?.bps;
   const hour = leadingMove(saleWindow("1h", market.windows["1h"].change_bps, TILE_OPENS_MS), homeHour(home, shown, now, TILE_OPENS_MS));
   const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, hour, stats, shown, launchedMs, beganMs, lastDay: lastDay(TILE_OPENS_MS) });
@@ -728,8 +728,7 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, home: HomeRe
 /** One of the market read's windows at the price on screen. `bps`: the move that is shown without an exact opening price. */
 function saleMove(market: HomeCoinMarket, window: "1h" | "24h", bps: number | null, shown: ShownPrice | null, more: Pick<Opening, "serves" | "beganMs">): PeriodMove | undefined {
   const { from_ms: fromMs, open_usd: open } = market.windows[window];
-  const answer = market.as_of.checkpoint;
-  return periodMove({ fromMs, open, bps, usd: market.price_usd, answer, price: answer, ...more }, shown);
+  return periodMove({ fromMs, open, bps, usd: market.price_usd, answer: market.as_of.checkpoint, ...more }, shown);
 }
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */

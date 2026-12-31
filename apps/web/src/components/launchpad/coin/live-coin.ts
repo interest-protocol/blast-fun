@@ -98,7 +98,20 @@ export type LiveCoinStats = Readonly<{
   volumeComplete: boolean;
   /** The market cap's move over 24 hours, in basis points. */
   changeBps: number | null;
+  /** Each period's last move that a frame said, whole: a later frame without one keeps it (`newerStats`). */
+  moves?: Readonly<Partial<Record<LivePeriod, LiveMove>>>;
 }>;
+
+export type LivePeriod = "5m" | "1h" | "6h" | "24h";
+/** One period's move, with the frame's own time and the price it was measured at. */
+export type LiveMove = Pick<LiveCoinStats, "poolKey" | "checkpoint" | "asOfMs" | "price" | "quoteUsd" | "changeBps">;
+
+/** The newest move over a period that the frames up to `stats` said. A frame has none where nothing traded in the hour before the period: that is no news of the price it opened at. */
+export function liveMove(stats: LiveCoinStats, period: LivePeriod): LiveMove | undefined {
+  const { poolKey, checkpoint, asOfMs, price, quoteUsd } = stats;
+  const changeBps = period === "24h" ? stats.changeBps : stats.windows[period].changeBps;
+  return changeBps === null ? stats.moves?.[period] : { poolKey, checkpoint, asOfMs, price, quoteUsd, changeBps };
+}
 
 /**
  * The figures of a `coin_stats` frame (protocol.md section 4).
@@ -169,11 +182,22 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   };
 }
 
-/** `next` unless `current` is newer: stats are state, the newest checkpoint wins. The holder count and the proof of a trade keep their own dates. */
+/** `next` unless `current` is newer: stats are state, the newest checkpoint wins. The holder count, the proof of a trade and each period's move keep their own dates. */
 export function newerStats(current: LiveCoinStats | null, next: LiveCoinStats): LiveCoinStats {
   if (!current) return next;
-  if (newestAnswer(current, next, (stats) => stats.checkpoint) === current) return current;
-  return { ...next, holderRead: next.holderRead ?? current.holderRead, tradedSinceMs: Math.max(current.tradedSinceMs, next.tradedSinceMs) };
+  const moves = newestMoves(current, next);
+  if (newestAnswer(current, next, (stats) => stats.checkpoint) === current) return moves ? { ...current, moves } : current;
+  return { ...next, moves, holderRead: next.holderRead ?? current.holderRead, tradedSinceMs: Math.max(current.tradedSinceMs, next.tradedSinceMs) };
+}
+
+const PERIODS: readonly LivePeriod[] = ["5m", "1h", "6h", "24h"];
+/** The newest move of each period, those of a frame that comes late too. Undefined where neither said one. */
+function newestMoves(current: LiveCoinStats, next: LiveCoinStats): LiveCoinStats["moves"] {
+  const moves = PERIODS.flatMap((period) => {
+    const newest = newestAnswer(liveMove(current, period), liveMove(next, period), ({ checkpoint }) => checkpoint);
+    return newest ? [[period, newest] as const] : [];
+  });
+  return moves.length ? Object.fromEntries(moves) : undefined;
 }
 
 /** Stats newer than a server read answered at `checkpoint`; null keeps the read. */
@@ -182,19 +206,20 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
 }
 
 /**
- * The stream's move over the last `periodMs` (`changeBps`, of `stats`) at the price on screen (`shown`): the server measured it
+ * One of the stream's moves over the last `periodMs` at the price on screen (`shown`): the server measured it
  * at the frame's own price and rate (`carriedMove`). Null where that says no move: a price without a rate or from before the
  * period, a sign its rounding leaves open, or a frame that is `forMs` old, since the period has rolled on. Undefined where the
  * frame says nothing of this price: it has no such move, price or rate, or it is of another pool.
  */
-export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, periodMs: number, shown: ShownPrice | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null | undefined {
-  if (!stats || changeBps == null) return undefined;
-  const ended = Math.max(now ?? 0, shown?.asOfMs ?? 0) - stats.asOfMs >= forMs;
+export function streamedMove(move: LiveMove | undefined, periodMs: number, shown: ShownPrice | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null | undefined {
+  if (!move || move.changeBps === null) return undefined;
+  const { changeBps } = move;
+  const ended = Math.max(now ?? 0, shown?.asOfMs ?? 0) - move.asOfMs >= forMs;
   if (!shown) return ended ? null : changeBps;
   const { close, rate } = shown;
-  if (close.poolKey !== stats.poolKey || stats.price === null || stats.quoteUsd === null) return undefined;
-  if (ended || rate === null || !inPeriod(shown, stats.asOfMs - periodMs)) return null;
-  return carriedMove(changeBps, (Number(close.price) / Number(stats.price)) * (Number(rate) / Number(stats.quoteUsd)));
+  if (close.poolKey !== move.poolKey || move.price === null || move.quoteUsd === null) return undefined;
+  if (ended || rate === null || !inPeriod(shown, move.asOfMs - periodMs)) return null;
+  return carriedMove(changeBps, (Number(close.price) / Number(move.price)) * (Number(rate) / Number(move.quoteUsd)));
 }
 
 export type LiveCoin = Readonly<{

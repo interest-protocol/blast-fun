@@ -126,11 +126,11 @@ import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { marketClock } from "#web/components/social/coin-home/market-batch.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
-import { frameLeadsMove, lastDexCount, marketValuesCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
+import { lastDexCount, marketValuesCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { frameDay } from "#web/components/social/prices/day-move.ts";
+import { frameMove, leadingMove } from "#web/components/social/prices/day-move.ts";
 import { coinBegan, homeDay, homeHour, homeRead } from "#web/components/social/prices/home-move.ts";
 import { shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
@@ -1162,8 +1162,6 @@ function leadingStats(page: unknown, coin: HomeCoin | null, streamed: LiveCoinSt
   return {
     /** Newer than Home's price, which can be one kept from an earlier page. */
     priceStats: coin ? statsAfterRead(streamed, marketValuesCheckpoint(page, coin)) : streamed,
-    /** Says the move, rather than Home (`frameLeadsMove`). */
-    moveStats: !streamed || !coin || frameLeadsMove(page, coin, streamed.checkpoint) ? streamed : null,
   };
 }
 
@@ -1235,23 +1233,25 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
 }
 
 /**
- * The 24h move at the price on screen (`shown`). The newest opening price leads: the stream's while its frame is newer than
- * Home's answer (`frameDay`), then Home's (`homeDay`). `bps` is undefined while it is still being read (the slot is held);
+ * The 24h move at the price on screen (`shown`). The newest opening price leads: the stream's (`frameMove`) or
+ * Home's (`homeDay`). `bps` is undefined while it is still being read (the slot is held);
  * null when there is none, or Home cannot be read, or no longer prices the coin, and what it last said no longer holds.
  * `day` is the same move among the tiles' (`leadingMove`), for a full day only. `forMs`: how long either answer serves.
  */
 function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, streamJoining: boolean, forMs?: number) {
-  const { coin, home, stats, moveStats, isLoading, failed } = useHomeCoin(coinType, streamed);
+  const { coin, home, stats, isLoading, failed } = useHomeCoin(coinType, streamed);
   const now = useServingClock(coin !== null || streamed !== null);
   // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
   const waiting = coin ? !failed && !("retainedMarketAsOf" in coin) : isLoading || (streamJoining && !stats);
   return (shown: ShownPrice | null): ReturnType<typeof homeDay> => {
-    const frame = frameDay(moveStats, shown, now, forMs);
-    // Without a price it says none only once it is too old: Home's next answer is on its way then, and the slot is held.
-    const ended = frame?.bps === null && waiting && frameDay(moveStats, null, now, forMs)?.bps === null;
-    // The stream only sends full days.
-    if (frame) return { bps: ended ? undefined : frame.bps, period: shortPeriod(undefined), day: frame };
-    const own = home ? homeDay(home, shown, now, forMs) : { bps: undefined, period: shortPeriod(undefined) };
+    const own: ReturnType<typeof homeDay> = home ? homeDay(home, shown, now, forMs) : { bps: undefined, period: shortPeriod(undefined) };
+    const frame = frameMove(streamed, "24h", shown, now, forMs);
+    if (frame && leadingMove(own.move, frame) === frame) {
+      // Without a price it says none only once it is too old: Home's next answer is on its way then, and the slot is held.
+      const ended = frame.bps === null && waiting && frameMove(streamed, "24h", null, now, forMs)?.bps === null;
+      // The stream only sends full days.
+      return { bps: ended ? undefined : frame.bps, period: shortPeriod(undefined), day: frame };
+    }
     return own.bps === undefined && !waiting ? { ...own, bps: null } : own;
   };
 }

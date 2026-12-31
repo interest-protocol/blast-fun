@@ -840,7 +840,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await homeRead(day, homeAt + 8);
   await waitFor(() => move() !== undefined, "Home's move again", 5_000);
   const kept = { ...day, retainedMarketAsOf: Date.now() - 130_000 };
-  await homeRead(kept);
+  await homeRead(kept, homeAt + 8);
   await waitFor(() => container.querySelector('[class*="priceChange"]') === null, "no move from values kept for over two minutes", 5_000);
   // A page that came without this coin's price keeps the one before. Only what that one is newer than stays behind it.
   const without = (checkpoint: number, more: object = {}) => act(async () => void client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, (page) => page && {
@@ -854,11 +854,13 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await without(homeAt + 8, { live_inputs: { ...openless, price_checkpoint: homeAt + 9 } });
   assert.equal(move(), "+21.50%", "nor behind a market checkpoint that is not past the frame's");
   await without(homeAt + 8, { price_usd: "0.0008", live_inputs: { ...openless, price_checkpoint: homeAt + 10 } });
-  await waitFor(() => move() === "+7.00%", "Home's own once its price is the newer", 5_000);
-  await without(homeAt + 8, { price_usd: "0.001", live_inputs: { ...openless, price_checkpoint: homeAt + 10 } });
+  assert.equal(move(), "+21.50%", "nor one that is: the day has the checkpoint of its own answer, never the price's");
+  await without(homeAt + 10, { price_usd: "0.0008", live_inputs: { ...openless, price_checkpoint: homeAt + 10 } });
+  await waitFor(() => move() === "+7.00%", "Home's own once its answer is the newer", 5_000);
+  await without(homeAt + 10, { price_usd: "0.001", live_inputs: { ...openless, price_checkpoint: homeAt + 10 } });
   await waitFor(() => move() === "−14.40%", "taken from Home's price to the one on screen", 5_000);
   // The market's checkpoint can be past the page's.
-  await homeRead({ price_usd: "0.00202", price_as_of_ms: homePriceAt, change_24h_bps: 100, live_inputs: { ...openless, price_checkpoint: homeAt + 11 } });
+  await homeRead({ price_usd: "0.00202", price_as_of_ms: homePriceAt, change_24h_bps: 100, live_inputs: { ...openless, price_checkpoint: homeAt + 11 } }, homeAt + 10);
   await frame(homeAt + 11, { change_24h_bps: "200" }, { price: "0.99" });
   await publish(Date.now(), homeAt + 11, "0.99");
   await waitFor(() => move() === "+2.00%", "the stream's move, of the same checkpoint as Home's price", 5_000);
@@ -871,7 +873,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   const rate = (usd_price: string, as_of_ms: number) => act(async () => {
     for (const listener of listeners) listener.prices?.({ checkpoint: homeAt + 12, prices: [{ coin_type: quotePriceType(read.data.launch.quoteType)!, usd_price, as_of_ms }] });
   });
-  await homeRead(day);
+  await homeRead(day, homeAt + 10);
   await rate("2.002", (second + 1) * 1_000);
   await publish(Date.now(), homeAt + 13, "0.5");
   await waitFor(() => move() === "−48.43%", "the stream's newer opening, over Home's exact one (−49.95%)", 5_000);
@@ -1129,7 +1131,7 @@ for (const [kind, poolKey] of [["live", CURVE_POOL_KEY], ["migrated", VENUE_POOL
   await aged(250);
   await waitFor(() => !/\d%/.test(tile() ?? ""), "no day after four minutes", 5_000);
   // A read of the tiles' own that is newer than Home's leads, once the header has none.
-  await act(async () => void homeRead(99));
+  await act(async () => void client.setQueryData<OpensRead>(opensKey, (read) => read && { ...read, asOf: { ...read.asOf, checkpoint: 102 } }));
   await aged(150);
   await waitFor(() => tile() === "1D−50%", "the newer read's day", 5_000);
   // Nor does a price that cannot be told in dollars, as its quote's rate is missing, make Home's move newer than that read.
@@ -1142,12 +1144,13 @@ for (const [kind, poolKey] of [["live", CURVE_POOL_KEY], ["migrated", VENUE_POOL
   await aged(150);
   assert.equal(tile(), "1D−50%");
   await act(async () => publishChartPrice(poolKey, null));
-  // Home's price can be read after its page: then it is newer than one read in between.
-  await act(async () => void homeRead(99, { live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: null, price_checkpoint: 101 } }));
+  // Home's price can be read after its page. The day it says is of the page all the same.
+  await act(async () => void homeRead(101, { live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: null, price_checkpoint: 103 } }));
   await aged(150);
-  await waitFor(() => !header() && tile() === "1D+50%", "Home's newer price", 5_000);
+  await waitFor(() => !header(), "no header move after two minutes, with Home's newer price", 5_000);
+  assert.equal(tile(), "1D−50%");
   // Home's move of a coin with a price for five hours is no day's, in time or after.
-  await act(async () => void homeRead(101, { change_24h_from_ms: Date.now() - 5 * 3_600_000 }));
+  await act(async () => void homeRead(103, { change_24h_from_ms: Date.now() - 5 * 3_600_000 }));
   await waitFor(() => tile() === "1D−50%" && header(), "a header's move since launch", 5_000);
   await aged(150);
   await waitFor(() => !header(), "no header move after two minutes", 5_000);
