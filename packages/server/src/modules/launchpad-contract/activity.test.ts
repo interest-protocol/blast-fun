@@ -252,10 +252,12 @@ test("a classified page that mislabels a row, reorders, or names a sender is ref
     ["a position off its checkpoint", { ...buy, checkpoint: Number(buy.checkpoint) + 1 }],
     ["an unrecognized kind without a position", { ...buy, kind: "future_vault_event", position: null }],
     ["a JSON number amount", { ...buy, amounts: { quote: 1, meme: "1" } }],
-    ["an amount the kind has not", { ...buy, amounts: { quote: "1", meme: "1", bids: "1" } }],
+    ["an amount missing", { ...buy, amounts: { quote: "1" } }],
   ] as const) {
     assert.throws(() => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [broken] }), ContractViolation, why);
   }
+  const later = rows.map((row) => ({ ...row, added_later: 1, amounts: { ...(row.amounts as object), added_later: "1" } }));
+  assert.deepEqual(parseClassifiedActivityPage(CAPTURED, { ...body, activity: later }), parseClassifiedActivityPage(CAPTURED, body), "a field added later is left out");
   assert.throws(() => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [...rows].reverse() }), ContractViolation);
   // A next cursor of another launch's list is refused.
   const [checkpoint, tx, event, sub] = (buy.position as string).split(":").map(Number);

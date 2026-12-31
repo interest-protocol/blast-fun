@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
 import { PencilIcon } from "../../Icons.tsx";
 import { FieldBox, FieldBoxInput, Presets } from "../../kit/Field.tsx";
+import { KeypadContext } from "../../kit/keypad-field.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { amountPicks, isQuickPercent, percentPick, type AmountPick, type QuickPercents } from "../../preset-prefs.ts";
 import { useQuickPercents } from "../../use-preset-prefs.tsx";
@@ -44,8 +45,10 @@ function kept(drafts: Drafts, now: QuickPercents): QuickPercents {
 /**
  * The shares of what you pay with, at the end of a trade form's line: three percents of the trader's own,
  * and Max. Edit turns the three into fields in the same place. A typed percent fills the amount at once and
- * stays as a pick on every trade form; one that cannot (0, 150, 1.5) is red and says what can. Without
- * `onPick` they only hold their place while the form loads.
+ * stays as a pick on every trade form; one that cannot (0, 150, 1.5) is red, says what can, and empties the amount,
+ * so the 15% typed on the way to 150 is never left ready to trade. Without
+ * `onPick` they only hold their place while the form loads. Over a form's own keypad they are keys too: boxes, with
+ * the pencil in a column of its own.
  */
 export function AmountPresets({ selected, off, disabled = false, onPick, "aria-label": label = "Amount presets" }: Readonly<{
   "aria-label"?: string;
@@ -54,21 +57,23 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
   /** A pick with nothing behind it. */
   off?(pick: AmountPick): boolean;
   disabled?: boolean;
-  onPick?(pick: AmountPick): void;
+  /** Null: what is typed is no share, so there is no amount. */
+  onPick?(pick: AmountPick | null): void;
 }>) {
   const [percents, save] = useQuickPercents();
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const range = useId();
+  const boxes = useContext(KeypadContext);
   const locked = disabled || !onPick;
   const editing = drafts !== null;
 
   function type(at: number, text: string) {
-    // A letter never lands. A decimal mark or a sign does, in red: swallowed, "1.5" would read, and trade, as 15.
-    if (!drafts || !/^[\d.,-]{0,5}$/.test(text)) return;
+    if (!drafts) return;
+    // Whatever is typed or pasted stands there, in red when it is no percent: swallowed, "1.5" would trade as 15, and "12%" would leave the pick before it.
     setDrafts([at === 0 ? text : drafts[0], at === 1 ? text : drafts[1], at === 2 ? text : drafts[2]]);
     const pick = pickOf(text);
-    if (pick && !off?.(pick)) onPick?.(pick);
+    onPick?.(pick && !off?.(pick) ? pick : null);
   }
   function done() {
     if (!drafts || locked) return;
@@ -77,7 +82,9 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
   }
   // Going anywhere else on the page is Done too: a press, or the focus on another control (Safari gives a pressed button none).
   const onElsewhere = useEffectEvent((event: Event) => {
-    if (!toggle.current?.parentElement?.contains(event.target as Node)) done();
+    const pressed = event.target as Element;
+    // The keypad types in these fields.
+    if (!toggle.current?.parentElement?.contains(pressed) && !pressed.closest("[data-keypad-keys]")) done();
   });
   useEffect(() => {
     if (!editing) return;
@@ -97,7 +104,7 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
 
   const wrong = drafts?.map((text) => !!text && pickOf(text) === null) ?? [];
 
-  return <Presets aria-label={editing ? "Your percents" : label} className={styles.row} surface="toolbar" disabled={locked} value={editing ? undefined : selected?.(percents) ?? undefined}
+  return <Presets aria-label={editing ? "Your percents" : label} className={boxes ? styles.boxes : styles.row} data-editing={editing || undefined} surface={boxes ? undefined : "toolbar"} disabled={locked} value={editing ? undefined : selected?.(percents) ?? undefined}
     options={editing ? [] : amountPicks(percents).map((pick) => ({ value: pick, label: pick === "max" ? "Max" : `${pick}%`, off: off?.(pick) }))}
     onPick={(pick) => onPick?.(pick)}>
     {drafts && PLACES.map((place, at) => {
@@ -110,11 +117,15 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
       </FieldBox>;
     })}
     {wrong.includes(true) && <span id={range} role="alert" className={styles.range}>Use a whole number, 1 to 100</span>}
-    <KitButton ref={toggle} variant="text" size="sm" className={styles.edit} disabled={locked} icon={editing ? null : <PencilIcon />}
-      aria-label={editing ? undefined : "Edit percents"} onClick={() => (editing ? done() : setDrafts(UNTOUCHED))}>
-      {editing ? "Done" : "Edit"}
-    </KitButton>
+    <EditToggle ref={toggle} bare={boxes} disabled={locked} editing={editing} onClick={() => (editing ? done() : setDrafts(UNTOUCHED))} />
   </Presets>;
+}
+
+/** Edit, and Done in its place. `bare`: the pencil alone. */
+function EditToggle({ ref, editing, bare, disabled, onClick }: Readonly<{ ref: Ref<HTMLButtonElement>; editing: boolean; bare: boolean; disabled: boolean; onClick: () => void }>) {
+  const look = { variant: "text", size: "sm", className: styles.edit, disabled, onClick, ref } as const;
+  if (editing) return <KitButton {...look} icon={null}>Done</KitButton>;
+  return <KitButton {...look} aria-label="Edit percents" icon={<PencilIcon />}>{bare ? null : "Edit"}</KitButton>;
 }
 
 /** Edit opens on its first field, ready to type over. */

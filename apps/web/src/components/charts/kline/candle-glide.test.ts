@@ -13,7 +13,7 @@ function stage(t: TestContext, { hidden = false, reduced = false, covered = fals
   let id = 0;
   t.mock.method(performance, "now", () => now);
   const globals = {
-    document: { hidden }, matchMedia: () => ({ matches: reduced }),
+    document: { hidden }, window: { matchMedia: () => ({ matches: reduced }) },
     requestAnimationFrame: (run: () => void) => { frames.set(++id, run); return id; },
     cancelAnimationFrame: (frame: number) => { frames.delete(frame); },
   };
@@ -103,4 +103,18 @@ test("a candle still on its way lands on its trade before several newer bars are
   assert.equal(frames.size, 0);
   glide.settle();
   assert.equal(drawn.filter(shown => shown === traded).length, 1, "a candle at rest is left alone");
+});
+
+test("trades that land every frame still move the candle", t => {
+  const { glide, drawn, step } = stage(t);
+  let before = bar();
+  for (let trade = 1; trade <= 12; trade++) {
+    const next = bar({ close: 20, high: 20, volume: 5 + trade });
+    glide.to(next, before);
+    before = next;
+    step(16);
+  }
+  const closes = drawn.map(({ close }) => close);
+  assert.ok(closes.at(-1)! > 18, `it is close to the price after 12 frames: ${closes.at(-1)}`);
+  assert.deepEqual(closes, closes.toSorted((left, right) => left - right), "and never goes back");
 });

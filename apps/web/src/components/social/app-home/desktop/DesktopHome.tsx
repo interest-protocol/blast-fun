@@ -17,7 +17,7 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -40,7 +40,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
-import { LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
@@ -55,6 +55,7 @@ import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
+import { useSideRoom } from "../use-side-room.ts";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { useHomeWalletIdentity } from "../use-trading-portfolio";
@@ -64,6 +65,7 @@ import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
+import { DesktopSide } from "./DesktopSide.tsx";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
@@ -108,6 +110,24 @@ function tabAction(tab: DesktopHomeTab) {
   return tab === "posts" ? <AddThesis /> : null;
 }
 
+/** Opens and closes the portfolio panel, once there is one to open. */
+const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<typeof usePortfolio>) =>
+  ready && state.status !== "loading" && desktop ? toggle : undefined;
+
+/** A column of the board lists your positions. */
+const showsPositions = ({ view, columns }: HomeController) => view === "list" && columns.includes("positions");
+
+/** A tab's lists, with Your coins and Live beside them (`shown`) while there is room and the reader has not hidden them. */
+function Beside({ shown, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ shown: boolean; children: ReactNode }>) {
+  const display = useContext(HomeDisplay);
+  const room = useSideRoom();
+  const sided = shown && display?.side === true;
+  return <div className={styles.beside} data-side={sided || undefined}>
+    <div className={styles.body}>{children}</div>
+    {sided && <div className={styles.side}><DesktopSide {...side} on={on && room} onHide={() => display.setSide(false)} /></div>}
+  </div>;
+}
+
 export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
@@ -141,10 +161,10 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading,
-    filterPositions: switches.onlyHeld,
+    filterPositions: switches.onlyHeld || (launches && showsPositions(home)),
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
-  const onPortfolio = walletReady && portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
+  const onPortfolio = portfolioToggle(walletReady, portfolio);
   const onPreset = () => {
     presetTrigger.ref.current?.focus({ preventScroll: true });
     presetTrigger.ref.current?.click();
@@ -224,7 +244,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     const lane = home.lane;
     return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
       onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
-      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title={LANE_WORD[lane]} />;
+      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
   };
   const pickTimeframe = (next: TrendingWindow) => {
     home.setTrendingWindow(next);
@@ -259,7 +279,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <div className={styles.body}>
+            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={launches} signIn={signIn}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.
@@ -271,12 +291,12 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                     * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                     */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
+                  {tab === "launches" ? <LaunchesPanel personal={personal} portfolio={portfolio} signIn={signIn} streaming={streaming} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
                     : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>
                 </div>}
-            </div>
+            </Beside>
           </BuyModeFaces>
         </section>
       </div>

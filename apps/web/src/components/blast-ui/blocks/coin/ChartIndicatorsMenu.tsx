@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { ChartLineIcon } from "../../Icons.tsx";
+import { IndicatorsIcon } from "../../Icons.tsx";
 import { TextField } from "../../kit/FormFields.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
@@ -30,7 +30,7 @@ export function ChartIndicatorsMenu({ choice, className }: Readonly<{ choice: In
   const count = choice.on.length;
   return <KitPopover>
     <KitPopoverTrigger render={<IconButton tone="muted" size="sm" dot={count > 0} className={className} title="Indicators"
-      aria-label={count ? `Indicators, ${count} on` : "Indicators"}><ChartLineIcon /></IconButton>} />
+      aria-label={count ? `Indicators, ${count} on` : "Indicators"}><IndicatorsIcon /></IconButton>} />
     <KitPopoverPanel beside className={styles.panel} title="Indicators">
       <div className={styles.controls}>
         <h3>On the price</h3>

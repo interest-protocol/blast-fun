@@ -39,9 +39,9 @@
   white-space: nowrap;
 }
 .note:not(:has(> button)) { padding-inline-end: .5rem; }
-.note > button { position: relative; }
 @media (pointer: coarse) {
-  .note > button::after { content: ""; position: absolute; inset: -.5rem -.25rem; }
+  /* Keep the whole target inside the legend, even when the chips wrap against the edge of the plot. */
+  .note > button { min-block-size: 44px; }
 }
 .narrow { display: none; }
 /* A narrow chart has room for the chip, a date and one button: the button names the hidden size. */

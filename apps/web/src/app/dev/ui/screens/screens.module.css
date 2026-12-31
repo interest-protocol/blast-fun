@@ -10,7 +10,6 @@
 
 .graduatedRows { width: 25.0625rem; }
 .untradedRow { width: 21.8125rem; }
-.coin { max-width: 60rem; container-type: inline-size; }
 .activity { max-width: 52.5rem; }
 .foundations { max-width: 57.5rem; margin: 1.5rem auto; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.75rem; }
@@ -30,3 +29,6 @@
 
 /* Room below the header, so the page scrolls as a real one does. */
 .slot { min-height: 30rem; }
+
+/* Where the chart is, over the activity table. */
+.samplePlot { block-size: 18rem; }

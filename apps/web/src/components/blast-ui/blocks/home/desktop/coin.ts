@@ -34,6 +34,8 @@ export type DesktopCoin = Readonly<{
   marketCap: string | null;
   /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
   soloPrice?: string | null;
+  /** Why its market cap is marked: almost no money is behind it. */
+  thinCap?: string;
   holders?: number | null;
   holderChange?: RecentHolderChange;
   change: Move | null;
@@ -56,6 +58,7 @@ export type DesktopCoin = Readonly<{
   /** A presale raising now: tagged, led by its fill, its raise in the market cap's place. */
   presale?: SaleRaise;
   spark?: readonly number[];
+  sparkSeries?: string;
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail, "Past" for the last line seen, its price held level since. */
   sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live" | "Past";
   /** What the line covers when that is not its window: a coin recorded for less than a day ("3h"), a past line's reach ("12d"). */
@@ -141,12 +144,10 @@ function greenBuy(usd: string | number): boolean {
   return value !== null && atLeastPow10(value, 2);
 }
 
-/** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
+/** A trade's size as it rises: a sell's keeps one size, a buy of $100 or more is larger, and $1K and up shorten to K. */
 export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge"; text: string }> {
   const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : greenBuy(pop.usd) ? "big" : "small";
   const amount = pop.usd === null ? pop.quote : readableUsd(String(pop.usd));
-  // Once a return sits beside the proceeds, a minus on the proceeds looks like a loss.
-  if (pop.side === "sell" && pop.sellPosition) return { tier, text: amount || "Sell" };
   const text = amount ? `${pop.side === "sell" ? "−" : "+"}${amount}` : pop.side === "buy" ? "Buy" : "Sell";
   return { tier, text };
 }
@@ -208,10 +209,10 @@ export function countNoun(text: string, one: string, many: string): string {
 
 /** Every activity figure the row's gray line shows, in its words. */
 function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
-  const { volume, tradeSides, liquidity } = activity;
+  const { lastTrade, volume, tradeSides, liquidity } = activity;
   const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
   return [
-    shownCount(volume.text) ? volume.label : null,
+    shownCount(volume.text) ? volume.label : lastTrade?.label,
     sides?.label,
     shownCount(liquidity?.text) ? liquidity!.label : null,
   ].filter((label): label is string => Boolean(label));
@@ -230,6 +231,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.thinCap) parts.push(coin.thinCap);
   if (coin.holders) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (!coin.presale) parts.push(...missingFigureWords(coin));

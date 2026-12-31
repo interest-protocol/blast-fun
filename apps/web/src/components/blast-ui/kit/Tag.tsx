@@ -2,7 +2,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import type { ComponentPropsWithRef, HTMLAttributes, ReactNode } from "react";
 
-import { HelmetMark } from "../Icons.tsx";
+import { AlertCircleIcon, HelmetMark } from "../Icons.tsx";
 import { HoverTip } from "./HoverTip.tsx";
 // Read from the sheet, not HoverTip.tsx: a server render sees that client module's exports as references.
 import hoverTipStyles from "./HoverTip.module.css";
@@ -131,6 +131,24 @@ export function HotTag({ form, tip = false, href }: MarkTip & Readonly<{ form: "
         </span>
       );
   }
+}
+
+/**
+ * The amber mark on a figure that says more than there is: a market cap with almost no money behind it. In a column of
+ * figures it hangs in front of its own (which is `position: relative`), so the column never moves; `inline` puts it after
+ * a figure that starts its line. With `href` (desktop) hover and keyboard focus say why (see `MarkTip`); without, it is a
+ * picture, and the row's own label says why.
+ */
+export function CautionMark({ say, href, inline = false }: Readonly<{ say: string; href?: string; inline?: boolean }>) {
+  const className = inline ? tagStyles.after : tagStyles.before;
+  if (!href) return <span aria-hidden="true" className={className}><AlertCircleIcon size={12} strokeWidth={2.25} /></span>;
+  return (
+    <span className={className}>
+      <HoverTip say={say}>
+        <MarkFace className={hoverTipStyles.trigger} href={href} label={say}><AlertCircleIcon size={12} strokeWidth={2.25} /></MarkFace>
+      </HoverTip>
+    </span>
+  );
 }
 
 /**

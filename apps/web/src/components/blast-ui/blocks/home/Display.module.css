@@ -19,3 +19,7 @@
 @media (width > 760px) {
   .order { display:block; font-size:.875rem; border-top:1px solid var(--hair); padding-top:.5rem; }
 }
+/* The panels need this much beside three lanes (`use-side-room.ts`), so without it their switch goes too. */
+@media (width < 82rem) { [data-blast-ui] .sideToggle.sideToggle { display:none; } }
+.sideToggle[aria-expanded=true] { background:var(--ink-tint-10); }
+.pane { fill:currentColor; opacity:.35; }

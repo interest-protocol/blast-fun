@@ -1,8 +1,23 @@
 "use client";
 
+import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
+import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
+import { useActivityCounts, type OlderTheses } from "./activity-counts.ts";
+import { TradeFilters } from "#web/components/launchpad/activity/TradeFilters.tsx";
 import clsx from "clsx";
+import { createPortal } from "react-dom";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ChartCandlesIcon, PanelRightIcon } from "#web/components/blast-ui/Icons.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { ResizeEdge } from "#web/components/blast-ui/kit/ResizeEdge.tsx";
+import { TABLE_LIMITS } from "#web/components/blast-ui/prefs.ts";
+import { useCutTabs } from "#web/components/blast-ui/blocks/coin/tab-gap.ts";
+import { CoinTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.ts";
+import { CoinTradesSide } from "#web/components/blast-ui/blocks/coin/trades-side.ts";
+import { previewTableSize, setShellPref, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { HolderGroups, holderGroups } from "#web/components/blast-ui/blocks/coin/holder-groups.ts";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
@@ -28,7 +43,7 @@ import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinSta
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, withFewHolders, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
-import { BuyerCheck } from "./CoinTopTraders.tsx";
+import { BuyerCheck } from "./BuyerCheck.tsx";
 
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
@@ -108,88 +123,6 @@ export function MarketOverview({
       {cells.map(({ value, ...fact }) => <Fact key={fact.label} {...fact} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
-}
-
-/** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
-
-/**
- * Which way the window leaned, in one line a trader can read without arithmetic.
- *
- * The bar is dollars, the counts beside it are wallets: a window can be bought by one wallet and
- * sold by forty and still lean green, and that is the thing worth seeing, so both are on the screen
- * rather than one standing in for the other.
- *
- * A window with no priced trade draws no bar, because an empty bar reads as "balanced" when the
- * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
- * when a late read lands. Reserved and empty, never collapsed.
- */
-/**
- * Dollars bought less dollars sold, with its own sign: "Net +$4.1K", "Net \u2212$920".
- *
- * A true minus sign, not a hyphen, because this sits beside percentages in the same line and a
- * hyphen reads as a dash between two figures. A net of nothing is "Net $0", not "Net +$0": a
- * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
- */
-function netText(pressure: Pressure): string {
-  const net = pressure.bought - pressure.sold;
-  const size = readableUsd(String(Math.abs(net)));
-  return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
-}
-
-export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
-  // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
-  // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
-  // whatever the font does.
-  //
-  // The same shape means all three cells, not one blank span. With one, the filled row and the
-  // reserved row agreed only as long as the filled one stayed a single line; measured at 390px the
-  // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
-  // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
-  // into a height the other does not have.
-  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
-    <div className={styles.pressureTrack} />
-    <p className={styles.pressureRow}>
-      {/* Three cells, because the filled row has three and a band at two shapes is a band that
-          moves. `pressureReserve` is `dev`'s: under 21rem each side's wallet count wraps to a line
-          of its own, so the empty state has to reserve that line on each side or the card is one
-          line shorter before its figures land than after. */}
-      <span className={styles.pressureBuySide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
-      <span className={styles.pressureNet}>&nbsp;</span>
-      <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
-    </p>
-  </div>;
-  const total = pressure.bought + pressure.sold;
-  const buyShare = Math.round((pressure.bought / total) * 100);
-  return <div className={styles.pressure}>
-    {/*
-      * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
-      * in the server's HTML, so an inline width would leave the bar empty until hydration and then
-      * snap. `width` on a rect is a real attribute and arrives with the first paint.
-      */}
-    <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
-      aria-label={`Buying ${buyShare}% of the window's dollars, selling ${100 - buyShare}%`}>
-      <rect className={styles.pressureBuy} x="0" y="0" width={buyShare} height="1" />
-      <rect className={styles.pressureSell} x={buyShare} y="0" width={100 - buyShare} height="1" />
-    </svg>
-    <p className={styles.pressureRow}>
-      <span className={styles.pressureBuySide}>
-        Buying <b>{readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
-      </span>
-      {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
-          The amounts either side say how the window split; this says how much it was, and a
-          window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
-      <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{readableUsd(String(pressure.sold))}</b> Selling
-      </span>
-    </p>
-    {/* A trade the read could not price is left out of the split rather than counted as nothing, and
-        the reader is told how many, so the percentages are a statement about a known sum. */}
-    {pressure.unpriced > 0
-      ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
-      : null}
-  </div>;
 }
 
 import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -298,7 +231,6 @@ function CheckValue({ text }: Readonly<{ text: string }>) {
   return <span className={styles.checkParts}>{parts.map((part, i) => {
     const [figure, ...basis] = part.split(" of ");
     return <Fragment key={part}>{i > 0 && " "}<span>
-      {i > 0 && <><span className={styles.checkDot}>{"\u00b7"}</span>{" "}</>}
       <span className={styles.checkPart}>{figure}</span>
       {basis.length > 0 && <> <span className={styles.checkPart}>of {basis.join(" of ")}</span></>}
     </span></Fragment>;
@@ -314,15 +246,9 @@ function Top25({ stat }: Readonly<{ stat: CoinStat }>) {
   </p>;
 }
 
-export type ActivityTab = "holders" | "trades" | "posts" | "top" | "vestings";
-/*
- * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
- * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
- * anonymous trades answers it last.
- *
- * The optional ranking comes from the full coin ledger, including complete exits.
- */
-const ACTIVITY_NAMES: Record<ActivityTab, string> = { holders: "Holders", trades: "Trades", top: "Top traders", posts: "Theses", vestings: "Vestings" };
+// The same order drives the tab strip, keyboard navigation and panels. Omit unavailable sections.
+const ACTIVITY_NAMES = { trades: "Trades", top: "Top traders", holders: "Holders", posts: "Theses", vestings: "Vestings", dev: "Dev", you: "You" };
+export type ActivityTab = keyof typeof ACTIVITY_NAMES;
 const ACTIVITY_TABS = (Object.keys(ACTIVITY_NAMES) as ActivityTab[]).map(key => [key, ACTIVITY_NAMES[key]] as const);
 
 type HolderMap = Readonly<{
@@ -338,7 +264,9 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   const own = chosen?.visit === arrival.id ? chosen.view : null;
   const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
-  const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  // The list groups its wallets by the answer the Bundle check has already asked for, so an open list adds no read to it.
+  const read = useCoinLinks(coinType, expected, active, dev, shown);
+  const groups = useMemo(() => holderGroups(read.links), [read.links]);
   const counting = useCountingHolders(coinType, shown && !read.links && (!read.pending || read.retrying === true));
   // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
   const top = useRef<HTMLDivElement>(null);
@@ -350,81 +278,228 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} counting={counting} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
     activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
-    balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
+    balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}><HolderGroups value={groups}>{children}</HolderGroups></HoldersMapSwitch>;
 }
 
-/**
- * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
- * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
- * for a tab they did not open. Before Holders led it sat in a closed disclosure and never mounted
- * its contents, so this is not a saving: it is keeping what the page already had.
- *
- * The coin chart reads its latest trade, wallet markers and sell returns from the Trades feed.
- * Keep that feed running behind Holders. Mount the list rows on first visit, then keep the list
- * mounted to preserve its filters and reading position.
- *
- * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
- * for that screen, and a silent default is how one route drifts from another. The coin page opens
- * on Holders, including graduated presales.
- */
-export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, holderSummary, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
-  visitKey?: string | null;
-  visit?: ListVisit<ActivityTab>;
-  vestings?: ReactNode;
-  holderMap?: HolderMap;
-  holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
+/** One arrival by a link to a trade. */
+const LINKED = {};
+
+/** Room for as many as most coins have. You stands last, so its orders move nothing. */
+const USUAL_COUNTS = { holders: "0,000", posts: "00", vestings: "00" };
+
+/** The lists that ask for their data only once their tab is opened. */
+const opensOnRequest = (key: ActivityTab, coin: boolean) => key === "vestings" || key === "posts" || key === "top" || key === "dev" || key === "you" || (coin && key === "holders");
+
+/** Another part of the page asked for the trades: `open` draws them at once, `after` runs once per request. */
+function useTradesRequest(open: () => void, after: () => void) {
+  const request = useInspection()?.request ?? 0;
+  const [handled, setHandled] = useState(0);
+  if (request !== handled) {
+    setHandled(request);
+    // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render -- `open` sets the state of the same component, once per request, so the tab changes in the frame that asked.
+    open();
+  }
+  const answer = useEffectEvent(after);
+  useEffect(() => { if (request) answer(); }, [request]);
+}
+
+/** Where a phone's table stands and whether it is up. A link to the holders' map, or to one trade, opens it. */
+function usePhoneTable(link: object | null) {
+  const dock = useContext(CoinTableDock);
+  const arrive = dock?.arrive;
+  useEffect(() => { if (link) arrive?.(); }, [link, arrive]);
+  return { docks: dock !== null, place: dock?.place ?? null, up: dock?.raised === true, raise: dock?.raise, lower: dock?.lower, showChart: dock?.showChart };
+}
+
+/** The numbers on the tabs, and the ones whose room is kept until they are known. */
+function useCounts(given: Counts | undefined, counted: Counted | undefined) {
+  const read = useActivityCounts(counted?.coinType ?? null, counted?.older);
+  return { counts: given ?? (counted && read), usual: counted && USUAL_COUNTS };
+}
+type Counts = Readonly<Partial<Record<ActivityTab, string>>>;
+type Counted = Readonly<{ coinType: string | null; older: OlderTheses }>;
+
+/** Where the trades stand while they are beside the chart, else null. */
+function useSideSlot(): HTMLElement | null {
+  const side = useContext(CoinTradesSide);
+  return side?.beside === true ? side.slot : null;
+}
+
+/** Every tab's panel under the filters. `mounted`: the tabs whose lists run, also while another is open. */
+function ActivityLists({ group, tabs, open, panels, mounted }: Readonly<{
+  group: string; tabs: readonly ActivityTab[]; open: ActivityTab | undefined; panels: Readonly<Record<ActivityTab, ReactNode>>; mounted: (key: ActivityTab) => boolean;
 }>) {
-  const [tab, setTab] = useState<ActivityTab>(defaultTab);
-  const id = useId();
-  const [visited, setVisited] = useState(() => new Set([defaultTab]));
-  const location = useMapLocation();
-  const { arrival } = location;
-  const [arrived, setArrived] = useState(0);
-  const mapNamed = Boolean(arrival.view && holderMap);
+  return <>
+    <TradeFilters active={open === "trades"} />
+    {tabs.map(key => <ActivityPanel key={key} name={key} group={group} open={open === key}>
+      {open === key || mounted(key) ? panels[key] : undefined}
+    </ActivityPanel>)}
+  </>;
+}
+
+/** The table as a card of the page: its tabs, the open list and the edge that sizes it. */
+function ActivityCard({ coin, docks, tabs, trades, children }: Readonly<{ coin: boolean; docks: boolean; tabs: ReactNode; /** Trades are open here, so they can move beside the chart. */ trades: boolean; children: ReactNode }>) {
+  return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined} data-docks={docks || undefined}>
+    <div className={styles.activityHead}>
+      <div className={styles.activityNavigation}>{tabs}</div>
+      {trades && <MoveTrades />}
+    </div>
+    <div className={styles.activityLists} data-activity-lists="">{children}</div>
+    {coin && <TableEdge />}
+  </section>;
+}
+
+/** The open tab, and on a coin's page the ones opened so far: their lists stay. */
+function useOpenedTabs(first: ActivityTab, coin: boolean) {
+  const [tab, setTab] = useState(first);
+  const [visited, setVisited] = useState(() => new Set([first]));
   function activate(key: ActivityTab) {
     if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
     setTab(key);
   }
-  // An address that names a map opens the tab the map is in, whichever tab the page opens on.
+  return { tab, visited, activate };
+}
+
+/** An address that names a map opens the tab the map is in, whichever tab the page opens on. Null: it names none. */
+function useNamedMap({ arrival }: ReturnType<typeof useMapLocation>, has: boolean, visitKey: string | null, open: () => void) {
+  const [arrived, setArrived] = useState(0);
+  const named = has && arrival.view ? arrival : null;
   if (arrival.id !== arrived) {
     setArrived(arrival.id);
-    if (mapNamed) activate("holders");
+    // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render -- `open` sets the state of the same component, once per arrival.
+    if (named) open();
   }
-  function select(key: ActivityTab) {
-    activate(key);
+  // It is this visit's choice, saved before the last one or the route's default is put back.
+  useLayoutEffect(() => {
+    if (named && visitKey) saveListContent(visitKey, "holders");
+  }, [named, visitKey]);
+  return named;
+}
+
+/**
+ * Keep the Trades feed running for the chart while other tabs are visible.
+ * Defer holder lookups, rankings and the Theses signing provider until requested.
+ * Keep visited lists mounted so tab changes preserve filters and reading position.
+ * Map links and a saved tab for this visit take precedence over the initial tab.
+ */
+export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, dev, you, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false, linked = false }: Readonly<{
+  /** The address names one of the trades, so a phone opens on the table that holds it. */
+  linked?: boolean;
+  /** What the tabs count: the coin, and where its older theses are. */
+  counted?: Counted;
+  /** The numbers themselves, for a sample with no reads behind it. */
+  counts?: Counts;
+  visitKey?: string | null;
+  visit?: ListVisit<ActivityTab>;
+  vestings?: ReactNode;
+  /** What the dev holds, and the other coins they made. Left out while nobody is known to have made the coin. */
+  dev?: ReactNode;
+  /** The viewer's own position, open orders and trades. */
+  you?: ReactNode;
+  holderMap?: HolderMap;
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
+}>) {
+  const id = useId();
+  const { counts, usual } = useCounts(given, counted);
+  const { tab, visited, activate } = useOpenedTabs(defaultTab, coin);
+  const location = useMapLocation();
+  const arrival = useNamedMap(location, holderMap !== undefined, visitKey, () => activate("holders"));
+  /** The tab the viewer asked for: a phone's table comes up, the address follows, and this visit keeps it. */
+  function bringUp(key: ActivityTab) {
+    raise?.();
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
-  function showVestings() {
-    select("vestings");
-    document.getElementById(id + "-vestings")?.focus({ preventScroll: true });
+  function select(key: ActivityTab) {
+    activate(key);
+    bringUp(key);
   }
+  const { docks, place, up, raise, lower, showChart } = usePhoneTable(arrival ?? (linked ? LINKED : null));
+  // Beside the chart the trades are always in view, so the table keeps its own tab.
+  const slot = useSideSlot(), beside = slot !== null;
+  useTradesRequest(() => { if (!beside) activate("trades"); }, () => { if (!beside) bringUp("trades"); });
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
-    posts, top, vestings,
+    posts, top, vestings, dev, you,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
-  const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
-  // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
-  useLayoutEffect(() => {
-    if (mapNamed && visitKey) saveListContent(visitKey, "holders");
-  }, [arrival, mapNamed, visitKey]);
+  const tabs = ACTIVITY_TABS.map(([key]) => key).filter(key => key === "trades" ? !beside : panels[key] != null);
+  const open = tabs.includes(tab) ? tab : tabs[0];
   // Keep the tab through a remount or reload of this visit. A new entry uses the route default.
   useListContent(visitKey, tab, saved => {
-    if (tabs.some(([key]) => key === saved)) activate(saved);
+    if (tabs.includes(saved)) activate(saved);
   }, { visit });
-  return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
-    <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
-      tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
-      shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
-    {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
-      {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>
-        {key === "holders" && holderSummary ? holderSummary(showVestings, panels.holders) : panels[key]}
-      </SectionBoundary></Activity>}
-    </div>)}
+  const tabRow = <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
+    tabs={tabs} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} usual={usual} onTab={select} />;
+  const lists = <ActivityLists group={id} tabs={tabs} open={open} panels={panels} mounted={key => (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin))} />;
+  if (place) return createPortal(<PhoneTable tabs={tabRow} names={tabs.join()} up={up} chart={showChart} close={() => {
+    lower?.();
+    document.getElementById(id + "-" + open)?.focus({ preventScroll: true });
+  }}>{lists}</PhoneTable>, place);
+  return <>
+    {slot && createPortal(<TradesBeside>{panels.trades}</TradesBeside>, slot)}
+    {open && <ActivityCard coin={coin} docks={docks} tabs={tabRow} trades={open === "trades"}>{lists}</ActivityCard>}
+  </>;
+}
+
+/** One tab's list. Trades and Holders stay live behind another tab. */
+function ActivityPanel({ name, group, open, children }: Readonly<{ name: ActivityTab; group: string; open: boolean; children: ReactNode }>) {
+  return <div className={styles.activityPanel} tabIndex={0} data-activity-panel={name} hidden={!open} id={`${group}-${name}-panel`} role="tabpanel" aria-labelledby={`${group}-${name}`}>
+    {children !== undefined && <Activity mode={open || name === "trades" || name === "holders" ? "visible" : "hidden"}><SectionBoundary subject={name}>{children}</SectionBoundary></Activity>}
+  </div>;
+}
+
+/** A phone's table: the tabs over Buy and Sell, and the open one's list over the chart, with one button back to it. */
+function PhoneTable({ tabs, names, up, chart, close, children }: Readonly<{ tabs: ReactNode; /** Which tabs there are. */ names: string; up: boolean; chart: (() => void) | undefined; close: () => void; children: ReactNode }>) {
+  const row = useCutTabs(names);
+  return <section aria-label="Trading activity" onKeyDown={event => {
+    // A sheet over the table closes first. On a touch screen the focus stays behind it.
+    if (event.key !== "Escape" || event.defaultPrevented || !up || modalOpen()) return;
+    event.stopPropagation();
+    close();
+  }}>
+    <div className={styles.dockTabs} ref={row}>{tabs}</div>
+    <div className={styles.phoneTable} data-coin-table="" data-up={up || undefined} inert={!up}>
+      {children}
+      <KitButton className={styles.backToChart} size="sm" onClick={chart}><ChartCandlesIcon size={16} />Chart</KitButton>
+    </div>
   </section>;
+}
+
+/** Drags the table's lower edge; the height is the page's, for every tab. */
+function TableEdge() {
+  const { tableHeight } = useShellPrefs();
+  return <ResizeEdge className={styles.tableEdge} label="Resize the table" edge="bottom" size={tableHeight} limits={TABLE_LIMITS.tableHeight}
+    panel={() => document.querySelector("[data-activity-lists]")}
+    onDrag={size => previewTableSize("tableHeight", size)} onSize={size => setShellPref("tableHeight", size)} />;
+}
+
+/** The trades in a list of their own beside the chart. */
+function TradesBeside({ children }: Readonly<{ children: ReactNode }>) {
+  const { tradesWidth } = useShellPrefs();
+  const list = useRef<HTMLElement>(null);
+  return <section ref={list} className={styles.tradesSide} aria-label="Trades">
+    <ResizeEdge label="Resize the trades" edge="start" size={tradesWidth} limits={TABLE_LIMITS.tradesWidth} panel={() => list.current}
+      onDrag={size => previewTableSize("tradesWidth", size)} onSize={size => setShellPref("tradesWidth", size)} />
+    <div className={styles.tradesSideHead}><h2>Trades</h2><MoveTrades /></div>
+    <TradeFilters active narrow />
+    <div className={styles.activityPanel} tabIndex={0} role="region" aria-label="Trades list" data-activity-panel="trades" data-beside="">
+      <SectionBoundary subject="trades">{children}</SectionBoundary>
+    </div>
+  </section>;
+}
+
+/** Moves the trades beside the chart or back under it. The list opens again in its new place, and so does the focus. */
+function MoveTrades() {
+  const side = useContext(CoinTradesSide), view = useInspection();
+  if (!side) return null;
+  const label = side.beside ? "Move trades under the chart" : "Move trades beside the chart";
+  return <IconButton size="sm" data-move-trades="" aria-label={label} title={label} onClick={() => {
+    side.move(!side.beside);
+    // Back under the chart they are the open tab, not one behind the tab that was open there.
+    if (side.beside) view?.apply(view.filters, true);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-move-trades]")?.focus({ preventScroll: true }));
+  }}><PanelRightIcon /></IconButton>;
 }
 
 /** A check's name, explained when it states a rule (service wallets left out). */

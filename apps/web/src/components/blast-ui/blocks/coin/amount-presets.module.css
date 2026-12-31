@@ -30,3 +30,11 @@
   [data-blast-ui] .percent.percent { --h: 44px; inline-size: 3.75rem; font-size: 1rem; }
   [data-blast-ui] .row.row.row > .edit.edit { inline-size: 3rem; }
 }
+
+/* Over a keypad: four boxes and the pencil. Done takes the room of Max and the pencil, so nothing moves. */
+[data-blast-ui] .boxes.boxes { position: relative; grid-template-columns: repeat(4, minmax(0, 1fr)) 2.75rem; }
+[data-blast-ui] .boxes.boxes > :global(.k-preset) { block-size: 44px; font-size: .9375rem; }
+[data-blast-ui] .boxes.boxes > .percent.percent { inline-size: auto; }
+[data-blast-ui] .boxes.boxes > .edit.edit { --ic: 1.125rem; block-size: 44px; padding: 0; color: var(--muted); }
+[data-blast-ui] .boxes.boxes[data-editing] > .edit.edit { grid-column: span 2; color: var(--ink); }
+.boxes > .range { inset-inline: 0; text-align: center; }

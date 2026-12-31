@@ -57,7 +57,19 @@ import { TRADE_MIN_USD, type TradeMinUsd } from "./trade-sizes.ts";
  */
 
 export const CANDLE_INTERVALS = ["1s", "1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const;
-export type CandleInterval = (typeof CANDLE_INTERVALS)[number];
+export type NativeCandleInterval = (typeof CANDLE_INTERVALS)[number];
+export type CandleInterval = NativeCandleInterval | "15s" | "30s" | "30m" | "12h";
+
+/** Display sizes outside the API contract join whole native buckets within the same pool. */
+export function sourceCandleInterval(interval: CandleInterval): NativeCandleInterval {
+  switch (interval) {
+    case "15s":
+    case "30s": return "1s";
+    case "30m": return "15m";
+    case "12h": return "4h";
+    default: return interval;
+  }
+}
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -65,11 +77,15 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const INTERVAL_MS: Readonly<Record<CandleInterval, number>> = {
   "1s": SECOND,
+  "15s": 15 * SECOND,
+  "30s": 30 * SECOND,
   "1m": MINUTE,
   "5m": 5 * MINUTE,
   "15m": 15 * MINUTE,
+  "30m": 30 * MINUTE,
   "1h": HOUR,
   "4h": 4 * HOUR,
+  "12h": 12 * HOUR,
   "1d": DAY,
   "1w": 7 * DAY,
 };
@@ -345,6 +361,7 @@ function parseCandle(value: unknown, interval: CandleInterval, field: string): C
  * of the migration the page names.
  */
 export function parsePoolCandlePage(poolKey: string, interval: CandleInterval, body: unknown): PoolCandlePage {
+  if (!matchesSchema(z.enum(CANDLE_INTERVALS), interval)) throw new ContractViolation("interval", "must be a native candle interval");
   const [venue] = splitKey(poolKey);
   const source = venue === "blast_curve" ? "curve" : "venue";
   const answer = record(body, "body");

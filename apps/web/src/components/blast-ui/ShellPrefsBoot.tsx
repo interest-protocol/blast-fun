@@ -3,10 +3,10 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 
 import {
+  applyShellPrefs,
   readShellPrefs,
   restoreThemeColor,
   SHELL_PREFS_BOOT_SCRIPT,
-  shellPrefAttributes,
   shellPrefsFromAttributes,
   syncThemeColor,
 } from "./prefs";
@@ -19,10 +19,7 @@ const noSubscription = () => () => undefined;
 
 function applyInitialPrefs(root: HTMLElement, prefs: ReturnType<typeof readShellPrefs>) {
   if (root.hasAttribute("data-theme-setting")) return false;
-  for (const [name, value] of Object.entries(shellPrefAttributes(prefs))) {
-    if (value === null) root.removeAttribute(name);
-    else root.setAttribute(name, value);
-  }
+  applyShellPrefs(root, prefs);
   return true;
 }
 

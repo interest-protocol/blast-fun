@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
 
+import { usePictureCovered } from "../../../covered-pictures.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { CoinLine } from "../../../CoinLine.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
@@ -161,7 +162,7 @@ export type SwapSteps = Readonly<{
   form?: ReactNode;
   pickerFeedback?: PickerFeedback;
   onAmount: (text: string) => void;
-  onPreset: (pick: AmountPick) => void;
+  onPreset: (pick: AmountPick | null) => void;
   onSlippage: (draft: string) => void;
   onDetailsOpen: (open: boolean) => void;
   onPick: (side: SwapSide) => void;
@@ -515,10 +516,11 @@ function CoinButton({ coin, label, off, onClick }: Readonly<{ coin: SwapCoin; la
 function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, coin.key, images.failed);
+  const covered = usePictureCovered(url);
   if (url) {
     // Public metadata can use any HTTPS host; the place's rule sizes it.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
+    return <img alt="" className="sw-ci" data-covered={covered || undefined} height={28} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
 }

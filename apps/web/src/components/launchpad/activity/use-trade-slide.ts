@@ -19,6 +19,9 @@ export function useTradeSlide(list: RefObject<HTMLOListElement | null>, entering
   }, [list, entering, slide]);
 }
 
+/** As long as `glow` in TradeRow.module.css. */
+const BIG_GLOW_MS = 1_200;
+
 /** A burst gets one tint at the visible head. Never replay a hidden, filtered or held swap. */
 export function usePoolTradeTint(list: RefObject<HTMLOListElement | null>, cursor: string | null | undefined, side?: "buy" | "sell") {
   const seen = useRef(cursor);
@@ -32,6 +35,7 @@ export function usePoolTradeTint(list: RefObject<HTMLOListElement | null>, curso
       { backgroundColor: color, offset: .2, easing: EASE_OUT },
       { backgroundColor: "transparent" },
     ], { duration: T4 });
-    return () => animation.cancel();
+    const glow = row.querySelector("[data-big] > :first-child")?.animate([{ boxShadow: "0 0 .75rem .125rem var(--side)", offset: .3 }], { duration: BIG_GLOW_MS });
+    return () => { animation.cancel(); glow?.cancel(); };
   }, [list, cursor, side]);
 }

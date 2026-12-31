@@ -241,6 +241,7 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([lane.t10, lane.sn, lane.ib, lane.bb], [1_800, 400, 100, null]);
   assert.equal(lane.lq, "6904.20", "2,000 SUI of curve liquidity");
+  assert.equal(lane.lqt, 10, "the amount carries its own time");
   assert.equal(lane.fe, "10.35", "3 SUI of fees, cut to the cent");
   assert.deepEqual(lane.fl, { "5m": [4, 2, "-5.17"], "1h": [9, 3, "41.42"] }, "net buy is signed; a window without flow stays out");
   assert.equal(lane.flt, 10, "flow carries its own time");
@@ -258,10 +259,17 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   assert.equal(homeLaneStatOf(frameOf() as Parameters<typeof homeLaneStatOf>[0]).t10, undefined, "a frame without health says nothing");
 
   const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, t10: 1_900 });
-  assert.deepEqual([next.t10, next.sn, next.lq, next.fl, next.flt], [1_900, 400, lane.lq, lane.fl, 10], "a newer frame updates what it carries and keeps the rest");
+  assert.deepEqual([next.t10, next.sn, next.lq, next.lqt, next.fl, next.flt], [1_900, 400, lane.lq, 10, lane.fl, 10], "a newer frame updates what it carries and keeps the rest");
   const older = mergeHomeLaneStat(next, { ...stat(0), k: 8, t: 9, t10: 100, lq: null, fl: { "5m": [0, 0, "0"] }, flt: 9 });
   assert.deepEqual([older.t10, older.lq, older.fl, older.flt], [1_900, lane.lq, lane.fl, 10], "an older frame never overwrites trader stats");
   assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 13, t: 13, lq: null }).lq, null, "graduation: a newer frame off the curve clears liquidity");
+  const undated = mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, lq: "3" });
+  assert.deepEqual([undated.lq, undated.lqt], ["3", 12], "an amount that is not dated is as old as its own update");
+  const kept = mergeHomeLaneStat(undated, { ...stat(0), k: 13, t: 40 });
+  assert.deepEqual([kept.lq, kept.lqt, kept.t], ["3", 12, 40], "and keeps that time under a later update without it");
+  const flow = mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, fl: { "5m": [1, 0, "2.00"] } });
+  assert.deepEqual([flow.fl, flow.flt], [{ "5m": [1, 0, "2.00"] }, 12], "nor does a flow take the time of the one before it");
+  assert.equal(mergeHomeLaneStat(flow, { ...stat(0), k: 13, t: 40 }).flt, 12);
   assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, sn: null }).sn, null, "a known-unknown replaces a value");
 
   const variants = encodeHomeLaneVariants("graduated", 1, { add: [{ ...coin(0), s: { ...stat(0), t10: 1_800, fl: lane.fl } }], stat: [{ ...stat(1), lq: "1", i: 1 }] });

@@ -14,7 +14,7 @@ import type { Locator, Page } from "playwright-core";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { COINS, openHome, type Frame } from "../lib/home.ts";
+import { alive, COINS, openHome, type Frame } from "../lib/home.ts";
 import { stub, STUB_URL } from "../lib/stub.ts";
 
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
@@ -259,13 +259,23 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     await page.route(/\/api\/social\/trades\/coins(\?|$)/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Try again." } } }));
     await home.live();
     const copy = await stub.addCoin({ lane: "new", symbol: "HARBOR", name: "Harbor copy" });
-    const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
-    await nav.getByRole("button", { name: "Search" }).click();
+    // The Top 10 read Home's list as the page opened, before the copy was there.
+    await page.reload();
+    const search = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" });
+    await alive(search);
+    await search.click();
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     const field = panel.getByRole("combobox");
     const coins = panel.getByRole("option").filter({ hasText: "HARBOR" });
+    // Enter is early only while the search is unanswered, so its answer waits for the press.
+    const pressed = Promise.withResolvers<void>();
+    await page.route(/\/api\/social\/search(\?|$)/, async (route) => {
+      await pressed.promise;
+      await route.fallback();
+    });
     await field.fill("harbor");
     await field.press("Enter");
+    pressed.resolve();
     await coins.nth(1).waitFor();
     assert.deepEqual(
       await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),

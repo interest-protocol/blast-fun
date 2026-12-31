@@ -15,7 +15,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const hook = registerHooks({ resolve(specifier, context, next) {
   if (specifier === "./TradingViewChart" && context.parentURL?.endsWith("/charts/PoolCandleChart.tsx")) return {
     shortCircuit: true,
-    url: `data:text/javascript,${encodeURIComponent(`import React from ${JSON.stringify(import.meta.resolve("react"))}; import { distinctTicks } from ${JSON.stringify(new URL("../../charts/tradingview-model.ts", import.meta.url).href)}; export const VOLUME_SCALE = 'volume'; export const MIGRATION_LABEL_ROOM_PX = 72; export function TradingViewChart({series, priceFormatter, onProject, projectionKey, latestPrice, preview}) {
+    url: `data:text/javascript,${encodeURIComponent(`import React from ${JSON.stringify(import.meta.resolve("react"))}; import { distinctTicks } from ${JSON.stringify(new URL("../../charts/tradingview-model.ts", import.meta.url).href)}; export const VOLUME_SCALE = 'volume'; export const MIGRATION_LABEL_ROOM_PX = 72; export function TradingViewChart({series, priceFormatter, onProject, projectionKey, latestPrice, preview, timeline}) {
       React.useLayoutEffect(() => {
         let settled = false;
         const handle = {
@@ -33,7 +33,7 @@ const hook = registerHooks({ resolve(specifier, context, next) {
           return () => { mounted = false; };
         }
       }, [series, projectionKey]);
-      return React.createElement('div', {'data-latest-series': latestPrice?.seriesIndex, 'data-latest-label': latestPrice?.label, 'data-axis-ticks': distinctTicks([0, 100], priceFormatter).join('|'), 'data-series': series.map(s=>s.type).join(','), 'data-tags': series.map(s=>String(s.options?.lastValueVisible)).join(','), 'data-points': series[0]?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(','), 'data-last-points': series.at(-1)?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(',')}, preview); }`)}`,
+      return React.createElement('div', {'data-extra-slots':timeline?.length, 'data-latest-series': latestPrice?.seriesIndex, 'data-latest-label': latestPrice?.label, 'data-axis-ticks': distinctTicks([0, 100], priceFormatter).join('|'), 'data-series': series.map(s=>s.type).join(','), 'data-tags': series.map(s=>String(s.options?.lastValueVisible)).join(','), 'data-points': series[0]?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(','), 'data-last-points': series.at(-1)?.data.map(p => p.time + ':' + priceFormatter(p.value ?? p.close)).join(',')}, preview); }`)}`,
   };
   return next(specifier, context);
 } });
@@ -210,13 +210,14 @@ test("compact style controls keep one chart, with no last-trade line above it", 
     const plot = () => container.querySelector("[data-kline-plot]")!;
     const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
     const originalPlot = plot();
-    assert.equal(toggle.getAttribute("aria-checked"), "true", "a first visit shows wallet clusters");
+    assert.equal(toggle.getAttribute("aria-checked"), "false", "a first visit leaves other people's trades off the candles");
+    await act(async () => toggle.click());
+    assert.equal(toggle.getAttribute("aria-checked"), "true");
+    assert.equal(dom.window.localStorage.getItem("blast.coin-chart.wallet-tags"), "shown");
+    assert.equal(plot(), originalPlot, "showing wallet tags keeps the chart");
     await act(async () => toggle.click());
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     assert.equal(dom.window.localStorage.getItem("blast.coin-chart.wallet-tags"), "hidden");
-    assert.equal(plot(), originalPlot, "hiding wallet tags keeps the chart");
-    await act(async () => toggle.click());
-    assert.equal(toggle.getAttribute("aria-checked"), "true");
     assert.equal(toggle.closest("[data-compact-chart] > :first-child") !== null, true, "Traders sits in the chart's one control row");
     assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "no style picker");
     assert.equal(container.querySelector('[aria-label="Bluefin pool candles"]'), null);
@@ -359,7 +360,7 @@ test("Live draws candles on every screen with the newest trade as the flag on th
   };
   await render(null);
   assert.ok(container.querySelector("[data-kline-plot]"));
-  assert.ok(container.querySelector('button[aria-label="Chart range: Live, last 5 minutes"]'));
+  assert.ok(container.querySelector('button[aria-label="Chart range: Live, the latest trades"]'));
   assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "Live draws candles too, on every screen");
 
   assert.equal(container.querySelector("[data-stream-notice]"), null);
@@ -496,48 +497,44 @@ test("a phone measures a resized trade dock without adding a connection notice",
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });
 
-/** A phone starts with every layer off (tested below); the overlay flow begins from the desktop defaults. */
-function seedDesktopLayers() {
+/** Other people's trades start off (tested below); the overlay flow begins with them on. */
+function seedLayers() {
   for (const [key, value] of [["dev-trades", "shown"], ["wallet-tags", "shown"], ["smart-money", "on"]] as const) {
     window.localStorage.setItem("blast.coin-chart." + key, value);
   }
 }
 
-async function checkTraderHelp(panel: Element, phone: boolean) {
-  const info = panel.querySelector<HTMLButtonElement>('[aria-label="Overlay info"]');
+function checkTraderHelp(panel: Element) {
   assert.doesNotMatch(panel.textContent ?? "", /Dev buys|Top Traders|Large trades|Avg buy/);
-  if (phone) {
-    assert.ok(info);
-    await act(async () => info.click());
-    assert.match(panel.textContent ?? "", /Dev buys and sells/);
-    assert.equal(panel.querySelector('[role="switch"]'), null);
-    await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
-  } else {
-    assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key; the unread one says so");
-  }
+  assert.ok(panel.querySelector('[aria-label="Overlay info"]')?.hasAttribute("data-touch-guide"));
+  assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key; the unread one says so");
 }
 
-/** The phone's time sheet holds no trader layers; desktop has no time menu at all, only the row's intervals and the tiles. */
-async function checkTimeControl(container: HTMLElement, time: HTMLButtonElement | null, phone: boolean) {
-  const indicators = container.querySelector('[aria-label="Indicators"]');
-  if (!phone) {
-    assert.equal(time, null);
-    assert.equal(container.querySelectorAll('[aria-label="Candle interval"] button').length, 7);
-    assert.ok(indicators, "a desktop coin chart offers Indicators");
-    return;
-  }
-  assert.equal(indicators, null, "a phone has them in its settings sheet, not on its row");
-  await act(async () => time!.click());
-  const menu = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "time menu");
-  assert.doesNotMatch(menu.textContent ?? "", /Smart Money|Whale/);
-  const close = [...menu.querySelectorAll("button")].find(b => b.textContent === "Done")!;
-  await act(async () => close.click());
+/** A desktop keeps its sizes on the row, once, with one menu of all of them. */
+function checkTimeControl(container: HTMLElement) {
+  assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null);
+  assert.equal(container.querySelectorAll("[data-interval-menu]").length, 1);
+  assert.equal(container.querySelectorAll("[data-interval-choices]").length, 1, "the sizes stand on the row, once");
+  assert.ok(container.querySelector('[aria-label="Indicators"]'), "a desktop coin chart offers Indicators");
 }
 
-for (const phone of [false, true]) test(`coin overlays open under Traders only on ${phone ? "phone" : "desktop"}`, async t => {
+/** The sheet of a phone's chart settings, opened on its first step. */
+async function openSettings(container: HTMLElement) {
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-phone-chart-row] [aria-label="Chart settings"]')!.click());
+  return waitFor(() => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Chart settings"]'), "chart settings");
+}
+const pressIn = (panel: Element, name: string | RegExp) => act(async () => {
+  const found = [...panel.querySelectorAll<HTMLButtonElement>("button")].find(button => {
+    const label = button.getAttribute("aria-label") ?? button.textContent ?? "";
+    return typeof name === "string" ? label === name : name.test(label);
+  });
+  assert.ok(found, `a button named ${name}`);
+  found.click();
+});
+
+test("a desktop's coin overlays open under Traders only", async t => {
   const original = window.matchMedia;
-  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: false }));
   const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
   const controls = { interval: "5m", range: "all" } as const;
   const container = document.body.appendChild(document.createElement("div"));
@@ -545,7 +542,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   const root = createRoot(container);
   const preference = "blast.coin-chart.dev-trades";
   const switches = ["smart-money", "large-trades"];
-  if (phone) seedDesktopLayers();
+  seedLayers();
   try {
     const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
@@ -560,9 +557,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
     await render(true);
-    const time = container.querySelector<HTMLButtonElement>('[aria-label^="Chart range and interval"]');
     const traders = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
-    await checkTimeControl(container, time, phone);
+    checkTimeControl(container);
     await act(async () => traders.click());
     const dev = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]'), "Dev switch");
     await render(false);
@@ -588,7 +584,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     // The read has no server here. An open menu keeps the row; the next opening leaves it out.
     const smart = () => panel.querySelector('[role="switch"][aria-label="Smart Money"]')?.closest("[data-ui-row]");
     await waitFor(() => /Unavailable/.test(smart()?.textContent ?? "") || null, "the read to fail");
-    await checkTraderHelp(panel, phone);
+    checkTraderHelp(panel);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
     const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";
@@ -605,7 +601,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
     assert.ok(!enabled("Dev"), "each choice survives a reload");
     await waitFor(() => !smart() || /Unavailable/.test(smart()!.textContent ?? "") || null, "the read to fail again");
-    const close = () => [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    const close = () => [...panel.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Close")!;
     await act(async () => close().click());
     await waitFor(() => !panel.isConnected || null, "the menu to close");
     await act(async () => reopened.click());
@@ -848,7 +844,9 @@ test("Following is a switch for someone who follows a wallet, and turning every 
     const friend = `0x${"a".repeat(64)}`;
     await openMenu([], async (toggle) => assert.equal(toggle("Following"), null, "nobody to follow, nothing to switch"));
     await openMenu([friend], async (toggle) => {
-      assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["true", "true"]);
+      assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["false", "false"], "other people's trades wait to be asked for");
+      await act(async () => toggle("Following")!.click());
+      await act(async () => toggle("All traders")!.click());
       await act(async () => toggle("All traders")!.click());
       assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["false", "true"]);
       await act(async () => toggle("Following")!.click());
@@ -928,10 +926,10 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
         </OrderLevels></GraduationLevel></AllTimeHigh>
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
-    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
-    assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
-    await act(async () => trigger.click());
-    const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
+    assert.equal(container.querySelector('[aria-label="Overlays"]'), null, "a phone has them in its settings, not in a menu of their own");
+    const panel = await openSettings(container);
+    assert.equal(panel.querySelector('[role="switch"]'), null, "the first step has no layers");
+    await pressIn(panel, "Trades on candlesNone");
     for (const name of ["Dev", "All traders", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation", "Your limits"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
@@ -948,6 +946,14 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     const shown = [...panel.querySelectorAll('[role="switch"]')].map(control => control.getAttribute("aria-label"));
     assert.deepEqual(shown, ["Your trades", "Dev", "Smart Money", "Whale", "All traders", "Chart high", "Graduation", "Your limits"],
       "whose trades, then the lines this coin has: nothing to say how, and no one to follow for a visitor");
+    await pressIn(panel, "What the marks mean");
+    assert.match(panel.textContent ?? "", /Dev buys and sells/);
+    assert.equal(panel.querySelector('[role="switch"]'), null, "the guide stands alone");
+    await pressIn(panel, /^Back/);
+    await pressIn(panel, "Dev");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.dev-trades"), "shown");
+    await pressIn(panel, /^Back/);
+    assert.match(panel.textContent ?? "", /Trades on candlesDev/, "the first step names whose trades are on");
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -1011,65 +1017,80 @@ test("only a desktop plot holds room for the saved RSI pane while it loads: a na
   }
 });
 
-test("phone time control separates history from candle size in a sheet", async (t) => {
+test("a phone's sizes, changes and settings stand under its plot, and each does one thing", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const picked: unknown[] = [];
-  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
-  const controls = { interval: "5m", range: "all" } as const;
-  const container = document.createElement("div");
+  const { CoinPageRanges, PhoneFlowWindow } = await import("#web/components/blast-ui/blocks/coin/coin-returns.ts");
+  let flow = "";
+  const flowWindow = { window: "24h", pick: (next: string) => { flow = next; } } as const;
+  const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
-  document.body.append(container);
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <CoinPageRanges value={{}}>
-        <ChartView compact
+    const render = (controls: import("./chart-model.ts").ChartControls) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <PhoneFlowWindow value={flowWindow}><CoinPageRanges value={{ "5m": 12, "1h": 310, "6h": -720, "24h": 1_240_000 }}>
+        <ChartView compact livePreset
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
-          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          state={{ key: chartKey(controls), curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
           onControls={choice => picked.push(choice)} onToggle={() => {}} onRefresh={() => {}} />
-      </CoinPageRanges>
+      </CoinPageRanges></PhoneFlowWindow>
     </AppRouterContext>));
-    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Chart range and interval: All history · 5m candles"]');
-    assert.ok(trigger);
-    for (const tile of container.querySelectorAll<HTMLButtonElement>("[data-return-window]")) {
-      await act(async () => tile.click());
-    }
-    assert.deepEqual(picked, [
-      { range: "1h", interval: "1m" }, { range: "6h", interval: "5m" },
-      { range: "24h", interval: "15m" }, { range: "7d", interval: "1h" }, { range: "30d", interval: "4h" },
-    ]);
-    picked.length = 0;
-    assert.equal(container.querySelector('[aria-label="Chart range"]'), null);
-    await act(async () => trigger.click());
-    const sheet = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "chart settings");
-    assert.equal(trigger.getAttribute("aria-expanded"), "true");
-    const groups = [...sheet.querySelectorAll("fieldset")];
-    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size", "Chart style", "Indicators"]);
+    await render({ interval: "5m", range: "all" });
+    const row = container.querySelector<HTMLElement>("[data-phone-chart-row]")!;
+    assert.equal(container.querySelector("[data-phone-tools]"), null, "nothing stands over the plot");
+    assert.deepEqual([...row.querySelectorAll('[role="group"] button')].filter(size => size.getAttribute("data-room") === "always").map(size => size.textContent), ["1s", "1m", "5m", "1h", "1D"]);
+
+    const changes = [...container.querySelectorAll<HTMLButtonElement>("[data-return-window]")];
+    assert.deepEqual(changes.map(change => change.textContent), ["5m+0.12%", "1h+3.10%", "6h−7.20%", "1D+12K%", "1W", "1M", "All"]);
+    for (const change of changes) await act(async () => change.click());
+    assert.deepEqual(picked.splice(0), [
+      { range: "live", interval: "1s" }, { range: "1h", interval: "1m" }, { range: "6h", interval: "5m" },
+      { range: "24h", interval: "5m" }, { range: "7d", interval: "1h" }, { range: "30d", interval: "4h" },
+    ], "the one shown already only goes back to its place");
+
+    await pressIn(row, "Candle interval: 5m");
+    const sizes = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Candle interval"]'), "every size");
+    await pressIn(sizes, /^Show 90 days/);
+    assert.deepEqual(picked.splice(0), [{ range: "90d", interval: "12h" }], "the longest ranges are with the sizes");
+
     window.localStorage.setItem("blast.coin-chart.indicators", "RSI");
-    const switches = [...groups[3]!.querySelectorAll<HTMLElement>('[role="switch"]')];
+    const sheet = await openSettings(container);
+    assert.deepEqual([...sheet.querySelectorAll("h3")].map(title => title.textContent), ["Candles", "Scale"]);
+    await pressIn(sheet, "IndicatorsNone");
+    const switches = [...sheet.querySelectorAll<HTMLElement>('[role="switch"]')];
     assert.deepEqual(switches.map(item => item.getAttribute("aria-label")?.split(".")[0]), ["Moving average", "EMA", "Bollinger bands", "VWAP"], "only those on the price");
     assert.ok(switches.every(item => item.getAttribute("aria-checked") === "false"), "all off until picked");
     await act(async () => switches[2]!.click());
     assert.equal(window.localStorage.getItem("blast.coin-chart.phone-indicators"), "BOLL");
     assert.equal(window.localStorage.getItem("blast.coin-chart.indicators"), "RSI", "the desktop's own list stays");
-    for (const name of ["indicators", "phone-indicators"]) window.localStorage.removeItem(`blast.coin-chart.${name}`);
-    const choice = (group: number, label: string) => [...groups[group]!.querySelectorAll("button")].find(button => button.textContent === label)!;
-    assert.equal(choice(0, "All history").getAttribute("aria-pressed"), "true");
-    assert.equal(choice(1, "5m").getAttribute("aria-pressed"), "true");
-    await act(async () => choice(1, "4h").click());
-    assert.deepEqual(picked, [{ range: "all", interval: "4h" }]);
-    const done = [...sheet.querySelectorAll("button")].find(button => button.textContent === "Done")!;
-    await act(async () => done.click());
-    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+    await pressIn(sheet, /^Back/);
+    assert.match(sheet.textContent ?? "", /Indicators1 on/);
+    assert.equal(document.activeElement?.getAttribute("data-step"), "indicators", "the keyboard is back where it left");
+    window.localStorage.setItem("blast.coin-chart.scale", "percent");
+    await act(async () => sheet.querySelector<HTMLElement>('[aria-label="Logarithmic scale"]')!.click());
+    assert.deepEqual(["scale", "phone-scale"].map(name => window.localStorage.getItem(`blast.coin-chart.${name}`)), ["percent", "log"], "the desktop's own scale stays");
+
+    await render({ range: "24h", interval: "15m" });
+    const pressed = () => container.querySelector('[data-return-window][aria-pressed="true"]')?.getAttribute("data-return-window");
+    assert.equal(pressed(), "24h", "another candle size keeps the day in use");
+    await render({ range: "live", interval: "1s" });
+    assert.equal(pressed(), "live");
+    assert.deepEqual(picked, []);
+    // The buys and sells are of the time the chart shows, also when it opened there or came to it another way.
+    for (const [range, shown] of [["live", "5m"], ["1h", "1h"], ["90d", "24h"], ["6h", "6h"], ["all", "24h"]] as const) {
+      await render({ range, interval: range === "live" ? "1s" : "5m" });
+      assert.equal(flow, shown, range);
+    }
   } finally {
+    for (const name of ["indicators", "phone-indicators", "scale", "phone-scale"]) window.localStorage.removeItem(`blast.coin-chart.${name}`);
     await act(async () => root.unmount());
     container.remove();
   }
 });
 
-test("a desktop coin chart keeps Live and all seven intervals on one row, off where the range cannot show them", async (t) => {
+test("a desktop row has the common sizes and a menu of all twelve, and switches between live and history", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: false }));
   const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
@@ -1086,33 +1107,125 @@ test("a desktop coin chart keeps Live and all seven intervals on one row, off wh
         onControls={(choice, exact) => picked.push([choice, exact])} onToggle={() => {}} onRefresh={() => {}} />
     </CoinPageRanges>
   </AppRouterContext>));
-  const intervals = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')];
-  const live = () => container.querySelector<HTMLButtonElement>('[aria-label="Live, last 5 minutes"]')!;
+  const trigger = () => container.querySelector<HTMLButtonElement>("[data-interval-menu]")!;
+  const row = () => [...container.querySelectorAll<HTMLButtonElement>("[data-range-tools] [data-interval-choices] button")];
+  const pick = async (size: string) => {
+    await act(async () => trigger().click());
+    const menu = document.querySelector('[role="dialog"][aria-label="Candle interval"]')!;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")];
+    assert.deepEqual(items.map(item => item.textContent), ["1s", "15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "12h", "1D", "1W"]);
+    assert.equal(items.find(item => item.getAttribute("aria-pressed") === "true")?.textContent, trigger().textContent);
+    await act(async () => items.find(item => item.textContent === size)!.click());
+  };
   try {
     await render({ range: "1h", interval: "1m" });
-    assert.equal(container.querySelector('[aria-label^="Chart range and interval"]'), null, "no range menu on desktop");
-    // The same intervals as a native menu, for a chart too narrow for the buttons (CSS shows one or the other).
-    const menu = () => [...container.querySelectorAll<HTMLOptionElement>('select[aria-label="Candle interval"] option')].map(o => o.value + (o.disabled ? " off" : ""));
-    assert.deepEqual(menu(), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
-    // An interval the range cannot show stays focusable to say why (`aria-disabled`), and is never chosen.
-    const off = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
-    assert.deepEqual(intervals().map(b => b.textContent + (off(b) ? " off" : "")), ["1m", "5m", "15m off", "1h off", "4h off", "1d off", "1w off"]);
-    assert.equal(intervals()[3]!.getAttribute("aria-label"), "1h needs a longer range");
-    const chosen = picked.length;
-    await act(async () => intervals()[3]!.click());
-    assert.equal(picked.length, chosen, "a greyed interval is not chosen");
-    assert.equal(live().getAttribute("aria-pressed"), "false");
-    await act(async () => live().click());
-    assert.deepEqual(picked.pop(), [{ interval: "1s", range: "live" }, undefined]);
-
+    assert.equal(container.querySelectorAll("[data-interval-menu]").length, 1);
+    assert.equal(container.querySelectorAll('[aria-label^="1s Live"], [aria-label^="Chart range and interval"]').length, 0);
+    assert.deepEqual(row().map(item => item.textContent), ["1s", "15s", "1m", "5m", "15m", "1h", "4h", "1D"], "the common sizes are one tap away");
+    assert.deepEqual(row().filter(item => item.getAttribute("aria-pressed") === "true").map(item => item.textContent), ["1m"]);
+    await act(async () => row().at(-1)!.click());
+    assert.deepEqual(picked.pop(), [{ range: "all", interval: "1d" }, true]);
+    assert.equal(trigger().textContent, "1m");
+    const toolbar = [...container.querySelectorAll("[data-range-tools] button")];
+    assert.deepEqual(toolbar.slice(row().length, row().length + 3).map(item => item.getAttribute("aria-label")?.split(":")[0]), ["Candle interval", "Chart style", "Indicators"]);
+    const style = () => container.querySelector('[aria-label^="Chart style:"]')?.getAttribute("aria-label");
+    assert.equal(style(), "Chart style: Candles");
+    await pick("1h");
+    assert.deepEqual(picked.pop(), [{ range: "all", interval: "1h" }, true]);
+    await pick("1s");
+    assert.deepEqual(picked.pop(), [{ interval: "1s", range: "live" }, true]);
     await render({ range: "live", interval: "1s" });
-    assert.equal(live().getAttribute("aria-pressed"), "true");
-    assert.ok(intervals().every(b => !b.disabled), "every interval leaves Live");
-    assert.deepEqual(menu(), [" off", "1m", "5m", "15m", "1h", "4h", "1d", "1w"], "the menu names Live and offers every interval");
-    assert.ok(container.querySelector('[aria-label="Candle interval"]')?.closest("[data-unset]"), "and none shows as picked");
-    await act(async () => intervals()[1]!.click());
-    assert.deepEqual(picked.pop(), [{ range: "all", interval: "5m" }, true], "for all history at the picked interval, taken as given");
+    assert.equal(trigger().textContent, "1s");
+    assert.equal(style(), "Chart style: Heikin Ashi");
+    await pick("30s");
+    assert.deepEqual(picked.pop(), [{ range: "all", interval: "30s" }, true]);
+    await pick("5m");
+    assert.deepEqual(picked.pop(), [{ range: "all", interval: "5m" }, true]);
+    const day = container.querySelector<HTMLButtonElement>('[data-return-window="24h"]')!;
+    assert.match(day.getAttribute("aria-label")!, /1 day.*5-minute candles/);
+    await act(async () => day.click());
+    assert.deepEqual(picked.pop(), [{ range: "24h", interval: "5m" }, true]);
   } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("turning a phone gives the chart in view the whole screen with its drawing tools, and turning back returns to the page", async (t) => {
+  const original = window.matchMedia;
+  let turned = false;
+  const listeners = new Set<() => void>();
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query),
+    matches: query.includes("landscape") ? turned : query.includes("760px") ? !turned : false,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: (_: string, listener: () => void) => listeners.delete(listener) }));
+  const turn = (next: boolean) => act(async () => { turned = next; for (const listener of [...listeners]) listener(); });
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}><ChartCoin value="0x1::pip::PIP"><CoinPageRanges value={{}}>
+      <ChartView compact
+        source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+        state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+        controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+        onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+    </CoinPageRanges></ChartCoin></AppRouterContext>));
+    const dialog = container.querySelector("dialog")!;
+    dialog.showModal = () => { dialog.open = true; };
+    // A browser tells of it in a task of its own.
+    dialog.close = () => { if (dialog.open) { dialog.open = false; queueMicrotask(() => dialog.dispatchEvent(new Event("close"))); } };
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    let top = 900;
+    frame.querySelector("[data-plot-stage]")!.getBoundingClientRect = () => ({ top, bottom: top + 300, left: 0, width: 300, height: 300 }) as DOMRect;
+    await turn(true);
+    assert.equal(dialog.open, false, "a chart scrolled out of sight stays");
+    await turn(false);
+    top = 100;
+    let over: Element = document.body;
+    document.elementFromPoint = () => over;
+    await turn(true);
+    assert.equal(dialog.open, false, "a chart under the open table stays");
+    over = frame;
+    await turn(false);
+    container.setAttribute("inert", "");
+    await turn(true);
+    assert.equal(dialog.open, false, "a loading picture stays");
+    container.removeAttribute("inert");
+    await turn(false);
+    top = 100;
+    const card = document.body.appendChild(Object.assign(document.createElement("div"), { role: "dialog" }));
+    card.setAttribute("role", "dialog");
+    await turn(true);
+    assert.equal(dialog.open, false, "the Buy form is not covered");
+    card.remove();
+    await turn(false);
+    await turn(true);
+    assert.equal(dialog.open, true);
+    const head = dialog.querySelector<HTMLElement>("[data-full-chart-head]")!;
+    assert.match(head.textContent ?? "", /^\$PIP/);
+    assert.equal(dialog.querySelectorAll("[data-phone-chart-row]").length, 1);
+    assert.equal(!!dialog.querySelector("[data-phone-draw]"), false);
+    await pressIn(head, "Draw");
+    const tools = dialog.querySelector<HTMLElement>("[data-phone-draw]")!;
+    assert.deepEqual([...tools.querySelectorAll("button")].map(button => [button.getAttribute("aria-label"), button.disabled]),
+      [["Price line", false], ["Trend line", false], ["Measure", false], ["Undo", true], ["Redo", true], ["Remove this drawing", true]]);
+    await turn(false);
+    assert.equal(dialog.open, false);
+    assert.equal(!!container.querySelector("[data-full-chart-head], [data-phone-draw]"), false);
+    await pressIn(container, "Full screen");
+    await turn(true);
+    await turn(false);
+    assert.equal(dialog.open, true, "one opened by hand stays");
+    await pressIn(container, "Exit full screen");
+    await turn(true);
+    await pressIn(container, "Exit full screen");
+    await pressIn(container, "Full screen");
+    await turn(false);
+    assert.equal(dialog.open, true, "also when turning had opened the one before it");
+    assert.equal(!!dialog.querySelector("[data-phone-draw]"), false, "the tools were put away");
+  } finally {
+    Reflect.deleteProperty(document, "elementFromPoint");
     await act(async () => root.unmount());
     container.remove();
   }
@@ -1183,8 +1296,8 @@ test("Coin keeps range controls usable while history changes and clears the skel
     assert.match(container.textContent!, /No chart history yet/);
     await render(true);
     const strip = container.querySelector("[data-coin-returns]")!;
-    assert.match(strip.querySelector('[data-return-window="all"]')!.getAttribute("aria-label")!, /Launch/);
-    for (const range of ["7d", "24h", "6h"]) {
+    assert.match(strip.querySelector('[data-return-window="all"]')!.getAttribute("aria-label")!, /^Show All/);
+    for (const range of ["7d", "24h", "90d", "365d"]) {
       const tile = strip.querySelector<HTMLButtonElement>(`[data-return-window="${range}"]`)!;
       await act(async () => { tile.focus(); tile.click(); });
       await render(true);
@@ -1200,5 +1313,49 @@ test("Coin keeps range controls usable while history changes and clears the skel
   } finally {
     await act(async () => root.unmount());
     container.remove();
+  }
+});
+
+test("seconds follow a trader across coins until a history shortcut or another candle size takes over", async t => {
+  const { preferredChartControls, choseAllInterval, LIVE_CHART_CONTROLS } = await import("./chart-model.ts");
+  const { saveChartControls } = await import("./chart-preferences.ts");
+  const key = "blast.coin-chart.controls";
+  const initial = { interval: "4h", range: "all" } as const;
+  const day = { interval: "5m", range: "24h" } as const;
+  const saved = () => dom.window.localStorage.getItem(key) ?? "";
+  const open = (query = "", livePreset = true) => preferredChartControls(saved(), query, initial, "other", false, livePreset);
+  dom.window.localStorage.removeItem(key);
+  t.after(() => dom.window.localStorage.removeItem(key));
+  for (const interval of ["15s", "30s"] as const) {
+    const next = { range: "all", interval } as const;
+    saveChartControls(initial, next, "picked", true);
+    assert.deepEqual(open(), next);
+    assert.equal(choseAllInterval(saved(), "", "other"), true);
+    assert.deepEqual(open("?range=24h"), day);
+    assert.deepEqual(open("?interval=1m"), { range: "all", interval: "1m" });
+    assert.equal(choseAllInterval(saved(), "?range=all", "other"), false);
+  }
+  saveChartControls(initial, LIVE_CHART_CONTROLS, "picked", true);
+  assert.deepEqual(open(), LIVE_CHART_CONTROLS);
+  assert.deepEqual(open("", false), initial);
+  assert.deepEqual(open("?range=24h"), day);
+  saveChartControls(LIVE_CHART_CONTROLS, day, "picked", true);
+  assert.deepEqual(open(), day);
+});
+
+test("pool candle charts do not pad time between trades on seconds charts", async t => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const from = 1_790_337_600_000;
+  const to = from + 600_000;
+  for (const interval of ["1s", "15s", "30s"] as const) {
+    const page = { poolKey: "blast_curve:0x1", source: "curve" as const, venue: "blast_curve" as const, interval, migration: null,
+      candles: [from, to].map(bucketStart => ({ bucketStart, open: "2", high: "2", low: "2", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 })) };
+    await act(async () => root.render(<PoolCandleChart rollingWindow={interval === "1s"} from={from} to={to} memeDecimals={9}
+      quoteDecimals={9} quoteSymbol="SUI" sources={[{ source: "curve", page }]} />));
+    const series = container.querySelector("[data-points]")!;
+    assert.equal(series.getAttribute("data-extra-slots"), "0");
+    assert.equal(series.getAttribute("data-points")!.split(",").length, 2);
   }
 });

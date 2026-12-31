@@ -11,6 +11,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   account_switch_failed: "Could not switch accounts. Try again.",
   bridge_amount_invalid: "Enter a positive number like 0.01.",
   bridge_amount_precision: "Use fewer decimal places.",
+  bridge_amount_too_large: "Enter a smaller amount.",
   bridge_settlement_failed: "Couldn’t check your last send. Try again.",
   bridge_no_route: "No route for this amount. Try a different amount.",
   bridge_quote_failed: "Could not get a quote. Try again.",

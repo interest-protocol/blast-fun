@@ -1,5 +1,6 @@
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { atomsToField, fmtLive, parseAtoms } from "#web/components/social/trade/trade-ticket.ts";
+import { atomsToField, groupedText, parseAtoms, plainText } from "#web/components/social/trade/trade-ticket.ts";
+import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { listedCoins, coinPriority } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { compareHoldings } from "./coin-model";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import test from "node:test";
 
 import { shortAddress } from "@blast/core/lib/format.ts";
 
-import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
+import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, parseCoinScreen, walletCoinViews, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -105,24 +106,35 @@ test("R3-33-AC-10: price lines drop the venue — USDC is always $1, SUI its pri
   }
 });
 
-test("typed amounts: grouped as typed, at most six places, parsed to exact atoms", () => {
-  assert.equal(fmtLive("100000"), "100,000");
-  assert.equal(fmtLive("1,000.1234567"), "1,000.123456");
-  assert.equal(fmtLive(".5"), "0.5");
-  assert.equal(fmtLive("12abc"), "12");
-  assert.equal(fmtLive("1.5", 0), "1");
-  assert.equal(numIn("1,000.5"), 1000.5);
-  assert.equal(numIn(""), 0);
+test("typed amounts: grouped as typed, parsed to exact atoms or not at all", () => {
+  assert.deepEqual(["100000", "1,000.1234567", ".5", "007", "1."].map(groupedText), ["100,000", "1,000.1234567", "0.5", "7", "1."]);
+  assert.deepEqual(["100000", "1,000.1234567", ".5", "007", "1."].map(plainText), ["100000", "1000.1234567", ".5", "007", "1."]);
   assert.equal(parseAtoms("100", 6), 100_000_000n);
   assert.equal(parseAtoms("1,000.123456", 6), 1_000_123_456n);
-  assert.equal(parseAtoms("0.1234567", 6), 123_456n, "extra places are dropped, never rounded up");
+  assert.equal(parseAtoms("0.1234567", 6), null, "more places than the coin has are refused, never cut off");
   assert.equal(parseAtoms("412.38", 9), 412_380_000_000n);
-  assert.equal(parseAtoms("", 6), null);
-  assert.equal(parseAtoms(".", 6), null);
-  assert.equal(parseAtoms("1e5", 6), null);
+  assert.equal(parseAtoms("1.", 6), null, "the rest is still being typed");
+  assert.equal(parseAtoms("0", 6), 0n);
+  assert.equal(parseAtoms("99,999,999,999,999,999,999.5", 1), null, "more than Sui can count");
+  for (const none of ["", ".", ...ODD_AMOUNTS.map(([text]) => text)]) assert.equal(parseAtoms(none, 6), null, none);
   assert.equal(atomsToField(860_000_000n, 6), "860");
   assert.equal(atomsToField(412_380_000_000n, 9), "412.38");
   assert.equal(atomsToField(1_234_567_891n, 9), "1.234567", "the field rounds down at six places");
+});
+
+// Fails if Withdraw sends 5 for "-5", 13 for "1e-3", or an amount cut to the coin's decimals: a transfer can't be undone.
+for (const [text, reason] of ODD_AMOUNTS) {
+  test(`withdraw refuses ${text}, shown as typed, and says why`, () => {
+    assert.equal(groupedText(text), text, "the field keeps it, so what is wrong can be seen");
+    const { ready, atoms, amount, refused, label } = check({ amountText: groupedText(text), to: A3, touched: true });
+    assert.deepEqual({ ready, atoms, amount, refused, label }, { ready: false, atoms: null, amount: 0, refused: true, label: reason });
+  });
+}
+
+test("withdraw refuses a part of a coin that has none, and still sends a whole one", () => {
+  const whole = { ...KSTL, decimals: 0, atoms: 10n };
+  assert.deepEqual([check({ coin: whole, amountText: "1.5", to: A3 }).label, check({ coin: whole, amountText: "1.5", to: A3 }).value], ["Use fewer decimals", "≈ —"]);
+  assert.deepEqual([check({ coin: whole, amountText: "2", to: A3 }).ready, check({ coin: whole, amountText: "2", to: A3 }).atoms], [true, 2n]);
 });
 
 test("withdraw: the design's button and address lines in order; OA-13 own-address and fee rules", () => {

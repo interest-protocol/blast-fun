@@ -60,14 +60,35 @@ test("a closed answer carrying transaction bytes is never made tolerant", () => 
   assert.deepEqual(parseSocialResponse(plain, { digest: "d", added_later: 1 })?.data, { digest: "d" });
 });
 
-test("a contract that is not an object is left exactly as it is", () => {
+test("a union, a list and what is nested in an answer all leave a later field out", () => {
   const union = z.xor([z.null(), z.strictObject({ kept: z.string() })]);
   assert.deepEqual(parseSocialResponse(union, null)?.data, null);
   assert.deepEqual(parseSocialResponse(union, { kept: "yes" })?.data, { kept: "yes" });
-  // A union has no top-level keys of its own, so its closed branch still refuses an unknown field.
-  assert.equal(parseSocialResponse(union, { kept: "yes", added_later: 1 }), null);
+  assert.deepEqual(parseSocialResponse(union, { kept: "yes", added_later: 1 })?.data, { kept: "yes" });
 
   const rows = z.array(z.strictObject({ kept: z.string() }));
   assert.deepEqual(parseSocialResponse(rows, [{ kept: "yes" }])?.data, [{ kept: "yes" }]);
-  assert.equal(parseSocialResponse(rows, [{ kept: "yes", added_later: 1 }]), null);
+  assert.deepEqual(parseSocialResponse(rows, [{ kept: "yes", added_later: 1 }])?.data, [{ kept: "yes" }]);
+});
+
+test("a later field is left out at every depth, and a wrong value still refuses the answer", () => {
+  const row = z.strictObject({ rank: z.number(), actor: z.discriminatedUnion("type", [z.strictObject({ type: z.literal("wallet"), address: z.string() }), z.strictObject({ type: z.literal("account"), callsign: z.string() })]), dev: z.strictObject({ sold: z.boolean() }).nullable() });
+  const page = z.strictObject({ holders: z.array(row).readonly() }).readonly();
+  const holder = { rank: 1, actor: { type: "account", callsign: "ada" }, dev: { sold: false } };
+  const dev = { sold: false, added_later: 1 };
+  const later = { holders: [holder, { ...holder, added_later: 1, actor: { ...holder.actor, added_later: 1 }, dev }], added_later: 1 };
+  assert.deepEqual(parseSocialResponse(page, later)?.data, { holders: [holder, holder] });
+  assert.equal(dev.added_later, 1, "the answer itself is not changed");
+  assert.equal(parseSocialResponse(page, { holders: [{ ...holder, rank: "1", added_later: 1 }] }), null);
+});
+
+test("a union's later field is left out, but a field another member names is a wrong answer", () => {
+  const live = z.union([z.strictObject({ state: z.string() }), z.strictObject({ state: z.string(), change: z.number() })]);
+  assert.deepEqual(parseSocialResponse(live, { state: "sold", change: 5, added_later: 1 })?.data, { state: "sold", change: 5 });
+  assert.equal(parseSocialResponse(live, { state: "sold", change: "5" }), null);
+});
+
+test("an answer with something to sign inside it is read exactly", () => {
+  const plan = z.strictObject({ steps: z.array(z.strictObject({ transaction_bytes: z.string() })) });
+  assert.equal(parseSocialResponse(plan, { steps: [{ transaction_bytes: "AA", added_later: 1 }] }), null);
 });

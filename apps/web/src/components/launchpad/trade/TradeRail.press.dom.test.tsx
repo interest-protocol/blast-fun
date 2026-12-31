@@ -7,6 +7,9 @@ import { installTestDom, secondTap } from "../../../../test/fixtures/social/test
 import type { CurvePayment } from "./CurvePayment";
 import type { LastTrade } from "./use-open-trade";
 
+const { window: dom } = installTestDom();
+Object.assign(globalThis, { InputEvent: dom.InputEvent });
+
 /** The page's wallet; none for a page that knows no wallet. */
 const page: { wallet: object | null } = { wallet: null };
 Object.assign(globalThis, { railPressTest: page });
@@ -15,8 +18,6 @@ registerHooks({ resolve(specifier, context, next) {
   if (/\/CoinTradeSignerProvider(?:\.tsx)?$/.test(specifier) && /\/trade\/TradeRail\.tsx$/.test(context.parentURL ?? "")) return { shortCircuit: true, url: walletUrl };
   return next(specifier, context);
 } });
-
-installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -73,6 +74,91 @@ async function panel(t: TestContext, direction: Side) {
     }),
   };
 }
+
+/** The panel on a phone, with its keypad, and what a finger does to a key. */
+async function phonePanel(t: TestContext, direction: Side, lastTrade: LastTrade | null = null) {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  const rail = await panel(t, direction);
+  await rail.show(FULL, {}, lastTrade);
+  const finger = (type: string, name: string, pointerId: number) => act(async () => {
+    const key = [...rail.host.querySelectorAll("[data-keypad-keys] button")].find((one) => one.textContent === name)!;
+    key.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId, isPrimary: pointerId === 1 }));
+  });
+  return { ...rail, finger };
+}
+const typed = (direction: Side, amount: string) => ({ ...editing(direction), input: { ...inputOf(direction), amount } }) as State;
+
+// Astra, 2026-12-30: 1 SUI could become 10 while Buy was held, and the release sent it.
+test("while a finger holds the button on a phone, the keys type nothing, and it sends the amount it was pressed on", async (t) => {
+  for (const direction of ["buy", "sell"] as const) {
+    const rail = await phonePanel(t, direction);
+    await rail.send(["pointerdown", { pointerId: 1 }]);
+    await rail.finger("pointerdown", "0", 2);
+    await rail.finger("pointerup", "0", 2);
+    assert.deepEqual(rail.calls(), [], "the amount stays");
+    await rail.finger("pointerdown", "0", 2);
+    await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+    assert.deepEqual(rail.calls(), traded(direction));
+    await rail.finger("pointerup", "0", 2);
+    assert.deepEqual(rail.calls(), [], "nor does a key that was already down");
+    await rail.finger("pointerdown", "0", 1);
+    await rail.finger("pointerup", "0", 1);
+    assert.deepEqual(rail.calls().map(([name]) => name), ["edit"], "they type again once it is let go");
+  }
+});
+
+test("a press on a phone sends nothing once the amount is another one, however it changed", async (t) => {
+  const rail = await phonePanel(t, "buy");
+  await rail.send(["pointerdown", { pointerId: 1 }]);
+  await rail.set("buy", typed("buy", "50"));
+  await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+  assert.deepEqual(rail.calls(), []);
+});
+
+// Astra, 2026-12-30: a lower minimum could slip in while Buy was held, and the release agreed to it.
+test("a held button sends the price it was pressed at, and nothing once the slippage or the coin that pays is another", async (t) => {
+  const lift = (rail: Awaited<ReturnType<typeof panel>>) => rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+  for (const direction of ["buy", "sell"] as const) for (const open of [panel, phonePanel]) {
+    const rail = await open(t, direction);
+    await rail.show(FULL);
+    await rail.send(["pointerdown", { pointerId: 1 }]);
+    await rail.show(FULL, {}, null, MINIMUM / 2n);
+    await lift(rail);
+    assert.deepEqual(rail.calls(), traded(direction), "the minimum that was on screen");
+    await rail.send(["pointerdown", { pointerId: 1 }]);
+    await rail.set(direction, { ...editing(direction), input: { ...inputOf(direction), slippageBps: 1_000n } } as State);
+    await lift(rail);
+    assert.deepEqual(rail.calls(), []);
+  }
+  const rail = await phonePanel(t, "buy");
+  await rail.send(["pointerdown", { pointerId: 1 }]);
+  await rail.show(FULL, { payAsset: { ...asset, quote: { ...asset.quote, coinType: "0x2::other::SUI" } } } as Partial<CurvePayment>);
+  await lift(rail);
+  assert.deepEqual(rail.calls(), [], "a coin of the same name");
+});
+
+test("a phone's button names what leaves the wallet to the last digit", async (t) => {
+  const buy = await phonePanel(t, "buy");
+  await buy.set("buy", typed("buy", "1.239"));
+  assert.equal(buy.button().textContent, "Buy 1.239\u00a0SUI of TOAD");
+  const sell = await phonePanel(t, "sell");
+  await sell.set("sell", typed("sell", "23.456789"));
+  assert.equal(sell.button().textContent, "Sell 23.456789 TOAD");
+});
+
+test("on a phone too, the first press after a buy with no known end only asks, and says why", async (t) => {
+  for (const direction of ["buy", "sell"] as const) {
+    const rail = await phonePanel(t, direction, { side: direction, now: "unsure" });
+    const tap = () => rail.send(["pointerdown", { pointerId: 1 }], ["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+    assert.match(rail.host.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent!, new RegExp(`Your last ${direction} may still go through`), "it stands under the amount");
+    await tap();
+    assert.deepEqual(rail.calls(), []);
+    assert.equal(rail.button().textContent, `You may ${direction} twice. Confirm ${direction}`);
+    await tap();
+    assert.deepEqual(rail.calls(), traded(direction));
+  }
+});
 
 const traded = (direction: Side, maxFeeMist?: bigint, beside?: readonly string[]) => [["edit", { ...inputOf(direction), minimumOut: MINIMUM, maxFeeMist, beside }], ["submit", { confirmInWallet: true }]];
 
@@ -210,6 +296,19 @@ test("when Blast cannot pay the network fee, the form says so and only the next 
   assert.deepEqual(rail.calls()[0], ["edit", { ...inputOf("buy"), amount: "20", minimumOut: MINIMUM, maxFeeMist: undefined, beside: undefined }], "the yes was for that trade only");
 });
 
+test("on a phone, a network fee that Blast cannot pay stands under the amount and in the total before it is paid", async (t) => {
+  const rail = await phonePanel(t, "buy");
+  const total = () => rail.host.querySelector("button[aria-expanded] b")?.textContent ?? "";
+  await rail.press();
+  rail.calls();
+  await rail.set("buy", feeAsked(2_820_419n));
+  assert.equal(rail.host.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent, FEE_LINE);
+  assert.match(total(), /0\.002820419\u00a0SUI/);
+  assert.deepEqual(rail.calls(), []);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
+});
+
 for (const [name, change] of [
   ["slippage", { input: { ...inputOf("buy"), slippageBps: 500n } }],
   ["amount", { input: { ...inputOf("buy"), amount: "20" } }],
@@ -268,6 +367,28 @@ test("a lower price after the fee is asked about buys no less than was agreed to
   await rail.show(FULL, {}, null, MINIMUM - 1n);
   await rail.press();
   assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
+});
+
+test("a press on a button is not a yes to an open trade that turned up while it was held", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL);
+  await rail.send(["pointerdown", { pointerId: 1 }]);
+  await rail.show(FULL, {}, { side: "buy", now: "unsure", digests: ["one"] });
+  await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+  assert.deepEqual(rail.calls(), []);
+  await rail.press();
+  assert.deepEqual([rail.button().textContent, rail.calls()], ["You may buy twice. Confirm buy", []]);
+});
+
+test("on a phone every description of the amount and of the button is there to be read, a message on screen or not", async (t) => {
+  for (const lastTrade of [null, { side: "buy", now: "unsure" }] as const) {
+    const { host } = await phonePanel(t, "buy", lastTrade);
+    const described = [...host.querySelectorAll("[aria-describedby]")].flatMap((one) => one.getAttribute("aria-describedby")!.split(" "));
+    assert.ok(described.length >= 3);
+    assert.deepEqual(described.filter((id) => !document.getElementById(id)), []);
+    const field = host.querySelector("input[data-keypad]")!;
+    assert.match(field.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent).join(" "), /100/, "the balance");
+  }
 });
 
 test("a new price for the coin that pays buys no less than was agreed to, for the same payment", async (t) => {

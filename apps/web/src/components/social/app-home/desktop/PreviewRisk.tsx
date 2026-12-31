@@ -82,7 +82,7 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
   return { match, pending: needed && detail.isFetching && !failed, missing: needed && (!match || failed || detail.isPaused) };
 }
 
-/** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
+/** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads, asked again only before one gets too old to stand. */
 function usePreviewEvidence(props: Preview) {
   const { coin } = props;
   const [settled, setSettled] = useState(false);
@@ -91,7 +91,7 @@ function usePreviewEvidence(props: Preview) {
   // No other check can raise an Extreme warning. Avoid asking for more data in that case.
   const checkHolders = settled && !pending && plan?.warning?.state !== "extreme";
   const detail = usePreviewDetail(props, checkHolders);
-  const links = useCoinLinks(coin.address, null, checkHolders, null, false, false);
+  const links = useCoinLinks(coin.address, null, checkHolders);
   const stats = previewChecks(props, detail.match);
   const linked = linkedCheckState(withFewHolders(links, !!stats.holders));
   const unread = failed || detail.missing;

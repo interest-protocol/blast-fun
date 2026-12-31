@@ -18,7 +18,6 @@ import {
   TRENDING_WINDOWS,
   liveFigures,
   parseAppHomePrefs,
-  quickAmountOf,
   quickBuyAction,
   ringOf,
   type AppHomePrefs,
@@ -43,16 +42,25 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 }
 
 test("prefs: a saved tape view keeps only the Top 10 preference", () => {
-  const legacy = { ...APP_HOME_DEFAULT_PREFS, top: true, tape: true };
-  assert.deepEqual(parseAppHomePrefs(JSON.stringify(legacy)), { ...APP_HOME_DEFAULT_PREFS, top: true });
+  const legacy = { ...APP_HOME_DEFAULT_PREFS, top: false, tape: true };
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify(legacy)), { ...APP_HOME_DEFAULT_PREFS, top: false });
   assert.doesNotMatch(decodeURIComponent(appHomePrefsCookieLine(legacy, false)), /"tape"/);
+});
+
+test("prefs: the Top 10 strip and the side panels stay closed once closed, and opening them again leaves no cookie", () => {
+  const closed = { ...APP_HOME_DEFAULT_PREFS, top: false, side: false };
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify(closed)), closed);
+  assert.match(decodeURIComponent(appHomePrefsCookieLine(closed, false)), /"top":false,"side":false/);
+  assert.match(appHomePrefsCookieLine({ ...closed, top: true, side: true }, false), /=; Max-Age=0/);
+  // A cookie from when the strip started closed says nothing about it, so the strip opens.
+  assert.equal(parseAppHomePrefs(JSON.stringify(APP_HOME_DEFAULT_PREFS)).top, undefined);
 });
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
-    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net",
+    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new"],
   };
   const line = appHomePrefsCookieLine(prefs, true);
   assert.match(line, new RegExp(`^${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=`));
@@ -66,6 +74,9 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal("filters" in tampered, false, "an old cookie's per-column filters (no control sets them) are dropped");
   const junk = parseAppHomePrefs(JSON.stringify({ lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
+  for (const columns of [["new", "new", "movers"], ["new", "graduating"], ["new", "graduating", "watchlist"], ["new", "graduating", "graduated"], "movers"]) {
+    assert.equal(parseAppHomePrefs(JSON.stringify({ columns })).columns, undefined, "columns are three different lists, and Blast's own order is not saved");
+  }
   assert.equal(parseAppHomePrefs(JSON.stringify({ headerSort: "newest" })).headerSort, null, "a chip word is never a header sort");
   assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");
@@ -210,10 +221,6 @@ test("lane: the cookie key ignores v1 cookies", () => {
   assert.equal(odd.sort, "trending");
 });
 
-test("quick amount: a comma decimal reads as a point", () => {
-  assert.equal(quickAmountOf(" 2,5 "), "2.5");
-  assert.equal(quickAmountOf("10"), "10");
-});
 
 test("live figures: a newer discovery observation replaces the read's; an older one never does", () => {
   const row = coin("a");

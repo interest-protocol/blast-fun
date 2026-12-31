@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+const dom = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { CoinHolders, CoinTraders } = await import("#web/components/social/bonding/CoinPeople.tsx");
+const { askAgain } = await import("#web/components/social/bonding/coin-people.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { TradeFilters } = await import("./TradeFilters.tsx");
+const { TradeInspection } = await import("./TradeInspection.tsx");
+const { TradeViewContext, useInspection } = await import("./trade-view.ts");
+
+const LAUNCH = "0x" + "a".repeat(64), OTHER = "0x" + "b".repeat(64);
+const coinOf = (launchId: string) => ({ coinType: launchId + "::pico::PICO", launchId, symbol: "PICO", decimals: 6 });
+const LISTS = {
+  trades: () => <TradeFilters active />,
+  holders: (launch: string) => <CoinHolders key={launch} coin={coinOf(launch)} />,
+  traders: (launch: string) => <CoinTraders key={launch} coin={coinOf(launch)} />,
+};
+type List = keyof typeof LISTS;
+
+function Follows({ who, children }: Readonly<{ who: readonly string[]; children: React.ReactNode }>) {
+  const view = useInspection()!;
+  return <TradeViewContext value={{ ...view, audience: { ...view.audience, following: new Set(who) } }}>{children}</TradeViewContext>;
+}
+
+const refusal = (status: number, code: string) => Response.json({ error: { code, message: "" } }, { status });
+const page = (list: List) => Response.json({ [list]: [], total: 0, next_offset: null, next_before: null });
+
+async function open(t: TestContext, list: List, answer: () => Response, who: readonly string[] = ["maya"]) {
+  askAgain();
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "https://blast.test");
+    if (url.pathname.includes("/me/following/pads/")) {
+      asked.push(url.pathname.split("/").at(-1) + url.search);
+      return answer();
+    }
+    return url.pathname.endsWith("/" + list) ? page(list) : Response.json({}, { status: 404 });
+  });
+  const place = dom.document.createElement("div"), client = createTestQueryClient(), root = createRoot(place);
+  dom.document.body.append(place);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); place.remove(); });
+  const show = async (launch: string | null) => {
+    await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => "token"}>
+      <TradeInspection key={launch} coin={null} launch={launch} dev={null}><Follows who={who}>{LISTS[list](launch ?? LAUNCH)}</Follows></TradeInspection>
+    </SocialViewerProvider>)));
+    await act(async () => settleQueries(client));
+  };
+  await show(LAUNCH);
+  return {
+    asked, show, client, offered: () => [...place.querySelectorAll("button")].some(button => button.textContent === "Following"),
+    text: () => place.textContent!, press: (name: string) => act(async () => {
+      [...place.querySelectorAll("button")].find(button => button.textContent === name)!.click();
+      await settleQueries(client);
+    }),
+  };
+}
+
+for (const list of Object.keys(LISTS) as List[]) {
+  // Fails if a page that is live before its server offers a choice that can only fail, or if "this coin isn't here" or a
+  // server that is down for a moment passes for "no such list".
+  test(`${list}: Following is a choice only where the server has the list`, async t => {
+    for (const [what, answer, offers] of [
+      ["the list", () => page(list), true],
+      ["no such route on the API", () => refusal(403, "private_gateway_forbidden"), false],
+      ["no such list on blast-infra", () => refusal(404, "not_found"), false],
+      ["no such route on the website's own server", () => new Response(null, { status: 404 }), false],
+      ["a question an older blast-infra doesn't know", () => refusal(400, "invalid_parameter"), false],
+      ["no such coin", () => refusal(404, "coin_not_found"), true],
+      ["a server that is down", () => refusal(503, "service_unavailable"), true],
+    ] as const) await t.test(what, async t => {
+      const { offered, asked } = await open(t, list, answer);
+      assert.equal(offered(), offers);
+      assert.equal(asked.length, 1);
+    });
+  });
+
+  test(`${list}: Following appears by itself once the server has the list, and is not asked about again`, async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+    let live = false;
+    const { offered, asked, show } = await open(t, list, () => live ? page(list) : refusal(403, "private_gateway_forbidden"));
+    live = true;
+    await show(OTHER);
+    assert.equal(asked.length, 1, "one answer stands for every coin");
+    t.mock.timers.tick(600_001);
+    await show(LAUNCH);
+    await waitFor(offered, "the choice");
+    t.mock.timers.tick(600_001);
+    await show(OTHER);
+    assert.equal(offered(), true);
+    assert.equal(asked.length, 2);
+  });
+}
+
+for (const list of ["holders", "traders"] as const) {
+  test(`${list}: a real failure says so and can be tried again`, async t => {
+    let down = false;
+    const { press, text } = await open(t, list, () => down ? refusal(503, "service_unavailable") : page(list));
+    down = true;
+    await press("Following");
+    await waitFor(() => /could not load|unavailable right now/.test(text()), "that it failed");
+    down = false;
+    await press("Retry");
+    await waitFor(() => /Nobody you follow/.test(text()), "the server's own answer");
+  });
+}
+
+test("nobody is asked for a viewer who follows nobody, or on a coin no server keeps", async t => {
+  assert.equal((await open(t, "trades", () => page("trades"), [])).asked.length, 0);
+  const { asked, offered, show } = await open(t, "trades", () => page("trades"));
+  await show(null);
+  assert.equal(offered(), false);
+  assert.equal(asked.length, 1);
+});

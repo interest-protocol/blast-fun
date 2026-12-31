@@ -3,7 +3,7 @@
  * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
  * wires these to the read, the stream and the trade paths.
  */
-import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
+import { addExact, exactAtoms, exactDecimal, exactNumber, exactText, fixedExact, multiplyExact, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -28,6 +28,7 @@ import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.
 import { boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { cashIdentity, coinGain, coinUnits, holdingIdentity, knownCost } from "../desktop/desktop-home-model.ts";
 import { buySigns, quickPayFacts, type RowBuy } from "../phone-home-model.ts";
+import { DUST_USD } from "./sell-all-model.ts";
 
 /** Live USD prices by normalized coin type. Null clears a value, absence keeps the snapshot. */
 export type LivePrices = ReadonlyMap<string, number | null>;
@@ -352,9 +353,26 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
   return `Includes ${parts.join(" and ")} in presales, not listed below.`;
 }
 
-/** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
+/** A holding's dollars, from its exact figure when it has one: the cents alone call $0.004 nothing and $0.096 ten cents. */
 export function heldUsd(coin: PortfolioCoin): number | null {
-  return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
+  return coin.value_usd === null ? null : Number(coin.value_usd_exact ?? coin.value_usd);
+}
+
+/** A coin only in the way: worth something, but less than the ten cents Sell all clears it at. An unknown worth is never small. */
+export function smallHolding(coin: PortfolioCoin): boolean {
+  const usd = heldUsd(coin);
+  return usd !== null && usd < DUST_USD;
+}
+
+/** What the small coins add up to, for the one line that stands for them: from their exact figures, since each is a cent or two. */
+export function smallTotal(coins: readonly PortfolioCoin[] | null, hidden: boolean): string | undefined {
+  const small = coins?.filter(smallHolding) ?? [];
+  if (small.length === 0) return undefined;
+  if (hidden) return HIDDEN_AMOUNT;
+  const total = small.reduce((sum, coin) => addExact(sum, exactDecimal(coin.value_usd_exact ?? coin.value_usd) ?? ZERO_EXACT), ZERO_EXACT);
+  const rounded = Number(fixedExact(total, 2));
+  // Under half a cent rounds to nothing, which `cents` writes as "<$0.01".
+  return cents(rounded || Number(exactText(total)));
 }
 
 /** One held coin as a wallet line; without its decimals the amount is unknown, so it shows nothing (never a dash). */
@@ -369,6 +387,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
     ...(!hidden && neverBought(coin) ? { note: RECEIVED } : {}),
+    ...(smallHolding(coin) ? { dust: true } : {}),
   };
 }
 

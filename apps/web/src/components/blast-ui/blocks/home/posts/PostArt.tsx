@@ -3,6 +3,7 @@
 import clsx from "clsx";
 
 import { coinInitial } from "../../../coin-artwork-identity.ts";
+import { CoinMedia } from "../../../CoinMedia.tsx";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { tileFace } from "../../../kit/Tile.tsx";
 import styles from "./PostArt.module.css";
@@ -21,8 +22,7 @@ export function PostArt({ symbol, toneKey, logo, small }: Readonly<{ symbol: str
     <span aria-hidden="true" className={clsx("hp-art", small && "sm", face.className, url ? styles.logo : styles.letter)} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" decoding="async" loading="lazy" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} />
+        <CoinMedia alt="" decoding="async" loading="lazy" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} />
       ) : coinInitial(symbol)}
     </span>
   );

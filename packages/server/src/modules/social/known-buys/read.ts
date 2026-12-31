@@ -24,8 +24,12 @@ const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.fol
 const FOLLOWED_WALLETS_SQL = `SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
   WHERE n.account_id IN (${FOLLOWED_SQL})`;
 
-export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string): Promise<NamedWallets> {
-  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string }>(FOLLOWED_WALLETS_SQL, [viewerAccountId]);
+/** The same, without the accounts that keep their portfolio to themselves: what a wallet holds or made is said under a name only with it shared. */
+const FOLLOWED_HOLDERS_SQL = `${FOLLOWED_WALLETS_SQL} AND EXISTS (SELECT 1 FROM social_accounts s WHERE s.account_id = n.account_id AND s.portfolio_public)`;
+
+export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades"): Promise<NamedWallets> {
+  const text = of === "trades" ? FOLLOWED_WALLETS_SQL : FOLLOWED_HOLDERS_SQL;
+  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string }>(text, [viewerAccountId]);
   return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)) }]));
 }
 

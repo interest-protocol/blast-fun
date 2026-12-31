@@ -2,12 +2,12 @@ import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathn
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import { CHART_CONTROLS_COOKIE, COIN_CHOICES, CHART_RANGES, LIVE_CHART_INTERVALS, chartKey, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, keepCoinChoice, linkedInterval, linkedRange, preferredChartControls, quietRange, rangeInterval, type ChartCandlePage, type ChartControls } from "./chart-model";
+import { CHART_CONTROLS_COOKIE, COIN_CHOICES, CHART_RANGES, LIVE_CHART_INTERVALS, LIVE_CHART_CONTROLS, chartKey, chartSearch, choseAllInterval, choseNothing, coinChoice, coinChoices, fitControls, keepCoinChoice, linkedInterval, linkedRange, preferredChartControls, quietRange, rangeInterval, type ChartCandlePage, type ChartControls } from "./chart-model";
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
 type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "followed-trades" | "large-trades" | "smart-money"
-  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "phone-indicators" | "indicator-settings" | "style";
+  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "phone-indicators" | "indicator-settings" | "style" | "live-style" | "scale" | "phone-scale";
 export type ShownPreference = Extract<Preference, "overlays" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders">;
 
 /** What is stored now, another tab's choice included. */
@@ -45,9 +45,9 @@ export function saveChartPreference(name: Preference, value: string): void {
 function saveChartControlsCookie(value: string): void {
   const saved = new URLSearchParams(value);
   const fields = new URLSearchParams();
-  for (const key of ["interval", "range", ...CHART_RANGES.map(range => `interval.${range}`)]) {
+  for (const key of ["interval", "range", "seconds", ...CHART_RANGES.map(range => `interval.${range}`)]) {
     const field = saved.get(key);
-    if (field && field.length <= 3 && saved.getAll(key).length === 1) fields.set(key, field);
+    if (field && field.length <= 4 && saved.getAll(key).length === 1) fields.set(key, field);
   }
   for (const [key, choice] of coinChoices(saved).slice(-COIN_CHOICES)) fields.set(key, choice);
   try {
@@ -59,23 +59,33 @@ function saveChartControlsCookie(value: string): void {
 
 /** Saves what the viewer pressed, as their latest choice and as this coin's own. `exact`: they pressed a candle size. */
 export function saveChartControls(current: ChartControls, next: ChartControls, coin: string, exact = false): void {
-  if (next.range === "live") return;
   const fields = new URLSearchParams(savedPreference("controls"));
+  // Keep the fitted history choice intact while moving between tokens in seconds.
+  if (next.interval.endsWith("s")) {
+    fields.set("seconds", next.interval);
+  } else {
+    fields.delete("seconds");
+    saveHistoryChoice(fields, current, next, coin, exact);
+  }
+  const value = fields.toString();
+  saveChartPreference("controls", value);
+  saveChartControlsCookie(value);
+}
+
+function saveHistoryChoice(fields: URLSearchParams, current: ChartControls, next: ChartControls, coin: string, exact: boolean) {
+  if (next.range === "live") return;
   const savedRange = fields.get("range");
-  if (next.range !== current.range) fields.set("range", next.range);
+  const pressedRange = next.range !== current.range || current.interval.endsWith("s");
+  if (pressedRange) fields.set("range", next.range);
   const legacy = fields.get("interval");
   if (legacy && savedRange && !fields.has(`interval.${savedRange}`)) fields.set(`interval.${savedRange}`, legacy);
   fields.delete("interval");
-  const pressedRange = next.range !== current.range;
   if (!pressedRange) fields.set(`interval.${next.range}`, next.interval);
   const chosenRange = coinChoice(fields.toString(), coin)?.range ?? savedRange;
   // A quiet coin can show all history in place of the chosen range. A candle size pressed there chooses no range.
   if (pressedRange || !chosenRange || chosenRange === next.range) {
     keepCoinChoice(fields, coin, { range: next.range, interval: exact || !pressedRange ? next.interval : undefined });
   }
-  const value = fields.toString();
-  saveChartPreference("controls", value);
-  saveChartControlsCookie(value);
 }
 
 /**
@@ -90,11 +100,12 @@ function usePageSearch(): string {
 /** No link names a range, and the viewer pressed none, on this coin or another: the chart may open on a closer look. */
 const choseNoRange = (saved: string, search: string, coin: string) => !linkedRange(search) && !coinChoice(saved, coin) && !linkedRange(saved);
 
-/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. `automatic`: nor its range. */
-export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean; automatic: boolean }> {
+/** What a listed coin's or a sale's pool chart will open on: this coin's saved choice, as `useCoinChartControls` reads it, else `initial`. `chosen`: the viewer set its candle size, so all history is not fitted. `automatic`: nor its range. `first`: they picked nothing, so it tries 1 second candles, and `initial` where the pool is quiet. */
+export function savedPoolControls(poolKey: string, initial: ChartControls): Readonly<{ controls: ChartControls; chosen: boolean; automatic: boolean; first: boolean }> {
   const saved = savedPreference("controls");
+  if (choseNothing(saved, "", poolKey)) return { controls: LIVE_CHART_CONTROLS, chosen: false, automatic: true, first: true };
   const chosen = choseAllInterval(saved, "", poolKey);
-  return { controls: preferredChartControls(saved, "", initial, poolKey, false), chosen, automatic: !chosen && choseNoRange(saved, "", poolKey) };
+  return { controls: preferredChartControls(saved, "", initial, poolKey, false, true), chosen, automatic: !chosen && choseNoRange(saved, "", poolKey), first: false };
 }
 
 /**
@@ -108,7 +119,8 @@ export function useOutdatedChart(requested: ChartControls, coin: string, livePre
   return outdated;
 }
 
-export function useCoinChartControls(compact: boolean | undefined, coin: string, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"]) {
+export function useCoinChartControls(compact: boolean | undefined, coin: string, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"], opening?: Readonly<{ seconds: boolean }>) {
+  // `opening`: a pool's chart, which tries 1 second candles on a first visit. `seconds`: the server found it to be one.
   const saved = useChartPreference("controls");
   const pageSearch = usePageSearch();
   const [search] = useState(pageSearch);
@@ -119,8 +131,10 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   // A seeded chart keeps the controls it opened on: a later server render (a refresh reads no chart) cannot move it.
   const [entry] = useState(initialControls);
   const { interval: initialInterval, range: initialRange } = seeded ? entry : initialControls;
+  const first = opening !== undefined && (saved === null ? opening.seconds : choseNothing(saved, search, coin));
   const preferred = useMemo(
     () => {
+      if (first) return LIVE_CHART_CONTROLS;
       const initial = { interval: initialInterval, range: initialRange };
       // A legacy local-only choice is mirrored for the next entry. Keep the current server plot intact.
       // An empty store still leaves the link's own controls to honor.
@@ -128,7 +142,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
         ? preferredChartControls(saved, search, initial, coin, live, livePreset)
         : initial;
     },
-    [seeded, compact, saved, search, coin, initialInterval, initialRange, live, livePreset],
+    [first, seeded, compact, saved, search, coin, initialInterval, initialRange, live, livePreset],
   );
   const [selected, setControls] = useState<ChartControls | null>(null);
   const controls = !livePreset && selected?.range === "live" ? preferred : selected ?? preferred;
@@ -137,10 +151,11 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
     let next = choice;
     // An interval the viewer picked on its own button is taken as given, even when it also changes the range (Live to all history).
     if (exact) return fitControls(choice);
-    if (!live && choice.range === "all" && controls.range !== "all" && remember) {
+    const leavingSeconds = controls.interval.endsWith("s") && !choice.interval.endsWith("s");
+    if (!live && choice.range === "all" && (controls.range !== "all" || leavingSeconds) && remember) {
       return { ...choice, interval: overrides.current.get("all") ?? choice.interval };
     }
-    if (live && choice.range !== controls.range) {
+    if (live && (choice.range !== controls.range || leavingSeconds)) {
       const fields = new URLSearchParams(savedPreference("controls"));
       const own = coinChoice(fields.toString(), coin);
       const savedInterval = (own?.range === choice.range ? own.interval : undefined) ?? fields.get(`interval.${choice.range}`) ?? (fields.get("range") === choice.range ? fields.get("interval") : null);
@@ -155,9 +170,9 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   function commit(choice: ChartControls, remember = true, displayed = controls, exact = false): ChartControls {
     // Launch should return to this coin's visible overview, which can be coarser than
     // the underlying read. Keep that fit local to the visit, out of shared preferences.
-    if (remember && displayed.range === "all" && choice.range !== "all") overrides.current.set("all", displayed.interval);
-    const next = resolve(choice, remember, remember && exact);
-    if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
+    if (remember && displayed.range === "all" && !displayed.interval.endsWith("s") && (choice.range !== "all" || choice.interval.endsWith("s"))) overrides.current.set("all", displayed.interval);
+    const next = resolve(choice, remember, exact);
+    if (remember && live && next.range === controls.range && !next.interval.endsWith("s")) overrides.current.set(next.range, next.interval);
     if (remember && compact) saveChartControls(displayed, next, coin, exact);
     setControls(next);
     // An automatic step is not the viewer's choice: it stays out of the URL, so a reload or a shared link decides again.
@@ -172,7 +187,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
   const chosen = choseAllInterval(saved ?? "", pageSearch, coin);
   // A manual commit puts both choices in the page query. Automatic changes leave it alone.
   const automatic = saved !== null && !chosen && choseNoRange(saved, pageSearch, coin);
-  return { controls, ready, commit, chosen, automatic, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
+  return { controls, ready, commit, chosen, automatic, first: ready && first && selected === null, resolveAuto: (choice: ChartControls) => resolve(choice, false), applyAuto: setControls };
 }
 
 type EntryRead = Section<Pick<ChartCandlePage, "candles">>;

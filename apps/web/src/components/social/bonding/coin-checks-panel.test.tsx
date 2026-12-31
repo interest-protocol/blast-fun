@@ -118,11 +118,12 @@ test("a check with no holder data draws no row and adds no band", () => {
 
 // HEAR, 2026-12-19: the launcher bought 79.8%, sold 45% and still held 34.8%, and the row said only
 // "Sold". The row reads holding first, then selling, and breaks only between the two.
+// The dot itself is drawn by the stylesheet: as text it was cut off wherever the second part starts a line.
 test("a two-part Dev figure breaks only at its dot", () => {
   const stats: CheckStats = { top10: { text: "1.0%", value: 100, say: "" }, dev: { text: "Holds 34.8% · sold", value: 3_480, say: "The dev holds 34.8% and has sold" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
-  assert.equal(row(doc, "Dev"), "DevHolds 34.8% · soldThe dev holds 34.8% and has sold");
-  assert.deepEqual(parts(doc), [["Holds 34.8%"], ["·", "sold"]]);
+  assert.equal(row(doc, "Dev"), "DevHolds 34.8% soldThe dev holds 34.8% and has sold");
+  assert.deepEqual(parts(doc), [["Holds 34.8%"], ["sold"]]);
   assert.equal(badge(doc), "High risk");
 });
 
@@ -130,7 +131,7 @@ test("a two-part Dev figure breaks only at its dot", () => {
 test("the selling part may also break before \"of buy\"", () => {
   const stats: CheckStats = { dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
-  assert.deepEqual(parts(doc), [["Holds 0%"], ["·", "sold 100%", "of buy"]]);
+  assert.deepEqual(parts(doc), [["Holds 0%"], ["sold 100%", "of buy"]]);
   assert.equal(badge(doc), "High risk");
 });
 
@@ -207,6 +208,21 @@ test("without a level the chip draws a skeleton or says Unrated, and speaks why 
   assert.equal(unrated?.getAttribute("aria-label"), "Risk unrated. Not enough data to rate this coin yet.");
 });
 
+test("the header names the level beside the three checks, so a High that none of them sets is still said", () => {
+  // Reviewed at bd8da8378: a $500 pool is High, and Dev, Top 10 and Bundle alone were all green.
+  const { checks, level } = judgedChecks({
+    top10: { text: "15%", value: 1_500, say: "" }, dev: { text: "Holds 1.2%", value: 120, say: "" }, liq: { text: "$500", value: 500, say: "" },
+  }, "ok");
+  const header = (state: CheckVerdictView["state"], facts: CheckVerdictView["checks"]) => {
+    const row = new JSDOM(renderToStaticMarkup(<CheckVerdict inHeader verdict={{ state, checks: facts }} linked={{ read: LINKED_READS.none, units: LINKED_UNITS, open: false, onOpenChange: () => undefined }} />)).window.document.querySelector("button[data-check-verdict]")!;
+    return { said: row.getAttribute("aria-label"), marks: [...row.children].map((mark) => [mark.textContent, mark.getAttribute("data-state")]) };
+  };
+  const { marks, said } = header(level!, riskFacts(checks));
+  assert.deepEqual(marks, [["Risk High", "risk"], ["Dev 1.2%", "ok"], ["Top 10 15%", "ok"], ["Bundle None", "ok"]]);
+  assert.match(said!, /^Risk high\. Liq(uidity)? \$500, high\./, "the check that set it comes first");
+  assert.deepEqual(header("unrated", []).marks[0], ["Risk —", "none"]);
+});
+
 test("Bundle answers Yes with its share or None found; a read that failed or has not answered is left out, never No", () => {
   assert.deepEqual(bundleFact(LINKED_READS.small), { label: "Bundle", value: "Yes · 5.7%", state: "watch" });
   assert.deepEqual(bundleFact(LINKED_READS.none), { label: "Bundle", value: "None found", state: "ok" });
@@ -223,6 +239,18 @@ test("the Bundle row stays with a neutral answer while wallets are read only in 
   assert.match(drawn(evidenceFixture({ groups: [], pending: 40 }))!.querySelector("button")!.getAttribute("aria-label")!, /^No answer yet\. 40 of 80 wallets read/);
   assert.equal(drawn(LINKED_READS.none.links)!.getAttribute("data-state"), "ok");
   assert.equal(drawn(presaleNoHistoryFixture()), null);
+});
+
+test("the Bundle row takes None found back once its refresh failed or the answer is old, and keeps a group it found", () => {
+  const drawn = (read: Partial<LinksRead>) => new JSDOM(renderToStaticMarkup(<LinkedCheckRow read={{ ...LINKED_READS.none, ...read }} units={LINKED_UNITS} />)).window.document.querySelector("[data-state]")!;
+  assert.match(drawn({}).textContent!, /None found/);
+  for (const old of [{ failed: true }, { expired: true }]) {
+    const row = drawn(old);
+    assert.equal(row.getAttribute("data-state"), "none");
+    assert.equal(row.textContent, "Bundle—last check is out of date");
+    assert.equal(row.querySelector("button")!.getAttribute("aria-label"), "No answer yet. last check is out of date. Open the map");
+    assert.match(drawn({ ...old, links: LINKED_READS.small.links }).textContent!, /Yes · 5\.7%/);
+  }
 });
 
 // Top 10 that leaves out service wallets says so in its label, and the label explains which; without

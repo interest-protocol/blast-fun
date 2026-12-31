@@ -14,6 +14,8 @@ import { useReducedMotion } from "./use-shell-prefs.ts";
 
 const ROLL = { duration: T3, easing: EASE_OUT };
 const FADE = { duration: T2, easing: EASE_OUT };
+/** A change this soon after the last shows at once: digits that turn all the time cannot be read, and each turn costs a phone. */
+const SETTLES_MS = 1_000;
 
 export type RollingFigureProps = Readonly<{
   /** The figure as the page writes it: "$84.2K". */
@@ -26,8 +28,9 @@ export type RollingFigureProps = Readonly<{
 
 /**
  * A page's one big figure, whose digits turn when it changes (NumberFlow; Jose, 2026-12-28, for the coin page's market
- * cap and price and the wallet's total). Lists and small figures change at once. The server, and a reader with
- * Animations below Full, reduced motion or an older browser, gets the same text with no motion.
+ * cap and price and the wallet's total). While it changes faster than once a second it changes at once, as lists and
+ * small figures do. The server, and a reader with Animations below Full, reduced motion or an older browser, gets the
+ * same text with no motion.
  */
 export function RollingFigure(props: RollingFigureProps) {
   const supported = useIsSupported();
@@ -47,10 +50,18 @@ function Turning({ text, amount, cause, parts }: RollingFigureProps & Readonly<{
   const nonce = useStyleNonce();
   const box = useRef<HTMLSpanElement>(null);
   const [covered, setCovered] = useState(false);
-  const [seen, setSeen] = useState({ text, amount, cause, turns: false, trend: 0 });
+  // The change that has stood for a second, by its number; none has when the page opens.
+  const [settled, setSettled] = useState(-1);
+  const [seen, setSeen] = useState({ text, amount, cause, change: 0, turns: false, soon: false, trend: 0 });
+  const { change } = seen;
   if (seen.text !== text || seen.cause !== cause) {
-    setSeen({ text, amount, cause, turns: seen.cause !== cause, trend: Math.sign(amount - seen.amount) });
+    const moved = seen.cause !== cause, soon = moved ? settled !== change : seen.soon;
+    setSeen({ text, amount, cause, change: change + (moved ? 1 : 0), turns: moved && !soon, soon, trend: Math.sign(amount - seen.amount) });
   }
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(change), SETTLES_MS);
+    return () => clearTimeout(timer);
+  }, [change]);
 
   useEffect(() => {
     const sync = () => setCovered(box.current !== null && behindModal(box.current));
@@ -59,6 +70,8 @@ function Turning({ text, amount, cause, parts }: RollingFigureProps & Readonly<{
     return () => document.removeEventListener(modalFocusChange, sync);
   }, []);
 
+  // The first quick change ends the turn before it; the last one leaves the same text to NumberFlow.
+  if (seen.soon && settled !== change) return <span className={styles.figure} data-rolling-figure="" ref={box}>{text}</span>;
   // NumberFlow draws in a shadow root and names itself an image. The words stay on the page for a screen reader and for find.
   return <span className={clsx(styles.figure, styles.turning)} data-rolling-figure="" ref={box}>
     <span className="vh">{text}</span>

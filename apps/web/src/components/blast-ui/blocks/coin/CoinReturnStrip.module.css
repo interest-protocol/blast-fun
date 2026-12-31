@@ -3,9 +3,20 @@
   padding-inline: max(.5rem, var(--coin-chart-heading-inset, 0px));
   column-gap: .125rem;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* The last period also holds the lifetime return, including compact thousands. */
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(4.25rem, 1fr);
   padding-block-start: 0;
   container-type: inline-size;
 }
-.returns [data-direction="up"] { color: var(--up); }
-.returns [data-direction="down"] { color: var(--down); }
+/* Under a phone's chart: seven changes, each as tall as a finger. */
+.changes { container-type: inline-size; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding-inline: .25rem; }
+:global([data-blast-ui]) .changes > button { min-block-size: 2.75rem; font-size: clamp(.6875rem, 3.2cqi, .8125rem); }
+:is(.returns, .changes) [data-direction="up"] { color: var(--up); }
+:is(.returns, .changes) [data-direction="down"] { color: var(--down); }
+
+.plain { display: flex; gap: .125rem; }
+.plain > button { min-inline-size: 2.25rem; min-block-size: 1.75rem; padding-inline: .5rem; }
+.plain > button::after { display: none; }
+@media (pointer: coarse) {
+  .plain > button { min-inline-size: 44px; min-block-size: 44px; }
+}

@@ -46,10 +46,11 @@ const coin = (symbol: string, price: number, at = NOW, lifecycle = "live") => ({
   presale_id: null, launch_id: `0x${symbol.charCodeAt(0)}`, coin_type: `0x${symbol.charCodeAt(0)}::c::${symbol}`, symbol, name: symbol, decimals: 9, icon_url: null,
   lifecycle, venue: "blast_curve", tradable: true, opened_ms: NOW - 60_000, launched_ms: NOW - 60_000, quote: { symbol: "SUI", type: "0x2::sui::SUI", decimals: 9 },
   curve: { lifecycle, progress_bps: 1_000, quote_remaining: "1" }, progress_bps: 1_000, price_usd: String(price), price_as_of_ms: at, market_cap_usd: String(price * 2e8),
-  mobile_market: { market_cap_usd: String(price * 2e8), change_1h_bps: null }, change_24h_bps: 100, holders: 10, holders_as_of_ms: at, volume_usd: "10.00", spark: [], links: {},
-  live_inputs: { price_checkpoint: 1, circulating_supply: "200000000000000000", total_supply: "200000000000000000", baselines_until_ms: NOW + 600_000, open_1h_usd: null, open_24h_usd: String(price / 1.0105) },
+  mobile_market: { market_cap_usd: String(price * 2e8), change_1h_bps: null }, change_24h_bps: 105, holders: 10, holders_as_of_ms: at, volume_usd: "10.00", spark: [[NOW - 12 * 3_600_000, String(price / 1.0105)], [NOW - 6 * 3_600_000, String(price)], [NOW - 2 * 3_600_000, String(price)]], links: {},
+  live_inputs: { price_checkpoint: 1, circulating_supply: "200000000000000000", total_supply: "200000000000000000", baselines_until_ms: NOW + 600_000, open_1h_usd: null, open_24h_usd: String(price / 1.01055) },
   sale: null, top_holders: { holders: [], share_bps: null }, dex_volume: { usd: "10.00", usd_complete: true }, dex_swaps: null,
-  activity: { window: "24h", scope: "pool", from_ms: NOW - 86_400_000, to_ms: NOW, bought: [], sold: [], committed: [], events: 7, preview: [] },
+  activity: { window: "24h", scope: "pool", from_ms: NOW - 86_400_000, to_ms: NOW, bought: [], sold: [], committed: [], events: 7, buyers: 4, sellers: 3, backers: 0, claimers: 0, latest_ms: NOW - 130 * 60_000, preview: [] },
+  last_trade_ms: NOW - 130 * 60_000,
 }) as unknown as AppHomeCoin;
 const asOf = { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 };
 const noop = () => {};
@@ -57,6 +58,8 @@ const HISTORY = { seen: new Map(), receipts: new Map() } as unknown as Component
 const PERSONAL = {
   held: false, followed: false, members: null, readIds: new Set<string>(), clear: noop, key: "", notice: null, waiting: false, failed: false, filter: (lanes: unknown) => lanes,
 } as unknown as ComponentProps<typeof LaunchesPanel>["personal"];
+
+const PORTFOLIO = {} as ComponentProps<typeof LaunchesPanel>["portfolio"];
 
 type Tab = "launches" | "trending";
 type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean; nowMs?: number; buyMode?: string | null }>;
@@ -69,7 +72,7 @@ function Desktop({ coins, tab, tap = noop, view, following = false, nowMs = NOW,
   };
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
   if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} following={following} live={false} myCoins={false} onAll={noop} onFollowing={noop} onMyCoins={noop} onWindow={noop} signedOut window="24h" />;
-  return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
+  return <LaunchesPanel {...shared} portfolio={PORTFOLIO} signIn={noop} streaming={false} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
     live={{ arrivals: { seq: 0, items: [] }, trails: new Map(), health: "live" } as unknown as ComponentProps<typeof LaunchesPanel>["live"]}
     paid={{ coins: [], until: new Map(), clockMs: NOW }} personal={PERSONAL} pops={new Map()}
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;

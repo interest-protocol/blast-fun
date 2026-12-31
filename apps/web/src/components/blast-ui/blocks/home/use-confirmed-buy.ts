@@ -18,7 +18,7 @@ export function useConfirmedBuy(wrap: RefObject<HTMLElement | null>, bought: num
   useEffect(() => {
     const changed = bought > seen.current;
     seen.current = bought;
-    const bolt = wrap.current?.querySelector<HTMLElement>(".k-qbuy, .lg-qb");
+    const bolt = wrap.current?.querySelector<HTMLElement>(".k-qbuy");
     if (!changed || !bolt) return;
     const feedback = tradeFeedback(bolt, true);
     return () => feedback?.cancel();

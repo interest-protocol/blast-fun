@@ -131,11 +131,12 @@ test("the page is held until the window over a trade sheet is gone too, and then
   assert.ok(pageHolds().window, "by the window itself");
   await escape();
   await gone();
-  assert.ok(!pageHeld());
+  // Base UI lets the page go on a timer of its own.
+  await waitFor(() => !pageHeld(), "the page to be free");
 
   const other = await openOver(t, trade(true));
   await other.leave();
-  assert.ok(!pageHeld(), "also when the page changes with both open");
+  await waitFor(() => !pageHeld(), "the page to be free when it changes with both open");
 });
 
 test("a sheet over a window holds the page by itself when the window closes first", async (t) => {

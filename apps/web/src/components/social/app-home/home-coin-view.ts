@@ -2,12 +2,12 @@
  * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
-import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago, shortQty, timeUntil } from "@blast/core/lib/format.ts";
+import { ago, agoText, shortQty, timeUntil } from "@blast/core/lib/format.ts";
 import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
 import { readableUsd, readableUsdPrice, readableUsdWhole } from "#web/lib/market-format.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
@@ -20,10 +20,12 @@ import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/Coin
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { hasVolume } from "#web/components/blast-ui/blocks/home/card-figures.ts";
 import { sameCoin, writtenCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 
 import { homeCoinHref, homeCoinKey, raiseFigures, rankVolume, SPOKEN_WINDOW, usdText, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
+import { THIN_POOL_USD } from "../bonding/coin-risk.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
 import type { RowBuy } from "./phone-home-model.ts";
@@ -43,10 +45,12 @@ export type HomeCoinView = Readonly<{
   marketCap: string | null;
   /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
   soloPrice?: string | null;
+  /** Why its market cap is marked (`thinCapOf`). */
+  thinCap?: string;
   holders: number | null;
   holderChange?: RecentHolderChange;
-  /** The move as shown, with the basis points it was drawn from. `untraded`: only its quote coin moved, so no list ranks it by this. */
-  change: Move & Readonly<{ bps: number; untraded?: true }> | null;
+  /** The move as shown, with the basis points it was drawn from; null when nobody traded the coin in its window. */
+  change: Move & Readonly<{ bps: number }> | null;
   changeMissing: "no-trades" | "no-baseline";
   changePeriod: string;
   age: string | null;
@@ -67,6 +71,8 @@ export type HomeCoinView = Readonly<{
   /** A presale raising now (`saleRaise`): the row is tagged, leads with its fill and shows the raise, and its one action is commit. */
   presale?: SaleRaise;
   spark?: readonly number[];
+  /** Only observed prices may animate together. Quiet lines and percentage-only slopes have no series. */
+  sparkSeries?: string;
   /** The line's window: the change's own window, "Live" for the screen's observed trail, or "Past" for the last line seen (`pastLine`). */
   sparkPeriod?: HomeTrendingWindow | "Live" | "Past";
   /** What the line covers when that is not its window: a coin recorded for less than a day ("3h"), a past line's reach ("12d"). */
@@ -366,24 +372,26 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
   const fresh = last !== undefined && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
+  const prices = (shape: SparkLine) => ({ ...shape, sparkSeries: `${homeCoinKey(row)}:${shape.sparkPeriod}` });
   const line = (points: AppHomeCoin["spark"]) => [...points.map(([, value]) => Number(value)), ...(fresh ? [price] : [])];
   if (last && window !== "24h") {
     const from = (fresh ? figures.asOfMs! : last[0]) - WINDOW_MS[window];
     const inWindow = row.spark.filter(([at]) => at >= from);
-    if (inWindow.length >= WINDOW_LINE_POINTS) return { spark: line(inWindow), sparkPeriod: window };
+    if (inWindow.length >= WINDOW_LINE_POINTS) return prices({ spark: line(inWindow), sparkPeriod: window });
   }
   const day = line(row.spark);
-  if (hasSpark(day)) return dayLine(row, day, nowMs);
+  if (hasSpark(day)) return prices(dayLine(row, day, nowMs));
   const observed = trail?.map(([, value]) => value);
-  if (hasSpark(observed)) return { spark: observed, sparkPeriod: "Live" };
+  if (hasSpark(observed)) return prices({ spark: observed, sparkPeriod: "Live" });
   const opening = openingLine(row, figures, nowMs);
-  if (opening || row.past_line || !move) return opening ?? pastLine(row, nowMs);
+  if (opening) return prices(opening);
+  if (row.past_line || !move) return pastLine(row, nowMs);
   // The change is known without its prices: never a level line beside "+1.8%".
   const ends = [10_000, 10_000 + move];
   return window === "24h" ? dayLine(row, ends, nowMs) : { spark: ends, sparkPeriod: window };
 }
 
-type SparkLine = Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkSpan">;
+type SparkLine = Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkSpan" | "sparkSeries">;
 
 function dayLine(row: AppHomeCoin, spark: readonly number[], nowMs: number): SparkLine {
   const sparkSpan = shorterPeriod(row, "24h", nowMs);
@@ -555,11 +563,32 @@ function previewStats(row: AppHomeCoin, window: HomeTrendingWindow): Pick<CoinAc
   };
 }
 
+/**
+ * A quiet coin's newest trade as its row writes it. A newer trade the read did not describe keeps its time alone, and a
+ * coin whose read knows neither shows nothing. It stands in for a volume, on every row and card, so a coin with any
+ * keeps its volume: trades too small for the trade time still add up to one.
+ */
+function lastTradeView(row: AppHomeCoin, figures: LiveFigures, nowMs: number): CoinActivityView["lastTrade"] {
+  if (!figures.quiet || hasVolume(figures.volume)) return undefined;
+  const { last_trade: last, last_trade_ms: tapeMs } = row;
+  const known = last && last.at_ms >= (tapeMs ?? 0) ? last : undefined;
+  const atMs = known?.at_ms ?? tapeMs;
+  // Quiet by its own minutes, a DEX coin's tape holds only the trades from before it graduated.
+  if (!atMs || (!known && isDexMarket(row))) return undefined;
+  const age = known?.side ? ago(atMs, nowMs) : agoText(atMs, nowMs);
+  const side = known?.side ?? null;
+  const usd = known?.usd ? readableUsd(known.usd) : null;
+  const said = side === "buy" ? "a buy" : side === "sell" ? "a sell" : "a trade";
+  return { side, usd, age, label: `Last trade: ${said}${usd ? ` of ${usd}` : ""} ${agoText(atMs, nowMs)}` };
+}
+
 /** The activity line. A coin nobody has ever traded has only the `First buy` cue: no zero volume, swaps or sides. */
 function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, firstBuy: boolean): CoinActivityView {
   if (firstBuy) return { volume: figures.volume, firstBuy: true };
+  const lastTrade = lastTradeView(row, figures, nowMs);
   return {
     volume: figures.volume,
+    ...(lastTrade && { lastTrade }),
     recentVolume: recentVolumeView(figures.recentVolume, figures.volume.window, nowMs),
     liquidity: poolLiquidityView(row),
     tradeSides: tradeSidesView(row, figures),
@@ -583,12 +612,38 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   return shown === null || shown === "\u2014" ? null : shown;
 }
 
+/** Ours, in dollars: a new curve opens at a few thousand, so a smaller cap over a small pool is only a young coin. */
+const THIN_CAP_FROM_USD = 100_000;
+
+/** The real money a seller can reach, zero included: the pool's, else the curve's from the feed, else from the read. Null while unknown. */
+function moneyBehind(row: AppHomeCoin, { health }: LiveFigures): number | null {
+  const pool = currentPoolLiquidity(row);
+  if (pool) return Number(pool.usd);
+  if (isDexMarket(row)) return null;
+  // The feed says null once a curve has graduated, before the row's next read does.
+  if (health?.liquidityUsd !== undefined) return health.liquidityUsd;
+  return row.curve_liquidity ? Number(row.curve_liquidity.usd) : null;
+}
+
+/**
+ * Why a market cap is marked: it is price times supply, and under `THIN_POOL_USD.high` of real money sets that price, so
+ * nobody could sell near it. Undefined while the money is unknown, and for a coin Blast lists by name, whose other pools
+ * no read here counts.
+ */
+function thinCapOf(row: AppHomeCoin, figures: LiveFigures): string | undefined {
+  if (coreCoin(row.coin_type) || !(Number(marketCapOf(row, figures)) >= THIN_CAP_FROM_USD)) return undefined;
+  const money = moneyBehind(row, figures);
+  if (money === null || money >= THIN_POOL_USD.high) return undefined;
+  if (money < 1) return "Almost no money is behind this market cap";
+  return `Only ${readableUsd(String(Math.floor(money)))} is behind this market cap`;
+}
+
 /** The live figures by what a row writes of them, as `writtenCoin` does for a drawn coin. */
 function writtenFigures(row: AppHomeCoin, figures: LiveFigures) {
   return {
     ...figures, asOfMs: null, priceUsd: figures.priceUsd && readableUsdPrice(figures.priceUsd),
     marketCapUsd: shownMarketCap(row, figures),
-    changeBps: changeText(figures.changeBps), readChangeBps: changeText(figures.readChangeBps),
+    changeBps: changeText(figures.changeBps),
   };
 }
 
@@ -622,7 +677,8 @@ function hasNoMarket(row: Pick<AppHomeCoin, "venue">): boolean {
 }
 
 /**
- * The move a list ranks by and a line draws: only a traded coin's, so no coin climbs on its quote coin's move.
+ * The move a row shows, a list ranks by and a line draws: only a traded coin's, so no coin rises or falls on its quote
+ * coin's move (Jose, 2026-12-30: a quiet page was a wall of red).
  * A shorter pool read cannot disprove the daily comparison. Keep the actual trade verdict
  * separate so a price change never counts as a trade, or supplies another window's move.
  */
@@ -633,25 +689,6 @@ export function comparableMove(row: AppHomeCoin, figures: LiveFigures, traded: b
   const dayOnShortRead = figures.changeWindow === "24h" && row.activity.window !== "24h" && isDexMarket(row);
   return traded === true || (traded === null && dayOnShortRead) ? figures.changeBps : null;
 }
-
-/**
- * The move beside the market cap, both in dollars, as the coin page says it. With no trade in the window only the quote
- * coin moved it, so it is marked `untraded` (as when no read can tell), and a move under 0.1% stays blank: a card never says "0%" of a still coin.
- */
-export function shownMove(row: AppHomeCoin, figures: LiveFigures, traded: boolean | null): HomeCoinView["change"] {
-  const move = changeView(comparableMove(row, figures, traded));
-  if (move) return move;
-  return untradedMove(figures.readChangeBps);
-}
-
-/** The dollar move of a coin nobody traded; null under 0.1%. */
-function untradedMove(bps: number | null): HomeCoinView["change"] {
-  const move = changeView(bps);
-  return move && Math.abs(move.bps) >= SMALLEST_SHOWN_BPS ? { ...move, untraded: true } : null;
-}
-
-/** 0.1%, the smallest move a card writes in full. */
-const SMALLEST_SHOWN_BPS = 10;
 
 /** The move and why it is missing. */
 function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null, change: HomeCoinView["change"]): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
@@ -674,7 +711,9 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const window = figures.changeWindow;
   const traded = firstBuy ? false : windowHasTrades(row, figures, window, nowMs);
   const move = comparableMove(row, figures, traded);
-  const change = shownMove(row, figures, traded);
+  const change = changeView(move);
+  const stats = rowStats(row, figures);
+  const thinCap = thinCapOf(row, figures);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -687,6 +726,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     priceUsd: figures.priceUsd,
     marketCap: shownMarketCap(row, figures),
     ...(hasNoMarket(row) && { soloPrice: figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null }),
+    ...(thinCap && { thinCap }),
     holders: figures.holders,
     ...(figures.holderChange && nowMs < figures.holderChange.expiresAtMs && { holderChange: figures.holderChange }),
     ...changeFields(row, figures, nowMs, traded, change),
@@ -698,7 +738,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     ...(presale ? { presale } : {}),
     // Commits are not trades: a sale has no volume or trade count until its pool opens.
     activity: presale ? undefined : activityView(row, figures, nowMs, firstBuy),
-    stats: rowStats(row, figures),
+    stats,
     ...(creator ? { creator } : {}),
     standout,
     ...sparkView(coinSpark(row, figures, trail, nowMs, move), window, change?.bps ?? null),

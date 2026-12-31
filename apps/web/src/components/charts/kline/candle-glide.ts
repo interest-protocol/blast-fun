@@ -1,4 +1,5 @@
 import type { Bar } from "./kline-model.ts";
+import { prefersReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 import { T2 } from "#web/components/blast-ui/motion-tokens.ts";
 
 /** Where the open candle stands `share` (0 to 1) of the way from `from` to `to`: only its close, high and low move. */
@@ -15,13 +16,14 @@ export type CandleGlide = ReturnType<typeof candleGlide>;
 /**
  * Moves the open candle to each trade's price instead of jumping there, so a trader sees which way it was pushed. The
  * price line, its tag and the header take the trade at once; only the candle's body and wicks travel. A trade that lands
- * midway sets off from where the candle is. A trade that opens a candle grows it from its open.
+ * midway sets off from where the candle is, counting the time since it was last drawn, so trades that land every frame never hold it still. A trade that opens a candle grows it from its open.
  * Behind a modal (`covered`) nobody sees it move, so it is drawn once. `settled` runs once it arrives: what is measured off the candle is read then.
  */
 export function candleGlide(draw: (bar: Bar) => void, settled: () => void, covered: () => boolean = () => false) {
   let frame = 0;
   let shown: Bar | null = null;
   let target: Bar | null = null;
+  let drawnAt = 0;
   function stop() {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -43,17 +45,19 @@ export function candleGlide(draw: (bar: Bar) => void, settled: () => void, cover
     /** Draws `bar`, the newest one, over the next frames. `before` is the newest bar the chart held until now. */
     to(bar: Bar, before: Bar | undefined) {
       const same = before?.timestamp === bar.timestamp;
-      const from = !same ? { ...bar, close: bar.open, high: bar.open, low: bar.open } : frame && shown ? shown : before;
+      const gliding = same && frame !== 0;
+      const from = !same ? { ...bar, close: bar.open, high: bar.open, low: bar.open } : gliding && shown ? shown : before;
       // The candle before it closed: leave it where it ended, not where it was on the way.
       if (same) stop();
       else settle();
       target = bar;
       // A correction or another rate is no trade: it is right at once.
       const traded = bar.volume > (same ? before.volume : 0);
-      if (!traded || document.hidden || covered() || matchMedia("(prefers-reduced-motion: reduce)").matches) return paint(bar);
-      const started = performance.now();
+      if (!traded || document.hidden || covered() || prefersReducedMotion()) return paint(bar);
+      const started = gliding ? drawnAt : performance.now();
       const step = () => {
-        const share = Math.min(1, (performance.now() - started) / T2);
+        drawnAt = performance.now();
+        const share = Math.min(1, (drawnAt - started) / T2);
         frame = share < 1 ? requestAnimationFrame(step) : 0;
         paint(glidedBar(from, bar, share));
         if (share === 1) settled();

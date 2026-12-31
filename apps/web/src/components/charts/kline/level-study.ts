@@ -82,11 +82,10 @@ export function keyChipRows(pixels: readonly number[], height: number, tag: numb
   return rows;
 }
 
-/** The axis ticks under the current price's tag and under the lines' values, by index: a number half behind a tag reads as another price. */
-export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: number | null, levels: readonly number[], height: number): number[] {
-  const at = tickScale(ticks);
-  const rows = at && levels.length ? keyChipRows(levels.map(at), height, now === null ? null : drawnTag(at(now), height)) : [];
-  return [...new Set([...ticksUnderTag(ticks, now, height), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
+/** The axis ticks under the current price's tag and under the lines' values, by index: a number half behind a tag reads as another price. Whole px, as the chart places them, or a level at the price now takes the other side of its tag. */
+export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: number | null, levels: readonly number[], height: number, at = tickScale(ticks)): number[] {
+  const rows = at && levels.length ? keyChipRows(levels.map(level => Math.round(at(level))), height, now === null ? null : drawnTag(at(now), height)) : [];
+  return [...new Set([...ticksUnderTag(ticks, now, height, at), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
 }
 
 /** A level beyond the view points past the edge, on its name: the axis has room for its value alone. Both share one row. */
@@ -112,13 +111,17 @@ type DrawnBar = Readonly<{ left: number; right: number; high: number; low: numbe
 
 /**
  * `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. The bar readout can cover it there, only while a bar is read.
+ * In Live it always stands there: past the newest candle each buy and sell shows as it lands.
  */
-export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[]): NameBox {
+export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[], live = false): NameBox {
   const covers = ({ left, right, top, bottom }: NameBox) =>
     bars.some(bar => bar.right > left && bar.left < right && bar.low > top && bar.high < bottom);
   const moved = { ...box, left: KEY_NAME_INSET, right: KEY_NAME_INSET + box.right - box.left };
-  return covers(box) && !covers(moved) ? moved : box;
+  return live || (covers(box) && !covers(moved)) ? moved : box;
 }
+
+/** Only Live draws seconds. */
+const isLive = (chart: Chart) => chart.getPeriod()?.type === "second";
 
 /** The visible bars near either edge, as far in as `reach` px: a name there can cover no other. */
 function drawnBars(chart: Chart, pixel: (value: number) => number, reach: number): DrawnBar[] {
@@ -140,7 +143,7 @@ export function drawnNameBox(chart: Chart, name: Readonly<{ y: number; text: str
   const right = width - KEY_NAME_INSET;
   const top = name.y - KEY_CHIP_HEIGHT / 2;
   const box = { top, bottom: top + KEY_CHIP_HEIGHT, left: right - nameWidth(chart, name.text), right };
-  return clearOfCandles(box, drawnBars(chart, pixel, width - box.left));
+  return clearOfCandles(box, drawnBars(chart, pixel, width - box.left), isLive(chart));
 }
 
 function nameWidth(chart: Chart, text: string) {
@@ -153,7 +156,7 @@ export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (
   if (!names.length) return [];
   const boxes = keyNameBoxes(names, pixel, height, width, text => nameWidth(chart, text) - 2 * KEY_CHIP_PAD, priceTagRow(chart, pixel, height));
   const bars = drawnBars(chart, pixel, width - Math.min(...boxes.map(box => box.left)));
-  return boxes.map(box => clearOfCandles(box, bars));
+  return boxes.map(box => clearOfCandles(box, bars, isLive(chart)));
 }
 
 /** How wide the chart library writes the highest and the lowest price of `bars`. */

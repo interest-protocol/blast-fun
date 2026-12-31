@@ -3,7 +3,8 @@
 import { SHELL_PHONE_QUERY as PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
-import { claimCue, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
+import { blastModeSwitch } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
+import { claimCue, lightLane, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
 
@@ -59,8 +60,8 @@ const BOARD_REFRESH_MS = 30_000;
 const EMPTY_BOARD: Board = { new: [], graduating: [], graduated: [] };
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
-/** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
-const TRADE_POP_MS = 1_120;
+/** As long as `TradeRise` plays, so a finished one can't replay as new rows mount. */
+const TRADE_POP_MS = 1_500;
 // Leave time for the shared, staggered tape read (up to 1.8 s before the request starts).
 const CURVE_SELL_POP_MS = 3_000;
 
@@ -89,6 +90,8 @@ export type HomeTickerTrade = Readonly<{
   actor: string | null;
   amount: number;
   pay: string;
+  /** What it was worth in dollars, when the trade's own report says. */
+  usd?: string | null;
   big: boolean;
   expiresAt: number;
 }>;
@@ -392,9 +395,9 @@ export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null 
 
 // A market cue can reach the card before its activity hint. Match only a physical curve
 // event, never a transaction alias, account, coin or timestamp.
-function popTiming(now: number, cursor: string, curveSell: boolean, usd?: string | null) {
+function popTiming(now: number, cursor: string, curveSell: boolean) {
   if (curveSell) return { sellPosition: cursor, expiresAt: now + CURVE_SELL_POP_MS };
-  return { expiresAt: now + (solidLarge(usd) ? 1_320 : TRADE_POP_MS) };
+  return { expiresAt: now + TRADE_POP_MS };
 }
 
 /** Only a verified swap can be paid in a currency outside the launch quote list. */
@@ -491,7 +494,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
       ? {
-        id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd),
+        id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, usd, big: solidLarge(usd),
         expiresAt: Date.now() + BUY_TICKER_MS,
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
@@ -506,7 +509,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const now = Date.now();
     const huge = largeBuyAccent(side, usd, now, nextAccent.current);
     if (huge) nextAccent.current = now + 10_000;
-    const kept = { side, actor: noted.own ? null : trader, ...popTiming(now, cursor, physical && side === "sell" && venue === "blast_curve", usd) };
+    const kept = { side, actor: noted.own ? null : trader, ...popTiming(now, cursor, physical && side === "sell" && venue === "blast_curve") };
     setState((previous) => {
       const seq = previous.seq + 1;
       const pops = new Map(previous.pops);
@@ -596,10 +599,10 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
     for (const event of items) {
       const { key, column, cue, threshold } = event;
       if (event.signal?.aborted) continue;
-      if (!cue || !claimCue(key, cue, threshold) || !visible.get(column)?.has(key)) continue;
-      const row = rows.get(column + ":" + key);
-      if (!row) continue;
-      playCoinCue(row, cue, threshold);
+      if (!cue || !claimCue(key, cue, threshold)) continue;
+      const row = visible.get(column)?.has(key) ? rows.get(column + ":" + key) : undefined;
+      const seen = row !== undefined && playCoinCue(row, cue, threshold, blastModeSwitch.getState().on);
+      if (!seen && cue === "graduation") lightLane(column);
     }
   }, [arrivals, lanes, ranks]);
 }

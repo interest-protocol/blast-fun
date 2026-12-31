@@ -12,7 +12,9 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import type { LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { dayKey, isDayMap, keptDays, pastDays, type DayRange, type MapDays } from "#web/components/blast-ui/blocks/coin/map-days.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
+import { useServingClock } from "#web/components/social/prices/day-open.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -20,12 +22,20 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 /**
  * A coin's possibly linked holders for its page. One read (`/api/launchpad/market/coins/<coin>/links`,
  * cached a minute on the CDN and the origin) serves the Checks row, the Holders map and any map
- * button, and the verdict beside Buy starts it once without polling (`poll: false`); the card's row
- * and the map poll while in view or open. The blocks that show it are in
+ * button. An open map asks every two minutes. The card's row and the verdict beside Buy only keep the answer from getting
+ * too old to say "None found". A hidden tab asks for nothing. The blocks that show it are in
  * `blast-ui/blocks/coin/LinkedWallets.tsx`.
  */
 
 const LINKS_MS = 60_000;
+const MAP_POLL_MS = 2 * 60_000;
+/** What only shows the verdict asks this often. */
+const VERDICT_POLL_MS = 4 * 60_000;
+/**
+ * Wallets can link up at any time, so a count this old no longer says that none did. It outlasts the longest poll
+ * (4.8 minutes) of an answer that two caches held for two minutes.
+ */
+export const LINKS_SERVE_MS = 7 * 60_000;
 /** Names change rarely; the holders list and wallet switcher share this cache. */
 const NAME_MS = 300_000;
 /** At most this many SuiNS lookups per map: the four coloured groups' wallets, then the dev. */
@@ -78,6 +88,17 @@ export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks
 }
 
 /**
+ * The newest count, by `newestAnswer`. An engine that is behind says nothing about now. `failed`: the last refresh
+ * failed, which only a count that replaces the held one makes good, so until then this one fails too.
+ */
+export function newerLinks(answer: RoutedRead<V1Answer<CoinLinks>>, held: CoinLinks | null, failed = false): CoinLinks | null {
+  const behind = answer.status === "stale" && answer.data.kind === "answer";
+  const links = newestAnswer(held, behind ? null : coveredLinks(answer), (count) => count.checkpoint);
+  if (held ? failed && links === held : behind) throw new Error("Linked holders are behind");
+  return links;
+}
+
+/**
  * The past days of an open map, chosen by its reader. A day is over, so it is read once and never polled; the
  * live read goes on, so now is there at once on the way back.
  */
@@ -119,16 +140,25 @@ function firstRead(read: Pick<UseQueryResult, "isPending" | "isPaused" | "isFetc
   return { pending: read.isPending && !offline && (enabled || read.isFetching), failed: read.isError || offline };
 }
 
-export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false, poll = enabled): LinksRead {
+export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false): LinksRead {
   const dependencies = useMemo(() => historyDependencies(expected), [expected]);
+  const queryKey = ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const;
   const read = useQuery({
     enabled,
-    queryKey: ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const,
-    queryFn: async () => coveredLinks(await readCoinLinks(coinType, dependencies)),
+    queryKey,
+    queryFn: async ({ client }) => {
+      const answer = await readCoinLinks(coinType, dependencies);
+      const state = client.getQueryState<CoinLinks | null>(queryKey);
+      return newerLinks(answer, state?.data ?? null, state?.status === "error");
+    },
     staleTime: LINKS_MS,
     retry: false,
-    refetchInterval: (query) => (enabled && poll ? pollInterval(LINKS_MS, query) : false),
+    refetchInterval: (query) => (enabled ? pollInterval(mapShown ? MAP_POLL_MS : VERDICT_POLL_MS, query) : false),
   }, useAppQueryClient());
+  // By the time the wallets were counted, not when the answer came: a cache or a lagging engine can hand over an old count.
+  const countedAt = read.data ? Math.min(read.data.timestampMs, read.dataUpdatedAt) : null;
+  const now = useServingClock(countedAt !== null);
+  const expired = countedAt !== null && now !== null && now - countedAt > LINKS_SERVE_MS;
   // Only an open map needs the independent distribution sample. Never use it to grade ownership.
   const sample = useQuery({
     enabled: mapShown && Boolean(coinType),
@@ -143,7 +173,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     },
     staleTime: LINKS_MS,
     retry: false,
-    refetchInterval: query => mapShown && coinType ? pollInterval(LINKS_MS, query) : false,
+    refetchInterval: query => mapShown && coinType ? pollInterval(MAP_POLL_MS, query) : false,
   }, useAppQueryClient());
   // Named even while the map is out of sight, so leaving its tab never rebuilds it and loses what was open.
   const distributions = coinType ? {
@@ -155,7 +185,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
   const mapped = days?.links ?? read.data;
   const named = useMemo(() => namedWallets(mapped, dev), [mapped, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, ...firstRead(read, enabled), retrying: read.isPending && read.isFetched, uncovered: read.data === null, retry: () => void read.refetch() };
+  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, ...firstRead(read, enabled), retrying: read.isPending && read.isFetched, uncovered: read.data === null, expired, retry: () => void read.refetch() };
 }
 
 /**

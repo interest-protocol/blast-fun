@@ -3,19 +3,17 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
-import { SellReturn } from "../../SellReturn.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
+import { FirstBuyCue, LastTrade, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
 import { figureOnTurn } from "./figure-slot.ts";
 import { useFigureTurn } from "./figure-turn.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
-  pop?: TradePop | null;
   /** Leads the line, before every figure: the ticker on a line row. */
   lead?: ReactNode;
   /**
@@ -122,9 +120,10 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
   if (!activity) return [];
   // Nobody has bought it yet: the line's activity is the First buy cue (a press where the row has a ⚡).
   if (activity.firstBuy) return [{ key: "first", node: <FirstBuyCue press={onFirstBuy} /> }];
-  const { volume, liquidity } = activity;
+  const { lastTrade, volume, liquidity } = activity;
   const parts: (Part | null)[] = [
-    shownCount(volume.text) ? { key: "volume", speak: volume.label, node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
+    shownCount(volume.text) ? { key: "volume", speak: volume.label, node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> }
+      : lastTrade ? { key: "volume", speak: lastTrade.label, node: <Fact label={lastTrade.label}><LastTrade trade={lastTrade} /></Fact> } : null,
     sidesPart(activity, standout.buys),
     shownCount(liquidity?.text) ? { key: "liq", speak: liquidity!.label, node: <Fact label={liquidity!.label}>Liq <span className={standout.liquidity ? styles.standout : undefined}>{liquidity!.text}</span></Fact> } : null,
   ];
@@ -152,18 +151,21 @@ function still(parts: readonly (Part | null | undefined)[]): FigurePlan {
  * Which figures the line shows. A wide line shows every one. A narrow one shows the two a list is
  * compared by, volume and holders: side by side where the lane shows no age, and in turns where the
  * age leaves room for one. Which of the two is up is the clock's answer and never the coin's, so the
- * whole list can be read down. A Sell button in a lane with no age keeps the volume, which every row
+ * whole list can be read down. A quiet coin's last trade is its volume here, turn included. A Sell button in a lane with no age keeps the volume, which every row
  * around it leads with.
  */
-function planFigures({ age, backers, compact, holderCount, tight, traded }: Readonly<{
+function planFigures({ age, backers, compact, holderCount, quiet, tight, traded }: Readonly<{
   age?: string | null;
   backers?: number;
   compact: boolean;
   holderCount: Part | null;
+  /** Its last trade stands where volume would. */
+  quiet: boolean;
   tight?: boolean;
   traded: readonly Part[];
 }>): FigurePlan {
-  if (!compact) return still([holderCount, ...traded]);
+  // A quiet coin's last trade comes first, so a narrow column drops the holders and keeps it.
+  if (!compact) return still(quiet ? [traded[0], holderCount, ...traded.slice(1)] : [holderCount, ...traded]);
   // A First buy cue, pressable or not, is a call to action rather than a figure. It stays put:
   // rotating a press would move a 44px target out from under a thumb (floor 3), and a cue that
   // comes and goes is an invitation nobody can rely on.
@@ -227,57 +229,7 @@ function metaParts({ agePart, figures, lead, press, trail }: Readonly<{
   ].filter((part): part is Drawn => part !== null);
 }
 
-function tradeCueForLine(oneLine: boolean, press: boolean, pop: CoinMetaProps["pop"]) {
-  return oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null;
-}
-
-// A held phone row may leave less than 90px beside Sell. Give up the
-// redundant side word first, then fit the whole signed amount and its unit.
-// All cues of a frame are measured together, so a burst of trades lays the page out once and not once per cue.
-function fitCues(cues: readonly HTMLElement[]) {
-  const seen = cues.map((cue) => ({ cue, room: (cue.parentElement?.clientWidth ?? 0) - 1 })).filter(({ room }) => room > 0);
-  for (const { cue } of seen) cue.removeAttribute("data-tight");
-  const tight = seen.filter(({ cue, room }) => cue.offsetWidth > room);
-  for (const { cue } of tight) cue.setAttribute("data-tight", "");
-  const fits = seen.map(({ cue, room }) => Math.min(1, room / Math.max(1, cue.offsetWidth)));
-  seen.forEach(({ cue }, index) => cue.style.setProperty("--cue-fit", String(fits[index])));
-}
-
-const cueOf = new WeakMap<Element, HTMLElement>();
-let cueSizes: ResizeObserver | undefined;
-
-/** Fits the cue before its first paint, and again whenever its line or its text changes width. */
-function fitTradeCue(node: HTMLSpanElement) {
-  const line = node.parentElement;
-  if (!line) return;
-  if (typeof ResizeObserver === "undefined") return fitCues([node]);
-  const watched = [line, node];
-  const sizes = cueSizes ??= new ResizeObserver((changes) =>
-    fitCues([...new Set(changes.flatMap(({ target }) => cueOf.get(target) ?? []))]));
-  for (const element of watched) {
-    cueOf.set(element, node);
-    sizes.observe(element);
-  }
-  return () => {
-    for (const element of watched) {
-      // A newer cue on the same line keeps its own watch.
-      if (cueOf.get(element) !== node) continue;
-      cueOf.delete(element);
-      sizes.unobserve(element);
-    }
-  };
-}
-
-function TradeCue({ pop }: { pop: TradePop }) {
-  const cue = popView(pop);
-  const side = pop.side === "buy" ? "Buy" : "Sell";
-  return <span ref={fitTradeCue} className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
-    {cue.text !== side && <span>{side} </span>}{cue.text}
-    {pop.side === "sell" && pop.sellReturn && <> <SellReturn value={pop.sellReturn} /></>}
-  </span>;
-}
-
-export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+export function CoinMeta({ board, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -290,16 +242,14 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holde
   const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
   const press = compact && firstBuy;
   const holderCount = peoplePart({ backers, board, compact, holderChange, holders, standout });
-  const plan = planFigures({ age, backers, compact, holderCount, tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
+  const plan = planFigures({ age, backers, compact, holderCount, quiet: Boolean(activity?.lastTrade), tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
   const parts = metaParts({ agePart, figures: drawnFigures(plan, turn), lead, press, trail });
-  const cue = tradeCueForLine(oneLine, press, pop);
-  if (!parts.length && !cue) return null;
+  if (!parts.length) return null;
   return (
     <span className={clsx("k-row-sub", styles.meta)} data-board={board || undefined} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
-      {cue}
       {parts.map(({ key, node, hidden, empty }) => <span aria-hidden={hidden || undefined} className={styles.part} data-empty={empty || undefined} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>

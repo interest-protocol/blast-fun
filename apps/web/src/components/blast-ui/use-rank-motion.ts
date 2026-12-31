@@ -15,6 +15,30 @@ export function rankAnchor(element: HTMLElement): RankAnchor {
   return { element, top: element.offsetTop + (y || 0), left: element.offsetLeft + (x || 0) };
 }
 
+/** Where a coin stood on screen when its list let it go, so the list it joins next can show it coming from there. */
+const departed = new Map<string, Readonly<{ left: number; top: number; at: number }>>();
+const DEPARTED_MS = 5_000;
+/** How far down a new row slides: half a list row, and no more for a tall card. */
+const NEW_ROW_PX = 36;
+
+/** The place a coin just left in another list, once: null when it left none lately. */
+export function takeDeparture(id: string): Readonly<{ left: number; top: number }> | null {
+  const place = departed.get(id);
+  departed.delete(id);
+  return place && performance.now() - place.at < DEPARTED_MS ? place : null;
+}
+
+function noteDepartures(list: HTMLElement, before: readonly RowPosition[], after: readonly RowPosition[]) {
+  const kept = new Set(after.map((row) => row.id));
+  const gone = before.filter((row) => row.id && !kept.has(row.id));
+  if (!gone.length) return;
+  // Row places are counted from the list's own positioned ancestor, as `offsetTop` is.
+  const from = (list.firstElementChild as HTMLElement | null)?.offsetParent?.getBoundingClientRect() ?? list.getBoundingClientRect();
+  const at = performance.now();
+  for (const { id, left, top } of gone) departed.set(id, { left: from.left + left, top: from.top + top, at });
+  while (departed.size > 64) departed.delete(departed.keys().next().value!);
+}
+
 type RankAnimations = Map<HTMLElement, Animation>;
 
 function reordered(before: readonly RowPosition[], after: readonly RowPosition[]): boolean {
@@ -52,7 +76,9 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
     const old = oldPositions.get(position.id);
     return {
       row,
-      frames: old ? moveFrames(row, old, position, twoDimensional) : [{ opacity: 0 }, { opacity: 1 }],
+      // A new row comes down into the room the others make for it, by pixels: a running percentage can't be read back.
+      frames: old ? moveFrames(row, old, position, twoDimensional)
+        : twoDimensional ? [{ opacity: 0, translate: `0 ${-Math.min(row.offsetHeight / 2, NEW_ROW_PX)}px` }, { opacity: 1, translate: "0 0" }] : [{ opacity: 0 }, { opacity: 1 }],
       easing: old && !twoDimensional ? EASE_IN_OUT : EASE_OUT,
     };
   });
@@ -121,6 +147,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
       return;
     }
     if (!reordered(before.rows, positions)) return;
+    noteDepartures(list, before.rows, positions);
     animateMoves(animations.current, rows, positions, before.rows, {
       duration: order !== undefined ? MOTION.smooth : before.view === view ? 180 : 240, anchor, twoDimensional: order !== undefined,
     });

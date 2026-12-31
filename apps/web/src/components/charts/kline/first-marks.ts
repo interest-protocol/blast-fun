@@ -58,16 +58,16 @@ function useMarkOwnersPending(): boolean {
 
 /**
  * Whether the coin's first marks still wait. Every answer may add trades, and each new trade can regroup the marks around
- * it, so they show once, when the last answer is in or `FIRST_MARKS_WAIT_MS` has passed. The candles never wait. `reading`:
- * a read of the marks beside the page's trade list is on its way.
+ * it, so they show once, when the last answer is in or `FIRST_MARKS_WAIT_MS` has passed. The candles never wait. `readings`:
+ * whether each read of the marks beside the page's trade list is on its way.
  */
-export function useFirstMarksWait(reading: boolean): boolean {
+export function useFirstMarksWait(readings: readonly boolean[]): boolean {
   const first = useContext(ChartFirstMarks);
   const coin = useContext(ChartCoin);
   const list = useTradesPending();
   const owners = useMarkOwnersPending();
   const streamed = useStreamAnswered(first && first.shown !== coin ? coin : null);
-  const pending = reading || owners || !streamed || list;
+  const pending = readings.some(Boolean) || owners || !streamed || list;
   useEffect(() => {
     if (!first || coin === null || first.shown === coin) return;
     const { left, show } = first;

@@ -7,28 +7,25 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
-import { TradeFlash } from "../TradeFlash.tsx";
+import { TradeRise } from "../TradeRise.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
-import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useState, type ReactNode } from "react";
 
 import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
-import { DotsIcon, PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
-import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { RowSignals } from "../RowSignals.tsx";
-import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { CautionMark, HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { useBefore } from "../use-before.ts";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
-import { CoinLinks } from "./CoinLinks.tsx";
+import { RowLinks } from "./RowLinks.tsx";
 import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -58,20 +55,17 @@ export type DesktopCoinRowProps = Readonly<{
   onQuickBuy: QuickBuyPress;
   /** The latest trade on this coin; a new `id` briefly replaces the secondary figures. */
   pop?: TradePop | null;
-  /** The lane's arrival count when this coin just landed on top; its parity replays the slide-in. */
-  arrival?: number;
 }>;
 
 /**
  * A desktop Home lane row (`CoinRow`). The quick buy floats in on hover or keyboard focus (kit.css).
  */
-export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop }: DesktopCoinRowProps) {
   const holderId = useId();
   const [preview, setPreview] = useState(false);
   // In Buy mode the card would hide the coin beside it, which still takes the press.
   const shown = preview && !buyMode;
   const before = useBefore(coin, Boolean(pop));
-  const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy && !buyMode
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
@@ -85,7 +79,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
-        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} />
+        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} />
         {!buyMode && <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />}
         <BuyModeFace coin={buyMode} />
       </div>
@@ -107,35 +101,7 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
 
 type Before = ReturnType<typeof useBefore>;
 
-type RowProps = Readonly<{ coin: DesktopCoin; before: Before; arrived?: string; lane: DesktopLaneKey }>;
-
-function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
-  const { x, web, telegram } = coin.links;
-  const count = [x, web, telegram, coin.postQuantum].filter(Boolean).length;
-  const copyLabel = `Copy ${coin.name} address`;
-  if (!count) return <CopyControl aria-label={copyLabel} value={coin.address} />;
-  const label = `Links for ${coin.symbol}`;
-  const links = (
-    <>
-      {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
-      <CoinLinks className={kitSlots.rowSocial} coin={coin} />
-    </>
-  );
-  return (
-    <>
-      <CopyControl className={styles.inlineCopy} aria-label={copyLabel} value={coin.address} />
-      <span className={styles.options} data-count={count}>
-        <span className={styles.links}>{links}</span>
-        <KitPopover>
-          <KitPopoverTrigger aria-label={label} className={clsx(kitSlots.rowControl, styles.more)}><DotsIcon /></KitPopoverTrigger>
-          <KitPopoverPanel title={label}>
-            <div className={styles.actions}><CopyControl aria-label={copyLabel} value={coin.address} />{links}</div>
-          </KitPopoverPanel>
-        </KitPopover>
-      </span>
-    </>
-  );
-}
+type RowProps = Readonly<{ coin: DesktopCoin; before: Before; lane: DesktopLaneKey }>;
 
 /**
  * One row for every lane: one stretched link to the coin, the ringed tile with the verified check
@@ -144,13 +110,12 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
  * ("Blast Cat / BCAT") and pushed Graduated rows to three lines (Jose, 2026-12-08); the link's
  * label and the coin page still say it. Graduated keeps its day chart and leaves out the age.
  */
-function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; buyMode?: BuyModeCoin; firstBuy?: FirstBuyPress }>) {
+function CoinRow({ holderId, pop, buyMode, coin, before, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; buyMode?: BuyModeCoin; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   const paid = usePaidCoin(coin.key);
   const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
-    <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
-      <TradeFlash pop={pop} />
+    <div className={clsx("k-row lr2", styles.row)} data-first-buy={firstBuy ? true : undefined}>
       <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
       <span className={clsx(styles.tile, buyModeSlots.picture)} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.address} />
@@ -164,11 +129,11 @@ function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy
           <RowLinks coin={coin} />
         </span>
         <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
-          pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (lane === "new" ? coin.age : null)} holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
+          activity={coin.activity} age={coin.presale?.clock ?? (lane === "new" ? coin.age : null)} holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
         <BuyModeWords coin={buyMode} />
       </span>
       {!coin.presale && <RowSignals coin={coin} />}
-      <RowFigures before={before} coin={coin} />
+      <RowFigures before={before} coin={coin} pop={pop} />
     </div>
   );
 }
@@ -177,14 +142,18 @@ function CoinRow({ holderId, pop, buyMode, coin, before, arrived, lane, firstBuy
  * The row's end column: a presale with no market yet shows its raise against the target, any other
  * coin its live market cap and change.
  */
-function RowFigures({ coin, before }: Readonly<{ coin: DesktopCoin; before: Before }>) {
-  if (coin.presale && !coin.marketCap) return <SaleRaiseFigures presale={coin.presale} />;
+function RowFigures({ coin, before, pop }: Readonly<{ coin: DesktopCoin; before: Before; pop?: TradePop | null }>) {
+  if (coin.presale && !coin.marketCap) return <SaleRaiseFigures pop={pop} presale={coin.presale} />;
   const lead = leadFigure(coin);
   return (
-    <span aria-hidden="true" className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
+    <span className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null}
-      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
+      {lead ? <span className={clsx("lr-mc", styles.cap, coin.standout?.marketCap && standout.emphasis)}>
+        {coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}
+        <span aria-hidden="true"><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span>
+        <TradeRise pop={pop} />
+      </span> : <TradeRise pop={pop} />}
+      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
     </span>
   );
 }
@@ -231,7 +200,7 @@ function tradingFigures(activity: DesktopCoin["activity"]) {
 
 function TradingDetails({ coin }: { coin: DesktopCoin }) {
   const { spark, sparkTrend, sparkPeriod, sparkSpan = sparkPeriod } = coin;
-  const chart = hasSpark(spark) ? <Sparkline values={spark} trend={sparkTrend} form="table" /> : null;
+  const chart = hasSpark(spark) ? <Sparkline series={coin.sparkSeries} values={spark} trend={sparkTrend} form="table" /> : null;
   const figures = tradingFigures(coin.activity);
   // A short window can fall back to the day chart or a live trail. Keep that line outside the totals.
   const separate = chart && (!figures || sparkPeriod !== figures.volume.window);

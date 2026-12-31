@@ -32,6 +32,8 @@ import styles from "./AppHomeScreen.module.css";
 
 // Chrome records the text paint even before hydration. On Dev, #home-timing
 // exposes the buffered first paint for Top 10 without sending any telemetry.
+/** The socket orders and prices these ten coins. The page behind them is read by itself, so it renews no other list on Home. */
+const TOP_TEN_REFRESH_MS = 60_000;
 const cardTiming = SITE_ORIGIN === "https://dev.blast.fun" ? { elementtiming: "home-card" } : {};
 
 function observeHomePaint() {
@@ -81,10 +83,10 @@ function SeededRankings({ topSeed, ...ranking }: Rankings & Required<Pick<AppHom
 function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
   const trades = typeof ctx?.buyMode === "string";
   // Buy mode holds only the order, as the lists do: what a card says and trades stays live.
-  const { page, pending, rows, shown, held, kept, promotionClock, hold, release } = useTopTen({ nowMs, live, trading, orderOnly: trades });
+  const { page, pending, rows, shown, held, kept, promotionClock, hold, release } = useTopTen({ nowMs, live, trading, orderOnly: trades, refreshMs: TOP_TEN_REFRESH_MS });
   // Keep the slide for each rank mounted when live updates reorder coins.
   const { strip } = useRankLoop(useReducedMotion() || held, trades);
-  return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
+  return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport} data-layout-cut
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) release();

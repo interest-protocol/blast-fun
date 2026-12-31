@@ -1,4 +1,5 @@
 import { registerFigure, registerIndicator, registerOverlay, type Coordinate, type IndicatorDrawCallback, type KLineData, type Overlay, type OverlayFigure } from "klinecharts";
+import { unitText } from "./kline-studies.ts";
 import { formatPercentChange } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
@@ -76,7 +77,7 @@ function registerOverlays() {
     createYAxisFigures: ({ chart, overlay, coordinates: [at], yAxis }) => {
       const value = overlay.points[0]?.value;
       if (!at || value === undefined || !yAxis || !overlay.extendData) return [];
-      const text = chart.getDecimalFold().format(yAxis.displayValueToText(value, chart.getSymbol()?.pricePrecision ?? 2));
+      const text = chart.getDecimalFold().format(unitText(yAxis.name, value, chart.getSymbol()?.pricePrecision ?? 2));
       return [{ type: "text", attrs: { x: 0, y: at.y, text, align: "left", baseline: "middle" }, styles: chip(overlay.extendData, overlay.extendData.ink, chart.getStyles().yAxis.tickText.family), ignoreEvent: true }];
     },
     createPointFigures: ({ overlay, coordinates: [at], bounding }) => {

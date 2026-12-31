@@ -2,7 +2,7 @@
 
 import { PaidMark, useTrendingPosition } from "../PaidMark.tsx";
 
-import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
+import { TradeRise } from "../TradeRise.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -10,14 +10,14 @@ import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { createContext, memo, use, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
-import { Delta, type Move } from "../../../kit/Delta.tsx";
-import { LiveRollText } from "../../../kit/LiveRollText.tsx";
+import type { Move } from "../../../kit/Delta.tsx";
+import { LiveDelta, LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { FigurePlaceholder, NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark, type SparkTrend } from "../../../kit/sparkline-data.ts";
-import { BlastTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { BlastTag, CautionMark, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { launchStage } from "../RowProgress.tsx";
@@ -270,12 +270,12 @@ const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, time
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
-      <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} usual={trendPeriod(timeframe)} />
       <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
-        say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}>
+        say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
+        pop={row.pop} mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
         {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
         {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
       </Figure>
@@ -298,7 +298,7 @@ function SparkCell({ row, usual }: Readonly<{ row: RowData; usual: string }>) {
   return (
     <span className="tr-sp" role="cell">
       {hasSpark(spark) ? <>{sparkSpan && sparkSpan !== usual ? <span aria-hidden="true" className={styles.period}>{sparkSpan}</span> : null}
-        <Sparkline form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
+        <Sparkline series={row.coin.sparkSeries} form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
     </span>
   );
 }
@@ -347,7 +347,6 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: RowData;
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
         <RowBuyModeWords />
       </span>
-      <TradeBubble pop={pop} className={styles.pop} />
     </span>
   );
 }
@@ -444,7 +443,7 @@ function ChangeCell({ change, className, window, pending, other, notable }: Read
     <span className={className} role="cell">
       {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
-          : <Delta className={notable && change.dir === "up" ? standout.emphasis : undefined} dir={change.dir} label={change.say} text={change.text} />}
+          : <LiveDelta key={window} className={notable && change.dir === "up" ? standout.emphasis : undefined} dir={change.dir} label={change.say} text={change.text} />}
       {change?.period ? <span aria-hidden="true" className={clsx(styles.period, styles.moved)}>{change.period}</span> : null}
       {other ? <span className={clsx("vh", styles.otherMove)}>{`, ${other}`}</span> : null}
     </span>
@@ -461,16 +460,16 @@ function missingReason(text: string | null | undefined, reason: string | undefin
   return text ? undefined : reason;
 }
 
-function Figure({ text, say, className, note, pending, notable, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note?: string; pending?: boolean; notable?: boolean; children?: ReactNode }>): ReactNode {
+function Figure({ text, say, className, note, pending, notable, mark, pop, children }: Readonly<{ text: string | null | undefined; mark?: ReactNode; pop?: TradePop | null; say?: string; className?: string; note?: string; pending?: boolean; notable?: boolean; children?: ReactNode }>): ReactNode {
   return (
     // An empty cell carries its reason itself: the note inside it has no area for a pointer to rest on.
     <span className={clsx("tr-n", className, text && notable && standout.emphasis)} role="cell" title={text ? undefined : note}>
       {text ? (
         <>
-          <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>
+          <span className={mark ? styles.marked : undefined}>{mark}<span aria-hidden="true" title={say}><LiveRollText text={text} /></span><TradeRise pop={pop} /></span>
           <span className="vh">{say ?? text}</span>
         </>
-      ) : pending || note ? <NoFigure note={note ?? "Loading"} pending={pending} /> : null}
+      ) : <>{pending || note ? <NoFigure note={note ?? "Loading"} pending={pending} /> : null}<TradeRise pop={pop} /></>}
       {children}
     </span>
   );

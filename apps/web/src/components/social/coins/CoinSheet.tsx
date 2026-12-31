@@ -3,8 +3,7 @@
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
-import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
+import { EMPTY_TRADE_AMOUNT, groupedText, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
@@ -39,7 +38,6 @@ import {
   coinValue,
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
-  numIn,
   PUBLIC_BASE_COINS,
   publicPreferredCoins,
   rowMarks,
@@ -221,7 +219,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
   const [trade, setTrade] = useState<TradeState>(() => {
     const initial = initialTrade(props.first);
     return props.walletDraft && props.first.kind === "trade"
-      ? { ...initial, detail: props.walletDraft.detail === true, field: { typed: props.walletDraft.amount, mode: "typed", unit: "token" } }
+      ? { ...initial, detail: props.walletDraft.detail === true, field: typedAmount(props.walletDraft.amount) }
       : initial;
   });
   const [opening] = useState(trade.pair);
@@ -303,6 +301,15 @@ function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: b
  */
 function emptyWaitingAmount(outCoin: WalletCoinView, trade: TradeState, setTrade: (trade: TradeState) => void): void {
   if (presaleOf(outCoin) && trade.field.typed !== "") setTrade({ ...trade, field: EMPTY_TRADE_AMOUNT });
+}
+
+/**
+ * The coin that pays is nowhere to be found, so USDC stands in for it: the amount goes, or 100 of that coin would be
+ * paid as 100 USDC (Astra, 2026-12-31).
+ */
+function dropStrandedAmount({ inCoin, outCoin }: Readonly<{ inCoin: WalletCoinView; outCoin: WalletCoinView }>, trade: TradeState, setTrade: (trade: TradeState) => void): void {
+  if (inCoin.key === trade.pair.in) return;
+  setTrade({ ...trade, pair: { in: inCoin.key, out: outCoin.key === inCoin.key ? pairFor(inCoin.key).out : trade.pair.out }, field: EMPTY_TRADE_AMOUNT });
 }
 
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
@@ -397,7 +404,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
       const keys = new Set([...publicPreferredCoins(), ...restored].map((coin) => coin.key));
       if (!saved.in || !saved.out || !keys.has(saved.in) || !keys.has(saved.out)) return;
       setPicked(restored);
-      setTrade({ pair: { in: saved.in, out: saved.out }, field: { typed: saved.text ?? "", mode: "typed", unit: "token" }, detail: saved.detail === "true", focus: saved.focus || null });
+      setTrade({ pair: { in: saved.in, out: saved.out }, field: typedAmount(saved.text ?? ""), detail: saved.detail === "true", focus: saved.focus || null });
     } catch { /* Ignore a corrupt form snapshot. */ }
   }, props.open);
   const head = (title: string, lead?: string, unseen = false) => (
@@ -427,6 +434,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
   usePickerDock(dock, canBack, purchasePending);
   emptyWaitingAmount(outCoin, trade, setTrade);
+  if (!balancePending) dropStrandedAmount(selected, trade, setTrade);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < preferredCoins().length);
@@ -575,6 +583,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
           onField={(next) => setTrade((current) => ({ ...current, field: next }))}
           onFlip={(next) => setTrade((current) => ({ ...current, pair: { in: current.pair.out, out: current.pair.in }, field: next }))}
           onPick={(side) => go({ kind: "pickt", side })}
+          payUnknown={selected.payUnknown}
           outCoin={outCoin}
           trading={props.trading}
           walletFee={sheetWalletFee(props.wallet)}
@@ -840,10 +849,11 @@ function WithdrawTerms({ coinType, fee, known, pending }: Readonly<{ coinType: s
   );
 }
 
-function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
+function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
   id: string;
   coin: WalletCoinView;
   amount: string;
+  refused: boolean;
   value: string;
   locked: boolean;
   balanceKnown: boolean;
@@ -866,6 +876,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balance
             line
             autoComplete="off"
             data-coin-focus=""
+            aria-invalid={refused || undefined}
             disabled={locked}
             id={`${id}-amount`}
             inputMode="decimal"
@@ -960,7 +971,7 @@ function WithdrawForm({
   }, active);
   const [touched, setTouched] = useState(false);
   const typeAmount = (text: string) => {
-    setAmount(fmtLive(text, coin.decimals));
+    setAmount(groupedText(text));
     setTouched(true);
   };
   const [busy, setBusy] = useState(false);
@@ -985,7 +996,7 @@ function WithdrawForm({
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = unconfirmed?.ask ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: numIn(amount), recipient: to.trim().toLowerCase() });
+    const ask = unconfirmed?.ask ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: check.amount, recipient: to.trim().toLowerCase() });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
@@ -1014,6 +1025,7 @@ function WithdrawForm({
         id={id}
         coin={coin}
         amount={amount}
+        refused={check.refused}
         value={check.value}
         locked={locked}
         balanceKnown={balanceKnown}
@@ -1131,13 +1143,15 @@ type TradeState = Readonly<{ pair: SwapPair; field: TradeAmount; detail: boolean
 function tradeView(trade: TradeState, coins: readonly WalletCoinView[], coinOf: (key: string) => WalletCoinView) {
   const inCoin = coins.find((coin) => coin.key === trade.pair.in) ?? coinOf("usdc");
   const outCoin = coins.find((coin) => coin.key === trade.pair.out) ?? coinOf(inCoin.key === "sui" ? "usdc" : "sui");
-  return { inCoin, outCoin, field: trade.field };
+  // Never an amount of one coin beside the name of another, not even while the wallet is read.
+  const payUnknown = inCoin.key !== trade.pair.in;
+  return { inCoin, outCoin, payUnknown, field: payUnknown ? EMPTY_TRADE_AMOUNT : trade.field };
 }
 
 /** The trade pair of the opening screen; navigation retains later edits. */
 function initialTrade(screen: CoinScreen): TradeState {
   const pair = screen.kind === "trade" ? { in: screen.key, out: screen.out ?? pairFor(screen.key).out } : pairFor("usdc");
-  const field = screen.kind === "trade" && screen.amount ? { typed: screen.amount, mode: "typed", unit: "token" } as const : EMPTY_TRADE_AMOUNT;
+  const field = screen.kind === "trade" && screen.amount ? typedAmount(screen.amount) : EMPTY_TRADE_AMOUNT;
   return { pair, field, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
 }
 

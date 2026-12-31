@@ -26,3 +26,5 @@
   .menu.menu { position: absolute; inset-block-start: calc(100% + .5rem); inset-inline-end: 0; display: flex; flex-direction: column; inline-size: min(16rem, 82vw); padding: .25rem; border-radius: var(--rd-l); }
   .menu [role="menuitem"] { min-block-size: 2.75rem; }
 }
+/* On the rows' own inset, so the heading and the choices start on one line. */
+.menuLabel { display: block; padding: .5rem .75rem .25rem; }

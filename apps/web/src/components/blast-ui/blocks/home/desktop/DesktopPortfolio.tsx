@@ -36,6 +36,7 @@ import { verifiedText } from "../../../verified-text.ts";
 import { BalancesEye } from "../portfolio/BalancesEye.tsx";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import { SellAllButton, type SellAllOffer } from "../portfolio/SellAll.tsx";
+import { FoldedBalances, useFoldedBalances } from "../portfolio/FoldedBalances.tsx";
 import { ActionGlyph, type WalletTab } from "../wallet/wallet-icons.tsx";
 import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
@@ -93,6 +94,8 @@ export type DesktopPortfolioCoin = Readonly<{
   sellBusy?: boolean;
   sellOut?: PayCoin;
   sellDisabled?: boolean;
+  /** Worth less than ten cents, so it folds with the others like it. */
+  dust?: true;
 }>;
 
 export type DesktopPortfolioProps = Readonly<{
@@ -116,6 +119,8 @@ export type DesktopPortfolioProps = Readonly<{
   hotkey?: string;
   /** Cash (SUI, USDC) first, then your coins biggest first; null while they load, empty for the empty line. */
   coins: readonly DesktopPortfolioCoin[] | null;
+  /** What the `small` coins add up to ("$0.17"). */
+  smallTotal?: string;
   /** Sell all, over the coins you hold; left out when nothing can be sold. */
   sellAll?: SellAllOffer;
   /** The page open inside the drawer (Deposit, Withdraw, Bridge or Sell all); null shows your coins. */
@@ -427,7 +432,6 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
 function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onPage: (page: WalletPage) => void; onSwap?: (key: string) => void }>) {
   const { coins } = portfolio;
   const offered = useContext(WalletTabs);
-  const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
     <>
       <div className={styles.head}><Hero portfolio={portfolio} /><BalancesEye /></div>
@@ -441,22 +445,28 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
         {/* An empty wallet keeps the heading's box and hides its ink, so the empty note lands where the skeleton stood. */}
         <div aria-hidden="true" className={clsx("pf-th", styles.th, coins?.length === 0 && styles.thEmpty)}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
-        <CoinList coins={coins} firstHeld={firstHeld} onSellAll={() => onPage("sell-all")} onSwap={onSwap} portfolio={portfolio} />
+        <CoinList coins={coins} onSellAll={() => onPage("sell-all")} onSwap={onSwap} portfolio={portfolio} />
       </div>
     </>
   );
 }
 
-function CoinList({ coins, firstHeld, onSellAll, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSellAll: () => void; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
+function CoinList({ coins, onSellAll, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; onSellAll: () => void; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
+  const { shown, opened, fold } = useFoldedBalances(coins ?? []);
+  const firstHeld = shown.findIndex((coin) => coin.buy);
+  const sellAll = portfolio.sellAll && <li className={styles.sellAll}><SellAllButton {...portfolio.sellAll} onOpen={onSellAll} /></li>;
   // A sold coin's neighbours glide into its place, as rows do on Home. The first rows land without motion.
   const list = useRankMotion<HTMLUListElement>("coins", { group: coins === null ? "loading" : "coins", order: coins?.map((coin) => coin.key).join() });
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
   else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins yet" /></li>;
-  else body = coins.map((coin, index) => <Fragment key={coin.key}>
-    {portfolio.sellAll && index === firstHeld ? <li className={styles.sellAll}><SellAllButton {...portfolio.sellAll} onOpen={onSellAll} /></li> : null}
+  else body = <>{shown.map((coin, index) => <Fragment key={coin.key}>
+    {index === firstHeld ? sellAll : null}
     <Row coin={coin} gap={index > 0 && index === firstHeld && !portfolio.sellAll} onSwap={onSwap} portfolio={portfolio} />
-  </Fragment>);
+  </Fragment>)}
+    {fold && firstHeld < 0 ? sellAll : null}
+    {fold && portfolio.smallTotal !== undefined ? <li><FoldedBalances {...fold} total={portfolio.smallTotal} /></li> : null}
+    {opened.map((coin) => <Row coin={coin} gap={false} key={coin.key} onSwap={onSwap} portfolio={portfolio} />)}</>;
   return (
     <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={clsx("pf-list", styles.list, coins === null ? "k-sk-list" : "")} ref={list}>
       {body}

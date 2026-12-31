@@ -1,8 +1,8 @@
-/** The Draw menu's tools, in its order. `points` is how many clicks place one. */
+/** The Draw menu's tools, in its order. `points` is how many clicks or taps place one, `hint` where. */
 export const DRAW_TOOLS = [
-  { id: "line", label: "Price line", points: 1, hint: "Click a price" },
-  { id: "trend", label: "Trend line", points: 2, hint: "Click where the line starts, then where it ends" },
-  { id: "measure", label: "Measure", points: 2, hint: "Click where to start, then where to stop" },
+  { id: "line", label: "Price line", points: 1, hint: "a price" },
+  { id: "trend", label: "Trend line", points: 2, hint: "where the line starts, then where it ends" },
+  { id: "measure", label: "Measure", points: 2, hint: "where to start, then where to stop" },
 ] as const;
 export type DrawTool = (typeof DRAW_TOOLS)[number]["id"];
 

@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 
 import { atomsText, atomsValue, qty } from "@blast/core/web/format.ts";
 import type { CommitBlocker } from "@blast/core/web/contracts/commit.ts";
-import { coinMoney, commitAmounts, commitRefusal, commitTerms, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPayCoin, type CommitRefusal, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
+import { coinMoney, commitAmounts, commitRefusal, commitTerms, toAtoms, walletRoom, type CommitInput, type CommitPayCoin, type CommitRefusal, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TradeBalance } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
@@ -30,7 +30,7 @@ import { WHY_TEXT_MESSAGES } from "../post/why-client";
 import { presaleViewerQuery } from "../queries";
 import { useSignInDraft } from "../sign-in-draft";
 import { useSocialViewer } from "../SignInGate";
-import { parseAtoms, sellPresetAtoms, typedPreset } from "../trade/trade-ticket.ts";
+import { parseAtoms, plainText, sellPresetAtoms, typedPreset, typedProblem, type TradeBlock } from "../trade/trade-ticket.ts";
 import { isOffered } from "../trades/trade-quote-view";
 import { commitButton, type CommitButton } from "./commit-button.ts";
 import type { CommitPhase } from "./commit-flow";
@@ -249,7 +249,8 @@ function useCommitPayment({ direct, swapCoin, quoteCoin, routed, active, busy, w
   const inputAtoms = routed ? payment.atoms : parseAtoms(direct.typed, quoteCoin.decimals);
   const insufficient = exceedsSpendable(inputAtoms, spendableAtoms(payBase, balance, walletFee));
   const refusal = commitRefusal(input) ?? (!routed && insufficient ? "insufficient" : null);
-  return { balance, payCoin, allocationUsed, payment, input, amounts: commitAmounts(input), insufficient, refusal };
+  const problem = typedProblem(direct.typed, payCoin.decimals);
+  return { balance, payCoin, allocationUsed, payment, input, amounts: commitAmounts(input), insufficient, refusal, problem, wrong: isWrong(problem, insufficient, refusal) };
 }
 
 const noToken = async () => null;
@@ -271,6 +272,7 @@ const NO_COINS: readonly WalletCoinView[] = [];
 const SHUT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["closed", "full", "allowlist"]);
 /** What the trader typed cannot go: the field turns red with the button. */
 const WRONG_AMOUNT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["min", "cap", "insufficient"]);
+const isWrong = (problem: TradeBlock | null, short: boolean, refusal: CommitRefusal) => problem !== null || short || WRONG_AMOUNT.has(refusal);
 
 /** A press while the last one still runs does nothing. */
 function useOneAtATime(run: () => Promise<void>): () => void {
@@ -316,7 +318,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   }, [amountRef]);
 
   const whyError = whyValidationMessage(why);
-  const { balance, payCoin, allocationUsed, payment, input, amounts, insufficient, refusal } = useCommitPayment({
+  const { balance, payCoin, allocationUsed, payment, input, amounts, insufficient, refusal, problem, wrong } = useCommitPayment({
     direct: { sale, viewer, payWith, typed, why, whyError, blockers, nowMs },
     swapCoin, quoteCoin, routed, active, busy, walletExpected: member, signedIn: session.signedIn, walletAddress, walletFee, walletCoinsState,
   });
@@ -345,7 +347,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   };
   const action: CommitButton & Readonly<{ id: string }> = {
     ...commitButton({
-      session, active, working: phase && BUSY_LABEL[phase], input, refusal, route: routed ? payment.state : null,
+      session, active, working: phase && BUSY_LABEL[phase], input, refusal, problem, route: routed ? payment.state : null,
       pays: paidAtoms === null ? null : { n: paidAtoms, scale: payCoin.decimals },
       paySymbol: payCoin.symbol, balance, short: insufficient, readingAgain,
     }, {
@@ -373,7 +375,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   };
   return {
     id, whyId, primaryId, detail, sale, place, onDetails, onChangeCoin, member, wallet: walletAddress ?? null, action, busy, off: busy || SHUT.has(refusal), refused, pending,
-    input, amounts, typed, setTyped, attachAmount, wrong: insufficient || WRONG_AMOUNT.has(refusal), held: held > 0 ? held : null, allocationUsed,
+    input, amounts, typed, setTyped, attachAmount, wrong, held: held > 0 ? held : null, allocationUsed,
     routed, payment, payCoin, quoteCoin, walletCoins, walletCoinsState, walletFee, balance, balancePending: session.sessionPending === true || (session.signedIn && walletCoinsState === "loading"),
     picking, setPicking, pickPayment, why, setWhy, whyError, thesisOpen, setThesisOpen,
   };
@@ -384,7 +386,7 @@ type Controls = Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }
 /** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
 function CommitPresets({ controls: { payCoin, walletFee, routed, input, typed, setTyped, off, member, balance } }: Controls) {
   const textOf = presetText(payCoin, walletFee, routed ? null : input);
-  return <AmountPresets disabled={off || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped(textOf?.(pick) ?? "")}
+  return <AmountPresets disabled={off || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped((pick && textOf?.(pick)) ?? "")}
     selected={(percents) => textOf ? typedPreset(typed, (text) => parseAtoms(text, payCoin.decimals), textOf, percents) : null} />;
 }
 
@@ -425,7 +427,7 @@ function CommitInputs({ controls }: Controls) {
   const { tokens } = commitTerms(input.sale, amounts.quote);
   return <>
     <AmountField
-      {...decimalFieldProps((text) => setTyped(sanitizeAmount(text, payCoin.decimals)))}
+      {...decimalFieldProps((text) => setTyped(plainText(text)))}
       aria-describedby={wrong ? primaryId : undefined}
       aria-invalid={wrong || undefined}
       disabled={off}

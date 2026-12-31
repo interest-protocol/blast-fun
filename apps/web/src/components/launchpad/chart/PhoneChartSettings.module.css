@@ -1,0 +1,30 @@
+/* One height for every step, so the chart above never moves while the reader changes it. */
+:global([data-blast-ui]) .sheet.sheet { block-size: min(24rem, 62svh); max-block-size: none; gap: .5rem; overflow: hidden; }
+/* The chart above the sheet is what is being changed: the page behind keeps its light. */
+:global(.k-scrim.k-scrim.k-scrim):has(+ * > .overChart) { -webkit-backdrop-filter: none; backdrop-filter: none; background: none; }
+.body { flex: 1 1 0; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; }
+.title { margin: .5rem 0; color: var(--ink-2); font-size: .8125rem; font-weight: 500; line-height: 1rem; }
+.title:first-child { margin-block-start: 0; }
+.seg { inline-size: 100%; min-inline-size: 0; }
+.scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+/* Each choice as wide as its words, so the longest reads whole on a 320 px phone. The one that is on carries its own face. */
+:global([data-blast-ui]) .seg.seg { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
+:global([data-blast-ui]) .seg.seg > :global(.k-thumb) { display: none; }
+:global([data-blast-ui]) .seg [role="radio"] { padding-inline: .25rem; font-size: .8125rem; }
+:global([data-blast-ui]) .seg [role="radio"][aria-checked="true"] { background: var(--c-selection, var(--raised)); }
+.rows { margin-block-start: .5rem; }
+.row.row.row {
+  display: flex; align-items: center; gap: .75rem;
+  inline-size: 100%; min-block-size: 2.75rem; padding: 0; border: 0; border-radius: 0; justify-content: flex-start;
+  background: transparent; color: var(--ink); font: inherit; font-size: .9375rem; font-weight: 500; text-align: start;
+}
+.row.row.row + .row { border-block-start: 1px solid var(--hair-2); }
+.row > svg:first-child { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
+.row > svg:last-child:not(:first-child) { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+.row > span:first-of-type { flex: 1 1 auto; min-inline-size: 0; }
+.row:disabled { opacity: .5; }
+.row:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.now { color: var(--ink-2); }
+/* The sheet closes by a pull, a tap on the chart or Escape. Keyboards and screen readers have a button too. */
+.close:not(:focus-visible) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.close:focus-visible { min-block-size: 2.75rem; border: 0; border-radius: var(--rd-m); background: var(--raised); color: var(--ink); }

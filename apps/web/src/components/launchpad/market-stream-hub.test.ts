@@ -1479,7 +1479,7 @@ test("coin stats with a 24h change, as blast-infra sends them, reach the screen'
   });
   // The frame this test has always sent carries a market cap and a curve's progress. Both used to be
   // decoded away here, along with the per-window flow and the health block; they arrive now.
-  const empty = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
+  const empty = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: null };
   assert.deepEqual(seen, [{
     poolKey: CURVE, checkpoint: 20, asOfMs: NOW + 20, price: "0.000088098231292", quoteUsd: { rate: "3.42000000", rateAsOf: 1_790_000_000_000 }, lifecycle: "live", holders: 412, holdersUnavailable: false,
     holderRead: { holders: 412, checkpoint: 20, atMs: NOW + 20 }, tradedSinceMs: NOW + 20 - 86_400_000,

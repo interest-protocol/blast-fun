@@ -242,6 +242,8 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 
 @media (max-width: 760px) {
   ol.toasts[data-sonner-toaster] {
+    /* A sheet with keys at its foot sets `--toast-top`; with a top and a height, the bottom gives way. */
+    top: var(--toast-top, auto);
     right: auto;
     width: min(calc(100vw - 1.5rem), 27rem);
     max-width: none;

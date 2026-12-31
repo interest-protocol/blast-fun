@@ -12,6 +12,10 @@ import type { ElementHandle, Locator, Page } from "playwright-core";
 import { alive, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
+
+/** An open Top 10 puts Trending in the server's first answer; closed, the browser reads it once Trending opens. */
+const TOP_CLOSED = { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ top: false })) };
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
@@ -234,7 +238,7 @@ test("phone: opening a coin keeps Home visible with only a progress line", async
   const transition = await page.evaluateHandle(() => {
     const frames = { blank: 0, loading: 0 };
     const sample = () => {
-      if (document.querySelector("[data-coin-identity]")?.getClientRects().length) return;
+      if (document.querySelector("[data-coin-identity] h1")?.getClientRects().length) return;
       if (!document.querySelector("[data-list-row]")?.getClientRects().length) frames.blank++;
       if (document.querySelector('[aria-label="Opening coin"]')) frames.loading++;
       requestAnimationFrame(sample);
@@ -297,11 +301,12 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
     assert.equal(await page.evaluate(() => window.scrollY), top);
     await link.tap();
-    const identity = page.locator("[data-coin-identity]");
+    // The coin page has no top bar on a phone: the coin itself starts the page.
+    const identity = page.locator("[data-coin-identity] h1");
     await identity.waitFor();
-    const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
     const coin = await identity.boundingBox();
-    assert.ok(header && coin && coin.y >= header.y + header.height, `${symbol} clears the phone header`);
+    assert.ok(coin && coin.y >= 0, `${symbol} opens at the top of its page`);
+    await eventually(async () => await page.locator("[data-shell-topbar]:visible").count() === 0, "a phone coin page has no top bar");
     await page.goBack({ waitUntil: "commit" });
     await link.waitFor();
     await eventually(() => page.evaluate(y => window.scrollY === y, top), `Back restores ${symbol}`);
@@ -326,7 +331,7 @@ test("phone: Back from a followed coin restores Following and focus on that coin
 });
 
 test("phone: Trending explains missing figures and leaves the chart clear on a narrow screen", async (t) => {
-  const { page } = await openHome(t, { frame: "phone" });
+  const { page } = await openHome(t, { frame: "phone", cookies: TOP_CLOSED });
   await page.setViewportSize({ width: 320, height: 640 });
   await page.route((url) => url.pathname === "/api/social/home", async (route) => {
     const url = new URL(route.request().url());
@@ -787,6 +792,46 @@ for (const frame of FRAMES) {
     assert.equal(await mark("MOON").count(), 0);
   });
 
+  test(`${frame}: live digits roll and the chart settles without moving the row`, async t => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await home.row("MOON").waitFor();
+    await showRow(home.page, frame, "AUG");
+    const row = home.row("AUG");
+    await row.waitFor();
+    await home.live({ scope: "home:graduated" });
+    await home.live({ scope: `pool:${poolOf(COINS.AUG!)}` });
+    // Start from a complete quote after the first snapshot, including the comparison price.
+    await stub.tick({ symbol: "AUG", cap: 151_000, change: 5.2, volume: 723 });
+    await eventually(async () => (await rowText(row)).includes("5.2%"), "starting percentage");
+    const resting = row.locator('[data-spark-tip][opacity="0"]');
+    await resting.waitFor({ state: "attached" });
+    const trace = await row.evaluateHandle(element => {
+      const heights: number[] = [];
+      const tip = element.querySelector("[data-spark-tip]")!;
+      const observer = new MutationObserver(() => {
+        if (Number(tip.getAttribute("opacity")) > 0) heights.push(element.getBoundingClientRect().height);
+      });
+      observer.observe(tip, { attributes: true });
+      return { heights, observer, height: element.getBoundingClientRect().height };
+    });
+    for (const reduced of [false, true]) {
+      await home.setReducedMotion(reduced);
+      const change = reduced ? 4.2 : 7.1;
+      await stub.tick({ symbol: "AUG", cap: reduced ? 148_000 : 178_000, change, volume: 724 });
+      await eventually(async () => (await rowText(row)).includes(`${change}%`), "latest percentage");
+      await resting.waitFor({ state: "attached" });
+      const rolling = await row.locator(".k-delta .rl > span").evaluateAll(digits => digits.map(digit => {
+        const { animationName, animationDuration } = getComputedStyle(digit);
+        return animationName !== "none" && parseFloat(animationDuration) > 0.01;
+      }));
+      assert.deepEqual(rolling, [!reduced, !reduced], "only the two changed percentage digits roll");
+      const samples = await trace.evaluate(({ heights, height }) => ({ heights: heights.splice(0), height }));
+      assert.equal(samples.heights.length > 0, !reduced, "only full motion draws the endpoint");
+      assert.ok(samples.heights.every(height => height === samples.height));
+    }
+    await trace.evaluate(({ observer }) => observer.disconnect());
+  });
+
   test(`${frame}: price, market cap, holders and covered volume tick live for each kind of coin`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
@@ -846,7 +891,7 @@ for (const frame of FRAMES) {
   });
 
   test(`${frame}: Trending requires a confirmed list, then reports worker lag only in Service status`, async (t) => {
-    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true });
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true, cookies: TOP_CLOSED });
     const { page } = home;
     const matchesTrending = (url: URL) => url.pathname === "/api/social/home";
     let recover = false;
@@ -1078,8 +1123,7 @@ for (const frame of FRAMES) {
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
     const line = ticker.locator(".tk-in").first();
     const animation = await line.getAttribute("class");
-    // Phone rows show the cue inline. Desktop draws a bubble over the coin.
-    const pop = trending.locator(frame === "phone" ? ".k-row-sub [data-side][data-tier]" : ".hm-pop");
+    const pop = trending.locator("[data-trade-rise]");
     await pop.waitFor();
     await pop.waitFor({ state: "detached" });
 
@@ -1172,7 +1216,7 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
     const [moonPop] = await popOn(home.page, "MOON");
     assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
-    assert.match(moonPop?.animation ?? "", /trade-in/, "the amount animates into the detail line");
+    assert.match(moonPop?.animation ?? "", /rise/, "the amount rises beside the price");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
@@ -1640,7 +1684,11 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
   await openQuickBuySettings(page);
+  // One comma before three digits is 1000 to one trader and 1.000 to another: it stays out, and the page says why.
   await custom.fill("1,000");
+  await page.locator("[data-sonner-toast]").getByText("1,000 can be read two ways").waitFor();
+  assert.equal(await custom.inputValue(), "");
+  await custom.fill("1000");
   assert.equal(await custom.inputValue(), "1000");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
@@ -1662,7 +1710,9 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.equal(await custom.inputValue(), "1000000000");
   assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
-  await custom.fill("1.2.3");
+  await custom.fill("");
+  await custom.pressSequentially("1.2.3");
+  assert.equal(await custom.inputValue(), "1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
   await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor({ state: "attached" });

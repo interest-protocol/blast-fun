@@ -5,6 +5,7 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { COLUMN_WORD, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
@@ -74,7 +75,12 @@ const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ t
 
 export type AppHomePrefs = Readonly<{
   focus?: boolean;
+  /** The Top 10 strip. Open until the reader closes it, so only a close is kept. */
   top?: boolean;
+  /** The desktop's Your coins and Live panels. Shown until the reader hides them. */
+  side?: boolean;
+  /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
+  columns?: readonly LaunchColumn[];
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -133,7 +139,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
 });
 
 /** Each lane's one-word title. */
-export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Bonding", graduated: "Graduated" });
+export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = COLUMN_WORD;
 
 export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   new: "No new launches",
@@ -206,11 +212,6 @@ function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
   return Object.keys(ranges).length === 0 ? NO_TAB_FILTER : { ranges };
 }
 
-/** The amount as typed, with a comma decimal (`2,5`) read as a point. */
-export function quickAmountOf(typed: string): string {
-  return typed.trim().replace(",", ".");
-}
-
 /** The query keys and value of the old Following tab's links: `/?tab=following`, and V1's `/?src=following`. */
 export const FOLLOWING_LINK_KEYS = ["tab", "src"] as const;
 
@@ -238,7 +239,9 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   const prefs = raw as Record<string, unknown>;
   return {
     ...(prefs.focus === true && { focus: true }),
-    ...(prefs.top === true && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...(prefs.side === false && { side: false }),
+    ...columnsPref(prefs.columns),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -252,6 +255,12 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
+}
+
+/** Blast's own order is the default, which the cookie leaves out. */
+function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
+  const columns = savedColumns(value);
+  return columns ? { columns } : {};
 }
 
 /** Top is the default, which the cookie leaves out. */
@@ -295,7 +304,9 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   return encodeURIComponent(JSON.stringify({
     ...(prefs.focus && { focus: true }),
-    ...(prefs.top && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...(prefs.side === false && { side: false }),
+    ...columnsPref(prefs.columns),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
@@ -312,9 +323,7 @@ export type LiveFigures = Readonly<{
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
   changeWindow: HomeTrendingWindow;
-  /** The same move from the read alone: the stream's above can keep a trade that has left the window since. */
-  readChangeBps: number | null;
-  /** Nobody traded it for a day: its USD price only followed its quote, so no list ranks its move, and its line is the last one seen. */
+  /** Nobody traded it for a day: its USD price only followed its quote, so it shows no move, and its line is the last one seen. */
   quiet?: true;
   /** A full day's read of its curve counted no trade: a known zero, where a gap in the read is not. */
   untraded?: true;
@@ -370,7 +379,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "readChangeBps" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
+type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
   if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
@@ -444,23 +453,20 @@ function moveSinceOpen(row: AppHomeCoin, figures: Figures, window: HomeTrendingW
   return current ? changeBps(figures.priceUsd, row.live_inputs?.open_window_usd ?? null) : null;
 }
 
-type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow" | "readChangeBps">;
+type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow">;
 
-/** The move over the picked window: the stream's, else the read's (`readChange`). `dayRead`: the 24 h move without the stream. */
-function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, dayRead: number | null): WindowChange {
+/** The move over the picked window: the stream's, else the read's (`readChange`). */
+function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): WindowChange {
   const window = live.window ?? "24h";
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
   const streamed = streamedChange(live.stat, window, latest);
-  const read = readChange(row, figures, live, window);
-  const readBps = read.changeWindow === "24h" ? dayRead : read.changeBps;
-  if (streamed == null) return { ...read, readChangeBps: readBps };
-  return { changeBps: streamed, changeWindow: window, readChangeBps: read.changeWindow === window ? readBps : null };
+  return streamed == null ? readChange(row, figures, live, window) : { changeBps: streamed, changeWindow: window };
 }
 
 /** The read's comparison for the picked window, else the 24 h move labelled 24h. */
-function readChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, window: HomeTrendingWindow): Omit<WindowChange, "readChangeBps"> {
+function readChange(row: AppHomeCoin, figures: Figures, live: LiveInputs, window: HomeTrendingWindow): WindowChange {
   const minute = window === "1m" ? minuteMove(row, figures, live) : null;
   if (minute != null) return { changeBps: minute, changeWindow: "1m" };
   const until = row.live_inputs?.baselines_until_ms;
@@ -545,10 +551,10 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   figures = withMetric(row, priceOnly ? figures : quoted, live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
-  const change = windowChange(row, figures, live, quoted.changeBps);
+  const change = windowChange(row, figures, live);
   if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
   if (live.price === null && row.lifecycle === "migrated") {
-    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null, readChangeBps: null };
+    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null };
   }
   return { ...figures, ...change };
 }
@@ -558,7 +564,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const figures = marketFigures(row, live);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  // The dollar move of a coin quiet for a day is its quote's drift: shown, but never ranked or drawn as its line.
+  // The dollar move of a coin quiet for a day is its quote's drift, so it is never shown, ranked or drawn as its line.
   // The first trade after a quiet day makes the move its own at once and for a day: a newer count of trades in a window inside
   // the day (DEX swaps or the tape) proves it, or a trade the read missed (`tradedAfterRead`).
   const since = tradedAfterRead(row, live, recentVolume);

@@ -1,17 +1,19 @@
 /* Sized by its column, never by the canvas inside it, so a narrower window narrows the chart. */
-.chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; container-type: inline-size; }
+.chart { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-inline-size: 0; container-type: inline-size; }
 
 /*
  * `--kline-base` is the plot's height, set by the chart (price, volume, time axis); `--kline-grow`
  * (the coin chart's card, Chart.module.css) is the window's spare height the price pane takes on a
  * large screen. The loading and empty blocks take the same height, so the chart arrives without a jump.
  */
-.chart { --kline-plot-height: 26rem; }
+.chart { --kline-plot-height: 26rem; block-size: calc(var(--kline-base, var(--kline-plot-height)) + var(--kline-grow, 0rem)); }
 /*
  * The vertical swipe stays the page's, so a finger on the chart still scrolls; a sideways drag moves the readout.
  * The library's own container is set the same way when the chart starts.
  */
-.plot { position: relative; inline-size: 100%; block-size: calc(var(--kline-base, var(--kline-plot-height)) + var(--kline-grow, 0rem)); overflow: hidden; touch-action: pan-y; }
+.plot { position: relative; inline-size: 100%; block-size: 100%; overflow: hidden; touch-action: pan-y; }
+/* Over a phone's open trade sheet the plot takes the room above it, and leaves the rest of its own empty (chart-above.ts). */
+:global([data-chart-above]) .plot { block-size: var(--chart-above); margin-block-end: var(--chart-above-left); }
 .loading, .sized {
   /* The plot, as the chart sizes it in px: price 290 + volume 100 + 1 + axis 25 = 416, which 26rem matches at the default text size (phone: price 403, its volume on the floor, + axis 25 = 428). */
   --kline-plot-height: 26rem;
@@ -26,79 +28,72 @@
   .chart, .loading, .sized { --kline-plot-height: 428px; }
 }
 
-/*
- * The bar under the pointer or finger, on a card over the top of the plot while one is on it:
- * one row on a wide chart, two on a narrow one. It floats, so it never moves the page, and it
- * takes no touches, so the finger keeps scrubbing under it.
- */
-.readoutRegion { position: absolute; inset-block-start: .5rem; inset-inline: .5rem; z-index: 4; pointer-events: none; }
-.readout {
+/* Keep the prices in the same place as the pointer, finger or keyboard steps through time. Its rows are held before the first candle, so the plot never moves down. */
+.readoutRegion { --readout-rows: 1; box-sizing: border-box; min-block-size: calc(var(--readout-rows) * 1.125rem + .5rem); padding: .25rem .5rem; min-inline-size: 0; }
+.readout, .readoutPrices, .readoutStats, .readoutMeta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 .75rem;
-  inline-size: fit-content;
-  max-inline-size: 100%;
+  align-items: baseline;
+  gap: 0 .625rem;
+}
+.readout {
   margin: 0;
-  padding: .25rem .5rem;
-  overflow: hidden;
-  border-radius: var(--r-inner);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
   color: var(--ink-2);
-  font-size: .8125rem;
+  font-size: .75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.5rem;
+  line-height: 1.125rem;
   white-space: nowrap;
 }
-.readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
-@container (max-width: 720px) {
-  .readout[data-latest-bar]:not([data-no-trades]) .readoutTime { display: none; }
-}
-@container (max-width: 560px) {
-  .readout[data-latest-bar]:not([data-no-trades]) .readoutLine,
-  .readout[data-latest-bar][data-no-trades] .readoutPrices { display: none; }
-  .readout[data-latest-bar] .readoutPrices { flex-wrap: nowrap; gap: .375rem; }
-  .readout[data-latest-bar] .readoutPrices > [data-side] { display: none; }
-}
-.readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
-.readoutTime { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); font-weight: 600; }
-.readoutTag {
-  padding: 0 .375rem;
-  border-radius: var(--r-inner);
-  background: var(--raised);
-  color: var(--muted);
-  font-size: .75rem;
-  font-weight: 600;
-  line-height: 1.125rem;
-}
-.readoutPrices { display: inline-flex; gap: .625rem; }
-.readoutPrices[data-side="up"] .price { color: var(--coin-chart-up); }
-.readoutPrices[data-side="down"] .price { color: var(--coin-chart-down); }
-.readoutPrices [data-side="up"] { color: var(--coin-chart-up); }
-.readoutPrices [data-side="down"] { color: var(--coin-chart-down); }
-/* Time and volume share a line on a narrow chart; a wide one sets them as one row with the prices between. */
-.readoutLine { display: contents; }
-.readoutVolume { order: 1; }
+.readout time { color: var(--muted); }
+.readout abbr { color: var(--muted); text-decoration: none; }
+.readoutPrices { color: var(--ink); font-weight: 500; }
+.readoutPrices[data-side="up"] .price, .readoutStats > [data-side="up"] { color: var(--coin-chart-up); }
+.readoutPrices[data-side="down"] .price, .readoutStats > [data-side="down"] { color: var(--coin-chart-down); }
 .price sub { font-size: .75em; line-height: 0; }
 
-/* Narrow charts: time and volume on the first line, prices under them; the narrowest wrap the prices once more. */
-@container (max-width: 560px) {
-  .readout { gap: 0 .5rem; font-size: .75rem; line-height: 1.25rem; }
-  .readoutPrices { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 0 .5rem; }
-  /* Long figures ($1.2298K) stand closer, so most phones set the four on one line. */
-  .readoutPrices[data-long] { gap: 0 .375rem; }
-  .readoutLine { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; min-width: 0; }
-  .readout[data-no-trades] .readoutVolume { display: none; }
+.styleShort { display: none; }
+
+/* Reserve the same rows for short and precise values so a new digit never resizes the plot. */
+@container (width < 58rem) {
+  .readoutRegion { --readout-rows: 2; }
+  .readout { display: grid; grid-template-columns: auto 1fr; grid-template-rows: repeat(2, 1.125rem); }
+  .readoutPrices { grid-column: 1 / -1; }
+  .readout, .readoutPrices, .readoutStats, .readoutMeta { column-gap: .5rem; }
+}
+@container (width < 29rem) {
+  .readoutRegion { --readout-rows: 3; padding-inline: var(--coin-chart-heading-inset, 0px); }
+  .readout { grid-template-columns: 1fr auto; grid-template-rows: auto 1.125rem; }
+  .readoutPrices, .readoutStats { display: grid; grid-template-rows: repeat(2, 1.125rem); }
+  .readoutPrices { grid-column: 1; grid-template-columns: repeat(2, 1fr); column-gap: .25rem; }
+  .readoutStats { text-align: end; }
+  .readoutMeta { grid-column: 1 / -1; }
 }
 
-/* The last-price tag already carries Last. Leave it clear when the newest candle is the high. */
-@container (max-width: 360px) {
-  .readout[data-history-range] > :nth-child(3):not(:last-child) { display: none; }
+/*
+ * A phone's coin page gives the candles the height: the newest candle's prices and change stand over the plot's own top
+ * gap in one line, never in a finger's way. A candle being read, or the last known one, adds when it was and its volume.
+ */
+@media (max-width: 760px), (orientation: landscape) and (min-width: 540px) and (max-height: 500px) and (pointer: coarse) {
+  :global([data-coin-page]) .chart { position: relative; grid-template-rows: minmax(0, 1fr); }
+  :global([data-coin-page]) .readoutRegion { position: absolute; inset: 0 0 auto; z-index: 2; min-block-size: 0; padding-block: .125rem 0; pointer-events: none; }
+  /* Two lines and no more. The volume gives way on the narrowest screens. */
+  :global([data-coin-page]) .readout { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); grid-template-rows: repeat(2, 1rem); gap: 0 .5rem; font-size: .6875rem; line-height: 1rem; }
+  :global([data-coin-page]) .readoutPrices { display: flex; grid-column: 1 / -1; gap: 0 .5rem; }
+  :global([data-coin-page]) :is(.readoutStats, .readoutMeta) { display: flex; gap: 0 .5rem; min-inline-size: 0; }
+  :global([data-coin-page]) .readoutMeta { grid-column: 2; min-inline-size: max-content; }
+  :global([data-coin-page]) .readoutStats > :last-child:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
+  :global([data-coin-page]) .readout:not([data-latest-bar]) { inline-size: fit-content; max-inline-size: calc(100% - 4rem); background: color-mix(in srgb, var(--card) 80%, transparent); }
+  /* The change drops out whole where four long caps need its room. */
+  :global([data-coin-page]) .readout[data-latest-bar] { display: flex; flex-wrap: wrap; block-size: var(--readout-prices, 1rem); overflow: hidden; margin-inline-end: 4rem; }
+  :global([data-coin-page]) .readout[data-latest-bar] .readoutMeta { order: -1; }
+  :global([data-coin-page]) .readout[data-latest-bar] .readoutMeta:not(:has(.styleShort)) { display: none; }
+  :global([data-coin-page]) .readout[data-latest-bar] :is(time, .styleName, .readoutStats > :last-child:not(:first-child)) { display: none; }
+  :global([data-coin-page]) .readout[data-latest-bar] .styleShort { display: inline; }
 }
 
-@container (max-width: 345px) {
-  .readout[data-latest-bar] .readoutPrices > :is(:nth-child(2), :nth-child(3)) { display: none; }
+/* Four precise caps on the narrowest phones: the low and the close go under the open and the high, so none is cut. */
+@container (width < 22rem) {
+  :global([data-coin-page]) .readout { --readout-prices: 2rem; grid-template-rows: 2rem 1rem; font-size: .75rem; }
+  :global([data-coin-page]) .readoutPrices { display: grid; grid-template: repeat(2, 1rem) / repeat(2, max-content); }
 }
 
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */
@@ -136,6 +131,9 @@
 .drawing[data-place~="middle"] { inset-block-start: 50%; }
 .drawing[data-place="upper"] { inset-block-start: 6.75rem; }
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
+/* The list asked for one candle: a press on the plot picks it, also under a mark. */
+.plot[data-asked], .plot[data-asked] * { cursor: pointer !important; }
+.plot[data-asked] ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 /* With a tool in hand a click on a mark places the point under it, and opens no card. */
 .plot:has([data-drawing]) ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 
@@ -145,14 +143,13 @@
   --print-x: calc(100% - 5rem);
   --print-line: 0px;
   --side: var(--up);
-  --wash: var(--up-soft);
   position: absolute;
   inset-block-start: 1.5rem;
   inset-inline-start: clamp(0px, var(--print-x), 100%);
   pointer-events: none;
   z-index: 3;
 }
-.print:has([data-solid-activity="sell"]) { --side: var(--down); --wash: var(--down-soft); }
+.print:has([data-solid-activity="sell"]) { --side: var(--down); }
 .print > [data-chart-last-trade] {
   display: flex;
   align-items: center;
@@ -160,9 +157,7 @@
   position: absolute;
   inset-inline-end: -.625rem;
   padding: .25rem .5rem;
-  background: linear-gradient(var(--wash), var(--wash)), var(--card);
-  border-radius: var(--rd-m);
-  font-size: .8125rem;
+  font-size: .75rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--muted);
@@ -180,5 +175,5 @@
   inset-block-start: 1.625rem;
   block-size: var(--print-line);
   border-inline-start: 1px dashed var(--side);
-  opacity: .65;
+  opacity: .35;
 }

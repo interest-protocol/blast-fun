@@ -752,6 +752,25 @@ test("phone: the profile menu opens Sound above the coin trade dock", async (t) 
   await page.getByRole("dialog", { name: "Sound", exact: true }).waitFor();
 });
 
+test("phone: the chart leaves a drag from the screen's left edge to the browser, for the swipe back", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
+  const plot = page.locator("[data-kline-plot]").first();
+  await plot.locator("canvas").first().waitFor();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    addEventListener("touchmove", (event) => { if (event.defaultPrevented) root.dataset.claimed = ""; });
+  });
+  const claims = async (x: number) => {
+    await page.evaluate(() => { delete document.documentElement.dataset.claimed; });
+    const box = (await plot.boundingBox())!;
+    await swipe(page, x, box.y + box.height / 2, 90, 0);
+    return page.evaluate(() => "claimed" in document.documentElement.dataset);
+  };
+  // The chart takes a while to listen after its first canvas; a drag further in says when it does.
+  await eventually(() => claims(120), "a drag further in to move the chart");
+  for (const x of [1, 12, 23]) assert.equal(await claims(x), false, `a drag from ${x} px is the browser's`);
+});
+
 test("phone: the shared header keeps Sound and notifications in the profile menu", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/settings", signedIn: true, reducedMotion: true });
   const header = page.locator("[data-shell-topbar]");
@@ -823,6 +842,19 @@ test("phone: the Top 10 scrolls between the wallet and tabs, then scrolls away",
 test("phone: Profile opens live service details, refreshes and restores focus without a dock slot", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 568 });
+  // What the live connection and the health read did, for the message of a failure.
+  const heard: string[] = [];
+  const hear = (what: string) => heard.push(`${new Date().toISOString().slice(14, 23)} ${what}`);
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname === "/api/social/health" || pathname === "/api/launchpad/market/ticket") hear(`${response.status()} ${pathname}`);
+  });
+  page.on("websocket", (socket) => {
+    if (!socket.url().includes("/v1/socket")) return;
+    hear("socket opens");
+    socket.on("framereceived", ({ payload }) => { if (/^event: (status|close|set)\n/.test(String(payload))) hear(String(payload).replace(/\s+/g, " ").slice(0, 160)); });
+    socket.on("close", () => hear("socket closes"));
+  });
   await row("MOON").first().waitFor();
   await live({ scope: "home_lanes" });
   const nav = page.getByRole("navigation", { name: "Main" });
@@ -835,7 +867,9 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
-  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 });
+  await sheet.getByText("Services online", { exact: true }).waitFor({ timeout: 30_000 }).catch(async (cause: unknown) => {
+    throw new Error(`The sheet reads "${(await sheet.innerText()).replace(/\s+/g, " ")}" after:\n${heard.join("\n")}`, { cause });
+  });
   await sheet.getByText("Live", { exact: true }).waitFor();
   await sheet.getByText("Sui connection", { exact: true }).waitFor();
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/social/health");

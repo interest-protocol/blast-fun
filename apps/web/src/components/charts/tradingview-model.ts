@@ -235,17 +235,12 @@ export function distinctTicks(
   return labels;
 }
 
-/** What one wheel event over an interactive chart does (audit F41). */
-export type WheelAction = "zoom" | "pan" | "page";
+export type WheelAction = "zoom" | "pan" | "pointerZoom";
 
-/**
- * Ctrl/⌘ + wheel (and a trackpad pinch, which browsers send as Ctrl + wheel) zooms.
- * A sideways swipe pans the chart, so it never turns into browser Back.
- * A vertical wheel belongs to the page.
- */
+/** Plain wheel zooms from the right. Ctrl/⌘ and trackpad pinches keep the pointer anchored. */
 export function wheelAction(event: Pick<WheelEvent, "ctrlKey" | "metaKey" | "deltaX" | "deltaY">): WheelAction {
-  if (event.ctrlKey || event.metaKey) return "zoom";
-  return Math.abs(event.deltaX) > Math.abs(event.deltaY) ? "pan" : "page";
+  if (event.ctrlKey || event.metaKey) return "pointerZoom";
+  return Math.abs(event.deltaX) > Math.abs(event.deltaY) ? "pan" : "zoom";
 }
 
 /** Wheel pixels, whatever unit the device reports them in. */

@@ -13,6 +13,7 @@ import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fi
 import { coinOpensQuery } from "#web/components/social/prices/use-coin-returns.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { rangeMoves } from "../../../../test/fixtures/social/range-tiles.ts";
 
 /**
  * Every figure here is unlike every other, on purpose. A row wired to the wrong source does not
@@ -96,7 +97,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
 }
 
 function chips(doc: Document): readonly string[] {
-  return [...doc.querySelectorAll('[data-return-window]')].map((one) => one.textContent ?? "");
+  return rangeMoves(doc);
 }
 
 /** A fact in the desktop header's line (Liquidity, 24h volume, Holders) or the row under the chart. */
@@ -116,12 +117,12 @@ function checkRow(doc: Document, label: string): string | undefined {
 }
 
 
-test("price returns run from one hour to launch and keep zero distinct from missing", () => {
+test("chart shortcuts keep zero distinct from a missing return", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": 810, "30d": -1250, all: 0 });
   const shown = chips(doc);
-  assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
-  assert.ok(shown[2]?.startsWith("1D"));
-  assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M−12.5% Launch0.00%");
+  assert.ok(shown[0]?.startsWith("1D"));
+  assert.equal(shown.slice(1).join(" "), "1W+8.10% 1M−12.5% 3M— 1Y— Launch0.00%");
+  assert.match(doc.querySelector('[data-return-window="24h"]')!.getAttribute("aria-label")!, /1h [+]1.20%.*6h −3.40%/);
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
@@ -139,7 +140,7 @@ test("the dev's picture opens their profile wherever the page names them; a dev 
   assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
   const room = (author?: { callsign: string; avatarUrl: string | null }) => paint({}, "live", undefined, { author }).querySelector("[data-coin-chart-header] .creator")?.classList.contains("pictureRoom");
   assert.deepEqual([room(), room({ callsign: "nova", avatarUrl: null })], [true, false], "the picture's place is kept until it lands");
-  assert.ok(paint({}, "live").querySelector('[data-coin-chart-header] .addresses > [href="#promote"] + .creator:last-child'), "last in its row, so its late picture moves nothing and a missing one leaves no hole");
+  assert.ok(paint({}, "live").querySelector('[data-coin-chart-header] .addresses > .coinAddress ~ .creator:last-child'), "last in its row, so its late picture moves nothing and a missing one leaves no hole");
 });
 
 test("a missing return is a dash, a return still being read is blank, and both keep the shortcut", () => {
@@ -149,10 +150,10 @@ test("a missing return is a dash, a return still being read is blank, and both k
   assert.equal(chips(paint()).at(-1), "Launch");
 });
 
-test("a period from before the coin had a price is not offered", () => {
+test("a period before the first price stays reachable without inventing a return", () => {
   const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": null, "30d": null, all: 6200 });
-  assert.deepEqual([...doc.querySelectorAll("[data-return-window]")].map((tile) => tile.getAttribute("data-return-window")), ["1h", "6h", "24h", "all"]);
-  assert.equal(chips(doc).at(-1), "Launch+62%");
+  assert.deepEqual([...doc.querySelectorAll("[data-return-window]")].map((tile) => tile.getAttribute("data-return-window")), ["24h", "7d", "30d", "90d", "365d", "all"]);
+  assert.deepEqual(chips(doc).slice(1), ["1W", "1M", "3M—", "1Y—", "Launch+62%"]);
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
@@ -182,7 +183,7 @@ test("Top 10 is the ten largest holders' share, not the dev's", () => {
   const doc = paint();
   assert.equal(cell(doc, "Top 10"), "Top 1012%");
   assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
-  assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% · hasn\u2019t soldThe dev holds 43.2% and has never sold");
+  assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% hasn\u2019t soldThe dev holds 43.2% and has never sold");
 });
 
 // A phone hides the rule in this narrow cell, so its name must carry it for the tap and for a screen reader.
@@ -211,77 +212,17 @@ test("a coin still on its curve draws the progress block, not the market row", (
   assert.equal(cell(doc, "Buyers"), undefined, "no row, so no cell -- not a cell with a dash in it");
   assert.ok(doc.querySelector('[aria-label="Launch progress"]'), "the progress block stands in its place");
   // The windows still move: the chips ride the chart header, which both lifecycles draw.
-  assert.ok(doc.body.textContent?.includes("1h+1.20%"), "the move chips are drawn on a curve coin too");
+  assert.ok(doc.querySelector('[data-return-window="24h"]')?.getAttribute("aria-label")?.includes("1h +1.20%"), "the move chips are drawn on a curve coin too");
 });
 
 // The facts, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
-// On desktop the header carries volume and holders beside the cap and the price; the row keeps the rest, so none repeats.
-test("the header reads volume and holders, and the row the rest, each figure against its own label", () => {
+// On desktop the header carries volume, liquidity and holders beside the cap and the price; the row keeps the rest, so none repeats.
+test("the header reads volume, liquidity and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "24h volume$1KLiquidity$11KHolders212ATH00.0KSupply1B", "The high keeps its place while the trade history is read");
   const row = [...doc.querySelectorAll('[aria-label="Market overview"] [data-market-fact]:not([data-in-header])')];
-  assert.equal(row.map((one) => one.textContent).join(""), "Liquidity$11KBuyers3Top 1012%FDV$53.9K");
+  assert.equal(row.map((one) => one.textContent).join(""), "Buyers3Top 1012%FDV$53.9K");
 });
-
-// Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its
-// sides. 900 bought against 100 sold is 90% buying by 3 wallets; inverted it reads 10% by 7.
-test("the bar's buying side is the buying side, dollars and wallets both", () => {
-  const doc = paint();
-  const buy = doc.querySelector('[class*="pressureBuy"][class*="pressure"]') ?? doc.querySelector("rect[class*=pressureBuy]");
-  const sell = doc.querySelector("rect[class*=pressureSell]");
-  assert.equal(buy?.getAttribute("x"), "0", "the buying rect starts at the left edge");
-  assert.equal(buy?.getAttribute("width"), "90", "900 bought of 1,000 is 90% of the track");
-  assert.equal(sell?.getAttribute("x"), "90");
-  assert.equal(sell?.getAttribute("width"), "10");
-  const buySide = doc.querySelector('[class*="pressureBuySide"]')?.textContent;
-  const sellSide = doc.querySelector('[class*="pressureSellSide"]')?.textContent;
-  assert.equal(buySide, "Buying $9003 wallets", "the buying side carries the buyers");
-  assert.equal(sellSide, "7 wallets$100 Selling", "the selling side carries the sellers");
-  const spoken = doc.querySelector("svg[class*=pressureTrack]")?.getAttribute("aria-label");
-  assert.equal(spoken, "Buying 90% of the window's dollars, selling 10%");
-});
-
-// The board's middle figure. 900 bought against 100 sold is a net of +$800, and the window it is of
-// comes from the read, not from whatever range the chart is drawing: a trader who reads "net +$800"
-// under a weekly chart will take it for the week unless the line says which window it is.
-test("the net says which way the window leaned, and which window", () => {
-  const net = paint().querySelector('[class*="pressureNet"]')?.textContent;
-  assert.equal(net, `Net +$800 \u00b7 ${fixtureMarket().activity.window}`);
-});
-
-// A net of nothing carries no sign: a window that bought and sold the same did not lean, and "+$0"
-// says it leaned up. A losing window carries a true minus, not a hyphen, beside the percentages.
-test("a flat window and a selling window read as themselves", () => {
-  const same = { ...fixtureMarket().activity, buyers: 1, sellers: 1, bought: [trade("500")], sold: [trade("500")] };
-  assert.match(paint({ activity: same }).querySelector('[class*="pressureNet"]')?.textContent ?? "", /^Net \$0 /);
-  const down = { ...same, bought: [trade("100")], sold: [trade("900")] };
-  assert.match(paint({ activity: down }).querySelector('[class*="pressureNet"]')?.textContent ?? "", /^Net \u2212\$800 /);
-});
-
-// Breakage 3 of the bar: an unpriced side counted as nothing. Four wallets sold and the read could
-// price none of it; the old sum called that $0 and printed "100% buying", over a window that was
-// not bought at all.
-test("a side the read could not price is not a side that sold nothing", () => {
-  const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 1, sellers: 4, bought: [trade("900")], sold: [trade(null)] } });
-  assert.equal(doc.querySelector("rect[class*=pressureBuy]"), null, "no split can be stated, so no bar is drawn");
-  assert.doesNotMatch(doc.body.textContent ?? "", /100% buying/);
-  assert.doesNotMatch(doc.body.textContent ?? "", /Net /, "and no net, which would be the same claim in dollars");
-  // The band still holds its height, so the chart above it does not drop when a later read lands.
-  // It holds it by carrying the filled row's own three cells, blank: a single blank span agreed with
-  // the filled row only while that row stayed one line, and measured at a 534px card it did not.
-  const band = doc.querySelector("[class*=pressure][data-empty]");
-  assert.ok(band, "the empty band keeps its place");
-  assert.equal(band.querySelectorAll('[class*="pressureBuySide"], [class*="pressureNet"], [class*="pressureSellSide"]').length, 3);
-});
-
-// A window with some unpriced trades states its split over what it could price, and says how many
-// it left out rather than folding them in at zero.
-test("a partly unpriced window counts what it can and says what it left out", () => {
-  const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 2, sellers: 2, bought: [trade("900"), trade(null)], sold: [trade("100")] } });
-  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "Buying $9002 wallets");
-  assert.match(doc.body.textContent ?? "", /1 trade left out: no price/);
-});
-
 
 // Breakages 6 and 7: the bands moved, and the verdict words swapped between states. Each case sits
 // on an edge, so a band that shifts by one basis point in either direction changes a word here.
@@ -300,12 +241,12 @@ test("the bands and their words, on the edges", () => {
   // Jose, 2026-12-19: holding first, then selling. A sale has no band of its own until the indexer
   // gives what the dev bought, so a dev holding 0.1% who sold is judged on the 0.1%.
   assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Low risk");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0.1% · soldThe dev holds 0.1% and has sold");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0% · soldThe dev holds 0% and has sold");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 510, sold: false }, net_usd: null } }), "Dev"), "DevHolds 5.1% · hasn\u2019t soldThe dev holds 5.1% and has never sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0.1% soldThe dev holds 0.1% and has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0% soldThe dev holds 0% and has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 510, sold: false }, net_usd: null } }), "Dev"), "DevHolds 5.1% hasn\u2019t soldThe dev holds 5.1% and has never sold");
   const held = paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 3_480, sold: true }, net_usd: null } });
   assert.equal(verdictOf(held), "High risk");
-  assert.match(checkRow(held, "Dev") ?? "", /DevHolds 34\.8% · sold/);
+  assert.match(checkRow(held, "Dev") ?? "", /DevHolds 34\.8% sold/);
 });
 
 // A check with no figure is not shown (Jose's risk rules): a sale's coin has no launcher to measure,
@@ -318,16 +259,16 @@ test("a check with no figure draws no row, and the level stands on the rest", ()
   assert.equal(checkRow(empty, "Largest holder"), undefined);
 });
 
-test("USD high is the chart's own high at the supply in circulation, and a coin without one has no figure", () => {
-  const figure = (usd: number | null) => paint({}, "migrated", undefined, { highUsd: usd }).querySelector('[data-market-fact="USD high"] dd')?.textContent;
+test("ATH is the chart's own high at the supply in circulation, and a coin without one has no figure", () => {
+  const figure = (usd: number | null) => paint({}, "migrated", undefined, { highUsd: usd }).querySelector('[data-market-fact="ATH"] dd')?.textContent;
   assert.match(figure(1e-6) ?? "", /^\$/);
-  assert.equal(figure(null), undefined);
+  assert.equal(figure(null), "—No figure");
 });
 
-test("USD high keeps the historical cap for a chart without dollars, and explains gaps", () => {
+test("ATH keeps the historical cap for a chart without dollars, and explains gaps", () => {
   for (const complete of [true, false]) {
     const doc = paint({ recorded_high: { usd: "41000", at_ms: Date.UTC(2026, 11, 12, 10, 4, 8), all_stamped: complete } }, "migrated", undefined, { highUsd: null });
-    const high = doc.querySelector('[data-market-fact="USD high"] button')!;
+    const high = doc.querySelector('[data-market-fact="ATH"] button')!;
     assert.equal(high.textContent, complete ? "$41K" : "$41K*");
     const note = high.getAttribute("aria-description")!;
     assert.match(note, /2026-12-12 10:04:08 UTC/);

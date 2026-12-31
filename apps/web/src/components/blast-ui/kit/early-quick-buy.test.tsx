@@ -34,7 +34,7 @@ function paint(html: string) {
 
 test("a Buy answers a press the page could not take yet, and only that one", async () => {
   let buys = 0;
-  for (const form of ["desktop", "phone", "phone-card", "phone-post"] as const) {
+  for (const form of ["desktop", "phone", "phone-post"] as const) {
     const buy = (state: Readonly<{ busy?: boolean; disabled?: boolean }> = {}) =>
       <QuickBuy amount="2" coin="SUI" form={form} label="Quick buy 2 SUI of Paper Moon" onClick={() => { buys += 1; }} signs {...state} />;
     buys = 0;

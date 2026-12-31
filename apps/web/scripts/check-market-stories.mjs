@@ -247,7 +247,9 @@ async function checkNestedAction(page, parent, link) {
 
 const PRICE_ROW = {
   quote: '[data-bonding-coin] [data-no-price]', price: '[data-bonding-coin] [data-cap-price]',
-  header: '[data-coin-chart-header]', activity: '[data-price-row-anchor]',
+  header: '[data-coin-chart-header]',
+  // A phone keeps the activity out of sight until its tab is pressed, so the chart stands for what is under the header.
+  chart: '[data-price-row="chart"]', activity: '[data-price-row="activity"]',
 };
 
 // Pool prices count atoms (9 decimals in SUI, 6 in this coin), so each is a thousandth of itself in SUI, then times $2.
@@ -273,7 +275,7 @@ async function checkPriceRow(page) {
   const cap = page.locator(PRICE_ROW.quote + ' strong:not([aria-hidden])');
   const held = page.locator(PRICE_ROW.price + ' strong[aria-hidden="true"]');
   const trade = page.locator('[data-solid-activity="buy"]');
-  // Two frames on, so a move the step causes has been laid out. The cap's row has no box of its own on a phone: its figure is measured.
+  // Two frames on, so a move the step causes has been laid out. Neither the cap's row nor the price's has a box of its own on a phone: their figures are measured.
   const measure = () => page.evaluate(async selectors => {
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     const boxes = Object.entries(selectors).map(([name, selector]) => {
@@ -281,7 +283,7 @@ async function checkPriceRow(page) {
       return [name, [Math.round(top + scrollY), Math.round(height)]];
     });
     return { ...Object.fromEntries(boxes), scroll: Math.round(scrollY) };
-  }, { ...PRICE_ROW, quote: PRICE_ROW.quote + ' strong' });
+  }, { ...PRICE_ROW, quote: PRICE_ROW.quote + ' strong', price: PRICE_ROW.price + ' strong' });
   const checkAt = async (width, step, figure, capFigure) => {
     const at = width + 'px, ' + step;
     await page.setViewportSize({ width, height: 800 });
@@ -289,11 +291,11 @@ async function checkPriceRow(page) {
     await page.locator('html[data-blast-motion]').waitFor({ state: 'attached', timeout: 20000 });
     await page.evaluate(() => document.fonts.ready);
     await price.filter({ hasText: WAITING }).waitFor();
-    const activity = page.locator(PRICE_ROW.activity);
-    await activity.waitFor();
-    await activity.evaluate(node => scrollTo({ top: node.getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+    const chart = page.locator(PRICE_ROW.chart);
+    await chart.waitFor();
+    await chart.evaluate(node => scrollTo({ top: node.getBoundingClientRect().top + scrollY - 40, behavior: 'instant' }));
     const waiting = await measure();
-    assert.ok(waiting.scroll > 0 && waiting.activity[0] - waiting.scroll < 800, 'The reader is not below the header at ' + at);
+    assert.ok(waiting.scroll > 0 && waiting.chart[0] - waiting.scroll < 800, 'The reader is not below the header at ' + at);
     assert.ok([waiting.quote, waiting.price, waiting.header].every(([, height]) => height > 0), 'The header is not drawn at ' + at + ' ' + JSON.stringify(waiting));
     await play(step);
     await price.filter({ hasNotText: WAITING }).waitFor();

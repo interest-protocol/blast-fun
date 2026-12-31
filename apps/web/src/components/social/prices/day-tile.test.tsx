@@ -10,6 +10,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import type { OpensRead } from "./use-coin-returns.ts";
+import { rangeMove } from "../../../../test/fixtures/social/range-tiles.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -136,7 +137,7 @@ async function mount(t: TestContext, venue: Venue) {
     aged: (seconds: number) => step(() => { for (const key of [venue.key, opensKey]) state(key, { dataUpdatedAt: Date.now() - seconds * 1_000 }); }),
     hasTile: () => container.querySelector('[data-return-window="24h"]') !== null,
     /** The 1D tile's figure, or null without one. */
-    day: () => /[+−]?[\d.]+%/.exec(container.querySelector('[data-return-window="24h"]')?.textContent?.replace(/^1D/, "") ?? "")?.[0] ?? null,
+    day: () => /[+−]?[\d.]+%/.exec(rangeMove(container)?.replace(/^1D/, "") ?? "")?.[0] ?? null,
   };
   await control.page(1, { open: "1", price: "1" });
   await step(() => root.render(<QueryProvider client={client}>{venue.screen}</QueryProvider>));
@@ -230,11 +231,11 @@ for (const [name, venue] of PAGES) {
     await chart(120, "1.05");
     assert.equal(day(), "+5.00%");
     await noChart();
-    // It says there was no price a day ago, whatever else came with it: a young coin has no such tile.
+    // It says there was no price a day ago, whatever else came with it: the shortcut still works without a return.
     await tiles(110, "0.95", "1", "none");
     await aged(PAST_HEADER);
     assert.equal(day(), null, "an opening price that never was");
-    assert.equal(hasTile(), false);
+    assert.equal(hasTile(), true);
     for (const [step, read] of [
       ["no opening price", () => tiles(110, "0.95", null)], ["none in either place", () => tiles(110, "0.95", null, "without")], ["no price at all", () => tiles(110, null, null)],
     ] as const) {

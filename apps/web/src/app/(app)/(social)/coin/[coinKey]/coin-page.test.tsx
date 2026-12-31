@@ -183,7 +183,8 @@ before(async () => {
     const { children, fallback } = page.props as { children: Promise<typeof page>; fallback: ReactElement };
     const pending = JSDOM.fragment(renderToStaticMarkup(fallback));
     assert.ok(pending.querySelector('[aria-label="Opening coin"][aria-busy="true"]'));
-    assert.equal(pending.querySelector("a, button, input"), null);
+    // The way back works while the coin opens. Nothing else can be pressed: the figures on their way are inert.
+    assert.equal(pending.querySelector(":is(a, button, input):not([data-coin-back] *, [inert] *)"), null);
     return children;
   };
   ({ GET: shareImage } = await import("#web/app/(app)/(social)/coin/[coinKey]/share-image/route.ts"));
@@ -346,8 +347,16 @@ test("a coin outside the catalog keeps its own picture and quantum mark, and off
   assert.equal(dom.querySelector('button[aria-label^="Buy"]'), null);
 });
 
-test("a short coin type opens an ordinary coin and an unknown type returns 404", async () => {
+test("a short coin type opens an ordinary coin and an unknown type returns 404", async (t) => {
+  const now = new Date();
+  const original = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === "https://sui-circulation.suiexplorer.com/api/current_month_sui_circulation"
+      ? Promise.resolve(Response.json({ year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, circulatingSupplyValue: 4_000_000_000, circulatingSupplyPercentage: .4 }))
+      : original(input, init));
   const element = await CoinPage(params("0x2::sui::SUI"));
+  assert.ok(isValidElement<{ suiCirculation: { atoms: string } }>(element));
+  assert.equal(element.props.suiCirculation.atoms, "4000000000000000000");
   const dom = JSDOM.fragment(renderToStaticMarkup(element));
   assert.equal(dom.querySelector("h1")?.textContent, "$SUI");
   assert.equal(dom.querySelector('h1 [aria-label="Verified"]'), null);
@@ -463,7 +472,7 @@ test("a coin of the first Blast renders the inline swap with no open sheet befor
     const pending = await settledMarkup(page);
     const placeholder = pending.querySelector('#coin-trade [aria-label="Loading trading"][aria-busy="true"]');
     assert.ok(placeholder);
-    assert.equal(pending.querySelector('#coin-trade :is(button, input), [role="dialog"]'), null);
+    assert.equal(pending.querySelector('#coin-trade :is(button, input):not([inert] *), [role="dialog"]'), null);
     // Inspect the same page with the ticket passed through its client boundary, before any quote.
     assert.ok(isValidElement<{ trade: ReactNode }>(page));
     const { trade } = page.props;
@@ -473,14 +482,14 @@ test("a coin of the first Blast renders the inline swap with no open sheet befor
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$Visor");
     // How Blast built the coin is not something a trader decides on: no version badge.
     assert.doesNotMatch(dom.querySelector("h1")?.textContent ?? "", /V1/);
-    assert.deepEqual([...dom.querySelectorAll(".stage")].map(label => label.textContent), ["Graduated"], "said once, in the row the loading picture has too");
+    assert.equal((dom.querySelector("[data-coin-chart-header]")?.textContent ?? "").match(/Graduated/g)?.length, 1, "said once, in the venue's chip");
     assert.equal(dom.querySelector('.status[data-tone="live"]'), null);
     assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$Visor.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXCetus/);
     assert.equal(dom.querySelector('[role="dialog"]'), null);
     const tabs = dom.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]');
-    assert.deepEqual([...tabs].map(tab => tab.textContent), ["Holders", "Trades", "Top traders", "Theses", "Vestings"]);
-    assert.equal(tabs[1]?.getAttribute("aria-selected"), "true");
+    assert.deepEqual([...tabs].map(tab => tab.getAttribute("aria-label")), ["Trades", "Top traders", "Holders", "Theses", "Vestings", "Dev", "You"]);
+    assert.equal(tabs[0]?.getAttribute("aria-selected"), "true");
     const tradeDetails = [...dom.querySelectorAll("#coin-trade button")].find((button) => button.textContent === "Details");
     assert.equal(tradeDetails?.getAttribute("aria-expanded"), "false", "details start collapsed before the first quote");
     const costs = dom.querySelector('#coin-trade [aria-label="Costs and terms"]');
@@ -513,7 +522,7 @@ test("a listed coin's first draw opens on the viewer's saved range", async (t) =
     return legacy.props.chartLoading.props.controls;
   };
   assert.deepEqual(await open(), { range: "7d", interval: "4h" });
-  assert.deepEqual(await open({ range: "24h" }), { range: "24h", interval: "15m" });
+  assert.deepEqual(await open({ range: "24h" }), { range: "24h", interval: "5m" });
 });
 
 test("every legacy coin page show the verified check, shared chart and their DEX", async () => {
@@ -522,8 +531,8 @@ test("every legacy coin page show the verified check, shared chart and their DEX
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     assert.ok(dom.querySelector(`[data-coin-chart-header] .addresses > .coinAddress + .creator button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
     const chart = dom.querySelector('section[aria-label="Price chart"]');
-    // Desktop markup: the interval is one of the toolbar's buttons and the range is the return tile under the plot.
-    assert.equal(chart?.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent, "15m");
+    // Desktop markup: one menu shows the selected interval and the range is the return tile under the plot.
+    assert.equal(chart?.querySelector("[data-interval-menu]")?.textContent, "15m");
     assert.equal(chart?.querySelector('[data-coin-returns] [aria-pressed="true"]')?.getAttribute("data-return-window"), "all");
     assert.ok(chart?.querySelector("[data-coin-returns]"));
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);
@@ -606,11 +615,9 @@ test("WP2: the browser's market slots are handed neither blast-infra’s origin 
     assert.ok(!props.includes(TEST_BLAST_INFRA_KEY), slot);
   }
   // Wallet cursors validate the same public deployment as the chart. The relay owns its origin and key.
-  const holders = terminal.props.holders.props;
-  assert.deepEqual(Object.keys(holders).sort(), ["holderNode", "initialActivity", "market", "page"]);
-  if (holders.holderNode) assert.deepEqual(Object.keys(holders.holderNode).sort(), ["baseUrl", "network"]);
-  assert.deepEqual(Object.keys(holders.market as object), ["expected"]);
-  assert.deepEqual(holders.market, terminal.props.chart.props.market);
+  assert.deepEqual(Object.keys(terminal.props.chart.props.market as object), ["expected"]);
+  assert.deepEqual(Object.keys(terminal.props.activity.props).sort(), ["compact", "initialActivity", "source"]);
+  assert.deepEqual(Object.keys(terminal.props.holders.props), ["page"]);
 });
 
 test("a blast-infra outage keeps a known launch's page instead of a 404", async () => {
@@ -763,7 +770,7 @@ test("fresh graduated entries start with an overview and a linked range stays", 
   };
   try {
     assert.deepEqual((await chart({})).props.controls, { interval: "1h", range: "all" }, "the unsaved default retains recent price structure");
-    assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
+    assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "5m", range: "24h" }, "a linked range is what the link asked for");
   } finally {
     delete (globalThis as { coinPageMarket?: string }).coinPageMarket;
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });

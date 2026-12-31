@@ -34,7 +34,7 @@ import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
+import { keepDexDay, keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
@@ -47,7 +47,7 @@ import { cleanTrending } from "#web/lib/clean-coins.ts";
  * throws `QueryRefusal` (never retried); a network failure or an unreadable
  * body `QueryTransientError` (retried with backoff).
  */
-function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
+export function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
   return publicJson(path, what, contract, {
     signal: publicReadSignal(signal),
     networkError: () => new QueryTransientError(`${what} did not answer. Check your connection and try again.`),
@@ -157,14 +157,16 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
 
 /**
  * The coin page's own read of its coin: a presale by its sale, any other by its coin type. Whoever wants that answer
- * asks through here, because another id or holder limit is another key, and the same coin is read twice.
+ * asks through here, because another id or holder limit is another key, and the same coin is read twice. A screen that
+ * only watches it does too: the last one to ask decides how its answers are kept.
  */
 export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: string | null; presaleId?: string | null }>) {
   const read = presaleId
     ? coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row")
     : coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
   // The day open it carries is good for a minute: after a longer absence the header has no 24h move until this read.
-  return { ...read, refetchOnWindowFocus: readOnReturn };
+  return { ...read, refetchOnWindowFocus: readOnReturn,
+    structuralSharing: (old: unknown, next: unknown) => retainMarketValues(old, keepTraderStats(old, keepDexDay(old, next as MarketPage))) };
 }
 
 /**

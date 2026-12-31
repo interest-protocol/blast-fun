@@ -32,8 +32,8 @@ export function ChartLegend({ signals, note, onShowAll, foot, axis, held = false
     {note && <p className={styles.note} role="status">
       <span className={styles.wide}>{note.text}</span>
       {note.short && <span className={styles.narrow}>{note.short}</span>}
-      {note.under !== null && <KitButton size="xs" variant="text" onClick={onShowAll}>
-        <span className={styles.wide}>Show all</span><span className={styles.narrow}>Show under ${note.under}</span>
+      {note.under !== null && <KitButton size="xs" variant="text" aria-label={`Show all markers, including trades under $${note.under}`} onClick={onShowAll}>
+        <span className={styles.wide}>Show all</span><span className={styles.narrow}>Mark &lt;${note.under}</span>
       </KitButton>}
     </p>}
   </div>;

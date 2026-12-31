@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import test from "node:test";
+import type { ComponentProps } from "react";
 
 import { QueryClient, useQuery } from "@tanstack/react-query";
 
@@ -38,7 +39,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     queryKey: ["fixture"], queryFn: () => new Promise<AppHome>(() => {}),
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: board, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
-  return <LaunchesPanel
+  return <LaunchesPanel portfolio={{} as ComponentProps<typeof LaunchesPanel>["portfolio"]} signIn={noop} streaming={false}
     personal={{ held: false, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
     buyMode={buyMode}

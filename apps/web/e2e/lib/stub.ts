@@ -1,5 +1,6 @@
 /** The spec's handle on the loopback stub: its control routes under `/__e2e/` (see stub/server.ts). */
 import type { Lane } from "../stub/board.ts";
+import type { QuietCoin } from "../stub/home-read.ts";
 import type { StubLaneMode, StubLive } from "../stub/route.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
@@ -25,8 +26,8 @@ export const stub = {
   autoTicker: (on: boolean) => call<{ mode: StubMode }>("mode", { autoTicker: on }),
   /** Someone's trade: an activity hint (ticker line, the row's pop). Default actor is another trader. */
   emitTrade: (input: Parameters<StubLive["trade"]>[0]) => call<{ activity_id: string }>("trade", input),
-  /** A trade in a graduated coin's pool, as its own page hears it. `emitTrade` reaches Home and the ticker only. */
-  emitPoolTrade: (input: { symbol: string; side: "buy" | "sell"; volume_usd: string; trader: string }) => call<{ ok: true }>("pool-trade", input),
+  /** A trade on a coin's curve or in its pool, as its own page hears it, at `move` times the pool's price. `emitTrade` reaches Home and the ticker only. The server's own count follows it, unless `counted` is false. */
+  emitPoolTrade: (input: { symbol: string; side: "buy" | "sell"; volume_usd: string; trader: string; move?: number; counted?: boolean }) => call<{ ok: true }>("pool-trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
   rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number; dexVolumeUsd?: string }>>,
@@ -34,8 +35,12 @@ export const stub = {
     call<{ ok: true }>("rank", { symbols, splits, volumes }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
+  /** A bonding coin fills its curve and moves to the top of Graduated; the live lanes frame follows. */
+  graduate: (symbol: string) => call<{ ok: true }>("graduate", { symbol }),
   /** A paid boost: the next Home read carries the coin among its boosted ones. */
   boost: (symbol: string, forMs = 3_600_000) => call<{ ok: true }>("boost", { symbol, forMs }),
+  /** Nobody traded the coin for a day: the next Home read carries its last trade, and the money left in its curve. */
+  quiet: (symbol: string, coin: QuietCoin) => call<{ ok: true }>("quiet", { symbol, coin }),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */
   advanceCurve: (symbol: string, quoteAmount: bigint) => call<{ moved: true }>("advance-curve", { symbol, quoteAmount: quoteAmount.toString() }),
   /** Two days of hourly candles with 120 trades by 25 wallets on a graduated coin's 1h chart, until the next reset. */
@@ -50,4 +55,6 @@ export const stub = {
   fullnodeUnanswered: () => call<{ unanswered: string[] }>("fullnode").then((r) => r.unanswered),
   /** The viewer's portfolio and wallet holdings empty (true) or the seed holdings (false; reset restores them). */
   portfolioEmpty: (empty: boolean) => call<{ empty: boolean }>("portfolio", { empty }),
+  /** Three more holdings, each worth a few cents (reset takes them away). */
+  portfolioDust: () => call<{ empty: boolean }>("portfolio", { dust: true }),
 };

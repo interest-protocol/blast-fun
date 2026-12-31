@@ -8,78 +8,6 @@
   "amount-presets": [
     "1440px, words touch the edge of their button: button.k-preset \"25%\""
   ],
-  "blast-mode-bar": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-buy": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-none": [
-    "1440px, a control is covered: button.button \"Quick Buy Settings\" by img",
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 123,456.78\" by span.logo",
-    "1440px, a picture lies over words: span.balance \"123,456.78\"",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 123,456.78\""
-  ],
-  "blast-mode-bar-round-asking": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-bought": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-buying": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-eight": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-failed": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-gathering": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-more": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-partly": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-sells": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-round-unknown": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "blast-mode-bar-sell": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
   "board-call": [
     "a control is too small for a finger: button.hp-rr \"Trade\""
   ],
@@ -125,20 +53,8 @@
   "bubble-map": [
     "a control is too small for a finger: button.plain \"Show developer wallet\""
   ],
-  "buy-mode-cards": [
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
   "buy-mode-rows": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
-  ],
-  "buy-mode-table": [
-    "1440px, a control is covered: button.num \"Pay with SUI. You have 4.2\" by span.logo",
-    "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
-    "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "chart-coin-controls": [
     "320px, words touch the edge of their button: button.metric \"Show Launch · price change unavailable\""
@@ -164,13 +80,6 @@
   ],
   "coin-fullscreen": [
     "1440px, a pressed choice moves: button \"Full screen\""
-  ],
-  "coin-holders-pending": [
-    "320px, the page scrolls sideways: span.box",
-    "390px, the page scrolls sideways: span.box"
-  ],
-  "coin-holders-vested": [
-    "1440px, words have no room: span \"0xaaaa…aaaa\""
   ],
   "coin-metric": [
     "1440px, words touch the edge of their button: button.metric \"1D +3.8%\"",
@@ -324,10 +233,6 @@
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
     "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
-  "desktop-lane-worst-title": [
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
-    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
-  ],
   "desktop-sort": [
     "1440px, a pressed choice moves: button \"Sort: Market cap\""
   ],
@@ -424,10 +329,6 @@
     "a control is too small for a finger: a.sale-holder-account \"Nova @nova\""
   ],
   "lane-pill": [
-    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
-    "390px, a pressed choice moves: tab \"Trending\""
-  ],
-  "lane-pill-arrivals": [
     "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],

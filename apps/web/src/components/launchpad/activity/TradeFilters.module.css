@@ -1,0 +1,6 @@
+.exact { display: grid; gap: 1rem; padding-block: .75rem; }
+.exact label, .exact fieldset { display: grid; gap: .5rem; min-inline-size: 0; font-size: .8125rem; }
+.exact fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border: 0; padding: 0; }
+.exact legend { padding: 0 0 .5rem; }
+.exact input { min-inline-size: 0; max-inline-size: 100%; }
+.exact [role="alert"] { color: var(--down); }

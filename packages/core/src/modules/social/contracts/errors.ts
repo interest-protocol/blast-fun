@@ -16,6 +16,8 @@ export const SOCIAL_ERRORS = {
   origin_invalid: { status: 403, retryAfter: false },
   portfolio_private: { status: 403, retryAfter: false },
   not_found: { status: 404, retryAfter: false },
+  // A coin isn't there, on a route whose `not_found` says that the list itself isn't.
+  coin_not_found: { status: 404, retryAfter: false },
   account_required: { status: 409, retryAfter: false },
   onboarding_required: { status: 409, retryAfter: false },
   body_too_large: { status: 413, retryAfter: false },
@@ -174,6 +176,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   origin_invalid: "The request origin could not be verified.",
   portfolio_private: "This portfolio is private.",
   not_found: "Not found.",
+  coin_not_found: "We couldn’t find that coin.",
   account_required: "Create your Blast account to continue.",
   onboarding_required: "Finish setting up your Blast account first.",
   body_too_large: "The request is too large.",

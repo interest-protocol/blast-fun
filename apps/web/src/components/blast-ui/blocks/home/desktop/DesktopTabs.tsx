@@ -2,7 +2,7 @@
 
 import { keyShortcuts } from "./hotkeys.ts";
 
-import { DisplayMenu, TopToggle } from "../Display.tsx";
+import { DisplayMenu, SideToggle, TopToggle } from "../Display.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -99,7 +99,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
             ]} />
         ) : null}
         {filters ?? <span aria-hidden="true" className={styles.slot} />}
-
+        {launchFilters && <SideToggle />}
       </div>
     </div>
   );

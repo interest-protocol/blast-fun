@@ -11,6 +11,7 @@ import { leadsLaunches, realCoinsFirst, type RankedCoin } from "@blast/core/modu
 import { SUI_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
+import { ownDayBps } from "../coin-home/live-market.ts";
 
 /**
  * The search sheet's model (canonical UI §12), free of React: the device's
@@ -164,7 +165,7 @@ export function listedMarketBatches(listed: readonly ListedMarketAsk[]): string[
   return [...(ordinary.size ? [[...ordinary].sort()] : []), ...[...exact].map(id => [id])];
 }
 
-export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
+export type SearchMarket = Partial<Pick<HomeCoin, "price_usd" | "activity" | "dex_swaps" | "past_line" | "venue">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
 /** With the time its figures are from: nothing refreshes an open answer, so its move covers no more than it did then. */
 export type DatedMarket = SearchMarket & Pick<HomeCoin, "launched_ms" | "lifecycle" | "venue" | "curve"> & { readonly readAtMs: number };
 
@@ -211,7 +212,7 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
       presaleId: coin.presaleId,
       ...(marketCap && { marketCap }),
       price: usdNumber(coin.usdPrice) ?? usdNumber(read?.price_usd),
-      changePct: shownMove(bpsToPct(read?.change_24h_bps ?? null)),
+      changePct: shownMove(bpsToPct(read ? ownDayBps(read) : null)),
       ...(coin.launchId && { launchId: coin.launchId }),
       ...(coin.verifiedTeam && { verifiedTeam: true }),
       ...(coin.postQuantum && { postQuantum: coin.postQuantum }),

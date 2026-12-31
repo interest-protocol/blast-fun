@@ -52,8 +52,8 @@ type ChartDrawingsOptions = Readonly<{
   rateAt: (at: number, value: number) => number | undefined;
   paint: () => DrawingPaint | null;
   theme: string;
-  /** A touch plot shows the drawings and leaves every touch to the chart. */
-  locked: boolean;
+  /** A touch plot shows the drawings and leaves every touch to the chart, unless the drawing tools are out. */
+  touch: boolean;
 }>;
 
 /** `from`: the points as the press found them, each with the time of the candle it stood `on`. */
@@ -65,13 +65,16 @@ const NOTHING_DRAWN: ChartDrawingChoice = { drawings: [], change: () => {}, tool
  * The viewer's own lines on the plot. Returns the one line that says how to place or remove one. A hook of the chart,
  * not a part of its own: a child's layout effects run before the canvas exists.
  */
-export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, locked }: ChartDrawingsOptions) {
+export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, touch }: ChartDrawingsOptions) {
   const choice = useContext(DrawnOnChart) ?? NOTHING_DRAWN;
-  const { drawings, change, pick } = choice;
+  const { drawings, change, pick, setPicked: tellPicked } = choice;
+  const locked = touch && !choice.open;
   const tool = locked ? null : choice.tool;
   const [putBack, setPutBack] = useState(0);
   const [picked, setPicked] = useState<Readonly<{ id: string; place: BarPlace }> | null>(null);
   const selected = locked ? undefined : drawings.find(({ id }) => id === picked?.id);
+  const selectedId = selected?.id ?? null;
+  useEffect(() => { tellPicked?.(selectedId); }, [tellPicked, selectedId]);
   /** The drawing under a press: the chart's own copy leads until it is let go. */
   const held = useRef<Press | null>(null);
 
@@ -124,6 +127,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const moved = useEffectEvent((overlay: Overlay, id: DrawTool) => {
     const press = held.current;
     held.current = null;
+    pointer.release();
     if (press && !press.moved) return;
     // Another unit or a touch layout came in halfway: the drop is on another scale than the drawing.
     const drawing = press && kept(overlay, id, press.from);
@@ -151,7 +155,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
       ...(locked && { needDefaultPointFigure: false }),
       // A measure reads from anywhere; a line takes hold of the candle it is placed on.
       mode: id === "measure" ? "normal" : "weak_magnet",
-      styles: { point: { color: colors.card, borderColor: colors.ink, borderSize: 1.5, radius: 4.5, activeColor: colors.ink, activeBorderColor: colors.ink, activeBorderSize: 1.5, activeRadius: 5.5 } },
+      styles: { point: { color: colors.card, borderColor: colors.ink, borderSize: 1.5, radius: touch ? 9 : 4.5, activeColor: colors.ink, activeBorderColor: colors.ink, activeBorderSize: 1.5, activeRadius: touch ? 11 : 5.5 } },
       onDrawEnd: ({ overlay }) => placed(overlay, id),
       onPressedMoveStart: ({ overlay }) => {
         pointer.hold();
@@ -198,9 +202,20 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     }
     for (const id of gone) current.removeOverlay({ id });
   });
+  const letGo = useEffectEvent(() => {
+    held.current = null;
+    setPutBack(times => times + 1);
+  });
+  useEffect(() => pointer.onBreakOff(() => letGo()), [pointer]);
   const { dollar, quote, rate, coins } = scale;
   // Before the drawings are brought in line, so the one held is too.
   useLayoutEffect(() => { held.current = null; }, [dollar, quote, coins, locked]);
+  // The next time the tools come out, nothing is picked.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (wasLocked !== locked) {
+    setWasLocked(locked);
+    setPicked(null);
+  }
   useLayoutEffect(() => { draw(); }, [drawings, dollar, quote, rate, coins, theme, locked, putBack]);
 
   const start = useEffectEvent((id: DrawTool) => {
@@ -216,8 +231,10 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     const away = new AbortController();
     if (tool === "line" && typeof id === "string") {
       const show = (visible: boolean) => { current.overrideOverlay({ id, visible }); };
-      element?.addEventListener("pointerleave", () => show(false), { signal: away.signal });
-      element?.addEventListener("pointerenter", () => show(true), { signal: away.signal });
+      // A finger that lifts has just placed the line.
+      const mouse = (visible: boolean) => (event: PointerEvent) => { if (event.pointerType !== "touch") show(visible); };
+      element?.addEventListener("pointerleave", mouse(false), { signal: away.signal });
+      element?.addEventListener("pointerenter", mouse(true), { signal: away.signal });
     }
     return () => {
       away.abort();
@@ -252,7 +269,8 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     return () => document.removeEventListener("keydown", listen, true);
   }, [active]);
 
-  if (tool) return <div className={styles.drawing}><span role="status">{drawTool(tool).hint}</span><KitButton size="xs" aria-keyshortcuts="Escape" onClick={() => pick(null)}>Cancel</KitButton></div>;
-  if (!selected || locked) return null;
+  if (tool) return <div className={styles.drawing}><span role="status">{touch ? "Tap" : "Click"} {drawTool(tool).hint}</span>{!touch && <KitButton size="xs" aria-keyshortcuts="Escape" onClick={() => pick(null)}>Cancel</KitButton>}</div>;
+  // A phone's row of drawing tools has the remove button.
+  if (!selected || touch) return null;
   return <div className={styles.drawing} data-place={picked?.place}><span>{drawTool(selected.tool).label}</span><KitButton size="xs" danger aria-keyshortcuts="Delete" onClick={() => remove(selected.id)}>Remove</KitButton></div>;
 }

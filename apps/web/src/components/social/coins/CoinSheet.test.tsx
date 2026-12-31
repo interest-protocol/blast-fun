@@ -148,6 +148,13 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   assert.match(render([{ kind: "coin", key: "usdc" }, { kind: "trade", key: "usdc" }]), /aria-label="Change sell token \(USDC\)"/);
 });
 
+// Astra, 2026-12-31: a Buy of 100 of a coin that was not found asked for 100 USDC.
+test("an amount meant for a coin that is not found never becomes as much USDC", () => {
+  const paid = (key: string, wallet: CoinSheetWallet = READY) => JSDOM.fragment(render([{ kind: "trade", key, out: "kstl", amount: "100" }], { wallet })).querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.getAttribute("value");
+  assert.deepEqual([paid("sui"), paid("usdc")], ["100", "100"]);
+  assert.deepEqual([paid("0xdee9::deep::DEEP"), paid("0xdee9::deep::DEEP", { status: "loading" })], ["", ""]);
+});
+
 test("Swap refinements stay on the dialog and its coin picker", () => {
   assert.match(render([{ kind: "trade", key: "usdc" }]), /class="[^"]*swapDialog/);
   assert.match(render([{ kind: "pickt", side: "in" }]), /class="[^"]*swapDialog/);

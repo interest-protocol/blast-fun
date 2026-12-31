@@ -16,7 +16,7 @@ export async function mountSwap(t: TestContext, trading: CoinSheetTrading, optio
   const inCoin = options.inCoin ?? FIXTURE_COINS[1]!;
   const outCoin = options.outCoin ?? FIXTURE_COINS[0]!;
   function Screen() {
-    const [field, setField] = useState(() => typedAmount("", inCoin.decimals));
+    const [field, setField] = useState(() => typedAmount(""));
     const [detail, setDetail] = useState(false);
     return <SwapForm active inCoin={inCoin} outCoin={outCoin} field={field} onField={setField}
       detail={detail} onDetail={setDetail} onFlip={setField} onPick={() => undefined}

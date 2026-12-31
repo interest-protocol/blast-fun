@@ -2,8 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-
+import { coreCoin, countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -12,6 +11,7 @@ import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
+import { highFact } from "./coin-market-facts.ts";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
 
@@ -85,14 +85,16 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   // The figures are the row's at the press, so late ones keep the status icon yellow: a late list's, or a row's that calls its own old.
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
-  const { marketCap, priceUsd, holders, activity } = coin;
-  return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
+  const { address, marketCap, priceUsd, holders, activity } = coin;
+  const listed = coin.kind !== "graduated" && address !== undefined && coreCoin(address) !== undefined;
+  return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false}
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
     cap={{ figure: marketCap ?? undefined }} change={dayMove(coin)}
     facts={<HeaderFacts waiting facts={[
       { label: "24h volume", value: dayVolumeText(activity) },
-      { label: "Holders", value: holders?.toLocaleString("en-US") },
-      // A listed coin's page has no high: its chart starts when we began to follow it.
-      { label: "USD high", value: coin.address && indexedPoolCoin(coin.address) ? null : undefined },
+      { label: "Liquidity", value: undefined },
+      { label: "Holders", value: holders?.toLocaleString("en-US") ?? (listed && !countsHolders(address) ? null : undefined) },
+      highFact(listed, undefined),
+      { label: "Supply", value: undefined },
     ]} />} />;
 }
