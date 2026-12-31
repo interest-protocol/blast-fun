@@ -97,7 +97,8 @@ app, or [by hand](manual-claim.md).
 ## Find buys that nobody was credited for
 
 When `presale.outcomes` logs `sponsored_commit` `lost`, a sponsored buy landed but counts for
-nobody until it is recorded again. This finds them:
+nobody until it is recorded again. The API tries again for seven days, ever less often
+(`settle-unanswered-buys.ts`). This finds the ones it could not record, and older ones:
 
 ```sql
 SELECT r.presale_id, r.digest, r.privy_did FROM presale_sponsor_reservations r

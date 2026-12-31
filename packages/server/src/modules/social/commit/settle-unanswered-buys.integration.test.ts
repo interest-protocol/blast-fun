@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { trackRequestWork } from "@blast/server/lib/request-work.ts";
+import { createPresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
+import { PostgresPresaleOutcomeStore } from "@blast/server/modules/presale/outcomes/repository.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { PAYMENT_SETTLES_WITHIN_MS, readUnansweredBuys } from "@blast/server/modules/sponsor/unanswered-buys.ts";
@@ -18,6 +20,21 @@ const SALE = `0x${"c3".repeat(32)}`;
 const EFFECTS: Partial<Record<string, "success" | "failure">> = { executed: "success", failed_execution: "failure" };
 const OTHER_SALE = `0x${"d5".repeat(32)}`;
 
+type Node = "answers" | "down" | "no checkpoint yet";
+/** One attempt of the real recorder, against a node that has every buy, and Privy's word on whose wallet it is. */
+function recorderOf(pool: ReturnType<typeof createRuntimePool>, given: Readonly<{ node?: () => Node; wallet?: (did: string) => Promise<string | null> }> = {}) {
+  const recorder = createPresaleOutcomeRecorder({
+    store: new PostgresPresaleOutcomeStore(pool), embeddedWallet: given.wallet ?? (async () => BUYER),
+    verify: async ({ txDigest }) => {
+      const node = given.node?.() ?? "answers";
+      if (node === "down") return { status: "unavailable", reason: "node-unavailable" };
+      if (node === "no checkpoint yet") return { status: "refused", reason: "not-checkpointed" };
+      return { status: "verified", senderWallet: BUYER, completion: { status: "completed", txDigest, eventSeq: 0, checkpoint: 41, completedAt: "2026-12-23T12:00:00.000Z" } };
+    },
+  });
+  return (buy: Readonly<{ presaleId: string; txDigest: string; privyDid: string | null }>) => recorder.record({ ...buy, visitorId: null });
+}
+
 test("a presale buy whose answer got lost holds back the next one, and settles without its buyer", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
@@ -30,8 +47,7 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
   const pass = (now: Date, has: readonly string[], neverRuns = false) => settleUnansweredBuys({
     pool, clock: () => now, dice: () => 0,
     ask: (request) => chainPayment(request, async (digest) => (has.includes(digest) ? { digest, status: "success", gasUsed: 1n } : { missingAtMs: now.getTime() }), async () => neverRuns),
-    // A record that fails stops neither the settling nor the other buys: the recorder counts it as lost.
-    record: async (buy) => { recorded.push(await trackRequestWork(Promise.resolve(buy))); return { status: "unavailable", reason: "storage-unavailable" }; },
+    record: async (buy) => { recorded.push(await trackRequestWork(Promise.resolve(buy))); return recorderOf(pool)(buy); },
   });
   const sent = (digest: string, accountKey: string, presaleId: string, state: "submitted" | "unconfirmed") => pool.query(
     `INSERT INTO presale_sponsor_reservations
@@ -105,7 +121,7 @@ test("regression: a buy leaves the history as failed only when it can't run any 
     asked = [];
     return settleUnansweredBuys({
       pool, clock: () => now, dice: () => dice,
-      record: async ({ txDigest }) => { recorded.push(txDigest); return { status: "unavailable", reason: "storage-unavailable" }; },
+      record: async (buy) => { recorded.push(names.get(buy.txDigest)!); return recorderOf(pool)(buy); },
       ask: (request) => {
         asked.push(names.get(request.reservation.digest)!);
         return chainPayment(request, async (digest) => (ran.has(digest) ? { digest, status: ran.get(digest)!, gasUsed: 1n } : { missingAtMs: now.getTime() }), async ({ digest }) => provedDead.has(digest));
@@ -155,7 +171,7 @@ test("regression: a buy leaves the history as failed only when it can't run any 
     await pass(later(10 * day));
     const proved = { ...ended, dead: "expired", guessed: "expired", guessedStopped: "execution_failed" };
     assert.deepEqual(await history(), proved, "the worker confirms the one that landed");
-    assert.deepEqual(recorded, [buys.guessedLanded[0]], "it counts for its account");
+    assert.deepEqual(recorded, ["landed", "guessedLanded"], "both count for their account, once");
     await pass(later(10 * day + 60_000));
     assert.deepEqual(asked, ["sent"], "what a node has said of one is not asked again");
 
@@ -163,6 +179,64 @@ test("regression: a buy leaves the history as failed only when it can't run any 
     assert.deepEqual(await history(), proved);
     await pass(later(14 * day + 1));
     assert.deepEqual(await history(), { ...proved, unreserved: "expired" }, "one Blast had no part in, and nobody has seen");
+  } finally {
+    await pool.end();
+    await database.drop();
+  }
+});
+
+test("regression: a buy that landed and counts for nobody is recorded again until it does, and once", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "unrecorded-buys-test");
+  const landedAt = new Date("2026-12-23T12:00:00.000Z");
+  const later = (ms: number) => new Date(landedAt.getTime() + ms);
+  const day = 86_400_000;
+  const digest = (first: string) => `${first}vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3`;
+  const [lost, byWallet, unlinked, others, old, claim, failed] = ["8", "7", "6", "5", "4", "3", "2"].map(digest) as [string, string, string, string, string, string, string];
+  const executed = (tx: string, account: string, { intent = "commit", status = "success", at = landedAt }: Readonly<{ intent?: string; status?: string; at?: Date }> = {}) => pool.query(
+    `INSERT INTO presale_sponsor_reservations
+       (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at, completed_at, effects_status, gas_used)
+     VALUES ($8, $1, $2, $3, 1000, $4, $4, $6, '\\x00'::bytea, $5, $4, $4, $7, 1)`,
+    [BUYER, SALE, intent, at, tx, status === "success" ? "executed" : "failed_execution", status, account]);
+  let node: Node = "down";
+  let privy = false;
+  const record = recorderOf(pool, { node: () => node, wallet: async (did) => { if (!privy) throw new Error("Privy is down"); return did === "did:privy:other" ? OTHER_SALE : BUYER; } });
+  /** The buys one pass records. */
+  const pass = async (now: Date, dice = 0) => {
+    const asked: string[] = [];
+    await settleUnansweredBuys({ pool, clock: () => now, dice: () => dice, ask: async () => assert.fail("their end is known"), record: (buy) => { asked.push(buy.txDigest); return record(buy); } });
+    return asked.sort();
+  };
+  const counted = async () => Object.fromEntries((await pool.query("SELECT tx_digest, privy_did FROM presale_outcomes")).rows.map((row) => [row.tx_digest, row.privy_did]));
+  try {
+    await executed(lost, "did:privy:buyer");
+    await executed(byWallet, `sui:${BUYER}`);
+    await executed(old, "did:privy:buyer", { at: later(-7 * day) });
+    await executed(claim, "did:privy:buyer", { intent: "claim" });
+    await executed(failed, "did:privy:buyer", { status: "failure" });
+    assert.deepEqual(await pass(later(30_000), 1), [], "the request that sent it may still be recording it");
+    assert.deepEqual(await pass(later(120_000)), [byWallet, lost]);
+    node = "no checkpoint yet";
+    assert.deepEqual(await pass(later(180_000)), [byWallet, lost]);
+    assert.deepEqual(await counted(), {});
+    assert.deepEqual([await pass(later(day), 0.05), await pass(later(day - 1), 0.04)], [[], [byWallet, lost]], "a day on, one pass in 24 asks");
+
+    // Two servers can find them in the same minute, while Privy can't say whose wallet it is.
+    node = "answers";
+    await Promise.all([pass(later(day)), pass(later(day))]);
+    assert.deepEqual(await counted(), { [lost]: null, [byWallet]: null });
+    privy = true;
+    assert.deepEqual(await pass(later(day)), [lost], "it still counts for no account");
+    assert.deepEqual(await counted(), { [lost]: "did:privy:buyer", [byWallet]: null });
+
+    await executed(unlinked, "did:privy:known");
+    await executed(others, "did:privy:other");
+    await pool.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ('did:privy:known', $1), ('did:privy:other', $2)", [BUYER, OTHER_SALE]);
+    assert.deepEqual(await pass(later(day)), [others, unlinked]);
+    assert.deepEqual(await counted(), { [lost]: "did:privy:buyer", [byWallet]: null, [unlinked]: "did:privy:known", [others]: null });
+    assert.deepEqual(await pass(later(day)), [], "nobody asks again, also not about a wallet known to be someone else's");
   } finally {
     await pool.end();
     await database.drop();
