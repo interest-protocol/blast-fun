@@ -11,6 +11,7 @@ import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from 
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import type { PostView } from "../../post/post-model.ts";
+import { PICKS_KEY } from "../../search/forget-people.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
@@ -357,11 +358,7 @@ export function topicKey(event: Readonly<{ altKey: boolean; ctrlKey: boolean; me
   return match ? (["all", "coins", "people", "posts"] as const)[Number(match[1]) - 1]! : null;
 }
 
-/**
- * The picked coins, newest first. A person is never kept: they can go private later, and this device can change hands.
- * Older versions kept people too.
- */
-export const PICKS_KEY = "blast.srRecent";
+/** Only coins: a person can go private later, and this device can change hands (`forgetPeople`). */
 export const PICKS_MAX = 5;
 
 type PickStorage = Pick<Storage, "getItem" | "setItem">;
@@ -375,14 +372,11 @@ function isRow(value: unknown): value is SearchPanelRow {
     && typeof face === "object" && face !== null && face.kind === "coin";
 }
 
-/** The picks kept on this device. Anything else found there is dropped, from the device too. */
+/** The coins kept on this device; anything else there is left out. */
 export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(PICKS_KEY) ?? "[]");
-    if (!Array.isArray(parsed)) return [];
-    const picks = parsed.filter(isRow);
-    if (picks.length < parsed.length) storage?.setItem(PICKS_KEY, JSON.stringify(picks));
-    return picks.slice(0, PICKS_MAX);
+    return Array.isArray(parsed) ? parsed.filter(isRow).slice(0, PICKS_MAX) : [];
   } catch {
     return [];
   }

@@ -18,7 +18,6 @@ import {
   panelGroups,
   panelRowIds,
   personRow,
-  PICKS_KEY,
   postMatches,
   postRow,
   readPicks,
@@ -28,6 +27,7 @@ import {
   standingCoins,
   topicKey,
 } from "./search-panel-model.ts";
+import { PICKS_KEY } from "../../search/forget-people.ts";
 import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 
 function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
@@ -271,13 +271,13 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
 });
 
-test("a person is never kept on the device, and one an older version kept is taken off it", () => {
-  const kai = { ...personRow({ callsign: "kai", display_name: "Kai", avatar_url: "https://pictures.example/kai.webp" }) };
-  const storage = store({ [PICKS_KEY]: JSON.stringify([kai, homeCoinRow(SNOW), { ...kai, key: "c:kai" }]) });
+test("a person is never kept on the device", () => {
+  const kai = personRow({ callsign: "kai", display_name: "Kai", avatar_url: "https://pictures.example/kai.webp" });
+  const storage = store({ [PICKS_KEY]: JSON.stringify([kai, homeCoinRow(SNOW)]) });
   const picks = readPicks(storage);
   assert.deepEqual(picks.map((pick) => pick.key), [homeCoinRow(SNOW).key]);
-  assert.doesNotMatch(storage.getItem(PICKS_KEY)!, /kai/i);
   assert.deepEqual(rememberPick(storage, picks, kai), picks);
+  rememberPick(storage, picks, homeCoinRow(SNOW));
   assert.doesNotMatch(storage.getItem(PICKS_KEY)!, /kai/i);
 });
 
