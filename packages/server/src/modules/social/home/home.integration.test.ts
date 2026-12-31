@@ -4384,6 +4384,36 @@ test("App Home builds of every window together send no more replica reads at onc
     assert.ok(await peakOf() > 2, "without a limit the windows send more at once");
   }));
 
+test("one build on a slow database waits for its own reads, one after another, and still answers", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    let reads = 0;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        reads += 1;
+        await sleep(450);
+        return replica.read(...args);
+      },
+    }), 1);
+    assert.equal((await read("?window=24h&live_metrics=1")).status, 200);
+    assert.ok(reads * 450 > 5_000, `${reads} reads: together longer than a read waits for a free turn`);
+  }));
+
+test("a filter's build with one turn waits out one slow read of its own", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    let slow = 0;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        if (slow === 0 && args[0].includes("ranked.latest_kind")) {
+          slow += 1;
+          await sleep(5_200);
+        }
+        return replica.read(...args);
+      },
+    }), 1);
+    assert.equal((await read("?window=24h&new_min_cap=1")).status, 200);
+    assert.equal(slow, 1);
+  }));
+
 test("a visitor's read gets a connection while builds of every window wait on the database", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ admin, replicaPool, appHomeInstance }) => {
     const pool = createPool(replicaPool.options.connectionString!, { max: 3, connectionTimeoutMillis: 2_000 });

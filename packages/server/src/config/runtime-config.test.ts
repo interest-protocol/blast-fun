@@ -244,6 +244,9 @@ test("filtered App Home builds are bounded per process", () => {
 test("App Home build reads are bounded per process, four by default", () => {
   assert.equal(parseRuntimeConfig(base).homeBuildReads, 4);
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: " 6 " }).homeBuildReads, 6);
+  for (const [pool, reads] of [["8", 4], ["5", 4], ["4", 3], ["2", 1], ["1", 1]] as const) {
+    assert.equal(parseRuntimeConfig({ ...base, DATABASE_REPLICA_POOL_MAX: pool }).homeBuildReads, reads, `a pool of ${pool}`);
+  }
   for (const value of ["0", "51", "1.5"]) {
     assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: value }), /BLAST_HOME_BUILD_READS/);
   }
