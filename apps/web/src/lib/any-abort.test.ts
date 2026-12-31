@@ -34,3 +34,11 @@ for (const [how, end] of [["it ends by a signal", "abort"], ["its time is up", "
     assert.equal(end === "time" ? signal.reason.name : signal.reason, { abort: "left", time: "TimeoutError", release: undefined }[end]);
   });
 }
+
+// Astra, 2026-12-31: Node clears `currentTarget` after the first listener, so the second one missed the end.
+test("every one that listens to a signal hears its end", () => {
+  const account = new AbortController();
+  const listening = [anyAbort([account.signal]), anyAbort([account.signal], 60_000), anyAbort([new AbortController().signal, account.signal])];
+  account.abort("switched");
+  assert.deepEqual(listening.map(({ signal }) => signal.reason), ["switched", "switched", "switched"]);
+});

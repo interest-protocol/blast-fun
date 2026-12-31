@@ -15,7 +15,7 @@ export function anyAbort(given: readonly (AbortSignal | null | undefined)[], tim
     release();
     controller.abort(reason);
   };
-  const abort = (event: Event) => end((event.currentTarget as AbortSignal).reason);
+  const abort = (event: Event) => end((event.target as AbortSignal).reason);
   const ended = signals.find((signal) => signal.aborted);
   if (ended) end(ended.reason);
   else {
