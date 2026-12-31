@@ -238,6 +238,11 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden", timeout: 30_000 });
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
+    if (pool && !docked) {
+      // Home lists no such coin, so nothing counts its trades: the block over the ticket stays and says so.
+      await page.locator("[data-coin-flow]:visible").filter({ hasText: /Buys \u2014/ }).waitFor({ timeout: 30_000 });
+      assert.deepEqual(await targets(), early, "a coin without a count keeps both targets in place");
+    }
     const settled = await box(plot);
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);

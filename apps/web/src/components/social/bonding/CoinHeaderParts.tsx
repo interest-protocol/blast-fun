@@ -17,7 +17,7 @@ import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
+import { formatChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
 
 import { numberTiming, type NumberTiming } from "./number-timing.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";

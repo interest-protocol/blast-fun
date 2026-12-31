@@ -12,6 +12,8 @@
   inline-size: 100%; min-block-size: 2.75rem; padding: 0 .5rem; border: 0; border-radius: var(--rd-m);
   background: transparent; color: var(--muted); font: inherit; font-size: .75rem; line-height: 1rem; white-space: nowrap; cursor: help;
 }
+/* On a 320px phone four digits on each side and a date between them need all of the width. */
+@container (width < 19rem) { .sides { column-gap: .125rem; padding-inline: .25rem; } }
 .sides:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 .side, .middle { display: grid; grid-template-rows: 1rem 1rem; text-align: start; }
 .side[data-side="down"] { text-align: end; }

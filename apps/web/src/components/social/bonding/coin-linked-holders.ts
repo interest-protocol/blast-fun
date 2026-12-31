@@ -14,6 +14,7 @@ import { dayKey, isDayMap, keptDays, pastDays, type DayRange, type MapDays } fro
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useServingClock } from "#web/components/social/prices/day-open.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -86,14 +87,15 @@ export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks
   throw new Error("Linked holders unavailable");
 }
 
-/** The newest count: `held`, unless the answer is of a later checkpoint. One from an engine that is behind says nothing about now. */
-export function newerLinks(answer: RoutedRead<V1Answer<CoinLinks>>, held: CoinLinks | null): CoinLinks | null {
-  if (answer.status === "stale" && answer.data.kind === "answer") {
-    if (held) return held;
-    throw new Error("Linked holders are behind");
-  }
-  const links = coveredLinks(answer);
-  return held && (!links || links.checkpoint < held.checkpoint) ? held : links;
+/**
+ * The newest count, by `newestAnswer`. An engine that is behind says nothing about now. `failed`: the last refresh
+ * failed, which only a count that replaces the held one makes good, so until then this one fails too.
+ */
+export function newerLinks(answer: RoutedRead<V1Answer<CoinLinks>>, held: CoinLinks | null, failed = false): CoinLinks | null {
+  const behind = answer.status === "stale" && answer.data.kind === "answer";
+  const links = newestAnswer(held, behind ? null : coveredLinks(answer), (count) => count.checkpoint);
+  if (held ? failed && links === held : behind) throw new Error("Linked holders are behind");
+  return links;
 }
 
 /**
@@ -146,7 +148,8 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
     queryKey,
     queryFn: async ({ client }) => {
       const answer = await readCoinLinks(coinType, dependencies);
-      return newerLinks(answer, client.getQueryData<CoinLinks | null>(queryKey) ?? null);
+      const state = client.getQueryState<CoinLinks | null>(queryKey);
+      return newerLinks(answer, state?.data ?? null, state?.status === "error");
     },
     staleTime: LINKS_MS,
     retry: false,

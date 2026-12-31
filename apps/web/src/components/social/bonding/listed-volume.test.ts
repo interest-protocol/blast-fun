@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { listedPoolDay } from "./listed-volume.ts";
 
 const end = 1_798_595_400_000;
@@ -26,4 +27,14 @@ test("missing pools, pages short of the day boundary and empty windows cannot st
   assert.equal(listedPoolDay([cetus, null]), null);
   assert.equal(listedPoolDay([cetus, { ...bluefin, candles: [bucket(287, "200")] }]), null);
   assert.equal(listedPoolDay([{ ...cetus, candles: [bucket(289, "10"), bucket(0, "50")] }]), null);
+});
+
+test("SUI's volume keeps the later close: an older or missing answer never replaces it", () => {
+  const late = listedPoolDay([cetus, bluefin]);
+  const earlier = listedPoolDay([{ ...cetus, timestampMs: end - 1, candles: [bucket(290, "1"), bucket(2, "7")] }, { ...bluefin, timestampMs: end - 1 }]);
+  assert.ok(late && earlier && earlier.to < late.to);
+  const kept = (held: typeof late | null, next: typeof late | null) => newestAnswer(held, next, (day) => day.to);
+  assert.equal(kept(late, earlier), late);
+  assert.equal(kept(late, null), late);
+  assert.equal(kept(earlier, late), late);
 });

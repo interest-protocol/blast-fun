@@ -9,7 +9,7 @@ export type FlowDollars = Readonly<{
   netText: string;
   /** The wallets behind them; null where nobody counted them. */
   buyers: number | null; sellers: number | null;
-  /** Each trade at the rate of its own time, and not all of them at today's. */
+  /** Each trade at the rate of its own time, and not all of them at the rate of the count's (`asOf`). */
   ownRates: boolean;
 }>;
 /** One window. A reading is undefined on its way and null without an answer. */
@@ -20,8 +20,8 @@ export type FlowReading = Readonly<{
   dollars?: FlowDollars | null;
   /** How many of the trades nobody priced: the dollars are without them, so they do not weigh the bar. */
   unpriced?: number;
-  /** The time the server counted to, "09:05", unless that is now. */
+  /** When the server counted, "09:05", or "30 Dec" once that is not today. The figures always come with it, and it stays when they have outlived the window. */
   asOf?: string;
 }>;
-/** All four windows, or only the day of a coin whose others nobody counts. None draws nothing. */
+/** All four windows, or only the day of a coin whose others nobody counts. None draws nothing, and leaves no place. */
 export type CoinFlowModel = Readonly<Partial<Record<FlowWindow, FlowReading>>>;

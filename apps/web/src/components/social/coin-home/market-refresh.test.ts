@@ -5,7 +5,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { homeCoinKey } from "./home-model.ts";
 import { frameLeadsMove, keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
-import { coinsByIdsQuery, discoverQuery } from "./home-client";
+import { coinPageQuery, coinsByIdsQuery, discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
@@ -207,6 +207,27 @@ test("a coin page refresh without trader stats keeps the coin's last Top 10 and 
   assert.equal((await read(at(T0, traded("a", known))))?.top10_bps, 2_200);
   assert.deepEqual((await read(at(T0 + 2_000, traded("a"))))?.dev, known.dev, "one read that missed the holder-health budget keeps the figures");
   assert.equal(await read(at(T0 + TRADER_STATS_HOLD_MS + 1, traded("a"))), undefined, "past the hold they go, as on Trending");
+});
+
+// Reviewed at 6673b0020: LOFI's 1 buy and 5 sells of checkpoint 120 gave way to 1 and 1 of checkpoint 100.
+test("the coin page keeps its newest answer, as old as it is, and its newest day of DEX trades", async () => {
+  const client = new QueryClient();
+  const options = coinPageQuery({ coinType: "type-a" });
+  type Day = NonNullable<HomeCoin["dex_swaps"]>;
+  const day = (checkpoint: number, buys: number, sells: number): Day => ({ scope: "cetus_bluefin", count: buys + sells, sides: { buys, sells }, market_checkpoint: checkpoint, to_ms: T0 + checkpoint });
+  const read = async (checkpoint: number, clock: number, dex_swaps?: Day) => {
+    const page = { ...at(clock, { ...traded("a"), price_usd: String(checkpoint), ...(dex_swaps && { dex_swaps }) } as HomeCoin), as_of: { checkpoint, timestamp_ms: T0 + checkpoint, lag_ms: clock - T0 - checkpoint } };
+    await client.fetchQuery({ ...options, queryFn: async () => page as never, staleTime: 0 });
+    const kept = client.getQueryData(options.queryKey)!;
+    const coin = kept.coins[0]!;
+    return { price: coin.price_usd, day: coin.dex_swaps?.market_checkpoint, buys: coin.dex_swaps?.sides?.buys, told: marketValuesAt(kept, coin, clock) - T0 };
+  };
+  assert.deepEqual(await read(120, T0 + 1_000, day(120, 1, 5)), { price: "120", day: 120, buys: 1, told: 120 });
+  assert.deepEqual(await read(100, T0 + 20_000, day(100, 1, 1)), { price: "120", day: 120, buys: 1, told: 120 }, "an older server: nothing goes back, or looks new");
+  assert.deepEqual(await read(130, T0 + 30_000, day(110, 2, 2)), { price: "130", day: 120, buys: 1, told: 130 }, "a newer page with an older count of the day");
+  assert.deepEqual(await read(140, T0 + 40_000), { price: "140", day: 120, buys: 1, told: 140 }, "a page without the count");
+  assert.deepEqual(await read(135, T0 + 50_000, day(150, 9, 9)), { price: "140", day: 150, buys: 9, told: 140 }, "an older page with a newer count of the day");
+  assert.deepEqual(await read(160, T0 + 60_000, day(160, 0, 0)), { price: "160", day: 160, buys: 0, told: 160 }, "no trades is an answer");
 });
 
 test("partial failures use each coin's clock for held stats and prices", () => {

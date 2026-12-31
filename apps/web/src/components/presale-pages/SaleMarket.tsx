@@ -46,7 +46,7 @@ import type {
 import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
-import { formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
+import { liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
@@ -286,7 +286,7 @@ function PoolLiquidity({ usd, market, symbol }: Readonly<{ usd: string; market: 
 /** The day's move for the price line: the market read's 24-hour window, when it has both its dollar change and its percentage. */
 function dayMove(market: HomeCoinMarket | null): PriceMove | null {
   const day = market?.windows["24h"];
-  return day?.change_usd != null && day.change_bps != null ? { usd: day.change_usd, bps: day.change_bps } : null;
+  return day?.change_usd != null && day.change_bps != null ? { bps: day.change_bps } : null;
 }
 
 /**
@@ -727,7 +727,7 @@ function saleLastDay(market: HomeCoinMarket, own: PriceMove | null | undefined, 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
 function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefined, last: string | null, usd: boolean, cap: boolean, waiting: boolean): PriceMoveLabel | null | undefined {
   if (move && last != null && (usd || cap)) {
-    return { value: <>{cap ? shortChange(move.bps) : formatMove(move)} <span>24h</span></>, direction: priceDirection(move.bps) };
+    return { value: <>{shortChange(move.bps)} <span>24h</span></>, direction: priceDirection(move.bps) };
   }
   const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
   return waiting && movable && chartedPoolKey(market.pool) !== null ? undefined : null;
