@@ -144,6 +144,9 @@ export function mainnetNodes({ clients, baseUrls, fetch, timeoutMs }: SuiNodeOpt
   };
 }
 
+/** How many separate nodes a signature check can ask in this process: 1 when its own node is the public one. */
+export const signatureNodeCount = (): number => mainnetNodes({ timeoutMs: 0 }).nodes.length;
+
 /**
  * Asks the next node only when one cannot answer: the first answer counts.
  * All of them share the time: a node may use what is left, less an equal part
