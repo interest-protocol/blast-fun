@@ -439,10 +439,16 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
 function describeTrade(buy: DesktopBuy) {
   const result = buy.sell && sellReturnLabel(buy.sellReturn);
   const details = [result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean);
-  const action = buy.sell
-    ? `sold ${buy.coin.name} for ${buy.amount}`
-    : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
-  return { action, details };
+  return { action: tradeAction(buy), details };
+}
+
+const buyVerb = ({ amount, presale }: DesktopBuy) => !presale ? "bought" : amount ? "put in" : "backed";
+
+/** Without the amount when nobody can say it whole. */
+function tradeAction({ amount, coin, presale, sell }: DesktopBuy) {
+  if (sell) return `sold ${coin.name}${amount && ` for ${amount}`}`;
+  if (presale) return amount ? `put ${amount} into ${coin.name}` : `backed ${coin.name}`;
+  return `bought ${amount && `${amount} of `}${coin.name}`;
 }
 
 /** The pill for what is on show: a market event or a buy. */
@@ -508,13 +514,13 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
         {buy.sell ? <>
           <span className="tk-tx"><b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
-          <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>
+          {buy.amount && <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>}
           <SellReturn value={buy.sellReturn} />
         </> : <>
           <span className="tk-tx">
             <b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b>{" "}
-            {buy.presale ? "put in" : "bought"}{" "}
-            <b className="num tk-amt">{buy.amount}</b>
+            {buyVerb(buy)}
+            {buy.amount && <>{" "}<b className="num tk-amt">{buy.amount}</b></>}
           </span>
           {token}
         </>}

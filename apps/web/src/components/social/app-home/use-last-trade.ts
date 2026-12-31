@@ -11,7 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { ANSWER_TTL_MS, learnTapeName } from "../buy-alerts/tape-names.ts";
 import { SocialAccountContext } from "../use-social-account";
 import { boardTrades, landedAfter, liveTradeId, mergeTrades, paidOf, readTrades, type LiveTrade } from "./live-trades-model.ts";
-import type { HomeTickerTrade } from "./use-home-board.ts";
+import type { HomeTickerTrade, SettledTickerTrade } from "./use-home-board.ts";
 import { everyonesPage, liveTradesQuery, rowsOf } from "./use-live-trades.ts";
 import { useHidesOwn } from "./use-own-wallets.ts";
 
@@ -58,13 +58,13 @@ function useNamed(trade: LiveTrade | null): void {
 }
 
 /** The ticker's trade with the server's settled amounts in place of the ones it executed at, once the page has read them. It asks for nothing itself. */
-export function useSettledTrade(ticker: HomeTickerTrade | null): HomeTickerTrade | null {
+export function useSettledTrade(ticker: HomeTickerTrade | null): SettledTickerTrade | null {
   const { data } = useQuery({ ...liveTradesQuery(), enabled: false }, useAppQueryClient());
   const read = useMemo(() => readTrades(everyonesPage(data)), [data]);
   return useMemo(() => {
     const id = ticker && liveTradeId(ticker.position ?? ticker.id, ticker.coin.coin_type, ticker.side);
     const row = read.find((trade) => trade.id === id && !trade.cut);
-    // Settled without a dollar price, the estimate it executed at goes too.
+    // Settled without a dollar price or in several coins, the estimate it executed at goes too.
     return ticker && row ? { ...ticker, ...paidOf(row) } : ticker;
   }, [read, ticker]);
 }
@@ -74,7 +74,7 @@ export function useSettledTrade(ticker: HomeTickerTrade | null): HomeTickerTrade
  * then the day's newest from the server, which names its trader. Null once the ticker has a newer one. `on`: the
  * line may ask the server, which it does only until a trade lands here.
  */
-export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeTickerTrade | null): LiveTrade | null {
+export function useLastTrade(initial: AppHome | null, on: boolean, ticker: SettledTickerTrade | null): LiveTrade | null {
   const { data } = useOneRead(on && !ticker);
   const board = useMemo(() => boardTrades(rowsOf(initial?.columns ?? null)), [initial]);
   const trades = useMemo(() => mergeTrades(readTrades(everyonesPage(data)), [], board), [data, board]);

@@ -17,6 +17,7 @@ const { usePhoneTicker } = await import("./use-phone-ticker.tsx");
 const { useSettledTrade } = await import("./use-last-trade.ts");
 const { tickerTrade } = await import("./phone-home-model.ts");
 const { desktopBuyOf } = await import("./desktop/desktop-home-model.ts");
+const { tradeAmount } = await import("#web/components/blast-ui/blocks/home/phone/trade-amount.ts");
 const { liveTradesQuery } = await import("./use-live-trades.ts");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
@@ -375,6 +376,31 @@ test("both headers take the settled amount of their own trade, also beside a sal
       await waitFor(() => new RegExp(`bought.*${shown}`).test(line()), "the settled amount");
       assert.match(desktop!.amount, new RegExp(`^${shown}`));
     });
+  }
+});
+
+test("a buy settled in two coins shows its whole dollars alone, or no amount while a part has none", async (t) => {
+  const sui = { atoms: "6000000000", usd: "18.00", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 };
+  const usdc = { atoms: "5000000", usd: "5.00", usd_complete: true, quote_type: "0xa::usdc::USDC", quote_symbol: "USDC", quote_decimals: 6 };
+  for (const [second, amount, detail] of [[usdc, "$23", "$23"], [{ ...usdc, usd: null, usd_complete: false }, "", null]] as const) {
+    let answer: (page: Response) => void = () => undefined;
+    const { lands, queries } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+    const rows = [event("95:1:1:0", 0, MOONCAT, { quote: second }), event("95:1:0:0", 0, MOONCAT, { quote: sui })];
+    const latest = { id: "95:1:0:0", position: "95:1:0:0", side: "buy", usd: "32", amount: 10, pay: "SUI", atMs: NOW, coin: rows[1]!.coin, actor: ME, big: false, expiresAt: NOW + MINUTE } as unknown as NonNullable<Parameters<typeof useSettledTrade>[0]>;
+    let shown: ReturnType<typeof tickerTrade> = null;
+    function Header() {
+      const trade = useSettledTrade(latest);
+      useEffect(() => { shown = tickerTrade(trade, tapeNamesNow()); });
+      return null;
+    }
+    const header = createRoot(document.createElement("div"));
+    await act(async () => header.render(withQueryClient(queries, <Header />)));
+    assert.equal(tradeAmount(shown!, "detail"), "$32 (10 SUI)");
+    await lands(0, { id: "95:1:0:0", position: "95:1:0:0", side: "buy", usd: "32", coin: rows[1]!.coin });
+    await act(async () => answer(await list(...rows)()));
+    await waitFor(() => desktopBuyOf(shown)!.amount === amount, "the settled amount");
+    assert.equal(tradeAmount(shown!, "detail"), detail);
+    await act(async () => header.unmount());
   }
 });
 

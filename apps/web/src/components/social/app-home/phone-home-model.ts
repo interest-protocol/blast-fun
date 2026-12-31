@@ -31,14 +31,14 @@ import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-fo
 import { whoOf, worthOf, type LiveTrade } from "./live-trades-model";
 import { coinsTotal } from "./desktop/your-coins";
 import type { Portfolio } from "./portfolio/use-portfolio";
-import type { HomeTickerTrade } from "./use-home-board";
+import type { HomeTickerTrade, SettledTickerTrade } from "./use-home-board";
 
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean) {
   return headerWallet(portfolio, hidden, true);
 }
 
 /** The trade's fee as the ticker says it; none when the fill's fee is not known (a DEX trade), so the line is left out. */
-function tickerFee(trade: HomeTickerTrade): string | undefined {
+function tickerFee(trade: SettledTickerTrade): string | undefined {
   const { coin, fees } = trade;
   if (!fees) return undefined;
   const quote = exactAtoms(fees.quote, fees.quoteDecimals);
@@ -57,7 +57,7 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
  * at that moment would shove the pill sideways. The text still changes width — a callsign is not an
  * address — so the ticker crossfades it rather than snapping.
  */
-export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
+export function tickerTrade(trade: SettledTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, usd, venue } = trade;
   const fee = tickerFee(trade);

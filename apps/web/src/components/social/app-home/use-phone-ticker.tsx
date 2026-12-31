@@ -18,7 +18,7 @@ import { liveFigures } from "./app-home-model.ts";
 import { homeCoinView } from "./home-coin-view";
 import type { LiveTrade } from "./live-trades-model.ts";
 import { lastTickerTrade, tickerTrade } from "./phone-home-model.ts";
-import { useHomeMarketTicker, useHomeTradeHistory, type HomeTickerTrade } from "./use-home-board.ts";
+import { useHomeMarketTicker, useHomeTradeHistory, type SettledTickerTrade } from "./use-home-board.ts";
 import { useKeptTrade } from "./use-kept-trade";
 import { useLastTrade, useSettledTrade } from "./use-last-trade.ts";
 import { usePinnedFor } from "./use-pinned-for.ts";
@@ -41,7 +41,7 @@ function useTradesHeld(): boolean {
 }
 
 /** The trade as the line draws it, and the only one whose name the tape keeps: the last from before the page opened, or the one heard since. */
-function useShownTrade(last: LiveTrade | null, heard: HomeTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
+function useShownTrade(last: LiveTrade | null, heard: SettledTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
   useShownName(last ? lastFill(last) : namedFill(heard));
   return last ? lastTickerTrade(last, names) : tickerTrade(heard, names);
 }

@@ -97,6 +97,8 @@ export type HomeTickerTrade = Readonly<{
   big: boolean;
   expiresAt: number;
 }>;
+/** A trade with its settled amounts: paid in more than one coin, it has no one amount. */
+export type SettledTickerTrade = Omit<HomeTickerTrade, "amount" | "pay"> & Readonly<{ amount: number | undefined; pay: string | undefined }>;
 
 /** What tells one fill from another on the tape: the trade, its side and its coin. */
 type HomeTradeIdentity = Pick<HomeTickerTrade, "id" | "side" | "coin">;
