@@ -535,6 +535,43 @@ test("coin stats held during an unchanged resume reach connected browsers once i
   assert.deepEqual(browser.events.slice(before).map(({ event, data }) => [event, data.holders]), [["stats", 250]], "no new fence, only the held stats");
 });
 
+// This fails if stats from before a lost subscription are sent again over the snapshot that followed it: the reader
+// never replays stats, so newer ones may have been missed.
+test("coin stats from before a lost subscription are not sent again", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const stats = (checkpoint: number, holders: number) => ({ type: "coin_stats", coin: `0x${"4".repeat(64)}::meme::MEME`, pool_key: POOL, holders, ...envelope(checkpoint, `${checkpoint}:0:0:0`) });
+  for (const [change, refused] of [[false, false], [true, false], [false, true]]) {
+    const { sockets, join, hello } = harness();
+    const browser = join(`pool=${POOL}`);
+    hello(sockets[0]!);
+    sockets[0]!.receive(snapshot(POOL, 10));
+    sockets[0]!.receive(lifecycle(POOL, 11));
+    sockets[0]!.receive(stats(11, 1));
+    const sent = () => browser.events.filter(({ event }) => event === "stats").map(({ data }) => data.holders);
+    assert.deepEqual(sent(), [1]);
+    sockets[0]!.drop();
+    t.mock.timers.tick(400);
+    hello(sockets[1]!);
+    if (refused) {
+      // The reader no longer holds what the resume asks for: the pool starts over from a new snapshot.
+      sockets[1]!.receive({ type: "resync_required", reason: "too_old" });
+      t.mock.timers.tick(6_000);
+    } else {
+      if (change) sockets[1]!.receive(lifecycle(POOL, 900));
+      sockets[1]!.receive({ type: "resume_complete", cursor: "1000:0:0:0" });
+    }
+    sockets.at(-1)!.receive(snapshot(POOL, 1000));
+    assert.deepEqual(sent(), [1], "the old stats stay behind the snapshot");
+    const late = join(`pool=${POOL}`);
+    assert.equal(late.events.some(({ event }) => event === "stats"), false, "nor does a new browser get them");
+    sockets.at(-1)!.receive(stats(9, 0)); // From a reader further behind than the last one.
+    sockets.at(-1)!.receive(stats(1001, 2));
+    assert.deepEqual(sent(), [1, 2]);
+    browser.stop();
+    late.stop();
+  }
+});
+
 const tradeRow = (pool: string, checkpoint: number) => ({
   cursor: `${checkpoint}:1:1:0`, checkpoint, timestamp_ms: checkpoint * 1_000, pool_key: pool,
   side: "buy", kind: "buy", price: "0.000001", quote_amount: "100", meme_amount: "123", volume_usd: "1.25",
