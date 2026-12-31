@@ -40,9 +40,15 @@ type Schema = Readonly<{ def: Def }>;
 
 const fieldOf = (value: unknown, key: PropertyKey): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);
 
-/** Whether a fixed value (`kind: "wallet"`) says the answer is not this member of a union. The field in question cannot say so itself. */
+/**
+ * Whether a fixed value (`kind: "wallet"`) says the answer is not this member of a union. The field in question
+ * cannot say so itself, and neither can a missing one: the answer may be this member with its `kind` lost.
+ */
 function isOtherKind({ def: { shape } }: Schema, value: unknown, field: PropertyKey): boolean {
-  return !!shape && Object.entries(shape).some(([key, { def }]) => key !== field && def.type === "literal" && !def.values?.includes(fieldOf(value, key)));
+  return !!shape && Object.entries(shape).some(([key, { def }]) => {
+    const kind = fieldOf(value, key);
+    return key !== field && def.type === "literal" && kind !== undefined && !def.values?.includes(kind);
+  });
 }
 
 /**

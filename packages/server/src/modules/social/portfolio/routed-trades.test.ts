@@ -153,7 +153,7 @@ test("the archive distinguishes output without a credit and a separate SUI chang
   for (const delta of ["-25", "-28"]) {
     extra.effects.balanceChanges.nodes[1]!.amount = delta;
     const record = readReceipt(extra, address);
-    assert.equal(record && "extra_credit" in record && record.extra_credit.atoms, "3");
+    assert.equal(record?.extra_credit?.atoms, "3");
     assert.equal(record?.recipient, zero);
     assert.ok(record && "extra_recipient" in record);
     assert.equal(record.extra_recipient, zero);
@@ -162,7 +162,7 @@ test("the archive distinguishes output without a credit and a separate SUI chang
   extra.effects.balanceChanges.nodes[1]!.amount = "-25";
   extra.effects.balanceChanges.nodes[2]!.coinType.repr = address + "::other::OTHER";
   const third = readReceipt(extra, address);
-  assert.equal(third && "extra_credit" in third && third.extra_credit.coin_type, address + "::other::OTHER");
+  assert.equal(third?.extra_credit?.coin_type, address + "::other::OTHER");
   extra.effects.balanceChanges.nodes[1]!.amount = "-29";
   assert.equal(readReceipt(extra, address), null);
 });

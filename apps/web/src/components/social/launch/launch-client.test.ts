@@ -111,10 +111,13 @@ for (const step of ["publish_coin", "post_quantum"]) {
 test("a launch names the price the page showed, and a changed one is reviewed before anything is signed", async () => {
   const terms = { worker: address, fee_mist: "3000000000" };
   const current = { worker: address, fee_mist: "1000000000" };
+  // Terms of a newer server: only what its request contract names goes back.
+  const newer = { added_later: true };
   for (const [offer, error, named, postQuantum] of [
     [{ launchFee: "2000000000" }, { launch_fee: "5000000000" }, { launch_fee: "2000000000" }, undefined],
     [{}, { launch_fee: "5000000000" }, {}, undefined],
     [{ postQuantum: terms }, { post_quantum: current }, { post_quantum: terms }, current],
+    [{ postQuantum: { ...terms, ...newer } }, { post_quantum: { ...current, ...newer } }, { post_quantum: terms }, current],
   ] as const) {
     let sent: Record<string, unknown> = {};
     await assert.rejects(publishLaunch({

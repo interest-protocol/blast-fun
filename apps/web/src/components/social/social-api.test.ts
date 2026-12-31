@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { z } from "@blast/core/lib/zod.ts";
 import { socialPnlSchema } from "@blast/core/web/contracts/pnl.ts";
+import { routedHistorySchema } from "@blast/core/web/contracts/routed-trades.ts";
 
 import { exactSocialResponse, parseSocialResponse } from "./social-api.ts";
 
@@ -98,6 +99,26 @@ test("a field another member of a union names is a known field: a wrong one is n
   assert.equal(parseSocialResponse(kinds, { kind: "team", address: "0x1", added_later: 1 }), null);
   const states = z.union([z.strictObject({ paid: z.string() }), z.strictObject({ paid: z.string(), state: z.literal("held") })]);
   assert.equal(parseSocialResponse(states, { paid: "1", state: "lost" }), null, "a refused value is not an unknown field");
+});
+
+test("a wallet receipt never loses its payment: without its kind, or with a wrong amount, it is refused", () => {
+  const wallet = `0x${"1".repeat(64)}`;
+  const other = `0x${"2".repeat(64)}`;
+  const coin = { coin_type: `0x${"3".repeat(64)}::coin::COIN`, atoms: "100" };
+  const plain = { digest: "d", timestamp: "2026-12-01T00:00:00.000Z", checkpoint: 5, payer: wallet, recipient: wallet, input: coin, output: coin, net_gas_mist: "1" };
+  const credit = { extra_credit: { ...coin, atoms: "5" }, extra_recipient: other, paid_atoms: "105" };
+  const read = (trade: object) => parseSocialResponse(routedHistorySchema, { address: wallet, scope: "single_router_history", through: 9, trades: [trade], skipped: 0, next: null })?.data.trades[0];
+  assert.deepEqual(read({ ...plain, added_later: 1 }), plain);
+  assert.deepEqual(read({ ...plain, ...credit, evidence: "extra_credit", added_later: 1 }), { ...plain, ...credit, evidence: "extra_credit" });
+  assert.deepEqual(read({ ...plain, recipient: null, evidence: "output_unconfirmed", added_later: 1 }), { ...plain, recipient: null, evidence: "output_unconfirmed" });
+  for (const wrong of [
+    { ...plain, ...credit }, { ...plain, paid_atoms: 42, added_later: 1 }, { ...plain, evidence: "later" },
+    { ...plain, ...credit, evidence: "extra_credit", paid_atoms: 105 }, { ...plain, ...credit, evidence: "later", added_later: 1 },
+  ]) assert.equal(read(wrong), undefined, JSON.stringify(wrong));
+
+  // The reader's own rule, where no contract says it: a missing kind rules no member out.
+  const receipts = z.union([z.strictObject({ id: z.string() }), z.strictObject({ id: z.string(), kind: z.literal("paid"), paid: z.string() })]);
+  assert.equal(parseSocialResponse(receipts, { id: "a", paid: "105" }), null);
 });
 
 test("an answer that carries what the reader signs, at any depth, is never trimmed", () => {
