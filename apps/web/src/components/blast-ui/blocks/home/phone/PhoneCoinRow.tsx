@@ -2,6 +2,7 @@
 
 import { PaidMark, useTrendingPosition } from "../PaidMark.tsx";
 
+import { RowFollow } from "../RowFollow.tsx";
 import { RowSignals } from "../RowSignals.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 
@@ -147,6 +148,7 @@ function RichLink({ byHolders, coin, paid, className, enter, pop, rank, factsId,
           <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
+          <RowFollow className={clsx(styles.copy, styles.follow)} coin={coin} />
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
@@ -186,6 +188,7 @@ function LineLink({ byHolders, coin, paid, className, enter, pop, rank, factsId,
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
+          <RowFollow className={clsx(styles.copy, styles.follow)} coin={coin} />
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it showed one figure

@@ -239,6 +239,15 @@
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
 
+/* The follow button stands before the place, over the row's own link. */
+.follow { z-index: 2; }
+[data-blast-ui] .place { justify-content: space-between; }
+.withStats :global(.tr-h0) { text-align: end; }
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .withStats.withStats { --t-no: 4.25rem; }
+  [data-blast-ui] button.follow { inline-size: 2.75rem; block-size: 2.75rem; margin: 0 0 0 -.5rem; }
+}
+
 /* A launch's cap stands over its stage; an outside coin's stands on the row's own line.
    A line's period is drawn only where it differs from the column head's. */
 :global([data-blast-ui]) .withStats :global(.tr-cap) {
@@ -273,6 +282,7 @@
    line and figures as well as the name. Empty variables remove a whole track.
    Net is the widest stat: it holds an amount to the cent, as in +$156.65. */
 :global([data-blast-ui]) .withStats {
+  --t-no: 3.25rem;
   --t-sp: minmax(6.5rem, 1.5fr);
   --t-c2: minmax(4.25rem, .8fr);
   --t-hold: minmax(4.5rem, .9fr);
@@ -284,7 +294,7 @@
 
 @container (width > 740px) {
   .withStats.withStats.withStats.withStats {
-    --tr: 2rem minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
+    --tr: var(--t-no) minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
       minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) var(--t-st);
   }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-hd) :global(.tr-tx) { display: flex; }
@@ -335,12 +345,28 @@
   :global([data-blast-ui]) .withStats:not(.bySideStat) { --t-st: minmax(3.75rem, .75fr); }
   :global([data-blast-ui]) .withStats:not(.bySideStat) :is(.sideStat, .old[data-side]) { display: none; }
 }
+/* Beside Home's side panels (`use-side-room.ts` has their width) the two shares give their room to the coin's name and
+   figures. They stay while the list is sorted by one of them. */
+@media (width >= 82rem) {
+  @container (width > 740px) {
+    :global([data-blast-ui]) .withStats.sided { --t-st: minmax(4.25rem, .85fr); }
+    :global([data-blast-ui]) .withStats.sided.sided :is(.shareStat, .old[data-share]) { display: none; }
+  }
+}
+/* That room also holds Liquidity where names stay whole, at a width that leaves it out without the panels. */
+@media (width >= 82rem) {
+  @container (1000px < width <= 1060px) {
+    :global([data-blast-ui]) .withStats.withStats.sided:not(.noLiq):not(.byPrice) { --t-liq: minmax(5rem, 1fr); }
+    :global([data-blast-ui]) .withStats.withStats.sided:not(.noLiq):not(.byPrice) :global(.tr-liq) { display: block; }
+    :global([data-blast-ui]) .withStats.withStats.sided:not(.noLiq):not(.byPrice) :global(.tr-h.tr-liq) { display: flex; }
+  }
+}
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
-  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
+  .withStats.withStats.withStats { --tr: var(--t-no) minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
 }
 @container (width <= 640px) {
-  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6rem 4.25rem; }
+  .withStats.withStats.withStats { --tr: var(--t-no) minmax(0, 1fr) 6rem 4.25rem; }
   :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
 }
 @container (width <= 740px) {

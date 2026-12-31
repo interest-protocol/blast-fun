@@ -25,7 +25,7 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsRespo
 import { socialSignalsSchema, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
 import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
-import { SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
+import { SOCIAL_WATCHLIST_ITEM_PREFIX, SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
 
 import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
@@ -317,6 +317,8 @@ export function readRoutes(): Route[] {
     { method: "GET", path: SOCIAL_HOME_ACTIVITY_STREAM_PATH, handle: (r) => json(streamPage(r.live.board)) },
     // The viewer follows no coin: Following then holds only what the people below bought.
     { method: "GET", path: SOCIAL_WATCHLIST_KEYS_PATH, handle: signedIn(() => json(checked(socialWatchlistKeysSchema, { keys: [] }))) },
+    // A press on a coin's follow button is kept by the page alone, so one spec's coins never reach another's.
+    ...(["PUT", "DELETE"] as const).map((method) => ({ method, path: `${SOCIAL_WATCHLIST_ITEM_PREFIX}:key`, handle: signedIn(() => new Response(null, { status: 204 })) })),
     // Follows: the viewer follows rho, nova_k and sable; Following lists the coins they bought (MOON, SNOW, AUG).
     {
       method: "GET", path: "/api/social/me/following/wallets",

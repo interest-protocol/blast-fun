@@ -39,6 +39,8 @@ export type DesktopTabsProps = Readonly<{
   search?: ReactNode;
   /** Personal launch filters, between the tabs and search. */
   launchFilters?: ReactNode;
+  /** The panels at the right side can stand beside this tab, so their switch shows. */
+  sides?: boolean;
   /** The open tab's own action, next to the tabs. */
   beside?: ReactNode;
   /** List or grid; null hides the switch. */
@@ -79,7 +81,7 @@ function observeTabHeight(node: HTMLDivElement | null) {
   return () => observer.disconnect();
 }
 
-export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilters, beside, view, onView, viewKey, filters, order }: DesktopTabsProps) {
+export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilters, sides = false, beside, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
     <div className={clsx("hm-lhd", styles.toolbar)} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
       <UnderlineTabs label="Home lists" className={clsx(kitSlots.homeTabs, styles.tabs)} keys={keys} names={DESKTOP_TAB_NAME}
@@ -99,7 +101,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
             ]} />
         ) : null}
         {filters ?? <span aria-hidden="true" className={styles.slot} />}
-        {launchFilters && <SideToggle />}
+        {sides && <SideToggle />}
       </div>
     </div>
   );

@@ -298,6 +298,10 @@
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--row-icon);
 }
 [data-phone-home] .row :global(.lr-soc) { color:var(--row-icon); }
+/* Follow's plus starts its 44px, so it stands beside Copy and clear of the price line. Copy's own reach over the rank,
+   which takes no press, leaves the ticker that much more. */
+[data-phone-home] .row .follow { margin-inline-start:-.25rem; padding-inline-start:.375rem; }
+[data-phone-home] .row .rank + .copy { margin-inline-start:-.75rem; }
 /* Bound both sides of the gap so a long ticker and the actions never share a tap. */
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
@@ -319,7 +323,7 @@
 /* A first buy can execute a trade. Keep the whole copy target beside both lines. */
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
   position:relative;
-  padding-inline-end:48px;
+  padding-inline-end:92px;
 }
 [data-phone-home] .wrap .row :global(.k-row-main):has(.copy) :global(.coinPostQuantumLink) {
   inline-size:44px;
@@ -327,9 +331,10 @@
 }
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) .copy {
   position:absolute;
-  inset:-4px 0 auto auto;
+  inset:-4px 44px auto auto;
   margin:0;
 }
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) .follow { inset-inline-end:0; }
 [data-density="focus"] .wrap .actions { bottom:0; }
 /* A press on the figures opens the coin: Buy and Sell answer only from under their digits down. That leaves the buttons
    their whole 44px, and 40px in Focus, whose row is shorter. The sides and the foot leave room for the keyboard's ring. */
@@ -371,6 +376,13 @@
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
 [data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
 [data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
+[data-phone-home] .wrap .row .follow { justify-content:flex-start; }
+/* The two do not fit beside a ticker here. The coin page copies the address too. */
+@container phone-coin (width < 23rem) {
+  [data-phone-home] .wrap .row .copy:not(.follow) { display:none; }
+  [data-phone-home] .row .rank + .copy + .follow { margin-inline-start:-.375rem; }
+  [data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) { padding-inline-end:48px; }
+}
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(2px); } /* On the page's left line, with the tabs and buttons above. */
 [data-density="focus"] [data-phone-home] .wrap .tile { transform:none; }

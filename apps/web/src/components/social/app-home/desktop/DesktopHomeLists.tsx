@@ -11,6 +11,7 @@ import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo,
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
+import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
@@ -701,6 +702,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   motionVersion?: number;
 }>) {
   const activity = useQuickBuyState(ctx.home.quickBuys, view === "list");
+  const sided = useContext(HomeDisplay)?.side;
   const other = OTHER_WINDOW[window];
   const sortedHeader = headerOfSort(sort);
   const boardLinks = useBoardLinks(board);
@@ -744,7 +746,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   }, [tap]);
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);
   if (tableRows.length > 0 || wait) {
-    return <DesktopTrending rankGroup={rankGroup} read={read} label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending rankGroup={rankGroup} read={read} label={label} liquidity sided={sided} motionVersion={motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
       onQuickBuy={onQuickBuy}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
