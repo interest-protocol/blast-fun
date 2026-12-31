@@ -1,7 +1,7 @@
 "use client";
 
 import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -12,6 +12,7 @@ import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import { useCaptureViewerScope } from "../../SignInGate.tsx";
+import { whenViewerLeaves } from "../../viewer-left.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { checkForm, cleanAmount, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
@@ -172,6 +173,22 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [name, lookups]);
 
+  const startOver = () => {
+    setCoinKey(null);
+    setAmount("");
+    setPreset(null);
+    setTo("");
+  };
+
+  // Another account starts with an empty form.
+  const id = useId();
+  useEffect(() => whenViewerLeaves(`withdraw-form:${id}`, () => {
+    setSent(null);
+    setDone(null);
+    setFailure(null);
+    startOver();
+  }));
+
   if (done) return doneView(done, fee, onDone);
 
   // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
@@ -209,13 +226,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const busy = count > 0 || sending !== null;
   const locked = busy || unconfirmed !== null;
   const max = maxWithdrawAtoms(coin, fee);
-
-  const startOver = () => {
-    setCoinKey(null);
-    setAmount("");
-    setPreset(null);
-    setTo("");
-  };
 
   const settle = (result: WithdrawSendResult, ready: Ready, seen: boolean) => {
     if (result.status !== "sent") setFailure(failureOf(result));

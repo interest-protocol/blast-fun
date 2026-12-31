@@ -292,7 +292,7 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
 test("another account sees nothing of a withdrawal, neither what was said nor what comes later", async (t) => {
   const late = Promise.withResolvers<WithdrawResult>();
   answers.push(pending, () => late.promise);
-  const { button, press, switchAccount } = await withdrawal(t);
+  const { button, press, switchAccount, text } = await withdrawal(t);
   await press();
   const about = () => sonner.getToasts().filter(({ id }) => id === `withdraw:${DIGEST}`);
   await waitFor(() => about().length === 1, "that it is not confirmed yet");
@@ -302,6 +302,7 @@ test("another account sees nothing of a withdrawal, neither what was said nor wh
   assert.deepEqual(about(), []);
   await act(async () => late.resolve(sent()));
   assert.deepEqual(about(), []);
+  await waitFor(() => !/1 SUI|0xbbb/.test(text()) && !document.querySelector<HTMLInputElement>("#ws-wd-amt")?.value, "nothing of the first account's form");
 });
 
 test("an answer that comes late never takes back that a withdrawal was sent", async (t) => {

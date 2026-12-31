@@ -496,6 +496,8 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     node: async (): Promise<unknown> => { throw new Error("node unreachable"); },
     record: transfer("pending", null),
     reservation: refused(410, "reservation_expired"),
+    /** What the first send answers; null: nothing, the connection breaks. */
+    send: null as (() => [number, unknown]) | null,
   };
   const asked: string[] = [];
   const puts: Record<string, unknown>[] = [];
@@ -503,23 +505,24 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
     const route = String(path);
     if (route.endsWith("/execute")) {
-      if (asked.push(route) === 1) throw new TypeError("Failed to fetch");
       assert.equal(route, `/api/presale/sponsor/${RESERVATION}/execute`);
+      if (asked.push(route) === 1 && !says.send) throw new TypeError("Failed to fetch");
     }
     if (init!.method === "PUT") puts.push(body);
     // The server cannot vouch for a digest it never saw.
-    const [status, answer] = route.endsWith("/execute") ? says.reservation() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
+    const [status, answer] = route.endsWith("/execute") ? (says.send ?? says.reservation)() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
     return Response.json(answer, { status });
   };
+  const epoch: { epoch: string; epochStartTimestampMs?: string; parameters?: { epochDurationMs: string } } = { epoch: "100" };
   const press = () => {
     const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
     return runWithdraw({
       api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed),
-      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
+      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getCurrentSystemState: async () => ({ systemState: epoch }), getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
     }, { ...request, coinType, requestId: attempt.requestId });
   };
-  return { asked, press, puts, refused, says, signed };
+  return { asked, epoch, press, puts, refused, says, signed };
 }
 
 const nodeWithout = (meta: Record<string, string>) => async () => {
@@ -569,9 +572,27 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
   assert.equal(signed.length, 1, "asking never signs");
 });
 
+test("a USDC withdrawal that never left can be sent again once its bytes can no longer run", async (t) => {
+  const key = "viewer|wallet|usdc|never-sent";
+  const { asked, epoch, press, puts, says, signed } = lostSend(t, key, USDC_COIN_TYPE);
+  const day = 86_400_000;
+  epoch.epochStartTimestampMs = String(SEND_BY_MS);
+  epoch.parameters = { epochDurationMs: String(day) };
+  assert.equal((await press()).status, "pending");
+  const over = SEND_BY_MS + 3 * day;
+  assert.deepEqual(withdrawAttempt(key, null).reservation, { id: null, sendByMs: over });
+  assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to the server that it was sent");
+  says.node = nodeWithoutAt(over);
+  assert.equal((await press()).status, "pending", "it may still land");
+  says.node = nodeWithoutAt(over + SEND_SETTLES_WITHIN_MS + 1);
+  const ended = await press();
+  assert.equal(ended.status === "failed" && ended.neverSent, true);
+  assert.deepEqual([asked, signed.length], [[], 1], "no gas to ask about, and asking never signs");
+});
+
 for (const [why, coinType, saved] of [
   ["a receipt saved before reservations were kept", SUI_COIN_TYPE, { requestId: REQUEST, digest: DIGEST }],
-  ["native USDC, which Blast's gas never sends", USDC_COIN_TYPE, null],
+  ["native USDC from a node that does not say when its bytes end", USDC_COIN_TYPE, null],
 ] as const) {
   test(`${why} stays pending however long Sui does not have it`, async (t) => {
     const key = `viewer|wallet|${why}`;
@@ -585,11 +606,15 @@ for (const [why, coinType, saved] of [
   });
 }
 
-test("a send whose first answer was that Blast is busy, and whose repeat was refused, does not stay unconfirmed for good", async (t) => {
-  const { press, says, signed, puts } = lostSend(t, "viewer|wallet|sui|busy");
+test("a send that Blast was too busy for, and refused when repeated, does not stay unconfirmed for good", async (t) => {
+  const { asked, press, puts, refused, says, signed } = lostSend(t, "viewer|wallet|sui|busy");
+  const answers = [refused(503, "service_unavailable"), refused(410, "reservation_expired")];
+  says.send = () => (answers.length > 1 ? answers.shift()! : answers[0]!)();
   assert.equal((await press()).status, "pending");
+  assert.equal(asked.length, 2, "asked again after the busy answer");
   assert.ok(puts.some((body) => body.digest), "the server is asked after the digest");
   assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to it that a digest nobody saw was sent");
+  says.send = null;
   says.node = nodeWithoutAt(SETTLED_MS + 1);
   const ended = await press();
   assert.equal(ended.status === "failed" && ended.neverSent, true);
@@ -613,7 +638,7 @@ test("a press continues the send that got its digest after this form opened", (t
   t.after(() => clearWithdrawReceipt(key));
   const opened = withdrawAttempt(key, null);
   assert.equal(opened.digest, null);
-  assert.equal(withdrawAttempt(key, opened), opened, "with nothing saved, a retry keeps its request");
+  assert.deepEqual(withdrawAttempt(key, opened), opened, "with nothing saved, a retry keeps its request");
   saveWithdrawReceipt(key, { requestId: REQUEST, digest: DIGEST });
   assert.deepEqual(withdrawAttempt(key, opened), { key, requestId: REQUEST, digest: DIGEST });
   assert.notEqual(withdrawAttempt("viewer|wallet|sui|2|friend", opened).requestId, opened.requestId, "another amount is another withdrawal");

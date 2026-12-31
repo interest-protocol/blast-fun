@@ -1,9 +1,12 @@
 /** What is on screen about one viewer alone, by name, and how it goes. */
 const theirs = new Map<string, () => void>();
 
-/** Runs `forget` once this page's viewer signs out or another one takes their place. */
-export function whenViewerLeaves(name: string, forget: () => void): void {
+/** Runs `forget` once this page's viewer signs out or another one takes their place. Answers how to take that back. */
+export function whenViewerLeaves(name: string, forget: () => void): () => void {
   theirs.set(name, forget);
+  return () => {
+    if (theirs.get(name) === forget) theirs.delete(name);
+  };
 }
 
 export function viewerLeft(): void {

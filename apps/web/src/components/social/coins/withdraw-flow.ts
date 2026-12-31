@@ -20,7 +20,7 @@ import type { ApiResult, SocialApiOptions } from "#web/components/social/social-
 import { putTransfer } from "./coins-client";
 import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { buildGaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
+import { gaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
 import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
 
 /**
@@ -39,8 +39,7 @@ import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-trans
  *
  * A retry with the same request id never sends twice once a digest is known:
  * the recorded digest (or the one this sheet already got) is settled instead.
- * Only a sponsored one that Sui does not have and whose reservation ended unused was
- * never sent, and the next press is a new withdrawal.
+ * Only one that Sui does not have, and that can no longer run, was never sent, and the next press is a new withdrawal.
  */
 
 /** The Blast wallet's signer, on Blast's gas: it signs only, and the flow submits. */
@@ -60,7 +59,7 @@ export type WithdrawDependencies = Readonly<{
   signer: WithdrawSigner;
   /** A digest an earlier attempt of this request already got (never sent twice). */
   knownDigest?: string | null;
-  /** The gas reserved for that digest. */
+  /** Until when that digest may be sent, and the gas reserved for it. */
   reservation?: SendReservation;
   /** Called before a send, so a retry settles that digest instead of sending again, also after a reload. `null`: refused, nothing was sent. */
   onDigest?: (digest: string | null, reservation?: SendReservation) => void;
@@ -129,13 +128,14 @@ async function missingOnSui(client: ClientWithCoreApi, digest: string, sendByMs:
  * A send that never left the browser (the page closed first) would otherwise look pending for ever.
  * Sui must not have it, no other tab may have sent this request, and its reservation must have ended
  * unused: the gas pool may still hold one that was submitted, and a new withdrawal would pay twice.
+ * One without gas has no reservation: past its last epoch the bytes cannot run.
  */
 async function neverSent({ api, client, knownDigest, reservation }: WithdrawDependencies, request: WithdrawRequest): Promise<boolean> {
   if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation.sendByMs)) return false;
   const look = { ...api, signal: AbortSignal.timeout(LOOK_MS) };
   const [recorded, endedUnused] = await Promise.all([
     putTransfer(look, request.requestId, transferRecord(request)),
-    reservationEndedUnused(look, reservation.id),
+    reservation.id === null || reservationEndedUnused(look, reservation.id),
   ]);
   return endedUnused && recorded.status === "ok" && recorded.body.status === "pending" && recorded.body.digest === null;
 }
@@ -179,20 +179,21 @@ async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): P
 
 /** Native USDC: the Blast wallet signs Sui's gasless transfer exactly and Blast submits it, no sponsor. */
 async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner): Promise<WithdrawResult> {
-  let bytes: Uint8Array;
+  let built: Awaited<ReturnType<typeof gaslessWithdrawal>>;
   try {
-    bytes = await buildGaslessWithdrawal(deps.client, transaction);
+    built = await gaslessWithdrawal(deps.client, transaction);
   } catch (error) {
     return preparationFailed(error);
   }
 
+  const { bytes, sendByMs } = built;
   const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") return unsignedResult(signed);
   if (deps.api.signal?.aborted) return cancelled();
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const sent = await duringWithdrawalBroadcast(() => {
-    deps.onDigest?.(digest);
+    deps.onDigest?.(digest, sendByMs === null ? undefined : { id: null, sendByMs });
     return executeOnFullnode(deps.client, bytes, signed.signature);
   });
   return settleSent(deps, request, sent, digest, bytes);
@@ -231,12 +232,13 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
     return refusedWithdrawal(sent.refusal);
   }
 
-  // The bytes prove the digest to the server, which then counts it as sent for good: only what reached Sui for certain is proven so.
-  return settleSent(deps, request, sent, signed.digest, sent.executed === "unknown" ? undefined : signed.bytes);
+  return settleSent(deps, request, sent, signed.digest, signed.bytes);
 }
 
 /** After a send: a failure on chain is reported at once; anything else is settled by its digest. */
-async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, sent: Sent, digest: string, bytes?: Uint8Array): Promise<WithdrawResult> {
+async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, sent: Sent, digest: string, signed: Uint8Array): Promise<WithdrawResult> {
+  // The bytes prove the digest to the server, which then counts it as sent for good: only what reached Sui for certain is proven so.
+  const bytes = sent.status === "executed" && sent.executed === "unknown" ? undefined : signed;
   if (sent.status === "executed" && sent.executed === "failure") {
     await settle(deps, request, digest, bytes);
     return { status: "failed", message: FAILED_ON_SUI, digest };
