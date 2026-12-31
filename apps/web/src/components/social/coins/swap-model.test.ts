@@ -143,7 +143,7 @@ test("R3-33-AC-4 (defect 8): a pick writes its share out to the last atom, and t
 for (const [raw, decimals, reason] of [
   ...ODD_AMOUNTS.map(([text, words]) => [text, 6, words] as const),
   ["1.5", 0, "Use fewer decimals"], ["-1,000", 9, "Remove the comma"], ["$1,500", 9, "Remove the comma"], ["1.2.", 9, "Enter a plain number, like 12.5"],
-  ["1,2,3", 9, "Remove the comma"], ["1,2.3", 9, "Remove the comma"], [" 1,234", 9, "Remove the comma"], ["1 2", 9, "Enter a plain number, like 12.5"], ["1 234,56", 9, "Remove the comma"], ["99999999999999999999", 0, "Enter a smaller amount"],
+  ["1,2,3", 9, "Remove the comma"], ["1,2.3", 9, "Remove the comma"], ["1 2", 9, "Enter a plain number, like 12.5"], ["1 234,56", 9, "Remove the comma"], ["99999999999999999999", 0, "Enter a smaller amount"],
 ] as const) {
   test(`${raw} on a coin with ${decimals} decimals is shown and refused, never read as another amount`, () => {
     const { typed } = typedAmount(raw);

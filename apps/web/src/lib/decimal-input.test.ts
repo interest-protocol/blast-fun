@@ -31,7 +31,7 @@ test("decimalText reads what was typed at the caret, and takes the field's own g
 });
 
 test("an edit the browser does not explain is read whole, and refused where a comma could be either mark", () => {
-  assert.deepEqual([typed("", "1,500", null), typed("1,000", "2,000", null), typed("", "0,5", null)], [" 1,500", "2000", "0.5"]);
+  assert.deepEqual([typed("", "1,500", null), typed("1,000", "2,000", null), typed("", "0,5", null)], ["1500", "2000", "0.5"]);
   assert.deepEqual([typed("1,234", "1,2345", null), typed("", "1,2,3", null)], ["1,2345", "1,2,3"]);
   assert.equal(typed("10", "1,0", ",", 3), "1.0", "data that does not end at the caret explains nothing");
 });
@@ -41,11 +41,7 @@ test("pasteDecimal reads the pasted text over the real selection", () => {
   assert.deepEqual([pasted("500", "1,500.5"), pasted("1,000", "1,5"), pasted("1,000", "1,000,000"), pasted("", "0,5"), pasted("12", " 5 ")], ["1500.5", "1.5", "1000000", "0.5", "5"]);
   assert.equal(pasted("1,234", "5", 5), "12345");
   assert.equal(pasted("12", ""), null, "an empty clipboard is no edit");
-  // Astra, 2026-12-31: a decimal 1,234 paid 1,234. It stands there with a space before it, which goes with the comma.
-  assert.deepEqual([pasted("500", "1,234"), pasted("5", "1,234", 1)], [" 1,234", "5 1,234"]);
-  const erase = (before: string, after: string, caret: number) => typed(before, after, null, caret, { inputType: "deleteContentBackward" });
-  assert.deepEqual([erase(" 1,234", " 1234", 2), erase(" 1,234", " 1,23", 5), erase(" 1,234", "1,234", 0)], ["1234", " 1,23", " 1,234"]);
-  assert.equal(typed(" 1,234", " 1,2345", "5"), " 1,2345");
+  assert.equal(pasted("500", "1,234"), "1234", "outside a field that pays, one comma before three digits is grouping");
   // Astra, 2026-12-31: 1,5 pasted over the 9 of 9.00 made 15.00, and 1,2,3 made 12.3.
   assert.equal(pasted("9.00", "1,5", 0, 1), "1.5.00");
   assert.deepEqual(["1,2,3", "1,2.3", "1 234,56"].map((text) => pasted("", text)), ["1,2,3", "1,2.3", "1 234,56"]);
@@ -68,7 +64,7 @@ const dropped = (value: string, text: string, selected?: readonly [number, numbe
 // Fails if a dragged-in `0,5` reads as 5, or a dropped amount is read against the grouping of the text it replaces.
 test("dropDecimal replaces the field with the dropped amount, read by the same rule", () => {
   assert.deepEqual([dropped("", "0,5"), dropped("1,000", "1,5"), dropped("500", " 1,500.5 "), dropped("12", "5")], ["0.5", "1.5", "1500.5", "5"]);
-  assert.equal(dropped("12", "1,500"), " 1,500", "it reads two ways");
+  assert.equal(dropped("12", "1,500"), "1500");
   assert.equal(dropped("12", "Hello, world"), null, "a drop with no digit changes nothing");
   assert.equal(dropped("12,345", ",3", [2, 4]), null, "nor does the field's own text moved about in it");
 });

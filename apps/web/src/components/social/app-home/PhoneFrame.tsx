@@ -13,7 +13,7 @@ import { PhoneProfileMenu, type PhoneProfileActions } from "#web/components/blas
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
-import { customPresetAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { quickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -140,8 +140,7 @@ export function QuickBuySheet() {
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
     setDraft(typed);
-    // "2." is on its way to 2.5: saved now, it would come back as "2" under the caret.
-    const amount = typed.endsWith(".") ? null : customPresetAmount(typed);
+    const amount = quickAmount(typed);
     if (amount !== null) setPreset((now) => withPresetQuick(now, { ...now, amount }));
   };
   const onCoin = (next: "SUI" | "USDC") => {

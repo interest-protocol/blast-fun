@@ -25,19 +25,24 @@ for (const seed of [1, 2, 3, 4]) test(`whatever is typed, pasted, deleted or pic
   await act(async () => root.render(<Field />));
   const input = container.querySelector("input")!;
   input.focus();
-  let [good, refused] = [0, 0];
+  let [good, refused, stayed] = [0, 0, 0];
   for (let step = 0; step < 1_500; step += 1) {
-    const { did, text, behind } = await act(async () => randomEdit(input, roll));
+    const { did, text, behind, kept } = await act(async () => randomEdit(input, roll));
     const says = `${did}: "${input.value}"`;
     const paid = parseAtoms(input.value, DECIMALS);
     assert.equal(paid, shownAtoms(input.value, DECIMALS), says);
     // Text that is no amount always has its reason on the button, but for an empty field.
     assert.equal(typedProblem(input.value, DECIMALS) === null, paid !== null || input.value.trim() === "", says);
+    // Any comma left in the field is its own grouping, so no later edit can turn one into thousands.
+    assert.match(input.value, /^[^,]*$|^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/, says);
+    if (kept) { stayed += 1; assert.equal(input.value.replaceAll(",", ""), text, says); continue; }
     if (text === null) { refused += 1; assert.equal(paid, null, says); continue; }
     good += 1;
-    assert.equal(input.value.replaceAll(",", ""), text, says);
-    assert.equal(input.value.slice(input.selectionStart!).replaceAll(",", "").length, Math.min(behind, text.length), `the caret, after ${says}`);
+    // A space in front of the number is nothing.
+    assert.equal(input.value.replaceAll(",", "").trimStart(), text, says);
+    const front = input.value.length - input.value.trimStart().length;
+    assert.equal(input.value.slice(Math.max(input.selectionStart!, front)).replaceAll(",", "").length, Math.min(behind!, text.length), `the caret, after ${says}`);
     assert.equal(input.selectionStart, input.selectionEnd);
   }
-  assert.ok(good > 1_000 && refused > 40, `${good} read, ${refused} refused`);
+  assert.ok(good > 700 && refused > 40 && stayed > 40, `${good} read, ${refused} refused, ${stayed} kept`);
 });

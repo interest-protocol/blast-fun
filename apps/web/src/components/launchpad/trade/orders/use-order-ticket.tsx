@@ -39,6 +39,7 @@ import {
   everySpan,
   keeperSui,
   legs,
+  human,
   limitBlock,
   limitFunded,
   limitReceive,
@@ -176,7 +177,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
     const atoms = sellPresetAtoms(pick, { atoms: funds.spendable ?? BigInt(0), decimals: pay.decimals });
     return atomsGrouped(mode === "dca" && !swapping ? evenSplit(atoms, trades) : atoms, pay.decimals);
   };
-  return { amount, setAmount, share, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
+  return { amount, amountAtoms, setAmount, share, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
 }
 
 function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, amount: bigint): LimitDraft {
@@ -653,15 +654,15 @@ function orderPay({ id, invalid, short, label, form, pay: { type, decimals, symb
     balance: balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />,
     amount: <TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
       disabled={locked} {...decimalFieldProps(setAmount)} />,
-    usd: dollarLine(amount, usdEach),
+    usd: dollarLine(form.amountAtoms, decimals, usdEach),
     presets: <AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => typedPreset(amount, (text) => parseAtoms(text, decimals), share, percents)}
       onPick={(preset) => setAmount(preset === null ? "" : share(preset))} />,
   };
 }
 
-/** "≈ $12.00" for a typed amount, as the market ticket shows it; nothing for no amount or no price. */
-function dollarLine(typed: string, each: number | null): string | null {
-  const value = Number(typed.replaceAll(",", ""));
+/** "≈ $12.00" for the amount the order would pay, as the market ticket shows it; nothing for no amount, a refused one or no price. */
+function dollarLine(atoms: bigint, decimals: number, each: number | null): string | null {
+  const value = human(atoms, decimals);
   if (each === null || !(value > 0)) return null;
   const dollars = value * each;
   return dollars < 0.01 ? "< $0.01" : `≈ ${usdText(dollars.toFixed(2))}`;

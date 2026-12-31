@@ -16,13 +16,6 @@ type SpendCoin = Readonly<{ atoms: bigint; decimals: number }>;
 
 export function typedPlaces(decimals: number): number { return Math.min(decimals, 6); }
 
-export function fmtLive(text: string, places = 6): string {
-  const [whole = "", fraction] = String(text).replace(/[^0-9.]/g, "").split(".");
-  const digits = whole.replace(/^0+(?=\d)/, "");
-  const head = digits !== "" ? groupDigits(digits) : fraction !== undefined ? "0" : "";
-  return head + (fraction !== undefined && places > 0 ? `.${fraction.slice(0, places)}` : "");
-}
-
 /** What needs no word of its own: nothing yet and zero are only missing. */
 const MISSING: readonly AmountRefusal[] = ["empty", "zero"];
 
@@ -43,8 +36,8 @@ export function typedProblem(text: string, decimals: number): TradeBlock | null 
 export function atomsToField(atoms: bigint, decimals: number): string {
   const places = typedPlaces(decimals);
   const floored = unitsAt({ n: atoms, scale: decimals }, places, "floor");
-  if (floored === 0n && atoms > 0n) return fmtLive(exactText({ n: atoms, scale: decimals }), decimals);
-  return fmtLive(exactText({ n: floored, scale: places }), places);
+  if (floored === 0n && atoms > 0n) return groupDigits(exactText({ n: atoms, scale: decimals }));
+  return groupDigits(exactText({ n: floored, scale: places }));
 }
 
 /** A number on its way: "12", "1.", ".5". */

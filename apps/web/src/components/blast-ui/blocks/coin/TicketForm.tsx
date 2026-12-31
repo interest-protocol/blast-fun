@@ -33,6 +33,8 @@ export type TicketFormProps = Omit<TransactionFormProps, "inputs" | "dock" | "fa
   pinned?: boolean;
   /** The button's place holds another choice, such as the wallet to sign with: nothing else can be set. */
   choosing?: boolean;
+  /** Nothing can be typed yet, while the coin that pays is looked up. */
+  amountLocked?: boolean;
 }>;
 
 /**
@@ -41,16 +43,16 @@ export type TicketFormProps = Omit<TransactionFormProps, "inputs" | "dock" | "fa
  * large amount over a keypad of its own, with the fees' total by the button and everything it adds up from one tap
  * away (Jose, 2026-12-30). Both take the same parts, so neither can say less than the other.
  */
-export function TicketForm({ side, pay, get, trigger, facts, costs, fees, pinned = true, choosing = false, ...form }: TicketFormProps) {
+export function TicketForm({ side, pay, get, trigger, facts, costs, fees, pinned = true, choosing = false, amountLocked = false, ...form }: TicketFormProps) {
   const phone = usePhoneLayout();
-  if (phone) return <PhoneTicket {...form} choosing={choosing} costs={costs} facts={facts} fees={fees} get={get} pay={pay} side={side} trigger={trigger} />;
+  if (phone) return <PhoneTicket {...form} amountLocked={amountLocked} choosing={choosing} costs={costs} facts={facts} fees={fees} get={get} pay={pay} side={side} trigger={trigger} />;
   const panel = <TradePanel {...pay} kind="pay" />;
   return <TransactionForm {...form} facts={costs ? [...facts, ...costs] : facts}
     inputs={get || trigger ? <TradePair>{panel}{get ? <TradePanel {...get} kind="receive" /> : trigger}</TradePair> : panel}
     dock={(end) => <TradeDock docked={false} pinned={pinned}>{end}</TradeDock>} />;
 }
 
-function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details = [], detailsOpen, onDetailsOpen, fees, choosing = false, error = null, notice = null, action, ...form }: Omit<TicketFormProps, "pinned">) {
+function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details = [], detailsOpen, onDetailsOpen, fees, choosing = false, amountLocked, error = null, notice = null, action, ...form }: Omit<TicketFormProps, "pinned">) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   // A trade's only field is its amount, so its keys are always there. An order has more to set: they come with a field.
@@ -87,7 +89,7 @@ function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details 
           {trigger}
         </>}
         dock={(end) => <div className={styles.foot} data-keys={keys || undefined} data-sheet-dock="">
-          {keys ? <Keypad className={styles.keys} disabled={locked} types={`${side} ${pay.coinType}`} form={() => (held.current ? null : root.current)} /> : null}
+          {keys ? <Keypad className={styles.keys} disabled={locked || amountLocked} types={`${side} ${pay.coinType}`} form={() => (held.current ? null : root.current)} /> : null}
           <div className={styles.fees} hidden={!open} id={list}><FactRows aria-label="Fees and terms" rows={rows} waiting={form.waiting} /></div>
           {choosing ? null : <div className={styles.line}>
             {coin ? <div className={styles.coin}><span>{side === "buy" ? "Pay with" : "Get"}</span>{coin}</div> : null}

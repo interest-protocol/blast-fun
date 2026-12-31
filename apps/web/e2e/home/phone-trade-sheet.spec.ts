@@ -89,7 +89,17 @@ test("a figure put in the middle of the amount stays there, and a paste is never
   await sheet.getByRole("button", { name: "Buy $9 of AUG" }).waitFor();
   await pick(0, 1);
   await paste("1,5");
-  await sheet.getByRole("button", { name: "Enter a plain number, like 12.5" }).waitFor();
+  // It would leave 1.5.00: the field keeps its 9.00 and the page says why, clear of the button and the keys.
+  const said = page.locator("[data-sonner-toast]");
+  await said.getByText("That isn’t a plain number").waitFor();
+  assert.equal(await field.inputValue(), "9.00");
+  await pick(0, 4);
+  await paste("1,234");
+  await said.getByText("1,234 can be read two ways").waitFor();
+  await said.getByText("Nothing changed. Use 1234 or 1.234.").waitFor();
+  assert.equal(await field.inputValue(), "9.00");
+  await sheet.getByRole("button", { name: "Buy $9 of AUG" }).click({ trial: true });
+  await sheet.getByRole("button", { name: "5", exact: true }).click({ trial: true });
   await pick(0, 99);
   await paste("1,5");
   await sheet.getByRole("button", { name: "Buy $1.50 of AUG" }).waitFor();

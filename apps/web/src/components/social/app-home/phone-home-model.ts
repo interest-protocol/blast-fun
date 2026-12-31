@@ -17,7 +17,7 @@ import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
-import { customPresetAmount, isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { isQuickAmount, quickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -136,12 +136,16 @@ export function quickPercentPresets({ pay, percents }: Pick<PresetPrefs, "pay" |
 }
 
 /** The line under a Quick buy amount that cannot be used: red once something was typed that is no amount. */
-const noAmountNote = (mistyped: boolean) => mistyped
-  ? { text: diagnosticMessage(publicErrorCopy("invalid_preset_amount"), { code: "invalid_preset_amount" }), low: true }
-  : { text: "Enter an amount.", low: false };
+function noAmountNote(typed: string, mistyped: boolean) {
+  if (mistyped) return { text: diagnosticMessage(publicErrorCopy("invalid_preset_amount"), { code: "invalid_preset_amount" }), low: true };
+  return { text: /[1-9]/.test(typed) ? "Finish the amount, or remove the point." : "Enter an amount.", low: false };
+}
 
 /** The line under one the wallet cannot cover. */
 const shortNote = (low: boolean, coin: string) => low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null;
+
+/** What one buy costs, to the cent; never "$0.00" for a buy that costs something. */
+const costText = (usd: number) => (usd > 0 && usd < 0.01 ? "< $0.01" : `$${units(usd)}`);
 
 /**
  * The Quick buy sheet's figures for the typed amount: each coin's balance, whether the wallet holds
@@ -152,14 +156,13 @@ const shortNote = (low: boolean, coin: string) => low ? { text: `Not enough ${co
 export function quickBuySheetView(typed: string, quick: Pick<PresetPrefs, "pay" | "percents">, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
 Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets"> {
   const { pay } = quick;
-  const text = customPresetAmount(typed);
-  const amount = Number(text);
+  const text = quickAmount(typed);
   const want = text === null ? null : payAtoms(text, pay);
   const held = atoms?.[pay];
   const low = held !== undefined && want !== null && BigInt(held) < want;
   const good = text !== null;
-  // Nothing yet, and "0." on its way to 0.5, are only missing.
-  const mistyped = !good && !/^[0.]*$/.test(typed.trim());
+  // Nothing yet, and "0." or "2." on its way to 2.5, are only missing.
+  const mistyped = !good && !/^(?:[0.]*|\d{1,9}\.)$/.test(typed.trim());
   const coin = quickPayCoin(pay).symbol;
   const mine = wallet?.[pay] ?? null;
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
@@ -167,10 +170,10 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets
     balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
     presets: quickPercentPresets(quick, held),
     low: low || mistyped,
-    note: good ? shortNote(low, coin) : noAmountNote(mistyped),
-    receipt: good && !low && mine ? {
-      each: price === null ? null : `$${units(amount * price)}`,
-      left: String(Math.floor(mine.units / amount)),
+    note: good ? shortNote(low, coin) : noAmountNote(typed, mistyped),
+    receipt: want !== null && !low && mine && held !== undefined ? {
+      each: price === null ? null : costText(Number(text) * price),
+      left: String(BigInt(held) / want),
     } : null,
   };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pasteText } from "../../../../test/fixtures/social/test-dom.ts";
 import { parsePresetPrefs, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, presetPrefsCookieLine, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 
 installTestDom();
@@ -58,6 +58,11 @@ test("the open quick buy sheet never shows another tab's coin with this tab's am
   for (const odd of ["1e-3", "-5", "1 2", "2."]) {
     await type(odd);
     assert.deepEqual([field().value, saved()], [odd, "7"]);
+  }
+  await type("7");
+  for (const text of ["1,234", "1,2 4", "1 234,56"]) {
+    await act(async () => { field().select(); pasteText(field(), text); });
+    assert.deepEqual([field().value, saved()], ["7", "7"], text);
   }
   await type("2,5");
   assert.deepEqual([field().value, saved()], ["2.5", "2.5"]);

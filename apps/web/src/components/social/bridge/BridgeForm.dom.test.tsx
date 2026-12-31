@@ -6,7 +6,7 @@ import test, { beforeEach, type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 
-import { installTestDom, pressDuring, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pasteText, pressDuring, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { CHAINS } from "./bridge-model.ts";
 import type { PressSignal } from "../sponsored-transaction.ts";
@@ -415,6 +415,10 @@ test("invalid source amounts stay in the input and cannot reuse a usable quote",
     await form.type("20");
     const amount = form.container.querySelector<HTMLInputElement>("input[inputmode=decimal]")!;
     const quotes = calls.quotes.length;
+    for (const text of ["1,234", "1,2 4", "1 234,56"]) {
+      await act(async () => { amount.select(); pasteText(amount, text); });
+      assert.equal(amount.value, "20", text);
+    }
     for (const value of ["1e-3", "-0.01"]) {
       await act(async () => {
         setInputValue(amount, value);

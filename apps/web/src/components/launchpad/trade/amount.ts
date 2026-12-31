@@ -2,7 +2,6 @@
 // exact atomic `bigint`, and atomic values become exact text. No floating
 // point touches an amount.
 
-import { hasUnsureComma } from "@blast/core/web/exact-amount.ts";
 import type { TradeBlock } from "#web/components/social/trade/trade-ticket.ts";
 
 export const DEFAULT_SLIPPAGE_BPS = 100n;
@@ -66,7 +65,6 @@ const GROUPED = /^[1-9]\d{0,2}(,\d{3})+$/;
 export function parseTradeAmount(text: string, decimals: number, max = U64_MAX): ParsedAmount {
   let trimmed = text.trim();
   if (!trimmed || trimmed === ".") return { ok: false, reason: "empty" };
-  if (hasUnsureComma(text)) return { ok: false, reason: "grouping" };
   if (trimmed.includes(",")) {
     const [whole = "", ...rest] = trimmed.split(".");
     if (rest.some((part) => part.includes(",")) || !GROUPED.test(whole)) return { ok: false, reason: "grouping" };

@@ -1,4 +1,4 @@
-import { parseAtoms } from "../trade/trade-ticket.ts";
+import { parseAtoms, typedProblem } from "../trade/trade-ticket.ts";
 import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasOddCharacter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -299,13 +299,6 @@ export function coinPriceLine(coin: WalletCoinView, todayPct: number | null = nu
   };
 }
 
-// ---------- amounts typed in the sheet ----------
-
-/** A typed amount as a number, 0 when empty (the design's `numIn`). */
-export function numIn(text: string): number {
-  return Number.parseFloat(String(text).replace(/[^0-9.]/g, "")) || 0;
-}
-
 // ---------- withdraw ----------
 
 /** What a wallet that pays its own fee keeps back when it sends all its SUI (0.02 SUI; a transfer costs about a tenth of it). */
@@ -344,12 +337,16 @@ export type WithdrawCheck = Readonly<{
   /** The amount box's left foot: `USDC`, or `≈ $12.34`. */
   value: string;
   atoms: bigint | null;
+  /** The same as a number, 0 when there is none. */
+  amount: number;
+  /** What is typed is no amount of this coin, and the button says why. */
+  refused: boolean;
 }>;
 
 /**
  * The withdraw screen's state (the design's `wdCheck`): the button reads
  * "Enter an amount", "More than you have", "Enter an address", "Check the
- * address" or "Withdraw 100 USDC". OA-13: sending to the Blast wallet itself
+ * address" or "Withdraw 100 USDC", and before those why the text is no amount. OA-13: sending to the Blast wallet itself
  * is refused; native USDC is gasless with a 0.01 minimum, other coins need gas.
  */
 export function withdrawCheck(input: Readonly<{
@@ -365,7 +362,8 @@ export function withdrawCheck(input: Readonly<{
 }>): WithdrawCheck {
   const { coin, fee } = input;
   const atoms = parseAtoms(input.amountText, coin.decimals);
-  const v = numIn(input.amountText);
+  const refusal = typedProblem(input.amountText, coin.decimals);
+  const amount = atomsValue(atoms, coin.decimals) ?? 0;
   const address = input.to.trim();
   const problem = payeeProblem(address);
   const ok = problem === null;
@@ -373,12 +371,12 @@ export function withdrawCheck(input: Readonly<{
   const error = own ? WITHDRAW_OWN_ADDRESS : address && recipientError(address, problem);
   const bad = Boolean(error);
   const message = error || (input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL);
-  const value = coin.key === "usdc" ? "USDC" : coin.price === null ? "≈ —" : `≈ ${usd(v * coin.price, 2)}`;
+  const value = coin.key === "usdc" ? "USDC" : coin.price === null || refusal ? "≈ —" : `≈ ${usd(amount * coin.price, 2)}`;
   const tooMuch = atoms !== null && atoms > maxWithdrawAtoms(coin, fee);
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;
   const minimum = coin.coinType === USDC_COIN_TYPE ? USDC_MIN_WITHDRAW_ATOMS : 1n;
-  const prompt = withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
-  return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, v)}`, message, bad, recipientValid: ok, value, atoms };
+  const prompt = refusal?.reason ?? withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
+  return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, amount)}`, message, bad, recipientValid: ok, value, atoms, amount, refused: refusal !== null };
 }
 
 /** Why the wallet on screen cannot make a withdrawal another of the account's wallets can. */
