@@ -3,12 +3,12 @@ import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
 /** What another tab does right after this one has read something. */
-let afterRead: (() => void) | null = null;
+let afterRead: ((key: string) => void) | null = null;
 /** What the tabs of one browser share. No tab is ever told what another one wrote. */
 const stored: Record<string, string> = Object.create({
   getItem: (key: string) => {
     const value = stored[key] ?? null;
-    afterRead?.();
+    afterRead?.(key);
     return value;
   },
   setItem: (key: string, value: string) => { stored[key] = value; },
@@ -905,6 +905,52 @@ for (const end of ["refused", "failure"] as const) test(`a buy that ends as ${en
   await slow;
   assert.equal(stored[LAST], knowingly.digest, "a later buy stays the last one");
 });
+
+test("a buy that went through is asked about, also when later ones that overlapped were turned away", async () => {
+  const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+  let landed = "";
+  const { result, sent } = await press({ signing: async () => {
+    landed = (await press()).digest;
+    const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const nextAfter = async (digest: string) => {
+      while (stored[LAST] === digest) await new Promise((each) => setImmediate(each));
+      return stored[LAST]!;
+    };
+    const slow = press({ sending: () => first.promise }, undefined, "refused");
+    const theirs = await nextAfter(landed);
+    const slower = press({ sending: () => second.promise }, [theirs], "refused");
+    await nextAfter(theirs);
+    first.resolve();
+    await slow;
+    second.resolve();
+    await slower;
+  } });
+  assert.notEqual(stored[LAST], undefined);
+  assert.deepEqual([result.status, sent], ["repeat", false]);
+});
+
+for (const failing of ["at both ends", "only when it is sent", "only when it is turned away"] as const) {
+  test(`a buy that is turned away erases no newer one when the lock fails ${failing}`, async (t) => {
+    const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+    const earlier = (await press()).digest;
+    const lock = navigator.locks.request.bind(navigator.locks) as (key: string, step: () => unknown) => Promise<unknown>;
+    let ended = false;
+    t.mock.method(navigator.locks, "request", async (key: string, step: () => unknown) => {
+      if (failing === "at both ends" || ended === (failing === "only when it is turned away")) throw new Error("no locks here");
+      return lock(key, step);
+    });
+    t.after(() => { afterRead = null; });
+    const { digest } = await press({ sending: () => {
+      ended = true;
+      // Another tab sends one right after this tab looks which one is the last.
+      afterRead = (key) => { if (key === LAST) stored[LAST] = "newer"; };
+    } }, undefined, "refused");
+    afterRead = null;
+    assert.notEqual(stored[LAST], earlier);
+    assert.ok([digest, "newer"].includes(stored[LAST]!));
+    assert.deepEqual(couldRepeat(PLACE, "buy"), []);
+  });
+}
 
 test("without locks a press still checks, and is remembered", async (t) => {
   t.mock.method(navigator.locks, "request", async () => { throw new Error("no locks here"); });
