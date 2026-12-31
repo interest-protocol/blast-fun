@@ -119,15 +119,15 @@ function namesIn({ queryKey: [kind, what, wallet], state: { data, dataUpdatedAt 
   return [[kind === TRADER_NAMES_QUERY ? String(what) : `${String(wallet)}:${dataUpdatedAt - CLOCKS_MS}`, (data ?? null) as TraderProfile | null]];
 }
 
-/** Ends the names one cached answer gives a wallet's trades until then, where they are not the one it has at that time. */
-function takeBack(client: QueryClient, query: Query, wallet: string, until: number, profile: TraderProfile | null) {
+/** Ends the names one cached answer gives a wallet's trades until then, where they are not the one it has at that time. `asksAgain`: whose they are now has to be asked. */
+function takeBack(client: QueryClient, query: Query, wallet: string, until: number, profile: TraderProfile | null, asksAgain: boolean) {
   const names = namesIn(query);
   // Its own answer is on the way.
   if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) return;
   if (!query.getObserversCount()) { client.getQueryCache().remove(query); return; }
   const byTrade = query.queryKey[1] === "trade";
   client.setQueryData(query.queryKey, byTrade ? Object.fromEntries(names.map(([ask]) => [ask, null])) : null);
-  if (profile || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  if (asksAgain || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
 }
 
 /** Takes what lets a person's name stand beside what they hold off one cached answer, which stays as old as it was. */
@@ -142,16 +142,18 @@ function stopSharing(client: QueryClient, query: Query, wallet: string, callsign
  * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
  * trades were given: those answers go, or change to nobody where they are on screen. A new name is asked for again, and so
  * is the one it has now. Whether they show their portfolio is a fact of today, whatever moment was asked about: once an
- * answer no longer says so, none does.
+ * answer no longer says so, none does. An answer that takes back the name it gave before says that the wallet was linked
+ * again since, or shared again: from when is not known, so the names of its later trades go too, until each is asked again.
  */
 export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
   const cache = client.getQueryCache();
   const known = [[TRADER_PROFILES_QUERY, "trade"], [TRADER_PROFILES_QUERY, "person"], [TRADER_NAMES_QUERY]].flatMap(queryKey => cache.findAll({ queryKey }));
   for (const [key, profile] of Object.entries(answers)) {
     const split = key.lastIndexOf(":"), wallet = key.slice(0, split + 1), until = Number(key.slice(split + 1));
+    const changed = known.some(query => namesIn(query).some(([ask, named]) => ask === key && named && named.callsign !== profile?.callsign));
     for (const query of known) {
       if (profile && !profile.sharesPortfolio) stopSharing(client, query, wallet, profile.callsign);
-      takeBack(client, query, wallet, until, profile);
+      takeBack(client, query, wallet, changed ? Infinity : until, profile, changed || profile !== null);
     }
   }
 }
@@ -295,8 +297,8 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
     queryFn: async ({ signal }) => {
       const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
       // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
-      for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
       dropTakenBack(client, details.profiles);
+      for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
       return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
     },
     enabled: active && traders.length > 0,

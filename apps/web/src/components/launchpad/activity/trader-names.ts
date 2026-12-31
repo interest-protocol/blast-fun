@@ -1,7 +1,9 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { traderProfileKey, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { subscribeClock } from "#web/components/social/commit/commit-clock.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -15,15 +17,25 @@ import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES
  * - what it did stands under the name it had then: one trade by its own time (`useTradeNames`), and all it ever did in
  *   the coin only if the name was there when the coin launched, and still at the last thing it did (`useNamesThroughout`).
  * A trade from before somebody linked its wallet or shared it is never said to be theirs, and a name taken back goes with
- * the first answer without it (`dropTakenBack`). Whatever is not known shows the address.
+ * the first answer without it (`dropTakenBack`). Whatever is not known shows the address, and so does whatever the server
+ * has not said again for `SURE_MS`, whether the question was late or failed.
  */
 
-/** A name changes rarely, and one taken back must not stay: every name on screen is asked for again this often. */
-export const NAME_MS = 300_000;
-const again = (query: Parameters<typeof pollInterval>[1]) => pollInterval(NAME_MS, query);
+/** How long an answer stands. */
+const SURE_MS = 360_000;
+/** A name changes rarely, and one taken back must not stay: every name on screen is asked for again this often, and up to a fifth later, which leaves the answer time to arrive before the last one ends. */
+export const NAME_MS = 280_000;
+const FAILED_MS = 60_000;
+const again = (query: Parameters<typeof pollInterval>[1]) => pollInterval(query.state.error ? FAILED_MS : NAME_MS, query);
 
-/** Offline a name fails like any other read, so what waits for it can say so, and is asked for when the connection is back. */
-const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: false } as const;
+/** Offline a name fails like any other read, so what waits for it can say so, and is asked for when the connection is back. The questions rest while the tab is hidden, so a return asks what is due. */
+const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: true, refetchInterval: again } as const;
+
+/** Which of these answers, by when each came, still stand. It redraws when one ends. */
+export function useSure(answeredMs: readonly number[]): (answeredMs: number) => boolean {
+  const ended = useSyncExternalStore(subscribeClock, () => answeredMs.reduce((last, at) => at > last && Date.now() - at >= SURE_MS ? at : last, 0), () => 0);
+  return at => at > ended;
+}
 
 type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
 type Names<Key> = Read & Readonly<{ /** Null: nobody is named, or it is not known. */ nameOf: (key: Key) => TraderProfile | null }>;
@@ -42,27 +54,47 @@ async function nameAt(trader: TraderProfileRequest) {
   return (await loadFace(trader))[traderProfileKey(trader)] ?? null;
 }
 
+const nameThen = (client: QueryClient, trader: TraderProfileRequest) => ({
+  queryKey: [TRADER_NAMES_QUERY, traderProfileKey(trader)],
+  queryFn: async () => {
+    const profile = await nameAt(trader);
+    dropTakenBack(client, { [traderProfileKey(trader)]: profile });
+    return profile;
+  },
+  staleTime: NAME_MS, gcTime: NAME_MS, retry: retryOnce, ...ALWAYS,
+});
+const keptName = (client: QueryClient, trader: TraderProfileRequest) => client.getQueryData<TraderProfile | null>([TRADER_NAMES_QUERY, traderProfileKey(trader)]);
+
+/**
+ * A wallet's trades that are asked about again, for all of them: its newest, which loses the name with whoever loses it,
+ * and its oldest under a name, which loses it when they unlink the wallet and link it again. Either ends the others' too.
+ */
+function edgesOf(client: QueryClient, asks: readonly TraderProfileRequest[]): ReadonlyMap<string, readonly TraderProfileRequest[]> {
+  const edges = new Map<string, readonly [newest: TraderProfileRequest, oldest: TraderProfileRequest]>();
+  for (const trader of [...asks].sort((a, b) => b.timestampMs - a.timestampMs)) {
+    const [newest] = edges.get(trader.address) ?? [trader];
+    if (newest === trader || keptName(client, trader)) edges.set(trader.address, [newest, trader]);
+  }
+  return edges;
+}
+
 function useNamesAt(trades: readonly TraderProfileRequest[]) {
   const client = useAppQueryClient();
   const asks = [...new Map(trades.map(trader => [traderProfileKey(trader), trader])).values()];
-  // Whoever loses a name loses it for their newest trade too, and that answer ends the earlier ones: it alone is asked again.
-  const newest = new Map<string, number>();
-  for (const { address, timestampMs } of asks) newest.set(address, Math.max(timestampMs, newest.get(address) ?? 0));
+  const edges = edgesOf(client, asks), repeats = new Set([...edges.values()].flat());
   const reads = useQueries({ queries: asks.map(trader => ({
-    queryKey: [TRADER_NAMES_QUERY, traderProfileKey(trader)],
-    queryFn: async () => {
-      const profile = await nameAt(trader);
-      dropTakenBack(client, { [traderProfileKey(trader)]: profile });
-      return profile;
-    },
-    staleTime: NAME_MS, gcTime: NAME_MS, retry: retryOnce, ...ALWAYS, refetchInterval: newest.get(trader.address) === trader.timestampMs && again,
+    ...nameThen(client, trader), ...(!repeats.has(trader) && { refetchInterval: false as const, refetchOnWindowFocus: false }),
   })) }, client);
-  const answers = new Map(asks.map((trader, i) => [traderProfileKey(trader), reads[i]]));
+  const answers = new Map(asks.map((trader, i) => [traderProfileKey(trader), reads[i]!]));
+  const readMs = (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.dataUpdatedAt ?? 0;
+  /** An answer stands as long as its own, or those that are asked again for it. */
+  const stoodMs = (trader: TraderProfileRequest) => Math.max(readMs(trader), Math.min(...(edges.get(trader.address) ?? []).map(readMs)));
+  const sure = useSure(asks.map(stoodMs));
   return {
-    ...readOf(reads), nameOf: (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.data ?? null,
+    ...readOf(reads), nameOf: (trader: TraderProfileRequest) => { const name = answers.get(traderProfileKey(trader))?.data; return name && sure(stoodMs(trader)) ? name : null; },
     settled: (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.isPending === false,
     /** When that was answered. It says nothing of what came later. */
-    answeredAt: (trader: TraderProfileRequest) => answers.get(traderProfileKey(trader))?.dataUpdatedAt ?? 0,
+    answeredAt: readMs,
   };
 }
 
@@ -73,30 +105,34 @@ const nameNow = (client: QueryClient, address: string) => ({
     dropTakenBack(client, { [traderProfileKey(trader)]: profile });
     return profile;
   },
-  staleTime: NAME_MS, gcTime: NAME_MS, retry: false, ...ALWAYS, refetchInterval: again,
+  staleTime: NAME_MS, gcTime: NAME_MS, retry: false, ...ALWAYS,
 });
 
-/** The names wallets have now, for what they hold now. Null: nobody shows trades with it, or it is not known (`known`). */
+/** The names wallets have now, for what they hold now. Null: nobody shows trades with it, or it is not known (`known`: it once was). */
 export function useNamesNow(wallets: readonly string[]): Names<string> & Readonly<{ known: (wallet: string) => boolean }> {
   const client = useAppQueryClient();
   const reads = useQueries({ queries: wallets.map(address => nameNow(client, address)) }, client);
-  const answers = new Map(wallets.map((wallet, i) => [wallet, reads[i]]));
-  return { ...readOf(reads), nameOf: wallet => answers.get(wallet)?.data ?? null, known: wallet => answers.get(wallet)?.isSuccess === true };
+  const answers = new Map(wallets.map((wallet, i) => [wallet, reads[i]!])), sure = useSure(reads.map(read => read.dataUpdatedAt));
+  return {
+    ...readOf(reads), known: wallet => answers.get(wallet)?.data !== undefined,
+    nameOf: wallet => { const read = answers.get(wallet); return read?.data && sure(read.dataUpdatedAt) ? read.data : null; },
+  };
 }
 
 /**
- * The name that a trade's own answer gave its maker, for as long as they still have it, and whether they still show their
- * portfolio. That answer does until it is as old as any name may be; from then on, undefined until the server says it again.
+ * The name that a trade's own answer gave its maker, for as long as the server goes on saying that the trade is theirs,
+ * and whether they still show their portfolio. Undefined while that is not known.
  */
 export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: TraderProfile | null | undefined, seen = true): TraderProfile | null | undefined {
-  const client = useAppQueryClient(), address = profile && wallet || "";
-  const readMs = () => client.getQueryState(traderQueryKey({ address, timestampMs }))?.dataUpdatedAt ?? 0;
-  const { data: now } = useQuery({
-    ...nameNow(client, address), enabled: seen && address !== "",
+  const client = useAppQueryClient(), trader = { address: profile && wallet || "", timestampMs }, asks = trader.address !== "";
+  const readMs = () => client.getQueryState(traderQueryKey(trader))?.dataUpdatedAt ?? 0;
+  const { data, dataUpdatedAt } = useQuery({
+    ...nameThen(client, trader), enabled: seen && asks,
     initialData: () => profile && Date.now() - readMs() < NAME_MS ? profile : undefined, initialDataUpdatedAt: readMs,
   }, client);
-  if (!address || !now) return address ? now : profile;
-  return now.callsign === profile!.callsign ? now : null;
+  const sure = useSure([dataUpdatedAt]);
+  if (!asks) return profile;
+  return data && !sure(dataUpdatedAt) ? undefined : data;
 }
 
 /** Who made the trade of a row in view. */

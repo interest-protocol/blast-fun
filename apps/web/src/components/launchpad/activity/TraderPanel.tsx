@@ -27,7 +27,7 @@ import { TradeColumns } from "./trade-columns.ts";
 import rowStyles from "./TradeRow.module.css";
 import { TradeHead, TradeListSkeleton, TradeRow, TradeRows, type TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection, type OpenTrader } from "./trade-view.ts";
-import { useLaunchNames, useNamesNow, useTradeNames } from "./trader-names.ts";
+import { together, useLaunchNames, useNamesNow, useTradeNames } from "./trader-names.ts";
 import { averageUsd, averageWorth, fillFacts, holdingOf, sideUsd, useLiveCap, useWalletInCoin, useWalletName, type Totals, type WalletInCoin } from "./wallet-in-coin.ts";
 import styles from "./TraderPanel.module.css";
 
@@ -43,19 +43,20 @@ const NO_ROWS: readonly TradeRowFacts[] = [];
 type Tells = "all" | "since" | "page";
 const tellsOf = (shares: boolean, allAlong: boolean): Tells => shares ? allAlong ? "all" : "since" : "page";
 
-/** The name a wallet was opened under, unless it is the viewer's own; `lost` once the server gives the wallet another or none. */
+/** The name a wallet was opened under, unless it is the viewer's own; `lost` once the server gives the wallet another or none, or has not said for too long. */
 function useGivenName({ address, name }: OpenTrader) {
   const mine = useOwnAmounts().owns(address), given = isSocialCallsign(name) ? name : null, named = given !== null && !mine;
   const today = useNamesNow(named ? [address] : []), lost = named && today.known(address) && today.nameOf(address)?.callsign !== given;
-  return { callsign: lost ? null : given, lost, asks: named && !lost };
+  const { pending, retry } = today, failed = today.failed && !today.known(address);
+  return { callsign: lost ? null : given, lost, asks: named && !lost, today: { pending, failed, retry }, shares: today.nameOf(address)?.sharesPortfolio === true };
 }
 
 /** The name the wallet was opened under, if any, and what may be told under it. Once the wallet is no longer theirs, the panel is about its address. */
 function useOpenName({ address, name }: OpenTrader) {
-  const { callsign, lost, asks } = useGivenName({ address, name });
-  const now = useWalletName(address), launch = useLaunchNames(asks ? [address] : []), first = launch.nameOf(address), allAlong = first?.callsign === callsign ? first : null;
-  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(now.callsign === callsign, allAlong !== null) : "all", asking: asks && (now.pending || launch.pending),
-    /** Whether they show their portfolio is not known: the read of it. */ unread: asks && now.failed ? now : null } as const;
+  const { callsign, lost, asks, today, shares } = useGivenName({ address, name });
+  const now = useWalletName(address), who = together([now, today]), launch = useLaunchNames(asks ? [address] : []), first = launch.nameOf(address), allAlong = first?.callsign === callsign ? first : null;
+  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(shares && now.callsign === callsign, allAlong !== null) : "all", asking: asks && (who.pending || launch.pending),
+    /** Whether they show their portfolio is not known: the read of it. */ unread: asks && who.failed ? who : null } as const;
 }
 
 function useTraderIdentity(trader: OpenTrader) {

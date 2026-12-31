@@ -16,7 +16,7 @@ import { tabMarketStream } from "../market-stream-hub.ts";
 import { useMarketFigures } from "../trade/orders/order-store.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
 import { wholeAmount } from "./trade-amount.ts";
-import { NAME_MS } from "./trader-names.ts";
+import { NAME_MS, useSure } from "./trader-names.ts";
 import { filledAt } from "./trade-worth.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection } from "./trade-view.ts";
@@ -27,8 +27,9 @@ export type Totals = NonNullable<WalletTrades["summary"]>;
 /** Who a wallet is, from its public page. The figures beside it are `useWalletInCoin`'s. */
 export function useWalletName(address: string) {
   const hidden = useHidesOwn()(address);
-  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: query => pollInterval(NAME_MS, query), refetchOnWindowFocus: false, refetchOnReconnect: true }, useAppQueryClient());
-  return { pending: !hidden && read.isPending, failed: read.isError && !read.data, retry: () => void read.refetch(), callsign: hidden ? null : read.data?.callsign ?? null };
+  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: query => pollInterval(NAME_MS, query), refetchOnWindowFocus: true, refetchOnReconnect: true }, useAppQueryClient());
+  const page = useSure([read.dataUpdatedAt])(read.dataUpdatedAt) ? read.data : undefined;
+  return { pending: !hidden && read.isPending, failed: read.isError && !page, retry: () => void read.refetch(), callsign: hidden ? null : page?.callsign ?? null };
 }
 
 type Trades = Readonly<{ fills: readonly Fill[]; next: string | null; totals: Totals | undefined; through: Readonly<{ market: string; receipts: string }> }>;
@@ -70,7 +71,7 @@ function useReadOnTrade(address: string, type: string | null, queryKey: QueryKey
     if (!hub) return;
     let timer: number | undefined, tradedMs = 0, asks = 0, stopped = false;
     const plan = () => {
-      const since = Date.now() - (client.getQueryState(queryKey)?.dataUpdatedAt ?? 0);
+      const last = client.getQueryState(queryKey), since = Date.now() - Math.max(last?.dataUpdatedAt ?? 0, last?.errorUpdatedAt ?? 0);
       timer = window.setTimeout(async () => {
         asks += 1;
         const newestMs = await again();

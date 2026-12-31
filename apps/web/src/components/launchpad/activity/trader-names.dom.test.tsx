@@ -26,7 +26,7 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 
 /** The coin launched at 500 and the wallet traded at 1000 and at 3000. It is nova's now: `since` says from when. */
 const LAUNCHED = 500, wallet = "0x" + "2".repeat(64), launch = "0x" + "1".repeat(64), coin = launch + "::pico::PICO";
-const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: false, /** The names wait for this. */ wait: null as Promise<void> | null };
+const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** The names wait for this. */ wait: null as Promise<void> | null };
 const cafe = "0x" + "cafe".padStart(64, "1");
 const WHALE: readonly TradeRowFacts[] = [{
   position: "3000", side: "buy", timestampMs: 3_000, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
@@ -70,7 +70,7 @@ function answer(url: URL): object | null {
 }
 
 async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof server> = {}, around: (page: React.ReactNode) => React.ReactNode = page => page) {
-  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: false, wait: null }, state);
+  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, wait: null }, state);
   trades.splice(0, Infinity, 3_000, 1_000);
   askTradesAgain();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -187,16 +187,63 @@ test("an opened trader's profit waits until their newest trade is known to be th
 // Fails if a trade in the list, or one opened from it, goes on telling what its trader holds, by name, after they stopped showing it.
 test("a named trade says what they hold only while they show their portfolio", async t => {
   allInView(t);
-  const { client, page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: 0, portfolio: true });
+  const { client, page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: 0 });
   const theirs = () => [...page.querySelectorAll("ol li")].map(row => row.textContent!).filter(row => row.includes("nova"));
   await waitFor(() => theirs().filter(row => row.includes("holds")).length === 2, "who made them, and what they hold");
   const details = () => dom.document.querySelector("[role=dialog]")?.textContent ?? "";
   await act(async () => page.querySelector<HTMLElement>('ol li button[aria-haspopup="dialog"]')!.click());
   await waitFor(() => /holds/.test(details()), "the trade in full");
   server.portfolio = false;
-  await again(client, ([kind, what]) => kind === "trader-profiles" && what === "person");
+  await again(client, names);
   await waitFor(() => theirs().every(row => !row.includes("holds")) && /Bought/.test(details()) && !/holds/.test(details()), "what they hold to go, from the open trade too");
   assert.equal(theirs().length, 2, "the trades are still theirs");
+});
+
+const names = ([kind]: readonly unknown[]) => kind === "trader-names";
+
+// Fails if trades from before they linked the wallet again, under the same name, go on being theirs.
+test("a wallet unlinked and linked again takes the name off the trades in between", async t => {
+  allInView(t);
+  const { client, page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: 0 });
+  const theirs = () => [...page.querySelectorAll("ol li")].filter(row => row.textContent!.includes("nova")).map(row => row.getAttribute("data-stat"));
+  await waitFor(() => theirs().length === 2, "who made them");
+  server.since = 2_000;
+  await again(client, names);
+  await waitFor(() => theirs().join() === "3000:1:0:0", "the older trade to be nobody's");
+});
+
+// Fails if only a wallet's newest trade is asked about again: it is still theirs.
+test("an opened trader who linked the wallet again keeps only the trades since", async t => {
+  const { client, text, rows } = await open(t, <TraderBody trader={{ address: wallet, name: "nova" }} />, { since: 700 }, node => { trades.splice(0, Infinity, 3_000, 1_500, 1_000); return node; });
+  await waitFor(() => rows() === 3, "every trade since they linked it");
+  server.since = 2_000;
+  // What the page asks by itself: the trades asked about on a clock, and no others.
+  await act(async () => {
+    await Promise.all(client.getQueryCache().findAll({ queryKey: ["trader-names"] }).filter(query => query.observers.some(({ options: { refetchInterval: every } }) => every)).map(query => query.fetch()));
+    await settleQueries(client);
+  });
+  await waitFor(() => rows() === 1, "only the trade since");
+  assert.match(text(), /Only their trades since they shared this wallet/);
+});
+
+// Fails if their figures wait for the wallet page to say, a while later, that they stopped showing them.
+test("an opened trader's figures go with the first answer that says they stopped showing their portfolio", async t => {
+  const { client, text } = await open(t, <TraderBody trader={{ address: wallet, name: "nova" }} />, { since: 0 });
+  await waitFor(() => /\$120.*Profit .*\$80/.test(text()), "what they hold and made");
+  server.portfolio = false;
+  await again(client, ([kind, what]) => kind === "trader-profiles" && what === "person");
+  await waitFor(() => !/holds now|Profit|\$80/.test(text()), "their figures to go");
+});
+
+// Fails if a name stands, or figures under it, once nobody could confirm it for six minutes.
+test("an opened trader's name and figures go once the name could not be confirmed for six minutes", async t => {
+  const { client, text } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { since: 0 });
+  await waitFor(() => /nova.*\$120.*Profit .*\$80/.test(text()), "who it is, and what they hold");
+  server.down = true;
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await again(client, ([kind]) => names([kind]) || kind === "trader-profiles");
+  await waitFor(() => !/nova/.test(text()) && /0x2222/.test(text()), "the address");
 });
 
 /** The page's list holds one trade of the wallet's, and its panel is opened from it under `name`. */

@@ -286,12 +286,12 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
   const viewer = useContext(SocialAccountContext);
   const audience = useInspection()?.audience;
   const vested = useContext(VestedWallets);
-  const [now, launch] = useMemo(() => {
+  const [now, launch, listed] = useMemo(() => {
     const asked = rows.filter(row => row.wallet && !row.profile && !row.service && visible?.has(row.key)), of = (from: PersonRow["namedFrom"]) => asked.flatMap(row => row.wallet && row.namedFrom === from ? [{ wallet: row.wallet, lastMs: row.actionMs, firstMs: row.firstMs }] : []);
-    return [of(undefined).map(({ wallet }) => wallet), of("launch")];
+    return [of(undefined).map(({ wallet }) => wallet), of("launch"), of("listed").map(({ wallet }) => wallet)];
   }, [rows, visible]);
   const today = useNamesNow(now), all = useNamesThroughout(launch);
-  const suiNames = useSuiNames([...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...launch.flatMap(({ wallet }) => all.settled(wallet) && !nameIn(all, wallet) ? [wallet] : [])]);
+  const suiNames = useSuiNames([...listed, ...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...launch.flatMap(({ wallet }) => all.settled(wallet) && !nameIn(all, wallet) ? [wallet] : [])]);
   const own = ownKeys(viewer), account = viewer?.account;
   return rows.map(row => {
     const { wallet, namedFrom } = row;
