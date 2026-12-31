@@ -65,7 +65,8 @@ export type TrendingChange = Move & Readonly<{ say: string; note?: string }>;
 export type DesktopTrendingRow = Readonly<{
   watch?: Readonly<{ key: string; ref: (node: HTMLElement | null) => (() => void) | undefined }>;
   coin: DesktopCoin;
-  rank: number;
+  /** Its place in the list. A row that left the list has none. */
+  rank?: number;
   pop?: TradePop | null;
   /** Under the name: the ticker, and the age for a Blast coin ("PEPE · 2h"). */
   sub: string;
@@ -156,7 +157,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, columns: o
           return <div data-list-row={row.coin.key} data-stat={row.watch?.key} ref={missing ? undefined : row.watch?.ref} inert={missing} key={row.coin.key} role="presentation">
             <RowBuyMode value={buyMode}>
               <TrendingRow columns={columns} timeframe={timeframe} other={other} onQuickBuy={missing ? nothing : onQuickBuy}
-                row={{ ...row, buyMode: buyMode !== undefined }} />
+                row={{ ...row, rank: missing ? undefined : row.rank, buyMode: buyMode !== undefined }} />
             </RowBuyMode>
           </div>;
         })}
