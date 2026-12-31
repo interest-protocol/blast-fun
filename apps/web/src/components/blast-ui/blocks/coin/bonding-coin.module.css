@@ -1884,7 +1884,8 @@ button.headerChecks { cursor: pointer; }
   @media (width >= 80rem) {
     /* Those coins have no move there yet, so the price keeps the room for it. */
     .page[data-coin-page]:not([data-legacy-coin], [data-graduated-presale]) .layout:not([data-no-trade]) .headerPrice .marketPrice { --lead: minmax(0, 1.5fr) minmax(0, 1.4fr); }
-    .page[data-coin-page]:has([data-day-move]) .layout:not([data-no-trade]) .headerPrice .capPrice .priceChange:not(:has([data-short-period])) { display: none; }
+    .page[data-coin-page]:has([data-day-move]) { --header-move: none; }
+    .page[data-coin-page] .layout:not([data-no-trade]) .headerPrice .capPrice .priceChange:not(:has([data-short-period])) { display: var(--header-move, inline); }
   }
 }
 /* An upright tablet: seven large figures and a day's move share about 600px, so they take a phone's sizes. */
