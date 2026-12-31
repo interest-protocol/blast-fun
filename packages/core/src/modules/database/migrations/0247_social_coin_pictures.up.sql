@@ -14,5 +14,5 @@ CREATE TABLE social_coin_pictures (
 CREATE INDEX social_coin_pictures_covered_idx ON social_coin_pictures (picture) WHERE covered;
 
 REVOKE ALL ON social_coin_pictures FROM PUBLIC;
-GRANT SELECT ON social_coin_pictures TO blast_web;
+GRANT SELECT ON social_coin_pictures TO blast_web, blast_replica;
 GRANT SELECT, INSERT, UPDATE ON social_coin_pictures TO blast_watcher;

@@ -3,6 +3,7 @@ import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
+import { createCoveredPictures, startCoveredPictures } from "../../coins/covered-route.ts";
 import { telegramTransport, telegramRetryDelay } from "../bot-transport.ts";
 import { telegramBotToken, telegramConfig } from "../config.ts";
 import { scannerHandler } from "./handler.ts";
@@ -87,7 +88,10 @@ async function runScanner(signal: AbortSignal, env: Environment) {
     Date.now,
     (coin) => scannerSnapshot(db, coin),
   );
+  // A chart drawn into a chat stays there, so which pictures are covered is read first.
+  const pictures = startCoveredPictures(createCoveredPictures(() => db));
   try {
+    await pictures.heard;
     while (!signal.aborted) {
       try {
         await bot.check(config.bot);
@@ -102,6 +106,7 @@ async function runScanner(signal: AbortSignal, env: Environment) {
       }
     }
   } finally {
+    pictures.stop();
     await pool.end();
   }
 }

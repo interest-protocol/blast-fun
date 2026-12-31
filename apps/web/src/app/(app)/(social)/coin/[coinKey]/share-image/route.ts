@@ -1,6 +1,7 @@
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { SemaphoreTimeoutError } from "@blast/server/lib/concurrency.ts";
 import { parseCoinRouteKey } from "#web/modules/launchpad-coin/read.ts";
+import { keepCoveredPictures } from "#web/lib/covered-pictures.server.ts";
 import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
 import { loadCoinShareImage } from "#web/modules/launchpad-coin/share-image-cache.ts";
 
@@ -16,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Params }): Pr
   if (!coin) return new Response(null, { status: 404, headers: noStore });
 
   try {
-    await keepListedCoins();
+    await Promise.all([keepListedCoins(), keepCoveredPictures()]);
     const card = await loadCoinShareImage(coin);
     if (!card) return new Response(null, { status: 404, headers: noStore });
     return new Response(new Uint8Array(card.bytes), {

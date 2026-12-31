@@ -1,16 +1,14 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { coveredList, coverPictures, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coveredList, coverPictures, COVERED_PICTURES_FULL, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 const REFRESH_MS = 15_000;
 const COVERED_SQL = "SELECT picture FROM social_coin_pictures WHERE covered";
-/** The list still works past this, at 120 kB on every page: time to bring it to the page another way. */
-const HEAVY = 10_000;
 
 /**
- * This process's one copy of the covered pictures, for the route below and the pictures it draws itself (receipts). Only
+ * This process's one copy of the covered pictures, for the route below and the pictures it draws itself (receipts, Telegram's charts). Only
  * its own loop reads the database, one read at a time, so however many ask, launches keep their connections.
  */
 export function createCoveredPictures(database: () => ReadableDatabase) {
@@ -22,7 +20,7 @@ export function createCoveredPictures(database: () => ReadableDatabase) {
       try {
         const { rows } = await database().read<{ picture: string }>(COVERED_SQL);
         held = coverPictures(coveredList(rows.map((row) => row.picture)));
-        if (rows.length >= HEAVY) observeMetric("social.covered_pictures", { outcome: "heavy", pictures: rows.length });
+        if (rows.length >= COVERED_PICTURES_FULL) observeMetric("social.covered_pictures", { outcome: "full", pictures: rows.length });
       } catch (error) {
         observeMetric("social.covered_pictures", { outcome: "failed", held: held !== null, error: errorLabel(error) });
       }
@@ -40,8 +38,10 @@ export function startCoveredPictures(pictures: Pick<CoveredPictures, "refresh">)
     await pictures.refresh();
     if (!stopped) timer = setTimeout(() => void pass(), REFRESH_MS);
   };
-  void pass();
+  const heard = pass();
   return {
+    /** The first read is over, good or not. */
+    heard,
     stop() {
       stopped = true;
       clearTimeout(timer);

@@ -1,6 +1,6 @@
 import { errorLabel } from "@blast/core/lib/metrics.ts";
 import { STORED_PICTURE } from "@blast/core/modules/social/coins/coin-media-url.ts";
-import type { SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
+import { writeStepCursor, type SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 
 import { PictureKeyRefused, PictureUnreadable, type PictureCheck } from "./moderation.ts";
@@ -46,8 +46,13 @@ const SAVE_SQL = `
   FROM unnest($1::text[], $2::boolean[], $3::boolean[]) AS answer (picture, covered, away)
   ON CONFLICT (picture) DO UPDATE SET covered = EXCLUDED.covered, checked_at = EXCLUDED.checked_at, attempts = least(seen.attempts + EXCLUDED.attempts, 20),
     retry_at = CASE WHEN EXCLUDED.covered IS NOT NULL THEN NULL WHEN EXCLUDED.attempts = 0 THEN EXCLUDED.retry_at
-      ELSE now() + least(interval '1 minute' * 4 ^ seen.attempts, interval '1 day') END
+      ELSE now() + least(interval '1 minute' * 4 ^ least(seen.attempts, 6), interval '1 day') END
   WHERE seen.covered IS NULL`;
+
+/** What was asked about today, kept with the answers so that a worker that starts again goes on from there. */
+const NAME = "check-pictures";
+const ASKED_SQL = "SELECT value FROM social_worker_state WHERE name = $1";
+type Asked = Readonly<{ day: number; pictures: number }>;
 
 type Due = Readonly<{ picture: string; url: string }>;
 type Answer = Readonly<{ picture: string; covered: boolean | null; error?: unknown }>;
@@ -59,7 +64,7 @@ type Answer = Readonly<{ picture: string; covered: boolean | null; error?: unkno
 export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KEPT_FOR_NEW }: Readonly<{ check: PictureCheck; log: WorkerLog; aDay?: number; keptForNew?: number }>): SocialWorkerStep {
   let nextLookMs = 0;
   let failures = 0;
-  let asked = { day: -1, pictures: 0 };
+  let asked: Asked = { day: -1, pictures: 0 };
   const nothing = async () => ({});
 
   const wait = (now: number) => {
@@ -68,9 +73,10 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
   };
 
   /** How many may still be asked about today, of coins launched since when. */
-  function roomToday(now: number): Readonly<{ room: number; sinceMs: number }> {
+  function roomToday(now: number, saved: Asked | undefined): Readonly<{ room: number; sinceMs: number }> {
     const day = Math.floor(now / DAY_MS);
-    if (asked.day !== day) asked = { day, pictures: 0 };
+    // Its own count too: the last answers may not have been saved.
+    asked = { day, pictures: Math.max(...[asked, saved].map((count) => count?.day === day ? count.pictures : 0)) };
     const old = Math.min(BATCH, aDay - keptForNew - asked.pictures);
     if (old > 0) return { room: old, sinceMs: 0 };
     const room = Math.min(BATCH, aDay - asked.pictures);
@@ -90,27 +96,30 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
   }
 
   return Object.freeze({
-    name: "check-pictures",
+    name: NAME,
     pipeline: null,
     run: async () => ({}),
     async prepare(readSnapshot, _bounds, { now }) {
       if (now() < nextLookMs) return nothing;
-      const { room, sinceMs } = roomToday(now());
-      if (room <= 0) return nothing;
-      let due: readonly Due[];
+      let due: readonly Due[] | null;
       try {
-        ({ rows: due } = await readSnapshot((db) => db.read<Due>(DUE_SQL, [STORED_PICTURE, room, sinceMs])));
+        due = await readSnapshot(async (db) => {
+          const { rows: [saved] } = await db.read<{ value: Asked }>(ASKED_SQL, [NAME]);
+          const { room, sinceMs } = roomToday(now(), saved?.value);
+          return room > 0 ? (await db.read<Due>(DUE_SQL, [STORED_PICTURE, room, sinceMs])).rows : null;
+        });
       } catch (error) {
         // Every other step goes on. A worker that lost its lease hears of it at its next one.
         wait(now());
         log("social.worker.pictures_away", { error: errorLabel(error) });
         return nothing;
       }
+      if (!due) return nothing;
       if (!due.length) {
         nextLookMs = now() + IDLE_MS;
         return nothing;
       }
-      asked.pictures += due.length;
+      asked = { ...asked, pictures: asked.pictures + due.length };
       const answers = await Promise.all(due.map(ask));
       const away = answers.find(({ error }) => error)?.error;
       // Until these are saved too, so a failed write does not send the same ones again at once.
@@ -119,6 +128,7 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
       if (away instanceof PictureKeyRefused) nextLookMs = Infinity;
       return async (tx) => {
         await tx.write("social_coin_pictures", SAVE_SQL, [answers.map(({ picture }) => picture), answers.map(({ covered }) => covered), answers.map(({ error }) => error !== undefined)]);
+        await writeStepCursor(tx, NAME, asked);
         if (!away) nextLookMs = failures = 0;
         return {
           pictures_checked: answers.filter(({ covered }) => covered !== null).length,

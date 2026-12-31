@@ -73,7 +73,7 @@ test("each published picture is asked about once, newest first, and a person's a
     answer = async () => { throw new PictureUnreadable("unreadable"); };
     assert.deepEqual((await pass()).asked, [picture(109)]);
     assert.deepEqual((await pass()).asked, [], "it waits its minute");
-    for (let tries = 2; tries <= 9; tries += 1) {
+    for (let tries = 2; tries <= 22; tries += 1) {
       await due(109);
       assert.deepEqual((await pass()).asked, [picture(109)], `try ${tries}`);
     }
@@ -88,7 +88,7 @@ test("each published picture is asked about once, newest first, and a person's a
       assert.deepEqual((await pass(3_600_000 * 2)).asked, [picture(109)], `try ${tries}`);
     }
     const { rows: [seen] } = await admin.query("SELECT attempts, retry_at - now() < interval '11 minutes' AS soon FROM social_coin_pictures WHERE picture = $1", [id(109)]);
-    assert.deepEqual(seen, { attempts: 9, soon: true });
+    assert.deepEqual(seen, { attempts: 20, soon: true });
     answer = async () => true;
     await due(109);
     await pass(3_600_000 * 2);
@@ -154,6 +154,10 @@ test("each published picture is asked about once, newest first, and a person's a
     const sent: number[] = [];
     for (let n = 0; n < 3; n += 1) sent.push((await pass(20_000)).asked.length);
     assert.deepEqual(sent, [4, 2, 0]);
+    // A worker that starts again has the same day's count.
+    await worker.release();
+    worker = open(10, 4);
+    assert.deepEqual((await pass(1_000)).asked, []);
     for (let n = 301; n <= 306; n += 1) await launch(n, picture(n), Date.now() + clock);
     for (let n = 0; n < 3; n += 1) sent.push((await pass(20_000)).asked.length);
     assert.deepEqual(sent.slice(3), [4, 0, 0]);

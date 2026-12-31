@@ -248,8 +248,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // 0241: a person's request to delete their account. The web role cannot write when it falls due (column grants, below).
   social_account_deletions: ["blast_watcher:SELECT", "blast_web:DELETE,SELECT"],
   social_erased_media: [],
-  // 0247: the worker writes the answers, the public list reads them.
-  social_coin_pictures: ["blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
+  // 0247: the worker writes the answers, the public list and Telegram's charts read them.
+  social_coin_pictures: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   // 0072: who search may find, read by the public search route on the replica.
   social_account_search: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0168: savers per presale (counts only), read by Home Trending on the primary and the replica.

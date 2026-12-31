@@ -7,8 +7,8 @@ import { boundedPageText, readPrivateBackendPage, sharedPageRead } from "./backe
 import { webConfig } from "./server-config.ts";
 
 const READ_TIMEOUT_MS = 1_000;
-/** 80,000 pictures. Longer, and the page keeps the list it had. */
-const LIST_MAX_BYTES = 1_000_000;
+/** More than any list is (`coveredList`). */
+const LIST_MAX_BYTES = 200_000;
 const REFRESH_MS = 60_000;
 
 let held: CoveredPicturesResponse | null = null;
@@ -27,6 +27,11 @@ async function refresh(): Promise<void> {
 /** For `instrumentation.ts`: beside the coin list's own read, and nothing waits for it. */
 export function startCoveredPictures(): void {
   if (!webConfig().building) void refresh();
+}
+
+/** For a picture drawn here and then shared (`share-image`): it waits for a list from the last minute, up to a second. */
+export async function keepCoveredPictures(): Promise<void> {
+  if (Date.now() - refreshedAt >= REFRESH_MS) await refresh();
 }
 
 /** For the root layout, which writes the list into the page. No page ever waits for it: without one, the browser asks (`blast-ui/covered-pictures.ts`). */
