@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 
-import { installTestDom, pasteText, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pasteText, recordAnimations, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 
@@ -50,7 +50,7 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   assert.ok(send);
   await act(async () => send.click());
   assert.equal(send.hasAttribute("disabled"), false);
-  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /could not be confirmed/);
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Check your wallet before trying again/);
   await act(async () => send.click());
   assert.equal(attempts, 2);
   assert.equal(document.querySelector('[role="alert"]'), null);
@@ -125,6 +125,67 @@ test("nothing can be typed until the coin that pays is known, and then it is tha
   assert.equal(amount().value, "5");
 });
 
+// The button said "Withdraw 1 USDC" for 1.0004.
+test("Withdraw names every digit it sends, and closing the sheet ends the press", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const sent: bigint[] = [];
+  let press!: AbortSignal;
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async ({ atoms }, signal) => { sent.push(atoms); press = signal; return false; };
+  const render = (open: boolean) => act(async () => root.render(<CoinSheet inline first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open={open} session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
+  await render(true);
+  await act(async () => {
+    for (const [selector, value] of [['input[inputmode="decimal"]', "1.0004"], ['input[aria-describedby$="-msg"]', `0x${"a3".repeat(32)}`]] as const) {
+      const input = container.querySelector<HTMLInputElement>(selector)!;
+      setInputValue(input, value);
+      input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+  });
+  await act(async () => [...container.querySelectorAll("button")].find((each) => each.textContent === "Withdraw 1.0004\u00a0USDC")!.click());
+  assert.deepEqual(sent, [1_000_400n]);
+  assert.equal(press.aborted, false);
+  await render(false);
+  assert.equal(press.aborted, true);
+});
+
+// Astra, 2026-12-31: Back slides the form away first, and a withdrawal could still leave from it meanwhile.
+test("Back ends the press as it starts, before the form has slid away", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const motion = recordAnimations();
+  let press: AbortSignal | undefined;
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (_ask, signal) => { press = signal; return false; };
+  await act(async () => root.render(<CoinSheet first={{ kind: "pick", mode: "withdraw" }} listHoldings={async () => ({ coins: FIXTURE_COINS, total: FIXTURE_COINS.length, page: 1 })} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
+  const button = (name: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((each) => name.test(each.getAttribute("aria-label") ?? each.textContent));
+  await waitFor(() => button(/^USDC/), "the coin");
+  await act(async () => button(/^USDC/)!.click());
+  await act(async () => motion.finishAll());
+  await act(async () => {
+    for (const [selector, value] of [['input[inputmode="decimal"]', "1"], ['input[aria-describedby$="-msg"]', `0x${"a3".repeat(32)}`]] as const) {
+      const input = document.querySelector<HTMLInputElement>(selector)!;
+      setInputValue(input, value);
+      input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+  });
+  await act(async () => button(/^Withdraw 1/)!.click());
+  assert.equal(press?.aborted, false);
+  await act(async () => button(/^Back/)!.click());
+  assert.ok(button(/^Withdraw 1/), "the form is still drawn");
+  assert.equal(press?.aborted, true);
+});
+
 test("a pending withdrawal stays checkable after its exact balance falls to zero", async (t) => {
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
   const { SocialViewerProvider } = await import("../SignInGate");
@@ -172,7 +233,7 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
   assert.equal(check.disabled, false);
   await act(async () => check.click());
   assert.equal(requests.length, 2);
-  assert.deepEqual(requests[1], [requests[0]![0], sent], "it asks after the very request and digest that were sent");
+  assert.deepEqual(requests[1], [requests[0]![0], requests[1]![1], sent], "it asks after the very request and digest that were sent");
 });
 
 test("a withdrawal uses the current SuiNS destination and ignores a late result for an edited name", async (t) => {
@@ -382,7 +443,7 @@ test("a confirmed presale buy closes the coin window, and a failed read behind i
   assert.equal(dismissed, 1, "a confirmed buy closes its window");
   await act(async () => root.render(render({ status: "error" }, false)));
   assert.equal(container.querySelector('[role="alert"]')?.textContent, undefined);
-  assert.doesNotMatch(container.textContent!, /could not load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
+  assert.doesNotMatch(container.textContent!, /could not load|Check your wallet before trying again|didn’t load|Not enough|Choose another coin/);
 });
 
 test("a searched holding outside the initial wallet page opens its withdrawal form", async (t) => {

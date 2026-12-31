@@ -323,6 +323,13 @@ test("a sponsor that executed the reviewed digest submits it", async (t) => {
   assert.equal(executed, 0, "a sponsored action never goes to the fullnode");
 });
 
+// Astra, 2026-12-31: Safari 16.4 to 17.3 has no `AbortSignal.any`, and there no sponsored Buy or Sell on the curve could be sent.
+test("a sponsored trade is sent in a browser without AbortSignal.any", async (t) => {
+  t.mock.method(AbortSignal, "any", () => assert.fail("a trade must be sent without AbortSignal.any"));
+  const { result, digest } = await sponsoredSubmission(t, (digest) => Response.json({ digest, effects: { status: "success" } }));
+  assert.deepEqual(result, { status: "submitted", digest });
+});
+
 test("a sponsor that executed another digest leaves the action unconfirmed, never submitted", async (t) => {
   const { result, digest } = await sponsoredSubmission(t, () => Response.json({ digest: "another-digest", effects: { status: "success" } }));
   assert.deepEqual(result, {

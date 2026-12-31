@@ -3,6 +3,7 @@
 import { OwnAmount } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import clsx from "clsx";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { hexlify, toUtf8Bytes } from "ethers";
@@ -64,7 +65,7 @@ import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { bridgeBalanceText, bridgeDestinations, CHAINS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
-import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
+import { BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { alignEvmChain, explorerLink, mergeRows, pressSignal, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { useBridgeSubmissions, BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
@@ -472,7 +473,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
       return;
     }
     const scope = captureScope();
-    const { signal, release } = bridgeOutAbort([life.current.signal, accountSwitchSignal]);
+    const { signal, release } = anyAbort([life.current.signal, accountSwitchSignal]);
     const same = () => !signal.aborted && scope() && active.current === pressKey;
     const { queryKey: balanceKey } = walletCoinBalanceQuery(sender, input.contract, getAccessToken);
     // No wallet is asked for more than the latest balance holds, on screen yet or not.

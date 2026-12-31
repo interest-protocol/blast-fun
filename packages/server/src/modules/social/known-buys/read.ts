@@ -26,6 +26,11 @@ const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.fol
     AND NOT EXISTS (SELECT 1 FROM social_account_blocks b WHERE (b.blocker_account_id = f.target_id::uuid AND b.blocked_account_id = $1::uuid)
       OR (b.blocker_account_id = $1::uuid AND b.blocked_account_id = f.target_id::uuid))`;
 
+/** The accounts the viewer follows. On the primary: a block ends it at once, and only there it can be read. */
+export async function readFollowedAccounts(primary: ReadableDatabase, viewerAccountId: string): Promise<readonly string[]> {
+  return (await primary.read<{ account_id: string }>(`SELECT account_id FROM (${FOLLOWED_SQL}) f(account_id)`, [viewerAccountId])).rows.map((row) => String(row.account_id));
+}
+
 /** Those of `accountIds` who blocked the viewer or whom the viewer blocked, now. On the primary, where a block just made counts. */
 export async function readBlocksWith(primary: ReadableDatabase, viewerAccountId: string, accountIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (accountIds.length === 0) return new Set();
@@ -162,6 +167,9 @@ async function nameBuys(db: ReadableDatabase, { wallets, rows: found }: WalletBu
   });
 }
 
+/** Which of these accounts the reader has a block with. */
+type BlocksWith = (accountIds: readonly string[]) => Promise<ReadonlySet<string>>;
+
 export type KnownBuysContext = Readonly<{ nowMs: number; tradesHidden: boolean; pads: PadReader }> & Pick<HoldersReadContext, "trackedPoolMarket">;
 
 /** A coin asked for, its cap now, and its launch when it is another launchpad's. */
@@ -199,16 +207,27 @@ function newestFirst(a: FoundBuy, b: FoundBuy): number {
   return b.buy.at_ms - a.buy.at_ms || (steps.find((step) => step !== 0) ?? 0);
 }
 
-/** The shared answer with the reader's followed people's buys: a buy in both lists is the followed person's. */
+/** Known traders' buys under their names, without those of anybody the reader has a block with. */
+async function nameTraderBuys(db: ReadableDatabase, { wallets, rows }: WalletBuys, blocksWith: BlocksWith): Promise<readonly FoundBuy[]> {
+  const accountOf = (row: BuyRow) => wallets.get(row.actor)!.accountId;
+  const blocked = await blocksWith([...new Set(rows.map(accountOf))]);
+  return nameBuys(db, { wallets, rows: rows.filter((row) => !blocked.has(accountOf(row))) }, "trader");
+}
+
+/**
+ * The shared answer with the reader's followed people's buys: a buy in both lists is the followed person's. The shared
+ * half knows no reader, so `blocksWith` says for each answer whom the reader has a block with; without that, no trader is named.
+ */
 export async function withFollowedBuys(
   db: ReadableDatabase,
   shared: SharedKnownBuys,
   followed: NamedWallets,
+  blocksWith: BlocksWith,
   context: KnownBuysContext,
 ): Promise<KnownBuys> {
   const { bounds, coins, traders } = shared;
   const [known, own] = await Promise.all([
-    traders && optionalSource("known_trader_names", () => nameBuys(db, traders, "trader"), null),
+    traders && optionalSource("known_trader_names", () => nameTraderBuys(db, traders, blocksWith), null),
     context.tradesHidden ? [] : readBuys(db, coins, followed, bounds, context.pads).then((buys) => nameBuys(db, buys, "followed")),
   ]);
   const byEntry = new Map([...known ?? [], ...own].map((found) => [found.buy.entry_id, found]));

@@ -3,6 +3,7 @@
  * the Withdraw form's checks, labels and lines, and the Deposit QR. Pure, so the tests pin the copy.
  */
 import { HIDDEN_AMOUNT, shortAddress as cutAddress } from "@blast/core/lib/format.ts";
+import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { HeldCoinMark, HeldCoinRow } from "#web/components/blast-ui/blocks/home/wallet/HeldCoinList.tsx";
@@ -256,7 +257,8 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   const to = recipientOf(input);
   const over = atoms > max;
   const tooSmall = coin.key === "usdc" && atoms > 0n && atoms < USDC_MIN_WITHDRAW_ATOMS;
-  const amountText = `${kfmt(amount)} ${coin.symbol}`;
+  // What is said to be sent is what is sent: every digit of it.
+  const amountText = `${groupDigits(exactText({ n: atoms, scale: coin.decimals }))} ${coin.symbol}`;
   const usdText = coin.price === null ? null : usd(amount * coin.price);
   const toBlock = recipientBlock(to, paths);
   const block = withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
