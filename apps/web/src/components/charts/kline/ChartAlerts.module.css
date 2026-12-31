@@ -21,6 +21,8 @@
 .sheet .list > li { min-block-size: 2.75rem; }
 .list > li > span { flex: 1 1 auto; font-weight: 600; }
 .list small { color: var(--warn); font-size: .75rem; }
+.list small.was { color: var(--muted); font-weight: 400; }
+.sheet .list button { min-block-size: 2.75rem; }
 .here { position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 4; }
 .here[hidden] { display: none; }
 .here > button { --s: 1.5rem; background: var(--raised); color: var(--warn); }

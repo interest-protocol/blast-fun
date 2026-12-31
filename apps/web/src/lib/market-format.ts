@@ -73,17 +73,20 @@ export function readablePrice(raw: string): string {
 }
 
 const LEVEL_DIGITS = 5;
-const LEVEL_DOLLARS = new Intl.NumberFormat("en-US", { notation: "compact", style: "currency", currency: "USD", maximumSignificantDigits: LEVEL_DIGITS });
+const LEVEL_DOLLARS = new Intl.NumberFormat("en-US", { notation: "compact", style: "currency", currency: "USD", maximumSignificantDigits: 21 });
 
-/** A chosen price or market cap in the digits `levelFigure` shows of it, as a plain decimal: what is set is what is read. */
+/** A price or market cap picked on a plot in a few digits, as a plain decimal. `levelFigure` shows every one of them. */
 export function levelDecimal(value: number): string {
   return numberDecimal(Number(value.toPrecision(LEVEL_DIGITS)));
 }
 
-/** The words for a `levelDecimal`: `$4.9623M`, `$0.0050123`, or `0.0021` in the coin it trades in. */
+/** The words for a level someone set, never rounded: `$4.9623M`, `$1.2345`, `$0.0050123`, or `0.0021` in the coin it trades in. */
 export function levelFigure(raw: string, dollars: boolean): string {
-  if (!dollars) return readablePrice(raw);
-  return Number(raw) >= 1_000 ? LEVEL_DOLLARS.format(Number(raw)) : `$${readablePrice(raw)}`;
+  if (dollars && Number(raw) >= 1_000) return LEVEL_DOLLARS.format(Number(raw));
+  const value = exactDecimal(raw);
+  if (!value) return "—";
+  const figure = subscriptZeros(groupedExact(value, value.scale));
+  return dollars ? `$${Number(raw) < 1 ? figure : wholeCents(figure)}` : figure;
 }
 
 /** Cents take two places or none: `101.4` reads `101.40`, while `5`, `0.36` and `0.0125` stay as they are. */

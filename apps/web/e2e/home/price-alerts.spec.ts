@@ -20,8 +20,8 @@ async function openChart(t: TestContext, frame: Frame) {
   return page;
 }
 const writes = (page: Page) => {
-  const sent: { method: string; body: { level?: string; direction?: string; unit?: string } | null }[] = [];
-  page.on("request", (request) => { if (request.method() !== "GET" && /\/me\/price-alerts\//.test(request.url()) && !request.url().endsWith("/seen")) sent.push({ method: request.method(), body: request.postDataJSON() as never }); });
+  const sent: { method: string; url: string; body: { level?: string; direction?: string; unit?: string } | null }[] = [];
+  page.on("request", (request) => { if (request.method() !== "GET" && /\/me\/price-alerts\//.test(request.url()) && !request.url().endsWith("/seen")) sent.push({ method: request.method(), url: request.url(), body: request.postDataJSON() as never }); });
   return sent;
 };
 
@@ -41,9 +41,9 @@ test("desktop: the bell sets an alert, its line moves and goes, and a reached on
 
   assert.equal((await stub.reachPriceAlert("MOON")).reached, true);
   await page.goto(new URL("/notifications", page.url()).href, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  const said = page.locator("[data-sonner-toast]").filter({ hasText: /MOON reached \$/ });
+  const said = page.locator("[data-sonner-toast]").filter({ hasText: /MOON reached your \$.* alert/ });
   await said.getByRole("link", { name: "View chart" }).waitFor({ timeout: 30_000 });
-  const row = page.locator('section[aria-label="You"]').getByText(/Market cap rose to \$/);
+  const row = page.locator('section[aria-label="You"]').getByText(/Rose to your \$.* market cap alert/);
   await row.waitFor({ timeout: 30_000 });
   await shot(page, "alert-desktop-reached");
   await page.reload();
@@ -65,9 +65,10 @@ test("desktop: the + beside the scale sets one where the pointer is, a drag move
   const button = (await here.boundingBox())!;
   assert.ok(Math.abs(button.y + button.height / 2 - y) <= 1, "at the pointer's height");
   await page.mouse.move(button.x + button.width / 2, y);
-  await page.mouse.down();
-  await page.mouse.up();
+  await page.mouse.dblclick(button.x + button.width / 2, y);
   await page.getByRole("button", { name: "Price alert, 1 on this coin" }).waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(sent.length, 1, "a double click sets one");
   const level = Number(sent[0]!.body!.level);
   assert.equal(sent[0]!.body!.direction, "below");
   await shot(page, "alert-desktop-here");
@@ -85,6 +86,48 @@ test("desktop: the + beside the scale sets one where the pointer is, a drag move
   await page.getByRole("button", { name: "Price alert", exact: true }).waitFor();
   assert.equal(sent.at(-1)!.method, "DELETE");
   await page.keyboard.press("Escape");
+});
+
+test("desktop: from the keyboard an alert is set at a typed amount, moved, and removed, and the bell has the focus after it", async (t) => {
+  const page = await openChart(t, "desktop"), sent = writes(page);
+  const bell = page.getByRole("button", { name: /^Price alert/ }).first(), level = panel(page).getByRole("textbox", { name: "Market cap in dollars" });
+  await bell.focus();
+  await page.keyboard.press("Enter");
+  const now = Number(await level.inputValue());
+  assert.ok(now > 0);
+  await level.fill(String(Math.round(now * 2) + 7));
+  await shot(page, "alert-desktop-typed");
+  await page.keyboard.press("Enter");
+  await panel(page).waitFor({ state: "detached" });
+  assert.equal(sent[0]!.body!.level, String(Math.round(now * 2) + 7), "every digit of it");
+  assert.equal(await bell.evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await panel(page).getByRole("button", { name: /^Move the alert at/ }).click();
+  await panel(page).getByRole("heading", { name: /^Move the alert to \$/ }).waitFor();
+  await level.fill("abc");
+  assert.equal(await level.getAttribute("aria-invalid"), "true");
+  await level.fill(String(Math.round(now * 3)));
+  await panel(page).getByRole("button", { name: "Move alert" }).click();
+  await panel(page).waitFor({ state: "detached" });
+  assert.deepEqual([sent[1]!.url === sent[0]!.url, sent[1]!.body!.level], [true, String(Math.round(now * 3))]);
+  await bell.click();
+  await panel(page).getByRole("button", { name: /^Remove the alert at/ }).click();
+  await panel(page).getByRole("list", { name: "Your alerts on this coin" }).waitFor({ state: "detached" });
+  assert.equal(await panel(page).evaluate((element) => element === document.activeElement), true);
+});
+
+test("two tabs that hear of a crossing at once say it once", async (t) => {
+  const page = await openChart(t, "desktop");
+  await page.getByRole("button", { name: "Price alert", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Set alert" }).click();
+  await panel(page).waitFor({ state: "detached" });
+  assert.equal((await stub.reachPriceAlert("MOON")).reached, true);
+  const other = await page.context().newPage(), url = new URL("/notifications", page.url()).href;
+  await Promise.all([page, other].map((tab) => tab.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 })));
+  const said = [page, other].map((tab) => tab.locator("[data-sonner-toast]").filter({ hasText: /MOON reached your/ }));
+  await Promise.any(said.map((toast) => toast.waitFor({ timeout: 30_000 })));
+  await page.waitForTimeout(3_000);
+  assert.equal((await Promise.all(said.map((toast) => toast.count()))).reduce((sum, count) => sum + count, 0), 1);
 });
 
 test("phone: Chart settings opens the alert over the lower part, and the chart with its line stays above it", async (t) => {

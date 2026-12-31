@@ -227,7 +227,7 @@ function SocialShellContent({
     <ShellPortfolioProvider value={shared}>
     <UnreadNotificationsProvider value={unread}>
     {accountId ? <VestingAlerts /> : null}
-    {accountId ? <PriceAlertNews /> : null}
+    {accountId ? <PriceAlertNews key={accountId} /> : null}
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <CreatorAlerts viewer={shellViewer} enabled={Boolean(claim.claimPath)} />

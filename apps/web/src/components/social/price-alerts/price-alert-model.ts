@@ -1,10 +1,12 @@
 import type { PriceAlert, PriceAlertPut, PriceAlerts } from "@blast/core/web/contracts/price-alerts.ts";
 
+import { normalizeStructTag } from "@mysten/sui/utils";
+
 import { levelDecimal, levelFigure } from "#web/lib/market-format.ts";
 import { plotValue, type PlotScale } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
-/** What the chart shows, for an alert's line: the scale of its drawings, and whether that is a market cap. */
-export type AlertPlot = PlotScale & Readonly<{ marketCap: boolean }>;
+/** What the chart shows, for an alert's line: the scale of its drawings, whether that is a market cap, and the name of the coin it trades in. */
+export type AlertPlot = PlotScale & Readonly<{ marketCap: boolean; quoteSymbol: string }>;
 
 /** The amounts one tap moves the line to, in percent of the price now. */
 export const ALERT_STEPS = [-10, -5, 5, 10, 25] as const;
@@ -21,17 +23,36 @@ export function alertLevel(value: number): string | null {
   return levelDecimal(value);
 }
 
-/** The alert for a line at `value` on the plot, with the price at `now`. Null where the line has no price, or stands on the price itself. */
-export function alertAt(value: number, now: number, plot: AlertPlot, coinType: string): PriceAlertPut | null {
-  const level = alertLevel(value);
+const TYPED = /^\$?\s*(\d{1,18}(?:\.\d{0,24})?|\.\d{1,24})\s*([kmb]?)$/i;
+const SHORT = { k: 1e3, m: 1e6, b: 1e9 } as const;
+
+/** A level written by hand, every digit of it kept: `4,962,300`, `$4.9623M` or `0.0021`. Null for anything else. */
+export function typedLevel(text: string): string | null {
+  const [, digits, short] = TYPED.exec(text.trim().replaceAll(",", "")) ?? [];
+  if (!digits) return null;
+  if (short) return alertLevel(Number(digits) * SHORT[short.toLowerCase() as keyof typeof SHORT]);
+  const [whole = "", part = ""] = digits.split(".");
+  const level = `${whole.replace(/^0+(?=\d)/, "") || "0"}${part && `.${part}`}`;
+  return alertLevel(Number(level)) === null ? null : level;
+}
+
+const unitOf = (plot: AlertPlot): PriceAlert["unit"] => plot.marketCap ? "market_cap_usd" : plot.dollar ? "price_usd" : "price_quote";
+
+/** The alert for a line at `value` on the plot, or for the `level` typed for it, with the price at `now`. Null where the line has no price, or stands on the price itself. */
+export function alertAt(value: number, now: number, plot: AlertPlot, coinType: string, level = alertLevel(value)): PriceAlertPut | null {
   if (level === null || Number(level) === now) return null;
   return {
     coin_type: coinType,
-    unit: plot.marketCap ? "market_cap_usd" : plot.dollar ? "price_usd" : "price_quote",
+    unit: unitOf(plot),
     direction: Number(level) > now ? "above" : "below",
     level,
   };
 }
+
+const coinName = (type: string) => type.includes("::") ? normalizeStructTag(type) : type;
+/** Whether the plot counts in the coin that the alert's coin trades in. A plot that only has its name is matched by that. */
+const sameQuote = ({ quote_type, quote_symbol }: PriceAlert["coin"], { quote }: AlertPlot) =>
+  quote.includes("::") ? quote_type !== null && coinName(quote_type) === coinName(quote) : quote_symbol === quote;
 
 /**
  * Where an alert's line stands on the plot; null when this view cannot tell. One on a market cap waits for a fixed price,
@@ -39,7 +60,18 @@ export function alertAt(value: number, now: number, plot: AlertPlot, coinType: s
  */
 export function alertValue({ unit, level, coin_count, coin }: PriceAlert, plot: AlertPlot): number | null {
   const price = Number(level) / Number(coin_count);
-  return plotValue({ at: 0, price, unit: unit === "price_quote" ? "quote" : "usd", quote: coin.quote_symbol ?? plot.quote }, plot);
+  return plotValue({ at: 0, price, unit: unit === "price_quote" ? "quote" : "usd", quote: sameQuote(coin, plot) ? plot.quote : "" }, plot);
+}
+
+/** How far apart two numbers of one amount can come out. */
+const SAME = 1e-9;
+
+/** The amount an alert's line stands at on this plot's axis: as it was set, or what that comes to since coins were burned or unlocked, or on another scale. */
+export function alertAxisText(alert: PriceAlert, value: number, plot: AlertPlot): string {
+  const unit = unitOf(plot);
+  return unit === alert.unit && Math.abs(value / Number(alert.level) - 1) < SAME
+    ? alertLevelText(alert, alert.coin.quote_symbol)
+    : alertLevelText({ unit, level: levelDecimal(value) }, plot.quoteSymbol);
 }
 
 /** An alert no trade has reached yet. */

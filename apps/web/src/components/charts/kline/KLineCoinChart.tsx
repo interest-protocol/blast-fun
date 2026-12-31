@@ -972,7 +972,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={legendFoot - 4} axis={priceAxis ?? 64} />}
         {drawingNote}
-        <ChartAlerts chart={chart} pointer={pointer} plot={{ ...drawingScale(units, dollar, coins), marketCap }} now={tagAt} anchor={bars[0]?.timestamp} reach={view.alertReach} theme={theme} touch={mobile} paint={() => alertPaint(host.current)} />
+        <ChartAlerts chart={chart} pointer={pointer} plot={{ ...drawingScale(units, dollar, coins), marketCap, quoteSymbol: units.quoteSymbol }} now={tagAt} anchor={bars[0]?.timestamp} reach={view.alertReach} theme={theme} touch={mobile} paint={() => alertPaint(host.current)} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={() => returnToLatest()} />
       </BubbleStage>
     </div>

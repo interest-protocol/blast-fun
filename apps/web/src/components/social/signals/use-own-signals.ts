@@ -74,7 +74,8 @@ function alertItem({ alert_id, set_no, coin, unit, level, direction, reached_ms 
     group: "you", key: `alert:${alert_id}:${set_no}`, at: reached_ms!, isNew: false,
     own: {
       mark: { key: coin.coin_type, coinType: coin.coin_type, symbol: coin.symbol, icon: coin.icon_url }, title: "Price alert",
-      line: `${unit === "market_cap_usd" ? "Market cap" : "Price"} ${direction === "above" ? "rose" : "fell"} to ${alertLevelText({ unit, level }, coin.quote_symbol)}`,
+      // Named by what it was set to: since then burned coins may have made another market cap of its price.
+      line: `${direction === "above" ? "Rose" : "Fell"} to your ${alertLevelText({ unit, level }, coin.quote_symbol)} ${unit === "market_cap_usd" ? "market cap" : "price"} alert`,
       value: "", tone: null, href: coinPagePath(coin.coin_type),
     },
   };

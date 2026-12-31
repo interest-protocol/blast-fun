@@ -1163,7 +1163,7 @@ function useAlertChoice(page: boolean): ChartAlertChoice | null {
 function AlertBell({ alerts }: Readonly<{ alerts: ChartAlertChoice | null }>) {
   if (!alerts) return null;
   const count = alerts.alerts.length;
-  return <IconButton tone="muted" size="sm" dot={count > 0} className={styles.phoneTraders} title="Price alert" aria-label={count ? `Price alert, ${count} on this coin` : "Price alert"}
+  return <IconButton tone="muted" size="sm" dot={count > 0} className={styles.phoneTraders} title="Price alert" aria-label={count ? `Price alert, ${count} on this coin` : "Price alert"} data-alert-bell=""
     aria-expanded={alerts.open} onClick={() => alerts.setOpen(!alerts.open)}><BellIcon /></IconButton>;
 }
 
