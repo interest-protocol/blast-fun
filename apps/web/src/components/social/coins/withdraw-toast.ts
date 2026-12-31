@@ -8,3 +8,6 @@ export function withdrawToastId(digest: string): string {
   whenViewerLeaves(id, () => sonner.dismiss(id));
   return id;
 }
+
+/** The one of a withdrawal that never left, on every form. It says to press again, so it is over once the next one starts. */
+export const notSentToastId = (): string => withdrawToastId("not-sent");

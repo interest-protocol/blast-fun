@@ -426,6 +426,22 @@ for (const coinType of [SUI_COIN_TYPE, USDC_COIN_TYPE]) {
   });
 }
 
+// Astra, 2026-12-31: Safari 16.4 to 17.3 has no `AbortSignal.any`, and there every withdrawal broke off.
+test("a withdrawal is sent, and stopped, in a browser without AbortSignal.any", async (t) => {
+  t.mock.method(AbortSignal, "any", () => assert.fail("a withdrawal must work without AbortSignal.any"));
+  for (const left of [false, true]) {
+    const form = new AbortController();
+    const signed: Uint8Array[] = [];
+    const { fetch } = routes({
+      "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("confirmed", DIGEST)],
+      "POST /api/presale/sponsor": [(body) => { if (left) form.abort(); return sponsor()(body); }],
+      "POST /api/presale/sponsor/{r}/execute": [() => [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }]],
+    });
+    const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch, signal: new AbortController().signal }, press: form.signal, client, signer: sponsoredSigner(signed) }, request);
+    assert.deepEqual([result.status, signed.length], left ? ["failed", 0] : ["sent", 1]);
+  }
+});
+
 test("a withdrawal already on its way when the form is left is followed to its end", async () => {
   const form = new AbortController();
   const signed: Uint8Array[] = [];

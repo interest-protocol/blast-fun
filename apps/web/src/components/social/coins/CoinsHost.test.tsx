@@ -15,6 +15,8 @@ import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, wait
 const { document, window } = installTestDom();
 window.reducedMotion = true;
 const { act } = await import("react");
+const { toast: sonner } = await import("sonner");
+const { showToast } = await import("#web/components/blast-ui/show-toast.tsx");
 const { createRoot } = await import("react-dom/client");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { ShellActionsProvider, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
@@ -394,9 +396,9 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
 const dialogButton = '[role="dialog"] button';
 
 /** The wallet sheet's own Withdraw: "1 SUI to a friend" typed. */
-async function sheetWithdrawal(t: TestContext) {
+async function sheetWithdrawal(t: TestContext, show?: ShowToast) {
   const toasts: string[] = [];
-  const { click } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: (title, options) => { toasts.push(`${title}. ${options?.sub ?? ""}`); } });
+  const { click } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: show ?? ((title, options) => { toasts.push(`${title}. ${options?.sub ?? ""}`); }) });
   const type = async (selector: string, text: string) => {
     const input = document.querySelector<HTMLInputElement>(`[role="dialog"] ${selector}`)!;
     await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
@@ -429,6 +431,23 @@ test("a withdrawal that was never sent is let go, so the next press is a new one
   const [first, second] = presses.slice(before);
   assert.equal(second!.knownDigest, null);
   assert.notEqual(second!.requestId, first!.requestId);
+});
+
+// Astra, 2026-12-31: "Press again to send it" stayed on screen after the repeat had gone through, and one more press pays twice.
+test("that a withdrawal was never sent goes as soon as it is sent again", async (t) => {
+  t.after(() => { sonner.dismiss(); });
+  const { fill, press } = await sheetWithdrawal(t, showToast);
+  const said = () => sonner.getToasts().some(({ id }) => id === "withdraw:not-sent");
+  await fill();
+  await press();
+  await waitFor(said, "that it was never sent");
+  const before = presses.length;
+  const end = hangNextSend(t);
+  await press();
+  await waitFor(() => presses.length === before + 1, "the repeat");
+  assert.equal(said(), false, "gone while the repeat is on its way");
+  await end();
+  assert.equal(said(), false);
 });
 
 const STILL_SENDING = /Your earlier withdrawal is still being sent, so nothing new was sent\./;

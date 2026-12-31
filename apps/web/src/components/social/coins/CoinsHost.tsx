@@ -17,6 +17,7 @@ import { useCoinPins } from "./coin-pins";
 import { coinView } from "./coin-model";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
@@ -37,7 +38,7 @@ import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
 import { endWithdrawal, isSameSend, knownEnd, recordDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
-import { withdrawToastId } from "./withdraw-toast";
+import { notSentToastId, withdrawToastId } from "./withdraw-toast";
 import { runWithdraw, type WithdrawResult } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -166,7 +167,7 @@ const isEarlier = (current: WithdrawAttempt, check: SentWithdrawal | undefined) 
 /** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
 function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, earlier: boolean) {
   const amount = exactCoinAmt(ask.coin, ask.atoms);
-  const id = result.digest ? withdrawToastId(result.digest) : undefined;
+  const id = result.digest ? withdrawToastId(result.digest) : notSentToastId();
   if (result.status === "failed") {
     toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
     return;
@@ -332,6 +333,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (check && check.key !== key) return check;
     const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
     const earlier = isEarlier(current, check);
+    if (!check) dismissToast(notSentToastId());
     const rememberDigest = (digest: string | null, reservation?: SendReservation) => recordDigest(attempt, current, digest, reservation);
     const releaseAttempt = (ended: WithdrawResult) => {
       endWithdrawal(current, ended);

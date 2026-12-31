@@ -1,3 +1,4 @@
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -166,10 +167,10 @@ export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawR
 async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   if (deps.api.signal?.aborted) return deps.knownDigest ? settledResult(null, deps.knownDigest) : cancelled();
   if (deps.knownDigest) return askAfter(deps, request, deps.knownDigest);
-  const press = AbortSignal.any([deps.api.signal, deps.press].filter((signal) => signal !== undefined));
-  const result = await withdrawNow(deps, request, press);
+  const press = anyAbort([deps.api.signal, deps.press].filter((signal) => signal !== undefined));
+  const result = await withdrawNow(deps, request, press.signal).finally(press.release);
   // Whatever stopped it, nothing was sent, and the trader hears so.
-  return press.aborted && result.status === "failed" && result.digest === null ? cancelled() : result;
+  return press.signal.aborted && result.status === "failed" && result.digest === null ? cancelled() : result;
 }
 
 /** Settles a withdrawal whose digest is known. It never sends. */

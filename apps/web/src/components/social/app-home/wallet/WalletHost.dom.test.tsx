@@ -243,7 +243,7 @@ test("a withdrawal that was never sent is let go, so the next press is a new one
 
 test("what a stopped withdrawal said goes once the next one starts", async (t) => {
   const answer = Promise.withResolvers<WithdrawResult>();
-  answers.push(() => answer.promise);
+  answers.push(() => answer.promise, sent);
   const { close, fill, press } = await withdrawal(t);
   await press();
   await close();
@@ -253,6 +253,25 @@ test("what a stopped withdrawal said goes once the next one starts", async (t) =
   await fill();
   await press();
   assert.equal(said(), false);
+  await close();
+});
+
+// Astra, 2026-12-31: "Press again to send it" stayed on screen after the repeat had gone through, and one more press pays twice.
+test("that an earlier withdrawal was never sent goes as soon as it is sent again", async (t) => {
+  const repeat = Promise.withResolvers<WithdrawResult>();
+  const left = { status: "failed", message: "Press again to send it.", digest: null, neverSent: true } as const;
+  answers.push(pending, () => left, () => repeat.promise);
+  const { button, close, press } = await withdrawal(t);
+  const ids = () => toasts().map(({ id }) => id);
+  await press();
+  await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
+  await press();
+  await waitFor(() => ids().includes("withdraw:not-sent"), "that it was never sent");
+  assert.ok(!ids().includes(`withdraw:${DIGEST}`), "it is no longer said to be on its way");
+  await press();
+  assert.ok(!ids().includes("withdraw:not-sent"), "gone while the repeat is on its way");
+  await act(async () => repeat.resolve(sent()));
+  assert.ok(!ids().includes("withdraw:not-sent"));
   await close();
 });
 

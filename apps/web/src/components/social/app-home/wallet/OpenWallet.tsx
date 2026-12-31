@@ -25,7 +25,7 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { withdrawToastId } from "../../coins/withdraw-toast.ts";
+import { notSentToastId, withdrawToastId } from "../../coins/withdraw-toast.ts";
 import { endOf, endWithdrawal, isSameSend, knownEnd, recordDigest, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
@@ -54,10 +54,16 @@ function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
   return { status: "pending", message: diagnosticMessage(message, { code: "execution_unconfirmed" }), attempt };
 }
 
-/** The toast of a withdrawal that never left. It is over once the next one starts. */
-const NOT_SENT = "not-sent";
+/** What did not go through: it failed on Sui, was on its way but never got there, or never left the browser. The last is said on the form alone while that is `seen`. */
+function failedToast(result: Exclude<WithdrawSendResult, { status: "sent" }>, seen: boolean): void {
+  const failed = result.status === "failed" ? result : null;
+  if (seen && !failed?.digest && !failed?.neverSent) return;
+  if (failed?.neverSent) dismissToast(withdrawToastId(failed.neverSent));
+  const digest = failed?.digest;
+  showToast(result.message, { id: digest ? withdrawToastId(digest) : notSentToastId(), tone: failed?.cancelled ? "neutral" : "error", transaction: digest ? { digest, status: "confirmed" } : undefined });
+}
 
-/** One toast per withdrawal, by its digest: on its way, then sent or failed. What never left the browser is said on the form alone while that is `seen`; one stopped by leaving the form says so here. */
+/** One toast per withdrawal, by its digest: on its way, then sent or failed. One stopped by leaving the form says so here. */
 function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean): void {
   // Its end was told already, also when another window heard of it.
   if (result.status === "pending" ? result.attempt && endOf(result.attempt) : result.told) return;
@@ -72,10 +78,7 @@ function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boo
     showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: "Not confirmed yet. Open it to see if it landed.", transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
     return;
   }
-  const failed = result.status === "failed" ? result : null;
-  const digest = failed?.digest ?? failed?.neverSent;
-  if (seen && !digest) return;
-  showToast(result.message, { id: withdrawToastId(digest ?? NOT_SENT), tone: failed?.cancelled ? "neutral" : "error", transaction: failed?.digest ? { digest: failed.digest, status: "confirmed" } : undefined });
+  failedToast(result, seen);
 }
 
 type WalletCreation = "idle" | "created" | "failed";
@@ -232,7 +235,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     const stopped = (message: string, code: string): WithdrawSendResult => check ? unconfirmed(check) : { status: "failed", message: diagnosticMessage(message, { code }), digest: null };
     const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
     if (wallet === null || signer === null || signer.address !== wallet.address) return stopped(WALLET_NOT_READY, "blast_wallet_missing");
-    if (!check) dismissToast(withdrawToastId(NOT_SENT));
+    if (!check) dismissToast(notSentToastId());
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
     // Only the account and wallet that sent it can ask after it.
     if (check && check.key !== key) return unconfirmed(check);
