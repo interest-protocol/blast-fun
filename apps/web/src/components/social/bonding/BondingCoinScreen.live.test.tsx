@@ -41,6 +41,7 @@ const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLa
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinHeaderParts.tsx");
+const { useCoinFlow } = await import("./coin-flow.ts");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
@@ -160,6 +161,21 @@ test("a launch nobody traded in a day shows no buys and sells from its own read,
     }
   });
   await waitFor(() => /: 1 buys, \$12\.50, 0 sells, \$0, Net \+\$12\.50$/.test(spoken()), "the first trade's own message");
+});
+
+// Reviewed at b2ac397d2: a browser that only visited quiet launches never got the block.
+test("a launch's empty day keeps the block's place for the next page, and a page without an answer decides nothing", async (t) => {
+  const Flow = (known: Parameters<typeof useCoinFlow>[0]) => { useCoinFlow(known); return null; };
+  const visit = async (quiet: Parameters<typeof useCoinFlow>[0]["quiet"]) => {
+    localStorage.removeItem("blast.coinFlow");
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Flow stats={null} quote="SUI" quiet={quiet} waiting />));
+    await act(async () => root.unmount());
+    return localStorage.getItem("blast.coinFlow");
+  };
+  t.after(() => setShellPref("coinFlow", false));
+  assert.equal(await visit(null), null);
+  assert.equal(await visit({ checkpoint: 1, atMs: Date.now() }), "true");
 });
 
 /** What a skeleton stands in for: the text it hides, in the size of the figure to come. */
