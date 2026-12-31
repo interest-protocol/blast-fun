@@ -61,6 +61,21 @@ function WalletUnavailable({ place }: Readonly<{ place: WalletPlace }>) {
   return null;
 }
 
+/** Mounts the form and QR renderer on first use (`session` is 0 until then), then keeps the last form for its exit animation. */
+function useWalletForm(open: boolean) {
+  const [session, setSession] = useState(open ? 1 : 0);
+  const [Wallet, setWallet] = useState(() => nextWallet);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setSession((value) => value + 1);
+      setWallet(() => nextWallet);
+    }
+  }
+  return { session, Wallet };
+}
+
 const toWallet = () => showWallet("wallet");
 
 export type WalletHostProps = Readonly<{
@@ -105,18 +120,7 @@ export function WalletHost({ frame, portfolio = null, sellAll = null, place = "s
   const phoneOpen = frame === "phone" && open;
   useEffect(() => { if (phoneOpen) warmSellAll(); }, [phoneOpen]);
 
-  // Mount the form and QR renderer on first use, then keep the last form for its exit animation.
-  const [session, setSession] = useState(open ? 1 : 0);
-  const [Wallet, setWallet] = useState(() => nextWallet);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (open) {
-      setSession((value) => value + 1);
-      setWallet(() => nextWallet);
-    }
-  }
-
+  const { session, Wallet } = useWalletForm(open);
   if (!signedIn || session === 0) return null;
   return <Fragment key={session}>
     {frame === "phone" && place === "sheet" && <>
