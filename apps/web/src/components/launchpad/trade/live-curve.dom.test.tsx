@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test, { type TestContext } from "node:test";
+
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import type { FreshnessSignal } from "#web/components/social/home/feed-freshness.ts";
+
+/* Trades of other people arrive here, as the live socket's hints and the fallback poll send them. */
+const signals = new Set<FreshnessSignal>();
+const accepts = new Map<FreshnessSignal, (hint: object) => boolean>();
+Object.assign(globalThis, { __liveCurve: { signals, accepts } });
+const freshnessUrl = `data:text/javascript,${encodeURIComponent(`export const liveFreshness = (_surface, _poll, accepts) => ({ name: "test", subscribe(signal) {
+  const { signals, accepts: filters } = globalThis.__liveCurve; signals.add(signal); filters.set(signal, accepts); return () => signals.delete(signal); } });`)}`;
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier.endsWith("/home/activity-hints.ts") && /use-live-curve\.ts$/.test(context.parentURL ?? "")) return { shortCircuit: true, url: freshnessUrl };
+  return next(specifier, context);
+} });
+
+const dom = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { LaunchpadSignerSourceProvider } = await import("../transaction/LaunchpadSignerProvider");
+const { CurveTradeProvider, useCurveTrade } = await import("./CurveTradeProvider");
+const { useLiveCurve } = await import("./use-live-curve");
+const { indicativeEstimate } = await import("./curve-trade-rail-model");
+type Session = ReturnType<typeof useCurveTrade>;
+
+const realNow = Date.now;
+let skew = 0;
+Date.now = () => realNow() + skew;
+const wait = () => { skew += 5_000; };
+
+async function mount(t: TestContext) {
+  const fixture = createTradeFixtureChain();
+  const signer = fixtureWalletSigner();
+  const reads: { n: number; fail?: boolean; hold?: Promise<void>; answer?: unknown; signal?: AbortSignal } = { n: 0 };
+  const core = new Proxy(fixture.client.core, { get(target, key, receiver) {
+    const value = Reflect.get(target, key, receiver) as unknown;
+    if (typeof value !== "function") return value;
+    if (key !== "getObject") return (value as (...a: never[]) => unknown).bind(target);
+    return async (request: { objectId: string; signal?: AbortSignal }) => {
+      if (request.objectId !== TRADE_LAUNCH_ID) return (value as (r: unknown) => unknown).call(target, request);
+      reads.n += 1;
+      reads.signal = request.signal;
+      const { hold, fail, answer } = reads;
+      await hold;
+      if (fail) throw new Error("network down");
+      return answer ?? (value as (r: unknown) => unknown).call(target, request);
+    };
+  } });
+  const client = new Proxy(fixture.client, { get(target, key, receiver) { return key === "core" ? core : Reflect.get(target, key, receiver); } });
+  let session!: Session;
+  function Panel({ shown }: { shown: boolean }) {
+    session = useCurveTrade();
+    useLiveCurve(session, "buy", shown);
+    const { curve } = session;
+    const input = session.controllers.buy.getState().input;
+    return <output data-status={curve.status}>{curve.status === "ok" ? indicativeEstimate(curve.curve, input, "buy")?.receive ?? "" : ""}</output>;
+  }
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container);
+  const source = { kinds: ["wallet"] as const, current: () => signer, connect: async () => signer };
+  const chain = { client: client as never, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
+  const report = () => {};
+  const show = (shown: boolean) => act(async () => root.render(
+    <LaunchpadSignerSourceProvider source={source as never}>
+      <CurveTradeProvider chain={chain} launchId={TRADE_LAUNCH_ID} report={report}><Panel shown={shown} /></CurveTradeProvider>
+    </LaunchpadSignerSourceProvider>,
+  ));
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); signals.clear(); });
+  await show(true);
+  const out = () => container.querySelector("output")!;
+  await act(async () => { await waitFor(() => out().dataset.status === "ok" && out(), "the first read", 4_000); });
+  const flush = () => act(async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve)); });
+  const type = async (amount: string) => { await act(async () => session.controllers.buy.edit({ ...session.controllers.buy.getState().input, amount })); await show(true); await flush(); };
+  /** Someone else's trade, told as the socket tells it. */
+  const told = async (coinType = TRADE_MEME_TYPE) => {
+    const hint = { atMs: Date.now(), cause: "hint" as const, trade: { coinType, checkpoint: 1, cursor: `1:${skew}:0` } };
+    for (const signal of [...signals]) if (accepts.get(signal)!(hint)) signal(hint);
+    await flush();
+  };
+  const poll = async () => { for (const signal of [...signals]) signal(); await flush(); };
+  return { fixture, reads, show, type, told, poll, flush, text: () => out().textContent, status: () => out().dataset.status, session: () => session };
+}
+
+const buyBySomeoneElse = (page: Awaited<ReturnType<typeof mount>>) => page.fixture.competingBuy(5_000_000_000n);
+
+test("someone else's trade moves the estimate, and only the estimate", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const [before, reads, { curveGeneration, balances }] = [page.text(), page.reads.n, page.session()];
+  assert.ok(before);
+  buyBySomeoneElse(page);
+  wait();
+  await page.told("0x2::other::OTHER");
+  assert.equal(page.reads.n, reads, "another coin's trade reads nothing");
+  await page.told();
+  assert.equal(page.reads.n, reads + 1);
+  assert.notEqual(page.text(), before);
+  assert.equal(page.session().curveGeneration, curveGeneration, "a refused press still waits for its own read");
+  assert.equal(page.session().balances, balances);
+});
+
+test("without the socket, the poll moves it", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const before = page.text();
+  buyBySomeoneElse(page);
+  wait();
+  await page.poll();
+  assert.notEqual(page.text(), before);
+});
+
+test("nothing is read without an amount or behind a closed panel, and either catches up", async (t) => {
+  const page = await mount(t);
+  assert.equal(signals.size, 0, "no amount, no price to keep");
+  await page.type("1");
+  assert.equal(signals.size, 1);
+  const before = page.text();
+  await page.show(false);
+  assert.equal(signals.size, 0);
+  buyBySomeoneElse(page);
+  wait();
+  await page.show(true);
+  await page.flush();
+  assert.notEqual(page.text(), before);
+  const reads = page.reads.n;
+  await page.show(false);
+  await page.show(true);
+  await page.flush();
+  assert.equal(page.reads.n, reads, "a panel reopened at once reads nothing again");
+  await page.told();
+  assert.equal(page.reads.n, reads, "nor does a trade right after it: that waits for the five seconds");
+});
+
+test("only the side on screen counts, and a finished trade on the other side does not stop it", async (t) => {
+  const page = await mount(t);
+  const { sell } = page.session().controllers;
+  await act(async () => sell.edit({ ...sell.getState().input, amount: "1" }));
+  await page.show(true);
+  assert.equal(signals.size, 0, "an amount left on the other side reads nothing");
+  await page.type("1");
+  const before = page.text();
+  const sold = { ...sell.getState(), phase: "succeeded" };
+  t.mock.method(sell, "getState", () => sold);
+  await page.show(true);
+  assert.equal(signals.size, 1, "the last sale is over");
+  buyBySomeoneElse(page);
+  wait();
+  await page.told();
+  assert.notEqual(page.text(), before);
+});
+
+test("a closed panel stops the read it left out, and reads again when it opens", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const before = page.text();
+  let release = () => {};
+  page.reads.hold = new Promise<void>((resolve) => { release = resolve; });
+  buyBySomeoneElse(page);
+  wait();
+  await page.told();
+  assert.equal(page.reads.signal?.aborted, false);
+  await page.show(false);
+  assert.equal(page.reads.signal?.aborted, true);
+  page.reads.hold = undefined;
+  await page.show(true);
+  await page.flush();
+  assert.notEqual(page.text(), before);
+  await act(async () => release());
+});
+
+test("a burst of trades reads once in five seconds", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const reads = page.reads.n;
+  wait();
+  for (let trade = 0; trade < 8; trade += 1) {
+    buyBySomeoneElse(page);
+    await page.told();
+  }
+  assert.equal(page.reads.n, reads + 1);
+});
+
+test("a failed read keeps the price and the panel", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const before = page.text();
+  page.reads.fail = true;
+  wait();
+  await page.told();
+  assert.equal(page.status(), "ok");
+  assert.equal(page.text(), before);
+  page.reads.fail = false;
+  buyBySomeoneElse(page);
+  wait();
+  await page.poll();
+  assert.notEqual(page.text(), before, "the next read still goes out");
+});
+
+test("an older answer never replaces a newer one, from a re-read or a refresh", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const old = await page.fixture.client.core.getObject({ objectId: TRADE_LAUNCH_ID, include: { content: true } } as never);
+  buyBySomeoneElse(page);
+  wait();
+  await page.told();
+  const newer = page.text();
+  page.reads.answer = old;
+  wait();
+  await page.told();
+  assert.equal(page.text(), newer);
+  let generation = 0;
+  await act(async () => { generation = page.session().refresh(); });
+  await page.flush();
+  assert.equal(page.text(), newer);
+  assert.equal(page.session().curveGeneration, generation, "the refresh still counts as answered");
+  page.reads.fail = true;
+  await act(async () => { page.session().refresh(); });
+  await page.flush();
+  assert.equal(page.status(), "unavailable");
+  page.reads.fail = false;
+  await act(async () => { page.session().refresh(); });
+  await page.flush();
+  assert.equal(page.text(), newer, "nor after a refresh that failed in between");
+});
+
+test("a price under review does not move, not even by a read already out", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  const before = page.text();
+  let release = () => {};
+  page.reads.hold = new Promise<void>((resolve) => { release = resolve; });
+  buyBySomeoneElse(page);
+  wait();
+  await page.told();
+  const controller = page.session().controllers.buy;
+  const editing = controller.getState();
+  t.mock.method(controller, "getState", () => ({ ...editing, phase: "signing" }));
+  await page.show(true);
+  assert.equal(signals.size, 0);
+  await act(async () => release());
+  await page.flush();
+  assert.equal(page.text(), before);
+});

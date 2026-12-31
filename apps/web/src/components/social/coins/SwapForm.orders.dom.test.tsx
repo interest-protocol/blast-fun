@@ -91,7 +91,7 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
   /** Its pool trades against SUI, which the page's list names with no balance: it asked for the wallet, not for its coins. */
   suiPool?: boolean;
   /** The Market side's own trade, for a test about the way back to it. */
-  market?: Readonly<{ controllers?: typeof railControllers; lastTrade?: LastTrade; trade?: CoinSheetTrading["trade"]; amount?: string }>;
+  market?: Readonly<{ controllers?: typeof railControllers; lastTrade?: LastTrade; trade?: CoinSheetTrading["trade"]; amount?: string; quoted?: () => void }>;
   /** The wallet the account menu answers with. */
   account?: () => string | null }>;
 
@@ -120,7 +120,7 @@ function Swap({ first, listed, outside, quote, market }: Readonly<{ first: "buy"
   return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "", inCoin.decimals)} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
-      requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
+      requestQuote: async (body) => { market?.quoted?.(); return { status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }; },
       trade: market?.trade ?? (async () => assert.fail("an order must never trade at market")) }} />;
 }
 
@@ -1197,6 +1197,23 @@ test("Limit and back forgets that the last buy was asked about: a curve asks aga
   assert.equal(submitted, 0);
   await press();
   assert.equal(submitted, 1);
+});
+
+test("a market estimate behind Limit is not kept fresh, and is asked again on the way back", async (t) => {
+  let quoted = 0;
+  const { choose, container, settle } = await openTicket(t, { tab: "Limit", side: "buy", market: { amount: "10", quoted: () => { quoted += 1; } } });
+  await choose("Market");
+  await waitFor(() => container.querySelector("[data-trade]")!.getAttribute("aria-disabled") !== "true", "the estimate", 5_000);
+  await choose("Limit");
+  await settle();
+  const before = quoted;
+  const now = Date.now;
+  t.mock.method(Date, "now", () => now() + 61_000);
+  await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); await new Promise((resolve) => setImmediate(resolve)); });
+  await settle();
+  assert.equal(quoted, before, "nobody sees that price");
+  await choose("Market");
+  await waitFor(() => quoted === before + 1, "a new estimate", 5_000);
 });
 
 test("Limit and back takes back the network fee a pool trade asked about", async (t) => {

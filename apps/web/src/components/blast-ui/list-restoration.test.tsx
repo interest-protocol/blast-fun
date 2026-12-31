@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { useState, type ReactNode } from "react";
+import { StrictMode, useState, type ReactNode } from "react";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
-const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
+const { captureLists, initialListContent, savedList, savedListContent, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
 test("history entries restore multiple expansions, loaded pages, focus and a nested scroll anchor once", async t => {
@@ -458,4 +458,43 @@ test("selecting Profile keeps the reader where they are, or where it starts, whi
     host.remove();
     window.history.replaceState({}, "", "/");
   }
+});
+
+for (const strict of [false, true]) test(`a list one tab closes opens as it was left, and another page's starts fresh${strict ? ", under StrictMode" : ""}`, async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); window.history.replaceState(null, "", "/"); });
+  const change: Record<string, (value: { view: string; query: string }) => void> = {};
+  function List({ name }: { name: string }) {
+    const [value, setValue] = useState({ view: "all", query: "" });
+    change[name] = setValue;
+    useListContent("profile:" + name, value, setValue, { restoreOnMount: true });
+    return <span>{name}:{value.view}:{value.query}</span>;
+  }
+  const show = (name: string) => act(async () => root.render(strict ? <StrictMode><List name={name} key={name} /></StrictMode> : <List name={name} key={name} />));
+  window.history.replaceState({ __NA: true }, "", "/@ana");
+
+  await show("trades");
+  await act(async () => change.trades!({ view: "sold", query: "moon" }));
+  await show("calls");
+  assert.equal(container.textContent, "calls:all:", "each tab has its own");
+  await act(async () => change.calls!({ view: "wins", query: "" }));
+  await show("trades");
+  assert.equal(container.textContent, "trades:sold:moon");
+  await show("calls");
+  assert.equal(container.textContent, "calls:wins:");
+  await show("trades");
+  await act(async () => change.trades!({ view: "all", query: "" }));
+  await show("calls");
+  await show("trades");
+  assert.equal(container.textContent, "trades:all:", "a cleared filter stays cleared");
+  assert.equal(window.history.state.__NA, true);
+
+  await act(async () => change.trades!({ view: "bought", query: "" }));
+  window.history.pushState({}, "", "/@ben");
+  await show("calls");
+  assert.equal(savedListContent("profile:trades"), undefined, "a page left behind saves nothing on the next one");
+  await show("trades");
+  assert.equal(container.textContent, "trades:all:");
 });

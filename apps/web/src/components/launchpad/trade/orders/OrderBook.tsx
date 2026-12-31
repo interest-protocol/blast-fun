@@ -229,7 +229,7 @@ function NoOrders({ address, page, view, orders, failed, retry, locked, onClear 
 function Orders({ address, coinType, page = false, start = null }: Scope & Readonly<{ page?: boolean; start?: OrderView | null }>) {
   const [list, set] = useState<ListState>({ view: start, query: "", shown: PAGE, read: PAGE });
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
-  useListContent(page ? "profile:orders" : null, list, set, { restoreOnMount: true });
+  useListContent(page ? "profile:orders:" + address : null, list, set, { restoreOnMount: true });
   const read = useOrderView({ address, coinType }, list.view);
   const { view, orders, pending, failed, retry } = read;
   const { found, more, reading } = useSearch(orders, list, change);

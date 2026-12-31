@@ -355,6 +355,9 @@ export function saveListContent<T>(identity: string, value: T): void {
   window.history.replaceState({ ...state, blastListContent: { ...state.blastListContent, [identity]: value } }, "");
 }
 
+/** The page the reader is on: another history entry, or another address in this one, is another page. */
+const pageKey = () => (window.navigation?.currentEntry?.key ?? window.history.length) + ":" + window.location.pathname;
+
 /** Keep this above any keyed market that can remount during a router refresh. */
 export type ListVisit<T> = { current: { identity: string; entry: string; pathname: string; value: T } | null };
 export function useListVisit<T>(): ListVisit<T> {
@@ -375,6 +378,7 @@ export function useListContent<T>(
       if (visitRef) visitRef.current = null;
       return;
     }
+    const page = pageKey();
     const capture = () => {
       saveListContent(identity, current.current.value);
     };
@@ -382,8 +386,11 @@ export function useListContent<T>(
       if (visitRef) visitRef.current = null;
       restoreTraversedLists();
       const saved = savedListContent<T>(identity);
-      if (saved !== undefined) current.current.restore(saved);
-      else if (visitRef) current.current.restore(initial.current);
+      if (saved !== undefined) {
+        current.current.restore(saved);
+        // The list can close before the restored value renders.
+        current.current = { ...current.current, value: saved };
+      } else if (visitRef) current.current.restore(initial.current);
     };
     if (restoreTraversedLists() || (restoreOnMount && !visitRef)) back();
     window.addEventListener("blast:capture-content", capture);
@@ -393,6 +400,8 @@ export function useListContent<T>(
       window.removeEventListener("blast:capture-content", capture);
       window.removeEventListener(LIST_TRAVERSAL_EVENT, back);
       window.removeEventListener("popstate", back);
+      // A tab of the page closes its list without leaving the page: it opens as it was left.
+      if (restoreOnMount && !visitRef && pageKey() === page) capture();
     };
   }, [identity, restoreOnMount, visitRef]);
 

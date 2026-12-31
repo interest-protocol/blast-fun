@@ -33,7 +33,7 @@ import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.
 import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
 import { useCaptureActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
-import { readCurve, type CurveRead } from "./curve-read";
+import { isNewerCurve, readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
 import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, returnToTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, signatureOwner, type Controllers } from "./curve-trade-provider-model";
@@ -51,8 +51,15 @@ export type CurveTradeSession = Readonly<{
   coinIconUrl?: string | null;
   /** The last curve read: `reading` until the first answer. */
   curve: CurveRead | Readonly<{ status: "reading" }>;
-  /** The refresh that produced this read. */
+  /** The refresh that produced this read; a re-read in place keeps it. */
   curveGeneration: number;
+  /**
+   * Reads the curve alone, in place: the one on screen stays until a newer one lands, and stays when the read fails or
+   * `wanted` says no by then. Resolves to whether a newer one landed.
+   */
+  rereadCurve(signal: AbortSignal, wanted: () => boolean): Promise<boolean>;
+  /** When the curve was last asked for and answered. */
+  curveReadAt(): number;
   /** The connected wallet's balances, once a wallet is connected. */
   balances: Balances;
   balancesPending?: boolean;
@@ -172,14 +179,16 @@ export function CurveTradeProvider({
   // The coin as last read, for a receipt that arrives after this render.
   const [tradedCoins] = useState(() => new Map<string, ToastCoin>());
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
-  // `launch`: the coin as last read. A later read that fails says nothing new about which coins to count.
-  const [{ curve, generation: curveGeneration, launch }, setCurveRead] = useState<Readonly<{
-    curve: CurveTradeSession["curve"]; generation: number; launch: Extract<CurveRead, { status: "ok" }>["curve"]["launch"] | null;
+  // `known`: the last read that worked. A later one that fails says nothing new about the coins to count, and an answer
+  // older than it is never shown.
+  const [{ curve, generation: curveGeneration, known }, setCurveRead] = useState<Readonly<{
+    curve: CurveTradeSession["curve"]; generation: number; known: Extract<CurveRead, { status: "ok" }> | null;
   }>>({
     curve: initialCurve ?? { status: "reading" },
     generation: 0,
-    launch: initialCurve?.status === "ok" ? initialCurve.curve.launch : null,
+    known: initialCurve?.status === "ok" ? initialCurve : null,
   });
+  const launch = known?.curve.launch ?? null;
   // Both sides can be open in the wallet at once, each for whoever pressed it.
   const [signatures] = useState(() => ({ buy: signatureOwner(), sell: signatureOwner() }));
   const lookOn = useLookOn({ client: chain.client, deployment, launchId, coins: tradedCoins });
@@ -254,6 +263,7 @@ export function CurveTradeProvider({
     return generation;
   }, []);
   const curveRef = useRef(curve);
+  const curveAnsweredAt = useRef(initialCurve?.status === "ok" ? initialCurve.curve.observation.observedAtMs : Number.NEGATIVE_INFINITY);
   useEffect(() => {
     if (curve.status !== "ok") return;
     curveRef.current = curve;
@@ -336,13 +346,31 @@ export function CurveTradeProvider({
   // The curve, read fresh from the node.
   useEffect(() => {
     let current = true;
-    void readCurve(chain.client, deployment, launchId, Date.now()).then((read) => {
-      if (current) setCurveRead((last) => ({ curve: read, generation: refreshes, launch: read.status === "ok" ? read.curve.launch : last.launch }));
+    const at = Date.now();
+    void readCurve(chain.client, deployment, launchId, at).then((read) => {
+      if (!current) return;
+      if (read.status === "ok") curveAnsweredAt.current = at;
+      setCurveRead(({ known: last }) => {
+        if (read.status !== "ok") return { curve: read, generation: refreshes, known: last };
+        // The node that answers this read can be behind the one that answered the last.
+        const latest = last && isNewerCurve(last, read) ? last : read;
+        return { curve: latest, generation: refreshes, known: latest };
+      });
     });
     return () => {
       current = false;
     };
   }, [chain, deployment, launchId, refreshes, walletIdentity]);
+  const rereadCurve = useCallback(async (signal: AbortSignal, wanted: () => boolean) => {
+    const at = Date.now();
+    const read = await readCurve(chain.client, deployment, launchId, at, signal);
+    if (read.status !== "ok" || !wanted()) return false;
+    curveAnsweredAt.current = at;
+    if (!isNewerCurve(read, curveRef.current)) return false;
+    setCurveRead((last) => isNewerCurve(read, last.curve) ? { ...last, curve: read, known: read } : last);
+    return true;
+  }, [chain, deployment, launchId]);
+  const curveReadAt = useCallback(() => curveAnsweredAt.current, []);
 
   // A trade whose form is gone.
   const lastTrade = useOpenTrade({
@@ -436,7 +464,7 @@ export function CurveTradeProvider({
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, rereadCurve, curveReadAt, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
     >
       {children}
     </Session>
