@@ -34,14 +34,14 @@ test("SUI shows no 24h volume that may be a part of it, and no block that nobody
   assert.equal(container.querySelector("[data-cap-label]")?.textContent, "Market cap");
   assert.match(container.querySelector("[data-cap-price]")?.textContent ?? "", /^Price /);
   const facts = () => [...container.querySelectorAll("[data-header-facts] dt")].map(cell => cell.textContent);
-  assert.deepEqual(facts(), ["24h volume", "Liquidity", "ATH", "Supply"]);
+  assert.deepEqual(facts(), ["24h volume", "Liquidity", "High", "Supply"]);
   const high = container.querySelector('[data-market-fact="ATH"] button');
   assert.equal(high?.textContent, "≈$8B");
   assert.match(high?.getAttribute("aria-description") ?? "", /since Blast started tracking this pool/);
   await render("0");
   assert.equal(container.querySelector('[data-market-fact="ATH"] dd')?.textContent, "—No figure");
   await render(null);
-  assert.deepEqual(facts(), ["24h volume", "Liquidity", "ATH", "Supply"]);
+  assert.deepEqual(facts(), ["24h volume", "Liquidity", "High", "Supply"]);
   assert.equal(container.querySelector('[data-market-fact="ATH"] dd')?.textContent, "—No figure");
   const resume = () => act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
   await resume();
@@ -67,5 +67,4 @@ test("SUI shows no 24h volume that may be a part of it, and no block that nobody
   assert.equal(container.querySelector('[data-market-fact="ATH"] dd')?.textContent, "≈$9B");
   clock.mock.restore();
   assert.equal(container.querySelector('[data-market-fact="24h volume"] dd')?.textContent, "—No figure");
-  assert.equal(container.querySelector("[data-coin-flow]"), null, "nobody sends SUI's buys and sells, so there is no block and no dash");
 });

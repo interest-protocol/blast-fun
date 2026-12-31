@@ -16,7 +16,7 @@ import pending from "./CoinLoading.module.css";
  * Reserve the market and execution columns without a quote, account or action. `identity` and `price` are the header a
  * pressed row already knows; without them it holds their places. `chart` may draw the plot in the place it is given. `cover` is for drawing it over another page. `flow`: the coin has the block of buys and sells over the ticket.
  */
-export function CoinLoading({ identity, price, chart, cover = false, flow = true }: Readonly<{ identity?: ReactNode; price?: ReactNode; chart?: (waiting: ReactNode) => ReactNode; cover?: boolean; flow?: boolean }>) {
+export function CoinLoading({ identity, price, chart, cover = false }: Readonly<{ identity?: ReactNode; price?: ReactNode; chart?: (waiting: ReactNode) => ReactNode; cover?: boolean }>) {
   const plot = <PlotSkeleton className={pending.chart} />;
   // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
   // jump sideways when the screen replaces this skeleton. Drawn over another page it leaves that page's columns alone.
@@ -43,7 +43,7 @@ export function CoinLoading({ identity, price, chart, cover = false, flow = true
           </div>
           <div className={styles.aside}>
             <div className={styles.pinZone}>
-              {flow && <div className={styles.flowSlot}><CoinFlowSkeleton /></div>}
+              <div className={styles.flowSlot}><CoinFlowSkeleton /></div>
               <div className={styles.card}><TradeLoading /></div>
               {identity && <ChecksLoading />}
             </div>

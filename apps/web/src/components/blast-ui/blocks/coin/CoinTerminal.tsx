@@ -147,11 +147,9 @@ function DockButton({ side, onPress }: Readonly<{ side: TradeSideRequest["side"]
   }} size="lg" className={buy ? undefined : toolbar.action} variant={buy ? "primary" : "default"}>{buy ? "Buy" : "Sell"}</KitButton>;
 }
 
-export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, holdsFlow = true, sheet: TradeSheet }: Readonly<{
+export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   /** What the coin owes the viewer, right under the ticket: it arrives after the page and must not move the ticket. */
   claim?: ReactNode;
-  /** The buys and sells keep their place over the ticket from the first paint. False for a coin that may have none. */
-  holdsFlow?: boolean;
   execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
   /**
    * The risk level, drawn beside Buy in a tablet's docked bar. A docked ticket leaves the Checks card
@@ -196,7 +194,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
           {!docked && <>
-            <CoinFlowSlot holds={holdsFlow} />
+            <CoinFlowSlot />
             <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
               {hydrated ? null : execution}
             </section>

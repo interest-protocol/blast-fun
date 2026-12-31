@@ -12,7 +12,7 @@ import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 const path = `/coin/${encodeURIComponent(COINS.AUG!.coinType)}?range=live&interval=1s`;
 const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0")}`;
 
-async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true } = {}) {
+async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true, flow = true } = {}) {
   const home = await openHome(t, { frame, path: "/", reducedMotion });
   const { page } = home;
   await page.evaluate((mode) => localStorage.setItem("blast.animations", JSON.stringify(mode)), animations);
@@ -31,6 +31,8 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
       socket.send(typeof message === "string" ? message.replaceAll("a".repeat(64), FIXTURE_DEPLOYMENT) : message);
     });
   });
+  // The last coin page had the buys and sells, so this one opens with their place.
+  if (flow) await page.addInitScript(() => localStorage.setItem("blast.coinFlow", "true"));
   // Home follows no pool, so the one fenced from here on is this coin's.
   fenced.clear();
   await page.goto(path, { waitUntil: "load" });
@@ -124,6 +126,31 @@ for (const frame of ["phone", "desktop"] as const) {
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
     await page.waitForFunction(() => [...document.querySelectorAll("[data-coin-flow]")].some((flow) => /Buys 1\$.*Sells 2/.test(flow.textContent!)));
     assert.deepEqual(await block.boundingBox(), box, "the server's count fills the places that were held");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: the buys and sells never come over a ticket on screen: the first answer decides for the next page`, async (t) => {
+    const { page } = await openLive(t, frame, { flow: false });
+    const block = page.locator("[data-coin-flow]:visible");
+    const tabs = page.locator(frame === "phone" ? '[aria-label="Market overview"]' : '[aria-label="Trade direction"]').first();
+    const place = await tabs.boundingBox();
+    const numbers = () => page.waitForFunction(() => /Buys \d/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""));
+    await numbers();
+    assert.equal(await block.count(), 0, "the numbers are here, and wait for the next page");
+    assert.deepEqual(await tabs.boundingBox(), place);
+    const remembered = (value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 15_000 });
+    await remembered("true");
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
+    await tabs.waitFor({ timeout: 30_000 });
+    const held = await tabs.boundingBox();
+    assert.ok(held!.y > place!.y + 100, "the next one has its place");
+    await remembered("false");
+    assert.deepEqual(await tabs.boundingBox(), held, "a page without numbers keeps the place it opened with");
+    await page.reload();
+    await tabs.waitFor({ timeout: 30_000 });
+    assert.equal(await block.count(), 0, "and the page after it opens without");
   });
 }
 

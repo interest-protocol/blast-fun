@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { coreCoin, countsHolders, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -11,6 +11,7 @@ import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
+import { highFact } from "./coin-market-facts.ts";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
 
@@ -36,9 +37,7 @@ export type OpeningChart = typeof OpeningPoolChart;
 /** The frame itself, with what the pressed row knew, and a pool coin's candles once the press's reads are here. */
 export function CoinPicture({ coin, late, cover = false, chart: Chart }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean; chart?: OpeningChart }>) {
   const { address, presaleId } = coin;
-  // Nobody counts the buys and sells of SUI or of a coin from a presale.
-  const counted = !presaleId && !(address && indexedPoolCoin(address)?.major);
-  return <CoinLoading cover={cover} flow={counted} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
+  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
     chart={Chart && address ? (waiting) => <Chart coinType={address} presaleId={presaleId} waiting={waiting} /> : undefined} />;
 }
 
@@ -87,15 +86,15 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   const { address, marketCap, priceUsd, holders, activity } = coin;
-  const uncounted = coin.kind !== "graduated" && address !== undefined && coreCoin(address) !== undefined && !countsHolders(address);
+  const listed = coin.kind !== "graduated" && address !== undefined && coreCoin(address) !== undefined;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false}
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
     cap={{ figure: marketCap ?? undefined }} change={dayMove(coin)}
     facts={<HeaderFacts waiting facts={[
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Liquidity", value: undefined },
-      { label: "Holders", value: holders?.toLocaleString("en-US") ?? (uncounted ? null : undefined) },
-      { label: "ATH", value: undefined },
+      { label: "Holders", value: holders?.toLocaleString("en-US") ?? (listed && !countsHolders(address) ? null : undefined) },
+      highFact(listed, undefined),
       { label: "Supply", value: undefined },
     ]} />} />;
 }

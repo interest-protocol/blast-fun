@@ -11,7 +11,7 @@ import { useRaiseAllTimeHigh, useSharedLifetimeUsd } from "#web/components/launc
 import { compactFigure } from "#web/lib/market-format.ts";
 import type { MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure } from "./CoinHeaderParts.tsx";
-import { HEADER_FACT_LABELS } from "./coin-market-facts.ts";
+import { HEADER_FACT_LABELS, highFact } from "./coin-market-facts.ts";
 import styles from "./coin-header-facts.module.css";
 
 type RecordedHigh = NonNullable<HomeCoin["recorded_high"]>;
@@ -82,6 +82,6 @@ export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId, pendi
     const value = fact?.value === null ? undefined : fact?.value ?? pending;
     return { ...fact, label, value: label === "Holders" && typeof value === "string" ? <HoldersShortcut count={value} /> : value };
   });
-  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "ATH", value: highest },
+  return <HeaderFacts tradeId={tradeId} facts={[...shown, highFact(listed, highest),
     { label: "Supply", value: supply === undefined ? <WaitingFigure sample="000.0M" /> : supply ?? undefined }]} />;
 }

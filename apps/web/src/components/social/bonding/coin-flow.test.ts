@@ -25,13 +25,16 @@ function message(sent: Sent | Partial<Record<FlowWindow, Sent>>, top: Record<str
     provenance: {}, lifecycle: "live", quote_decimals: "9", quote_usd: { price: "200000000", expo: -8, publish_time: NOW / 1_000, age_ms: 0 }, windows, ...top,
   }));
 }
-const flow = (over: Partial<Parameters<typeof flowOf>[0]>) => flowOf({ stats: null, quote: "SUI", kind: "launch", now: NOW, ...over });
+const flow = (over: Partial<Parameters<typeof flowOf>[0]>) => flowOf({ stats: null, quote: "SUI", now: NOW, ...over });
 const DAY = { scope: "cetus_bluefin", count: 1_183, sides: { buys: 456, sells: 727 }, to_ms: NOW - 3 * MINUTE, market_checkpoint: 90 } as const;
 const COUNTED = { trades: { buys: 456, sells: 727 }, asOf: clock(DAY.to_ms) };
 const NOT_KNOWN = { move: null, trades: null };
 /** A window the message of `NOW` cannot fill. */
 const LACKS = { ...NOT_KNOWN, asOf: clock(NOW) };
 const READING = { move: undefined, trades: undefined };
+/** All four windows on their way, or without an answer. */
+const every = (reading: object) => Object.fromEntries(FLOW_WINDOWS.map((window) => [window, reading]));
+const READ = every(READING);
 
 test("a launch shows its message's own windows, whole", () => {
   const all = flow({ stats: message(LAUNCH) });
@@ -45,28 +48,24 @@ test("a launch shows its message's own windows, whole", () => {
 });
 
 test("a listed coin shows the DEXes' day alone, with its time, and nothing about the other windows", () => {
-  assert.deepEqual(flow({ kind: "listed", day: DAY }), { "24h": COUNTED });
-  assert.deepEqual(flow({ kind: "listed", day: DAY, stats: message(null) }), { "24h": COUNTED }, "today's message has no windows for it");
-  assert.deepEqual(flow({ kind: "listed", day: { ...DAY, to_ms: NOW } }), { "24h": { ...COUNTED, asOf: clock(NOW) } }, "a count of this minute has its time too");
-  assert.deepEqual(flow({ kind: "listed", waiting: true }), { "24h": { trades: undefined } });
-  assert.deepEqual(flow({ kind: "listed", waiting: true, day: DAY }), { "24h": COUNTED }, "a count from before is shown meanwhile");
-  assert.deepEqual(flow({ kind: "listed", day: DAY, now: null }), { "24h": { trades: undefined } }, "before the page has a clock");
+  assert.deepEqual(flow({ day: DAY }), { "24h": COUNTED });
+  assert.deepEqual(flow({ day: DAY, stats: message(null) }), { "24h": COUNTED }, "today's message has no windows for it");
+  assert.deepEqual(flow({ day: { ...DAY, to_ms: NOW } }), { "24h": { ...COUNTED, asOf: clock(NOW) } }, "a count of this minute has its time too");
+  assert.deepEqual(flow({ waiting: true }), READ);
+  assert.deepEqual(flow({ waiting: true, day: DAY }), { "24h": COUNTED }, "a count from before is shown meanwhile");
+  assert.deepEqual(flow({ day: DAY, now: null }), READ, "before the page has a clock");
 });
 
 // Reviewed at 6673b0020: the block went once the page had its clock, and Buy and Sell jumped up by its 128px.
 test("a quiet listed coin keeps its block: no trades, or the time of the last count", () => {
-  assert.deepEqual(flow({ kind: "listed", day: { ...DAY, count: 0, sides: { buys: 0, sells: 0 } } }), { "24h": { trades: { buys: 0, sells: 0 }, asOf: COUNTED.asOf } });
-  assert.deepEqual(flow({ kind: "listed", day: { ...DAY, to_ms: NOW - 25 * HOUR } }), { "24h": { trades: null, asOf: date(NOW - 25 * HOUR) } });
-  for (const day of [undefined, { ...DAY, sides: undefined }]) assert.deepEqual(flow({ kind: "listed", day }), { "24h": { trades: null } });
-});
-
-test("SUI and a coin from a presale have no block while nobody counts them", () => {
-  for (const stats of [null, message(null)]) for (const now of [NOW, null]) for (const waiting of [true, false]) assert.deepEqual(flow({ kind: "other", stats, now, waiting }), {});
+  assert.deepEqual(flow({ day: { ...DAY, count: 0, sides: { buys: 0, sells: 0 } } }), { "24h": { trades: { buys: 0, sells: 0 }, asOf: COUNTED.asOf } });
+  assert.deepEqual(flow({ day: { ...DAY, to_ms: NOW - 25 * HOUR } }), { "24h": { trades: null, asOf: date(NOW - 25 * HOUR) } });
+  for (const day of [undefined, { ...DAY, sides: undefined }]) assert.deepEqual(flow({ day }), every(NOT_KNOWN), "a total without its two sides is no count of buys");
 });
 
 test("the server's windows for a listed coin or a graduated presale appear by themselves", () => {
-  for (const kind of ["listed", "other"] as const) {
-    const all = flow({ kind, day: kind === "listed" ? DAY : undefined, stats: message({ "5m": LISTED, "1h": LISTED, "6h": null, "24h": LISTED }, { lifecycle: null }) });
+  for (const day of [DAY, undefined]) {
+    const all = flow({ day, stats: message({ "5m": LISTED, "1h": LISTED, "6h": null, "24h": LISTED }, { lifecycle: null }) });
     assert.deepEqual(Object.keys(all), [...FLOW_WINDOWS]);
     assert.deepEqual(all["24h"], {
       move: -35, trades: { buys: 9, sells: 2 }, unpriced: 0,
@@ -74,7 +73,7 @@ test("the server's windows for a listed coin or a graduated presale appear by th
     });
     assert.deepEqual(all["6h"], LACKS, "our record of its pools does not reach back that far");
   }
-  const young = flow({ kind: "listed", day: DAY, stats: message({ "5m": LISTED, "24h": null }) });
+  const young = flow({ day: DAY, stats: message({ "5m": LISTED, "24h": null }) });
   assert.deepEqual(young["24h"], { move: null, ...COUNTED }, "and the DEXes' day stands in for a day it lacks");
 });
 
@@ -102,12 +101,12 @@ test("every window always says when it was counted, also when it has outlived th
 });
 
 test("a listed coin's day comes from the DEXes again once its last message has outlived it", () => {
-  const all = flow({ kind: "listed", day: { ...DAY, to_ms: NOW + 25 * HOUR }, stats: message(LISTED), now: NOW + 25 * HOUR });
+  const all = flow({ day: { ...DAY, to_ms: NOW + 25 * HOUR }, stats: message(LISTED), now: NOW + 25 * HOUR });
   assert.deepEqual([all["6h"], all["24h"]], [{ ...NOT_KNOWN, asOf: date(NOW) }, { move: null, trades: COUNTED.trades, asOf: clock(NOW + 25 * HOUR) }]);
 });
 
 test("a side that traded without a price has no dollars, and trades without one are named", () => {
-  const day = (over: object, from: object = LISTED) => flow({ kind: "listed", stats: message({ ...from, ...over }) })["24h"]!;
+  const day = (over: object, from: object = LISTED) => flow({ stats: message({ ...from, ...over }) })["24h"]!;
   assert.equal(day({ sell_usd: null, unpriced: 2 }).dollars, null, "null is a side nobody priced");
   assert.equal(day({ sell_usd: "0" }).dollars, null, "sells for $0 have no price: never 100% buying");
   assert.deepEqual(day({ sell_usd: "0" }).trades, { buys: 9, sells: 2 });
