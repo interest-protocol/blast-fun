@@ -23,6 +23,8 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "app.home", method: "GET", path: "/api/app/home", maxBodyBytes: 0, ssrRead: true },
   { id: "social.home.coins", method: "GET", path: "/api/social/home/coins", maxBodyBytes: 0, ssrRead: true },
   { id: "social.home.traders", method: "GET", path: "/api/social/home/traders", maxBodyBytes: 0, ssrRead: true },
+  // Traders to follow, for one reader (`contracts/week-traders.ts`).
+  { id: "social.home.traders.week", method: "GET", path: "/api/social/home/traders/week", maxBodyBytes: 0 },
   { id: "social.home.activity", method: "GET", path: "/api/social/home/activity", maxBodyBytes: 0 },
   { id: "social.home.discussion", method: "GET", path: "/api/social/home/discussion", maxBodyBytes: 0 },
   { id: "social.home.following", method: "POST", path: "/api/social/me/home/following", maxBodyBytes: 4096 },

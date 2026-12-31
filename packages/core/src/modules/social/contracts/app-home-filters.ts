@@ -35,8 +35,8 @@ function parseFilterValue(column: AppHomeColumn, field: FilterField, values: rea
   const lane = ONLY_LANE[field];
   const whole = !DOLLARS.has(field);
   if (values.length !== 1 || (lane && lane !== column)
-    || !/^\d{1,22}(\.\d{1,12})?$/.test(raw) || !Number.isFinite(value)
-    || value < min || value > (MAX[field] ?? 1e22) || (whole && !Number.isInteger(value))) {
+    || !(whole ? /^\d{1,22}$/ : /^\d{1,22}(\.\d{1,12})?$/).test(raw)
+    || value < min || value > (MAX[field] ?? 1e22)) {
     throw new RangeError(`${column}_${field}`);
   }
   return value;

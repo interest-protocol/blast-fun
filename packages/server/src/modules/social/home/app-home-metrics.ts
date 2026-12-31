@@ -22,7 +22,7 @@ CROSS JOIN (SELECT $5::bigint AS checkpoint, $6::bigint AS end_ms) w
 LEFT JOIN chain_read_v1.pool_reserves r ON r.coin_type = requested.coin_type AND r.pool_id = requested.pool_id
   AND r.venue = requested.venue AND r.quote_type = requested.quote_type
   AND r.checkpoint <= w.checkpoint AND r.timestamp_ms <= w.end_ms
-LEFT JOIN ${displayPriceOf("requested.quote_type")} q ON TRUE
+LEFT JOIN ${displayPriceOf("r.quote_type")} q ON r.pool_id IS NOT NULL
 LEFT JOIN LATERAL (
   SELECT h.holders, h.checkpoint FROM chain_read_v1.coin_holder_history h
   WHERE h.coin_type = requested.coin_type AND h.checkpoint <= w.checkpoint
@@ -85,7 +85,7 @@ export async function readAppHomeMetrics(
   const curves = new Map(coins.filter(isFillingCurve).map((row) => [row.coin_type, row]));
   return (coin: AppHomeCoin) => {
     const row = observations?.get(coin.coin_type);
-    const curve = curveLiquidityOf(coin, curves.get(coin.coin_type), row, marketClockMs);
+    const curve = curveLiquidityOf(curves.get(coin.coin_type), marketClockMs);
     const pool = (row && liquidityOf(coin, row, marketClockMs)) ?? trackedLiquidityOf(tracked?.[coin.coin_type], coin.pool_key);
     const recent = volumes?.get(coin.coin_type);
     return {

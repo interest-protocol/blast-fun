@@ -1807,7 +1807,7 @@
           "type": "boolean"
         },
         "last_trade": {
-          "description": "The coin's newest trade of a cent or more, on its curve or its DEX pool, whenever it was: which side, its dollars and its time. side is null for a swap indexed without one, usd when the trade was never priced. Absent without a trade on record and from older servers.",
+          "description": "The coin's newest trade of a cent or more, whenever it was, from the one source that has them all: its curve, or once graduated its own DEX pools. Which side, its dollars (every part of it in one transaction) and its time. side is null for a swap indexed without one, usd when a part has no price. Absent when it isn't certain, and from older servers.",
           "type": "object",
           "properties": {
             "side": {

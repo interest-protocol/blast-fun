@@ -85,19 +85,29 @@ function samplesOf(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[],
   return { book, samples, realized, acquired, known, gains, moved };
 }
 
-/** The estimate also needs the opening and closing marks of a point with an unpriced coin. */
-async function marksOf(db: ReadableDatabase, samples: Sample[], days: number) {
-  const requests = samples.flatMap((point, index) => point.known || index === 0 || index === days ? point.marks : []);
+const markKey = (mark: Mark) => String(mark.at) + mark.coin;
+/** Ours: the most marks one statement prices, so several accounts' together stay near what one account's could be. */
+const MARKS_PER_READ = 2 * MAX_MARKS;
+
+/** The price at each mark, for all the walks together. The estimate also needs the opening and closing marks of a point with an unpriced coin. */
+async function readMarkPrices(db: ReadableDatabase, walks: readonly Sample[][], days: number) {
+  const marks = [...new Map(walks.flatMap((samples) => samples.flatMap((point, index) => point.known || index === 0 || index === days ? point.marks : []))
+    .map((mark) => [markKey(mark), mark])).values()];
   const prices = new Map<string, string>();
-  if (requests.length) {
+  for (let from = 0; from < marks.length; from += MARKS_PER_READ) {
+    const requests = marks.slice(from, from + MARKS_PER_READ);
     const { rows } = await db.read<{ coin: string; cut: string; price: string }>(`SELECT m.coin, m.at_ms::text AS cut, p.usd_price::text AS price
       FROM unnest($1::text[], $2::bigint[]) AS m(coin, at_ms)
       CROSS JOIN LATERAL (${rollingPriceAtSql("m.coin", "m.at_ms")}) p
       WHERE p.as_of_ms <= m.at_ms`, [requests.map(m => m.coin), requests.map(m => m.at)]);
     for (const row of rows) prices.set(row.cut + row.coin, row.price);
   }
+  return prices;
+}
+
+function valuesOf(samples: readonly Sample[], prices: ReadonlyMap<string, string>) {
   const valueOf = (mark: Mark) => {
-    const price = prices.get(mark.at + mark.coin);
+    const price = prices.get(markKey(mark));
     return price === undefined ? null : usdOf(atomsToUsdExact(mark.atoms, mark.decimals, price));
   };
   const values = samples.map(point => {
@@ -195,17 +205,46 @@ function closingGain(values: readonly (bigint | null)[], samples: Sample[], days
   return mark == null ? null : mark - close.basis;
 }
 
+type PeriodBook = Readonly<{ ledger: CostBasisLedger; wallet: WalletHoldings; assets: readonly PnlAssetMetadata[] }>;
+type PeriodResult = PeriodPnl & { estimate: PeriodPnlEstimate };
+
 export async function periodResult(db: ReadableDatabase, ledger: CostBasisLedger, wallet: WalletHoldings,
-  assets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodPnl & { estimate: PeriodPnlEstimate }> {
-  const end = ledger.observation?.as_of_ms ?? now;
+  assets: readonly PnlAssetMetadata[], now: number, period: PeriodPnl["period"]): Promise<PeriodResult> {
+  return (await periodResults(db, [{ ledger, wallet, assets }], now, period))[0]!;
+}
+
+/** Each account's result, in the same order. Their prices are read together, not account by account. */
+export async function periodResults(db: ReadableDatabase, books: readonly PeriodBook[], now: number, period: PeriodPnl["period"]): Promise<readonly PeriodResult[]> {
   const days = period === "1w" ? 7 : 30;
+  const started = books.map((book) => startPeriod(book, now, period, days));
+  const prices = await readMarkPrices(db, started.flatMap((one) => "walk" in one ? [one.walk.samples] : []), days);
+  return started.map((one) => "walk" in one ? one.finish(prices) : one.result);
+}
+
+type StartedPeriod = Readonly<{ result: PeriodResult }>
+  | Readonly<{ walk: ReturnType<typeof samplesOf>; finish: (prices: ReadonlyMap<string, string>) => PeriodResult }>;
+
+/** All that a result needs but the prices of its marks. */
+function startPeriod({ ledger, wallet, assets }: PeriodBook, now: number, period: PeriodPnl["period"], days: number): StartedPeriod {
+  const end = ledger.observation?.as_of_ms ?? now;
   const start = end - days * DAY;
   const base = { period, start_ms: start, end_ms: end };
   const current = lifetimePnl(ledger, wallet, assets, now);
   const loading = ledger.truncated || wallet.sync.status !== "ready";
-  if (!current.history_complete && loading) return { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [], estimate: null };
-  const { book, samples, realized, acquired, known, gains, moved } = samplesOf(ledger, assets, start, days);
-  const { values, valueOf } = await marksOf(db, samples, days);
+  if (!current.history_complete && loading) {
+    return { result: { ...base, realized_usd: null, unrealized_change_usd: null, total_usd: null, capital_usd: null, daily_usd: [], estimate: null } };
+  }
+  const walk = samplesOf(ledger, assets, start, days);
+  return { walk, finish: (prices) => finishPeriod({ ledger, wallet, assets }, { base, days, current, walk, prices }) };
+}
+
+function finishPeriod({ ledger, wallet, assets }: PeriodBook, { base, days, current, walk, prices }: Readonly<{
+  base: Pick<PeriodPnl, "period" | "start_ms" | "end_ms">; days: number; current: ReturnType<typeof lifetimePnl>;
+  walk: ReturnType<typeof samplesOf>; prices: ReadonlyMap<string, string>;
+}>): PeriodResult {
+  const end = base.end_ms;
+  const { book, samples, realized, acquired, known, gains, moved } = walk;
+  const { values, valueOf } = valuesOf(samples, prices);
   const close = samples[days];
   const openGains = gainsAt(samples[0]!, valueOf);
   const closeGains = close ? gainsAt(close, valueOf) : closingGains(book, wallet, end);
@@ -264,7 +303,7 @@ export async function walletInterval(db: ReadableDatabase, address: string, peri
   // Include the close in the historical mark batch even when current prices are newer.
   const snapshot = { ...ledger, observation: { checkpoint: cut, as_of_ms: end } };
   const { samples, gains, moved, known } = samplesOf(snapshot, assets, start, days);
-  const { values, valueOf } = await marksOf(db, samples, days);
+  const { values, valueOf } = valuesOf(samples, await readMarkPrices(db, [samples], days));
   const opening = gainsAt(samples[0]!, valueOf);
   const closing = gainsAt(samples[days]!, valueOf);
   const positions = lifetime.assets.map(asset => {
