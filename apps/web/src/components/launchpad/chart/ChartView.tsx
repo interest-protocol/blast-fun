@@ -1185,10 +1185,29 @@ function PhoneControls({ below, drawing, view, onControls, expand, settings }: R
   </PhoneChartRow>;
 }
 
+/** Over a phone's plot: nothing on the page, and the coin with its controls in full screen. */
+function PhoneHead({ full, drawing, controls }: Readonly<{ full: boolean; drawing: ChartDrawingChoice | null; controls: ComponentProps<typeof PhoneControls> }>) {
+  if (!full) return null;
+  return <PhoneFullChartHead symbol={controls.view.source.symbol}><PhoneControls {...controls} drawing={drawing} /></PhoneFullChartHead>;
+}
+
+/** Under the plot: a phone's controls or, in full screen, its drawing tools. Then the ranges, while there is a history to choose from. */
+function ChartFoot({ full, empty, drawing, controls, children }: Readonly<{
+  full: boolean; empty: boolean; drawing: ChartDrawingChoice | null; controls: ComponentProps<typeof PhoneControls>; children: ReactNode;
+}>) {
+  const { below } = controls;
+  return <>
+    {!full && <PhoneControls {...controls} />}
+    {full && below && drawing?.open && <PhoneDrawBar drawing={drawing} />}
+    {!empty && !(below && full) && children}
+  </>;
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const panel = useFullscreenPanel("[data-compact-chart]");
   const { expanded, trigger, toggle, dialog, closed } = panel;
-  const { tools, phone, pageRanges, ranges, below, scaled } = useCompactLayout(!!expanded);
+  const full = !!expanded;
+  const { tools, phone, pageRanges, ranges, below, scaled } = useCompactLayout(full);
   useTurnToFull(pageRanges, panel);
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const menu = groupedPool(view) !== null || creator !== undefined;
@@ -1212,12 +1231,12 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { scale, axis } = usePriceScale(below);
   const date = useChartDate(view, retained !== null, choose);
   const choices = { visible, setVisible, traders, dev: creator, allVenues, size: minTrade, own, following, keyLevels };
-  const expand = <ExpandChartButton phone={phone} row={below} expanded={!!expanded} trigger={trigger} toggle={toggle} />;
+  const expand = <ExpandChartButton phone={phone} row={below} expanded={full} trigger={trigger} toggle={toggle} />;
   const phoneControls = { below, view, onControls: date.pick, expand, settings: {
-    choices, full: !!expanded, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share,
+    choices, full, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share,
   } };
   return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
-    <CompactChartFrame head={below ? expanded && <PhoneFullChartHead symbol={source.symbol}><PhoneControls {...phoneControls} drawing={drawing} /></PhoneFullChartHead> : <>
+    <CompactChartFrame head={below ? <PhoneHead full={full} drawing={drawing} controls={phoneControls} /> : <>
       <CompactChartTitle view={view} />
       <CompactTools ranges={ranges} phone={phone}>
         <CompactFilters view={{ ...view, onControls: date.pick }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={styleFor(view.controls)} picture={picture} />
@@ -1229,8 +1248,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} choices={choices} />
         </PageChartTools>
       </CompactTools>
-    </>} footer={<>{expanded ? below && drawing?.open && <PhoneDrawBar drawing={drawing} /> : <PhoneControls {...phoneControls} />}{!empty && !(below && expanded) && <ChartRow below={below} external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => date.pick({ range, interval: rangeInterval(range) }, range !== "all")}
-      scale={phone ? undefined : { ...scale, ready: plotted.geometry !== null }} shownInterval={plotted.controls.interval} landed={date.landed} onDate={date.go} />}</>} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
+    </>} footer={<ChartFoot full={full} empty={!!empty} drawing={drawing} controls={phoneControls}><ChartRow below={below} external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => date.pick({ range, interval: rangeInterval(range) }, range !== "all")}
+      scale={phone ? undefined : { ...scale, ready: plotted.geometry !== null }} shownInterval={plotted.controls.interval} landed={date.landed} onDate={date.go} /></ChartFoot>} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
     <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={pageRanges ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={plottedStyle}>
       <ChartReset value={reset}><ChartPriceAxis value={scaled ? axis : null}><ChartGoal value={date.asking}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartGoal></ChartPriceAxis></ChartReset>
     </ChartLayers>
