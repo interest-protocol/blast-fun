@@ -27,6 +27,8 @@ const images = new LRUCache<string, Card>({
 });
 const TRANSIENT_TTL_MS = 15_000;
 const flights = new SingleFlight<Card | null>();
+/** How long a picture waits for a render slot: whoever unfurls a link asks once, and shows it without a picture when refused. */
+const SLOT_WAIT_MS = 3_000;
 const NO_LOGO = { logo: null, transient: false } as const;
 
 /**
@@ -43,7 +45,7 @@ export async function loadCoinShareImage(coin: CoinPageKey): Promise<Card | null
     const page = resolved.kind === "launch" && resolved.transfer.read.kind === "coin" ? resolved.transfer.read.page : null;
     const figures = coinUnfurl(page, identity, await shareQuoteRate(page ? coinIdentity(page).quoteType : null), Date.now());
     const slots = processSingleton("coin-share-image.slots", () => createSemaphore(webConfig().coinShareImageConcurrency));
-    const release = await slots.acquire(0);
+    const release = await slots.acquire(SLOT_WAIT_MS);
     try {
       const [logo, quoteLogo] = await Promise.all([
         coinShareLogo(identity),

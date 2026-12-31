@@ -6,6 +6,8 @@ import { BLAST_DEPLOYMENTS, presaleDeployment } from "@interest-protocol/blast-s
 import { buildPresaleCoinPackageBytecode } from "@interest-protocol/blast-sdk/presale";
 import { toBase64 } from "@mysten/sui/utils";
 import { createAfterResponseScheduler, createRequestWork, runWithRequestWork } from "@blast/server/lib/request-work.ts";
+import { createMemeTemplateExecutor, type MemeBytecodeInput } from "@blast/server/modules/social/launch/meme-template.ts";
+import { presaleCoinDependencies } from "./chain.ts";
 import { createCoinTemplateExecutor } from "./coin-template.ts";
 
 const deployment = presaleDeployment(BLAST_DEPLOYMENTS.mainnet!);
@@ -27,7 +29,7 @@ test("bytecode timeout holds both slots until actual worker termination settles"
   let release!: () => void;
   const settlement = new Promise<void>((resolve) => { release = resolve; });
   let starts = 0;
-  const execute = createCoinTemplateExecutor({ timeoutMs: 20, worker() {
+  const execute = createCoinTemplateExecutor({ timeoutMs: 20, waitMs: 20, worker() {
     starts++;
     const worker = new Worker(hanging, { env: {}, stdout: true, stderr: true });
     const terminate = worker.terminate.bind(worker);
@@ -45,6 +47,28 @@ test("bytecode timeout holds both slots until actual worker termination settles"
   assert.equal(starts, 3);
 });
 
+test("coins built at the same moment wait their turn, two at a time", async () => {
+  for (const kind of ["presale", "launch"] as const) {
+    let running = 0;
+    let most = 0;
+    const worker = () => {
+      most = Math.max(most, ++running);
+      const answer = kind === "launch" ? "'AA=='" : JSON.stringify({ modules: ["AA=="], dependencies: presaleCoinDependencies(deployment) });
+      const source = `import{parentPort}from'node:worker_threads';setTimeout(()=>parentPort.postMessage(${answer}),20)`;
+      const started = new Worker(new URL("data:text/javascript," + encodeURIComponent(source)), { env: {}, stdout: true, stderr: true });
+      started.once("exit", () => { running--; });
+      return started;
+    };
+    const timing = { timeoutMs: 60_000, waitMs: 60_000, worker };
+    const presale = createCoinTemplateExecutor(timing);
+    const launch = createMemeTemplateExecutor(timing);
+    const build = () => kind === "launch" ? launch.bytecode({} as MemeBytecodeInput) : presale(coin, deployment);
+    const built = await Promise.allSettled(Array.from({ length: 6 }, build));
+    assert.deepEqual(built.map((one) => one.status), Array.from({ length: 6 }, () => "fulfilled"), kind);
+    assert.equal(most, 2, kind);
+  }
+});
+
 test("absolute abort stops an active worker and already-aborted requests start no worker", async () => {
   const controller = new AbortController();
   const scope = createRequestWork(createAfterResponseScheduler());
@@ -54,6 +78,7 @@ test("absolute abort stops an active worker and already-aborted requests start n
     return new Worker(hanging, { env: {}, stdout: true, stderr: true });
   } });
   const pending = runWithRequestWork(scope, () => execute(coin, deployment), controller.signal);
+  while (starts === 0) await pause(1);
   controller.abort();
   await assert.rejects(pending, { message: "Coin bytecode cancelled" });
   await assert.rejects(runWithRequestWork(scope, () => execute(coin, deployment), controller.signal));

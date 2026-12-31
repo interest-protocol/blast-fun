@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { requestWorkSignal } from "@blast/server/lib/request-work.ts";
 import { presaleCoinDependencies, type CoinTemplate } from "./chain.ts";
 
@@ -19,17 +20,22 @@ function checkedBytecode(value: unknown, dependencies: readonly string[]): Bytec
   return result as Bytecode;
 }
 
-/** Two offline builds, no queue. A permit survives cancellation until the worker exits. */
+/** A build takes about half a second of a server’s one processor, so a presale waits for its turn instead of failing. */
+const BUILD_WAIT_MS = 10_000;
+
+/** Two offline builds, the others in line. A permit survives cancellation until the worker exits. */
 export function createCoinTemplateExecutor(ports: Readonly<{
   timeoutMs?: number;
+  waitMs?: number;
   worker?: (input: CoinBytecodeInput) => Worker;
 }> = {}): CoinTemplate["bytecode"] {
-  let active = 0;
+  const slots = createSemaphore(2);
   return async (coin, deployment) => {
     const signal = requestWorkSignal();
     signal?.throwIfAborted();
-    if (active === 2) throw new Error("Coin bytecode busy");
-    active++;
+    const release = await slots.acquire(ports.waitMs ?? BUILD_WAIT_MS).catch(() => {
+      throw new Error("Coin bytecode busy");
+    });
     let worker: Worker | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancel: (() => void) | undefined;
@@ -55,7 +61,7 @@ export function createCoinTemplateExecutor(ports: Readonly<{
       clearTimeout(timer);
       if (cancel) signal?.removeEventListener("abort", cancel);
       try { if (worker) await worker.terminate(); }
-      finally { active--; }
+      finally { release(); }
     }
   };
 }
