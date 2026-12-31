@@ -363,7 +363,7 @@ test("regression: letting go of a Buy buys only the coin and amount that were on
   document.cookie = presetPrefsCookieLine(preset("sui"), false);
   t.after(() => { document.cookie = presetPrefsCookieLine(PRESET_DEFAULT_PREFS, false); });
   let quotes = 0;
-  await open(t, async () => { quotes += 1; throw new Error("offline"); }, <PresetPrefsProvider initial={preset("sui")}><Row /></PresetPrefsProvider>);
+  await open(t, async () => { quotes += 1; throw new Error("offline"); }, undefined, undefined, <PresetPrefsProvider initial={preset("sui")}><Row /></PresetPrefsProvider>);
   // One moment for everything: which press began first is known without a clock.
   let now = 1_000_000;
   t.mock.method(performance, "now", () => now);
