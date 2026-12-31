@@ -204,7 +204,7 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
       </BoardAction>
       <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
       <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={searchKey && keyShortcuts(searchKey)} aria-label="Search" data-opens-search="" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={searchKey && keyShortcuts(searchKey)} aria-label="Search" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>
         <SearchIcon />
       </BoardAction>
     </div>
@@ -277,9 +277,9 @@ function moreMenuPlacement(): BlastMenuPlacement {
   return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
 }
 
-function shellActionHandlers(run: ReturnType<typeof useShellActions>) {
+function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
   return {
-    onSearch: () => run("openSearch"),
+    onSearch: () => { if (!home || !run("openHomeSearch")) run("openSearch"); },
     onSwap: () => { if (!run("openHomeSwap")) run("openEarlySwap"); },
   };
 }
@@ -334,7 +334,7 @@ function ShellFrame({
     const onKey = (event: KeyboardEvent) => {
       if (isSearchCommand(event)) {
         event.preventDefault();
-        shellActionHandlers(run).onSearch();
+        shellActionHandlers(run, home).onSearch();
         return;
       }
       if (homeKeys) return;
@@ -347,7 +347,7 @@ function ShellFrame({
     return () => document.removeEventListener("keydown", onKey);
   }, [home, homeKeys, run]);
 
-  const { onSearch, onSwap } = shellActionHandlers(run);
+  const { onSearch, onSwap } = shellActionHandlers(run, home);
   const guest = !signedIn && !viewerLoading;
 
   return (

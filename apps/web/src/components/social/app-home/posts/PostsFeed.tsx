@@ -63,8 +63,7 @@ export function PostsFeed({ frame, view, bar, write, latest, ...input }: PostsFe
   const following = order === "following";
   const traded = !home.thesesOnly && (!following || signedIn);
   const hold = useFeedHold(frame);
-  const still = board !== null && hold.still;
-  const live = useShownTrades({ board, latest, on: traded, following, still, nowMs });
+  const live = useShownTrades({ board, latest, on: traded, following, still: hold.still, nowMs });
   const trades = traded ? live.trades : NO_TRADES;
   const fresh = useFresh(trades);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());

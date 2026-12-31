@@ -7,8 +7,10 @@ import { test, type TestContext } from "node:test";
 
 import type { Locator } from "playwright-core";
 
+import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+
 import { aggregatorDown, alive, eventually, openHome, tickUntil, waitForDesktopToolbar, type Frame, type HomeOptions } from "../lib/home.ts";
-import { stub } from "../lib/stub.ts";
+import { stub, STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 
@@ -178,6 +180,31 @@ for (const frame of FRAMES) {
     await page.waitForURL(/\/sign-in/);
   });
 }
+
+test("phone: coins that arrive after the feed move nothing under a finger", async (t) => {
+  let release = () => {};
+  const coins = new Promise<void>((resolve) => { release = resolve; });
+  const { page, panel, trades: lines } = await openTheses(t, "phone");
+  await page.route("**/api/app/home?*", async (route) => {
+    const { search } = new URL(route.request().url());
+    const board = await (await fetch(`${STUB_URL}/api/app/home${search}`)).json() as AppHome;
+    await coins;
+    // One of them was traded a moment ago, which only this answer says.
+    await route.fulfill({ json: { ...board, columns: { ...board.columns, new: board.columns.new.map((row, index) => index ? row : { ...row, last_trade: { side: "buy", usd: "120.00", at_ms: Date.now() } }) } } });
+  });
+  await page.reload();
+  await lines.first().waitFor();
+  const feed = () => panel.locator("article, [data-trades]").evaluateAll((all) => all.map((one) => one.matches("article") ? "thesis"
+    : [...one.querySelectorAll("li")].map((line) => line.textContent.replace(/Buy \d+$/, "")).join(" ")));
+  await touch(lines.first(), "touchstart");
+  const before = await feed();
+  const answered = page.waitForResponse(/\/api\/app\/home\?/);
+  release();
+  await answered;
+  // A buy on a trade's line needs its coin, so the coins are in.
+  await lines.first().getByRole("button", { name: /^Quick buy/ }).waitFor();
+  assert.deepEqual(await feed(), before);
+});
 
 test("desktop: Your coins stand above the week's best traders, each with a Follow button", async (t) => {
   const { page, panel } = await openTheses(t, "desktop", { signedIn: true });

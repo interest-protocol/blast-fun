@@ -47,7 +47,7 @@ import { rankedListOf, tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts/HomePosts.tsx";
 import { ThesesOnly, ThesisOrderSwitch } from "../posts/ThesisOrderSwitch.tsx";
-import { HomeSearch } from "../search";
+import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
@@ -191,6 +191,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   });
 
   useSwapActions(swap.open);
+  useShellAction("openHomeSearch", openHomeSearch);
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
    * (`ShellHeaderMoney`); what is Home's about it is behind it -- the board's prices move the
