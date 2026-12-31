@@ -11,13 +11,12 @@ const id = "a".repeat(64);
 
 test("PnL public image preserves bytes, headers and rate-before-read admission", async () => {
   let reads = 0;
-  let forGood = true;
   const bytes = Buffer.from("original snapshot bytes");
   const route = createPnlCardImageRoute(
     async (key) => {
       reads++;
       assert.equal(key, id);
-      return { bytes, forGood };
+      return bytes;
     },
     async (_client, buckets, work) => {
       assert.deepEqual(buckets, ["mission_control_card_image"]);
@@ -29,22 +28,16 @@ test("PnL public image preserves bytes, headers and rate-before-read admission",
   assert.equal(response.headers.get("content-length"), String(bytes.length));
   assert.equal(
     response.headers.get("cache-control"),
-    "public, max-age=31536000, immutable",
+    "private, no-store",
+    "a name and a profit stay in no shared cache",
   );
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
   assert.equal(reads, 1);
-  forGood = false;
-  assert.equal(
-    (await route(testClient(), id)).headers.get("cache-control"),
-    "private, no-store",
-    "no cache keeps a card that can go again",
-  );
-  reads = 1;
   const denied = createPnlCardImageRoute(
     async () => {
       reads++;
-      return { bytes, forGood };
+      return bytes;
     },
     async () => new Response(null, { status: 429 }),
   );
@@ -57,7 +50,7 @@ test("PnL public image preserves bytes, headers and rate-before-read admission",
 
 test("PnL page transfers existence only, preserving absent and unavailable distinctions", async () => {
   const route = createPnlCardPageRoute(async () =>
-    ({ bytes: Buffer.from("private pixels"), forGood: true }),
+    Buffer.from("private pixels"),
   );
   const response = await route(id);
   assert.deepEqual(parsePnlCardPage(await response.text(), id), {

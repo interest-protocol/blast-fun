@@ -61,6 +61,9 @@ test("a day that ended while a loop's frames were read sends none of them", asyn
   const frame = (r: number) => sharp({ create: { width: 8, height: 8, channels: 3, background: { r, g: 0, b: 0 } } }).png().toBuffer();
   const loop = await sharp(await Promise.all([0, 120].map(frame)), { join: { animated: true } }).webp({ loop: 0 }).toBuffer();
   const late = service(() => said(), loop);
-  await assert.rejects(late.check(`${LOOP}.poster.webp`, () => false), PictureDayOver);
+  // It ends right after the file is here, so a look before its frames are read would still say yes.
+  let over = false;
+  setImmediate(() => { over = true; });
+  await assert.rejects(late.check(`${LOOP}.poster.webp`, () => !over), PictureDayOver);
   assert.deepEqual(late.sent, []);
 });

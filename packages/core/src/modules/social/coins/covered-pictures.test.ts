@@ -76,6 +76,8 @@ test("a list read before the one in force changes nothing, whichever answer arri
   coverPictures(newer);
   coverPictures(older);
   assert.equal(pictureCovered(address(1)), true, "a picture covered since stays covered");
+  coverPictures({ ...older, at: newer.at });
+  assert.equal(pictureCovered(address(1)), true, "also when both were read in one millisecond");
   assert.deepEqual(coveredListNow(), newer);
 });
 
@@ -100,6 +102,10 @@ test("on a device whose clock is behind, a list still goes ten minutes after it 
   t.mock.timers.setTime(real - 3_600_000);
   coverPictures(list);
   assert.equal(pictureCovered(address(1)), false);
-  t.mock.timers.tick(COVERED_LIST_STANDS_MS);
-  assert.equal(pictureCovered(address(1)), true);
+  t.mock.timers.tick(COVERED_LIST_STANDS_MS - 1);
+  coverPictures(list);
+  assert.equal(pictureCovered(address(1)), false);
+  t.mock.timers.tick(1);
+  coverPictures(list);
+  assert.equal(pictureCovered(address(1)), true, "however often it came again");
 });

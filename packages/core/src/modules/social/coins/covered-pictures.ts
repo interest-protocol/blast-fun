@@ -40,14 +40,16 @@ export const coveredListNow = (): CoveredPicturesResponse | null => Date.now() -
 
 /**
  * Takes over a newly read list. One that is not whole is refused, and the list from before stays: it must never uncover
- * a picture. So does one read before that list was: answers can overtake each other, and caches keep older ones.
+ * a picture. One read before that list was changes nothing, as answers can overtake each other and caches keep older
+ * ones. Nor does one of the same moment: it is the same list again, whose ten minutes are running, or one of two that
+ * nobody can tell the order of, and the next read settles that.
  */
 export function coverPictures(answer: unknown): void {
   const { by = 0, pictures, at = 0 } = (answer ?? {}) as Partial<CoveredPicturesResponse>;
   if (!Number.isInteger(by) || by < 1 || by > NAMED_BY || !Number.isSafeInteger(at) || at < 1 || typeof pictures !== "string" || pictures.length % by || !/^[a-f0-9]*$/.test(pictures)) {
     throw new TypeError("The covered pictures have no list.");
   }
-  if (heard.list && at < heard.list.at) return;
+  if (heard.list && at <= heard.list.at) return;
   heard.list = { by, pictures, at };
   heard.found = new Set(pictures.match(new RegExp(`.{${by}}`, "g")));
   // A device whose clock is behind still lets a list go ten minutes after it came.

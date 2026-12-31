@@ -280,3 +280,27 @@ test("sharing and cancellation always use the current card", async (t) => {
   await act(async () => root.render(<PnlCardSheet publicOnly card={{ ...gain, callsign: "mira", wallet }} onClose={() => {}} />));
   assert.equal(requests.at(-1)!.path, `/api/social/wallets/${wallet}?replay=all`, "one chosen wallet is read by its address");
 });
+
+test("a card published on X names the coin's picture, and not one it left out as covered", async (t) => {
+  let shared: string[] = [];
+  answer(t, noLine);
+  const read = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (path: string | URL | Request, init?: RequestInit) => {
+    if (init?.method !== "POST") return String(path).startsWith("https://") ? new Response("picture") : read(path, init);
+    shared.push(String(path));
+    return Response.json({ path: `/card/pnl/${"a".repeat(64)}?ref=nova` });
+  });
+  recordExports(t);
+  t.mock.method(window, "open", () => ({ closed: false, location: { href: "" }, close() {} }));
+  const id = "c".repeat(32);
+  const asset = { ...PROFILE_PNL.assets[0]!, icon_url: `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id}${"0".repeat(32)}.webp` };
+  const { container, root } = mount(t);
+  t.after(() => coverPictures(coveredList([], Date.now() + 2)));
+  for (const [covered, named] of [[[], id], [[id], ""]] as const) {
+    shared = [];
+    coverPictures(coveredList(covered, Date.now() + (covered.length ? 1 : 0)));
+    await act(async () => root.render(<PnlCardSheet key={named} card={{ ...card, asset }} onClose={() => {}} />));
+    await act(async () => buttonNamed(container, "Share on X")!.click());
+    assert.deepEqual(shared, [`/api/social/me/pnl/card?pictures=${named}`]);
+  }
+});

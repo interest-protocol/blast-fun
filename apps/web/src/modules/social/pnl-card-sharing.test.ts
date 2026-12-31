@@ -51,7 +51,7 @@ test("published links preserve the exact PNG and expose the matching large-image
   const link = new URL(body.path, ORIGIN);
   assert.equal(link.searchParams.get("ref"), account.callsign);
   const id = link.pathname.split("/").at(-1)!;
-  assert.deepEqual(await readPnlCardShare(id, store), { bytes: png, forGood: true }, "no picture on it can be covered later");
+  assert.deepEqual(await readPnlCardShare(id, store), png);
   assert.deepEqual(await (await publish(request(png), testClient())).json(), body, "retrying returns the same snapshot");
   assert.equal(await readPnlCardShare("../secret", store), null);
   assert.equal(await readPnlCardShare("0".repeat(64), store), null);
@@ -76,7 +76,7 @@ test("published links preserve the exact PNG and expose the matching large-image
   }
 });
 
-test("a card goes while a picture on it is covered, and nobody gets the same image back without naming the picture", async (t) => {
+test("a card goes while a picture it names is covered, and the same image published again changes nothing about it", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "blast-pnl-share-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const store = () => new FilesystemCardImageStore(directory);
@@ -87,18 +87,21 @@ test("a card goes while a picture on it is covered, and nobody gets the same ima
     return new URL(path, ORIGIN).pathname.split("/").at(-1)!;
   };
   const [cat, dog] = ["c".repeat(32), "d".repeat(32)];
-  coverPictures(coveredList([], Date.now()));
+  let readAt = Date.now();
+  const cover = (...pictures: string[]) => coverPictures(coveredList(pictures, readAt += 1));
+  cover();
   const named = await idOf(`${cat},${dog}`);
-  assert.deepEqual(await readPnlCardShare(named, store), { bytes: png, forGood: false });
-  coverPictures(coveredList([dog], Date.now()));
+  assert.deepEqual(await readPnlCardShare(named, store), png);
+  cover(dog);
   assert.equal(await readPnlCardShare(named, store), null);
   const plain = await idOf("");
   assert.notEqual(plain, named, "said to be without pictures, it is another card");
   assert.equal(await readPnlCardShare(named, store), null, "and the first stays gone");
-  coverPictures(coveredList([], Date.now()));
-  assert.deepEqual(await readPnlCardShare(named, store), { bytes: png, forGood: false }, "a person's correction brings it back");
+  assert.deepEqual(await readPnlCardShare(plain, store), png, "only what a card says of itself can take it away");
+  cover();
+  assert.deepEqual(await readPnlCardShare(named, store), png, "a person's correction brings it back");
   // A page opened before this names nothing, so nobody knows what is on its card.
-  assert.deepEqual(await readPnlCardShare(await idOf(null), store), { bytes: png, forGood: false });
+  assert.deepEqual(await readPnlCardShare(await idOf(null), store), png);
   for (const wrong of ["../x", cat.slice(1), `${cat},`, Array(201).fill(cat).join()]) assert.equal((await publish(request(png, {}, wrong), testClient())).status, 400, wrong.slice(0, 40));
 });
 

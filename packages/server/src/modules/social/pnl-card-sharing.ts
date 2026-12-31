@@ -65,7 +65,7 @@ export function createPnlCardShareRoute(
       );
       if (!(await validatePnlImage(bytes)))
         throw new SocialRouteError("invalid_request");
-      // What was said is part of the name, so nobody can publish the same image again as one without pictures.
+      // What was said is part of the name, so nobody who has the image can change what its card says, or take it away.
       const id = createHash("sha256").update(bytes).update(pictures === null ? "" : `pictures:${pictures}`).digest("hex");
       if (pictures !== null) await images.write(`pnl-cards/${id}.pictures`, Buffer.from(`${pictures}\n`));
       await images.write(`pnl-cards/${id}.png`, Buffer.from(bytes));
@@ -76,19 +76,15 @@ export function createPnlCardShareRoute(
   );
 }
 
-/** `forGood`: no picture Blast stores is on it, so nothing can take it away again and any cache may keep it. */
-export type PnlCardShare = Readonly<{ bytes: Buffer; forGood: boolean }>;
-
 /** Only explicitly shared snapshots are public; private profile reads stay private. A card with a covered picture on it is gone for as long as that is covered. */
 export async function readPnlCardShare(
   id: string,
   store: ShareStore = configuredStore,
-): Promise<PnlCardShare | null> {
+): Promise<Buffer | null> {
   if (!PNL_CARD_SHARE_ID.test(id)) return null;
   const images = store();
   if (!images) throw new SocialRouteError("service_unavailable");
   const [bytes, said] = await Promise.all([images.read(`pnl-cards/${id}.png`), images.read(`pnl-cards/${id}.pictures`)]);
   const pictures = said?.toString("utf8").trim().split(",").filter(Boolean);
-  if (!bytes || pictures?.some(storedPictureCovered)) return null;
-  return { bytes, forGood: pictures?.length === 0 };
+  return pictures?.some(storedPictureCovered) ? null : bytes;
 }
