@@ -289,7 +289,13 @@ const TICKET = /^[A-Za-z0-9_-]{1,256}\.[A-Za-z0-9_-]{43}$/;
 
 /** POSTs for a ticket; null on 204 (the socket is off). Throws after `timeoutMs` without an answer. */
 export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promise<LiveGrant | null> {
-  const response = await fetch(LIVE_TICKET_PATH, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+  const ended = browserConnectivity.asking();
+  const response = await fetch(LIVE_TICKET_PATH, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) }).catch((error: unknown) => {
+    // Too slow counts as well: no live prices come this way, and the next health read can prove the network again.
+    ended(false);
+    throw error;
+  });
+  ended(true);
   if (response.status === 204) return null;
   if (!response.ok) {
     const retryMs = retryDelay(response.headers.get("retry-after"));
