@@ -23,8 +23,9 @@ import { readAsOf } from "./read-as-of.ts";
 import type { ShownPrice } from "./shown-price.ts";
 
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
-/** `kept`: the newest opening price that came for each period, each with its own answer's time and checkpoint (`keepOpens`). */
-export type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null; kept?: Partial<Record<PriceOpenWindow, OpensSource>> | undefined }>;
+/** `kept`: the newest opening price that came for each period, each with its own answer's time and checkpoint, and `newest`: the price of the newest answer, with its own (`keepOpens`). */
+export type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null; kept?: Partial<Record<PriceOpenWindow, OpensSource>> | undefined; newest?: OpensPrice | undefined }>;
+type OpensPrice = Readonly<{ clockMs: number; asOf: OpensRead["asOf"]; usd: string | null }>;
 /** What one answer said of a period: the price it opened at, or null where the coin had none yet. */
 type OpensSource = Readonly<{ clockMs: number; asOf: OpensRead["asOf"]; open: string | null }>;
 
@@ -35,19 +36,23 @@ function sentOpen({ clockMs, asOf, price }: OpensRead, window: PriceOpenWindow):
 }
 const newestOpen = (read: OpensRead, window: PriceOpenWindow) => read.kept?.[window] ?? sentOpen(read, window);
 
-/** Each period keeps the newest opening price that came for it, through an answer without it and through an older one that comes late. */
+const newestPrice = ({ clockMs, asOf, price, newest }: OpensRead): OpensPrice => newest ?? { clockMs, asOf, usd: price?.price_usd ?? null };
+
+/** Each period keeps the newest opening price that came for it, through an answer without it and through an older one that comes late. That one's price does not replace a newer one either. */
 export function keepOpens(old: OpensRead | undefined, next: OpensRead): OpensRead {
   const kept = PRICE_OPEN_WINDOWS.map((window) => [window, newestAnswer(old && newestOpen(old, window), sentOpen(next, window), ({ asOf }) => asOf.checkpoint) ?? undefined]);
-  return { ...next, kept: Object.fromEntries(kept) };
+  const newest = newestAnswer(old && newestPrice(old), newestPrice(next), ({ asOf }) => asOf.checkpoint) ?? undefined;
+  return { ...next, kept: Object.fromEntries(kept), newest };
 }
 
 /** The tiles' own opening price of a period, as the page's others are (`periodMove`). */
 export function tilesOpening(read: OpensRead, window: PriceOpenWindow, serves: (from: Pick<OpensSource, "clockMs" | "asOf">, priceAsOf?: number) => boolean, beganMs?: number | null): Opening {
   const from = newestOpen(read, window);
-  const { clockMs, asOf } = from ?? read;
+  const newest = newestPrice(read);
+  const { clockMs, asOf } = from ?? newest;
   const periodMs = PRICE_WINDOW_MS[window];
-  return { fromMs: clockMs - periodMs, open: from?.open ?? null, bps: null, usd: read.price?.price_usd ?? null, answer: from ? asOf.checkpoint : NONE_CAME,
-    serves: (priceAsOf) => serves({ clockMs, asOf }, priceAsOf), beganMs, latest: { fromMs: read.clockMs - periodMs, answer: read.asOf.checkpoint } };
+  return { fromMs: clockMs - periodMs, open: from?.open ?? null, bps: null, usd: newest.usd, answer: from ? asOf.checkpoint : NONE_CAME,
+    serves: (priceAsOf) => serves({ clockMs, asOf }, priceAsOf), beganMs, latest: { fromMs: newest.clockMs - periodMs, answer: newest.asOf.checkpoint } };
 }
 
 /** One coin's opening prices, for the period tiles under its chart. Two points: the tiles draw no line. */
@@ -70,7 +75,7 @@ export function coinOpensQuery(coinType: string) {
 }
 
 /** The price of a read that serves. A trade or a rate that comes later is on screen. */
-const readPrice = (read: OpensRead | undefined, serves: boolean) => serves ? read?.price?.price_usd ?? null : null;
+const readPrice = (read: OpensRead | undefined, serves: boolean) => read && serves ? newestPrice(read).usd : null;
 
 /** Digits enough for the dollars of the cheapest coin's first price. */
 const FIRST_PRICE_DIGITS = 24;
@@ -91,7 +96,7 @@ function useOpens(coinType: string | null, enabled: boolean, shown: ShownPrice |
   const now = useServingClock(enabled);
   const serves = ({ clockMs, asOf }: Pick<OpensSource, "clockMs" | "asOf">, priceAsOf?: number) => data !== undefined && !isError
     && dayOpenServes({ until: clockMs, priceAsOf, readAt: readAsOf(dataUpdatedAt, data.asOf) - Math.max(0, data.asOf.timestamp_ms - asOf.timestamp_ms), now, forMs: TILE_OPENS_MS });
-  const current = data !== undefined && serves(data, shown?.asOfMs);
+  const current = data !== undefined && serves(newestPrice(data), shown?.asOfMs);
   return { data, serves, current, now, reading: isPending || (!current && isFetching) };
 }
 
