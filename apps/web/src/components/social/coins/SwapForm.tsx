@@ -115,6 +115,8 @@ const offeredNow = (quote: SocialTradeQuote) => isOffered(quote, Date.now());
 const SWAP_FAILED = "Swap failed on Sui. No swap was made.";
 const BLAST_CANT_PAY = "Blast can’t pay the network fee right now. Nothing was sent.";
 const PRICE_CHANGED_LINE = "The price changed before sending. Nothing was sent.";
+/** Another trade of the coin ended or went out while this one waited for its price. */
+export const PRESS_AGAIN = "Not sent, press again.";
 /** A press whose sealed quote could not be asked (busy, offline): nothing is asked again until the next press. */
 export const SEAL_FAILED_LINE = "The price could not be confirmed. Nothing was sent. Press to try again.";
 
@@ -238,6 +240,9 @@ const typedKey = (key: string | null, { mode, typed }: TradeAmount) => key === n
 
 /** What a press is about; null while the form is closed. The trades that may still go through are part of it. */
 const pressTerms = (active: boolean, form: string | null, last: LastTrade | null) => active ? JSON.stringify([form, last]) : null;
+
+/** Whether a press is about this amount, these coins and this wallet, whatever other trades there were. */
+const pressedOn = (form: string | null, { terms }: Press) => form !== null && terms.startsWith(JSON.stringify([form]).slice(0, -1));
 
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
 function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading }: Readonly<{
@@ -492,7 +497,10 @@ export function useSwapFormControls({
   const { request, key } = swapRequest({ active, inCoin, outCoin, atoms, walletAddress: trading.walletAddress, slippageBps });
   const form = typedKey(key, field);
   const terms = pressTerms(active, form, lastTrade);
-  const { shown: shownPress, seal, busy, step, sends } = usePress(terms);
+  const { shown: shownPress, seal, busy, step, sends } = usePress(terms, (lost) => {
+    // Another trade ended or went out meanwhile. A change the trader made themselves needs no word.
+    if (pressedOn(form, lost)) setFailure({ key: form, message: PRESS_AGAIN });
+  });
   const locked = successful || busy || lastTrade?.now === "checking";
   const { estimate, sealed, live } = useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading });
   const { nowMs } = live;

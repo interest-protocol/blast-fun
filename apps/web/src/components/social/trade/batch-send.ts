@@ -4,7 +4,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
-import { leaveOpenTrade, refuseRepeat } from "#web/components/launchpad/trade/open-trade.ts";
+import { couldRepeat, leaveOpenTrade, repeatRefused, type OpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
@@ -18,7 +18,7 @@ import { LOOK_MS, neverRuns, ownObjects, sentTradeCheck } from "./sent-trade-che
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
-import { inTime, NotSent, STEP_MS } from "./trade-turns.ts";
+import { inTime, STEP_MS } from "./trade-turns.ts";
 
 /**
  * Many trades as one transaction, so one wallet pop-up: the server builds it, the wallet signs exactly that, and it
@@ -98,19 +98,19 @@ export async function askForBatch(deps: BatchDependencies, asks: readonly BatchA
   return body;
 }
 
+/** One tap can't ask, and nobody looks for an old order's end from here: so that selling never gets stuck, a sale minds only what went out this recently. */
+const SALE_MINDS_MS = 2 * 60_000;
+
 /**
  * Why this trade may not go out: another one of its coin and side may still go through, whichever form sent it. Null
- * when none may. `beside`: the open trades it was pressed next to, knowingly.
+ * when none may. It answers at once: after the signature, a wait would let the wallet or the price change unseen.
+ * `beside`: the open trades it was pressed next to, knowingly.
  */
-export async function repeatOf(wallet: string, { trade }: BatchAsk, side: "buy" | "sell", beside: readonly string[]): Promise<string | null> {
+export function repeatOf(wallet: string, { trade }: BatchAsk, side: "buy" | "sell", beside: readonly string[]): string | null {
   const places = [trade.coin_type, ...("launch_id" in trade && trade.launch_id ? [trade.launch_id] : [])];
-  try {
-    await Promise.all(places.map((coin) => refuseRepeat({ coin, address: wallet }, side, beside)));
-    return null;
-  } catch (error) {
-    if (error instanceof NotSent) return error.message;
-    throw error;
-  }
+  // A clock that was set back since must not hold a sale longer.
+  const minds = ({ atMs }: OpenTrade) => side === "buy" || Math.abs(Date.now() - atMs) < SALE_MINDS_MS;
+  return places.some((coin) => couldRepeat({ coin, address: wallet }, side, beside).some(minds)) ? repeatRefused(side) : null;
 }
 
 type BatchTransaction = NonNullable<TradeBatchBuild["transaction"]>;

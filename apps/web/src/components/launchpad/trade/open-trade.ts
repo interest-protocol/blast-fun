@@ -136,19 +136,27 @@ export async function sendOpenTrade<Answer extends SentAnswer>(places: readonly 
   }
 }
 
+/** The open trades that a new one of this side could repeat. `beside`: those the trader knows of. */
+export const couldRepeat = (place: Place, side: TradeDirection, beside: readonly string[] = []): readonly OpenTrade[] => {
+  const known = new Set(beside);
+  return openTrades(place).filter((trade) => trade.side === side && !known.has(trade.digest));
+};
+
+/** Why a trade is not sent. */
+export const repeatRefused = (word: TradeWord): string => `Nothing was sent. ${lastMayLand(word)}`;
+
 /**
- * The last check before a trade is signed, and once more before it is sent, in every form and tab: while another one
+ * The last check before a trade is signed, and once more before it is sent, in every form and tab (one tap has `repeatOf`): while another one
  * of its side may still go through, this one is not sent. One that just went out gets the time a trade takes. `beside`:
  * the open trades the trader was asked about, whose yes was for this trade alone.
  */
 export async function refuseRepeat(place: Place, side: TradeDirection, beside: readonly string[] = [], word: TradeWord = side): Promise<void> {
   const from = Date.now();
-  const agreed = new Set(beside);
   for (;;) {
-    const open = openTrades(place).filter((trade) => trade.side === side && !agreed.has(trade.digest));
+    const open = couldRepeat(place, side, beside);
     if (open.length === 0) return;
     // At least one more look: another tab's news can come a moment after its turn.
-    if (Date.now() > from && open.some(({ atMs }) => Date.now() - Math.min(atMs, from) > OWN_FORM_MS)) throw new NotSent(`Nothing was sent. ${lastMayLand(word)}`);
+    if (Date.now() > from && open.some(({ atMs }) => Date.now() - Math.min(atMs, from) > OWN_FORM_MS)) throw new NotSent(repeatRefused(word));
     await new Promise((resolve) => setTimeout(resolve, RECHECK_MS));
   }
 }
