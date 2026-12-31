@@ -497,9 +497,9 @@ test("phone: returning from Trending keeps the last buy still and rolls only on 
 
   // A fresh socket can precede the board subscribing to trade events.
   await page.locator('[data-phone-home][data-feed-live="true"]').waitFor();
-  const buy = page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
+  const buy = page.getByRole("link", { name: /bought \$16 \(5 SUI\) of Paper Moon/ });
   const first = await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
-  await buy.locator(".tk-a").waitFor();
+  await buy.locator(".tk-a:not(.tk-out)").waitFor();
   await home.row("MOON").locator('[data-side="buy"][data-tier]').waitFor();
 
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
@@ -512,7 +512,7 @@ test("phone: returning from Trending keeps the last buy still and rolls only on 
   assert.equal(await home.row("MOON").locator('[data-side="buy"][data-tier]').count(), 0, "its row does not pop again");
 
   await home.live();
-  const next = page.getByRole("link", { name: /bought 7 SUI of Pico/ });
+  const next = page.getByRole("link", { name: /bought \$22\.40 \(7 SUI\) of Pico/ });
   await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
   await next.locator(".tk-a, .tk-b").first().waitFor();
   await home.row("PICO").locator('[data-side="buy"][data-tier]').waitFor();

@@ -18,7 +18,7 @@
 
 /* Scrolling down takes everything but the tabs (`useScrollAway`): each part goes the way the page goes and stops out of
    sight. The keyboard brings them back when it reaches one, and so does a coin that opens under the header. */
-:global(html[data-home-top="away"]:not(:has(#main[data-covered]))) .screen:not(:has(:is(:global([data-shell-topbar]), :global([data-shell-strip]), :global([data-home-filters])) :focus-visible)) {
+:global(html[data-home-top="away"] #main:not([data-covered])) .screen:not(:has(:is(:global([data-shell-topbar]), :global([data-shell-strip]), :global([data-home-filters])) :focus-visible)) {
   --home-bar-top: calc(-1 * var(--home-lead));
   --home-strip-top: calc(-1 * var(--home-strip));
   --home-tabs-top: 0px;

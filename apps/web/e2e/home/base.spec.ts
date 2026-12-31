@@ -1001,6 +1001,12 @@ for (const frame of FRAMES) {
     }
   });
 
+  /** A trade's amount as its line names it: dollars at the stub's $3.20 a SUI once they are known, with the exact amount on the phone. */
+  const paid = (sui: number) => {
+    const dollars = (sui * 3.2).toFixed(2).replace(".00", "");
+    return `(?:\\$${dollars}(?: \\(${sui} SUI\\))?|${sui} SUI)`;
+  };
+
   test(`${frame}: Trending shows verified DEX buys and sells and enriches a fill in place`, async (t) => {
     const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
     const coin = COINS.AUG!;
@@ -1101,13 +1107,13 @@ for (const frame of FRAMES) {
 
     assert.ok(sendResidualBuy);
     sendResidualBuy();
-    const residual = home.page.getByRole("link", { name: /bought 3 SUI of August/ });
+    const residual = home.page.getByRole("link", { name: new RegExp(`bought ${paid(3)} of August`) });
     await residual.waitFor();
     assert.doesNotMatch((await residual.getAttribute("aria-description")) ?? "", /Trade fee/, "an unknown fee is left out, not reported as missing");
     assert.equal(await ticker.count(), 0, "the independent residual has its own amount and fee coverage");
 
     await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 7 });
-    const sale = home.page.getByRole("link", { name: /^0x77…7771 sold August for 7 SUI/ });
+    const sale = home.page.getByRole("link", { name: new RegExp(`^0x77…7771 sold August for ${paid(7)}`) });
     await sale.waitFor();
     const details = /^(Cetus|Bluefin) · .+ UTC$/;
     assert.match((await sale.getAttribute("aria-description")) ?? "", details);
@@ -1117,8 +1123,8 @@ for (const frame of FRAMES) {
       assert.equal(await home.page.getByRole("button", { name: "Trade details" }).count(), 0);
       assert.equal(await home.page.getByRole("button", { name: "Sound", exact: true }).count(), 0);
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
-      await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
-      const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
+      await home.page.getByRole("link", { name: new RegExp(`sold August for ${paid(8)}`) }).waitFor();
+      const lastSale = home.page.getByRole("link", { name: new RegExp(`sold August for ${paid(8)}`) });
       // The header's hidden placeholder has a strip of its own.
       const trade = home.page.locator("[data-home-live-trade]").filter({ visible: true });
       const slotBounds = async () => {
@@ -1130,7 +1136,7 @@ for (const frame of FRAMES) {
       const timer = trade.locator("[data-buy-lifetime]");
       await timer.waitFor({ state: "attached" });
       await timer.waitFor({ state: "detached", timeout: 12_000 });
-      await lastSale.waitFor({ state: "hidden" });
+      await lastSale.waitFor();
       const topTen = home.page.getByRole("list", { name: "Top 10 trending coins" });
       await topTen.waitFor();
       const quoteFits = await topTen.evaluate(strip => {
@@ -1141,7 +1147,7 @@ for (const frame of FRAMES) {
           && change.right <= strip.getBoundingClientRect().right + 1;
       });
       assert.ok(quoteFits, "the first coin has a square icon and its whole percentage fits at 320px");
-      assert.deepEqual(await slotBounds(), slot, "the market returns in the same slot");
+      assert.deepEqual(await slotBounds(), slot, "the newest trade stays, in the same slot");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
       await topTen.waitFor();
@@ -1153,7 +1159,8 @@ for (const frame of FRAMES) {
       assert.match((await sale.getAttribute("title")) ?? "", details);
     }
     await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 9 });
-    const later = home.page.getByRole("link", { name: /^0x77…7771 sold August for 9 SUI/ });
+    // This one comes with its own dollars.
+    const later = home.page.getByRole("link", { name: /^0x77…7771 sold August for \$5\b/ });
     await later.waitFor();
     assert.match((await later.getAttribute("aria-description")) ?? "", /^Aftermath · .+ UTC$/);
   });
@@ -1176,27 +1183,29 @@ for (const frame of FRAMES) {
     const [moonPop] = await popOn(home.page, "MOON");
     assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
     assert.match(moonPop?.animation ?? "", /rise/, "the amount rises beside the price");
-    const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
+    const ticker = home.page.getByRole("link", { name: new RegExp(`bought ${paid(5)} of Paper Moon`) });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
       animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
     assert.match((await ticker.getAttribute("aria-description")) ?? "", / UTC$/);
 
     await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
-    await home.page.getByRole("link", { name: /sold Pico for 7 SUI/ }).waitFor();
+    await home.page.getByRole("link", { name: new RegExp(`sold Pico for ${paid(7)}`) }).waitFor();
 
     await home.setReducedMotion(true);
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });
     const [haloPop] = await popOn(home.page, "HALO");
     assert.equal(haloPop?.animation, "none", "reduced motion shows the amount without movement");
-    const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
+    const lastBuy = home.page.getByRole("link", { name: new RegExp(`bought ${paid(9)} of Halo`) });
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
-    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    // The phone's line keeps the newest trade, with its age. The desktop's Live panel holds the older ones.
+    if (frame === "phone") await home.page.locator("[data-buy-lifetime]").first().waitFor({ state: "detached", timeout: 12_000 });
+    else await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
-    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
+    assert.equal(await lastBuy.count(), frame === "phone" ? 1 : 0, "changing lists neither replays nor drops a trade");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {

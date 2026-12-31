@@ -123,5 +123,5 @@ test("a trade from before the page opened stands on the line with its dollars an
   await show({ ...named("live", "nova"), worth: "$30", atMs: NOW }, true);
   assert.match(pill().className, /g-/);
   assert.match(pill().textContent, /nova.*\$30/);
-  assert.match(host.querySelector("a")!.getAttribute("aria-label")!, /^nova bought 12 SUI of Orbit/, "its description keeps the exact quote");
+  assert.match(host.querySelector("a")!.getAttribute("aria-label")!, /^nova bought \$30 \(12 SUI\) of Orbit/, "its description keeps the exact quote");
 });
