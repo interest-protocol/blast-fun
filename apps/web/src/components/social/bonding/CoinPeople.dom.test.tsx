@@ -21,7 +21,7 @@ const wallet = (n: number) => "0x" + String(n).padStart(4, "7").repeat(16);
 const person = (n: number, more: object = {}) => ({ address: wallet(n), balance: "1000000", value_usd: String(1_000 - n), share_bps: "10", profit_usd: "5", profit_bps: "100", ...more });
 
 /** What each read of the Smart Money list, and of somebody's public wallets, answers. */
-const smart = { list: [] as string[], of: {} as Record<string, string[]>, /** Who trades in the open and keeps what they hold to themselves. */ hidden: new Set<string>(), /** Since when the wallets are theirs; the coin launched at 500. */ since: 0 };
+const smart = { list: [] as string[], of: {} as Record<string, string[]>, /** Who trades in the open and keeps what they hold to themselves. */ hidden: new Set<string>(), /** Since when the wallets are theirs; the coin launched at 500. */ since: 0, /** Nobody can say who has a wallet. */ down: false };
 
 async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) => Response) {
   askAgain();
@@ -34,6 +34,7 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
     if (url.pathname === "/api/social/search") return Response.json({ query: url.searchParams.get("q"), presales: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, people: Object.keys(smart.of).map(callsign => ({ callsign, display_name: null, avatar_url: null, verified: false })) });
     if (url.pathname === TRADER_PROFILES_PATH) {
       named.push(url.search);
+      if (smart.down) return Response.json({}, { status: 503 });
       const traders = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
       return Response.json(Object.fromEntries(traders.map(({ address, timestampMs }) => {
         const callsign = timestampMs >= smart.since && Object.keys(smart.of).find(name => smart.of[name]!.includes(address));
@@ -193,6 +194,23 @@ for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] 
   await waitFor(() => search ? /Nobody found for “nova”/.test(text()) : /0x7771/.test(text()) && !/nova/.test(text()), "the name to go");
 });
 
+// Fails if a name that the server could not say again goes on standing beside what they hold.
+test("a holder's name that could not be confirmed for six minutes turns into the address, and comes back with the next answer", async t => {
+  t.after(() => { smart.of = {}; smart.down = false; });
+  smart.of = { nova: [wallet(1)] };
+  allInView(t);
+  const { readAgain, text } = await open(t, <CoinHolders coin={coin} />, () => Response.json({ holders: [person(1)], total: 1, next_offset: null }));
+  await waitFor(() => /nova/.test(text()), "who it is");
+  smart.down = true;
+  await readAgain(300_000);
+  assert.match(text(), /nova/);
+  await readAgain(61_000);
+  await waitFor(() => /0x7771/.test(text()) && !/nova/.test(text()), "the name to go");
+  smart.down = false;
+  await readAgain(1_000);
+  await waitFor(() => /nova/.test(text()), "the name to come back");
+});
+
 // Fails if the name read before they stopped showing their portfolio stands beside what they hold or made, though it is still their name.
 for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) for (const search of [false, true]) test(`${key}${search ? ", searched by name," : ""} show no name of somebody who stopped showing their portfolio`, async t => {
   t.after(() => { smart.of = {}; smart.hidden.clear(); });
@@ -221,6 +239,20 @@ test("the older ranking never looks up today's name for a wallet it did not name
     : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 }));
   assert.equal(rows().length, 1);
   assert.deepEqual(named, []);
+});
+
+// Fails if the older count of holders gives a wallet that it left unnamed the name of who has it today.
+test("the older count of holders never looks up today's name for a wallet it did not name", async t => {
+  t.after(() => { smart.of = {}; });
+  smart.of = { nova: [wallet(1)] };
+  allInView(t);
+  const { rows, named, text } = await open(t, <CoinHolders coin={coin} />, url => url.pathname === SOCIAL_HOME_HOLDERS_PATH
+    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 },
+      holders: [{ actor: { type: "address", address: wallet(1), short: "0x7771…7771" }, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, average_buy_usd: null, why: null }] })
+    : Response.json({}, { status: 404 }));
+  assert.equal(rows().length, 1);
+  assert.deepEqual(named, []);
+  assert.doesNotMatch(text(), /nova/);
 });
 
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.

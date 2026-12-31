@@ -16,15 +16,23 @@ test("an answer of nobody takes the wallet's earlier named answers with it, and 
   const client = createTestQueryClient();
   const other = `0x${"b".repeat(64)}`, alice = { callsign: "alice", avatarUrl: null };
   const asks = [[trader.address, 5], [trader.address, 10], [trader.address, 20], [other, 5]] as const;
-  for (const [address, timestampMs] of asks) {
-    const at = traderProfileKey({ address, timestampMs });
-    client.setQueryData([TRADER_PROFILES_QUERY, "trade", at], { [at]: alice });
-  }
+  const name = () => {
+    for (const [address, timestampMs] of asks) {
+      const at = traderProfileKey({ address, timestampMs });
+      client.setQueryData([TRADER_PROFILES_QUERY, "trade", at], { [at]: alice });
+    }
+  };
+  name();
   const left = () => client.getQueryCache().findAll({ queryKey: [TRADER_PROFILES_QUERY] }).map(({ queryKey }) => queryKey[2]);
   dropTakenBack(client, { [key]: alice });
   assert.equal(left().length, 4);
-  dropTakenBack(client, { [key]: null });
-  assert.deepEqual(left(), [traderProfileKey({ address: trader.address, timestampMs: 20 }), traderProfileKey({ address: other, timestampMs: 5 })]);
+  const theirs = traderProfileKey({ address: other, timestampMs: 5 });
+  dropTakenBack(client, { [traderProfileKey({ address: trader.address, timestampMs: 12 })]: null });
+  assert.deepEqual(left(), [traderProfileKey({ address: trader.address, timestampMs: 20 }), theirs], "a later trade may still be theirs");
+  client.clear();
+  name();
+  dropTakenBack(client, { [traderProfileKey({ address: trader.address, timestampMs: 10 })]: null });
+  assert.deepEqual(left(), [theirs], "a name taken off its own trade was linked anew, nobody knows from when");
   client.clear();
 });
 test("profile errors and invalid or mismatched responses reject for neutral fallback", async () => {

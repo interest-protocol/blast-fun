@@ -174,11 +174,11 @@ function actorOf(actor: HomeHolderPosition["actor"], wallet: string | null) {
 /** Held for something, though it rounds to no cents. */
 const heldUsd = (usd: string | null, balance: string) => usd !== null && Number(usd) === 0 && balance !== "0" ? "0.001" : usd;
 
-/** A holder of a coin nobody launched here, whose holders Blast's own server counts. */
+/** A holder of a coin nobody launched here, whose holders Blast's own server counts. It names whom it may; a wallet without a name stays one. */
 export function countedHolderRow(row: HomeHolderPosition, rank: number, supply: MarketCapSupply | null | undefined, units: Units): PersonRow {
   const profit = row.basis_complete ? row.pnl_usd : null;
   return {
-    ...UNKNOWN_PERSON, ...actorOf(row.actor, row.holder_wallet ?? null), rank, service: row.service ?? null, amount: amountText(row.balance, units),
+    ...UNKNOWN_PERSON, ...actorOf(row.actor, row.holder_wallet ?? null), namedFrom: "listed", rank, service: row.service ?? null, amount: amountText(row.balance, units),
     valueUsd: heldUsd(row.value_usd, row.balance), shareBps: row.share_bps, profitUsd: profit,
     profitBps: profit !== null && row.pnl_multiple !== null ? Math.round((Number(row.pnl_multiple) - 1) * 10_000) : null,
     received: row.bought_usd != null && row.first_buy_ms === null, boughtUsd: row.bought_usd ?? null,

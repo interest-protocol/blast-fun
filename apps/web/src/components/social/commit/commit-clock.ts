@@ -45,7 +45,8 @@ function followVisibility() {
   }
 }
 
-function subscribe(listener: () => void): () => void {
+/** Runs `listener` every second while the tab is seen, and at once on the way back to it. */
+export function subscribeClock(listener: () => void): () => void {
   if (readers === 0) {
     document.addEventListener("visibilitychange", followVisibility);
     // Before this reader is added: React checks a new reader's time itself.
@@ -80,10 +81,10 @@ const noClock = () => () => {};
 const STEP_MS = 15_000;
 /** The same clock for a list of ages: its readers redraw four times a minute, not every second. */
 export function useCommitMinute(): number {
-  return useSyncExternalStore(subscribe, () => Math.floor(snapshot() / STEP_MS) * STEP_MS, unread);
+  return useSyncExternalStore(subscribeClock, () => Math.floor(snapshot() / STEP_MS) * STEP_MS, unread);
 }
 
 /** Now, to the second; 0 until the browser has hydrated, and while `running` is false. */
 export function useCommitClock(running = true): number {
-  return useSyncExternalStore(running ? subscribe : noClock, running ? snapshot : unread, unread);
+  return useSyncExternalStore(running ? subscribeClock : noClock, running ? snapshot : unread, unread);
 }
