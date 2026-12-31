@@ -9,7 +9,7 @@ import { askNodes, mainnetNodes, type SuiNodeOptions } from "@blast/server/lib/s
 
 const METRIC = "social.wallet_session_signer";
 
-/** Below a claim (`SIGNER_CHECK_LASTS_MS`), and above what two nodes may take. */
+/** Below a claim (`SIGNER_CHECK_LASTS_MS`), and above what a node may take. */
 const CHECK_MS = 10_000;
 /** How long after a check that reached no node the nodes still count as down. */
 const NODES_DOWN_MS = 60_000;
@@ -20,37 +20,38 @@ class SuiNodesDownError extends Error {
   readonly code = "SUI_NODES_DOWN";
 }
 
+/** So one wrong node ends no session, also where the process has only one to ask. */
+const REFUSALS_TO_END = 2;
+
 /**
- * Whether the chain still lets the key `signer` sign for `address` (`0x2::address_alias`); rejects when no node can say.
- * A "no" ends a session, so it takes one from every node: with one node down or behind, nobody can say yet.
+ * Whether the chain still lets the key `signer` sign for `address` (`0x2::address_alias`); rejects when the nodes don't say.
+ * Every node is asked. A "no" ends a session, so it takes two, and none that says "yes". A "yes" counts
+ * unless another node says "no"; a node that is down, or lacks the address's list of keys, says neither.
  */
 export function createWalletSignerCheck(options: Partial<SuiNodeOptions> = {}): WalletSignerCheck {
   // For each node.
   const { nodes, timeoutMs } = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 4_000 });
   return async (signer, address) => {
-    let refusals = 0;
     let down = 0;
-    let failure: unknown;
-    for (const [index, node] of nodes.entries()) {
-      try {
-        const { aliases, enabled } = await askNodes(
-          { nodes: [node], timeoutMs },
-          async (client) => (await client.core.getAddressAliases({ address })).addressAliases,
-          (error) => { down++; recordMetric(METRIC, { error: errorLabel(error), outcome: "node_failed", node: index }); },
-        );
-        if (aliases.includes(signer)) {
-          if (refusals > 0) throw new Error("Sui nodes disagree about a wallet's keys");
-          return true;
-        }
-        // A key other than the address's own opened the session, so the address has a list of keys. A node without it doesn't know.
-        if (!enabled) throw new Error("A Sui node does not have a wallet's list of keys");
-        refusals++;
-      } catch (error) {
-        failure ??= error;
-      }
-    }
-    if (refusals === nodes.length) return false;
-    throw down === nodes.length ? new SuiNodesDownError("No Sui node can be reached", { cause: failure }) : failure;
+    const answers = await Promise.allSettled(nodes.map(async (node, index) => {
+      const { aliases, enabled } = await askNodes(
+        { nodes: [node], timeoutMs },
+        async (client) => (await client.core.getAddressAliases({ address })).addressAliases,
+        (error) => { down++; recordMetric(METRIC, { error: errorLabel(error), outcome: "node_failed", node: index }); },
+      );
+      if (aliases.includes(signer)) return true;
+      // A key other than the address's own opened the session, so the address has a list of keys. A node without it doesn't know.
+      if (!enabled) throw new Error("A Sui node does not have a wallet's list of keys");
+      return false;
+    }));
+    const said = answers.flatMap((answer) => answer.status === "fulfilled" ? [answer.value] : []);
+    const allowed = said.includes(true);
+    if (allowed && said.includes(false)) throw new Error("Sui nodes disagree about a wallet's keys");
+    if (allowed) return true;
+    if (said.length >= REFUSALS_TO_END) return false;
+    const cause: unknown = answers.find((answer) => answer.status === "rejected")?.reason;
+    if (down === nodes.length) throw new SuiNodesDownError("No Sui node can be reached", { cause });
+    throw cause ?? new Error("One Sui node alone cannot end a wallet session");
   };
 }
 

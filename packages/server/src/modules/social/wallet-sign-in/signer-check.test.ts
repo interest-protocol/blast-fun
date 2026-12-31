@@ -21,13 +21,21 @@ test("a session's key is refused only when every node says so", async () => {
   assert.equal(await check(ADDRESS, kept(), down()), true);
   assert.equal(await check(ADDRESS, down(), kept()), true);
   assert.equal(await check(ADDRESS, replaced(), replaced()), false);
-  assert.equal(await check(ADDRESS, replaced()), false);
   assert.equal(await check(NEW_KEY, replaced(), replaced()), true);
-  // One of the two is behind, or down: nobody can say yet.
+  // One of the two is wrong, or down: nobody can say yet.
   await assert.rejects(check(ADDRESS, replaced(), kept()), /disagree/);
   await assert.rejects(check(ADDRESS, replaced(), down()), /node down/);
   await assert.rejects(check(ADDRESS, down(), replaced()), /node down/);
   await assert.rejects(check(ADDRESS, down(), down()), { code: "SUI_NODES_DOWN" });
+});
+
+// Astra, 2026-12-31: the first node's "yes" gave a replaced key another day, and where a process has one node, its "no" was final.
+test("regression: nodes that disagree settle nothing in either order, and one node alone ends no session", async () => {
+  const check = (signer: string, ...clients: ReturnType<typeof aliasNode>[]) => createWalletSignerCheck({ clients })(signer, ADDRESS);
+  await assert.rejects(check(ADDRESS, kept(), replaced()), /disagree/);
+  await assert.rejects(check(NEW_KEY, replaced(), aliasNode({ [ADDRESS]: [ADDRESS] })), /disagree/);
+  await assert.rejects(check(ADDRESS, replaced()), /alone/);
+  assert.equal(await check(ADDRESS, kept()), true);
 });
 
 // Astra, 2026-12-31: a node without the list of keys named the old address alone, and the rightful new owner was signed out.

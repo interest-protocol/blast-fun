@@ -198,7 +198,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
             if (!signerNode.busy) looks.push(checkSessionSigner(web, due, async (signer, address) => {
               signerNode.asked++;
               if (signerNode.down) throw new Error("node down");
-              return createWalletSignerCheck({ clients: [aliasNode(keys)] })(signer, address);
+              return createWalletSignerCheck({ clients: [aliasNode(keys), aliasNode(keys)] })(signer, address);
             }));
             return { nodesDown: signerNode.down };
           }),

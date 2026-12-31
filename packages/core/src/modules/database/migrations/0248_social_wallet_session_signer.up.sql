@@ -44,10 +44,17 @@ EXECUTE FUNCTION social_wallet_sessions_forget_signer();
 
 -- 0241 ends the sessions of the wallets in `social_account_wallets` only. An account's other addresses (the sources
 -- `readAccountAddresses` reads) would keep a session, and the key that opened it, after the account is erased.
+-- An address that somebody else has too, an account that isn't deleted or a Mission Control profile without one yet
+-- (`HOLDERS_BY_ADDRESS`), may be that person's session, so it goes on.
 CREATE FUNCTION social_end_wallet_sessions(target uuid) RETURNS void
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  UPDATE social_wallet_sessions SET revoked_at = GREATEST(statement_timestamp(), created_at)
-  WHERE revoked_at IS NULL AND wallet_address IN (
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  theirs text[];
+  shared text[];
+BEGIN
+  SELECT array_agg(address) INTO theirs FROM (
+    SELECT d.sui_address AS address FROM social_account_deletions d WHERE d.account_id = target AND d.sui_address IS NOT NULL
+    UNION
     SELECT s.address FROM social_account_wallets s WHERE s.account_id = target
     UNION
     SELECT w.sui_address FROM social_accounts a
@@ -62,7 +69,32 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $
     JOIN mission_control_account_identities i ON i.profile_id = a.profile_id AND i.provider = 'privy'
     JOIN presale_embedded_wallets e ON e.privy_did = i.provider_subject
     WHERE a.account_id = target
-  )
+  ) mine;
+  -- The account being erased is a deleted one, so none of these is its own.
+  SELECT array_agg(address) INTO shared FROM (
+    SELECT o.sui_address AS address FROM social_accounts o
+    WHERE o.sui_address = ANY(theirs) AND o.deleted_at IS NULL
+    UNION
+    SELECT s.address FROM social_account_wallets s
+    JOIN social_accounts o ON o.account_id = s.account_id
+    WHERE s.address = ANY(theirs) AND o.deleted_at IS NULL
+    UNION
+    SELECT w.sui_address FROM mission_control_account_wallets w
+    LEFT JOIN social_accounts o ON o.profile_id = w.profile_id
+    WHERE w.sui_address = ANY(theirs) AND o.deleted_at IS NULL
+    UNION
+    SELECT e.address FROM presale_embedded_wallets e
+    LEFT JOIN social_accounts own ON own.privy_did = e.privy_did
+    LEFT JOIN mission_control_account_identities i ON i.provider = 'privy' AND i.provider_subject = e.privy_did
+    LEFT JOIN social_accounts member ON member.profile_id = i.profile_id
+    WHERE e.address = ANY(theirs) AND own.deleted_at IS NULL AND member.deleted_at IS NULL
+      AND (own.account_id IS NOT NULL OR i.profile_id IS NOT NULL)
+  ) others;
+  UPDATE social_wallet_sessions SET revoked_at = GREATEST(statement_timestamp(), created_at)
+    WHERE revoked_at IS NULL AND wallet_address = ANY(theirs) AND wallet_address <> ALL(COALESCE(shared, '{}'));
+  -- `social_erase_account` removes these links next, and would end the sessions of the wallets it finds in them.
+  DELETE FROM social_account_wallets WHERE account_id = target AND kind <> 'embedded' AND address = ANY(shared);
+END
 $$;
 REVOKE ALL ON FUNCTION social_end_wallet_sessions(uuid) FROM PUBLIC, blast_web, blast_watcher;
 
