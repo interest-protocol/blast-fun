@@ -11,11 +11,10 @@ export const KEYPAD_FIELD = "input[data-keypad]";
 
 const canType = (field: HTMLInputElement) => !field.readOnly && !field.matches(":disabled");
 
-/** The field a key goes to: the one in use, else the form's first, its amount. */
-export function keypadTarget(form: Element | null): HTMLInputElement | null {
+/** The field a key goes to: the one in use, else the last one that was (`last`: a key pressed with a keyboard has the focus itself), else the form's first, its amount. */
+export function keypadTarget(form: Element | null, last: Element | null): HTMLInputElement | null {
   if (!form) return null;
-  const active = form.ownerDocument.activeElement;
-  const field = active?.matches(KEYPAD_FIELD) && form.contains(active) ? active : form.querySelector(KEYPAD_FIELD);
+  const field = [form.ownerDocument.activeElement, last].find((each) => each?.matches(KEYPAD_FIELD) && form.contains(each)) ?? form.querySelector(KEYPAD_FIELD);
   return field instanceof HTMLInputElement && canType(field) ? field : null;
 }
 

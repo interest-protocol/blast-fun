@@ -5,7 +5,7 @@ import { useEffect, useRef, type PointerEvent, type MouseEvent, type ReactNode, 
 
 import { ButtonBase } from "../ButtonBase.tsx";
 import { BackspaceIcon } from "../Icons.tsx";
-import { clearField, eraseKey, keypadTarget, typeKey, type KeypadKey } from "./keypad-field.ts";
+import { clearField, eraseKey, KEYPAD_FIELD, keypadTarget, typeKey, type KeypadKey } from "./keypad-field.ts";
 import styles from "./Keypad.module.css";
 
 const KEYS: readonly KeypadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0"];
@@ -25,18 +25,23 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
   disabled?: boolean;
   className?: string;
 }>) {
-  const type = (act: (field: HTMLInputElement) => void) => {
-    const field = keypadTarget(form());
-    if (field) act(field);
-  };
-  const ready = () => form() !== null;
   const downRef = useRef<Down | null>(null);
+  const lastRef = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocus = ({ target }: FocusEvent) => { if (target instanceof Element && target.matches(KEYPAD_FIELD)) lastRef.current = target; };
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
+  const target = () => keypadTarget(form(), lastRef.current);
   // The keys leave the focus, and so the caret, in the field.
   return <div aria-label="Number pad" className={clsx(styles.keypad, className)} data-keypad-keys="" onMouseDown={(event) => event.preventDefault()} role="group">
-    {KEYS.map((key) => <Key disabled={disabled} downRef={downRef} key={key} ready={ready} label={key === "." ? "Decimal point" : undefined} onPress={() => type((field) => typeKey(field, key))}>{key}</Key>)}
-    <Key disabled={disabled} downRef={downRef} ready={ready} label="Delete" onHold={() => type(clearField)} onPress={() => type(eraseKey)}><BackspaceIcon /></Key>
+    {KEYS.map((key) => <Key disabled={disabled} downRef={downRef} key={key} target={target} label={key === "." ? "Decimal point" : undefined} onPress={(field) => typeKey(field, key)}>{key}</Key>)}
+    <Key disabled={disabled} downRef={downRef} target={target} label="Delete" onHold={clearField} onPress={eraseKey}><BackspaceIcon /></Key>
   </div>;
 }
+
+/** What a key does to the field it types in. */
+type Act = (field: HTMLInputElement) => void;
 
 /** The key a finger is on, what types it, and what lets go of it without typing. */
 type Down = Readonly<{ id: number; type: () => void; drop: () => void }>;
@@ -45,10 +50,11 @@ type Down = Readonly<{ id: number; type: () => void; drop: () => void }>;
  * One key. Two thumbs can be down at once, and the browser only clicks for the first, so a key answers its own
  * finger as it lifts, or as the next finger lands (`downRef`): digits come in the order they were pressed. Only a second
  * finger does that. A first one landing means that the finger before it is gone and its lift was never seen, so that
- * key is dropped. A click counts where no finger was seen: a keyboard's or a screen reader's.
+ * key is dropped. It types in the field that was in use when it went down (`target`), or nowhere: another field may
+ * have the focus by the time it lifts. A click counts where no finger was seen: a keyboard's or a screen reader's.
  */
-function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; downRef: RefObject<Down | null>; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
-  const press = useRef<Readonly<{ id: number; x: number; y: number }> | null>(null);
+function Key({ label, disabled, downRef, target, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; downRef: RefObject<Down | null>; target: () => HTMLInputElement | null; onPress: Act; onHold?: Act; children: ReactNode }>) {
+  const press = useRef<Readonly<{ id: number; x: number; y: number; field: HTMLInputElement }> | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   const answered = useRef(false);
   const end = () => {
@@ -58,10 +64,12 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
   };
   useEffect(() => () => clearTimeout(hold.current), []);
 
-  function finish() {
+  /** The press is over, and does this to the field it began in. */
+  function finish(act: Act = onPress) {
+    const field = press.current?.field;
     end();
     answered.current = true;
-    onPress();
+    if (field && target() === field) act(field);
   }
   /** Off the key with the press still on: a mouse lets go elsewhere, where no key hears it. */
   function leave(pointerId: number) {
@@ -72,19 +80,15 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
   function onPointerDown({ pointerId, isPrimary, button, clientX, clientY }: PointerEvent) {
     if (disabled || button !== 0) return;
     clearTimeout(hold.current);
-    answered.current = !ready();
-    if (answered.current) return;
+    const field = target();
+    answered.current = field === null;
+    if (field === null) return;
     const before = downRef.current;
     const settle = isPrimary || before?.id === pointerId ? before?.drop : before?.type;
     settle?.();
-    press.current = { id: pointerId, x: clientX, y: clientY };
+    press.current = { id: pointerId, x: clientX, y: clientY, field };
     downRef.current = { id: pointerId, type: finish, drop: end };
-    if (onHold) hold.current = setTimeout(() => {
-      if (press.current === null) return;
-      end();
-      answered.current = true;
-      onHold();
-    }, HOLD_MS);
+    if (onHold) hold.current = setTimeout(() => finish(onHold), HOLD_MS);
   }
   function onPointerMove({ pointerId, clientX, clientY }: PointerEvent) {
     const began = press.current;
@@ -96,9 +100,10 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
   function onClick({ detail }: MouseEvent) {
     const done = detail > 0 && answered.current;
     answered.current = false;
-    if (!done) onPress();
+    const field = done ? null : target();
+    if (field) onPress(field);
   }
-  return <ButtonBase aria-label={label} className={styles.key} disabled={disabled} onClick={onClick} onPointerCancel={({ pointerId }) => leave(pointerId)} onPointerDown={onPointerDown} onPointerLeave={({ pointerId }) => leave(pointerId)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
+  return <ButtonBase aria-label={label} className={styles.key} disabled={disabled} onClick={onClick} onPointerCancel={({ pointerId }) => leave(pointerId)} onPointerDown={onPointerDown} onLostPointerCapture={({ pointerId }) => leave(pointerId)} onPointerLeave={({ pointerId }) => leave(pointerId)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
     {children}
   </ButtonBase>;
 }

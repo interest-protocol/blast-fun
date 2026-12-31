@@ -111,10 +111,11 @@ test("typed amounts: grouped as typed, parsed to exact atoms or not at all", () 
   assert.deepEqual(["100000", "1,000.1234567", ".5", "007", "1."].map(plainText), ["100000", "1000.1234567", ".5", "007", "1."]);
   assert.equal(parseAtoms("100", 6), 100_000_000n);
   assert.equal(parseAtoms("1,000.123456", 6), 1_000_123_456n);
+  assert.equal(parseAtoms("0.1234567", 6), null, "more places than the coin has are refused, never cut off");
   assert.equal(parseAtoms("412.38", 9), 412_380_000_000n);
   assert.equal(parseAtoms("1.", 6), 1_000_000n);
   assert.equal(parseAtoms("0", 6), 0n);
-  assert.equal(parseAtoms("99,999,999,999,999,999,999.5", 1), 999_999_999_999_999_999_995n, "more than Sui carries is still more than a wallet holds");
+  assert.equal(parseAtoms("99,999,999,999,999,999,999.5", 1), null, "more than Sui can count");
   for (const none of ["", ".", ...ODD_AMOUNTS.map(([text]) => text)]) assert.equal(parseAtoms(none, 6), null, none);
   assert.equal(atomsToField(860_000_000n, 6), "860");
   assert.equal(atomsToField(412_380_000_000n, 9), "412.38");

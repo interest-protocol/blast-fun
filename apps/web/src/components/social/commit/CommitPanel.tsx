@@ -385,7 +385,7 @@ type Controls = Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }
 /** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
 function CommitPresets({ controls: { payCoin, walletFee, routed, input, typed, setTyped, off, member, balance } }: Controls) {
   const textOf = presetText(payCoin, walletFee, routed ? null : input);
-  return <AmountPresets disabled={off || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped(textOf?.(pick) ?? "")}
+  return <AmountPresets disabled={off || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped((pick && textOf?.(pick)) ?? "")}
     selected={(percents) => textOf ? typedPreset(typed, (text) => parseAtoms(text, payCoin.decimals), textOf, percents) : null} />;
 }
 

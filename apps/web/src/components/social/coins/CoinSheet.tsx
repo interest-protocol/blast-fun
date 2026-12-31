@@ -3,8 +3,7 @@
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
-import { groupedText } from "#web/components/social/trade/trade-ticket.ts";
+import { EMPTY_TRADE_AMOUNT, groupedText, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
@@ -219,7 +218,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
   const [trade, setTrade] = useState<TradeState>(() => {
     const initial = initialTrade(props.first);
     return props.walletDraft && props.first.kind === "trade"
-      ? { ...initial, detail: props.walletDraft.detail === true, field: { typed: props.walletDraft.amount, mode: "typed", unit: "token" } }
+      ? { ...initial, detail: props.walletDraft.detail === true, field: typedAmount(props.walletDraft.amount) }
       : initial;
   });
   const [opening] = useState(trade.pair);
@@ -395,7 +394,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
       const keys = new Set([...publicPreferredCoins(), ...restored].map((coin) => coin.key));
       if (!saved.in || !saved.out || !keys.has(saved.in) || !keys.has(saved.out)) return;
       setPicked(restored);
-      setTrade({ pair: { in: saved.in, out: saved.out }, field: { typed: saved.text ?? "", mode: "typed", unit: "token" }, detail: saved.detail === "true", focus: saved.focus || null });
+      setTrade({ pair: { in: saved.in, out: saved.out }, field: typedAmount(saved.text ?? ""), detail: saved.detail === "true", focus: saved.focus || null });
     } catch { /* Ignore a corrupt form snapshot. */ }
   }, props.open);
   const head = (title: string, lead?: string, unseen = false) => (
@@ -1138,7 +1137,7 @@ function tradeView(trade: TradeState, coins: readonly WalletCoinView[], coinOf: 
 /** The trade pair of the opening screen; navigation retains later edits. */
 function initialTrade(screen: CoinScreen): TradeState {
   const pair = screen.kind === "trade" ? { in: screen.key, out: screen.out ?? pairFor(screen.key).out } : pairFor("usdc");
-  const field = screen.kind === "trade" && screen.amount ? { typed: screen.amount, mode: "typed", unit: "token" } as const : EMPTY_TRADE_AMOUNT;
+  const field = screen.kind === "trade" && screen.amount ? typedAmount(screen.amount) : EMPTY_TRADE_AMOUNT;
   return { pair, field, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
 }
 

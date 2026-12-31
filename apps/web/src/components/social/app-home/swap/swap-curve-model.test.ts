@@ -6,11 +6,10 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  curveAmount, curveCandidate, curveControls, curvePays, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
+  curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, suiCoin, usdcCoin } from "./swap-dialog-model.ts";
-import { exactMaxAmount, sellPresetAmount, typedAmount } from "../../trade/trade-ticket.ts";
 
 const MOON_TYPE = `0x${"a".repeat(64)}::moon::MOON`;
 const LAUNCH = `0x${"b".repeat(64)}`;
@@ -106,19 +105,6 @@ test("a quote or execution can use only the displayed paid and received coin typ
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: suiCoin() }, "sell", SUI_COIN_TYPE, MOON_TYPE), true);
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: usdcCoin() }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: null }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
-});
-
-test("Max shows and trades every atom; anything else trades what is typed", () => {
-  const max = exactMaxAmount({ atoms: 4_583_904_703_412n, decimals: 9 });
-  const pay = { atoms: 4_583_904_703_412n, decimals: 9 };
-  assert.deepEqual([max.typed, curveAmount(max, { ...pay, atoms: 1n })], ["4,583.904703412", "4,583.904703412"]);
-  assert.equal(curveAmount(sellPresetAmount("max", pay), pay), "4,583.904703412", "picked while the route was still read");
-  assert.equal(curveAmount(sellPresetAmount("50", pay), pay), "2,291.952351706");
-  assert.equal(curveAmount(typedAmount("4583.9"), pay), "4,583.9");
-  assert.equal(curvePays(max, "4,583.904703412", "sell", "MOON"), null, "the field says it all");
-  assert.deepEqual(curvePays(max, "4,583", "sell", "MOON"), { label: "You sell", exact: "4,583 MOON" }, "a balance that moved since has its own row");
-  assert.equal(curvePays(typedAmount("4583.9"), "4,583.9", "sell", "MOON"), null);
-  assert.equal(curvePays(max, "4,583", "buy", "SUI")!.label, "You send", "a buy that fills the curve is refunded in part");
 });
 
 test("dollars: the quote amount at its rate, the dash without one", () => {

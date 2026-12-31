@@ -27,9 +27,9 @@ import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.t
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { parseTradeAmount, type ParsedAmount } from "../amount.ts";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
-import { pickedTradePreset, tradePresetAmount } from "../trade-display.ts";
 import {
   capAway,
+  evenSplit,
   capTexts,
   DCA_MAX_TRADES,
   dcaBlock,
@@ -74,7 +74,8 @@ import { refreshWalletCoinBalance, useWalletCoinBalance, walletCoinBalanceReader
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
 import { defaultPayCoin } from "#web/components/social/coins/pay-route.ts";
-import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
+import { BALANCE_FAILED, parseAtoms, sellPresetAtoms, typedPreset } from "#web/components/social/trade/trade-ticket.ts";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
@@ -170,7 +171,12 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
   const unread = block === null && swapping && balance === null;
-  return { amount, setAmount, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
+  /** What a share of the balance fills in. Only a DCA of the coin it spends is held to an even split. */
+  const share = (pick: AmountPick) => {
+    const atoms = sellPresetAtoms(pick, { atoms: funds.spendable ?? BigInt(0), decimals: pay.decimals });
+    return atomsGrouped(mode === "dca" && !swapping ? evenSplit(atoms, trades) : atoms, pay.decimals);
+  };
+  return { amount, setAmount, share, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
 }
 
 function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, amount: bigint): LimitDraft {
@@ -641,15 +647,15 @@ function orderPay({ id, invalid, short, label, form, pay: { type, decimals, symb
   label: string; form: OrderForm; pay: PayCoin; unit: ReactNode; locked: boolean;
   usdEach: number | null;
 }>): TicketPay {
-  const { amount, setAmount, funds: { balance, spendable } } = form;
+  const { amount, setAmount, share, funds: { balance, spendable } } = form;
   return {
     label, labelFor: `${id}-order-amount`, value: amount, symbol, dollar: dollarCoin(type), coin: unit,
     balance: balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />,
     amount: <TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
       disabled={locked} {...decimalFieldProps(setAmount)} />,
     usd: dollarLine(amount, usdEach),
-    presets: <AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
-      onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />,
+    presets: <AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => typedPreset(amount, (text) => parseAtoms(text, decimals), share, percents)}
+      onPick={(preset) => setAmount(preset === null ? "" : share(preset))} />,
   };
 }
 

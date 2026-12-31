@@ -11,6 +11,7 @@ import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
+import { dice, randomEdit, shownAtoms } from "../../../../test/fixtures/social/random-edits.ts";
 import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
 import type { CoinSheetTrading, TradeAsk } from "./SwapForm";
 import type { TradeSideRequest } from "./coin-trade-visibility.ts";
@@ -644,11 +645,11 @@ for (const host of ["swap", "rail"] as const) test(`an order being placed keeps 
 for (const host of ["swap", "rail"] as const) test(`a price that drops out keeps the ticket and what was typed, and nothing is sent until it is back: ${host}`, async (t) => {
   const { asked, signers } = orderDesk(t, refused);
   const { type, press, text, field, shown, ticket } = await openTicket(t, { tab: "DCA", side: "sell", signers, host });
-  await type("amount", "500000");
+  await type("amount", "490000");
   await type("count", "7");
   await act(async () => pauseMarket(coin.coinType));
   assert.equal(shown(), ticket, "the same ticket");
-  assert.deepEqual([field("amount").value, field("count").value], ["500000", "7"]);
+  assert.deepEqual([field("amount").value, field("count").value], ["490000", "7"]);
   assert.equal(text("[data-trade]"), "Waiting for the price");
   await press("[data-trade]");
   assert.equal(asked.length, 0);
@@ -1321,4 +1322,37 @@ test("a network fee asked about once the trader is on Limit is not waiting for t
   await press();
   await waitFor(() => asks.length === 2, "the next press", 5_000);
   assert.deepEqual(asks.map(({ maxFeeMist }) => maxFeeMist), [null, null]);
+});
+
+// Astra, 2026-12-31: a DCA could spend less than its total, and a field that read one amount could place another.
+for (const host of ["swap", "rail"] as const) for (const [tab, seed] of [["Limit", 21], ["DCA", 22]] as const) test(`${tab} spends to the last atom what its field shows, through any edits and shares: ${host}`, async (t) => {
+  const roll = dice(seed);
+  const { asked, signers } = orderDesk(t, refused);
+  const { type, field, ticket, text, press } = await openTicket(t, { tab, side: "sell", signers, host, listed: PLENTY });
+  const input = field("amount");
+  const wrong = () => ticket.querySelector("[data-trade]")!.getAttribute("aria-disabled") === "true";
+  let sent = 0;
+  for (let round = 0; round < 60; round += 1) {
+    if (tab === "DCA") await type("count", String(2 + roll(254)));
+    if (roll(4) === 0) {
+      const shares = [...ticket.querySelectorAll<HTMLButtonElement>("button")].filter((one) => /^(?:\d+%|Max)$/.test(one.textContent!) && !one.disabled);
+      await act(async () => shares[roll(shares.length)]!.click());
+    } else {
+      input.focus();
+      for (let edits = roll(4); edits >= 0; edits -= 1) await act(async () => { randomEdit(input, roll); });
+    }
+    const shown = () => shownAtoms(input.value, coin.decimals);
+    // A total that does not split evenly is written anew by its own press, and only then sent.
+    if (/^Use /.test(text("[data-trade]")!)) {
+      await press("[data-trade]");
+      assert.equal(asked.length, sent, "filling an amount in sends nothing");
+    }
+    const [reads, says] = [shown(), text("[data-trade]")!];
+    await press("[data-trade]");
+    if (asked.length === sent) { assert.doesNotMatch(says, /^Place/, `"${input.value}" was not sent`); assert.ok(wrong() || !/^Place/.test(says)); continue; }
+    sent += 1;
+    assert.equal(asked.at(-1)!.allocateCoinAmount, `${reads}n`, `"${input.value}" was on screen`);
+    if (tab === "DCA") assert.equal(BigInt(String(asked.at(-1)!.coinPerTradeAmount).slice(0, -1)) * BigInt(field("count").value), reads);
+  }
+  assert.ok(sent >= 10, `only ${sent} orders`);
 });

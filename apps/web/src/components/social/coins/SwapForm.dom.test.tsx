@@ -5,6 +5,7 @@ import test from "node:test";
 import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS, DEFAULT_SWAP_MODE } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
+import { dice, randomEdit, shownAtoms } from "../../../../test/fixtures/social/random-edits.ts";
 
 import type { WalletCoinView } from "./coin-model";
 import type { TradeAsk } from "./SwapForm";
@@ -649,9 +650,11 @@ test("an amount over the balance is said once, on the button: the price server's
     )));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
   };
-  await show("999999999999");
+  await show("9999999999");
   assert.equal(container.querySelector("[data-trade]")!.textContent, `Not enough ${inCoin.symbol}`);
   assert.equal(container.querySelector('[role="alert"]')?.textContent ?? "", "");
+  await show("999999999999");
+  assert.equal(container.querySelector("[data-trade]")!.textContent, "Enter a smaller amount", "more than Sui can count");
   await show("1");
   await waitFor(() => /invalid_request/.test(container.querySelector('[role="alert"]')?.textContent ?? ""), "the same refusal of an amount the wallet has");
 });
@@ -918,3 +921,52 @@ for (const side of ["buy", "sell"] as const) {
     }
   });
 }
+
+// Astra, 2026-12-31: the field's text and the amount that was paid were kept apart, and could differ.
+for (const seed of [11, 12, 13]) test(`a trade pays what its field shows, through any edits, shares and new balances: seed ${seed}`, async t => {
+  const { container, root, client } = keyboardPage(t);
+  const roll = dice(seed);
+  const [pays, gets] = [{ ...FIXTURE_COINS[1]!, atoms: 412_380_000_000n }, FIXTURE_COINS[0]!];
+  const paid: string[] = [];
+  function Screen({ atoms }: Readonly<{ atoms: bigint }>) {
+    const [field, setField] = useState<TradeAmount>(() => typedAmount("1"));
+    return <SwapForm active inCoin={{ ...pays, atoms }} outCoin={gets} field={field} onField={setField} detail={false} onDetail={() => {}}
+      onFlip={() => {}} onPick={() => {}} walletFee="sponsored" hidden={false}
+      trading={{ signedIn: true, onSignIn() {}, listCoins: async () => [],
+        requestQuote: async (ask) => ({ status: "ok", body: fixtureQuote(ask, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
+        trade: async ({ quote }) => { paid.push(quote.amount_in!); return { status: "failed", code: "rejected", message: "No" }; } }} />;
+  }
+  let atoms = pays.atoms;
+  const draw = () => act(async () => root.render(withQueryClient(client, <Screen atoms={atoms} />)));
+  await draw();
+  const input = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  let sent = 0;
+  for (let round = 0; round < 40 || sent < 5; round += 1) {
+    assert.ok(round < 200, `only ${sent} trades`);
+    if (roll(3) === 0) {
+      const shares = [...container.querySelectorAll<HTMLButtonElement>("button")].filter((one) => /^(?:\d+%|Max)$/.test(one.textContent!) && !one.disabled);
+      await act(async () => shares[roll(shares.length)]!.click());
+    } else {
+      input.focus();
+      for (let edits = roll(4); edits >= 0; edits -= 1) await act(async () => { randomEdit(input, roll); });
+    }
+    if (roll(3) === 0) { atoms = 1n + BigInt(roll(2 ** 31)) * BigInt(1 + roll(400)); await draw(); }
+    const shown = input.value;
+    const reads = shownAtoms(shown, pays.decimals);
+    if (reads === null || reads === 0n || reads > atoms) {
+      assert.ok(isOff(button), `"${shown}" of ${atoms} is no trade: ${button.textContent}`);
+      await act(async () => button.click());
+      assert.equal(paid.length, sent, `"${shown}" was sent`);
+      continue;
+    }
+    if (sent >= 5) continue;
+    await waitFor(() => !isOff(button) || /Try another|least|Not enough/.test(button.textContent!), `a price for "${shown}"`, 5_000);
+    if (isOff(button)) continue;
+    await pressTrade(button, client);
+    await waitFor(() => paid.length > sent, `the trade of "${shown}"`, 5_000);
+    sent += 1;
+    assert.equal(paid.at(-1), String(reads), `"${shown}" was on screen`);
+    assert.equal(input.value, shown);
+  }
+});

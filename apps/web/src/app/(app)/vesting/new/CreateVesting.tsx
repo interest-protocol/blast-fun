@@ -552,7 +552,7 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
       </FieldGroup>
       <div className={createStyles.amountFooter}>
         <AmountPresets aria-label="Amount shortcuts" disabled={!coin || !balance} off={(pick) => figure(pick) === "0"}
-          onPick={(pick) => update({ total: figure(pick) })} selected={(percents) => typedPreset(draft.total, typedAtoms, figure, percents)} />
+          onPick={(pick) => update({ total: pick === null ? "" : figure(pick) })} selected={(percents) => typedPreset(draft.total, typedAtoms, figure, percents)} />
       </div>
       <FieldError form={form} field="total" />
     </>
