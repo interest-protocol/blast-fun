@@ -3,6 +3,7 @@ import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasOddCharacter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
+import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
@@ -229,6 +230,11 @@ export function coinAmt(coin: Pick<WalletCoinView, "symbol">, amount: number): s
   return amountWith(coinQuantity(amount), coin.symbol);
 }
 
+/** The same with every digit, for what is about to be sent: `1.0004 SUI`. */
+export function exactCoinAmt(coin: Pick<WalletCoinView, "symbol" | "decimals">, atoms: bigint): string {
+  return amountWith(groupDigits(exactText({ n: atoms, scale: coin.decimals })), coin.symbol);
+}
+
 /**
  * The line under a coin's name in a list (the design's `coinSub`): the
  * amount, and the ticker only when the name is not already the ticker — so
@@ -378,7 +384,7 @@ export function withdrawCheck(input: Readonly<{
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;
   const minimum = coin.coinType === USDC_COIN_TYPE ? USDC_MIN_WITHDRAW_ATOMS : 1n;
   const prompt = withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
-  return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, v)}`, message, bad, recipientValid: ok, value, atoms };
+  return { ready: prompt === null, label: prompt ?? `Withdraw ${exactCoinAmt(coin, atoms ?? 0n)}`, message, bad, recipientValid: ok, value, atoms };
 }
 
 /** Why the wallet on screen cannot make a withdrawal another of the account's wallets can. */

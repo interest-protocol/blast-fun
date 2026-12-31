@@ -107,7 +107,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   assert.equal(home.wallet.requests().length, 0);
 });
 
-test("desktop: a withdrawal sent while the drawer closes shows its receipt", async (t) => {
+test("desktop: a withdrawal the wallet approves after the drawer is closed sends nothing, and says so", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
@@ -121,14 +121,14 @@ test("desktop: a withdrawal sent while the drawer closes shows its receipt", asy
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-closed"), "");
 
+  await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
+  assert.equal(await root.count(), 1, "the answer comes while the drawer is still animating");
   await home.wallet.approve();
-  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
-  await receipt.waitFor();
-  assert.ok(await receipt.getByRole("link", { name: "View" }).getAttribute("href"));
-  assert.equal(await root.count(), 1, "the receipt arrives while the drawer is still animating");
+  await page.clock.runFor(5_000);
+  assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).count(), 0);
 });
 
-test("desktop: resizing during a wallet withdrawal preserves the receipt and resets the drawer", async (t) => {
+test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
@@ -148,9 +148,8 @@ test("desktop: resizing during a wallet withdrawal preserves the receipt and res
   const sheet = page.locator("#wl-sheet");
   const firstAction = sheet.getByRole("button", { name: "Deposit", exact: true });
   await firstAction.and(page.locator(":focus")).waitFor();
+  await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
   await home.wallet.approve();
-  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
-  await receipt.getByRole("link", { name: "View" }).waitFor();
   assert.equal(await opener.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
@@ -167,7 +166,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Deposit");
     const root = panel(home.page, frame);
-    await root.locator(".ws-av").waitFor({ timeout: 10_000 });
+    // Until the address is read, its place holds a skeleton of the same length.
+    await root.locator(".ws-av").filter({ hasText: VIEWER.address }).waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
     await root.getByRole("button", { name: "Copy address" }).click();
@@ -292,6 +292,29 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.wallet.approve();
     await root.locator(".ws-stt").filter({ hasText: "Sent" }).waitFor({ timeout: 10_000 });
     assert.match(await root.locator(".ws-sts").innerText(), /2 SUI to 0x5c3e…9999/);
+  });
+
+  test(`${frame}: Withdraw names every digit it sends, and a wallet that approves after it is closed sends nothing`, async (t: TestContext) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const { page } = home;
+    await openWallet(home, frame, "Withdraw");
+    await pick(page, frame, "sui");
+    const root = panel(page, frame);
+    await root.locator("#ws-wd-amt").fill("1.0004");
+    await root.locator("#ws-wd-to").fill(FRIEND);
+    await root.locator("#ws-wd-go").filter({ hasText: "Withdraw 1.0004 SUI" }).click();
+    const request = await home.wallet.next();
+    const sends: string[] = [];
+    page.on("request", (sent) => { if (sent.url().endsWith("/execute")) sends.push(sent.url()); });
+    const atoms = (1_000_400_000n).toString(16).padStart(16, "0").match(/../g)!.reverse().join("");
+    assert.ok(Buffer.from(request.bytes, "base64").toString("hex").includes(atoms), "what the wallet is asked to sign");
+    await page.keyboard.press("Escape");
+    // The message first: it goes by itself after a few seconds.
+    await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
+    await root.waitFor({ state: "detached" });
+    await home.wallet.approve();
+    await page.evaluate(async () => { for (let count = 0; count < 10; count += 1) await new Promise(requestAnimationFrame); });
+    assert.deepEqual(sends, []);
   });
 
   test(`${frame}: a rejected signature shows why and sends nothing`, async (t: TestContext) => {

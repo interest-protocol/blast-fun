@@ -1,4 +1,4 @@
-import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { gatedFetch, type GatedInit } from "#web/lib/api-gate-client.ts";
 import { responseDiagnostic } from "#web/lib/errors.ts";
 
 import { socialRequestAuth, type AccessTokenSource, type SocialRequestAuth } from "./social-fetch.ts";
@@ -11,7 +11,12 @@ export type ApiResult<Body> =
   | Readonly<{ status: "refused"; code: string; retryAfterSeconds: number | null; reasons?: readonly string[]; httpStatus?: number; requestId?: string }>
   | Readonly<{ status: "error"; code?: string; httpStatus?: number; requestId?: string }>;
 
-export type SocialApiOptions = Readonly<{ getAccessToken: TokenSource; fetch?: typeof globalThis.fetch }> & BusyOptions;
+export type SocialApiOptions = Readonly<{
+  getAccessToken: TokenSource;
+  /** Ends a call that has not gone out yet (`isUnsent`). One on its way is followed to its answer. */
+  leave?: AbortSignal;
+  fetch?: typeof globalThis.fetch;
+}> & BusyOptions;
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -145,6 +150,10 @@ function transportFailureCode(signal?: AbortSignal): string {
   return signal?.aborted ? "request_cancelled" : "network_unavailable";
 }
 
+const UNSENT = { status: "refused", code: "request_cancelled", retryAfterSeconds: null } as const;
+/** Whether `leave` ended the call before it went out. */
+export const isUnsent = (answer: ApiResult<unknown>): boolean => answer === UNSENT;
+
 /** An action is sent again while Blast is busy. A read is not: whoever reads has its own retry (`shouldRetry`). */
 export function callSocialApi<Body>(
   options: SocialApiOptions,
@@ -165,7 +174,9 @@ async function sendSocialApi<Body>(
   const request = options.fetch ?? gatedFetch;
   const send = async (auth: SocialRequestAuth): Promise<Response> => {
     const payload = socialRequestBody(init);
+    const gate: GatedInit = options.leave ? { retrySignal: options.leave } : {};
     return request(path, {
+      ...gate,
       ...payload,
       method: init.method,
       cache: "no-store",
@@ -180,6 +191,7 @@ async function sendSocialApi<Body>(
   };
   const auth = await socialRequestAuth(options.getAccessToken);
   if (options.signal?.aborted) return { status: "error", code: "request_cancelled" };
+  if (options.leave?.aborted) return UNSENT;
   if (!auth) return { status: "error", code: "authentication_unavailable" };
   let response: Response;
   let body: unknown;
@@ -192,7 +204,7 @@ async function sendSocialApi<Body>(
     if (response.status === 401 && socialErrorBody(body)?.code === "unauthorized") {
       const again = await socialRequestAuth(options.getAccessToken);
       // The same token again would only be refused again.
-      if (again?.headers.authorization && again.headers.authorization !== auth.headers.authorization && !options.signal?.aborted) {
+      if (again?.headers.authorization && again.headers.authorization !== auth.headers.authorization && !options.signal?.aborted && !options.leave?.aborted) {
         response = await send(again);
         body = await response.json().catch(() => null);
       }

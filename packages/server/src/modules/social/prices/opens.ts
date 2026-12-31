@@ -47,16 +47,20 @@ function openAtSql(coin: string, cutoff: string): string {
   return `coalesce(${sources.map((source) => `(${source})`).join(",\n      ")})`;
 }
 
-/** $1 coin type, $2 the chain clock, $3 the checkpoint, $4 to $6 a listed coin's pool, or nulls: its USD price at each period's start. */
-export const PRICE_OPENS_SQL = `SELECT ${PRICE_OPEN_WINDOWS.map((name) =>
-  `trim_scale(${openAtSql("$1::text", `($2::bigint - ${PRICE_WINDOW_MS[name]})`)})::text AS "${name}"`).join(",\n    ")}`;
+/**
+ * $1 coin type, $2 the chain clock, $3 the checkpoint, $4 to $6 a listed coin's pool, or nulls: its USD price at each period's start.
+ * The sources are written once and run for each period. Written out for all five, planning them took far longer than running them.
+ */
+export const PRICE_OPENS_SQL = `SELECT period.name, trim_scale(${openAtSql("$1::text", "period.cutoff")})::text AS usd
+  FROM (SELECT p.name, $2::bigint - p.ms AS cutoff
+    FROM (VALUES ${PRICE_OPEN_WINDOWS.map((name) => `('${name}', ${PRICE_WINDOW_MS[name]}::bigint)`).join(", ")}) p(name, ms)) period`;
 assertChainReadThroughViews(PRICE_OPENS_SQL);
 
 /** The coin's opening prices, null for a period it had no price before. */
 export async function readPriceOpens(db: ReadableDatabase, coin: string, clockMs: number, checkpoint: number): Promise<SocialPriceOpens> {
   const listed = poolDetails().find((entry) => entry.coinType === coin);
-  const { rows } = await db.read<SocialPriceOpens>(PRICE_OPENS_SQL, [
+  const { rows } = await db.read<Readonly<{ name: string; usd: string | null }>>(PRICE_OPENS_SQL, [
     coin, clockMs, checkpoint, listed?.poolKey ?? null, listed?.quote.coinType ?? null, listed ? listed.decimals - listed.quote.decimals : null,
   ]);
-  return rows[0]!;
+  return Object.fromEntries(rows.map((row) => [row.name, row.usd])) as SocialPriceOpens;
 }
