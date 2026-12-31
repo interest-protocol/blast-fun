@@ -36,6 +36,7 @@ registerHooks({
 const { SocialSession } = await import("./SocialSession");
 const { useSocialAccount } = await import("./use-social-account");
 const { useSocialViewer } = await import("./SignInGate");
+const { pageReader, whenReaderChanges } = await import("./page-reader.ts");
 
 test("a blocked account preference returns a recoverable switch failure", async (t) => {
   const dom = new JSDOM("", { url: "https://blast.test" });
@@ -125,6 +126,11 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(currentAccountId(), ACCOUNT_A);
     assert.equal(current.sessionIdentity, "principal-A");
     assert.equal(viewer.sessionIdentity, "principal-A");
+    // What the page's shared reads are asked under, before the account itself has loaded too.
+    const token = async () => (await pageReader(AbortSignal.timeout(1_000)))();
+    let taken = 0;
+    whenReaderChanges(() => { taken += 1; });
+    assert.equal(await token(), "principal-A");
     const accountQuery = client.getQueryCache().find({ queryKey: queryKeys.me.account("principal-A"), exact: true });
     assert.equal(accountQuery?.getObserversCount(), 1, "only the session observes the account query");
     const unchanged = current;
@@ -145,6 +151,7 @@ test("production SocialSession publishes a new principal during a held then refu
     assert.equal(current.sessionIdentity, "principal-B");
     assert.equal(current.status, "loading");
     assert.equal(viewer.sessionIdentity, "principal-B");
+    assert.deepEqual([await token(), taken], ["principal-B", 1]);
     assert.equal(current.account, null);
     assert.equal(client.getQueryData(["blast", "me", "private"]), undefined);
     await act(async () => {
