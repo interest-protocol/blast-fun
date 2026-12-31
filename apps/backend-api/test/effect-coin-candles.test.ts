@@ -430,7 +430,14 @@ for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
         coverage: { balance_history: "full", past_from_ms: 0 },
         provenance: { timestamp_ms: 1794355200000 },
       })
-    : JSON.stringify({ ...CANDLE_PAGE, wallets_checkpoint: 100, trades: [], holders: [], traders: [], wallet: null });
+    : JSON.stringify({
+        ...CANDLE_PAGE,
+        wallets_checkpoint: 100,
+        trades: [],
+        holders: [],
+        traders: [],
+        wallet: null,
+      });
   test(`Effect relays the admitted market read ${label}`, async () => {
     const runtime = createEffectHttp({
       upstream: () => ({
