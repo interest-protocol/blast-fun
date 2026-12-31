@@ -47,7 +47,7 @@ test("the second node is asked only when the first cannot answer", async () => {
   assert.equal(await proves(NODE_DOWN, aliasNode({ [address]: [replacement] })), false, "the second node knows of the replacement too");
   assert.equal(await proves(aliasNode({ [address]: [replacement] }), aliasNode()), false, "a refusal is final");
   assert.equal(await proves(aliasNode(), unasked), true);
-  await assert.rejects(proves(failing(Object.assign(new Error("bad input"), { code: "INVALID_ARGUMENT" })), unasked), /bad input/);
+  await assert.rejects(proves(failing(Object.assign(new Error("bad input"), { code: "INVALID_ARGUMENT" })), aliasNode()), /bad input/, "a refused input is final");
   await assert.rejects(proves(NODE_DOWN, failing(new Error("also down"))), /node down/, "nobody could say");
 });
 
