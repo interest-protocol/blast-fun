@@ -1,5 +1,5 @@
 import type { PadHomeReader } from "./pad-home.ts";
-import { visibleMarketPage } from "./visible-page.ts";
+import { visibleMarketPage, visiblePadCoins } from "./visible-page.ts";
 import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -26,7 +26,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PAD_COINS_QUERY, PAD_PAGE_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradesPath } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, answersPadList, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath, type PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { PAD_HOME_PADS, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
@@ -64,6 +64,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /pads/coins` and `/pads/coins/{launch_id}` (the iPhone app) | `/v1/pads/coins…`       | `launchpad_market_coin`     |
  * | `GET /pads/home` or `?pad=` (the iPhone app)  | kept ready from `/v1/pads/coins` (pad-home.ts) | `launchpad_market_coin` |
  * | `GET /pads/coins/{launch_id}/{candles, trades or holders}` | the same under `/v1`          | that read's own, as above   |
+ * | `GET /pads/coins/{launch_id}/traders` and `/pads/coins/{launch_id}/wallets/{address}` | the same under `/v1` | `launchpad_market_wallets` |
  *
  * A visible tab re-reads each destination every 15 s (`useMarketPoll`): one
  * holder page, Activity's pages and flow, and the fees; the chart takes trades
@@ -120,6 +121,7 @@ export const MARKET_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
 export type MarketRouteName =
   | "coin"
   | "holders"
+  | "wallets"
   | "links"
   | "distributions"
   | "activity"
@@ -141,6 +143,7 @@ export type MarketRouteName =
 export const MARKET_ROUTE_BUCKETS: Readonly<Record<MarketRouteName, LaunchpadMarketRateBucket>> = Object.freeze({
   coin: "launchpad_market_coin",
   holders: "launchpad_market_holders",
+  wallets: "launchpad_market_wallets",
   links: "launchpad_market_links",
   distributions: "launchpad_market_distributions",
   activity: "launchpad_market_activity",
@@ -219,7 +222,7 @@ function upstreamFailure(status: number): Response {
 }
 
 /** The query, refused when it repeats a key or holds one `allowed` does not name. */
-function query(params: URLSearchParams, allowed: readonly string[]): ReadonlyMap<string, string> {
+export function marketQuery(params: URLSearchParams, allowed: readonly string[]): ReadonlyMap<string, string> {
   const values = new Map(params);
   if (values.size !== params.size) throw new InvalidParameter("a query parameter is repeated");
   for (const key of values.keys()) {
@@ -242,6 +245,8 @@ type Matched = Readonly<{
   cache: (body: unknown) => string;
   /** Whether a 200's body is what was asked; one that is not is refused, never relayed. */
   answers?: (body: unknown) => boolean;
+  /** A list of pad coins that leaves out the launches this site shows nowhere. */
+  listed?: true;
   /** The hint's checkpoint (`at`) once `path` accepted it. */
   at?: () => number | undefined;
 }>;
@@ -252,7 +257,7 @@ const privateCache = () => PRIVATE_NO_STORE;
 
 /** A page request's `limit` and `cursor`, the only query keys a list page sends. */
 function page(params: URLSearchParams): Readonly<{ limit: string | null; cursor: string | null }> {
-  const q = query(params, ["limit", "cursor"]);
+  const q = marketQuery(params, ["limit", "cursor"]);
   return { limit: q.get("limit") ?? null, cursor: q.get("cursor") ?? null };
 }
 
@@ -267,7 +272,7 @@ const WALLET_READS: Readonly<Record<string, Readonly<{ route: MarketRouteName; p
 function matchRewardsRead([first, id, read]: readonly string[], params: URLSearchParams): Matched | null {
   if (id === undefined || read === undefined) return null;
   if (first === "launches" && read === "rewards") {
-    return { route: "rewards", path: () => (query(params, []), launchRewardsPath(id)), cache: shortCache };
+    return { route: "rewards", path: () => (marketQuery(params, []), launchRewardsPath(id)), cache: shortCache };
   }
   if (first === "launches" && read === "reward-rounds") {
     return { route: "reward_rounds", path: () => rewardRoundsPath(id, page(params)), cache: shortCache };
@@ -283,12 +288,12 @@ function matchRewardsRead([first, id, read]: readonly string[], params: URLSearc
 function matchPartnerRead([first, second, third]: readonly string[], params: URLSearchParams): Matched | null {
   if (first === "launchpad") {
     return second === "policy" && third === undefined
-      ? { route: "policy", path: () => (query(params, []), LAUNCHPAD_POLICY_PATH), cache: shortCache }
+      ? { route: "policy", path: () => (marketQuery(params, []), LAUNCHPAD_POLICY_PATH), cache: shortCache }
       : null;
   }
   if (first !== "partners") return null;
   if (second === undefined) return { route: "partners", path: () => partnersPath(page(params)), cache: shortCache };
-  if (third === undefined) return { route: "partner", path: () => (query(params, []), partnerPath(second)), cache: shortCache };
+  if (third === undefined) return { route: "partner", path: () => (marketQuery(params, []), partnerPath(second)), cache: shortCache };
   return third === "launches"
     ? { route: "partner_launches", path: () => partnerLaunchesPath(second, page(params)), cache: shortCache }
     : null;
@@ -312,7 +317,7 @@ function creatorClaimsRead(params: URLSearchParams): Matched {
   return {
     route: "creator_claims",
     path: () => {
-      const q = query(params, ["recipient", "account", "limit", "cursor"]);
+      const q = marketQuery(params, ["recipient", "account", "limit", "cursor"]);
       return marketCreatorClaimsPath(q.get("recipient"), q.get("account"), { limit: q.get("limit"), cursor: q.get("cursor") });
     },
     cache: privateCache,
@@ -343,10 +348,17 @@ export function candleCache(to: number | undefined, at?: number, committedMs = m
   };
 }
 
-/** The checkpoint an answer body reflects, or null when it names none. */
-function answeredAt(body: unknown): number | null {
-  const checkpoint = (body as { provenance?: { checkpoint?: unknown } } | null)?.provenance?.checkpoint;
-  return typeof checkpoint === "number" ? checkpoint : null;
+/**
+ * The checkpoint an answer body reflects, or null when it names none. What wallets did and made is counted a moment
+ * after the trades themselves: a list that says how far that is (`wallets_checkpoint`) reflects no more than it, and no
+ * checkpoint at all while it says `null`, that it can't tell.
+ */
+export function answeredAt(body: unknown): number | null {
+  const { provenance, wallets_checkpoint: wallets } = (body ?? {}) as { provenance?: { checkpoint?: unknown }; wallets_checkpoint?: unknown };
+  const checkpoint = provenance?.checkpoint;
+  if (typeof checkpoint !== "number") return null;
+  if (wallets === undefined) return checkpoint;
+  return typeof wallets === "number" ? Math.min(checkpoint, wallets) : null;
 }
 
 function reachedCheckpoint(body: unknown, at: number | undefined): boolean {
@@ -379,6 +391,7 @@ function match(segments: readonly string[], params: URLSearchParams, checkpoints
     },
     cache: (body) => (reachedCheckpoint(body, at) ? matched.cache(body) : PRIVATE_NO_STORE),
     answers: matched.answers,
+    listed: matched.listed,
     at: () => (Number.isFinite(at) ? at : undefined),
   };
 }
@@ -419,7 +432,7 @@ function linksRoute(coinType: string, params: URLSearchParams): Matched {
   return {
     route: "links",
     path: () => {
-      const day = query(params, ["day"]).get("day");
+      const day = marketQuery(params, ["day"]).get("day");
       atMs = day === undefined ? undefined : endOfDay(day);
       return marketLinksPath(coinType, atMs);
     },
@@ -447,17 +460,17 @@ export function marketHoldersPath(coinType: string, limitValue: string | undefin
 /** A coin's routes: its summary (the page's live market cap, volume and holder count), its candles and trades on every pool, its holder snapshot and its linked holders. */
 function coinRoute(coinType: string, sub: string | undefined, params: URLSearchParams): Matched | null {
   if (sub === undefined) {
-    return { route: "coin", path: () => (query(params, []), marketCoinPath(coinType)), cache: shortCache };
+    return { route: "coin", path: () => (marketQuery(params, []), marketCoinPath(coinType)), cache: shortCache };
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
   if (sub === "trades") return tradesRoute(params, (request) => coinTradesPath(coinType, request));
   if (sub === "links") return linksRoute(coinType, params);
-  if (sub === "distributions") return { route: "distributions", path: () => (query(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
+  if (sub === "distributions") return { route: "distributions", path: () => (marketQuery(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
   return {
     route: "holders",
     path: () => {
-      const q = query(params, ["view", "limit", "cursor"]);
+      const q = marketQuery(params, ["view", "limit", "cursor"]);
       if (q.get("view") !== "snapshot") throw new InvalidParameter("view must be snapshot");
       return marketHoldersPath(coinType, q.get("limit"), q.get("cursor"));
     },
@@ -470,7 +483,7 @@ function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => 
   return {
     route: "candles",
     path: () => {
-      const q = query(params, ["interval", "from", "to", "limit"]);
+      const q = marketQuery(params, ["interval", "from", "to", "limit"]);
       const interval = q.get("interval");
       if (!z.enum(CANDLE_INTERVALS).safeParse(interval).success) throw new InvalidParameter(`interval must be one of ${CANDLE_INTERVALS.join(", ")}`);
       to = number(q.get("to"), MILLIS, "to");
@@ -493,7 +506,7 @@ function tradesRoute(params: URLSearchParams, path: (request: TradeRequest) => s
   return {
     route: "trades",
     path: () => {
-      const q = query(params, ["before", "limit", "min_usd"]);
+      const q = marketQuery(params, ["before", "limit", "min_usd"]);
       const before = q.get("before");
       const limit = number(q.get("limit"), LIMIT, "limit");
       const minUsd = tradeMinUsd(q.get("min_usd"));
@@ -526,7 +539,7 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
     if (!isVenue(venue)) return null;
     return {
       route: "pool",
-      path: () => (query(params, []), marketPoolPath(venue, poolId)),
+      path: () => (marketQuery(params, []), marketPoolPath(venue, poolId)),
       cache: shortCache,
     };
   case "candles":
@@ -539,19 +552,44 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
   }
 }
 
-/** Every launchpad's coins, for the iPhone app: the list, a coin, and its candles, trades and holders. */
-function padRoute([list, launchId, sub, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
-  if (list !== "coins" || rest.length > 0) return null;
-  if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(query(params, PAD_COINS_QUERY)), cache: shortCache };
+/** What of blast-infra's answer is this site's to publish. */
+function publishedText(route: MarketRouteName, body: unknown, text: string): string {
+  if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
+    // The published status is the writer's fields only. Review L13:
+    // `engine_id` names the engine's host (its default is the hostname); no
+    // client reads it (the status read is for provenance), so it never leaves
+    // this server. A committed reader's own diagnostics (`role`, `serveable`,
+    // …) are not part of the contract either (#575).
+    return JSON.stringify(Object.fromEntries(Object.entries(body).filter(([key]) => STATUS_FIELDS.has(key))));
+  }
+  return text;
+}
+
+/** Every launchpad's coins: the list, a coin, and its candles, trades, holders, top traders and one wallet's part in it. */
+function padRoute([list, launchId, sub, address, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
+  if (list !== "coins" || rest.length > 0 || (address === undefined) === (sub === "wallets")) return null;
+  if (launchId === undefined) {
+    const creator = params.get("creator");
+    return {
+      route: "coin", path: () => padCoinsPath(marketQuery(params, PAD_COINS_QUERY)), cache: shortCache,
+      ...(creator === null ? {} : { answers: (body) => padCoinsOf(creator, body), listed: true }),
+    };
+  }
+  const asked = new Map(params);
+  const answersList = (own: PadAmong) => ({ answers: (body: unknown) => answersPadList(own, asked, body) });
   switch (sub) {
   case undefined:
-    return { route: "coin", path: () => (query(params, []), padCoinPath(launchId)), cache: shortCache };
+    return { route: "coin", path: () => (marketQuery(params, []), padCoinPath(launchId)), cache: shortCache };
   case "candles":
     return candleRoute(params, (request) => padCandlesPath(launchId, request), padsCommitted);
   case "trades":
-    return { route: "trades", path: () => padTradesPath(launchId, query(params, PAD_PAGE_QUERY)), cache: shortCache };
+    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache, ...answersList("trades") };
   case "holders":
-    return { route: "holders", path: () => padHoldersPath(launchId, query(params, ["limit"])), cache: shortCache };
+    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache, ...answersList("holders") };
+  case "traders":
+    return { route: "wallets", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache, ...answersList("traders") };
+  case "wallets":
+    return { route: "wallets", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache, answers: (body) => padLedgerPage("wallet", body) !== null };
   default:
     return null;
   }
@@ -565,14 +603,14 @@ function route(segments: readonly string[], params: URLSearchParams): Matched | 
   const [first, second, third, fourth, ...rest] = segments;
   if (rest.length > 0 || (second === undefined && first !== "status")) return null;
   if (first === "status") {
-    return segments.length === 1 ? { route: "status", path: () => (query(params, []), MARKET_STATUS_UPSTREAM_PATH), cache: shortCache } : null;
+    return segments.length === 1 ? { route: "status", path: () => (marketQuery(params, []), MARKET_STATUS_UPSTREAM_PATH), cache: shortCache } : null;
   }
   if (first === "coins") return fourth === undefined ? coinRoute(second, third, params) : null;
   if (first === "launches" && fourth === undefined && third === "activity") {
     return {
       route: "activity",
       path: () => {
-        const q = query(params, ["view", "limit", "cursor", "wallet_labels", "label_reasons", "volume_usd"]);
+        const q = marketQuery(params, ["view", "limit", "cursor", "wallet_labels", "label_reasons", "volume_usd"]);
         if (q.has("wallet_labels") && q.get("wallet_labels") !== "true") throw new InvalidParameter("wallet_labels must be true");
         if (q.has("label_reasons") && q.get("label_reasons") !== "true") throw new InvalidParameter("label_reasons must be true");
         if (q.has("volume_usd") && q.get("volume_usd") !== "true") throw new InvalidParameter("volume_usd must be true");
@@ -612,7 +650,7 @@ const MARKET_READ_SAMPLE_RATE = 0.1;
 const TIMEOUT_MS = 3_000;
 
 export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
-  return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
+  return async function relay(path: string, { route, cache, answers, listed, at }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
       upstream = dependencies.upstream();
@@ -631,13 +669,16 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
-      ({ status, text } = await visibleMarketPage(route, input, async (url) => {
+      const read = async (url: URL) => {
         if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
         const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
         return { status: response.status, text: bounded };
-      }));
+      };
+      ({ status, text } = await (listed && answers && upstream.visible
+        ? visiblePadCoins(input, upstream.visible, answers, read)
+        : visibleMarketPage(route, input, read)));
     } catch {
       metric(route, "unreachable");
       return refusal(502, "unreachable", "Market data could not be read.");
@@ -663,15 +704,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       metric(route, "not_answered");
       return refusal(503, "unavailable", "This is not available yet.", { "Retry-After": String(UNAVAILABLE_RETRY_AFTER_SECONDS) });
     }
-    if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
-      // The published status is the writer's fields only. Review L13:
-      // `engine_id` names the engine's host (its default is the hostname); no
-      // client reads it (the status read is for provenance), so it never leaves
-      // this server. A committed reader's own diagnostics (`role`, `serveable`,
-      // …) are not part of the contract either (#575).
-      text = JSON.stringify(Object.fromEntries(Object.entries(body).filter(([key]) => STATUS_FIELDS.has(key))));
-    }
-    return new Response(text, {
+    return new Response(publishedText(route, body, text), {
       status,
       headers: { "Content-Type": "application/json", "Cache-Control": status === 200 ? cache(body) : PRIVATE_NO_STORE },
     });
@@ -715,7 +748,7 @@ export function createAdmittedMarketRead(
 }
 
 function padHomeScope(params: URLSearchParams): PadHomeScope {
-  const pad = query(params, ["pad"]).get("pad");
+  const pad = marketQuery(params, ["pad"]).get("pad");
   if (pad === undefined) return "all";
   const found = PAD_HOME_PADS.find((name) => name === pad);
   if (!found) throw new InvalidParameter(`pad must be one of ${PAD_HOME_PADS.join(", ")}`);

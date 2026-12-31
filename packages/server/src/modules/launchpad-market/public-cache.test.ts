@@ -5,6 +5,7 @@ import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-r
 import { BEHIND_SHARED_MS, cachedMarketUpstream, LINKS_SHARED_MS, unpack } from "@blast/server/modules/launchpad-market/public-cache.ts";
 import { createMarketRoutes } from "@blast/server/modules/launchpad-market/routes.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
+import { hex } from "../../../../core/test/kit.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 
 const origin = "https://synthetic.invalid";
@@ -249,4 +250,89 @@ test("linked holders and distributions share for the public cache's ceiling, whi
   await upstream.fetch(`${origin}/v1/coins/0x2::sui::SUI/holders?view=snapshot&limit=25`);
   assert.deepEqual(ttls, [LINKS_SHARED_MS, LINKS_SHARED_MS, 5_000]);
   assert.ok(LINKS_SHARED_MS <= 10_000, "public-read-cache rejects a TTL above ten seconds");
+});
+
+// Fails if one viewer's read of a wallet can be answered from another's, or a creator's list can name a launch the site hides.
+test("a wallet that is named is read for each viewer, and a creator's hidden launches are left out", async () => {
+  const id = (digit: string) => `0x${digit.repeat(64)}`;
+  let reads = 0;
+  const answer = async (path: string, body: object) => {
+    const shared = cachedMarketUpstream({ origin, fetch: async () => (reads++, Response.json(body)) }, createPublicPresaleReader());
+    const visible = async (url: URL) => !url.pathname.endsWith(id("c"));
+    const routes = createMarketRoutes({ limiter: null, upstream: () => ({ ...shared, visible }) });
+    const [first] = await Promise.all([0, 1].map(() => routes.handle(new Request(`https://blast.test/api/launchpad/market/pads/coins${path}`), testClient())));
+    return first!.status === 200 ? first!.json() : first!.status;
+  };
+  const page = { wallets_checkpoint: 1, trades: [], traders: [], wallet: null };
+  for (const [path, times] of [[`trades?trader=${id("d")}`, 2], [`traders?wallet=${id("d")}`, 2], [`wallets/${id("d")}`, 2], ["traders", 1]] as const) {
+    reads = 0;
+    assert.deepEqual(await answer(`/${id("a")}/${path}`, page), page);
+    assert.equal(reads, times, path);
+  }
+});
+
+// Fails if a hidden launch takes a place anywhere, or a shown one is missing or comes twice, wherever the hidden ones are.
+test("a creator's pages have each shown launch once, whichever of them are hidden", async () => {
+  const creator = hex("d");
+  const lists: Record<string, string> = {
+    none: "ssss", start: "hhhsssss", middle: "sshhhsss", end: "ssssshhh", pages: "sshhhhhhhhss", mixed: "hsshshhhssshsh", hidden: "hhhh", empty: "",
+    // Longer than one read of blast-infra: whole reads of hidden ones, at the start, between and at the end.
+    long: `${"h".repeat(230)}${"s".repeat(7)}${"h".repeat(310)}${"sh".repeat(60)}${"h".repeat(205)}`,
+  };
+  // `later`: the list from the second read of a page on. A launch that is new comes before the others, which keep their ids.
+  const reader = (kinds: string, later = kinds) => {
+    let reads = 0;
+    const at = () => (reads > 1 ? later : kinds);
+    const idOf = (place: number) => hex((place + 1).toString(16));
+    const fetch = async (input: RequestInfo | URL) => {
+      reads += 1;
+      const now = at();
+      const { searchParams } = new URL(String(input));
+      const [limit, offset] = [Number(searchParams.get("limit") ?? 25), Number(searchParams.get("offset") ?? 0)];
+      const coins = Array.from(now, (_, place) => ({ pad: "blast", creator, launch_id: idOf(now.length - 1 - place) })).slice(offset, offset + limit);
+      return Response.json({ creator, coins, next_offset: offset + limit < now.length ? offset + limit : null });
+    };
+    const isShown = (id: string) => later[later.length - Number(BigInt(id))] === "s";
+    const upstream = { origin, fetch, visible: async (url: URL) => { const id = url.pathname.split("/")[4]; return !id || isShown(id); } };
+    const routes = createMarketRoutes({ limiter: null, upstream: () => upstream });
+    const page = async (query: string) => {
+      reads = 0;
+      const response = await routes.handle(new Request(`https://blast.test/api/launchpad/market/pads/coins?creator=${creator}${query}`), testClient());
+      const body = response.status === 200 ? await response.json() as { coins: { launch_id: string }[]; next_offset: number | null } : null;
+      return { status: response.status, ids: body?.coins.map((coin) => coin.launch_id) ?? [], next: body?.next_offset ?? null, reads };
+    };
+    return { page, shown: Array.from(kinds, (kind, place) => (kind === "s" ? [idOf(kinds.length - 1 - place)] : [])).flat() };
+  };
+  for (const [name, kinds] of Object.entries(lists)) {
+    const { page, shown } = reader(kinds);
+    for (const limit of [1, 2, 3, 7, 100]) {
+      const walked: string[] = [];
+      for (let next: number | null = 0; next !== null;) {
+        const { ids, next: following, status } = await page(`&limit=${limit}&offset=${next}`);
+        assert.equal(status, 200);
+        // Every page is full but the last, and none is empty unless nothing is shown at all.
+        assert.equal(ids.length, Math.min(limit, shown.length - next), `${name}, ${limit} a page, at ${next}`);
+        assert.equal(following, next + limit < shown.length ? next + limit : null, `${name}, ${limit} a page, at ${next}`);
+        walked.push(...ids);
+        next = following;
+      }
+      assert.deepEqual(walked, shown, `${name}, ${limit} a page`);
+    }
+    // Any place in the shown ones can be asked for, and none is behind the last.
+    for (const offset of [0, 1, shown.length - 1, shown.length, shown.length + 5]) {
+      if (offset >= 0) assert.deepEqual((await page(`&limit=2&offset=${offset}`)).ids, shown.slice(offset, offset + 2), `${name} at ${offset}`);
+    }
+    assert.deepEqual((await page("")).ids, shown.slice(0, 25));
+    const types = Array.from({ length: 2 }, (_, n) => `${hex(String(n + 1))}::a::A`).join();
+    assert.deepEqual((await page(`&coin_types=${encodeURIComponent(types)}`)).ids, shown.slice(0, 100), "coins that are named are all on one page");
+  }
+  assert.equal((await reader("s".repeat(60)).page("&limit=20&offset=20")).reads, 1, "a list without hidden ones is one read");
+  // A launch that comes between two reads of one page moves the others on: the last one of the read before comes again.
+  const list = `${"s".repeat(50)}${"h".repeat(40)}${"s".repeat(110)}`;
+  const moved = reader(list, `s${list}`);
+  const { ids } = await moved.page("&limit=100");
+  assert.deepEqual(ids, moved.shown.slice(0, 100));
+  // More than a page looks through is an error, never a list that ends too early.
+  const endless = await reader("h".repeat(5_001)).page("");
+  assert.deepEqual([endless.status, endless.reads], [502, 50]);
 });

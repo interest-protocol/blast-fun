@@ -389,6 +389,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       // The coin page's same-origin market routes (WP2), per client IP.
       launchpad_market_coin: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_holders: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
+      launchpad_market_wallets: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       launchpad_market_links: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_distributions: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       launchpad_market_activity: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
@@ -412,6 +413,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_read_prices: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
       social_read_trade_coins: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_read_portfolio: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 60 }] },
+      social_read_coin_wallets: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_read_quote: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_trade_quote_anon: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 60 }] },
       social_me_read: { scope: "account", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },

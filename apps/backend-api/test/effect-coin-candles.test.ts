@@ -305,6 +305,24 @@ const MARKET_READS = [
     MARKET_CACHE_CONTROL,
   ],
   [
+    `pads/coins/${CURVE.id}/trades?label=sniper&side=buy&min_usd=100&from=1&to=2`,
+    `pads/coins/${CURVE.id}/trades?side=buy&min_usd=100&from=1&to=2&label=sniper&pad=blast`,
+    "launchpad_market_trades",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
+    `pads/coins/${CURVE.id}/holders?sort=profit&order=asc&pnl=loss&trend=selling&offset=25`,
+    `pads/coins/${CURVE.id}/holders?sort=profit&order=asc&pnl=loss&trend=selling&offset=25&pad=blast`,
+    "launchpad_market_holders",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
+    `pads/coins/${CURVE.id}/traders?period=7d&sort=bought`,
+    `pads/coins/${CURVE.id}/traders?period=7d&sort=bought&pad=blast`,
+    "launchpad_market_wallets",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
     `launches/${CURVE.id}/activity?view=classified&wallet_labels=true&limit=00001`,
     `launches/${CURVE.id}/activity?view=classified&limit=1&wallet_labels=true`,
     "launchpad_market_activity",
@@ -412,7 +430,14 @@ for (const [path, upstreamPath, bucket, cache] of MARKET_READS) {
         coverage: { balance_history: "full", past_from_ms: 0 },
         provenance: { timestamp_ms: 1794355200000 },
       })
-    : CANDLE_BODY;
+    : JSON.stringify({
+        ...CANDLE_PAGE,
+        wallets_checkpoint: 100,
+        trades: [],
+        holders: [],
+        traders: [],
+        wallet: null,
+      });
   test(`Effect relays the admitted market read ${label}`, async () => {
     const runtime = createEffectHttp({
       upstream: () => ({

@@ -31,6 +31,7 @@ export const FIRST_PARTY_READ_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "social_read_trade_coins",
   "social_read_portfolio",
   "social_read_quote",
+  "social_read_coin_wallets",
   // The same markets for everyone who is signed in, read every second.
   "social_app_perps",
   "social_app_perps_market",

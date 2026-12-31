@@ -9,6 +9,9 @@ const HIDDEN_MARKETS = `SELECT hidden.coin_type, p.pool_id
   LEFT JOIN chain_read_v1.pools p ON p.coin_type = hidden.coin_type OR p.quote_type = hidden.coin_type
   WHERE hidden.coin_type IS NOT NULL
   UNION ALL
+  -- A sale's id is its coin's launch id among the pads.
+  SELECT s.sale_token, s.presale_id FROM chain_read_v1.presales s WHERE ${canonicalQuoteSql("s.quote_type")} = ANY($1::text[])
+  UNION ALL
   SELECT ${canonicalQuoteSql("quote_type")}, pool_id FROM chain_read_v1.pools
   WHERE ${canonicalQuoteSql("quote_type")} = ANY($1::text[]) AND quote_type <> ALL($1::text[])`;
 
@@ -23,7 +26,8 @@ export function marketVisibility(database: () => ReadableDatabase, now = Date.no
   }
   return async (url: URL) => {
     const [, , section, id, pool] = url.pathname.split("/");
-    const key = section === "pools" ? pool : section === "coins" || section === "launches" ? id : null;
+    // `/v1/pools/{venue}/{pool}` and `/v1/pads/coins/{launch}`, whose launch is its curve's pool or its sale.
+    const key = section === "pools" || section === "pads" ? pool : section === "coins" || section === "launches" ? id : null;
     if (!key) return true;
     if (!snapshot || now() >= next) {
       next = now() + 5_000;
