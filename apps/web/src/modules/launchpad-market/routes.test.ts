@@ -140,6 +140,25 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
   for (const bucket of LAUNCHPAD_MARKET_RATE_BUCKETS) assert.equal(DEFAULT_RATE_POLICIES[bucket].subjectScope, "ip", bucket);
 });
 
+// These answers are shared by everyone for a few seconds, so nothing of who asks or of whose a wallet is may be in them.
+test("a public list of a coin's wallets is blast-infra's own answer, the same for a signed-in viewer", async () => {
+  const answers = JSON.parse(readFileSync(new URL("../../../../../packages/core/test/fixtures/modules/launchpad-contract/pad-answers.json", import.meta.url), "utf8")) as Record<string, object>;
+  const headers = { cookie: "session=somebody", authorization: "Bearer somebody" };
+  for (const list of ["trades", "holders", "traders"]) {
+    for (const query of ["", ...(list === "trades" ? ["?label=whale"] : ["?offset=0"])]) {
+      const sent = JSON.stringify(answers[list]);
+      let asked = new Headers();
+      const blast = infra(() => ({ status: 200, body: sent }));
+      const fetcher = ((input: RequestInfo | URL, init?: RequestInit) => { asked = new Headers(init?.headers); return blast.fetcher(input, init); }) as typeof fetch;
+      const path = `/pads/coins/${LAUNCH}/${list}${query}`;
+      const response = await testMarketRoutes(INFRA, { fetch: fetcher }).handle(new Request(get(path), { headers }), testClient());
+      assert.equal(response.headers.get("Cache-Control"), MARKET_CACHE_CONTROL, path);
+      assert.equal(await response.text(), sent, path);
+      assert.deepEqual([asked.has("cookie"), asked.has("authorization")], [false, false], path);
+    }
+  }
+});
+
 test("one wallet's part in a coin is read for its viewer alone", async () => {
   const own = JSON.stringify({ wallets_checkpoint: 1, ...NO_ROWS });
   for (const [bucket, path, pad = ""] of [

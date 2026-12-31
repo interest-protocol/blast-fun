@@ -244,15 +244,26 @@ export function padLedgerPage(list: PadLedgerList, body: unknown, sort = "profit
   return (page(CHECKPOINT, list, sort).safeParse(body).data ?? (list === "holders" ? NOBODY_KNOWN.safeParse(body).data : undefined)) ?? null;
 }
 
-/** Whether `body` is a list that is there without the ledger too, from a reader that knows of one: its checkpoint can be `null`. */
-function isPadList(list: PadAmong, body: unknown): boolean {
-  return page(CHECKPOINT.nullable(), list, "profit").safeParse(body).success;
-}
-
 /** What a reader that knows of no ledger says of a row: there anything else is `null`, or not there. */
 const PLAIN_ROWS = { trades: PLAIN_TRADE, holders: new Set(["address", "balance", "share_bps"]) } as const;
 const plainRow = (fields: ReadonlySet<string>) =>
   z.record(z.string(), z.unknown()).refine((row) => Object.entries(row).every(([name, value]) => fields.has(name) || value === null));
+
+/** What is known of a holder without the ledger: also what the coins are worth now, and the exchange or router an address is. */
+const UNREAD_ROWS = { trades: PLAIN_TRADE, holders: new Set([...PLAIN_ROWS.holders, "value_usd", "service"]) } as const;
+/** A row of a reader whose ledger is too far back: it says of nothing else that it is so. */
+const unreadRow = (fields: ReadonlySet<string>) => z.record(z.string(), z.unknown()).refine((row) => Object.entries(row).every(([name, value]) =>
+  fields.has(name) || value === null || value === false || (Array.isArray(value) && value.length === 0)));
+
+/**
+ * Whether `body` is a list that is there without the ledger too, from a reader that knows of one: its checkpoint can be `null`. For
+ * `oneCoin` that is a ledger too far back, and the rows say nothing of what their wallets did. A list of several coins never has one.
+ */
+function isPadList(list: keyof typeof UNREAD_ROWS, body: unknown, oneCoin = true): boolean {
+  const { data } = page(CHECKPOINT.nullable(), list, "profit").safeParse(body);
+  if (!data) return false;
+  return !oneCoin || data.wallets_checkpoint !== null || z.array(unreadRow(UNREAD_ROWS[list])).nullable().safeParse(data[list]).success;
+}
 
 /** Whether `body` is a plain page of a reader that knows of no ledger: it says nothing of what its wallets hold or made. */
 function isPlainPage(list: keyof typeof PLAIN_ROWS, body: unknown): boolean {
@@ -305,7 +316,7 @@ export type PadTrade = Readonly<z.infer<typeof padTradesSchema>["trades"][number
 /** Whether `body` is the trades that `asked` names, and no other coin's, wallet's or side's: any reader's answer, held to its word like a page. */
 export function answersPadWalletTrades(asked: PadWalletTrades, body: unknown): boolean {
   const { data } = padTradesSchema.safeParse(body);
-  if (!data || !(isPlainPage("trades", body) || isPadList("trades", body))) return false;
+  if (!data || !(isPlainPage("trades", body) || isPadList("trades", body, asked.launch_ids.length === 1))) return false;
   const [wallets, coins] = [new Set<string | null>(asked.wallets), new Set(asked.launch_ids)];
   return data.trades.every((trade) => wallets.has(trade.trader) && coins.has(trade.launch_id) && trade.side === asked.side);
 }

@@ -7,15 +7,20 @@ import { answersPadList, answersPadWalletTrades, padCoinsOf, padLedgerPage, plai
 /** Answers of a blast-infra reader over its own test chain (interest-protocol/blast-infra#447), each list cut to a row of every kind. */
 const ANSWERS = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/pad-answers.json", import.meta.url), "utf8")) as Record<PadLedgerList | "creator", Record<string, unknown>>;
 
-/** Answers of the same reader's tests, cut to the rows that differ in what is `null`: every figure it can be unsure of, alone and together. */
-const UNKNOWN = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/pad-answers-unknown.json", import.meta.url), "utf8")) as readonly { list: PadLedgerList; sort?: string; body: Record<string, unknown> }[];
+/** Answers of the same reader's tests, cut to the rows that differ in what is `null`: every figure it can be unsure of, alone and together. `launch_ids`: a wallet's trades in those coins, or in all (`[]`). */
+const UNKNOWN = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/pad-answers-unknown.json", import.meta.url), "utf8")) as readonly { list: PadLedgerList; sort?: string; launch_ids?: string[]; body: Record<string, unknown> }[];
 
 test("everything blast-infra can be unsure of is taken as it says it", () => {
   assert.deepEqual([...new Set(UNKNOWN.map(({ list }) => list))].sort(), ["holders", "traders", "trades", "wallet"]);
-  for (const { list, sort, body } of UNKNOWN) {
+  for (const { list, sort, launch_ids, body } of UNKNOWN) {
     const known = body.wallets_checkpoint !== null || body.holders === null;
     assert.deepEqual(padLedgerPage(list, body, sort), known ? body : null, JSON.stringify(body));
     if (list === "wallet") continue;
+    if (launch_ids) {
+      const bought = (body.trades as { trader: string; side: string }[]).filter(({ side }) => side === "buy");
+      assert.ok(answersPadWalletTrades({ wallets: bought.map(({ trader }) => trader), launch_ids, side: "buy", limit: 25 }, { ...body, trades: bought }));
+      continue;
+    }
     const asked = new Map(sort ? [["sort", sort]] : [["limit", "25"]]);
     assert.ok(answersPadList(list, asked, body), JSON.stringify(body));
     if (list === "trades") for (const row of body.trades as Record<string, unknown>[]) assert.deepEqual(plainPadTrade(row).labels, []);
@@ -63,6 +68,33 @@ test("what blast-infra answers is taken as it is, and nothing of it while its le
     assert.equal(padLedgerPage(list, { ...answer, wallets_checkpoint: null }), null, list);
     assert.equal(padLedgerPage(list, { ...answer, wallets_checkpoint: undefined }), null, list);
   }
+});
+
+test("a list of one coin without a checkpoint says nothing of what its wallets did, however sure a row is", () => {
+  const plain = new Map([["limit", "25"]]);
+  const [address, launch] = [`0x${"a".repeat(64)}`, `0x${"b".repeat(64)}`];
+  const trade = { cursor: "9-1-2", launch_id: launch, timestamp_ms: 1, trader: address, side: "buy", coin_amount: "1", amount_usd: "2", market_cap_usd: "9",
+    labels: [], action: null, sold_bps: null, held: null, gain_usd: null, realized_usd: null, history_known: false };
+  const figures = { realized_usd: null, unrealized_usd: null, profit_usd: null, profit_bps: null, cost_usd: null };
+  const holder = { address, balance: "5", share_bps: "1", value_usd: "3", service: { kind: "exchange", name: "An exchange" }, labels: [], bought_usd: null, ...figures, history_known: false };
+  const rows = { trades: trade, holders: holder } as const;
+  const saying = {
+    trades: [{ history_known: true, gain_usd: "3" }, { history_known: true, realized_usd: "3" }, { history_known: true }, { labels: ["sniper"] }, { action: "buy_more" }, { held: "5" }],
+    holders: [{ history_known: true, profit_usd: "3" }, { history_known: true, cost_usd: "3" }, { labels: ["top_trader"] }, { bought_usd: "4" }, { trend: "buying" }],
+  } as const;
+  for (const list of ["trades", "holders"] as const) {
+    const body = (said: object, wallets_checkpoint: number | null) => ({ wallets_checkpoint, [list]: [{ ...rows[list], ...said }] });
+    assert.ok(answersPadList(list, plain, body({}, null)), list);
+    for (const said of saying[list]) {
+      assert.ok(!answersPadList(list, plain, body(said, null)), JSON.stringify(said));
+      assert.ok(answersPadList(list, plain, body(said, 4)), JSON.stringify(said));
+    }
+  }
+  // blast-infra names no checkpoint for several coins, whatever it knows of each.
+  const known = { wallets_checkpoint: null, trades: [{ ...trade, ...saying.trades[0] }] };
+  const asked = (launch_ids: readonly string[]) => ({ wallets: [address], launch_ids, side: "buy", limit: 5 }) as const;
+  assert.ok(!answersPadWalletTrades(asked([launch]), known));
+  assert.ok(answersPadWalletTrades(asked([launch, address]), known));
 });
 
 test("a creator's list is told by the creator it names, with coins or without", () => {
