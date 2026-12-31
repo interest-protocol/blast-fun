@@ -108,8 +108,6 @@ export type DesktopTrendingProps = Readonly<{
   columns?: readonly TableColumn[];
   /** The viewer's positions: what theirs is worth takes the market cap's column, and their gain the first change's. */
   held?: "worth" | "worth and gain";
-  /** Home's side panel is open: on a window with room for it, Top 10 and Dev step aside. */
-  sided?: boolean;
   rows: readonly DesktopTrendingRow[];
   motionVersion?: number;
   rankGroup?: string;
@@ -130,13 +128,13 @@ export type DesktopTrendingProps = Readonly<{
 
 type Head = Readonly<{ column: TableColumn; key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-function tableClass({ own, liquidity, sort, sided, hasBuy }: Readonly<{ own: boolean; liquidity: boolean; sort: TrendingColumn | undefined; sided: boolean; hasBuy: boolean }>) {
+function tableClass({ own, liquidity, sort, hasBuy }: Readonly<{ own: boolean; liquidity: boolean; sort: TrendingColumn | undefined; hasBuy: boolean }>) {
   const sorts = (...keys: readonly TrendingColumn[]) => sort !== undefined && keys.includes(sort);
   return clsx("tr-tbl", styles.withStats, own ? styles.own : styles.auto, !liquidity && styles.noLiq, sorts("price") && styles.byPrice, sorts("net", "dev") && styles.bySideStat,
-    sided && !sorts("top10", "dev") && styles.sided, hasBuy && styles.withBuy);
+    hasBuy && styles.withBuy);
 }
 
-export function DesktopTrending({ label, timeframe, other, liquidity, columns: picked, held, sided = false, rows, rankGroup, read, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
+export function DesktopTrending({ label, timeframe, other, liquidity, columns: picked, held, rows, rankGroup, read, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
   const { rows: shown, inactive, controls, anchor, news } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group, { read });
   const waiting = wait !== undefined;
@@ -152,7 +150,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, columns: p
   const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
   return <>
     {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
-    <div aria-label={label} className={tableClass({ own: own !== undefined, liquidity, sort: shownSort?.key, sided, hasBuy })} aria-busy={waiting || undefined} ref={tableRef} role="table">
+    <div aria-label={label} className={tableClass({ own: own !== undefined, liquidity, sort: shownSort?.key, hasBuy })} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
         : <><HeldNews news={news} /><RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>

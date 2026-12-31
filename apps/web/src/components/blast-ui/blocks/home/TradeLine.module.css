@@ -30,6 +30,10 @@
 @container (max-width: 11rem) {
   .cap { display: none; }
 }
+/* Nor has one of six columns on a laptop room for it beside the coin's name. */
+@container (max-width: 14.5rem) {
+  .beside .cap { display: none; }
+}
 .who, .open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .who { position: relative; z-index: 1; font-weight: 600; }
 .who a, .open a { color: var(--ink); text-decoration: none; }

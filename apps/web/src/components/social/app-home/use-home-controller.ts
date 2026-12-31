@@ -4,12 +4,13 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
-import { pickColumn, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { addColumn, hideParts, pickColumn, removeColumn, savedColumns, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
+import { layoutPref } from "./app-home-model";
 import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
@@ -113,6 +114,9 @@ export function useQuickPreset(): QuickBuy {
   return useMemo(() => ({ ...preset, balancesHidden: amountsHidden }), [preset, amountsHidden]);
 }
 
+const ROW: ColumnLayout = "row";
+const ALL_SHOWN: HiddenParts = {};
+
 /** The tabs share the page's one scroll, so a tab opens at its top and not where the last one was left. */
 const toPageTop = () => window.scrollTo({ top: 0, behavior: "instant" });
 
@@ -128,6 +132,8 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
   // The ⚡ preset is the shell's, so the header carries the same figures on every page.
   const [, setPreset] = usePresetPrefs();
   const quick = useQuickPreset();
+  const arrange = (change: (columns: readonly LaunchColumn[]) => readonly LaunchColumn[]) =>
+    update((now) => ({ ...now, columns: savedColumns(change(now.columns ?? APP_HOME_COLUMNS)) ?? undefined }));
   return {
     tab: prefs.tab,
     openTab: (tab: AppHomeTab) => {
@@ -145,8 +151,19 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     columns: prefs.columns ?? APP_HOME_COLUMNS,
     ownColumns: prefs.columns !== undefined,
     /** Puts another list in the column at `at`. */
-    pickColumn: (at: number, pick: LaunchColumn) => update((now) => ({ ...now, columns: savedColumns(pickColumn(now.columns ?? APP_HOME_COLUMNS, at, pick)) ?? undefined })),
+    pickColumn: (at: number, pick: LaunchColumn) => arrange((columns) => pickColumn(columns, at, pick)),
+    addColumn: (column: LaunchColumn) => arrange((columns) => addColumn(columns, column)),
+    removeColumn: (column: LaunchColumn) => arrange((columns) => removeColumn(columns, column)),
     resetColumns: () => update((now) => ({ ...now, columns: undefined })),
+    /** How four columns or more are laid out. */
+    layout: prefs.layout ?? ROW,
+    setLayout: (layout: ColumnLayout) => update((now) => ({ ...now, layout: undefined, ...layoutPref(layout) })),
+    /** What each column's rows leave out. */
+    hidden: prefs.hidden ?? ALL_SHOWN,
+    hideParts: (columns: readonly LaunchColumn[], parts: readonly ColumnPart[]) => update((now) => {
+      const hidden = hideParts(now.hidden ?? ALL_SHOWN, columns, parts);
+      return { ...now, hidden: Object.keys(hidden).length ? hidden : undefined };
+    }),
     view: prefs.view,
     setView: (view: AppHomeView) => update((now) => ({ ...now, view })),
     /** Each lane's Filters sheet choices (one object while unchanged, so lists derived from it can memo on it). */
@@ -159,7 +176,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     headerSort: prefs.headerSort,
     /** A List header press: its list or chip (Movers, Most holders, Market cap) or its own sort, never both. */
     setHeaderSort: (press: Readonly<{ sort?: string; headerSort: string | null }>) => update((now) => ({ ...now, ...press })),
-    /** Whose trades the side panel's Live lists; null until the reader picked. */
+    /** Whose trades the Live column lists; null until the reader picked. */
     live: prefs.live ?? null,
     setLive: (live: LiveBy) => update((now) => ({ ...now, live })),
     table: prefs.table ?? null,

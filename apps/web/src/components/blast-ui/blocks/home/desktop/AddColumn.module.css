@@ -1,0 +1,12 @@
+/* Beside the view switch, in the toolbar's own look. */
+[data-blast-ui] .add.add.add {
+  --control-height: var(--toolbar-control-height, 2.5rem);
+  --control-pad-start: .625rem; --control-pad-end: .75rem;
+  order: 2; flex: none; font-size: .8125rem;
+  border-radius: var(--rd-toolbar); box-shadow: inset 0 0 0 1px var(--ink-tint-6);
+}
+/* Search is down to its glass here, and this to its plus. */
+@media (width < 1220px) {
+  [data-blast-ui] .add.add.add { inline-size: var(--control-height); --control-pad-start: 0; --control-pad-end: 0; }
+  .add > [data-ui-label] { display: none; }
+}

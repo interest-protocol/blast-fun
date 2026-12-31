@@ -56,7 +56,7 @@ function repeatOnMockedTime(t: TestContext) {
 
 const START = 1_800_000_000_000;
 /** Home with rows that trade. `answer` is the server's to each full wallet read; `reads` are the seconds they were asked at. */
-async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio, filterPositions = false) {
+async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio, filterPositions = false, livePrice?: string) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: START });
   repeatOnMockedTime(t);
   const reads: number[] = [];
@@ -71,8 +71,11 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   const quickBuys = createQuickBuys();
   const seen: { portfolio?: Portfolio } = {};
+  const board = () => livePrice === undefined ? null : {
+    board: { new: [{ coin_type: COIN }], graduating: [], graduated: [] }, nowMs: Date.now(), figuresOf: () => ({ priceUsd: livePrice, priceAtMs: Date.now(), priceUndated: false }),
+  } as unknown as Parameters<typeof usePortfolio>[0]["board"];
   function Home() {
-    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true, rowTrades: true, filterPositions });
+    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: board(), balances: null, trading: true, rowTrades: true, filterPositions });
     useLayoutEffect(() => { seen.portfolio = portfolio; });
     return null;
   }
@@ -164,4 +167,22 @@ test("an answered wallet read behind the summary is asked again every five secon
   await pass(59);
   assert.equal(seen.portfolio?.holdingsCurrent, true);
   assert.deepEqual(reads, [0, 5, 10]);
+});
+
+test("a balance the wallet no longer confirms leaves its worth two minutes after the last answer, live price or not", async (t) => {
+  let up = true;
+  const wallet = walletAt("8");
+  const answer = () => up ? Response.json({ ...wallet, coins: [{ ...wallet.coins[0], value_usd: "42.00", basis_usd: "50.00", pnl_usd: "-8.00", basis_complete: true }], prices_as_of_ms: START }) : failed();
+  const { pass, seen } = await home(t, answer, undefined, true, "10");
+  await pass(2);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00");
+  up = false;
+  await pass(100);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "a failure alone takes nothing away");
+  assert.ok(seen.portfolio!.holdingsMessage);
+  await pass(25);
+  assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 50, worth: "", gain: null });
+  up = true;
+  await pass(60);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "and an answer brings it back");
 });

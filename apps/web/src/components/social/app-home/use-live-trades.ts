@@ -214,11 +214,12 @@ function useFollowed(on: boolean, following: boolean) {
   const mine = account !== null;
   // Read once, and again as the tab comes back. Until then everyone's list, which all tabs share, says which names still stand.
   const tape = useQuery({ ...followingTapeQuery(getAccessToken ?? noToken, accountId ?? "", "24h"), enabled: on && mine, refetchOnWindowFocus: true }, useAppQueryClient());
-  const { people } = useFollowingWallets(account);
-  const { ids: coins } = useWatchlistSnapshot(mine);
+  const { people, waits: peopleWait } = useFollowingWallets(account);
+  const { ids: coins, status } = useWatchlistSnapshot(mine);
   const callsigns = useMemo(() => new Set(people?.map(({ actor }) => actor.callsign)), [people]);
   // Following waits for the account it belongs to.
-  return { mine, tape, people: callsigns, coins, waits: mine ? tape.isPending : social?.status === "loading" };
+  const waits = mine ? tape.isPending : social?.status === "loading";
+  return { mine, tape, people: callsigns, coins, waits, listed: !waits && !peopleWait && status !== "loading" };
 }
 
 /**
@@ -235,7 +236,7 @@ export function useLiveTrades({ board, latest, on, following }: Readonly<{
   const client = useAppQueryClient();
   const names = useTapeNames();
   const read = useQuery({ ...liveTradesQuery(), enabled: on, ...RENEWED }, client);
-  const { mine, tape, people, coins, waits } = useFollowed(on, following);
+  const { mine, tape, people, coins, waits, listed } = useFollowed(on, following);
 
   const rows = useMemo(() => rowsOf(board), [board]);
   const answered = useReadTrades(read.data, mine ? tape.data : undefined);
@@ -252,6 +253,8 @@ export function useLiveTrades({ board, latest, on, following }: Readonly<{
     names,
     /** The server has said what it knows, so the list is whole. */
     answered: read.isSuccess && !(following && waits),
+    /** Whom and what the viewer follows is in, or could not be read: no more of it is on its way. */
+    listed,
     failed: hasFailed(read),
     onRetry: (read.isError || (mine && tape.isError)) && !trades.length
       ? () => void Promise.all([read.isError && read.refetch(), mine && tape.isError && tape.refetch()]) : undefined,

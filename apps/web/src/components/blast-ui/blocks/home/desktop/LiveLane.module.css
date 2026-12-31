@@ -1,0 +1,6 @@
+.trades { position: relative; margin: 0; padding: 0 0 .5rem; list-style: none; }
+/* Six columns side by side: All and Following stay clear of the column's name. */
+@container (width < 17rem) {
+  [data-blast-ui] .by.by { --pad: .125rem; }
+  [data-blast-ui] .by.by > button { padding-inline: .25rem; font-size: .75rem; }
+}

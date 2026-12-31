@@ -17,7 +17,7 @@ import { Switch } from "../../../kit/Switch.tsx";
 import { filterName } from "../filter-name.ts";
 import { FiltersOn, type FilterOn } from "../FiltersOn.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
-import { COLUMN_WORD, isStage, LAUNCH_COLUMNS, type ColumnList, type LaunchColumn } from "../launch-columns.ts";
+import { COLUMN_WORD, isStage, LAUNCH_COLUMNS, NO_PARTS, type ColumnList, type ColumnPart, type LaunchColumn } from "../launch-columns.ts";
 import { StageIcon } from "../StageIcon.tsx";
 import { boxText, capRangeError } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
@@ -94,9 +94,11 @@ export type DesktopLaneProps = Readonly<{
   lane: LaunchColumn;
   /** Puts another list in this column, from its name. Left out, the name is only a title. */
   pick?: ColumnPick;
-  /** What the two figures at the end of every row are. */
-  figures?: "MCap · 24h" | "Worth · Gain" | "Worth · 24h";
-  /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`). */
+  /** What the two figures at the end of every row are; null where a row has none. */
+  figures?: "MCap · 24h" | "Worth · Gain" | "Worth · 24h" | null;
+  /** What the rows leave out (`ColumnParts`). */
+  hidden?: readonly ColumnPart[];
+  /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`), a list's own (`ColumnPartsPopover`), or Live's All and Following. */
   filters?: ReactNode;
   /** Those that are on, under the title (`FiltersOn`). */
   filtersOn?: readonly FilterOn[];
@@ -110,16 +112,21 @@ export type DesktopLaneProps = Readonly<{
 
 export type ColumnPick = Readonly<{
   onPick: (column: LaunchColumn) => void;
+  /** Trades places with the column before or after it. Left out at that end of the board. */
+  onLeft?: () => void;
+  onRight?: () => void;
+  /** Takes the column off the board; left out for the only one. */
+  onRemove?: () => void;
   /** Back to New, Bonding and Graduated; left out while the columns are those. */
   onReset?: () => void;
 }>;
 
 const LIST_ICON: Readonly<Record<ColumnList, ReactNode>> = {
-  movers: <TrendIcon size={18} />, holders: <PeopleIcon size={18} />, following: <FollowingIcon size={18} />, positions: <PieIcon size={18} />,
+  movers: <TrendIcon size={18} />, holders: <PeopleIcon size={18} />, following: <FollowingIcon size={18} />, positions: <PieIcon size={18} />, live: <i aria-hidden="true" className={styles.dot} />,
 };
 
-/** The column's name, which opens the lists that can take its place. */
-function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: LaunchColumn; pick: ColumnPick }>) {
+/** The column's name, which opens the lists that can take its place, and what else can be done with the column. */
+function ColumnName({ lane, pick: { onPick, onLeft, onRight, onRemove, onReset } }: Readonly<{ lane: LaunchColumn; pick: ColumnPick }>) {
   const title = COLUMN_WORD[lane];
   return <KitMenu>
     <KitMenuTrigger render={<DisclosureButton aria-label={`${title}, change this column`} size="sm" variant="heading">{title}</DisclosureButton>} />
@@ -127,10 +134,11 @@ function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: Launch
       <KitMenuRadioGroup label="Show in this column" onValueChange={onPick} value={lane}>
         {LAUNCH_COLUMNS.map((column) => <KitMenuRadioItem key={column} value={column}>{COLUMN_WORD[column]}</KitMenuRadioItem>)}
       </KitMenuRadioGroup>
-      {onReset && <>
-        <KitMenuSeparator />
-        <KitMenuItem onClick={onReset}>Back to Blast’s order</KitMenuItem>
-      </>}
+      {(onLeft || onRight || onRemove || onReset) && <KitMenuSeparator />}
+      {onLeft && <KitMenuItem onClick={onLeft}>Move left</KitMenuItem>}
+      {onRight && <KitMenuItem onClick={onRight}>Move right</KitMenuItem>}
+      {onRemove && <KitMenuItem onClick={onRemove}>Remove column</KitMenuItem>}
+      {onReset && <KitMenuItem onClick={onReset}>Back to Blast’s columns</KitMenuItem>}
     </KitMenuPopup>
   </KitMenu>;
 }
@@ -139,15 +147,17 @@ function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: Launch
  * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The
  * filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, pick, figures = "MCap · 24h", filters, filtersOn = [], loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, pick, figures = "MCap · 24h", hidden = NO_PARTS, filters, filtersOn = [], loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
   const title = COLUMN_WORD[lane];
   const empty = Children.toArray(children).length === 0;
+  const left = new Set(hidden);
+  const legend = figures?.split(" · ").filter((_, at) => !left.has(at ? "change" : "cap")).join(" · ");
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
     // `k-card m list` is the board's module surface at its 4px padding: 8px would move every
     // row-level container query by that much and cost the third lane its 1220px window.
-    <div className={clsx("lane-col k-card m list", styles.lane)}>
+    <div className={clsx("lane-col k-card m list", styles.lane)} data-hide={hidden.length ? hidden.join(" ") : undefined}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
         <h3 className={clsx("lane-h", styles.title)} data-lane-sign={lane}>
           {isStage(lane) ? <StageIcon stage={lane} /> : LIST_ICON[lane]}
@@ -156,7 +166,7 @@ export function DesktopLane({ lane, pick, figures = "MCap · 24h", filters, filt
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
             row already speaks its figures by name in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
-        <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>{figures}</span>
+        {legend && <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>{legend}</span>}
         {filters}
       </div>
       <FiltersOn className={styles.on} filters={filtersOn} />
@@ -179,6 +189,8 @@ export type LaneFiltersPopoverProps = Readonly<{
   hidden?: readonly ChipField[];
   /** The filters picked but not applied: each says so in its name. */
   notApplied?: ReadonlySet<LaneFilterName>;
+  /** What the rows show (`ColumnParts`), under the filters. */
+  parts?: ReactNode;
   /** Controlled, so one lane's popover is open at a time. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -190,7 +202,7 @@ export type LaneFiltersPopoverProps = Readonly<{
 }>;
 
 /** A lane's Filters button and popover: the same filters from the lane's title or the tabs row. */
-export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], notApplied, open, onOpenChange, place }: LaneFiltersPopoverProps) {
+export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], notApplied, parts, open, onOpenChange, place }: LaneFiltersPopoverProps) {
   const title = COLUMN_WORD[lane];
   const on = isFilterOn(filter);
   const label = `Filters for ${title}${on ? ", on" : ""}`;
@@ -202,6 +214,7 @@ export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], 
           : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><SlidersIcon /></IconButton>} />
         <KitPopoverPopup aria-label={`Filters for ${title}`} className={clsx(kitSlots.lanePopup, styles.panel)}>
           <LaneFilters filter={filter} hidden={hidden} lane={lane} notApplied={notApplied} on={on} onChange={onFilterChange} />
+          {parts && <div className={styles.show}>{parts}</div>}
         </KitPopoverPopup>
       </KitPopover>
     </div>

@@ -79,7 +79,7 @@ export function TradeLine({ trade: { side, who, amount, cap, age, coin, label },
         <When age={age} cap={cap} />
       </> : <span className={clsx(styles.line, styles.about)}>
         {about}
-        {cap && <span aria-hidden="true" className="num">at {cap}</span>}
+        {cap && <span aria-hidden="true" className={clsx("num", styles.cap)}>at {cap}</span>}
         <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span>
       </span>}
     </span>

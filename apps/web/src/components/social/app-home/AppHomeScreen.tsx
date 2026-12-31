@@ -78,10 +78,9 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   return <HomeQuickBuy ref={buy} store={home.quickBuys}><RowFollows value={rowFollow}>
     <HomeDisplay value={{
       open: displayOpen, setOpen: setDisplayOpen,
-      focus: Boolean(prefs.focus), top: prefs.top !== false, side: prefs.side === true,
+      focus: Boolean(prefs.focus), top: prefs.top !== false,
       setFocus: (focus) => update((now) => ({ ...now, focus })),
       setTop: (top) => update((now) => ({ ...now, top })),
-      setSide: (side) => update((now) => ({ ...now, side })),
     }}>
     <div data-density={prefs.focus ? "focus" : "standard"} className={styles.history} data-start-lane={publicLaunches ? initialPrefs.lane : undefined} ref={list}>
       <div className={styles.phoneTree}>

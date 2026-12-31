@@ -69,7 +69,10 @@ import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, shownRows } from "./desktop-home-model";
 import { ageOf, trendingFiltersOn, withAge, withRange } from "../tab-filters";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
-import { DesktopSide, ThesesSide } from "./DesktopSide.tsx";
+import { ThesesSide } from "./ThesesSide.tsx";
+import { AddColumn } from "#web/components/blast-ui/blocks/home/desktop/AddColumn.tsx";
+import { ColumnLayouts } from "#web/components/blast-ui/blocks/home/desktop/ColumnLayouts.tsx";
+import { hasLayouts } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import { GridFilters, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
@@ -117,15 +120,46 @@ const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<
 const showsPositions = ({ tab, view, columns }: HomeController, own: Readonly<{ positions: boolean }>) =>
   tab === "trending" ? own.positions : tab === "launches" && view === "list" && columns.includes("positions");
 
-/** A tab's lists, with Live, or Traders to follow, beside them while there is room and the reader has it open. */
-function Beside({ tab, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ tab: DesktopHomeTab; children: ReactNode }>) {
-  const Side = tab === "posts" ? ThesesSide : DesktopSide;
-  const display = useContext(HomeDisplay);
+/** A tab's lists, and beside the Theses the traders to follow, while there is room. */
+function Beside({ tab, on, children, ...side }: ComponentProps<typeof ThesesSide> & Readonly<{ tab: DesktopHomeTab; children: ReactNode }>) {
   const room = useSideRoom();
-  const sided = display?.side === true;
+  const sided = tab === "posts";
   return <div className={styles.beside} data-side={sided || undefined}>
     <div className={styles.body}>{children}</div>
-    {sided && <div className={styles.side}><Side {...side} on={on && room} onHide={() => display.setSide(false)} /></div>}
+    {sided && <div className={styles.side}><ThesesSide {...side} on={on && room} /></div>}
+  </div>;
+}
+
+/** Four columns or more: the board takes the screen's height, and each column scrolls by itself. */
+const isArranged = ({ tab, view, columns }: HomeController) => tab === "launches" && view === "list" && hasLayouts(columns);
+
+/** Over the Launches board: how its columns stand, once there are enough to choose, and one more. */
+function BoardColumns({ home }: Readonly<{ home: HomeController }>) {
+  return <>
+    {isArranged(home) && <ColumnLayouts className={styles.layouts} layout={home.layout} onLayout={home.setLayout} />}
+    <AddColumn columns={home.columns} onAdd={home.addColumn} />
+  </>;
+}
+
+/**
+ * The tabs row's Filters slot. Trending: its Filters. Launches as a list: its columns (each lane's title has its own
+ * filters). Launches as a grid (one lane's cards, no titles): the chosen lane's own filters, the same ones its title
+ * opens. Theses: their order.
+ */
+function TabsRowFilters({ home, filter, onFilter, ...open }: Pick<ComponentProps<typeof TabFilters>, "home" | "filter" | "open" | "onOpenChange" | "timeframe"> & Readonly<{ onFilter: (next: TabFilter) => void }>) {
+  if (home.tab === "trending") return <TabFilters {...open} filter={filter} home={home} key="trending" onChange={onFilter} />;
+  if (home.tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
+  if (home.view !== "grid") return <BoardColumns home={home} />;
+  return <GridFilters home={home} key={home.lane} onOpenChange={open.onOpenChange} open={open.open} />;
+}
+
+/**
+ * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so does Launches: each of its
+ * columns carries its own surface (`DesktopLane`), so a board that collapses to a single column reads as its own list.
+ */
+function ListSurface({ home, children }: Readonly<{ home: HomeController; children: ReactNode }>) {
+  return <div className={styles.kit} data-kit="">
+    <div className={clsx("k-card list", home.view === "grid" || home.tab === "launches" ? "bare" : fadeCard.surface)}>{children}</div>
   </div>;
 }
 
@@ -232,23 +266,11 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   };
   const growing = (list: ListTab) => ({
     presses: presses[list],
-    onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
+    // Each lane that reaches its end asks, and together they are one more page.
+    onMore: () => setPresses((now) => ({ ...now, [list]: presses[list] + 1 })),
   });
   const listing = (list: FilterTab): TabListing => ({ filter: filters[list], ...growing(list) });
-  /**
-   * The tabs row's Filters slot. Trending: its Filters. Launches as a list: empty
-   * (each lane's title has its own). Launches as a grid (one lane's cards, no titles): the chosen
-   * lane's own filters, the same ones its title opens. Theses: their order. An empty slot keeps its room.
-   */
-  const tabsRowFilters = () => {
-    if (tab === "trending") {
-      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={shown} />;
-    }
-    if (tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
-    if (tab !== "launches" || home.view !== "grid") return undefined;
-    return <GridFilters home={home} key={home.lane} onOpenChange={setFiltersOpen} open={filtersOpen} />;
-  };
-  return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
+  return <div className={styles.page} data-arranged={isArranged(home) || undefined} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
       {buyMode.on
@@ -264,7 +286,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
-              filters={tabsRowFilters()}
+              filters={<TabsRowFilters home={home} filter={filters.trending} onFilter={(next) => setFilter("trending", next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={shown} />}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
@@ -277,23 +299,16 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} home={home} signIn={signIn} tab={tab}>
+            <Beside guest={guest} on={streaming} signIn={signIn} tab={tab}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.
                 ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} latest={trades.latestTrade} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
-                : <div className={styles.kit} data-kit="">
-                  {/*
-                    * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
-                    * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
-                    * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
-                    */}
-                  <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                  {tab === "launches" ? <LaunchesPanel personal={personal} portfolio={portfolio} signIn={signIn} streaming={streaming} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
+                : <ListSurface home={home}>
+                  {tab === "launches" ? <LaunchesPanel latest={trades.latestTrade} personal={personal} portfolio={portfolio} signIn={signIn} streaming={streaming} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
                     : <TrendingPanel {...ctx} {...listing("trending")} bar={{ ...bar, filtersOn: trendingFiltersOn(filters.trending, shown, (next) => setFilter("trending", next)) }} board={board} live={streaming} onAll={onAll} own={own} portfolio={portfolio}
                       tradeHistory={tradeHistory} view={home.view} />}
-                  </div>
-                </div>}
+                </ListSurface>}
             </Beside>
           </BuyModeFaces>
         </section>
