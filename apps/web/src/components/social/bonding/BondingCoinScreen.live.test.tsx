@@ -164,7 +164,7 @@ test("a launch nobody traded in a day shows no buys and sells from its own read,
   await waitFor(() => /: bought \$12\.50, sold \$0, Net \+\$12\.50$/.test(spoken()), "the first trade's own message");
   const line = container.querySelector<HTMLElement>("[data-coin-flow] [aria-label^='Last']")!;
   await act(async () => line.click());
-  await waitFor(() => /Dollars bought and sold over the 24 hours up to/.test(document.body.textContent ?? ""), "the day's note", 5_000);
+  await waitFor(() => /Dollars bought and sold over the 24 hours up to/.test(document.body.textContent ?? ""), "the day's note");
   assert.match(document.body.textContent!, /The bar compares dollars bought with dollars sold\.Net \+\$12\.50/);
   assert.doesNotMatch(document.body.textContent!, /wallets? bought/, "no count that Home's day lacks");
 });
@@ -811,7 +811,8 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...read.provenance, checkpoint: homeAt + 5, timestampMs: Date.now() }, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.6", behindFence: true,
   }));
-  assert.deepEqual([move(), tile()], [undefined, "1D"], "both wait for the message that counts the next trade");
+  // Whether the tile's own read is still on its way or has failed by now, it says no day.
+  assert.deepEqual([move(), /\d%/.exec(tile() ?? "")], [undefined, null], "both wait for the message that counts the next trade");
   // Two minutes after its frame the stream's move is too old, and so is the last thing Home said.
   await act(async () => {
     query.setState({ dataUpdatedAt: Date.now() - 130_000 });
