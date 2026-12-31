@@ -17,7 +17,7 @@ import type { FreshnessHint } from "../home/feed-freshness.ts";
 import { useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot } from "../watchlist/Watchlist.tsx";
 import { statKey, type Board } from "./app-home-live.ts";
-import { boardTrades, followedTrades, keepParts, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, tickerFill, type LiveTrade, type ReadPage } from "./live-trades-model.ts";
+import { boardTrades, earlyFill, followedTrades, keepParts, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, tickerFill, type LiveTrade, type ReadPage } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 
 /** The first page of the day's trades: more than the panel lists, since a transaction can fill several rows. */
@@ -59,7 +59,7 @@ export function rowsOf(board: Board | null): readonly AppHomeCoin[] {
 }
 
 /** A trade the tab just heard of, on a coin the board shows. */
-function heardTrade({ trade }: FreshnessHint, rows: readonly AppHomeCoin[]): LiveTrade | null {
+export function heardTrade({ trade }: FreshnessHint, rows: readonly AppHomeCoin[]): LiveTrade | null {
   if (!trade?.kind || !trade.timestampMs || Math.abs(Date.now() - trade.timestampMs) > FRESH_MS) return null;
   const type = trade.coinType && statKey(trade.coinType);
   const coin = rows.find((row) => (trade.presaleId && row.presale_id === trade.presaleId) || (type && statKey(row.coin_type) === type));
@@ -69,7 +69,7 @@ function heardTrade({ trade }: FreshnessHint, rows: readonly AppHomeCoin[]): Liv
   const atoms = trade.quoteType === quote_type && trade.quoteAtoms;
   return {
     id: liveTradeId(trade.cursor, coin.coin_type, side), side, atMs: trade.timestampMs, coin,
-    fills: new Map([[trade.cursor, { usd: trade.usd === undefined ? null : Number(trade.usd), quote: atoms ? { quote_type, quote_symbol, quote_decimals, atoms } : null }]]),
+    fills: new Map([[trade.provisional ? earlyFill(trade.cursor) : trade.cursor, { usd: trade.usd === undefined ? null : Number(trade.usd), quote: atoms ? { quote_type, quote_symbol, quote_decimals, atoms } : null }]]),
     wallet: trade.actor, position: trade.provisional ? undefined : trade.cursor, capUsd: null,
   };
 }

@@ -191,9 +191,15 @@ export function expireTapeNames(nowMs: number = Date.now(), renewHeld = true): v
 /**
  * The one fill the tape is showing, so its name can be renewed while it is up rather than expiring
  * under the trader's eyes. `null` when the tape shows no fill. Only one is held: the tape shows one.
+ * A fill let go while its lapsed name was being renewed is not asked about any more, and the name goes with it.
  */
 export function holdTapeName(tradeId: string | null, actor: string | null = null, withReturn = false): void {
+  const before = held?.tradeId;
   held = tradeId !== null && actor !== null ? { tradeId, actor, withReturn } : null;
+  if (before === undefined || before === held?.tradeId || !looked.get(before)?.rereading) return;
+  dropWant(before);
+  looked.delete(before);
+  republish();
 }
 
 /**
@@ -223,9 +229,9 @@ export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): vo
   republish();
   // And ask who the trader on screen is, which nothing else will: the tape asks when a fill arrives,
   // and on a quiet tape the next fill may be minutes away or never.
-  // Either the fill that arrived while the switch was off, or the one on screen now. A fresh answer
+  // The one on screen, or the last that arrived while the switch was off. A fresh answer
   // makes this a no-op, so the common flick costs nothing.
-  const ask = offered ?? held;
+  const ask = held ?? offered;
   if (on && ask) {
     offered = null;
     wantTapeName(ask.tradeId, ask.actor, nowMs, ask.withReturn);

@@ -29,7 +29,7 @@ export type LiveTrade = Readonly<{
   id: string;
   atMs: number;
   side: "buy" | "sell" | "join";
-  /** Its parts, each once however many feeds report it: by the indexer's row, or by `tickerFill` until that row is known. */
+  /** Its parts, each once however many feeds report it: by the indexer's row, or by `earlyFill` or `tickerFill` until that row is known. */
   fills: ReadonlyMap<string, Fill>;
   /**
    * The trader's public account, or the wallet when no account names it; neither on a trade nobody reported a trader for.
@@ -133,6 +133,11 @@ const TICKER = "~";
 /** What the ticker calls a part. It can stand for a whole transaction, so it gives way to the indexer's rows. */
 export const tickerFill = (id: string) => `${TICKER}${id}`;
 const byTicker = (key: string) => key.startsWith(TICKER);
+const EARLY = "?";
+/** What a part is called while its trade is only seen executed. The indexer's row of that part takes its place, amount and dollars both. */
+export const earlyFill = (cursor: string) => `${EARLY}${cursor}`;
+/** Whether these parts have the indexer's row of an early one. */
+const settled = (key: string, fills: LiveTrade["fills"]) => key.startsWith(EARLY) && fills.has(key.slice(EARLY.length));
 
 const sameFill = (a: Fill, b: Fill) => a.usd === b.usd && a.quote?.atoms === b.quote?.atoms && a.quote?.quote_type === b.quote?.quote_type;
 
@@ -143,22 +148,24 @@ const sameFill = (a: Fill, b: Fill) => a.usd === b.usd && a.quote?.atoms === b.q
 function withFills(known: LiveTrade["fills"], report: LiveTrade["fills"]): LiveTrade["fills"] {
   let fills = known;
   for (const [key, fill] of report) {
-    const indexed = [...fills.keys()].some((other) => !byTicker(other));
-    if (byTicker(key) && indexed) continue;
+    const byPart = [...fills.keys()].some((other) => !byTicker(other));
+    if ((byTicker(key) && byPart) || settled(key, fills)) continue;
     const before = fills.get(key);
     if (before && (byTicker(key) ? sameFill(before, fill) : before.usd !== null || fill.usd === null)) continue;
-    fills = new Map([...byTicker(key) || indexed ? fills : [], [key, fill]]);
+    fills = new Map([...byTicker(key) || byPart ? fills : [], [key, fill]]);
+    fills = new Map([...fills].filter(([other]) => !settled(other, fills)));
   }
   return fills;
 }
 
 /**
  * The parts known of a trade, with the server's in place of its own rows. The ticker's report can stand for the whole
- * transaction, so it gives way to rows that are all there, and not to a `cut` answer.
+ * transaction, so it gives way to rows that are all there, and not to a `cut` answer. An early part goes with its row, or
+ * with an answer that has the whole transaction.
  */
 function serverFills(known: LiveTrade["fills"], { fills, cut }: LiveTrade): LiveTrade["fills"] {
-  const rows = [...known].filter(([key]) => !byTicker(key));
-  if (cut && !rows.length && known.size) return known;
+  const rows = [...known].filter(([key]) => !byTicker(key) && (cut ? !settled(key, fills) : !key.startsWith(EARLY)));
+  if (cut && [...known.keys()].some(byTicker)) return known;
   const joined = new Map(rows);
   for (const [key, fill] of fills) joined.set(key, fill.usd === null ? joined.get(key) ?? fill : fill);
   return joined;

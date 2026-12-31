@@ -1,14 +1,14 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { ANSWER_TTL_MS, holdTapeName, learnTapeName, wantTapeName } from "../buy-alerts/tape-names.ts";
+import { ANSWER_TTL_MS, learnTapeName } from "../buy-alerts/tape-names.ts";
 import { SocialAccountContext } from "../use-social-account";
 import { boardTrades, landedAfter, mergeTrades, readTrades, type LiveTrade } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
@@ -24,31 +24,37 @@ const page = {
   server: () => false,
 };
 
-/** The server's list, asked for once in a tab's life and only by a page on screen: an answer or a failure is the end of it. */
+/** The tabs that have asked, by their cache. */
+const asked = new WeakSet<QueryClient>();
+
+/**
+ * The server's list, asked for once in a tab's life and only by a page on screen: an answer or a failure is the end of it,
+ * and so is leaving the page before either.
+ */
 function useOneRead(on: boolean) {
+  const client = useAppQueryClient();
   const shown = useSyncExternalStore(page.subscribe, page.shown, page.server);
-  return useQuery({
+  const read = useQuery({
     ...liveTradesQuery(),
-    enabled: ({ state }) => on && shown && state.dataUpdateCount + state.errorUpdateCount === 0,
+    enabled: ({ state }) => on && shown && !asked.has(client) && state.dataUpdateCount === 0,
     retry: false, refetchInterval: false, refetchOnReconnect: false, gcTime: Infinity,
-  }, useAppQueryClient());
+  }, client);
+  const asking = read.fetchStatus === "fetching";
+  useEffect(() => { if (asking) asked.add(client); }, [asking, client]);
+  return read;
 }
 
 /**
- * Hands the read's own answer of who made the trade to the tape, as old as that read, and holds the trade there while it
- * is on the line. So the name goes with the device's switch and lapses like any other on the tape, which asks for it again.
+ * Hands the read's own answer of who made the trade to the tape, as old as that read. So the name goes with the device's
+ * switch and lapses like any other on the tape, which asks for it again while the line shows the trade (`useShownName`).
  */
-function useNamed(trade: LiveTrade | null, readAtMs: number): void {
+function useNamed(trade: LiveTrade | null): void {
   const position = trade?.position;
-  const callsign = trade?.account?.callsign;
-  const avatarUrl = trade?.account?.avatar ?? null;
+  const { callsign, avatar = null, readAtMs = 0 } = trade?.account ?? {};
   useLayoutEffect(() => {
-    if (position === undefined || callsign === undefined) return;
-    if (Date.now() - readAtMs < ANSWER_TTL_MS) learnTapeName(position, { callsign, avatarUrl }, readAtMs);
-    else wantTapeName(position, callsign);
-    holdTapeName(position, callsign);
-    return () => holdTapeName(null);
-  }, [position, callsign, avatarUrl, readAtMs]);
+    if (position === undefined || callsign === undefined || Date.now() - readAtMs >= ANSWER_TTL_MS) return;
+    learnTapeName(position, { callsign, avatarUrl: avatar }, readAtMs);
+  }, [position, callsign, avatar, readAtMs]);
 }
 
 /**
@@ -67,6 +73,6 @@ export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeT
     return !hides(who) && !(who && own?.has(who));
   });
   const last = newest && !(ticker && !landedAfter(newest, ticker)) ? newest : null;
-  useNamed(last, dataUpdatedAt);
+  useNamed(last);
   return last;
 }

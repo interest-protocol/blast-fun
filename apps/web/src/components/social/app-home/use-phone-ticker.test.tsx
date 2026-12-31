@@ -223,6 +223,7 @@ test("while balances hide, the strip shows no trade until the viewer's account i
 });
 
 const ME = `0x${"b".repeat(64)}`;
+const OTHER = `0x${"9".repeat(64)}`;
 const wallet = (address: string) => ({ type: "address", address, short: `${address.slice(0, 6)}…${address.slice(-4)}` });
 const MOONCAT = { type: "account", callsign: "mooncat", avatar_url: null, display_name: null, x_handle: null, verified: false, path: "/@mooncat" };
 /** The server's row of a trade, as it comes over the wire. */
@@ -276,19 +277,23 @@ async function homeLine(t: import("node:test").TestContext, { answer, shown = tr
     useEffect(() => { board.history = tradeHistory; });
     return ticker;
   }
-  await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
-    <SocialAccountContext value={{ status: account ? "ready" : "loading", account } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
-      <Strip />
+  const render = (who: object | null, on = true) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+    <SocialAccountContext value={{ status: who ? "ready" : "loading", account: who } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
+      {on && <Strip />}
     </SocialAccountContext>
   </AppRouterContext>)));
+  await render(account);
   const cat = { presale_id: null, launch_id: null, coin_type: "0xa::c::CAT", symbol: "CAT", name: "CAT", icon_url: null, decimals: 9 };
   return {
     page, queries, opened, visibility,
     reads: () => reads,
     line: () => page.querySelector("[data-home-live-trade]")!.textContent,
     topTen: () => page.querySelector("[data-home-top-ten]")!,
-    lands: (ageMs = 0) => act(async () => board.history!.setTrade({
-      id: "93:1:0:0", coin: cat, side: "sell", atMs: NOW - ageMs, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", usd: "36.2", big: false, expiresAt: Date.now() + MINUTE,
+    signIn: (who: object) => render(who),
+    leave: () => render(account, false),
+    open: () => render(account),
+    lands: (ageMs = 0, over: object = {}) => act(async () => board.history!.setTrade({
+      id: "93:1:0:0", coin: cat, side: "sell", atMs: NOW - ageMs, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", usd: "36.2", big: false, expiresAt: Date.now() + MINUTE, ...over,
     })),
   };
 }
@@ -348,6 +353,42 @@ test("a focused line lets go of a trade that may be the viewer's when balances h
   assert.match(line(), /\$42/);
   await act(async () => setShellPref("amountsHidden", true));
   assert.doesNotMatch(page.textContent, /\$42/);
+});
+
+test("a focused line lets go of a trade once its wallet is known to be the viewer's", async (t) => {
+  const { line, page, signIn } = await homeLine(t, { answer: list(event("95:1:0:0", MINUTE, wallet(OTHER))) });
+  await waitFor(() => /0x99/.test(line()), "the newest trade");
+  await act(async () => setShellPref("amountsHidden", true));
+  const link = page.querySelector<HTMLAnchorElement>("[data-home-live-trade] a")!;
+  Object.defineProperty(link, "matches", { value: () => true });
+  await act(async () => link.focus());
+  await signIn({ callsign: "me", wallets: [{ address: ME }] });
+  assert.match(line(), /0x99/, "the same account read again is no reason to let go");
+  await signIn({ callsign: "me", wallets: [{ address: ME }, { address: OTHER }] });
+  assert.doesNotMatch(line(), /0x99/);
+});
+
+test("only the trade on the line is asked about again, and only while it is there", async (t) => {
+  const { line, lands, leave, open } = await homeLine(t, { answer: list(event("95:1:0:0", 5_000, MOONCAT)) });
+  await waitFor(() => /mooncat/.test(line()), "the newest trade");
+  await lands(30_000, { position: "93:1:0:0" });
+  assert.match(line(), /mooncat/, "an older trade that comes late is not news");
+  await act(async () => { learnTapeName("93:1:0:0", null); expireTapeNames(Date.now() + ANSWER_TTL_MS); });
+  assert.deepEqual(tapeNamesWanted(), ["95:1:0:0"]);
+  assert.match(line(), /mooncat/, "it keeps its name meanwhile");
+  await leave();
+  assert.deepEqual(tapeNamesWanted(), [], "nobody sees it any more");
+  await open();
+  assert.match(line(), /mooncat/, "the list is still as young as its names");
+});
+
+test("leaving Home before the list answers doesn't ask for it again on the way back", async (t) => {
+  const { line, reads, leave, open } = await homeLine(t, { answer: never });
+  assert.equal(reads(), 1);
+  await leave();
+  await open();
+  assert.equal(reads(), 1);
+  assert.match(line(), /A traderboughtQCAT/);
 });
 
 test("the live line asks the server once: not from a hidden page, and never again after a failure", async (t) => {

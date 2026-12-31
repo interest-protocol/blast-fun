@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HomeActivityStreamEvent } from "@blast/core/modules/social/contracts/home.ts";
 
 import { ANSWER_TTL_MS } from "../buy-alerts/tape-names.ts";
-import { boardTrades, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, sideTrade, tickerFill, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
+import { boardTrades, earlyFill, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, sideTrade, tickerFill, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
 
 const NOW = 1_800_000_000_000;
 const TYPE = `0x${"a".repeat(64)}::moon::MOON`;
@@ -163,6 +163,23 @@ test("a trade the server's page stops in the middle of keeps every part that was
   assert.deepEqual(shown(cut, []), [], "with nothing else to go by, no amount is better than a wrong one");
   assert.deepEqual(shown(whole, both), ["$42"], "a whole answer counts each part once");
   assert.deepEqual(readTrades({ events: [newer, last], readAtMs: NOW, more: true }, { events: [last, first], readAtMs: NOW, more: false }).map(amountOf), ["$30", "$42"], "another page has the rest");
+});
+
+test("a part seen before its checkpoint gives way whole to its own row, and only to that", () => {
+  const cursor = "100:4:0:0";
+  const other = "100:4:1:0";
+  const early = (key: string, usd: number, atoms: string) => landed({ fills: new Map([[earlyFill(key), { usd, quote: sui(atoms) }]]) });
+  const row = (key: string, usd: number | null, atoms: string) => landed({ fills: new Map([[key, { usd, quote: sui(atoms) }]]) });
+  const after = (...reports: readonly LiveTrade[]) => reports.reduce(landTrade, []).map(amountOf);
+  const guess = early(cursor, 32, "10000000000");
+  assert.deepEqual(after(guess), ["$32"]);
+  assert.deepEqual(after(guess, row(cursor, 19.2, "6000000000")), ["$19.20"]);
+  assert.deepEqual(after(guess, row(cursor, null, "6000000000")), ["6 SUI"], "never the new amount at the old dollars");
+  assert.deepEqual(after(row(cursor, 19.2, "6000000000"), guess), ["$19.20"], "it doesn't come back");
+  assert.deepEqual(after(guess, early(other, 8, "2500000000"), row(cursor, 19.2, "6000000000")), ["$27.20"], "the other part still waits for its own");
+  const list = (...events: readonly ReadEvent[]) => mergeTrades(read(events), [guess], []).map(amountOf);
+  assert.deepEqual(list(event()), ["$30"], "the server's row replaces it too");
+  assert.deepEqual(list(event({ activity_id: other })), ["$30"], "and a whole answer without that part says it never landed");
 });
 
 test("Following keeps trades by the people you follow, and of the coins you follow", () => {

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { PublicError } from "#web/lib/errors.ts";
-import { NAMES_EVERY_MS, readAgainInMs, SHARED_MS } from "./use-live-trades.ts";
+import { landTrade } from "./live-trades-model.ts";
+import { heardTrade, NAMES_EVERY_MS, readAgainInMs, SHARED_MS } from "./use-live-trades.ts";
 
 const NOW = 1_800_000_000_000;
 const state = (over: object) => ({ state: { status: "success" as const, error: null, dataUpdatedAt: 0, errorUpdatedAt: 0, errorUpdateCount: 0, ...over } });
@@ -18,4 +20,16 @@ test("a trade that lands has the server's list read again, at most once a minute
   assert.equal(failed(refusal(null), 1_000), NAMES_EVERY_MS - 1_000, "a refusal is not an invitation to ask again at the next trade");
   assert.equal(failed(refusal(300), 1_000), 299_000, "nor before the time the server named");
   assert.equal(failed(new PublicError("No", { code: "refused", httpStatus: 400 }), 0), NAMES_EVERY_MS);
+});
+
+test("the committed hint of a trade replaces the early one's amount and dollars", () => {
+  const coinType = `0x${"a".repeat(64)}::moon::MOON`;
+  const rows = [{ coin_type: coinType, presale_id: null, symbol: "MOON", name: "Moon", icon_url: null, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 } }] as unknown as readonly AppHomeCoin[];
+  const hint = (quoteAtoms: string, usd: string, over: object = {}) => heardTrade({
+    atMs: Date.now(), cause: "hint", trade: { checkpoint: 150, cursor: "150:2:3:0", coinType, kind: "trade_buy", quoteType: "0x2::sui::SUI", quoteAtoms, usd, timestampMs: Date.now(), ...over },
+  }, rows)!;
+  const [trade, ...rest] = [hint("10000000000", "32.00", { provisional: true }), hint("6000000000", "19.20")].reduce<ReturnType<typeof landTrade>>(landTrade, []);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([...trade!.fills.values()].map(({ usd, quote }) => [usd, quote?.atoms]), [[19.2, "6000000000"]]);
+  assert.equal(trade!.position, "150:2:3:0", "now the server can say who made it");
 });

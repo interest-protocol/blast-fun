@@ -4,23 +4,25 @@ import { useContext } from "react";
 
 import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
-import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { PhoneTicker, type PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { PhoneTopTen, type TopTenLeader } from "#web/components/blast-ui/blocks/home/phone/PhoneTopTen.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { AppHome, AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { useTapeNames } from "../buy-alerts/tape-names";
+import { useTapeNames, type TapeNames } from "../buy-alerts/tape-names";
 import { NEW_POSTS_POLL_MS } from "../home/feed-freshness";
 import { SocialAccountContext } from "../use-social-account";
 import { followingColumn } from "./app-home-following";
 import { liveFigures } from "./app-home-model.ts";
 import { homeCoinView } from "./home-coin-view";
+import type { LiveTrade } from "./live-trades-model.ts";
 import { lastTickerTrade, tickerTrade } from "./phone-home-model.ts";
-import { useHomeMarketTicker, useHomeTradeHistory } from "./use-home-board.ts";
+import { useHomeMarketTicker, useHomeTradeHistory, type HomeTickerTrade } from "./use-home-board.ts";
 import { useKeptTrade } from "./use-kept-trade";
 import { useLastTrade } from "./use-last-trade.ts";
 import { usePinnedFor } from "./use-pinned-for.ts";
+import { lastFill, namedFill, useShownName } from "./use-shown-name.ts";
 import { useTickerHint } from "./use-ticker-hint.ts";
 import { topTenMove, useTopTen } from "./use-top-ten.ts";
 
@@ -36,6 +38,12 @@ function useTradesHeld(): boolean {
   const { amountsHidden } = useShellPrefs();
   const own = ownKeys(useContext(SocialAccountContext));
   return amountsHidden && own === null;
+}
+
+/** The trade as the line draws it, and the only one whose name the tape keeps: the last from before the page opened, or the one heard since. */
+function useShownTrade(last: LiveTrade | null, heard: HomeTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
+  useShownName(last ? lastFill(last) : namedFill(heard));
+  return last ? lastTickerTrade(last, names) : tickerTrade(heard, names);
 }
 
 /** On Home the Top 10 has a line of its own, so the live line always holds a trade. */
@@ -54,7 +62,6 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
   const tapeNames = useTapeNames();
   const heard = useTradesHeld() ? null : keptTrade;
   const last = useLastTrade(home?.initial ?? null, live && !!home, heard);
-  const trade = last ? lastTickerTrade(last, tapeNames) : tickerTrade(heard, tapeNames);
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   // Read even while a trade holds the slot: when its timer runs out the Top 10 is there, and Trending's own read
@@ -66,12 +73,15 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
     onRetry: page.failed ? () => void page.refetch() : undefined,
     pending: page.loading, retrying: page.waiting || page.pending, startHref: page.data ? LAUNCH_PATH : undefined,
   };
+  // Anywhere but on Home the Top 10 takes the line back once a trade's time is up.
+  const heldTrade = home || tradeHistory.latestTrade || !leaders.length ? heard : null;
+  const trade = useShownTrade(last, heldTrade, tapeNames);
   const line = { hint, pinnedFor: usePinnedFor(tapeNames), fresh: !last && tradeHistory.latestTrade !== null, nowMs };
   const ticker = <PaidTrending nowMs={promotionClock} until={shown.promoted}>
     {home ? <>
       <PhoneTicker {...line} buy={trade} />
       <PhoneTopTen {...topTen} onOpen={home.onTopTen} />
-    </> : <PhoneTicker {...line} {...topTen} buy={tradeHistory.latestTrade || !leaders.length ? trade : null} />}
+    </> : <PhoneTicker {...line} {...topTen} buy={trade} />}
   </PaidTrending>;
   return { ticker, tradeHistory };
 }

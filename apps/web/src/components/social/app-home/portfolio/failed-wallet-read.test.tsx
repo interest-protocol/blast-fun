@@ -39,6 +39,8 @@ const hooks = registerHooks({
   },
 });
 const { usePortfolio } = await import("./use-portfolio.tsx");
+const { positionsWorth } = await import("../phone-home-model.ts");
+const { yourCoins } = await import("../desktop/your-coins.ts");
 hooks.deregister();
 
 type Repeat = { next?: ReturnType<typeof setTimeout> };
@@ -53,15 +55,15 @@ function repeatOnMockedTime(t: TestContext) {
   t.mock.method(timeoutManager, "clearInterval", (repeat?: Repeat) => clearTimeout(repeat?.next));
 }
 
+const START = 1_800_000_000_000;
 /** Home with rows that trade. `answer` is the server's to each full wallet read; `reads` are the seconds they were asked at. */
 async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio) {
-  const start = 1_800_000_000_000;
-  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: start });
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: START });
   repeatOnMockedTime(t);
   const reads: number[] = [];
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
     if (!String(url).startsWith("/api/social/me/portfolio?")) return Response.json({});
-    reads.push((Date.now() - start) / 1_000);
+    reads.push((Date.now() - START) / 1_000);
     return answer();
   });
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
@@ -109,9 +111,30 @@ test("a first wallet read that failed comes back by itself", async (t) => {
   const positions = () => seen.portfolio?.positions;
   await pass(1);
   assert.equal(positions(), "unavailable");
+  assert.equal(seen.portfolio?.coins, null, "the summary lists no coins, and that is no empty wallet");
+  assert.equal(positionsWorth(seen.portfolio!), undefined, "never $0");
+  assert.equal(yourCoins(seen.portfolio!, false), undefined, "nor an invitation to buy a first coin");
   up = true;
   await pass(20);
   assert.deepEqual(positions(), new Set([COIN]));
+});
+
+test("a wallet read that found no coins says so", async (t) => {
+  const { pass, seen } = await home(t, () => Response.json({ ...walletAt("9"), coins: [] }));
+  await pass(1);
+  assert.deepEqual([seen.portfolio?.coins, positionsWorth(seen.portfolio!)], [[], "$0"]);
+});
+
+test("a total counted at the read's own prices is starred once they are two minutes old", async (t) => {
+  const wallet = walletAt("9");
+  const { pass, seen } = await home(t, () => Response.json({
+    ...wallet, coins: [{ ...wallet.coins[0], value_usd: "42.00" }], prices_as_of_ms: START - 20_000,
+  }));
+  await pass(98);
+  assert.equal(positionsWorth(seen.portfolio!), "$42");
+  await pass(4);
+  assert.equal(positionsWorth(seen.portfolio!), "$42*", "no live price took over");
+  assert.equal(yourCoins(seen.portfolio!, false)?.note, "Not up to date.");
 });
 
 test("an answered wallet read behind the summary is asked again every five seconds until it catches up", async (t) => {

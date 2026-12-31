@@ -487,6 +487,17 @@ test("flicking the switch off and on keeps the fill on screen named", (t) => {
   assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "maya", "and the read puts the name back");
 });
 
+test("a fill that leaves the screen takes its renewal and its lapsed name with it", (t) => {
+  naming(t);
+  holdTapeName(FILL, STRANGER);
+  learnTapeName(FILL, profile("maya"), NOW);
+  expireTapeNames(NOW + ANSWER_TTL_MS + 1);
+  assert.deepEqual(tapeNamesWanted(NOW + ANSWER_TTL_MS + 1), [FILL]);
+  holdTapeName(null);
+  assert.deepEqual(tapeNamesWanted(NOW + ANSWER_TTL_MS + 1), []);
+  assert.equal(tapeNamesNow().trades.has(FILL), false);
+});
+
 test("a followed wallet's sale has a fill-specific return, even if its owner cannot be named", (t) => {
   naming(t);
   setFollowedNames([person(MAYA)]);
