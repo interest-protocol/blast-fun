@@ -4,7 +4,7 @@ import test from "node:test";
 import { Transaction } from "@mysten/sui/transactions";
 import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
-import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 
 import { chainPayment } from "./chain-payment.ts";
@@ -48,22 +48,28 @@ test("a payment is only called unpaid when it failed on Sui, or when a node past
   assert.deepEqual(await ask("failure"), ["unpaid", "failure"]);
   assert.deepEqual(await ask({ missingAtMs: over + 1 }), ["unpaid", "abandoned"], "it was never sent, so the coin can be bought again");
   assert.deepEqual(await ask({ missingAtMs: over }), ["unknown"], "it may still land, or this node is behind");
-  const week = expiresAt.getTime() + 7 * 86_400_000;
-  assert.deepEqual(await ask({ missingAtMs: week }), ["unpaid", "abandoned"]);
-  assert.deepEqual(await ask({ missingAtMs: week + 1 }), ["unknown"], "the node may have dropped a payment that did land");
   assert.deepEqual(await ask({ missingAtMs: null }), ["unknown"]);
   assert.deepEqual(await ask(new Error("no effects")), ["unknown"], "a node that cannot say never sells a second time");
 });
 
-test("regression: a missing payment is unpaid only once Sui can no longer run it", async () => {
+test("regression: a missing payment is unpaid only once Sui can no longer run it", async (t) => {
   assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => false), ["missing"], "the buyer may pay again, and it stays open");
   assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => { throw new Error("no answer"); }), ["missing"]);
   const days = (count: number) => ({ missingAtMs: expiresAt.getTime() + count * 86_400_000 });
   assert.deepEqual(await ask(days(4), async () => false), ["missing"]);
-  assert.deepEqual(await ask(days(4.1), async () => false), ["unpaid", "abandoned"], "a node that never says which epochs it holds keeps nobody waiting for good");
+  assert.deepEqual(await ask(days(4.1), async () => false), ["unpaid", "abandoned"], "a node that never says which epochs it holds");
+  assert.deepEqual(await ask(days(7), async () => false), ["unpaid", "abandoned"]);
+  assert.deepEqual(await ask(days(8), async () => false), ["missing"], "it may have dropped a payment that did land, which stays open and blocks nobody");
+  assert.deepEqual(await ask(days(8), async () => true), ["unpaid", "abandoned"], "one that still holds those epochs proves it at any age");
 
   // Without a stand-in it is the payment's own epochs that say so, on the node the server reads.
   let epoch = "1333";
+  // Bun runs every file in one process.
+  const others = takeProcessSingleton("presale.sponsor-node");
+  t.after(() => {
+    takeProcessSingleton("presale.sponsor-node");
+    if (others !== undefined) processSingleton("presale.sponsor-node", () => others);
+  });
   processSingleton("presale.sponsor-node", () => ({
     ledgerService: {
       batchGetTransactions: () => ({

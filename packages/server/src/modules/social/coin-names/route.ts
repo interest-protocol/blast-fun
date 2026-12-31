@@ -21,7 +21,7 @@ import {
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { coinNamesAt, readSalePrice, type CoinNameTerms } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
-import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
+import { chainPayment, type ChainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { buyerCannotPay, promotionPaymentKind } from "@blast/server/modules/social/promotions/payment.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
@@ -219,6 +219,13 @@ async function settle(context: SocialRequestContext): Promise<Response> {
 }
 
 /**
+ * What a lapsed order whose payment is not on Sui answers. Until the payment can no longer land it is still pending,
+ * also once its buyer may pay for another name (`owedName`): the page takes a plain expired order as a failed payment.
+ */
+export const unsettledName = (payment: Exclude<ChainPayment, "paid">, state: CoinNameRecord["state"]): CoinNameSettleResponse | null =>
+  payment !== "unpaid" && state === "expired" ? { status: "refused", reason: "payment_pending" } : null;
+
+/**
  * The settle answer when the payment decides it: the name it bought, a refund
  * owed because the money came after someone else took the name, or still
  * confirming. Null when the order as it stands is the answer.
@@ -233,7 +240,7 @@ async function settlePayment(context: SocialRequestContext, request: Readonly<{
   const { id, order, verdict, reservation, store } = request;
   if (reservation === null || (verdict !== "pay_out" && verdict !== "ask_chain")) return null;
   const payment = verdict === "pay_out" ? "paid" : await chainPayment({ signal: context.request.signal, store, reservation });
-  if (payment !== "paid") return payment === "unknown" && order.state === "expired" ? { status: "refused", reason: "payment_pending" } : null;
+  if (payment !== "paid") return unsettledName(payment, order.state);
   const settled = await orders(context)((named) => settleCoinName(named, { id, digest: reservation.digest, now: new Date() }), "social.coin_name_settle");
   if (settled.status === "paid") return record(settled.order);
   return settled.status === "taken" ? { status: "refused", reason: "paid_name_taken" } : null;
