@@ -36,6 +36,18 @@ function trackedPoolSource(coins: readonly NamedPool[]) {
 const listedPoolSource = fromCatalog(() => trackedPoolSource(trackedPoolCoins()));
 
 /**
+ * Each row's coin and quote names, looked up by key. Joined plainly, the names are read whole for every join: about
+ * 14,000 coins, four times over, for a list of sixty. `OFFSET 0` keeps the lookup per row: 3 ms against 49 for sixty
+ * coins, the same at 2,000 and 229 against 159 at 5,000 (production, 2026-12-31). So not for a list of every curve.
+ */
+const namedPerRow = (coin: string, quote: string) => [[coin, "m"], [quote, "q"]].map(([key, alias]) => `CROSS JOIN LATERAL (
+      SELECT named.symbol,named.name,named.icon_url,named.decimals FROM chain_read_v1.coin_metadata named WHERE named.coin_type=${key} OFFSET 0
+    ) ${alias}`).join("\n    ");
+/** The same names for a list that can hold every curve. */
+const namedAtOnce = (coin: string, quote: string) => `JOIN chain_read_v1.coin_metadata m ON m.coin_type=${coin}
+    JOIN chain_read_v1.coin_metadata q ON q.coin_type=${quote}`;
+
+/**
  * Bonding curves still filling (`live`, `migration_ready`): blast-infra
  * creates a launch vault only when a curve migrates, so these have none yet.
  * The opening round is left out: its price is not public until it closes.
@@ -44,13 +56,12 @@ const listedPoolSource = fromCatalog(() => trackedPoolSource(trackedPoolCoins())
  * `HomeCoin.curve.lifecycle` through the facts read. `where` narrows them;
  * `columns` adds more (New: the curve's creation as `launched_ms`).
  */
-const liveCurves = (where = "", columns = "") => `SELECT lp.coin_type AS sale_token,coalesce(m.symbol,m.name,lp.coin_type) AS sale_symbol,
+const liveCurves = (where = "", columns = "", named = namedAtOnce) => `SELECT lp.coin_type AS sale_token,coalesce(m.symbol,m.name,lp.coin_type) AS sale_symbol,
       coalesce(m.name,m.symbol,lp.coin_type) AS sale_name,m.icon_url AS sale_icon_url,m.decimals AS sale_decimals,
       lp.venue,lp.pool_id,lp.quote_type,q.symbol AS quote_symbol,q.decimals AS quote_decimals,FALSE AS tracked_pool_only,
       lp.created_checkpoint,NULL AS created_tx_slot,NULL AS created_event_slot,NULL AS vault_id${columns}
     FROM chain_read_v1.pools lp
-    JOIN chain_read_v1.coin_metadata m ON m.coin_type=lp.coin_type
-    JOIN chain_read_v1.coin_metadata q ON q.coin_type=lp.quote_type
+    ${named("lp.coin_type", "lp.quote_type")}
     WHERE lp.venue='blast_curve' AND ${liveOriginSql("lp.coin_type", "lp.quote_type")} AND lp.lifecycle IN ('live','migration_ready')
       AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type=lp.coin_type AND v.origin_kind='launch')${where}`;
@@ -71,8 +82,7 @@ function homeCoinSources(extraSources: string): string {
       v.venue,v.pool_id,v.quote_type,q.symbol AS quote_symbol,q.decimals AS quote_decimals,
       FALSE AS tracked_pool_only,v.created_checkpoint,v.created_tx_slot,v.created_event_slot,v.vault_id
     FROM chain_read_v1.vaults v
-    JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
-    JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
+    ${namedPerRow("v.meme_type", "v.quote_type")}
     WHERE v.origin_kind='launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
     ${extraSources}
   ) c
@@ -100,7 +110,7 @@ export const homeDiscoverCoinSources = fromCatalog(() => homeCoinSources(listedP
  * curves, never the idle thousand.
  */
 export const homeTrendingCoinSources = (tradedIn: string) =>
-  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${listedPoolSource()}`);
+  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`, "", namedPerRow)}\n    ${listedPoolSource()}`);
 /** Reads by id (saved coins, a page's coins) also find a live curve; the id filter reaches every branch. */
 export const homeListCoinSources = fromCatalog(() => homeCoinSources(`UNION ALL ${liveCurves()}\n    ${listedPoolSource()}`));
 
@@ -252,8 +262,7 @@ export const homeNewCoinSources = (from: string) => `(SELECT n.source_id,n.presa
       FALSE AS tracked_pool_only,v.created_checkpoint,v.created_tx_slot,v.created_event_slot,v.vault_id,lp.created_at_ms AS launched_ms
     FROM chain_read_v1.vaults v
     JOIN chain_read_v1.pools lp ON lp.coin_type=v.meme_type AND lp.venue='blast_curve' AND lp.created_at_ms > ${from}
-    JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
-    JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
+    ${namedPerRow("v.meme_type", "v.quote_type")}
     WHERE v.origin_kind='launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
     UNION ALL ${liveCurves(`
       AND lp.created_at_ms > ${from}`, ",lp.created_at_ms AS launched_ms")}

@@ -4,6 +4,7 @@ import {
   createAfterResponseScheduler,
   createRequestWork,
   reserveAfterResponse,
+  runAsOwnWork,
   runWithRequestWork,
   trackRequestWork,
 } from "./request-work.ts";
@@ -172,4 +173,20 @@ test("a failed job retains its slot until its already-started provider settles",
   provider.resolve();
   await scheduler.drain();
   assert.equal(scheduler.active, 0);
+});
+
+test("a job no request started owns its provider work, and ends once that has, also when it fails", async () => {
+  for (const fails of [false, true]) {
+    const provider = deferred();
+    let ended = false;
+    const job = runAsOwnWork(async () => {
+      trackRequestWork(provider.promise);
+      if (fails) throw new Error("synthetic failure");
+      return "done";
+    }).catch(() => "failed").then((answer) => { ended = true; return answer; });
+    await turn();
+    assert.equal(ended, false);
+    provider.resolve();
+    assert.equal(await job, fails ? "failed" : "done");
+  }
 });

@@ -264,6 +264,7 @@ export function createOutcomeFixtureNode(
     if (state.reads === "down") throw new Error("The fixture node is not answering.");
     if (state.reads === "hang") {
       return new Promise<Value>((_, reject) => {
+        if (signal?.aborted) reject(new Error("aborted"));
         signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
       });
     }

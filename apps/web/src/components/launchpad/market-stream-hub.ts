@@ -21,7 +21,8 @@ import { parseChartFrame, type ChartFrame } from "./chart/chart-live-model.ts";
 import { publishChartRound } from "./chart/chart-live-round.ts";
 import { beginMarketHints, hasHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { createLiveTiming, TIMING_SAMPLE_RATE } from "#web/lib/live-stream/live-timing.ts";
-import { browserConnectivity, browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
+import { browserConnectivity } from "#web/lib/live-stream/connectivity.ts";
+import { browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
 import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/modules/live/presale-market-frames.ts";
 
 /**
