@@ -21,9 +21,9 @@ import { socialUuidSchema } from "./primitives.ts";
  *   accounts the caller follows, over every coin or one.
  * - `GET /api/social/home/theses/holdings?theses=<id>,<id>&only=positions`: authentication optional, bucket
  *   `social_read`, private and never cached: what each author did since the post, has in the coin and made on it
- *   (`thesisHoldingsSchema`), for at most `THESIS_HOLDINGS_MAX` theses. Each answer asks anew who shares it, and leaves
- *   out an author who has blocked the reader, so a page shows a position from here and not from a list's `position`,
- *   which is one answer for everybody. `only=positions` leaves `holdings` empty, for a page that doesn't show them.
+ *   (`thesisHoldingsSchema`), for at most `THESIS_HOLDINGS_MAX` theses. No list carries any of it. Each answer asks anew
+ *   who shares it, and leaves out an author who has blocked the reader. `only=positions` leaves `holdings` empty, for a
+ *   list that doesn't show them.
  * - `DELETE /api/social/me/home/theses/{thesis_id}`: the author takes the words down (`204`). They are never
  *   edited, and the result stays on the record.
  * - `POST /api/social/home/theses/{thesis_id}/reports { reason? }`: as a why's report (`contracts/whys.ts`).
@@ -31,7 +31,7 @@ import { socialUuidSchema } from "./primitives.ts";
  *
  * Without it, for the clients before them:
  *
- * - `GET /api/social/home/theses?coin=&before=&author=`: no authentication, bucket `social_read`,
+ * - `GET /api/social/home/theses?coin=&before=&author=`: no authentication, bucket `social_read`, every position private,
  *   read on the replica, cached 10 s at origin and edge and never served stale. A fixed page of 20.
  *   Without `author`, one row per author (their newest thesis, with `earlier_count`); with
  *   `author=<callsign>`, that author's theses. Newest first; `before` is the previous page's
@@ -122,7 +122,7 @@ export const COIN_THESIS_CHANGE_PCT_MAX = 9_999;
 /**
  * The author's position now against the stamp, from their current shared wallets: null while any of
  * them syncs, for a stamp of 0 they still don't hold, or for a private stamp. `wallets_changed`: the shared
- * set differs from the one stamped; no route sends it at the moment, as the stamp is private then.
+ * set differs from the one stamped. Only a post's own answer has one now, and it is `still_holds`: the list says none.
  * `change_pct` (floored) only for `sold` and `added`; inside 5% it is `still_holds`.
  */
 export const coinThesisLiveSchema = z.union([
@@ -231,6 +231,7 @@ export const thesisCardSchema = z.object({
   }),
   posted: z.object({ price_usd: decimal.nullable(), market_cap_usd: decimal.nullable() }),
   likes: millis,
+  /** Only a post's own answer says it. In a list it is null: `thesisHoldingsSchema` has it, for one reader at a time. */
   position: thesisPositionSchema.nullable(),
 });
 export type ThesisCard = Readonly<z.infer<typeof thesisCardSchema>>;

@@ -648,6 +648,9 @@ test("every failure path is a failed trade with a published code, and no raw cha
   }
 });
 
+/** One character other than it was, and not the last: some of its bits say nothing. Ending each in "AA" left one in some hundreds as it was. */
+const edited = (id: string) => `${id.slice(0, -5)}${id.at(-5) === "A" ? "B" : "A"}${id.slice(-4)}`;
+
 test("a quote that is not this account's, edited, or with other numbers is invalid_request, and nothing is recorded", { skip }, async () => {
   await withFixture(async ({ admin, create }) => {
     const theirs = await offer({ account: SESSION_ACCOUNT, sender: SESSION_WALLET });
@@ -656,7 +659,7 @@ test("a quote that is not this account's, edited, or with other numbers is inval
       requestFor(theirs.quoteId, theirs.quote),
       { ...requestFor(mine.quoteId, mine.quote), min_out: "1" },
       { ...requestFor(mine.quoteId, mine.quote), amount_in: (mine.quote.amountIn + 1n).toString() },
-      { ...requestFor(mine.quoteId, mine.quote), quote_id: `${mine.quoteId.slice(0, -2)}AA` },
+      { ...requestFor(mine.quoteId, mine.quote), quote_id: edited(mine.quoteId) },
       { ...requestFor(mine.quoteId, mine.quote), idempotency_key: "not-a-uuid" },
     ]) {
       const response = await create(body);

@@ -240,8 +240,8 @@ const figures = (stamp: CoinThesisStamp | null): CoinThesisSharedStamp => {
 };
 const refusal = async (response: Response) => ({ status: response.status, ...((await response.json()) as { error: { code: string; reason?: string; next_at_ms?: number } }).error });
 
-test("two posts keep two stamps; the list shows each author's newest with its earlier count and live line", { skip }, () =>
-  withFixture(async ({ admin, post, list, hold, later }) => {
+test("two posts keep two stamps; the list shows each author's newest with its earlier count and nobody's position", { skip }, () =>
+  withFixture(async ({ admin, post, list, positions, hold, later }) => {
     await hold(W.maya, "1000");
     const first = await created(await post("maya", { coin_type: COIN, text: "Volume is real" }));
     assert.deepEqual([first.author.callsign, figures(first.stamp).eligibility, figures(first.stamp).balance_atoms, first.live], ["maya", "holds", "1000", { state: "still_holds" }]);
@@ -256,12 +256,12 @@ test("two posts keep two stamps; the list shows each author's newest with its ea
     assert.ok(stored.rows.every((row) => row.wallets_digest === walletsDigest([W.maya])));
 
     const page = await list({});
-    assert.deepEqual(page.theses.map((thesis) => [thesis.thesis_id, thesis.earlier_count, thesis.live]), [[second.thesis_id, 1, { state: "still_holds" }]]);
+    assert.deepEqual(page.theses.map((thesis) => [thesis.thesis_id, thesis.earlier_count, shown(thesis)]), [[second.thesis_id, 1, HIDDEN]]);
     const own = await list({ author: "maya" });
-    assert.deepEqual(own.theses.map((thesis) => [thesis.text, thesis.live]), [
-      ["Trimmed, still in", { state: "still_holds" }],
-      ["Volume is real", { state: "sold", change_pct: 60 }],
-    ]);
+    assert.deepEqual(own.theses.map((thesis) => [thesis.text, shown(thesis)]), [["Trimmed, still in", HIDDEN], ["Volume is real", HIDDEN]]);
+    // Each against its own stamp, and no trade says where the 600 went.
+    await hold(W.maya, "0");
+    assert.deepEqual(await positions([second.thesis_id, first.thesis_id]), [{ state: "left" }, { state: "left" }]);
     assert.equal(own.theses.some((thesis) => "earlier_count" in thesis), false);
   }));
 
@@ -401,32 +401,37 @@ test("a launch's coin takes theses on its live curve and after it graduates, and
     await created(await post("maya", { coin_type: OTHER_COIN, text: "Still in after it graduated" }));
   }));
 
-test("one ready wallet plus one with no sync row: eligibility is syncing, a post is 503, and the live line is null", { skip }, () =>
-  withFixture(async ({ admin, eligibility, post, list, hold, thesis }) => {
+test("one ready wallet plus one with no sync row: eligibility is syncing, a post is 503, and no position is said", { skip }, () =>
+  withFixture(async ({ admin, eligibility, post, positions, sync, hold, thesis }) => {
     await hold(W.kai, "1000");
     await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now())", [W.kaiNew, A.kai]);
     const gate = coinThesisEligibilitySchema.parse(await (await eligibility("kai")).json());
     assert.deepEqual([gate.eligible, gate.reason, gate.stamp], [false, "syncing", null]);
     assert.deepEqual(await refusal(await post("kai", { coin_type: COIN, text: "Too early" })), { status: 503, code: "position_syncing", message: "Your wallets are still syncing." });
-    // A thesis stamped over both wallets: only the missing sync row keeps the live line off.
+    // A thesis stamped over both wallets: only the missing sync row keeps the position back.
     await thesis(uuid(0xb01), A.kai, NOW - 5_000, { balance: "1000", digest: walletsDigest([W.kai, W.kaiNew]) });
-    assert.deepEqual((await list({})).theses.map((row) => [row.author.callsign, row.live]), [["kai", null]]);
+    await admin.query("UPDATE social_account_wallets SET verified_at = to_timestamp(0) WHERE account_id = $1", [A.kai]);
+    assert.deepEqual(await positions([uuid(0xb01)]), [null]);
+    await sync(W.kaiNew);
+    assert.deepEqual(await positions([uuid(0xb01)]), [{ state: "holds" }]);
   }));
 
 const PRIVATE = { position: "private" } as const;
 /** What a thesis shows besides its own id, time and text. */
 const shown = ({ stamp, live }: CoinThesis) => ({ stamp, live });
+/** What every list says of a position. */
+const HIDDEN = { stamp: PRIVATE, live: null };
 const setPortfolio = (admin: Pool, account: string, visible: boolean) =>
   admin.query("UPDATE social_accounts SET portfolio_public = $2 WHERE account_id = $1", [account, visible]);
 
 test("an author who shares no wallet posts without a position, and the list answers the same as their balance moves", { skip }, () =>
-  withFixture(async ({ admin, eligibility, post, list, hold, later }) => {
+  withFixture(async ({ admin, eligibility, post, list, positions, hold, later }) => {
     await setPortfolio(admin, A.maya, false);
     await hold(W.maya, "1000");
     const gate = async () => coinThesisEligibilitySchema.parse(await (await eligibility("maya")).json());
     assert.deepEqual(await gate(), { coin_type: COIN, eligible: true, reason: "holds", stamp: PRIVATE });
     const holding = await created(await post("maya", { coin_type: COIN, text: "Still early" }));
-    assert.deepEqual(shown(holding), { stamp: PRIVATE, live: null });
+    assert.deepEqual(shown(holding), HIDDEN);
     const before = await list({ author: "maya" });
 
     await hold(W.maya, "7");
@@ -450,27 +455,27 @@ test("an author who shares no wallet posts without a position, and the list answ
     }
     // Sharing later adds no position to a thesis posted without one.
     await setPortfolio(admin, A.maya, true);
-    assert.deepEqual((await list({ author: "maya" })).theses.map(shown), [shown(past), shown(holding)]);
+    assert.deepEqual(await positions([past.thesis_id, holding.thesis_id]), [null, null]);
   }));
 
 test("a stored position is private while its author shares no wallet, and reads again once they do", { skip }, () =>
-  withFixture(async ({ admin, post, list, hold }) => {
+  withFixture(async ({ admin, post, list, positions, hold }) => {
     await hold(W.maya, "1000");
     const posted = await created(await post("maya", { coin_type: COIN, text: "Volume is real" }));
-    await hold(W.maya, "400");
-    const current = async () => (await list({})).theses.map(shown);
-    const open = [{ stamp: posted.stamp, live: { state: "sold", change_pct: 60 } }];
+    const current = () => positions([posted.thesis_id]);
+    const open = [{ state: "holds" }];
     assert.deepEqual(await current(), open);
+    assert.deepEqual((await list({})).theses.map(shown), [HIDDEN], "never in a list");
     await setPortfolio(admin, A.maya, false);
-    assert.deepEqual(await current(), [{ stamp: PRIVATE, live: null }], "portfolio hidden");
+    assert.deepEqual(await current(), [null], "portfolio hidden");
     await setPortfolio(admin, A.maya, true);
     assert.deepEqual(await current(), open);
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [A.maya]);
-    assert.deepEqual(await current(), [{ stamp: PRIVATE, live: null }], "account private");
+    assert.deepEqual(await current(), [null], "account private");
   }));
 
 test("with some wallets shared, the public answer reads those alone", { skip }, () =>
-  withFixture(async ({ admin, eligibility, post, list, hold, sync }) => {
+  withFixture(async ({ admin, eligibility, post, positions, hold, sync }) => {
     // Linked, and named only from tomorrow: the account holds it and does not share it yet.
     await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now() + interval '1 day')", [W.kaiNew, A.kai]);
     await sync(W.kaiNew);
@@ -483,38 +488,40 @@ test("with some wallets shared, the public answer reads those alone", { skip }, 
     const stored = await admin.query("SELECT wallets_digest FROM social_coin_theses WHERE author_account_id = $1", [A.kai]);
     assert.equal(stored.rows[0].wallets_digest, walletsDigest([W.kai]));
 
-    const before = (await list({})).theses;
+    const current = () => positions([posted.thesis_id]);
+    assert.deepEqual(await current(), [null], "none at the post and none now");
     await hold(W.kaiNew, "1");
-    assert.deepEqual((await list({})).theses, before);
+    assert.deepEqual(await current(), [null]);
     await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [W.kaiNew]);
     await hold(W.kai, "10");
-    assert.deepEqual((await list({})).theses.map((thesis) => thesis.live), [{ state: "back_in" }], "the other wallet's sync does not hold the line back");
+    assert.deepEqual(await current(), [{ state: "holds" }], "the other wallet's sync does not hold it back");
     // Sharing the second wallet changes the set.
     await sync(W.kaiNew);
     await admin.query("UPDATE social_account_wallets SET verified_at = now() - interval '1 minute' WHERE address = $1", [W.kaiNew]);
-    assert.deepEqual((await list({})).theses.map(shown), [{ stamp: PRIVATE, live: null }]);
+    assert.deepEqual(await current(), [null]);
   }));
 
 test("a stored position is shown only while its author shares exactly the wallets it was stamped from", { skip }, () =>
-  withFixture(async ({ admin, post, list, hold, sync, later }) => {
+  withFixture(async ({ admin, post, positions, hold, sync, later }) => {
     const third = hex("aa23");
     const link = (address: string) => admin.query(
       "INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, now() - interval '1 minute')", [address, A.kai]);
     const unlink = (address: string) => admin.query("DELETE FROM social_account_wallets WHERE address = $1", [address]);
-    const current = async () => (await list({})).theses.map(shown);
-    const hidden = [{ stamp: PRIVATE, live: null }];
+    const holds = [{ state: "holds" }];
+    const hidden = [null];
     await Promise.all([sync(W.kaiNew), sync(third)]);
     await hold(W.kai, "10");
     await hold(W.kaiNew, "30");
     await hold(third, "10");
 
-    const alone = shown(await created(await post("kai", { coin_type: COIN, text: "From one wallet" })));
+    const alone = await created(await post("kai", { coin_type: COIN, text: "From one wallet" }));
+    let current = () => positions([alone.thesis_id]);
     assert.equal(figures(alone.stamp).balance_atoms, "10");
-    assert.deepEqual(await current(), [alone]);
+    assert.deepEqual(await current(), holds);
     await link(W.kaiNew);
     assert.deepEqual(await current(), hidden, "one more wallet shared");
     await unlink(W.kaiNew);
-    assert.deepEqual(await current(), [alone], "the stamped set again");
+    assert.deepEqual(await current(), holds, "the stamped set again");
     await link(third);
     await unlink(W.kai);
     assert.deepEqual(await current(), hidden, "another wallet in its place");
@@ -522,21 +529,21 @@ test("a stored position is shown only while its author shares exactly the wallet
     await unlink(third);
     await Promise.all([link(W.kai), link(W.kaiNew)]);
     await later();
-    const both = shown(await created(await post("kai", { coin_type: COIN, text: "From two wallets" })));
+    const both = await created(await post("kai", { coin_type: COIN, text: "From two wallets" }));
+    current = () => positions([both.thesis_id]);
     assert.equal(figures(both.stamp).balance_atoms, "40");
-    assert.deepEqual(await current(), [both]);
+    assert.deepEqual(await current(), holds);
     await admin.query("UPDATE social_account_wallets SET verified_at = now() + interval '1 day' WHERE address = $1", [W.kaiNew]);
     assert.deepEqual(await current(), hidden, "linked, not shared yet");
     await admin.query("UPDATE social_account_wallets SET verified_at = now() - interval '1 minute' WHERE address = $1", [W.kaiNew]);
-    assert.deepEqual(await current(), [both]);
+    assert.deepEqual(await current(), holds);
     // A second account claims the address, so it is shared by neither.
     await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", [did("nova"), W.kaiNew]);
     assert.deepEqual(await current(), hidden, "claimed by two accounts");
     await later();
-    const remaining = shown(await created(await post("kai", { coin_type: COIN, text: "From the one left" })));
+    const remaining = await created(await post("kai", { coin_type: COIN, text: "From the one left" }));
     assert.deepEqual([figures(remaining.stamp).balance_atoms, figures(remaining.stamp).eligibility, remaining.live], ["10", "holds", { state: "still_holds" }]);
-    const own = (await list({ author: "kai" })).theses.map(shown);
-    assert.deepEqual(own, [remaining, hidden[0], alone], "each thesis by its own set");
+    assert.deepEqual(await positions([remaining, both, alone].map((thesis) => thesis.thesis_id)), [...holds, ...hidden, ...hidden], "each thesis by its own set, and none from before its wallet was linked again");
   }));
 
 test("0223 keeps a position whole or absent, clears one stamped before it, and refuses to roll back over an absent one", { skip }, () =>
@@ -619,7 +626,7 @@ const priceAt = async (admin: Pool, usd: string) => {
 };
 
 test("a card keeps the price at the post, and says sold, moved or neither only from what the shared wallets show", { skip }, () =>
-  withFixture(async ({ admin, post, feed, holdings, positions: positionsOf, hold, remove, profitsAsked }) => {
+  withFixture(async ({ admin, post, feed, following, holdings, positions: positionsOf, hold, remove, profitsAsked }) => {
     await priceAt(admin, "0.5");
     const card = async (callsign: string) => {
       const response = await post(callsign, { coin_type: COIN, text: `From ${callsign}`, card: true });
@@ -666,13 +673,15 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
 
     await priceAt(admin, "2");
     for (const wallet of Object.values(W)) await hold(wallet, "0");
-    const positions = async () => {
-      const { theses } = await feed({});
-      assert.deepEqual(await positionsOf(theses.map((thesis) => thesis.thesis_id)), theses.map((thesis) => thesis.position), "somebody nobody blocked is told what the list says");
-      return Object.fromEntries(theses.map((thesis) => [thesis.author.callsign, thesis.position]));
+    const asked = profitsAsked.length;
+    const positions = async (reader?: string) => {
+      const said = await positionsOf(posted.map((thesis) => thesis.thesis_id), reader);
+      return Object.fromEntries(posted.map(({ author }, n) => [author.callsign, said[n]]));
     };
     const left = { state: "left" };
     assert.deepEqual(await positions(), { maya: left, nova: left, kai: left, leo: null }, "nothing says where the coins went");
+    assert.equal((await positions("kai")).maya, null, "nor to somebody the author has blocked");
+    assert.equal(profitsAsked.length, asked, "the words alone ask nobody's profit");
 
     const at = Date.now() + 60_000;
     // Maya sold it all at $3 a coin, Leo too; Nova sent it to somebody; Kai sold some and sent the rest.
@@ -697,7 +706,10 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     assert.deepEqual(part, { state: "sold_part", pct: 40, sold_at_ms: at, sold_price_usd: "3" });
     const page = await feed({});
     const private_ = page.theses.find((thesis) => thesis.author.callsign === "leo")!;
-    assert.deepEqual([private_.position, private_.posted.price_usd, private_.coin.price_usd], [null, "0.5", "2"], "a private position shows the coin's result and nothing of the wallets");
+    assert.deepEqual([private_.posted.price_usd, private_.coin.price_usd], ["0.5", "2"], "a private position shows the coin's result and nothing of the wallets");
+    await admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'account', $2, 'user')", [A.leo, A.nova]);
+    const listed = [page, await feed({ feed: "top" }), await following("leo")].map(({ theses }) => theses.map((thesis) => thesis.position));
+    assert.deepEqual(listed, [[null, null, null, null], [null, null, null, null], [null]], "no list says what became of a position");
     await admin.query("UPDATE social_account_wallets SET verified_at = now() WHERE address = $1", [W.kai]);
     await setPortfolio(admin, A.maya, false);
     assert.deepEqual([(await positions()).maya, (await positions()).kai], [null, null], "private from now on, and unlinked for a while");
@@ -744,6 +756,12 @@ test("Top is the others' likes plus how many times the price multiplied, ten at 
     assert.deepEqual((await following("leo")).theses.map((row) => row.thesis_id), [ids.liked]);
     assert.deepEqual((await following("leo", COIN)).theses.map((row) => row.thesis_id), [ids.liked]);
     assert.deepEqual((await following("leo", `${hex("0ff")}::other::OTHER`)).theses, [], "only the coin asked about");
+    for (const [blocker, blocked] of [[A.nova, A.leo], [A.leo, A.nova]]) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [blocker, blocked]);
+      assert.deepEqual([(await following("leo")).theses, (await following("leo", COIN)).theses], [[], []], "a follow outlives a block, and says nothing while it stands");
+      await admin.query("DELETE FROM social_account_blocks");
+    }
+    assert.equal((await following("leo")).theses.length, 1);
 
     assert.equal(await remove("maya", ids.three), 204);
     assert.equal(await like("PUT", fans[0]!, ids.three), 404);

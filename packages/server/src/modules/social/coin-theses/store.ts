@@ -20,20 +20,23 @@ type StampColumns = Readonly<{
   realized_usd: string | null;
 }>;
 
-/** A thesis row with its author's public identity, as the list reads it. `balance_atoms` is null without a position. */
+/** A thesis with its author's public identity, as the lists read it: they keep nobody's position. */
 export type ThesisRow = IdentityRow & Readonly<{
   thesis_id: string;
   text: string;
   created_ms: string;
   earlier_count?: number;
-}> & (StampColumns | Readonly<{ balance_atoms: null }>);
+}>;
+
+/** Its position too, for the reads no cache keeps. `balance_atoms` is null without one. */
+export type StampedThesisRow = ThesisRow & (StampColumns | Readonly<{ balance_atoms: null }>);
 
 export const THESIS_COLUMNS = `t.thesis_id::text, t.author_account_id::text AS account_id, t.text,
     (extract(epoch FROM t.created_at) * 1000)::bigint::text AS created_ms,
-    t.eligibility, t.wallets_digest, t.as_of_checkpoint::text, t.as_of_ms::text, t.balance_atoms::text, t.decimals::int,
-    t.supply_atoms::text, trim_scale(t.price_usd)::text AS price_usd, t.basis_complete, trim_scale(t.avg_entry_usd)::text AS avg_entry_usd,
-    t.bought_usd::text, t.sold_usd::text, t.realized_usd::text,
     i.callsign, i.display_name, i.avatar_url, i.x_handle, i.verified`;
+export const STAMP_COLUMNS = `t.eligibility, t.wallets_digest, t.as_of_checkpoint::text, t.as_of_ms::text, t.balance_atoms::text, t.decimals::int,
+    t.supply_atoms::text, trim_scale(t.price_usd)::text AS price_usd, t.basis_complete, trim_scale(t.avg_entry_usd)::text AS avg_entry_usd,
+    t.bought_usd::text, t.sold_usd::text, t.realized_usd::text`;
 
 /** Live authors with a callsign: a closed account leaves the list, and no row is shown under a wallet address. */
 export const AUTHOR_JOIN = `JOIN social_accounts a ON a.account_id = t.author_account_id AND a.deleted_at IS NULL
