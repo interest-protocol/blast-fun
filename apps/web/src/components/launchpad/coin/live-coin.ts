@@ -21,7 +21,7 @@ export type LiveWindow = Readonly<{
   buys: number | null;
   sells: number | null;
   trades: number | null;
-  /** Of the priced trades alone: a total only where `unpriced` is 0. */
+  /** No total while `unpriced` is not 0. */
   volumeUsd: string | null;
   /** What wallets paid in and took out, in dollars: of the quote coin's price at the message, or with `ownRates` of each trade's own time. Null for a side with a trade nobody priced. */
   boughtUsd: string | null;
