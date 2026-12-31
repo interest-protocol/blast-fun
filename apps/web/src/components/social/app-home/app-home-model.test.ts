@@ -79,8 +79,9 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(tampered.view, "list");
   assert.equal("filters" in tampered, false, "an old cookie's per-column filters (no control sets them) are dropped");
   const junk = parseAppHomePrefs(JSON.stringify({ lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
-  for (const columns of [["new", "new", "movers"], [], ["new", "graduating", "watchlist"], ["new", "graduating", "graduated"], "movers"]) {
-    assert.equal(parseAppHomePrefs(JSON.stringify({ columns })).columns, undefined, "columns are different lists, and Blast's own order is not saved");
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ columns: ["new", "new", "watchlist", "movers"] })).columns, ["new", "movers"], "columns are different lists this version knows");
+  for (const columns of [[], ["watchlist"], ["new", "graduating", "graduated"], "movers"]) {
+    assert.equal(parseAppHomePrefs(JSON.stringify({ columns })).columns, undefined, "none is left, or it is Blast's own order");
   }
   for (const layout of ["row", "grid", 2]) assert.equal("layout" in parseAppHomePrefs(JSON.stringify({ layout })), false, "one row is how it starts");
   assert.equal(parseAppHomePrefs(JSON.stringify({ headerSort: "newest" })).headerSort, null, "a chip word is never a header sort");
