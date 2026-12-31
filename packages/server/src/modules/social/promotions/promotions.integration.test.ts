@@ -14,7 +14,7 @@ import {
   extendPromotionHold,
   holdPromotion,
   holdsAvailable,
-  markPromotionRefunded,
+  startPromotionRefund,
   pullPromotion,
   readBuyerPromotions,
   readLivePromotions,
@@ -431,20 +431,29 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-promoted")), { label: "promotions-refund-test" });
   const price = { amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 24 };
   const route = createAdminPromotionsRoute(() => web);
-  const refund = (id: string, note = "25 SUI, sent by Jose") => route(new Request("https://blast.test/api/admin/promotions", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "refunded", promotion_id: id, note }),
+  const post = (body: object) => route(new Request("https://blast.test/api/admin/promotions", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   }));
+  const refund = (id: string, note = "25 SUI, sent by Jose") => post({ action: "refund", promotion_id: id, note });
+  const sent = (id: string, digest: string) => post({ action: "refund_sent", promotion_id: id, digest });
+  const listed = async (id: string) => {
+    const { orders } = await (await route(new Request("https://blast.test/api/admin/promotions"))).json() as Readonly<{
+      orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; refund_started_at: string | null; refund_note: string | null; refunded_at: string | null; refund_digest: string | null }>>;
+    }>;
+    return { place: orders.findIndex((order) => order.promotion_id === id), order: orders.find((order) => order.promotion_id === id) };
+  };
   try {
     const now = new Date();
-    const hold = (coinKey: string) => run((orders) => holdPromotion(orders, { coinKey, buyer: BUYER, ...price, now }));
+    const dayAgo = new Date(now.getTime() - 86_400_000 - 60_000);
+    const hold = (coinKey: string) => run((orders) => holdPromotion(orders, { coinKey, buyer: BUYER, ...price, now: dayAgo }));
     const [lost, unpaid, running] = [await hold(CURVE), await hold(`0x${"e5".repeat(32)}`), await hold(COIN_TYPE)];
-    for (const { promotion_id: id } of [lost, unpaid]) await run((orders) => releasePromotionHold(orders, id, now));
+    for (const { promotion_id: id } of [lost, unpaid]) await run((orders) => releasePromotionHold(orders, id, dayAgo));
     for (const [{ promotion_id: id }, digest] of [[lost, DIGEST], [running, SECOND_DIGEST]] as const) {
       await web.query(
         `INSERT INTO presale_sponsor_reservations
            (id, privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, effects_status, gas_used)
-         VALUES ($1::uuid, 'did:privy:promotions-refund', $2, NULL, 'promote', 1000, now(), now(), 'executed', '\\x00'::bytea, $3, 'success', 1000)`,
-        [id, BUYER, digest],
+         VALUES ($1::uuid, 'did:privy:promotions-refund', $2, NULL, 'promote', 1000, $4, $4, 'executed', '\\x00'::bytea, $3, 'success', 1000)`,
+        [id, BUYER, digest, now],
       );
     }
     const settle = (id: string, digest: string, spots = 4) => run((orders) => settlePromotion(orders, { id, digest, spots, now }));
@@ -454,9 +463,20 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.equal((await refund(unpaid.promotion_id)).status, 400, "nobody paid for it");
     assert.equal((await refund(running.promotion_id)).status, 400, "its day is running");
     assert.equal((await refund(lost.promotion_id, " ")).status, 400, "a refund says how");
+    assert.equal((await refund(lost.promotion_id)).status, 400, "it is still tried for a spot, by an older release's job too");
+    await web.query("UPDATE presale_sponsor_reservations SET expires_at = $2, pool_deadline = $2 WHERE id = $1::uuid", [lost.promotion_id, dayAgo]);
+    assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 400, "it was never closed");
+    // A closed order whose money was never recorded as sent, however old, stays above everything newer.
+    await web.query("UPDATE mission_control_promoted_coin SET created_at = now() - interval '90 days' WHERE id = $1::uuid", [lost.promotion_id]);
+    await web.query(
+      `INSERT INTO mission_control_promoted_coin (coin_key, buyer_address, amount_mist, price_version, hours, state, updated_at)
+       SELECT '0x' || lpad(to_hex(n), 64, '0'), $1, 1, 'v', 24, 'expired', now() - interval '1 day' FROM generate_series(1, 101) n`, [OTHER]);
     assert.equal((await refund(lost.promotion_id)).status, 200);
-    assert.equal((await refund(lost.promotion_id)).status, 400, "money goes back once");
-    assert.equal(await run((orders) => markPromotionRefunded(orders, { id: lost.promotion_id, note: "again", now })), null);
+    assert.equal((await refund(lost.promotion_id)).status, 400, "only one operator is told to send the money");
+    const open = await listed(lost.promotion_id);
+    assert.deepEqual([open.place, open.order?.owes_attention, open.order?.refund_note, open.order?.refunded_at], [0, true, "25 SUI, sent by Jose", null]);
+    assert.ok(open.order?.refund_started_at);
+    assert.equal(await run((orders) => startPromotionRefund(orders, { id: lost.promotion_id, note: "again", now })), null);
 
     // Every way a payment turns into a day, with spots free: the buyer's own ask, and the job that settles payments.
     assert.equal((await settle(lost.promotion_id, DIGEST)).status, "unchanged");
@@ -468,13 +488,16 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
       [lost.promotion_id, DIGEST],
     ), /mission_control_promoted_coin_refund_closed/);
 
-    const { orders } = await (await route(new Request("https://blast.test/api/admin/promotions"))).json() as Readonly<{
-      orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; refunded_at: string | null; refund_note: string | null }>>;
-    }>;
-    const listed = orders.find((order) => order.promotion_id === lost.promotion_id);
-    assert.deepEqual([listed?.owes_attention, listed?.refund_note], [false, "25 SUI, sent by Jose"]);
-    assert.ok(listed?.refunded_at);
+    assert.equal((await sent(lost.promotion_id, "not a digest")).status, 400);
+    assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 200);
+    assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 200, "a lost answer can be asked for again");
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST)).status, 400, "a second refund does not replace the first");
+    await web.query("UPDATE mission_control_promoted_coin SET created_at = now() WHERE id = $1::uuid", [lost.promotion_id]);
+    const { order: done } = await listed(lost.promotion_id);
+    assert.deepEqual([done?.owes_attention, done?.refund_digest], [false, THIRD_DIGEST]);
+    assert.ok(done?.refunded_at);
 
+    assert.equal((await run((orders) => readPromotionOpening(orders, { coinKey: CURVE, buyer: BUYER, now }))).lapsed, 0, "a refund is no hold they walked away from");
     assert.equal(await run((orders) => readOwnLapsedOrder(orders, { coinKey: CURVE, buyer: BUYER })), null, "nothing of theirs is waiting");
     const again = await run((orders) => claimPromotionSpot(orders, { coinKey: CURVE, buyer: BUYER, ...price, spots: 4, shownEndMs: null, now }));
     assert.equal(again.status === "held" && again.created, true, "their next boost is a new sale");

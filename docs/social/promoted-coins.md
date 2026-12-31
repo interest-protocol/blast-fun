@@ -32,12 +32,21 @@ No route moves money out of the treasury. An operator sends every refund.
 `owes_attention: true`. The usual cause is that every spot was taken when the payment
 settled.
 
-**Close the order first, then send the money.** `POST` `{ "action": "refunded",
-"promotion_id": …, "note": … }` to the same address. If the answer is an error, send
-nothing and read the list again: the order got its day, or `refunded_at` and `refund_note`
-say it was closed before. A closed order never becomes a boost, and its buyer can buy
-again. One left open can still get a free spot for a day after its payment, and at any
-time if its buyer comes back.
+Refunding takes three steps, all at the same address. For its first day Blast still tries
+to give the order a free spot, and a refund is refused.
+
+1. **Close the order:** `POST` `{ "action": "refund", "promotion_id": …, "note": … }`. Say
+   in the note who sends the money. A closed order never becomes a boost, and its buyer
+   can buy again.
+2. **Send the money,** only after a success. After an error or no answer, send nothing and
+   read the list. `refund_started_at` with your own note means that you closed it; with
+   someone else's, ask them.
+3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
+   the refund's transaction. This one is safe to repeat.
+
+Until step 3 the order stays first in the list with `owes_attention: true`. Before sending
+the money of an order closed earlier, look in the treasury's transactions whether it went
+out already.
 
 ## A payment nobody can confirm
 
@@ -57,5 +66,5 @@ The buyer's next try then gives them what they paid for, or sells it to them.
 ## Roll back
 
 Unset `BLAST_PROMOTION_TREASURY` before you roll the API back, so that an older server sells
-nothing. While a refund is less than a day old, the older server's job that settles payments
-may log an error each minute: the database refuses to turn that order into a boost.
+nothing. An API from before the refund steps lists refunded orders as owed again: send no
+refund until the newer API is back.

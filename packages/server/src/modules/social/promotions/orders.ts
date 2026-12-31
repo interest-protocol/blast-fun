@@ -320,7 +320,7 @@ async function lastOrderMayBePaid(orders: PromotedOrders, request: Readonly<{ co
   const { rows } = await orders.read(
     `SELECT 1
        FROM (SELECT id FROM mission_control_promoted_coin
-              WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired' AND refunded_at IS NULL
+              WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired' AND refund_started_at IS NULL
               ORDER BY created_at DESC LIMIT 1) last
        JOIN presale_sponsor_reservations r ON r.id = last.id AND r.intent = 'promote'
       WHERE (r.state IN ('submitted', 'unconfirmed') AND r.expires_at > $3::timestamptz)
@@ -434,7 +434,7 @@ async function settled(
   const current = await readPromotion(orders, request.id);
   if (current?.state === "paid" && current.digest === request.digest) return { status: "paid", order: current };
   if (current?.state !== "expired" && current?.state !== "held") return { status: "unchanged" };
-  const { rows: refunded } = await orders.read("SELECT 1 FROM mission_control_promoted_coin WHERE id = $1::uuid AND refunded_at IS NOT NULL", [request.id]);
+  const { rows: refunded } = await orders.read("SELECT 1 FROM mission_control_promoted_coin WHERE id = $1::uuid AND refund_started_at IS NOT NULL", [request.id]);
   return { status: refunded.length > 0 ? "unchanged" : "no_spot" };
 }
 
@@ -457,7 +457,7 @@ function settleUpdate(
           WHERE mine.id = $1::uuid
           GROUP BY mine.coin_key
        ) next
-      WHERE id = $1::uuid AND state IN ('held', 'expired') AND refunded_at IS NULL
+      WHERE id = $1::uuid AND state IN ('held', 'expired') AND refund_started_at IS NULL
         AND (
           state = 'held'
           -- A lapsed order is revived only into a spot that is free, because a
@@ -546,7 +546,7 @@ export async function readOwnLapsedOrder(
   const { rows } = await orders.read<OrderRow>(
     `SELECT ${COLUMNS}
        FROM mission_control_promoted_coin
-      WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired' AND refunded_at IS NULL
+      WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired' AND refund_started_at IS NULL
       ORDER BY created_at DESC
       LIMIT 1`,
     [request.coinKey, request.buyer],
@@ -600,13 +600,21 @@ export async function pullPromotion(
 }
 
 /**
+ * How long after its reservation's time a landed payment is still tried for a
+ * free spot. A refund waits for that to be over, so the job that settles
+ * payments, an older release's too, never meets an order that was closed.
+ */
+export const LANDED_SETTLES_WITHIN = "1 day";
+
+/**
  * An operator closing a paid order that never got its day, to send its money
  * back by hand. Under the claim's lock, so it is either a day or refunded, never
- * both. It stays `expired`, so no payment revives it and its buyer can buy again.
- * Null when nothing is owed for it: it has its day, was refunded already, or its
- * payment is not known to have landed.
+ * both. It stays `expired`, so no payment revives it and its buyer can buy again,
+ * and it stays on the operator's list until `recordPromotionRefund`. `updated_at`
+ * is left alone: it is what a buyer's abandoned holds are counted by.
+ * Null when nothing may be sent for it now.
  */
-export async function markPromotionRefunded(
+export async function startPromotionRefund(
   orders: PromotedOrders,
   request: Readonly<{ id: string; note: string; now: Date }>,
 ): Promise<PromotionRecord | null> {
@@ -615,12 +623,33 @@ export async function markPromotionRefunded(
   const { rows } = await orders.write<OrderRow>(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin
-        SET refunded_at = $3::timestamptz, refund_note = $2, updated_at = $3::timestamptz
-      WHERE id = $1::uuid AND state = 'expired' AND refunded_at IS NULL
+        SET refund_started_at = $3::timestamptz, refund_note = $2
+      WHERE id = $1::uuid AND state = 'expired' AND refund_started_at IS NULL
         AND EXISTS (SELECT 1 FROM presale_sponsor_reservations r
-                     WHERE r.id = $1::uuid AND r.intent = 'promote' AND r.state = 'executed' AND r.effects_status = 'success')
+                     WHERE r.id = $1::uuid AND r.intent = 'promote' AND r.state = 'executed' AND r.effects_status = 'success'
+                       AND r.expires_at <= $3::timestamptz - interval '${LANDED_SETTLES_WITHIN}')
       RETURNING ${COLUMNS}`,
     [request.id, request.note, request.now],
+  );
+  return rows[0] ? promotionRecordOf(rows[0]) : null;
+}
+
+/**
+ * The money of a closed order was sent, in this transaction. Saying so again with
+ * the same digest changes nothing and answers the same, so a lost answer can be
+ * asked for again. Null when the order was not closed, or names another refund.
+ */
+export async function recordPromotionRefund(
+  orders: PromotedOrders,
+  request: Readonly<{ id: string; digest: string; now: Date }>,
+): Promise<PromotionRecord | null> {
+  const { rows } = await orders.write<OrderRow>(
+    "mission_control_promoted_coin",
+    `UPDATE mission_control_promoted_coin
+        SET refunded_at = COALESCE(refunded_at, $3::timestamptz), refund_digest = $2
+      WHERE id = $1::uuid AND refund_started_at IS NOT NULL AND (refund_digest IS NULL OR refund_digest = $2)
+      RETURNING ${COLUMNS}`,
+    [request.id, request.digest, request.now],
   );
   return rows[0] ? promotionRecordOf(rows[0]) : null;
 }
