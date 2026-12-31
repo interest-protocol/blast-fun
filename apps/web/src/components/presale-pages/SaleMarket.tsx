@@ -391,6 +391,8 @@ function SaleOverview({ coin, holders, market, marketLoading, live, loading, vol
   />;
 }
 
+const quoteName = (coin: HomeCoin | null, market: HomeCoinMarket | null) => (coin ?? market)?.quote.symbol ?? "quote coin";
+
 export function SaleMarketView({
   coin,
   market = null,
@@ -454,7 +456,7 @@ export function SaleMarketView({
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   const tabs = activity && <CoinHolderCount value={holderCount ?? null}>{activity(holders)}</CoinHolderCount>;
   if (header && chart) return chart({ note, move: dayMove(market), stats: latest }, { ...header, overview, activity: tabs, facts: poolFacts,
-    flow: <SaleFlow stats={latest} activity={coin?.activity} swaps={coin?.dex_swaps} waiting={joining || loading} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
+    flow: <SaleFlow stats={latest} activity={coin?.activity} swaps={coin?.dex_swaps} waiting={joining || loading} quote={quoteName(coin, market)} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market), stats: latest }) : note}
