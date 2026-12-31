@@ -88,6 +88,16 @@ for (const [where, here, elsewhere] of [["no later sale", 900, 900], ["a later s
   await waitFor(() => /nova/.test(page.textContent!) === (where === "no later sale") && /nova|0xdddd/.test(page.textContent!), "who the dev is");
 });
 
+// Fails if a name linked after an earlier coin of theirs launched stands beside what they sold of it.
+for (const [linked, named] of [[50, true], [300, false]] as const) test(`a dev whose wallet was linked ${named ? "before" : "after"} their first coin launched is ${named ? "named" : "an address"}`, async t => {
+  const { page, asked } = await open(t, {
+    named: atMs => atMs >= linked ? "nova" : null, wallet: { wallet: { ...holding, last_action: "buy_more", last_action_ms: 900 } },
+    coins: { coins: [made(1, "PICO", { launched_ms: LAUNCHED }), made(2, "NAP", { launched_ms: 100, dev: { status: "sold_all", last_sell_ms: 400 } })], next_offset: null },
+  });
+  await waitFor(() => /NAP/.test(page.textContent!) && /nova/.test(page.textContent!) === named, "who the dev is");
+  assert.ok(asked.length > 0);
+});
+
 test("a dev who never held the coin holds 0%, and one coin is said to be the only one", async t => {
   const { page, figures } = await open(t, { coins: { coins: [made(1, "PICO")], next_offset: null }, wallet: { wallet: null } });
   assert.deepEqual([figures()["Dev holds"], figures()["Dev sold"]], ["0%", "$0"]);

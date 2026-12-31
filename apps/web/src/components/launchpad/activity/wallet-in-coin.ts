@@ -1,31 +1,34 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, type QueryKey } from "@tanstack/react-query";
 import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { fetchWalletTrades } from "#web/components/social/profile/wallet-trades.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
-import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { MarketCapSupply } from "../chart/chart-market-cap.ts";
+import { tabMarketStream } from "../market-stream-hub.ts";
+import { useMarketFigures } from "../trade/orders/order-store.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
 import { wholeAmount } from "./trade-amount.ts";
 import { NAME_MS } from "./trader-names.ts";
 import { filledAt } from "./trade-worth.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
+import { useInspection } from "./trade-view.ts";
 
 type Fill = WalletTrades["trades"][number];
 export type Totals = NonNullable<WalletTrades["summary"]>;
 
-/** Who a wallet is, from its public page. The figures beside it are `useWalletInCoin`'s, which reads the same page again each minute. */
+/** Who a wallet is, from its public page. The figures beside it are `useWalletInCoin`'s. */
 export function useWalletName(address: string) {
   const hidden = useHidesOwn()(address);
-  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: query => pollInterval(NAME_MS, query), refetchOnWindowFocus: false }, useAppQueryClient());
-  return { pending: !hidden && read.isPending, callsign: hidden ? null : read.data?.callsign ?? null };
+  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: query => pollInterval(NAME_MS, query), refetchOnWindowFocus: false, refetchOnReconnect: true }, useAppQueryClient());
+  return { pending: !hidden && read.isPending, failed: read.isError && !read.data, retry: () => void read.refetch(), callsign: hidden ? null : read.data?.callsign ?? null };
 }
 
 type Trades = Readonly<{ fills: readonly Fill[]; next: string | null; totals: Totals | undefined; through: Readonly<{ market: string; receipts: string }> }>;
@@ -37,24 +40,59 @@ const tradesOf = ({ trades, next, summary, market_through: market, receipts_thro
 
 /**
  * The newest page over the trades already read. As far as it reaches it is the whole truth, so a corrected trade replaces
- * the one held. Where the two do not meet, trades are missing between them and the list starts again; so does one that
- * new trades alone made very long.
+ * the one held, and a page that nothing follows replaces everything. Where the two do not meet, trades are missing
+ * between them and the list starts again; so does a whole list that is not as long as the server's own count of it, and
+ * one that new trades alone made very long.
  */
 export function withNewest(held: Trades | null | undefined, newest: WalletTrades): Trades {
   const page = tradesOf(newest), known = new Set(page.fills.map(fill => fill.id));
   const meets = held?.fills.findLastIndex(fill => known.has(fill.id)) ?? -1;
-  if (!held || meets < 0) return page;
+  if (!held || !page.next || meets < 0) return page;
   const older = held.fills.slice(meets + 1), fills = [...page.fills, ...older];
   if (!older.length || fills.length > Math.max(MOST_FILLS, held.fills.length)) return page;
+  if (!held.next && page.totals && fills.length !== page.totals.reduce((sum, { count }) => sum + count, 0)) return page;
   return { ...page, fills, next: held.next };
 }
 
-const REFRESH_MS = 60_000, FAILED_MS = 15_000;
+const REFRESH_MS = 60_000, FRESH_MS = 15_000;
+/** The index has a trade a few seconds after the stream does. Asked this often for one it does not have, it may never. */
+const INDEXED_MS = 3_000, MOST_ASKS = 3;
+
+/**
+ * Reads the wallet again after a trade of theirs that the page's own stream carries, a minute apart at most: the server
+ * adds up the whole history for each read, so a wallet that does nothing is not asked about again.
+ */
+function useReadOnTrade(address: string, type: string | null, queryKey: QueryKey, read: () => Promise<Readonly<{ data?: Story }>>) {
+  const client = useAppQueryClient();
+  const again = useEffectEvent(async () => Number((await read()).data?.trades?.fills[0]?.timestamp_ms ?? 0));
+  useEffect(() => {
+    const hub = type && tabMarketStream();
+    if (!hub) return;
+    let timer: number | undefined, tradedMs = 0, asks = 0, stopped = false;
+    const plan = () => {
+      const since = Date.now() - (client.getQueryState(queryKey)?.dataUpdatedAt ?? 0);
+      timer = window.setTimeout(async () => {
+        asks += 1;
+        const newestMs = await again();
+        timer = undefined;
+        if (!stopped && newestMs < tradedMs && asks < MOST_ASKS) plan();
+      }, Math.max(INDEXED_MS, REFRESH_MS - since));
+    };
+    const stop = hub.observe(type, { live: () => {}, trade: ({ trade }) => {
+      if (trade.trader?.toLowerCase() !== address) return;
+      tradedMs = Math.max(tradedMs, trade.timestampMs);
+      asks = 0;
+      if (timer === undefined) plan();
+    } });
+    return () => { stopped = true; stop(); window.clearTimeout(timer); };
+  }, [address, type, queryKey, client]);
+}
 
 /**
  * One wallet in one coin: what it holds, what it made, and every trade Blast has for it, newest first. All of it comes
- * from one read, so a sale is never in the trades and still in the holding. A refresh that fails in part changes nothing
- * and is told (`delayed`). `coin`: null where the coin's history is not all known, and only the holding is read.
+ * from one read, so a sale is never in the trades and still in the holding. It is read again when they trade, when the
+ * viewer comes back, and after a failure; the page's own price moves what they hold meanwhile (`useLiveCap`). A refresh
+ * that fails in part changes nothing and is told (`delayed`). `coin`: null where the coin's history is not all known, and only the holding is read.
  */
 export function useWalletInCoin(address: string, coin: string | null) {
   const type = coin && normalizeStructTag(coin), client = useAppQueryClient(), hidden = useHidesOwn()(address);
@@ -72,8 +110,8 @@ export function useWalletInCoin(address: string, coin: string | null) {
       const newest = trades.status === "fulfilled" ? trades.value : null;
       return { page: page.status === "fulfilled" ? page.value : null, trades: newest && withNewest(held?.trades, newest), whole: !failed };
     },
-    gcTime: 0, staleTime: FAILED_MS, retry: false, networkMode: "always", refetchOnWindowFocus: true, refetchOnReconnect: "always", structuralSharing: false,
-    refetchInterval: ({ state: { data, error, dataUpdatedAt, errorUpdatedAt } }) => error || (data && !data.whole) ? spreadMs(FAILED_MS, Math.max(dataUpdatedAt, errorUpdatedAt)) : spreadMs(REFRESH_MS, dataUpdatedAt),
+    gcTime: 0, staleTime: FRESH_MS, retry: false, networkMode: "always", refetchOnWindowFocus: true, refetchOnReconnect: "always", structuralSharing: false,
+    refetchInterval: query => query.state.error || (query.state.data && !query.state.data.whole) ? pollInterval(REFRESH_MS, query) : false,
   }, client);
   const { data, refetch } = read, trades = data?.trades, next = trades?.next ?? null;
   const older = useMutation({
@@ -81,6 +119,7 @@ export function useWalletInCoin(address: string, coin: string | null) {
     onSuccess: (page, before) => client.setQueryData<Story>(queryKey, held => held?.trades && held.trades.next === before
       ? { ...held, trades: { ...held.trades, fills: [...held.trades.fills, ...page.trades], next: page.next } } : held),
   }, client);
+  useReadOnTrade(address, type, queryKey, refetch);
   const refresh = useCallback(() => void refetch(), [refetch]);
   return {
     hidden, pending: read.isPending, page: data?.page ?? undefined, trades: trades ?? undefined, refresh,
@@ -112,6 +151,12 @@ export function averageUsd(total: Totals[number] | undefined) {
 }
 
 type LiveCap = Readonly<{ usd: string; atoms: bigint | string }>;
+
+/** The page's market cap now and the supply it counts, for what a wallet's coins are worth now. */
+export function useLiveCap(coin: string | null): LiveCap | null {
+  const market = useMarketFigures(coin), supply = useInspection()?.supply;
+  return market && supply ? { usd: String(market.cap), atoms: supply.atoms } : null;
+}
 
 /** What a balance is worth at the price on the page now, and the wallet's profit moved by as much as that price has. */
 function atLivePrice(balance: string, value: string | null, pnl: string | null, live: LiveCap) {

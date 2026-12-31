@@ -5,6 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useLaunchWallet } from "./wallet-trades";
 import { tradeLabelDescriptions, tradeWalletLabels, type WalletLabel } from "./wallet-labels";
 import { WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
@@ -18,7 +19,7 @@ export function WalletAddress({ address, row, label, children }: Readonly<{
 }>) {
   const deployer = useLaunchWallet();
   const labels: readonly WalletLabel[] = row ? tradeWalletLabels(row, deployer) : address === deployer ? ["deployer"] : [];
-  const tags = tradeLabelDescriptions(row, labels);
+  const tags = tradeLabelDescriptions(row, labels, useHidesOwn()(address));
   const description = tags.map(({ name, detail, facts }) => `${name}. ${facts.length ? facts.join(". ") : detail}`).join(" ");
   const badges = tags.length > 0 && <span className={styles.walletIcons} aria-hidden="true">{labels.map(key => <WalletConceptIcon key={key} concept={key} />)}</span>;
   const labelNote = badges && <KitPopover>

@@ -15,8 +15,8 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { CompactTradeList } from "./CompactTradeList.tsx";
-import { goesBy, useFoundWallets } from "./found-wallets.ts";
-import { CLEAR, findsTrader, matchesFill } from "./inspection.ts";
+import { partOfAddress, useFoundWallets } from "./found-wallets.ts";
+import { CLEAR, findsTrader, goesBy, matchesFill } from "./inspection.ts";
 import { dollarsOf, factsOf, tradeSearch, type PadTradeRow } from "./pad-trades.ts";
 import { PAGE_ROWS, PoolHistoryMore } from "./PoolHistoryMore.tsx";
 import { tradeDid } from "./trade-did.ts";
@@ -24,8 +24,7 @@ import { useInspection, usePublishTrades, useSmartWallets, type TradeView } from
 import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, type TradeRowState } from "./TradeRow.tsx";
 import { tradeWorth, filledAt } from "./trade-worth.ts";
 import { useSettledSuiName } from "./settled-sui-name.ts";
-import { useTradeNames } from "./trader-names.ts";
-import { useTraderProfile } from "./trader-profiles.ts";
+import { useRowTrader, useTradeNames } from "./trader-names.ts";
 import { TooManyFollowed, useFollowingList } from "./following-lists.ts";
 import { TRADES_PAGE, useKeepsTrades, useTradePages } from "./use-pad-trades.ts";
 
@@ -75,7 +74,8 @@ function useMatches(view: TradeView, minute: number, supply: MarketCapSupply | n
   const found = useFoundWallets(filters.find);
   const mine = [...audience.mine].filter(who => WALLET.test(who));
   const account = useContext(SocialAccountContext)?.account, linked = mine.every(who => account?.wallets.some(({ address }) => address === who));
-  const search = tradeSearch(filters, size, { mine, linked, found: found.wallets }, minute);
+  // `cafe` may be somebody's name and a part of anybody's address, which only the page can look for: in everybody's trades.
+  const search = tradeSearch(filters, size, { mine, linked, found: found.byName && partOfAddress(filters.find) ? [] : found.wallets }, minute);
   const wallets = new Set(found.wallets);
   const units = supply && exactAtoms(supply.atoms, supply.decimals);
   return { found, search, /** `all`: the server was asked something else, so nothing is taken from its word. */ matches(row: PadTradeRow, all = false) {
@@ -170,7 +170,7 @@ const FoundRow = memo(function FoundRow({ row, units, explorer, observe, seen, .
 }>) {
   const supply = useContext(ChartMarketCapSupply), smart = useSmartWallets();
   const { position, trader, timestamp_ms: timestampMs, venue, side } = row;
-  const profile = useTraderProfile({ actor: trader, timestampMs, position, kind: `${venue === "curve" ? "curve" : "venue"}_${side}` }, seen);
+  const profile = useRowTrader({ actor: trader, timestampMs, position, kind: `${venue === "curve" ? "curve" : "venue"}_${side}` }, seen);
   const name = useSettledSuiName(trader, timestampMs, seen && profile === null);
   return <TradeRow {...state} observe={observe} name={name} {...foundFacts(row, { units, supply, smart, explorer, profile: profile ?? null })} />;
 });

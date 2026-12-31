@@ -28,7 +28,8 @@ import { tradeWalletLabels } from "./wallet-labels";
 import { inOrder } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
 import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
 import { useSettledSuiName } from "./settled-sui-name.ts";
-import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
+import { useRowTrader } from "./trader-names.ts";
+import { useTraderProfiles } from "./trader-profiles";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { filledAt, tradeWorth } from "./trade-worth.ts";
@@ -648,7 +649,7 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
   facts: TradeFacts | null;
   sellReturn?: SellReturn;
 }>) {
-  const asked = useTraderProfile(row, seen && given === undefined);
+  const asked = useRowTrader(row, seen && given === undefined);
   const supply = useContext(ChartMarketCapSupply);
   const deployer = useLaunchWallet(), smart = useSmartWallets();
   const profile = given === undefined ? asked : given;

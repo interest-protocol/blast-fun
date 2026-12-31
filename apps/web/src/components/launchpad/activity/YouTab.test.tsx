@@ -3,6 +3,8 @@ import test, { type TestContext } from "node:test";
 import { row as vesting } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
+
 const dom = installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -114,11 +116,14 @@ test("a coin the wallet's page leaves out is never zero, though what was made on
 
 test("the newest trades join the ones already read, and a gap starts the list again", () => {
   const page = (ids: string[], next: string | null) => ({ ...history, next, trades: ids.map(id => fill(id, "trade_buy", "1", "1.00")) }) as never;
-  const read = (held: ReturnType<typeof withNewest> | null, ids: string[], next: string | null) => withNewest(held, page(ids, next));
+  const count = (length: number) => [total("trade_buy", String(length), "1.00", length)];
+  const read = (held: ReturnType<typeof withNewest> | null, ids: string[], next: string | null, all = 5) => withNewest(held, { ...page(ids, next) as object, summary: count(all) } as never);
   const told = ({ fills, next }: ReturnType<typeof withNewest>) => [fills.map(({ id }) => id).join(""), next];
   const held = { ...read(null, ["d", "c", "b", "a"], null) };
   assert.deepEqual(told(read(held, ["e", "d"], "coin_2")), ["edcba", null]);
-  assert.deepEqual(told(read(held, ["e", "c"], "coin_2")), ["ecba", null], "a trade the newest page no longer has is gone");
+  assert.deepEqual(told(read(held, ["e", "c"], "coin_2", 4)), ["ecba", null], "a trade the newest page no longer has is gone");
+  assert.deepEqual(told(read(held, ["d", "c"], null, 2)), ["dc", null], "nothing follows the newest page, so the older trades are gone too");
+  assert.deepEqual(told(read(held, ["d", "c"], "coin_2", 3)), ["dc", "coin_2"], "the server counts fewer than are held, so they are read again");
   assert.deepEqual(told(read(held, ["g", "f"], "coin_3")), ["gf", "coin_3"]);
   assert.deepEqual(told(read(read(null, [], null), ["a"], null)), ["a", null]);
 });
@@ -136,6 +141,26 @@ test("the trades are read again with the wallet, one page of them, so a full sal
   assert.deepEqual(["You hold", "Sold"].map(figure), ["—", "$120"]);
   assert.equal(page.querySelectorAll("ol li").length, 3);
   assert.equal(asked.filter(path => path.endsWith("/trades")).length, 1);
+});
+
+// Fails if an open wallet is asked about each minute, which adds up its whole history each time, or misses a trade of theirs.
+test("a wallet is read again when they trade, and not by the clock", async t => {
+  t.after(installLiveSocket().restore);
+  const { tabMarketStream } = await import("../market-stream-hub.ts"), heard: { trade: (trade: object) => void }[] = [];
+  t.mock.method(tabMarketStream()!, "observe", (_coin: string, listener: { trade: (trade: object) => void }) => { heard.push(listener); return () => {}; });
+  let traded = false;
+  const { client, asked, page } = await open(t, true, (path: string) => traded && path.endsWith("/trades")
+    ? { ...history, trades: [{ ...fill("c", "trade_buy", "1", "1.00"), timestamp_ms: "2000" }, ...history.trades] } : null);
+  const [query] = client.getQueryCache().findAll({ queryKey: ["coin-wallet"] });
+  const every = query!.observers[0]!.options.refetchInterval as (asking: typeof query) => number | false;
+  assert.equal(every(query), false);
+  const reads = () => asked.filter(path => path.endsWith("/trades")).length, before = reads(), now = Date.now();
+  t.mock.method(Date, "now", () => now + 60_000);
+  traded = true;
+  for (const listener of heard) listener.trade({ trade: { trader: "0x" + "9".repeat(64), timestampMs: 2_000 } });
+  for (const listener of [...heard, ...heard]) listener.trade({ trade: { trader: me, timestampMs: 2_000 } });
+  await waitFor(() => page.querySelectorAll('section[aria-label="Your trades"] li').length === 3, "their trade");
+  assert.equal(reads(), before + 1);
 });
 
 test("a failed page of trades waits for a press, and is the only one read again", async t => {

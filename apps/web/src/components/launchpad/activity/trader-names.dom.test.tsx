@@ -3,7 +3,9 @@ import test, { type TestContext } from "node:test";
 import { TRADER_PROFILES_PATH } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SMART_MONEY_PATH } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
+import { allInView } from "../../../../test/fixtures/lib/in-view.testing.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { ChartTraderMarks } from "../chart/chart-focus.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
 
 const dom = installTestDom();
@@ -15,43 +17,67 @@ const { TradeFilters } = await import("./TradeFilters.tsx");
 const { TraderBody, TraderName } = await import("./TraderPanel.tsx");
 const { FoundTrades, useSearchesTrades } = await import("./FoundTrades.tsx");
 const { useInspection, usePublishTrades } = await import("./trade-view.ts");
+const { ChartTrader } = await import("../chart/chart-focus.ts");
+const { onlineManager } = await import("@tanstack/react-query");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { askTradesAgain } = await import("./pad-trades.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
 /** The coin launched at 500 and the wallet traded at 1000 and at 3000. It is nova's now: `since` says from when. */
 const LAUNCHED = 500, wallet = "0x" + "2".repeat(64), launch = "0x" + "1".repeat(64), coin = launch + "::pico::PICO";
-const server = { since: 2_000, shares: true, down: false, name: "nova" };
+const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: false, /** The names wait for this. */ wait: null as Promise<void> | null };
+const cafe = "0x" + "cafe".padStart(64, "1");
+const WHALE: readonly TradeRowFacts[] = [{
+  position: "3000", side: "buy", timestampMs: 3_000, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
+  profile: null, wallet, digest: null, explorer: null, tags: ["whale"], tagged: "Whale. Trade of $12,401 · whale size $10,000",
+}];
 
 const trades: number[] = [];
+/** What it holds, and made. */
+const ASSET = { ...PROFILE_PNL.assets[0]!, coin_type: coin, symbol: "PICO", tracked_balance: "900", total_usd: "80.00" };
+const HOLDING = { coin_type: coin, symbol: "PICO", decimals: 0, balance: "900", value_usd: "120.00", basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
 
+const UNITS = { symbol: "PICO", decimals: 0, quote: { symbol: "SUI", decimals: 9 } } as const;
 const total = (kind: string) => ({ kind, decimals: 0, coin_atoms: "100", quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, quote_atoms: "1", usd_value: "50.00", count: 1, gross: false });
 const fill = (at: number) => ({
   id: String(at), digest: "5".repeat(43) + "6", timestamp_ms: String(at), kind: "trade_buy", coin_type: coin, symbol: "PICO", decimals: 0, coin_atoms: "100", quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9,
   quote_atoms: "1", usd_value: "50.00", settlement: "wallet", venue: "blast_curve",
 });
-const found = (at: number) => ({
-  cursor: `${at}-1-0`, timestamp_ms: at, digest: "d" + at, venue: "curve", trader: wallet, side: "buy", quote_amount: "10", coin_amount: "100", amount_usd: "50.00", action: "buy_more", sold_bps: null, held: "100", labels: [], history_known: true,
+const found = (at: number, trader = wallet) => ({
+  cursor: `${at}-1-0`, timestamp_ms: at, digest: "d" + at, venue: "curve", trader, side: "buy", quote_amount: "10", coin_amount: "100", amount_usd: "50.00", action: "buy_more", sold_bps: null, held: "100", labels: [], history_known: true,
 });
+
+const whose = (address: string, timestampMs: number) =>
+  address === wallet && timestampMs >= server.since ? { callsign: server.name, avatarUrl: null, ...(server.portfolio && { sharesPortfolio: true }) } : null;
 
 function answer(url: URL): object | null {
   if (url.pathname === TRADER_PROFILES_PATH) {
     if (server.down) return null;
     const asked = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
-    return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, timestampMs >= server.since ? { callsign: server.name, avatarUrl: null } : null]));
+    return Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, whose(address, timestampMs)]));
   }
+  // A curve trade is asked about by its own place.
+  const [, at] = /^\/api\/social\/home\/trade\/(\d+):1:0:0\/trader$/.exec(url.pathname) ?? [];
+  if (at) return whose(at === "2500" ? cafe : wallet, Number(at));
   if (url.pathname === SMART_MONEY_PATH) return { asOfMs: 1, checkpoint: "1", trades: [], next: null, wallets: [], accountWallets: [wallet] };
   if (url.pathname === "/api/social/search") return { query: server.name, presales: [], people: [{ callsign: server.name, display_name: null, avatar_url: null, verified: false }], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
   if (url.pathname === `/api/social/wallets/${wallet}/trades`) return { address: wallet, scope: "indexed_blast_trades", market_through: "1", receipts_through: "1", next: null, trades: trades.map(fill), summary: [total("trade_buy"), total("trade_sell")] };
-  if (url.pathname === `/api/social/wallets/${wallet}`) return { address: wallet, callsign: server.shares ? server.name : null, pnl: PROFILE_PNL, coins: [] };
-  return url.pathname.endsWith("/trades") ? { trades: [found(3_000), found(1_000)], next_before: null } : null;
+  if (url.pathname === `/api/social/wallets/${wallet}`) return { address: wallet, callsign: server.shares ? server.name : null, pnl: { ...PROFILE_PNL, assets: [ASSET] }, coins: [HOLDING] };
+  if (!url.pathname.endsWith("/trades")) return null;
+  const by = url.searchParams.get("trader");
+  return { trades: [found(3_000), found(2_500, cafe), found(1_000)].filter(({ trader }) => !by || trader === by), next_before: null };
 }
 
-async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof server> = {}) {
-  Object.assign(server, { since: 2_000, shares: true, down: false, name: "nova" }, state);
+async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof server> = {}, around: (page: React.ReactNode) => React.ReactNode = page => page) {
+  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: false, wait: null }, state);
   trades.splice(0, Infinity, 3_000, 1_000);
   askTradesAgain();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    const body = answer(new URL(String(input), "https://blast.test"));
+    if (server.offline) throw new TypeError("Failed to fetch");
+    const url = new URL(String(input), "https://blast.test");
+    if (url.pathname === TRADER_PROFILES_PATH) await server.wait;
+    const body = answer(url);
     return body ? Response.json(body) : Response.json({}, { status: 503 });
   });
   const page = dom.document.createElement("div");
@@ -59,7 +85,7 @@ async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof
   dom.document.body.append(page);
   const client = createTestQueryClient(), root = createRoot(page);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); askTradesAgain(); });
-  await act(async () => root.render(withQueryClient(client, <TradeInspection coin={coin} launch={launch} launchedMs={LAUNCHED} dev={null}>{node}</TradeInspection>)));
+  await act(async () => root.render(withQueryClient(client, around(<TradeInspection coin={coin} launch={launch} launchedMs={LAUNCHED} dev={null}>{node}</TradeInspection>))));
   await act(async () => settleQueries(client));
   return { page, client, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => page.querySelectorAll("ol li").length };
 }
@@ -144,19 +170,86 @@ test("no figures stand under a name while its newest trade cannot be checked", a
   assert.doesNotMatch(text(), /holds now|Avg buy/);
 });
 
-function Table() {
-  return useSearchesTrades() ? <FoundTrades headOf={() => "9:1:0:0"} units={{ symbol: "PICO", decimals: 0, quote: { symbol: "SUI", decimals: 9 } }} explorer={null} sample={[]} /> : null;
+// Fails if what somebody made stands beside their name while their newest trade is not known to be theirs yet.
+test("an opened trader's profit waits until their newest trade is known to be theirs", async t => {
+  const { client, text } = await open(t, <TraderBody trader={{ address: wallet, name: "nova" }} />, { since: 0 });
+  await waitFor(() => /\$120.*Profit .*\$80/.test(text()), "what they hold and made");
+  let say = () => {};
+  server.wait = new Promise(resolve => { say = resolve; });
+  trades.unshift(Date.now());
+  await act(async () => { await client.refetchQueries({ predicate: ({ queryKey: [kind] }) => kind !== "trader-names" && kind !== "trader-profiles" }); });
+  await waitFor(() => !/\$120/.test(text()), "their figures to wait");
+  assert.doesNotMatch(text(), /Profit|\$80/);
+  await act(async () => say());
+  await waitFor(() => /\$120.*Profit .*\$80/.test(text()), "what they hold and made");
+});
+
+// Fails if a trade in the list, or one opened from it, goes on telling what its trader holds, by name, after they stopped showing it.
+test("a named trade says what they hold only while they show their portfolio", async t => {
+  allInView(t);
+  const { client, page } = await open(t, <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />, { since: 0, portfolio: true });
+  const theirs = () => [...page.querySelectorAll("ol li")].map(row => row.textContent!).filter(row => row.includes("nova"));
+  await waitFor(() => theirs().filter(row => row.includes("holds")).length === 2, "who made them, and what they hold");
+  const details = () => dom.document.querySelector("[role=dialog]")?.textContent ?? "";
+  await act(async () => page.querySelector<HTMLElement>('ol li button[aria-haspopup="dialog"]')!.click());
+  await waitFor(() => /holds/.test(details()), "the trade in full");
+  server.portfolio = false;
+  await again(client, ([kind, what]) => kind === "trader-profiles" && what === "person");
+  await waitFor(() => theirs().every(row => !row.includes("holds")) && /Bought/.test(details()) && !/holds/.test(details()), "what they hold to go, from the open trade too");
+  assert.equal(theirs().length, 2, "the trades are still theirs");
+});
+
+/** The page's list holds one trade of the wallet's, and its panel is opened from it under `name`. */
+function Opened({ name, tell }: Readonly<{ name: string; tell?: (marks: ChartTraderMarks | null) => void }>) {
+  const trader = useInspection()?.trader, inspect = useContext(InspectWallet), marks = useContext(ChartTrader);
+  usePublishTrades(WHALE, facts => facts);
+  useEffect(() => { if (!trader) inspect?.select(wallet, name); }, [trader, inspect, name]);
+  useEffect(() => tell?.(marks), [tell, marks]);
+  return null;
 }
 
-for (const [name, since, count, says, typed = name] of [["nova", 2_000, 1, "leaves out what the wallet did before it was theirs"], ["cafe", 2_000, 1, "that an address could have in it does so as well"], ["222", 2_000, 2, "that is also part of the address finds all that address did"],
+// Fails if the viewer's own panel tells the chart, or says beside their wallet, what they hide.
+test("with balances hidden, the viewer's own panel tells the chart when they traded and no amount", async t => {
+  t.after(() => act(async () => setShellPref("amountsHidden", false)));
+  let marks: ChartTraderMarks | null = null;
+  const tell = (next: ChartTraderMarks | null) => { marks = next; };
+  const { page, text } = await open(t, <Opened name="0x2222…2222" tell={tell} />, {}, node => <SocialAccountContext value={{ account: { callsign: "me", wallets: [{ address: wallet }] } } as never}>{node}</SocialAccountContext>);
+  await waitFor(() => marks?.averageBuyUsd === "0.5", "their trades and average on the chart");
+  await act(async () => setShellPref("amountsHidden", true));
+  await waitFor(() => marks?.fills.length === 2 && marks.averageBuyUsd === null, "their trades without the average");
+  const { averageBuyUsd, fills } = marks!;
+  assert.deepEqual([averageBuyUsd, ...fills.flatMap(({ usd, tokens }) => [usd, tokens])], [null, null, null, null, null]);
+  assert.match(text(), /Whale\./);
+  assert.doesNotMatch(page.outerHTML, /12,401|\$50|100 PICO/);
+});
+
+// Fails if a trader opened without a connection loads for ever, or is said to keep their portfolio to themselves.
+test("a trader opened offline says their trades did not load, and shows them once it is back", async t => {
+  t.after(() => onlineManager.setOnline(true));
+  onlineManager.setOnline(false);
+  const { page, text, rows } = await open(t, <Opened name="nova" />, { since: 0, offline: true });
+  await waitFor(() => /couldn’t load/.test(text()), "that nothing loaded");
+  assert.ok([...page.querySelectorAll("button")].some(button => button.textContent === "Try again"));
+  assert.doesNotMatch(text(), /don’t show their portfolio/);
+  server.offline = false;
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => rows() === 2, "their trades");
+});
+
+function Table() {
+  return useSearchesTrades() ? <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} /> : null;
+}
+
+for (const [name, since, count, says, typed = name] of [["nova", 2_000, 1, "leaves out what the wallet did before it was theirs"], ["cafe", 2_000, 2, "that an address could have in it does so as well, and finds that address"], ["cafe", 2_000, 1, "after an @ finds that name alone", "@cafe"], ["cafe", 2_000, 0, "in part after an @ finds nobody", "@caf"], ["222", 2_000, 2, "that is also part of the address finds all that address did"],
   ["222", 2_000, 1, "after an @ is not looked for in addresses", "@222"], ["nova", 0, 2, "finds every trade of a wallet that was always theirs"]] as const) test(`a search for a name ${says}`, async t => {
-  const { page, rows } = await open(t, <><TradeFilters active /><Table /></>, { since, name });
+  const { client, page, rows } = await open(t, <><TradeFilters active /><Table /></>, { since, name });
   await act(async () => [...page.querySelectorAll<HTMLElement>("button")].find(button => button.getAttribute("aria-label") === "Find a trader")!.click());
   await act(async () => {
     const field = page.querySelector<HTMLInputElement>('input[type="search"]')!;
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, typed);
     field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
-  await waitFor(() => rows() > 0, "their trades");
+  await waitFor(() => count ? rows() === count : /Nobody named/.test(page.textContent!), "their trades");
+  await act(async () => settleQueries(client));
   assert.equal(rows(), count);
 });

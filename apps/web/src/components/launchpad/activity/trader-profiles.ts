@@ -26,7 +26,7 @@ export async function loadTraderProfiles(traders: readonly TraderProfileRequest[
   return (await loadTradeDetails(traders, signal, request)).profiles;
 }
 
-function traderQueryKey(trader: TraderProfileRequest) {
+export function traderQueryKey(trader: TraderProfileRequest) {
   return [TRADER_PROFILES_QUERY, "trade", traderProfileKey(trader)];
 }
 
@@ -119,10 +119,30 @@ function namesIn({ queryKey: [kind, what, wallet], state: { data, dataUpdatedAt 
   return [[kind === TRADER_NAMES_QUERY ? String(what) : `${String(wallet)}:${dataUpdatedAt - CLOCKS_MS}`, (data ?? null) as TraderProfile | null]];
 }
 
+/** Ends the names one cached answer gives a wallet's trades until then, where they are not the one it has at that time. */
+function takeBack(client: QueryClient, query: Query, wallet: string, until: number, profile: TraderProfile | null) {
+  const names = namesIn(query);
+  // Its own answer is on the way.
+  if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) return;
+  if (!query.getObserversCount()) { client.getQueryCache().remove(query); return; }
+  const byTrade = query.queryKey[1] === "trade";
+  client.setQueryData(query.queryKey, byTrade ? Object.fromEntries(names.map(([ask]) => [ask, null])) : null);
+  if (profile || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+}
+
+/** Takes what lets a person's name stand beside what they hold off one cached answer, which stays as old as it was. */
+function stopSharing(client: QueryClient, query: Query, wallet: string, callsign: string) {
+  const names = namesIn(query), shares = ([ask, named]: (typeof names)[number]) => named?.callsign === callsign && named.sharesPortfolio === true && ask.startsWith(wallet);
+  if (!names.some(shares)) return;
+  const kept = names.map(entry => [entry[0], shares(entry) ? { ...entry[1]!, sharesPortfolio: false } : entry[1]] as const);
+  client.setQueryData(query.queryKey, query.queryKey[1] === "trade" ? Object.fromEntries(kept) : kept[0]![1], { updatedAt: query.state.dataUpdatedAt });
+}
+
 /**
  * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
  * trades were given: those answers go, or change to nobody where they are on screen. A new name is asked for again, and so
- * is the one it has now.
+ * is the one it has now. Whether they show their portfolio is a fact of today, whatever moment was asked about: once an
+ * answer no longer says so, none does.
  */
 export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
   const cache = client.getQueryCache();
@@ -130,13 +150,8 @@ export function dropTakenBack(client: QueryClient, answers: TraderProfiles): voi
   for (const [key, profile] of Object.entries(answers)) {
     const split = key.lastIndexOf(":"), wallet = key.slice(0, split + 1), until = Number(key.slice(split + 1));
     for (const query of known) {
-      const names = namesIn(query);
-      // Its own answer is on the way.
-      if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) continue;
-      if (!query.getObserversCount()) { cache.remove(query); continue; }
-      const byTrade = query.queryKey[1] === "trade";
-      client.setQueryData(query.queryKey, byTrade ? Object.fromEntries(names.map(([ask]) => [ask, null])) : null);
-      if (profile || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+      if (profile && !profile.sharesPortfolio) stopSharing(client, query, wallet, profile.callsign);
+      takeBack(client, query, wallet, until, profile);
     }
   }
 }

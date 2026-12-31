@@ -116,6 +116,8 @@ test("a pool's swaps that have just become a minute old wait for each other, so 
   ask(Date.now() - 3_600_000);
   t.mock.timers.tick(1);
   assert.deepEqual(reads, [4, 4, 1, 1], "an old trade a person scrolls to is asked for at once");
+  // The reads so far are answered: no more than four are under way at once.
+  await new Promise(setImmediate);
   for (let swap = 0; swap < 3; swap++) {
     ask(Date.now() - 60_000);
     t.mock.timers.tick(2_500);

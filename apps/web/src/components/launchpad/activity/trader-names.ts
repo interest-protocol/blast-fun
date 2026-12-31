@@ -1,12 +1,12 @@
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { traderProfileKey, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useInspection } from "./trade-view.ts";
-import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY } from "./trader-profiles.ts";
+import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY, traderQueryKey, useTraderProfile } from "./trader-profiles.ts";
 
 /**
  * Who a wallet may be called, wherever the page has only its address: in an open trader's panel and its marks on the
@@ -21,6 +21,9 @@ import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES
 /** A name changes rarely, and one taken back must not stay: every name on screen is asked for again this often. */
 export const NAME_MS = 300_000;
 const again = (query: Parameters<typeof pollInterval>[1]) => pollInterval(NAME_MS, query);
+
+/** Offline a name fails like any other read, so what waits for it can say so, and is asked for when the connection is back. */
+const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: false } as const;
 
 type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
 type Names<Key> = Read & Readonly<{ /** Null: nobody is named, or it is not known. */ nameOf: (key: Key) => TraderProfile | null }>;
@@ -52,7 +55,7 @@ function useNamesAt(trades: readonly TraderProfileRequest[]) {
       dropTakenBack(client, { [traderProfileKey(trader)]: profile });
       return profile;
     },
-    staleTime: NAME_MS, gcTime: NAME_MS, retry: retryOnce, refetchOnWindowFocus: false, refetchInterval: newest.get(trader.address) === trader.timestampMs && again,
+    staleTime: NAME_MS, gcTime: NAME_MS, retry: retryOnce, ...ALWAYS, refetchInterval: newest.get(trader.address) === trader.timestampMs && again,
   })) }, client);
   const answers = new Map(asks.map((trader, i) => [traderProfileKey(trader), reads[i]]));
   return {
@@ -63,48 +66,79 @@ function useNamesAt(trades: readonly TraderProfileRequest[]) {
   };
 }
 
+const nameNow = (client: QueryClient, address: string) => ({
+  queryKey: [TRADER_PROFILES_QUERY, "person", address],
+  queryFn: async () => {
+    const trader = { address, timestampMs: Date.now() }, profile = await nameAt(trader);
+    dropTakenBack(client, { [traderProfileKey(trader)]: profile });
+    return profile;
+  },
+  staleTime: NAME_MS, gcTime: NAME_MS, retry: false, ...ALWAYS, refetchInterval: again,
+});
+
 /** The names wallets have now, for what they hold now. Null: nobody shows trades with it, or it is not known (`known`). */
 export function useNamesNow(wallets: readonly string[]): Names<string> & Readonly<{ known: (wallet: string) => boolean }> {
   const client = useAppQueryClient();
-  const reads = useQueries({ queries: wallets.map(address => ({
-    queryKey: [TRADER_PROFILES_QUERY, "person", address],
-    queryFn: async () => {
-      const trader = { address, timestampMs: Date.now() }, profile = await nameAt(trader);
-      dropTakenBack(client, { [traderProfileKey(trader)]: profile });
-      return profile;
-    },
-    staleTime: NAME_MS, gcTime: NAME_MS, retry: false, refetchOnWindowFocus: false, refetchInterval: again,
-  })) }, client);
+  const reads = useQueries({ queries: wallets.map(address => nameNow(client, address)) }, client);
   const answers = new Map(wallets.map((wallet, i) => [wallet, reads[i]]));
   return { ...readOf(reads), nameOf: wallet => answers.get(wallet)?.data ?? null, known: wallet => answers.get(wallet)?.isSuccess === true };
 }
 
 /**
+ * The name that a trade's own answer gave its maker, for as long as they still have it, and whether they still show their
+ * portfolio. That answer does until it is as old as any name may be; from then on, undefined until the server says it again.
+ */
+export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: TraderProfile | null | undefined, seen = true): TraderProfile | null | undefined {
+  const client = useAppQueryClient(), address = profile && wallet || "";
+  const readMs = () => client.getQueryState(traderQueryKey({ address, timestampMs }))?.dataUpdatedAt ?? 0;
+  const { data: now } = useQuery({
+    ...nameNow(client, address), enabled: seen && address !== "",
+    initialData: () => profile && Date.now() - readMs() < NAME_MS ? profile : undefined, initialDataUpdatedAt: readMs,
+  }, client);
+  if (!address || !now) return address ? now : profile;
+  return now.callsign === profile!.callsign ? now : null;
+}
+
+/** Who made the trade of a row in view. */
+export function useRowTrader(row: Parameters<typeof useTraderProfile>[0], seen: boolean): TraderProfile | null | undefined {
+  return useStillTheirs({ wallet: row.actor, timestampMs: row.timestampMs }, useTraderProfile(row, seen), seen);
+}
+
+type FirstDoing = Readonly<{ wallet: string; /** The first thing told of it, where that may be from before the coin's launch. */ firstMs?: number }>;
+
+/**
  * The names that may stand over all that a wallet ever did in the page's coin: whoever had it when the coin launched made
  * every trade under that name. Where the launch is not known, nobody's.
  */
-export function useLaunchNames(wallets: readonly string[]): Names<string> & Readonly<{ /** Whether a trade at this moment is under that name. */ covers: (wallet: string, timestampMs: number) => boolean; settled: (wallet: string) => boolean }> {
+export const useLaunchNames = (wallets: readonly string[]) => useFirstNames(wallets.map(wallet => ({ wallet })));
+
+function useFirstNames(doings: readonly FirstDoing[]): Names<string> & Readonly<{ /** Whether a trade at this moment is under that name. */ covers: (wallet: string, timestampMs: number) => boolean; settled: (wallet: string) => boolean }> {
   const at = useInspection()?.launchedMs ?? null;
-  const { nameOf, answeredAt, settled, ...read } = useNamesAt(at === null ? [] : [...new Set(wallets)].map(address => ({ address, timestampMs: at })));
-  const named = (address: string) => at === null ? null : nameOf({ address, timestampMs: at });
-  return { ...read, nameOf: named, settled: address => at === null || settled({ address, timestampMs: at }), covers: (address, timestampMs) => named(address) !== null && timestampMs < answeredAt({ address, timestampMs: at! }) - CLOCKS_MS };
+  const asks = new Map(at === null ? [] : doings.map(({ wallet, firstMs = at }) => [wallet, { address: wallet, timestampMs: Math.min(at, firstMs) }]));
+  const { nameOf, answeredAt, settled, ...read } = useNamesAt([...asks.values()]);
+  const ask = <Answer,>(address: string, answer: (trader: TraderProfileRequest) => Answer, unasked: Answer) => { const trader = asks.get(address); return trader ? answer(trader) : unasked; };
+  const named = (address: string) => ask(address, nameOf, null);
+  return { ...read, nameOf: named, settled: address => ask(address, settled, true), covers: (address, timestampMs) => named(address) !== null && timestampMs < ask(address, answeredAt, 0) - CLOCKS_MS };
 }
 
-type Doings = Readonly<{ wallet: string; /** Its newest trade that is told; null when none is. */ lastMs: number | null }>;
+type Doings = FirstDoing & Readonly<{ /** Its newest trade that is told; null when none is. */ lastMs: number | null }>;
 
 /**
  * The names that may stand over figures of all that a wallet did in the page's coin. A name read earlier says nothing of
  * a trade that came later, so that trade is asked about too: until the server says it is still theirs, nobody is named.
+ * The name shows a portfolio only if neither answer says otherwise.
  */
 export function useNamesThroughout(wallets: readonly Doings[]): Names<string> & Readonly<{ /** Whether the wallet's own answer is in, or will not come. */ settled: (wallet: string) => boolean }> {
-  const launch = useLaunchNames(wallets.map(({ wallet }) => wallet));
+  const launch = useFirstNames(wallets);
   const later = new Map(wallets.flatMap(({ wallet, lastMs }) => lastMs !== null && launch.nameOf(wallet) && !launch.covers(wallet, lastMs) ? [[wallet, { address: wallet, timestampMs: lastMs }]] : []));
   const last = useNamesAt([...later.values()]);
   return {
     ...together([launch, last]),
     nameOf: wallet => {
       const name = launch.nameOf(wallet), trade = later.get(wallet);
-      return !trade || last.nameOf(trade)?.callsign === name?.callsign ? name : null;
+      if (!trade || !name) return name;
+      const still = last.nameOf(trade);
+      return still?.callsign === name.callsign ? { ...name, sharesPortfolio: name.sharesPortfolio && still.sharesPortfolio } : null;
     },
     settled: wallet => { const trade = later.get(wallet); return trade ? last.settled(trade) : launch.settled(wallet); },
   };

@@ -4,6 +4,7 @@ import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.
 import { SMART_MONEY_PATH } from "@blast/core/web/contracts/smart-money.ts";
 import { TRADER_PROFILES_PATH } from "@blast/core/web/contracts/trader-profiles.ts";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
+import { allInView } from "../../../../test/fixtures/lib/in-view.testing.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
@@ -161,15 +162,6 @@ test("an API from before the traders' route still gives the older ranking, with 
   assert.match(rows()[0]!.textContent!, /Sold all/);
 });
 
-/** Every row is in view: only those are ever asked about. */
-function allInView(t: TestContext) {
-  t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {
-    readonly report: IntersectionObserverCallback;
-    constructor(report: IntersectionObserverCallback) { super(report); this.report = report; }
-    override observe(target: Element) { queueMicrotask(() => this.report([{ target, isIntersecting: true } as IntersectionObserverEntry], this)); }
-  });
-}
-
 // Fails if what a wallet last did, before it was linked, stands beside the name of who has it now, or a search says so.
 for (const [since, shown] of [[0, true], [1_000, false]] as const) test(`a holder ${shown ? "is named whose wallet it was all along" : "keeps the address of a wallet that became theirs later"}`, async t => {
   t.after(() => { smart.of = {}; smart.since = 0; });
@@ -196,6 +188,25 @@ for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] 
     await type("nova", () => /nova/.test(text()) && !/Nobody/.test(text()));
   }
   smart.since = Infinity;
+  trader = { ...trader, last_action: "sell_part", last_action_ms: Date.now() };
+  await readLists();
+  await waitFor(() => search ? /Nobody found for “nova”/.test(text()) : /0x7771/.test(text()) && !/nova/.test(text()), "the name to go");
+});
+
+// Fails if the name read before they stopped showing their portfolio stands beside what they hold or made, though it is still their name.
+for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) for (const search of [false, true]) test(`${key}${search ? ", searched by name," : ""} show no name of somebody who stopped showing their portfolio`, async t => {
+  t.after(() => { smart.of = {}; smart.hidden.clear(); });
+  smart.of = { nova: [wallet(1)] };
+  allInView(t);
+  let trader: object = person(1, { rank: 1, last_action: "buy_more", last_action_ms: 900 });
+  const { press, readLists, text, type } = await open(t, <Table coin={coin} />, url => Response.json(url.pathname.includes("/wallets/") || url.searchParams.has("wallet")
+    ? { wallet: trader, traders: [], total: 1, next_offset: null } : { [key]: [trader], total: 1, next_offset: null }));
+  await waitFor(() => /nova/.test(text()), "who it is");
+  if (search) {
+    await press("Find a wallet");
+    await type("nova", () => /nova/.test(text()) && !/Nobody/.test(text()));
+  }
+  smart.hidden.add("nova");
   trader = { ...trader, last_action: "sell_part", last_action_ms: Date.now() };
   await readLists();
   await waitFor(() => search ? /Nobody found for “nova”/.test(text()) : /0x7771/.test(text()) && !/nova/.test(text()), "the name to go");

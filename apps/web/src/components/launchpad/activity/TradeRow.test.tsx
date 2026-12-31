@@ -34,6 +34,14 @@ test("every mark has a word: a tag, a big trade, buy or sell", () => {
   assert.equal(row().querySelector("[data-big]"), null);
 });
 
+// Fails if the reason for a tag tells what somebody held who does not show it.
+test("why somebody carries a tag is said only of who shows what they hold", () => {
+  const tagged = "Whale. Held 3.1% of supply after the trade", title = (part: Partial<TradeRowProps>) => row({ tags: ["whale"], tagged, ...part }).querySelector(".face")?.getAttribute("title") ?? "";
+  assert.equal(title({}), tagged);
+  assert.equal(title({ profile: { callsign: "kido", avatarUrl: null, sharesPortfolio: true } }), tagged);
+  assert.match(title({ profile: { callsign: "kido", avatarUrl: null } }), /^Whale\. (?!Held 3)/);
+});
+
 test("a list with one known fact keeps its column on every row, and names it", () => {
   const columns = { did: true, trader: true, symbol: "PICO", worth: "MC" as const };
   const list = new JSDOM(renderToStaticMarkup(<TradeColumns value={columns}><TradeHead /><ul>
