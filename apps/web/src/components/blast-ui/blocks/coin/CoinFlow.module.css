@@ -21,6 +21,8 @@
 .side, .middle { display: grid; grid-template-rows: 1rem 1rem; text-align: start; }
 .side[data-side="down"] { text-align: end; }
 .middle { text-align: center; }
+/* The room of the net and its time before they are known, so the two sides stand still when they come. */
+@container (width >= 19rem) { .middle { min-inline-size: 5.5rem; } }
 .side b { font-weight: 600; }
 .note { display: grid; gap: .5rem; }
 .note p { margin: 0; }
