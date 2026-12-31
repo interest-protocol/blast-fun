@@ -142,6 +142,60 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+/** What Home's read says of a listed coin, as it stands when asked. `held` keeps the answer on its way. */
+async function listedAnswers(page: Page, says: { counted: boolean; dollars: boolean; held?: Promise<void> }) {
+  const listed = listedType("MEOW");
+  await page.route("**/social/home/coins?*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("presale") !== listed) return route.fallback();
+    await says.held;
+    url.searchParams.set("presale", COINS.AUG!.coinType);
+    const data = await (await route.fetch({ url: url.href })).json();
+    const [coin] = data.coins;
+    const amount = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
+    const activity = { ...coin.activity, bought: says.dollars ? amount("30.00") : [], sold: says.dollars ? amount("10.00") : [] };
+    const dex_swaps = { scope: "cetus_bluefin", count: 28, to_ms: Date.now(), market_checkpoint: 100, sides: { buys: 21, sells: 7 } };
+    await route.fulfill({ json: { ...data, coins: [{ ...coin, activity, ...(says.counted && { dex_swaps }), coin_type: listed }] } });
+  });
+  return listed;
+}
+
+const flowRemembered = (page: Page, value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 20_000 });
+
+for (const frame of ["phone", "desktop"] as const) {
+  for (const signedIn of [false, true]) {
+    test(`${frame}: numbers that come late to a listed coin move neither its header nor its ticket, ${signedIn ? "signed in" : "signed out"}`, async (t) => {
+      const { page } = await openHome(t, { frame, path: "/", reducedMotion: true, signedIn });
+      let late = Promise.withResolvers<void>();
+      const says = { counted: true, dollars: true, held: late.promise };
+      const listed = await listedAnswers(page, says);
+      const parts = ['[aria-label="Price chart"] > :first-child', '[data-return-window="24h"]', frame === "phone" ? "[data-coin-trade-dock]" : 'section[aria-label="Trade"]']
+        .map((part) => page.locator(part).filter({ visible: true }).first());
+      const block = page.locator("[data-coin-flow]:visible").first();
+      const come = async () => {
+        const places = () => Promise.all(parts.map((part) => part.boundingBox()));
+        const held = await places();
+        assert.ok(held.every(Boolean), "the header, the chart's periods and the ticket");
+        late.resolve();
+        await block.getByText("+$20").first().waitFor({ timeout: 30_000 });
+        assert.deepEqual(await places(), held);
+      };
+      await page.goto(`/coin/${encodeURIComponent(listed)}`, { waitUntil: "commit" });
+      await Promise.all(parts.map((part) => part.waitFor({ timeout: 30_000 })));
+      await flowRemembered(page, "false");
+      assert.equal(await block.count(), 0, "a first visit has no place for them");
+      await come();
+      await flowRemembered(page, "true");
+      late = Promise.withResolvers<void>();
+      says.held = late.promise;
+      await page.reload({ waitUntil: "commit" });
+      await Promise.all([...parts, block].map((part) => part.waitFor({ timeout: 30_000 })));
+      await flowRemembered(page, "false");
+      await come();
+    });
+  }
+}
+
 for (const frame of ["phone", "desktop"] as const) {
   // A launch always has the block: Home's day at first, on a first visit too.
   test(`${frame}: a launch opens with the place of its buys and sells, and they fill it without a move`, async (t) => {
@@ -157,30 +211,18 @@ for (const frame of ["phone", "desktop"] as const) {
 
   test(`${frame}: on a listed coin they never come over a ticket on screen: the first answer decides for the next page`, async (t) => {
     const { page } = await openHome(t, { frame, path: "/", reducedMotion: true });
-    const listed = listedType("MEOW");
-    let counted = true;
-    let dollars = false;
-    await page.route("**/social/home/coins?*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("presale") !== listed) return route.fallback();
-      url.searchParams.set("presale", COINS.AUG!.coinType);
-      const data = await (await route.fetch({ url: url.href })).json();
-      const [coin] = data.coins;
-      const amount = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
-      const activity = { ...coin.activity, bought: dollars ? amount("30.00") : [], sold: dollars ? amount("10.00") : [] };
-      const dex_swaps = { scope: "cetus_bluefin", count: 28, to_ms: Date.now(), market_checkpoint: 100, sides: { buys: 21, sells: 7 } };
-      await route.fulfill({ json: { ...data, coins: [{ ...coin, activity, ...(counted && { dex_swaps }), coin_type: listed }] } });
-    });
+    const says = { counted: true, dollars: false };
+    const listed = await listedAnswers(page, says);
     const block = page.locator("[data-coin-flow]:visible");
     const below = page.locator(frame === "phone" ? '[data-return-window="24h"]' : '[aria-label="Trade direction"]').first();
-    const remembered = (value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 20_000 });
+    const remembered = (value: string) => flowRemembered(page, value);
     await page.goto(`/coin/${encodeURIComponent(listed)}`, { waitUntil: "commit" });
     await below.waitFor({ timeout: 30_000 });
     await remembered("true");
     assert.equal(await block.count(), 0, "the numbers are here, and wait for the next page");
     await page.reload({ waitUntil: "commit" });
     await block.first().waitFor({ timeout: 30_000 });
-    counted = false;
+    says.counted = false;
     await page.reload({ waitUntil: "commit" });
     await block.first().waitFor({ timeout: 30_000 });
     await remembered("false");
@@ -189,7 +231,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await below.waitFor({ timeout: 30_000 });
     assert.equal(await block.count(), 0, "and the page after it opens without");
     // Dollars that come on such a page do not wait: they stand under the chart, and the ticket stays where it was.
-    dollars = true;
+    says.dollars = true;
     await page.reload({ waitUntil: "commit" });
     await block.first().waitFor({ timeout: 30_000 });
     assert.match(await block.first().innerText(), /Net \+\$20/);
