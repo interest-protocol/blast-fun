@@ -20,7 +20,7 @@ import clsx from "clsx";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
