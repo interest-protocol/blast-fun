@@ -23,6 +23,9 @@ function rangeWords(sign: string, min?: string, max?: string) {
   return min ? "≥ " + sign + min : "≤ " + sign + max;
 }
 
+/** A trade's moment to the second, on the reader's clock. */
+export const momentText = (at: number) => new Date(at).toLocaleString();
+
 export function localTime(ms?: number) {
   if (ms === undefined) return "";
   return new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);

@@ -13,6 +13,7 @@ import { TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
 import { didShown, namedByTrade } from "./trade-did.ts";
 import { useTransactionUrl, type TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection } from "./trade-view.ts";
+import { momentText } from "./trade-filter-words.ts";
 import styles from "./TradeDetails.module.css";
 
 /** Every digit, one press to copy. */
@@ -27,10 +28,11 @@ export function TradeDetails({ trade, close }: Readonly<{ trade: TradeRowFacts |
   if (trade && trade !== last) setLast(trade);
   const shown = trade ?? last;
   return shown && <KitWindow open={trade !== null} onOpenChange={open => { if (!open) close(); }}>
-    <KitWindowPopup title={shown.side === "sell" ? "Sell" : "Buy"} sub={new Date(shown.timestampMs).toLocaleString()}><Facts trade={shown} /></KitWindowPopup>
+    <KitWindowPopup title={shown.side === "sell" ? "Sell" : "Buy"} sub={momentText(shown.timestampMs)}><Facts trade={shown} /></KitWindowPopup>
   </KitWindow>;
 }
 
+const tradeLink = (page: string, position: string) => window.location.origin + page + "?activity=" + encodeURIComponent(position);
 const feesOf = (coins: TradeAmount, paid: TradeAmount | null) => [wholeFee(coins), paid && wholeFee(paid)].filter(Boolean).join(" and ");
 
 function Facts({ trade: { side, value, usd, at, coins, paid, did, profile, wallet, digest, explorer, gross, position } }: Readonly<{ trade: TradeRowFacts }>) {
@@ -53,7 +55,7 @@ function Facts({ trade: { side, value, usd, at, coins, paid, did, profile, walle
       ...known.filter(({ value }) => value),
     ]} />
     <div className={styles.links}>
-      {page && <CopyValue label="link to this trade" value={window.location.origin + page + "?activity=" + encodeURIComponent(position)}>Copy link</CopyValue>}
+      {page && <CopyValue label="link to this trade" value={tradeLink(page, position)}>Copy link</CopyValue>}
       {transaction && <KitButtonLink href={transaction} rel="noopener noreferrer" size="md" target="_blank">View transaction<ExternalIcon /></KitButtonLink>}
     </div>
   </div>;

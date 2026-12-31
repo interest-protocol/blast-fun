@@ -20,6 +20,7 @@ import { shortAmount, wholeAmount, wholeFee, type TradeAmount } from "./trade-am
 import { OpenTrade, ShowOnChart, TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
 import { TradeDetails } from "./TradeDetails.tsx";
 import { didShown, namedByTrade, type TradeDid } from "./trade-did.ts";
+import { momentText } from "./trade-filter-words.ts";
 import styles from "./TradeRow.module.css";
 
 export type TransactionExplorer = Readonly<{ environment: string; explorer: Readonly<{ baseUrl: string }> }>;
@@ -145,7 +146,6 @@ export function TradeRow(props: TradeRowProps) {
 }
 
 /** The day and time where the viewer is: only the browser knows it. */
-const momentText = (at: number) => new Date(at).toLocaleString();
 
 /** The only part of a row that redraws each second: one shared clock serves every row's age. On a wide list it opens the transaction. */
 function Age({ at, href: digest, explorer }: Readonly<{ at: number; href: string | null; explorer: TradeExplorer }>) {
