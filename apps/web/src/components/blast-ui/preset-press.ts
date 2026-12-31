@@ -33,8 +33,11 @@ let replacedAt = -Infinity;
 const held = new Map<number | string, Press>();
 /** Pointer presses let go of that no click used up. Each goes when another is let go `CLICK_MS` after it. */
 let released: Release[] = [];
-/** How many pointer presses still wait for a click, however long ago they were let go of. */
+/** How many pointer presses still wait for a click, wherever they were: a link's can land on a Buy that took its place. */
 let waiting = 0;
+let releasedAt = -Infinity;
+/** No click comes this late. Until then a tap on nothing, which on a phone never gets one, counts as waiting. */
+const NEVER_MS = 60_000;
 /** The key press whose click the browser makes in this very turn. Null: this page never saw it begin. */
 let typed: Press | null | undefined;
 /** What the browser reports now, a release or a click: whether it buys nothing, or the click itself when it had no press. */
@@ -71,9 +74,9 @@ const outdated = (press: Press | null) => !press || press.change !== change || p
 
 /** What a pointer's click on `click`'s button does: whether it buys nothing, or the click itself when it had no press. */
 function pointerClick(click: Press): boolean | Press {
+  const unanswered = waiting > 0 && click.at - releasedAt < NEVER_MS;
+  waiting = unanswered ? waiting - 1 : 0;
   if (!click.button) return true;
-  const unanswered = waiting > 0;
-  if (unanswered) waiting -= 1;
   // An older press on another Quick Buy counts too: a list that moves can bring its click here.
   const may = released.filter(({ button }) => button === click.button || (click.name !== null && nameOf(button) !== null));
   const used = may.find(({ tap }) => outdated(tap)) ?? may.find(({ button }) => button === click.button);
@@ -103,10 +106,9 @@ export function watchPresses(): () => void {
     const at = performance.now();
     const button = buttonOf(event.target);
     released = released.filter((release) => at - release.at < CLICK_MS);
-    if (button) {
-      released.push({ at, button, tap: press?.button === button ? press : null });
-      waiting += 1;
-    }
+    if (button) released.push({ at, button, tap: press?.button === button ? press : null });
+    waiting = at - releasedAt < NEVER_MS ? waiting + 1 : 1;
+    releasedAt = at;
     // Blast mode buys here, before any click, and checks its coin itself.
     answered = !press || press.change !== change || unread(press.at);
   });
@@ -135,6 +137,7 @@ export function watchPresses(): () => void {
     held.clear();
     released = [];
     waiting = 0;
+    releasedAt = -Infinity;
     typed = answered = refused = undefined;
   };
 }

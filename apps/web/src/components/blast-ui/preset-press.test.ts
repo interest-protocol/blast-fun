@@ -19,7 +19,7 @@ const ALL = Object.keys(CHANGES) as Change[];
 
 let now = 0;
 let bought: string[] = [];
-document.body.innerHTML = ["a", "b"].map((id) => `<button id="${id}" data-quick-buy="" aria-label="Quick buy of ${id}">Buy</button>`).join("") + "<button id=\"pay\">Currency</button><p id=\"blank\"></p>";
+document.body.innerHTML = ["a", "b"].map((id) => `<button id="${id}" data-quick-buy="" aria-label="Quick buy of ${id}">Buy</button>`).join("") + "<button id=\"pay\">Currency</button><a id=\"link\">Link</a><p id=\"blank\"></p>";
 for (const button of document.querySelectorAll("[data-quick-buy]")) button.addEventListener("click", () => { if (!pressedForOldPreset()) bought.push(button.id); });
 const on = (id: string) => document.getElementById(id)!;
 /** What browsers say of the pointer that clicked: its number and kind, on an iPhone always the mouse's, or nothing. */
@@ -73,6 +73,9 @@ const ROWS: readonly Readonly<{
   { press: "begun on another coin's button with the same name", buys: [], steps: (change) => { on("b").setAttribute("aria-label", "Quick buy of a"); down("b"); change(); up(); click(); on("b").setAttribute("aria-label", "Quick buy of b"); } },
   { press: "the button became another coin's", buys: [], steps: (change) => { down(); change(); coin("c"); up(); click(); coin("a"); } },
   { press: "its click on another coin that took its place", buys: [], steps: (change) => { tap("b"); change(); click(); wait(1_000); tap("b"); click(); } },
+  { press: "two on links, their clicks here", buys: [], steps: (change) => { change(); for (const at of ["link", "blank"]) { tap(at); click(); wait(1_000); } } },
+  { press: "two on links, their clicks here later", buys: [], steps: (change) => { tap("link"); tap("link", 2); change(); wait(9_000); click(); wait(1_000); click(2); } },
+  { press: "on links, clicked there", buys: [], steps: (change) => { tap("link"); click(1, "link"); change(); wait(1_000); click(); } },
   { press: "let go beside it", buys: [], steps: (change) => { down(); change(); up("blank"); click(1, "blank"); } },
   { press: "a canceled one", buys: [], steps: (change) => { down(); change(); point("pointercancel", "a", 1); up(); click(); } },
   { press: "the mouse's right button", buys: [], steps: (change) => { change(); wait(1_000); point("pointerdown", "a", 1, 2); point("pointerup", "a", 1, 2); click(); } },
@@ -103,6 +106,9 @@ const ROWS: readonly Readonly<{
   { press: "none, again too soon", buys: [], steps: (change) => { click(); change(); wait(999); click(); } },
   { press: "none, again a second later", buys: ["unchanged"], steps: (change) => { click(); change(); wait(1_000); click(); } },
   { press: "none, again a second later, after a tap that had its click", buys: ["unchanged"], steps: (change) => { tap("pay"); click(1, "pay"); click(); change(); wait(1_000); click(); } },
+  { press: "none, again a second later, after a tap on a link", buys: ["unchanged"], steps: (change) => { tap("link"); click(1, "link"); click(); change(); wait(1_000); click(); } },
+  { press: "none, again a second later, a minute after taps on nothing", buys: ["unchanged"], steps: (change) => { tap("blank"); tap("blank"); wait(60_000); click(); change(); wait(1_000); click(); } },
+  { press: "none, after two taps on nothing and a minute, one more", buys: ["unchanged"], steps: (change) => { tap("blank"); tap("blank"); wait(60_000); tap("blank"); click(); wait(1_000); click(); change(); wait(1_000); click(); } },
   { press: "none, a third time after the change", buys: ALL, steps: (change) => { click(); change(); wait(500); click(); wait(1_000); click(); } },
   { press: "none, again on another button", buys: [], steps: (change) => { click(1, "b"); change(); wait(1_000); click(); } },
   // An assistive tool without a pointer: there was no press, so it buys what the button shows once that could be read.
@@ -165,10 +171,10 @@ function tapCounter() {
   };
 }
 
-/** One thing that happens. A release on a button owes a click, which comes late, on another button, or never. */
+/** One thing that happens. A release owes a click, which comes late, on another button, or never. */
 function step(counter: ReturnType<typeof tapCounter>, clicks: number[], name: string): void {
-  const [id, pointer] = [pick(["a", "a", "b", "pay", "blank"]), pick([1, 2, 3])];
-  const release = () => { counter.up(id, pointer); if (id !== "blank") clicks.push(pointer); };
+  const [id, pointer] = [pick(["a", "a", "b", "pay", "link"]), pick([1, 2, 3])];
+  const release = () => { counter.up(id, pointer); clicks.push(pointer); };
   pick([
     () => { counter.down(id, pointer); release(); },
     () => { counter.down(id, pointer); release(); },
@@ -194,7 +200,7 @@ test("in any order, a button never buys more often than it was tapped since its 
     for (let count = 0; count < 20; count += 1) {
       step(counter, clicks, `${round} ${count}`);
       const before = bought.length;
-      if (clicks.length > 0 && pick([true, false])) click(clicks.splice(clicks.indexOf(pick(clicks)), 1)[0], pick(["a", "a", "b", "pay"]));
+      if (clicks.length > 0 && pick([true, false])) click(clicks.splice(clicks.indexOf(pick(clicks)), 1)[0], pick(["a", "a", "b", "pay", "link"]));
       buys += bought.length - before;
       for (const id of ["a", "b"]) assert.ok(bought.filter((one) => one === id).length <= counter.taps[id]!, `round ${round}, step ${count}: more buys than taps on ${id}`);
     }

@@ -136,7 +136,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   taps.portfolio!(buy, { ...at, key: NOVA });
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "a buy on its way");
   await page(false, "other");
-  await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
+  await waitFor(() => !words().includes("NOVA"), "it closes with the change of account");
   answer(new Error("offline"));
   await waitFor(() => [...tradeRounds.getState().values()].every(({ out, next }) => out === null && next === null), "the end of that buy");
   assert.doesNotMatch(words(), /NOVA/, "and neither does its end");
