@@ -184,8 +184,8 @@ for (const [what, record, form, world] of ROWS) test(`${what}: the record ${reco
   assert.equal(result.status, form, JSON.stringify(result));
   assert.deepEqual(sentTrades(ME).map(({ digest }) => digest), record === "stays" ? [built.digest] : []);
   assert.deepEqual(leftOpen(PLACE).map(({ digest }) => digest), record === "stays" ? [built.digest] : [], "the coin's forms know what the wallet's record knows");
-  const lastEpoch = built.network_fee!.payer === "blast" ? LAST_EPOCH : null;
-  if (record === "stays") assert.deepEqual([sentTrades(ME)[0]!.lastEpoch, leftOpen(PLACE)[0]!.lastEpoch], [lastEpoch, lastEpoch], "how long it can still run is kept with it");
+  const [lastEpoch, inForms] = built.network_fee!.payer === "blast" ? [LAST_EPOCH, undefined] : [null, null];
+  if (record === "stays") assert.deepEqual([sentTrades(ME)[0]!.lastEpoch, leftOpen(PLACE)[0]!.lastEpoch], [lastEpoch, inForms], "how long it can still run is kept with it, and once when Blast pays");
   assert.equal(sends > 0, record !== "never made" && world.sends !== 0, "whether it was sent at all");
   if (sends > 0) assert.ok(took <= 20_000, `the form heard of it after ${took} ms`);
 });
@@ -295,6 +295,21 @@ for (const [what, record, now, after, read, usedUp, kept] of LOOKS) test(`looked
   } } as unknown as ClientWithCoreApi;
   assert.equal(await sentTradeCheck(client, ME, sent, () => {})(), now);
   assert.equal(sentTrades(ME).length, record === "stays" ? 1 : 0);
+});
+
+// Astra, 2026-12-31: asked a moment before the fifteen minutes were over and answered a moment after, one answer that contradicts itself freed Quick Buy.
+test("a node asked before a trade's last moment does not end it, however late it answers", async (t) => {
+  afterwards(t);
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  saveSentTrade(ME, SENT);
+  const client = { core: {
+    getTransaction: async () => { t.mock.timers.setTime(Date.now() + 2); return epochOver(); },
+    getObject: async () => ({ object: { version: "7", previousTransaction: OTHER_DIGEST } }),
+  } } as unknown as ClientWithCoreApi;
+  const look = () => sentTradeCheck(client, ME, SENT, () => {})();
+  t.mock.timers.setTime(NOW + 15 * 60_000 - 1);
+  assert.deepEqual([await look(), sentTrades(ME).length], ["pending", 1]);
+  assert.deepEqual([await look(), sentTrades(ME).length], ["gone", 0]);
 });
 
 /** Limit and DCA, and the swap before one, are sent to Sui by the page (`sendOpenTrade`). */

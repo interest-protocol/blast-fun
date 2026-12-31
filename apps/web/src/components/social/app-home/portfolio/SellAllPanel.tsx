@@ -107,7 +107,9 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   const [order, setOrder] = useState<SellAllGroups | null>(null);
   const [stands, setStands] = useState<ReadonlyMap<string, Stand>>(() => new Map());
   const late = useOrderIsLate();
-  const inSale = running && new Set(running.coins);
+  // What the sale leaves out counts no more, so the figures are what the wallet is asked to sign.
+  const left = running?.step?.kept;
+  const inSale = running && new Set(running.coins.filter((coinType) => !left?.has(coinType)));
   const sold = new Set(order?.sold);
   const untouched = (coinType: string) => {
     const stand = stands.get(coinType);
@@ -116,7 +118,7 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   const rows = source.coins.map((coin) => sellAllRow(coin, {
     estimate: estimates.get(coin.coinType),
     pick: inSale ? inSale.has(coin.coinType) : choices.picks.get(coin.coinType) ?? untouched(coin.coinType),
-    refused: choices.refused.get(coin.coinType),
+    refused: left?.get(coin.coinType) ?? choices.refused.get(coin.coinType),
     sold: sold.has(coin.coinType) || undefined,
   }));
   const read = rows.every(({ picked, estimate }) => picked === null || estimate !== undefined);
@@ -212,7 +214,7 @@ function blockOf(coins: number, ticked: number): ActionBlock | null {
 }
 
 function workingWords({ step, coins }: ManySale): string {
-  if (step?.phase !== "signing" || !step.asks) return step?.sold ? `Sold ${step.sold} of ${coins.length}…` : "Selling…";
+  if (step?.phase !== "signing" || !step.asks) return step?.sold ? `Sold ${step.sold} of ${coins.filter((coinType) => !step.kept.has(coinType)).length}…` : "Selling…";
   return step.more || step.sale > 1 ? `Confirm sale ${step.sale} in your wallet…` : "Confirm in your wallet…";
 }
 

@@ -182,6 +182,48 @@ test("an earlier sale that turns out to land beside this one while the wallet as
   assert.equal(world.sent.length, before);
 });
 
+// Astra, 2026-12-31: a sale that went through while another coin was being left out was sold a second time.
+test("an earlier sale that goes through while Sell all is built stays out, though the next build takes what the coin holds since", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { address, world, input, steps, sell } = seller("0xe6");
+  const [A, B] = ["8".repeat(44), "7".repeat(44)] as const;
+  const taken = [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }];
+  const sale = (coin: string, symbol: string) => ({ sentAt: Date.now() - 5 * 60_000, sponsored: true, coins: [{ side: "sell" as const, coin, symbol, amount: "100%" }] });
+  saveSentTrade(address, { ...sale(MOON, "MOON"), digest: A, objects: [] });
+  saveSentTrade(address, { ...sale(NOVA, "NOVA"), digest: B, objects: taken });
+  let landed = false;
+  world.outcome = (digest) => digest === A || (digest === B && !landed) ? null : RAN_WELL;
+  world.answer = (build) => {
+    if (world.requests.length === 1) return build;
+    landed = true;
+    return { ...build, transaction: { ...build.transaction, transaction_bytes: toBase64(batchBytes(address, build.trades.length, 9, { ...BATCH_COIN, version: "8" })) } };
+  };
+  const end = await sell();
+  assert.deepEqual([end.kept, end.sold, end.stopped], [new Map([[MOON, "open_sale"], [NOVA, "insufficient_balance"]]), [KITE], null]);
+  assert.deepEqual([world.requests, world.sent.length], [[[MOON, NOVA, KITE], [NOVA, KITE], [KITE]], 1]);
+  assert.deepEqual(steps.filter(({ phase }) => phase === "signing").map(({ kept }) => kept), [end.kept], "the page hears what stays before the wallet asks");
+  assert.equal(input.coins.length, 3);
+});
+
+test("an earlier sale that goes through while the wallet asks, or before a second transaction, is not repeated", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const open = (address: string) => saveSentTrade(address, { digest: "8".repeat(44), sentAt: Date.now() - 5 * 60_000, sponsored: true, coins: [{ side: "sell", coin: KITE, symbol: "KITE", amount: "100%" }], objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] });
+  let landed = false;
+  const outcome = (digest: string) => digest === "8".repeat(44) && !landed ? null : RAN_WELL;
+  const asking = seller("0xe7");
+  open(asking.address);
+  Object.assign(asking.world, { outcome, sign: async () => { landed = true; } });
+  assert.match(((await asking.sell()).stopped as { message: string }).message, /last sale of KITE went through\. Nothing was sent/);
+  assert.equal(asking.world.sent.length, 0);
+
+  landed = false;
+  const later = seller("0xe8");
+  open(later.address);
+  Object.assign(later.world, { outcome, answer: (build: TradeBatchBuild) => later.world.requests.length === 1 ? without(build, { later: [KITE] }) : build, sign: async () => { landed = true; } });
+  const end = await later.sell();
+  assert.deepEqual([end.sold, end.kept, later.world.requests.length], [[MOON, NOVA], new Map([[KITE, "insufficient_balance"]]), 1]);
+});
+
 test("a sale that fails for good while the wallet still asks holds up nothing", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const { world, sell } = seller("0xe4");

@@ -21,7 +21,7 @@ const prefix = "blast:sent-trades:";
 /** Signed bytes run in the epoch they were made for or the next one, and an epoch is a day. */
 const KEPT_MS = 3 * 24 * 60 * 60_000;
 
-const kept = browserLists(isSentTrade, { prefix, item: (sent) => ({ ...sent, lastEpoch: undefined }) });
+const kept = browserLists(isSentTrade, (sent) => ({ ...sent, lastEpoch: undefined }));
 /** The digests this page already follows. */
 const followed = new Set<string>();
 
@@ -73,8 +73,11 @@ export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): 
   const { digest, sentAt, sponsored, objects, lastEpoch } = sent;
   if (press) pressed.set(press, digest);
   followed.add(digest);
+  // The coins' forms first, for a storage that is nearly full. What proves that a trade can never run is in the wallet's
+  // record. That one is read for days only, and a trade the wallet pays for may have no end, so the forms keep its proof too.
+  const proof = sponsored ? {} : { objects, lastEpoch };
+  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, ...proof, tapped: true }, sentAt);
   kept.write(prefix + wallet, [...sentTrades(wallet).filter((one) => one.digest !== digest), sent]);
-  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, objects, lastEpoch, tapped: true }, sentAt);
   if (press && left.has(press)) lateOpenTrade(digest);
 }
 

@@ -611,7 +611,7 @@ test("200 coins of dust: the button asks for none, the list once each, and again
 test("a sale under way: its page says how many are sold, and a message takes over once the page is left", async (t) => {
   const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
   t.after(() => toast.dismiss());
-  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1, walletPays: false } };
+  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1, walletPays: false, kept: new Map() } };
   const messages = () => toast.getToasts().map(({ id }) => id).filter((id) => id === running.id);
   await show("list", running);
   assert.match(container.textContent ?? "", /Sold 1 of 2…/);
@@ -626,6 +626,20 @@ test("a sale under way: its page says how many are sold, and a message takes ove
   await show("list");
   await show("none");
   assert.deepEqual(messages(), [], "the sale has ended");
+});
+
+// Astra, 2026-12-31: the wallet asked to sign the sale of one coin while the page still promised the minimum of two.
+test("while the wallet asks, the page promises what the coins that go bring, without the ones that stay", async (t) => {
+  const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const promised = () => container.textContent!.match(/At least([\d.]+) USDC/)?.[1];
+  await show("list");
+  assert.equal(promised(), "77.2");
+  const types = [coin(1).coinType, coin(2).coinType] as const;
+  await show("list", { id: "sell-all:2", owner: `account:${WALLET}`, payout: "usdc", coins: types, step: { phase: "signing", sale: 1, more: false, asks: true, sold: 0, walletPays: false, kept: new Map([[types[0], "open_sale"]]) } });
+  assert.match(container.textContent!, /Sale still open/);
+  assert.match(container.textContent!, /Confirm in your wallet/);
+  assert.equal(promised(), "38.6");
 });
 
 // Fails if a Sell all that meets a sale still open stops as a whole, or leaves a coin out without a way to its own form.

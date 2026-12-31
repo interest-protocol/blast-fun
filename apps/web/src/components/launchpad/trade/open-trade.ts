@@ -43,11 +43,10 @@ export type TradeEnd = Exclude<TradeLook, "pending">;
 /** How long the form that sent it has to say the end itself. */
 const OWN_FORM_MS = 4_000;
 
-const PREFIX = "blast:open-trade:v1:";
-const walletKey = (address: string) => `${PREFIX}${normalizeSuiAddress(address)}:`;
+const walletKey = (address: string) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:`;
 const keyOf = ({ coin, address }: Place) => `${walletKey(address)}${coin.includes("::") ? normalizeStructTag(coin) : coin}`;
 /** A full storage keeps that a trade is open rather than what could end it sooner. */
-const kept = browserLists(isOpenTrade, { prefix: PREFIX, item: (trade) => ({ ...trade, objects: undefined, lastEpoch: undefined }) });
+const kept = browserLists(isOpenTrade, (trade) => ({ ...trade, objects: undefined, lastEpoch: undefined }));
 const openTrades = (place: Place) => kept.read(keyOf(place));
 /** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
 const attended = new Set<string>();
@@ -63,12 +62,16 @@ function isOpenTrade(value: unknown): value is OpenTrade {
   return typeof digest === "string" && (side === "buy" || side === "sell") && typeof atMs === "number" && typeof untilMs === "number";
 }
 
-/** Written before the trade is sent, so a reload or another tab knows of it. */
+/**
+ * Written before the trade is sent, so a reload or another tab knows of it. Kept small, because every open trade shares
+ * one storage with older tabs: of `objects` only the last, the coin that pays the gas. The wallet's next transaction uses
+ * that one up, and one is proof enough.
+ */
 export function keepOpenTrade(place: Place, { sponsored, ...sent }: Omit<OpenTrade, "atMs" | "untilMs"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
   attended.add(sent.digest);
   onTime.add(sent.digest);
   const others = openTrades(place).filter(({ digest }) => digest !== sent.digest);
-  kept.write(keyOf(place), [...others, { ...sent, atMs, untilMs: lastMoment(atMs, sponsored) }]);
+  kept.write(keyOf(place), [...others, { ...sent, objects: sent.objects?.slice(-1), atMs, untilMs: lastMoment(atMs, sponsored) }]);
   changed();
 }
 
@@ -222,13 +225,13 @@ const BLAST_PAID_MS = 3 * 24 * 60 * 60_000;
  * one that is wrong about its epoch could do so seconds after the trade was sent. A trade whose last epoch this page
  * does not know (kept by an older version, or its bytes never came) ends by the node's time, and only when Blast pays
  * its gas: one the wallet pays for may have no end. Its time also has to go by here, because this device's clock says when
- * it was sent, and it may be days slow.
+ * it was sent, and it may be days slow. All of it by `askedMs`: an answer says how things were when it was asked for.
  */
-function pastItsEnd(error: TransactionError, { digest, atMs, untilMs, lastEpoch }: Ending): boolean {
+function pastItsEnd(error: TransactionError, askedMs: number, { digest, atMs, untilMs, lastEpoch }: Ending): boolean {
   const meta = (error.cause as Readonly<{ meta?: Readonly<Record<string, unknown>> }> | undefined)?.meta ?? {};
   const count = (name: string) => typeof meta[name] === "string" && /^\d{1,20}$/.test(meta[name]) ? BigInt(meta[name]) : 0n;
-  if (error.digest !== digest || meta["x-sui-chain-id"] !== MAINNET || lastEpoch === null || Date.now() <= untilMs) return false;
-  if (lastEpoch === undefined) return untilMs - atMs < OWN_GAS_MS && Date.now() > atMs + BLAST_PAID_MS && count("x-sui-timestamp-ms") > BigInt(atMs + BLAST_PAID_MS);
+  if (error.digest !== digest || meta["x-sui-chain-id"] !== MAINNET || lastEpoch === null || askedMs <= untilMs) return false;
+  if (lastEpoch === undefined) return untilMs - atMs < OWN_GAS_MS && askedMs > atMs + BLAST_PAID_MS && count("x-sui-timestamp-ms") > BigInt(atMs + BLAST_PAID_MS);
   const past = count("x-sui-epoch") - BigInt(lastEpoch);
   return past > 0n && past <= MOST_EPOCHS_ON;
 }
@@ -241,12 +244,13 @@ type Ending = Pick<OpenTrade, "digest" | "atMs" | "untilMs" | "lastEpoch">;
  * stays open.
  */
 export async function lookAtTrade(ask: () => Promise<TradeSettlement>, trade: Ending): Promise<TradeLook> {
+  const askedMs = Date.now();
   try {
     return await ask();
   } catch (error) {
     // Only this says that Sui does not know it. A trade it is still settling answers "pending".
     if (!(error instanceof TransactionError) || error.reason !== "notFound") throw error;
-    if (pastItsEnd(error, trade)) return "gone";
+    if (pastItsEnd(error, Math.min(askedMs, Date.now()), trade)) return "gone";
     throw error;
   }
 }
