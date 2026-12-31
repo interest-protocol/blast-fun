@@ -622,9 +622,25 @@ test("desktop: a column moved along the row comes into view, and the page stays 
 });
 
 test("desktop: one or two columns take the whole width between them", async (t) => {
-  const { lanes } = await openColumns(t, { columns: ["new", "movers"], top: false }, { width: 1470, height: 650 });
+  const { lanes, menu } = await openColumns(t, { columns: ["new", "movers"], top: false }, { width: 1470, height: 650 });
   const share = () => lanes.locator("[data-scrolls=board]").evaluate((board) => [...board.children].map((lane) => Math.round(lane.getBoundingClientRect().width / board.clientWidth * 100)));
   assert.deepEqual(await share(), [50, 50]);
+  await menu("Movers", "Remove column");
+  await eventually(async () => String(await share()) === "100", "one column over the whole width");
+});
+
+test("desktop: in Live the trader's link is 24px high and the coin's covers its line, and no text is under 12px", async (t) => {
+  const { column } = await openColumns(t, { columns: ["live"], top: false }, { width: 1470, height: 650 });
+  const line = column("Live").getByRole("listitem").first();
+  await line.locator("a").nth(2).waitFor();
+  const { links, text, height } = await line.evaluate((row) => ({
+    height: row.getBoundingClientRect().height,
+    links: [...row.querySelectorAll("a")].map((link) => Math.max(link.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(link, "::after").height) || 0)),
+    text: [...row.querySelectorAll("*")].filter((part) => [...part.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim())).map((part) => Number.parseFloat(getComputedStyle(part).fontSize)),
+  }));
+  assert.equal(links.length, 3, "the picture, the trader and the coin");
+  assert.ok(links.every((high) => high >= 24), `${links} in a line of ${height}`);
+  assert.ok(Math.min(...text) >= 12, `${text}`);
 });
 
 test("desktop: a list that did not load says so in its column, beside Retry", async (t) => {

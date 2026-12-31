@@ -212,3 +212,23 @@ test("answers that are behind the wallet make its old balance no younger: the wo
   await pass(10);
   assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "and an answer that caught up brings it back");
 });
+
+test("a worth a failure took away waits for a read that caught up, and one that is still behind brings nothing back", async (t) => {
+  let [checkpoint, up, answered] = ["9", true, 0];
+  const coin = { ...walletAt("9").coins[0], value_usd: "42.00", basis_usd: "50.00", pnl_usd: "-8.00", basis_complete: true };
+  const answer = () => { if (!up) return failed(); answered += 1; return Response.json({ ...walletAt(checkpoint), coins: [coin], prices_as_of_ms: START }); };
+  const { pass, seen, moveOn } = await home(t, answer, undefined, true, "10");
+  await pass(300);
+  up = false;
+  await moveOn("10");
+  await pass(15);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "", "the last answer is five minutes old");
+  up = true;
+  answered = 0;
+  await pass(60);
+  assert.ok(answered > 1, `${answered} answers from before the wallet moved on`);
+  assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 50, worth: "", gain: null });
+  checkpoint = "10";
+  await pass(10);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00");
+});

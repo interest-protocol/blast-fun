@@ -511,6 +511,14 @@ function unpricedFigures(read: PortfolioSummaryState, portfolio: SocialPortfolio
   return liveSummary({ status: "ready", summary: shellPortfolioSummary(holdings, new Map()) }, holdings, prices, coinKey);
 }
 
+/** The earliest of a run of doubts about one wallet. Only a read that caught up ends the run: an answer that is still behind takes no doubt back. */
+function useDoubtedSince(at: number | null, address: string | undefined): number | null {
+  const [run, setRun] = useState({ address, at });
+  const since = at === null || run.at === null || run.address !== address ? at : Math.min(run.at, at);
+  if (run.address !== address || run.at !== since) setRun({ address, at: since });
+  return since;
+}
+
 /**
  * Whether what the wallet's last read found still says what it holds. `doubtedAt`: from when its balances are in doubt.
  * That is the read's own time once the wallet was asked again and did not answer, and otherwise when something newer
@@ -563,7 +571,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
   const countsAtRead = (coin: PortfolioCoin) => atReadPrice(coin, priceOf(prices, coin));
   const atReadPrices = coins?.some(countsAtRead) ?? false;
-  const { lost, pricesFresh, current } = useWalletAge(outdated || holdingsError !== undefined ? heldAt : outdoneAt, heldAt, atReadPrices, holdings?.prices_as_of_ms);
+  const { lost, pricesFresh, current } = useWalletAge(useDoubtedSince(outdated || holdingsError !== undefined ? heldAt : outdoneAt, address), heldAt, atReadPrices, holdings?.prices_as_of_ms);
   useReadAgain(filterPositions && atReadPrices, dataUpdatedAt, readAgain);
   /** Its balance, or the price it came with, is too old by now to say what the coin is worth. */
   const expired = (coin: PortfolioCoin) => lost || (!pricesFresh && countsAtRead(coin));
@@ -635,16 +643,10 @@ type HoldingsInput = Readonly<{
   summaryUpdatedAt: number | undefined;
 }>;
 
-/** The first of a run of times: null ends the run. */
-function useFirst(at: number | null): number | null {
-  const [first, setFirst] = useState(at);
-  if (at === null ? first !== null : first === null) setFirst(at);
-  return at === null ? null : first ?? at;
-}
 
 /**
  * The full read as it stands (`data`), and the last one that finished: it is no older than the summary. `heldAt`: when
- * that one came. `outdoneAt`: since when something newer is known of the wallet than what it says.
+ * that one came. `outdoneAt`: when something newer than what it says was last heard of the wallet, null while nothing is.
  */
 function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: HoldingsInput, wanted: boolean) {
   const client = useAppQueryClient();
@@ -669,7 +671,7 @@ function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: Hold
   const finished = useLastFinished(holdingsReady && data?.coins ? data : null, address);
   // An answer behind the summary brings none of what `finished` holds, so it makes that no younger.
   const finishedAt = useLastFinished(holdingsReady && data?.coins ? dataUpdatedAt : null, address);
-  const outdoneAt = useFirst(finished && !holdingsReady ? Math.max(summaryUpdatedAt ?? 0, dataUpdatedAt) : null);
+  const outdoneAt = finished && !holdingsReady ? Math.max(summaryUpdatedAt ?? 0, dataUpdatedAt) : null;
   return { data, finished, holdingsReady, dataUpdatedAt, heldAt: finishedAt ?? dataUpdatedAt, outdoneAt, isError, error };
 }
 
