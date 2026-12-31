@@ -178,9 +178,9 @@ test("an answered wallet read behind the summary is asked again every five secon
 });
 
 test("a balance the wallet no longer confirms leaves its worth two minutes after the last answer, live price or not", async (t) => {
-  let up = true;
+  let [checkpoint, up] = ["8", true];
   const wallet = walletAt("8");
-  const answer = () => up ? Response.json({ ...wallet, coins: [{ ...wallet.coins[0], value_usd: "42.00", basis_usd: "50.00", pnl_usd: "-8.00", basis_complete: true }], prices_as_of_ms: START }) : failed();
+  const answer = () => up ? Response.json({ ...walletAt(checkpoint), coins: [{ ...wallet.coins[0], value_usd: "42.00", basis_usd: "50.00", pnl_usd: "-8.00", basis_complete: true }], prices_as_of_ms: START }) : failed();
   const { pass, seen } = await home(t, answer, undefined, true, "10");
   await pass(2);
   assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00");
@@ -192,7 +192,11 @@ test("a balance the wallet no longer confirms leaves its worth two minutes after
   assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 50, worth: "", gain: null });
   up = true;
   await pass(60);
-  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "and an answer brings it back");
+  assert.ok(!seen.portfolio!.holdingsMessage, "it answers again");
+  assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 50, worth: "", gain: null }, "and is still behind, as every answer so far");
+  checkpoint = "9";
+  await pass(10);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "the first that caught up brings it back");
 });
 
 test("answers that are behind the wallet make its old balance no younger: the worth goes two minutes after the wallet moved on", async (t) => {

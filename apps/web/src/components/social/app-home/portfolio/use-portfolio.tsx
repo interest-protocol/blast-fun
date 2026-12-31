@@ -511,10 +511,10 @@ function unpricedFigures(read: PortfolioSummaryState, portfolio: SocialPortfolio
   return liveSummary({ status: "ready", summary: shellPortfolioSummary(holdings, new Map()) }, holdings, prices, coinKey);
 }
 
-/** The earliest of a run of doubts about one wallet. Only a read that caught up ends the run: an answer that is still behind takes no doubt back. */
-function useDoubtedSince(at: number | null, address: string | undefined): number | null {
+/** The earliest of a run of doubts about one wallet. Only a read that caught up ends the run (`settled`): an answer that is still behind takes no doubt back. */
+function useDoubtedSince(at: number | null, address: string | undefined, settled: boolean): number | null {
   const [run, setRun] = useState({ address, at });
-  const since = at === null || run.at === null || run.address !== address ? at : Math.min(run.at, at);
+  const since = settled || run.at === null || run.address !== address ? at : Math.min(run.at, at ?? run.at);
   if (run.address !== address || run.at !== since) setRun({ address, at: since });
   return since;
 }
@@ -571,7 +571,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
   const countsAtRead = (coin: PortfolioCoin) => atReadPrice(coin, priceOf(prices, coin));
   const atReadPrices = coins?.some(countsAtRead) ?? false;
-  const { lost, pricesFresh, current } = useWalletAge(useDoubtedSince(outdated || holdingsError !== undefined ? heldAt : outdoneAt, address), heldAt, atReadPrices, holdings?.prices_as_of_ms);
+  const { lost, pricesFresh, current } = useWalletAge(useDoubtedSince(outdated || holdingsError !== undefined ? heldAt : outdoneAt, address, holdingsReady), heldAt, atReadPrices, holdings?.prices_as_of_ms);
   useReadAgain(filterPositions && atReadPrices, dataUpdatedAt, readAgain);
   /** Its balance, or the price it came with, is too old by now to say what the coin is worth. */
   const expired = (coin: PortfolioCoin) => lost || (!pricesFresh && countsAtRead(coin));

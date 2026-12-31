@@ -703,7 +703,7 @@ test("desktop: in Live the trader's link is 24px high and the coin's covers its 
     text: [...row.querySelectorAll("*")].filter((part) => [...part.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim())).map((part) => Number.parseFloat(getComputedStyle(part).fontSize)),
   }));
   assert.equal(links.length, 3, "the picture, the trader and the coin");
-  assert.ok(links.every((high) => high >= 24), `${links} in a line of ${height}`);
+  assert.ok(links.every((high) => high >= 24) && links[2]! >= height - 1, `${links} in a line of ${height}`);
   assert.ok(Math.min(...text) >= 12, `${text}`);
 });
 
