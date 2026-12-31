@@ -277,10 +277,10 @@ function useGoal(chart: RefObject<Chart | null>, bars: readonly Bar[], interval:
   }, [chart, goal, waiting, bars, interval]);
 }
 
-/** Two lines of figures over the top of a phone's plot, in px: the candles start under them. */
-const PHONE_FIGURES = 36;
+/** One line of figures over the top of a phone's plot, in px: the candles start under it. A candle being read has a second line, over them. */
+const PHONE_FIGURES = 20;
 /** On the narrowest phones the prices take a row more (`KLineCoinChart.module.css`, 22rem). */
-const NARROW_FIGURES = 52;
+const NARROW_FIGURES = 36;
 /** From this height of its prices, px, a phone's plot has room for the highest candle's mark under the figures: full screen. */
 const TALL_PLOT = 320;
 
@@ -1294,7 +1294,7 @@ function barAt(chart: Chart, x: number): number | null {
  * are heard; with nothing inspected it is empty, and the price axis carries last, high and low.
  */
 function Readout({ plotted, latestAvailable, smoothed, hovered, interval, precision, capPlaces, marketCap, dollar, quoteSymbol, spoken, short }: Readonly<{
-  /** Two lines over a phone's plot: no room for the zone, which is the phone's own. */
+  /** Over a phone's plot: no room for the zone, which is the phone's own. */
   short: boolean;
   plotted: Signal<readonly Bar[]>; latestAvailable: boolean; smoothed: boolean;
   hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
@@ -1338,7 +1338,7 @@ function CandleReadout({ bar, interval, previous, inspecting, latestAvailable, s
       <ReadoutStats bar={bar} previous={previous} quoteSymbol={quoteSymbol} />
     </span>
     <span className={styles.readoutMeta}>
-      {smoothed && <span data-heikin-ashi="" title="Averaged candles. The price line uses the latest trade.">Heikin Ashi</span>}
+      {smoothed && <span data-heikin-ashi="" title="Averaged candles. The price line uses the latest trade."><span className={styles.styleName}>Heikin Ashi</span><span className={styles.styleShort}>HA</span></span>}
       <time dateTime={new Date(bar.timestamp).toISOString()}>{dateTime.format(bar.timestamp)}</time>
       {/* Last, so the time stays where it is when live data arrives. */}
       {stale && <span>Last known</span>}

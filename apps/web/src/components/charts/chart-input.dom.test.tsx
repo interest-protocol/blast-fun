@@ -455,7 +455,7 @@ for (const overlay of ["Whale", "last trade"]) test(`wheel and pinch over the ${
   assert.ok(Math.abs(chart.getBarSpace().bar / spaced - 1.2) < .001);
 });
 
-test("a plain wheel zooms from the latest bar without a prior hover and stays on the plot at full fit", async t => {
+test("a plain wheel zooms from the latest bar without a prior hover, and one that starts at full fit scrolls the page", async t => {
   const { chart, plot, host, inspected } = await candles(t);
   const space = () => chart.getBarSpace().bar;
   const last = () => (chart.convertToPixel({ dataIndex: 79 }, pane) as { x: number }).x;
@@ -467,7 +467,7 @@ test("a plain wheel zooms from the latest bar without a prior hover and stays on
   };
   const control = host.parentElement!.appendChild(document.createElement("button"));
   assert.equal(await wheel(control, -120), false, "other controls leave scrolling to the page");
-  assert.equal(await wheel(plot, 120), true);
+  assert.equal(await wheel(plot, 120), false, "nothing further out: the page scrolls");
   assert.equal(space(), start);
   assert.equal(inspected(), false, "a wheel at the limit leaves automatic history selection alone");
   assert.equal(await wheel(plot, -120), true);
@@ -477,6 +477,7 @@ test("a plain wheel zooms from the latest bar without a prior hover and stays on
   control.dataset.chartLegend = "";
   assert.equal(await wheel(control, 120), true, "scrolling over the legend zooms the same plot");
   assert.ok(Math.abs(space() - start) < .001);
+  assert.equal(await wheel(plot, 120), true, "the rest of the turn that reached the end stays with the chart");
 });
 
 /** The time of the bar being inspected, in the row above the plot. With none inspected that row shows the newest bar. */

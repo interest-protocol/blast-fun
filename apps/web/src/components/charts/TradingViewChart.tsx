@@ -293,7 +293,7 @@ function useTradingViewPlot({
           const width = scale.width();
           const x = clientX === null ? width - 1 : pointerX(clientX, node!.getBoundingClientRect().left);
           const next = zoomChartRangeAtPixel(range, x, width, delta, fitCount(width));
-          if (next === range) return;
+          if (next === range) return false;
           // A manual view holds its timestamps when a new candle arrives. Plain live zoom should still follow it.
           const following = clientX === null && coinViewport && !manual && atLiveEdge(range, times.length, width);
           if (!following) startManual();
