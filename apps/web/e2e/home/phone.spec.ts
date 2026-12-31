@@ -87,26 +87,33 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   assert.equal(await checkedLane(home.page), "Graduated");
 });
 
-async function checkAddressTarget(page: Page, name: string, adjacent?: "first" | "sell") {
+/** Copy and Follow each keep their whole 44px. Follow stands alone on a 320px phone, in a first buy's row and beside the quantum mark. */
+async function checkRowTargets(page: Page, name: string, { adjacent, copies = true }: Readonly<{ adjacent?: "first" | "sell"; copies?: boolean }> = {}) {
   const copy = page.getByRole("button", { name: `Copy ${name} address` }).filter({ visible: true }).first();
+  // Copy is told from its neighbours by the coin's name, which its row holds at every width.
+  const row = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address`, includeHidden: true }) }).first();
+  const follow = row.getByRole("button", { name: /^Follow / });
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
-    await copy.scrollIntoViewIfNeeded();
-    const reachable = await copy.evaluate(node => {
-      const rect = node.getBoundingClientRect();
-      const offsets = [-21.5, 0, 21.5];
-      return offsets.every(dx => offsets.every(dy => node.contains(document.elementFromPoint(
-        rect.left + rect.width / 2 + dx, rect.top + rect.height / 2 + dy,
-      ))));
-    });
-    assert.ok(reachable, `${width}px: all four edges and corners belong to Copy`);
+    await row.scrollIntoViewIfNeeded();
+    const both = copies && width > 320;
+    assert.equal(await copy.isVisible(), both);
+    for (const control of both ? [copy, follow] : [follow]) {
+      const reachable = await control.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        const offsets = [-21.5, 0, 21.5];
+        return offsets.every(dx => offsets.every(dy => node.contains(document.elementFromPoint(
+          rect.left + rect.width / 2 + dx, rect.top + rect.height / 2 + dy,
+        ))));
+      });
+      assert.ok(reachable, `${width}px: all four edges and corners belong to ${await control.getAttribute("aria-label")}`);
+    }
     if (adjacent) {
-      const row = page.locator(".m-qbw").filter({ has: copy });
       const action = row.getByRole("button", { name: adjacent === "first" ? /^First buy:/ : /^Sell / });
       const bounds = await action.boundingBox();
-      const target = await copy.boundingBox();
+      const target = await follow.boundingBox();
       assert.ok(bounds && target && (bounds.x + bounds.width <= target.x || target.x + target.width <= bounds.x),
-        "The trade action stays clear of Copy");
+        "The trade action stays clear of Copy and Follow");
       await action.tap({ trial: true });
       const publication = row.locator(".coinPostQuantumLink");
       if (await publication.isVisible()) await publication.tap({ trial: true });
@@ -117,6 +124,7 @@ async function checkAddressTarget(page: Page, name: string, adjacent?: "first" |
       }
     }
   }
+  if (!copies) return;
   const start = page.url();
   await page.evaluate(() => {
     delete document.body.dataset.copiedAddress;
@@ -133,22 +141,20 @@ async function checkAddressTarget(page: Page, name: string, adjacent?: "first" |
 test("phone: the full address target copies without opening the underlying coin", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").waitFor();
-  await checkAddressTarget(page, "Radial");
+  await checkRowTargets(page, "Radial");
 });
 
 test("phone: the full address target stays clear of First buy, publication and Sell", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-copy", reducedMotion: true });
-  await checkAddressTarget(page, "Radial", "first");
-  await checkAddressTarget(page, "Paper Moon", "first");
-  await checkAddressTarget(page, "Ember", "sell");
-  await checkAddressTarget(page, "Pending Moon");
-  await checkAddressTarget(page, "Held Moon", "sell");
-  // A pressed Copy reads "Copied" for a moment, and its row is found by its name.
-  await page.getByRole("button", { name: "Copy Held Moon address" }).filter({ visible: true }).first().waitFor();
+  await checkRowTargets(page, "Radial", { adjacent: "first", copies: false });
+  await checkRowTargets(page, "Paper Moon", { adjacent: "first", copies: false });
+  await checkRowTargets(page, "Ember", { adjacent: "sell" });
+  await checkRowTargets(page, "Pending Moon", { copies: false });
+  await checkRowTargets(page, "Held Moon", { adjacent: "sell", copies: false });
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
-    const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address` }) })
-      .locator(".ticker, button[aria-label^=Copy], .coinPostQuantumLink")
+    const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address`, includeHidden: true }) })
+      .locator(".ticker, button[aria-label^=Follow], .coinPostQuantumLink")
       .evaluateAll(items => items.map(item => [item.getBoundingClientRect().x, item.getBoundingClientRect().width]));
     assert.deepEqual(await title("Pending Moon"), await title("Held Moon"), `Sell keeps the title in place at ${width}px`);
   }

@@ -64,7 +64,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
   // `chosen`: the trader had moved to it.
   const enterHeld = useRef<Readonly<{ rowId: string | null; chosen: boolean }>>(undefined);
   const helpRequested = useRef(false);
-  // The Hot cards are the listbox's first options, so they lead the sequence the arrow keys walk.
+  // Recent, the Hot cards, then the rest: the sequence the arrow keys walk.
   const rowIds = panelRowIds(groups, hot);
   const count = rowIds.length;
   const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
@@ -80,6 +80,12 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
     setOpen(false);
     const action = encodeTradeAction({ side: "buy", coin: row.trade });
     if (!run("openSwapBuy", action)) run("openEarlySwap", action);
+  };
+  const buyLit = () => {
+    // A coin that came before the answer may be a copy of the one asked for.
+    if (typed && !settled) return;
+    const row = groups.flatMap((group) => group.rows.map((one) => [`${group.id}/${one.key}`, one] as const)).find(([id]) => id === rowIds[lit])?.[1];
+    if (row) buy(row);
   };
   const openHeld = useEffectEvent(({ rowId, chosen }: NonNullable<typeof enterHeld.current>) => {
     // A failed coins read can leave only a copy of the coin asked for: they pick from what is shown.
@@ -134,9 +140,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
       // A key held down repeats; only the press itself chose a row.
       if (event.repeat) return;
       if (event.shiftKey) {
-        const row = groups.flatMap((group) => group.rows.map((one) => [`${group.id}/${one.key}`, one] as const)).find(([id]) => id === rowIds[lit])?.[1];
-        // A coin that came before the answer may be a copy of the one asked for.
-        if (row && (settled || !typed)) buy(row);
+        buyLit();
         return;
       }
       // With nothing typed the rows on screen are the answer; a list that lands later must not take the press.

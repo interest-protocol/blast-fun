@@ -14,7 +14,7 @@ import { TRENDING_LISTS, TRENDING_SORTS } from "#web/components/blast-ui/blocks/
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import { KEYS_KEY, keysFrom, saveDesktopPrefs, tabsFrom } from "./desktop-prefs.ts";
-import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { liveFigures } from "../app-home-model.ts";
 import { TRENDING_ORDER } from "../phone-home-model.ts";
 import {
   boardCoins,

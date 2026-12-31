@@ -300,7 +300,8 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await link.waitFor();
     await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
     assert.equal(await page.evaluate(() => window.scrollY), top);
-    await link.tap();
+    // On the picture: Copy and Follow stand after the ticker, at the row's middle.
+    await link.tap({ position: { x: 24, y: 24 } });
     const identity = page.locator("[data-coin-identity]");
     await identity.waitFor();
     const header = await page.locator("[data-shell-topbar]:visible").boundingBox();

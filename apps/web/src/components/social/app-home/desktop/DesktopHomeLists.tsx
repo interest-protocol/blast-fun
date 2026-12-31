@@ -49,7 +49,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
 import { followingWindow, LANE_WORD, LAUNCHES_WINDOW, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, sameWrittenRow, SPOKEN_WINDOW } from "../home-coin-view";
+import { homeCoinView, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, sameWrittenRow, SPOKEN_WINDOW } from "../home-coin-view";
 import { rankedListOf, rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";

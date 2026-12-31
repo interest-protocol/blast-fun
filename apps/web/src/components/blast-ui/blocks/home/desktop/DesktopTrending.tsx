@@ -127,6 +127,12 @@ export type DesktopTrendingProps = Readonly<{
 
 type Head = Readonly<{ column: TableColumn; key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
+function tableClass({ own, liquidity, sort, sided, hasBuy }: Readonly<{ own: boolean; liquidity: boolean; sort: TrendingColumn | undefined; sided: boolean; hasBuy: boolean }>) {
+  const sorts = (...keys: readonly TrendingColumn[]) => sort !== undefined && keys.includes(sort);
+  return clsx("tr-tbl", styles.withStats, own ? styles.own : styles.auto, !liquidity && styles.noLiq, sorts("price") && styles.byPrice, sorts("net", "dev") && styles.bySideStat,
+    sided && !sorts("top10", "dev") && styles.sided, hasBuy && styles.withBuy);
+}
+
 export function DesktopTrending({ label, timeframe, other, liquidity, columns: own, sided = false, rows, rankGroup, read, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
   const { rows: shown, inactive, controls, anchor, news } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group, { read });
@@ -141,8 +147,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, columns: o
   const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
   return <>
     {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
-    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, own ? styles.own : styles.auto, !liquidity && styles.noLiq, shownSort?.key === "price" && styles.byPrice, (shownSort?.key === "net" || shownSort?.key === "dev") && styles.bySideStat,
-      sided && shownSort?.key !== "top10" && shownSort?.key !== "dev" && styles.sided, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
+    <div aria-label={label} className={tableClass({ own: own !== undefined, liquidity, sort: shownSort?.key, sided, hasBuy })} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
         : <><HeldNews news={news} /><RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
@@ -275,6 +280,16 @@ function RowBuyModeWords() {
 
 type CellProps = Readonly<{ row: RowData; onQuickBuy: QuickBuyPress; timeframe: string; other: string }>;
 
+function CapCell({ row }: Readonly<{ row: RowData }>) {
+  const { coin } = row;
+  return <Figure className="tr-cap" notable={coin.standout?.marketCap} note={capNote(row)} pending={row.detailsPending}
+    say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
+    pop={row.pop} mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
+    {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
+    {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
+  </Figure>;
+}
+
 /** A row's figure in one column. */
 function FigureCell({ column, row, onQuickBuy, timeframe, other }: CellProps & Readonly<{ column: TableColumn }>) {
   const pending = row.detailsPending ?? false;
@@ -282,12 +297,7 @@ function FigureCell({ column, row, onQuickBuy, timeframe, other }: CellProps & R
   const notable = coin.standout;
   switch (column) {
     case "trend": return <SparkCell row={row} usual={trendPeriod(timeframe)} />;
-    case "mc": return <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
-      say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
-      pop={row.pop} mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
-      {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
-      {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
-    </Figure>;
+    case "mc": return <CapCell row={row} />;
     case "c1": return <ChangeCell change={row.c1} className={clsx("tr-n", styles.leadChange)} pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />;
     case "c2": return <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />;
     case "vol": return <VolumeCell onQuickBuy={onQuickBuy} notable={notable?.volume} row={row} timeframe={timeframe} />;

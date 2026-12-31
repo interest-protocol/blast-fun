@@ -16,11 +16,11 @@ export function FollowIconExample({ initial = false }: Readonly<{ initial?: bool
 /** The same button among a coin row's own controls. */
 export function RowFollowExample() {
   const [following, setFollowing] = useState(false);
-  return <span style={{ display: "inline-flex", gap: ".5rem" }}>
+  return <>
     <CoinFollowIcon row symbol="NOVA" following={following} onToggle={() => setFollowing(!following)} />
     <CoinFollowIcon row symbol="NOVA" following onToggle={() => {}} />
     <CoinFollowIcon row symbol="NOVA" following={false} waiting onToggle={() => {}} />
-  </span>;
+  </>;
 }
 
 /** The followed coins failed to load; a press retries and settles on the plus. */

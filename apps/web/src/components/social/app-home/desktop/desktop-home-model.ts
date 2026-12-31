@@ -31,7 +31,7 @@ import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState, type
 
 import type { Board } from "../app-home-live";
 import type { LaneChoice, LiveFigures } from "../app-home-model";
-import { homeCoinView, type HomeCoinView } from "../home-coin-view";
+import { homeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 import { searchHomeCoin, type SearchHomeCoin } from "../search/search-panel-model.ts";
 import { swapMarketOf } from "../swap/swap-market-model.ts";

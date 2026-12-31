@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState, type ReactNode } from "react";
+import { ButtonBase } from "../../ButtonBase.tsx";
 import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, PlusIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
 import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
@@ -55,8 +56,8 @@ export function CoinFollowIcon({ symbol, following, retry = false, waiting = fal
   const label = retry ? "Couldn’t load followed coins. Retry" : action;
   const glyph = <CopyGlyph copied={following} icon={<PlusIcon />} />;
   // A list whose follows did not load dims every plus, where a warning on each row would shout.
-  if (row) return <button className={clsx(kitSlots.rowControl, styles.rowFollow, className)} type="button" aria-label={label} title={label}
-    aria-disabled={waiting || undefined} data-following={following || undefined} data-unknown={waiting || retry || undefined} onClick={onToggle}>{glyph}</button>;
+  if (row) return <ButtonBase className={clsx(kitSlots.rowControl, styles.rowFollow, className)} aria-label={label} title={label}
+    aria-disabled={waiting || undefined} data-following={following || undefined} data-unknown={waiting || retry || undefined} onClick={onToggle}>{glyph}</ButtonBase>;
   return <HoverTip say={label}>
     <IconButton className={styles.projectLink} size="xs" aria-label={label} aria-disabled={waiting || undefined} onClick={onToggle}>
       {retry ? <AlertCircleIcon /> : glyph}

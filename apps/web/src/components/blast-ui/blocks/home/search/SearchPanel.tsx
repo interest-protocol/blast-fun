@@ -142,12 +142,11 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
   // Recent stands first, and the Hot cards under it.
   const hotFrom = hotStart(groups);
   const activeHot = active >= hotFrom && active < hotFrom + shownHot.length ? active - hotFrom : -1;
-  let n = 0;
-  const groupOf = (group: SearchPanelGroup) => (
+  const groupOf = (group: SearchPanelGroup, from: number) => (
     <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">
       <div className="sr-gh" id={`${listId}-${group.id}`}>{group.title}</div>
-      {group.rows.map((row) => {
-        const index = n++;
+      {group.rows.map((row, at) => {
+        const index = from + at;
         const option = (
           <Link destinationCoin={rowCoin(row)} aria-label={[row.label, verifiedText(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className={clsx(kitSlots.searchResult, row.text && styles.thesis)} href={row.href} id={searchOptionId(listId, index)}
             prefetch={group.id === "people" ? row.prefetch : undefined}
@@ -176,9 +175,9 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
     </div>
   );
   const filled = groups.filter((group) => group.rows.length);
-  const recent = filled.filter((group) => group.id === RECENT_GROUP).map(groupOf);
-  n = hotFrom + shownHot.length;
-  const rest = filled.filter((group) => group.id !== RECENT_GROUP).map(groupOf);
+  const recent = filled.find((group) => group.id === RECENT_GROUP);
+  const others = filled.filter((group) => group.id !== RECENT_GROUP);
+  const rest = others.map((group, at) => groupOf(group, others.slice(0, at).reduce((sum, before) => sum + before.rows.length, hotFrom + shownHot.length)));
   return (
     <div className={styles.panel}>
       <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
@@ -186,7 +185,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
       {hotRetry ? <EmptyState row role="alert" title="Trending couldn’t load"
         action={<KitButton aria-disabled={hotRetry.waiting || undefined} onClick={hotRetry.run} size="sm">Try again</KitButton>} /> : null}
       <div aria-busy={loading || waitingForHot || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
-        {recent}
+        {recent ? groupOf(recent, 0) : null}
         {shownHot.length || waitingForHot ? (
           <HotCoins loading={waitingForHot} coins={shownHot} onOpen={onOpenHot} option={{
             active: activeHot,

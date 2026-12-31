@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import clsx from "clsx";
+import { useEffect, useState } from "react";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { ColumnsIcon } from "../../../Icons.tsx";
@@ -25,9 +26,9 @@ const nameOf = (id: TableColumn, timeframe: string, other: string) => ({
   price: "Price", liq: "Liquidity", tx: "Trades", net: "Net", top10: "Top 10", dev: "Dev",
 })[id];
 
-/** The columns of the table beside this button that are in sight. */
-function seenIn(button: Element | null): ReadonlySet<string> {
-  const heads = button?.closest("[role=tabpanel]")?.querySelectorAll<HTMLElement>("[data-column]") ?? [];
+/** The table's columns that are in sight. */
+function seenIn(table: Element): ReadonlySet<string> {
+  const heads = table.querySelectorAll<HTMLElement>("[data-column]");
   return new Set([...heads].filter((head) => head.offsetParent !== null).map((head) => head.dataset.column!));
 }
 
@@ -37,14 +38,19 @@ export function TableColumns({ own, onChange, timeframe, other }: TableColumnsPr
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   // Blast's columns come and go with the window, so the switches start from what the table shows now.
-  useLayoutEffect(() => {
-    if (open && !own) setSeen(seenIn(button));
+  useEffect(() => {
+    const table = button?.closest("[role=tabpanel]");
+    if (!table || !open || own) return;
+    // It also says the size once at the start, before the popover is painted.
+    const watch = new ResizeObserver(() => setSeen(seenIn(table)));
+    watch.observe(table);
+    return () => watch.disconnect();
   }, [open, own, button]);
   const columns = own ?? blastColumns(seen);
   const last = shownColumns(columns).length === 1;
   return <KitPopover onOpenChange={setOpen} open={open}>
     <KitPopoverTrigger render={<IconButton aria-label={own ? "Columns, your own" : "Columns"} dot={own !== null} ref={setButton} title="Columns" tone="matte"><ColumnsIcon /></IconButton>} />
-    <KitPopoverPopup aria-label="Columns" className={`${kitSlots.tabPopup} ${styles.panel}`}>
+    <KitPopoverPopup aria-label="Columns" className={clsx(kitSlots.tabPopup, styles.panel)}>
       <OrderList changed={own !== null} label="Columns" noun="column" onReset={() => onChange(null)} resetWord="Columns reset" title="Columns"
         onMove={(id, to) => onChange(moveColumn(columns, id, to))}
         items={columns.map(({ id, on }) => {

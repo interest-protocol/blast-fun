@@ -67,7 +67,7 @@ const under = (age: string) => `Under ${minutes(Number(age))} old`;
 /** Trending's filters that are on, in the Filters' order. */
 export function trendingFiltersOn(filter: TabFilter, timeframe: string, onChange: (next: TabFilter) => void): readonly FilterOn[] {
   const without = (id: string) => () => {
-    const { [id]: _, ...ranges } = filter.ranges;
+    const ranges = Object.fromEntries(Object.entries(filter.ranges).filter(([key]) => key !== id));
     onChange(Object.keys(ranges).length ? { ...filter, ranges } : NO_TAB_FILTER);
   };
   const money = [["mc", "MCap"], ["vol", `Vol ${timeframe}`], ["liq", "Liq"]].flatMap(([id, name]) => {
@@ -91,8 +91,10 @@ const LANE_WORDS: Readonly<Partial<Record<string, (value: string) => string>>> =
 
 /** A lane's filters that are on. Market cap's two ends are one. */
 export function laneFiltersOn(column: AppHomeColumn, { rows, known }: LaneChoice, onChange: (next: LaneChoice) => void): readonly FilterOn[] {
-  const without = (...keys: readonly string[]) => () =>
-    onChange({ known, rows: Object.fromEntries(Object.entries(rows).filter(([key]) => !keys.includes(key))) });
+  const without = (...keys: readonly string[]) => () => {
+    const gone = new Set(keys);
+    onChange({ known, rows: Object.fromEntries(Object.entries(rows).filter(([key]) => !gone.has(key))) });
+  };
   const cap = rangeText(capNumber(rows.mcMin), capNumber(rows.mcMax));
   return [
     ...(cap ? [{ key: "mc", label: `MCap ${cap}`, onClear: without("mcMin", "mcMax") }] : []),

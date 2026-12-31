@@ -5,7 +5,8 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { shownRows } from "../desktop/desktop-home-model";
 import { useShellKey } from "../desktop/use-shell-key.ts";
-import { swapToBuy, SwapHost, useSwap, useSwapActions } from "./SwapHost.tsx";
+import { SwapHost, useSwap, useSwapActions } from "./SwapHost.tsx";
+import { swapToBuy } from "./swap-to-buy.ts";
 
 /** Outside Home the rail, the Swap key, phone tab and cash rows share one window. Coin-specific trades keep their own opener. */
 function PageOpeners({ open }: Readonly<{ open: ReturnType<typeof useSwap>["open"] }>) {
