@@ -3,7 +3,7 @@
 import { useQuery, type Query } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
+import { ChartCoin, CreatorMarks, OwnTradeHistory, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades, usePriceScale } from "./chart-coin.ts";
 import { MinTrade, clearsMinimum, filterPersonTrades, type MinTradeSize } from "./marker-filter.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
@@ -52,6 +52,7 @@ export const PHONE_BUBBLE_SIZE = 18;
 const bubbleSize = (plotWidth: number) => plotWidth < 560 ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
 const NO_PROFILES: ReadonlyMap<string, SeenProfile> = new Map();
 const NO_EVENTS: DevEvents = [];
+const NOT_SIZED = { hidden: false, unsized: false };
 const NO_PEOPLE: readonly Person[] = [];
 const NO_KEY_NAMES: readonly KeyName[] = [];
 /** A card opens over its bubble, away from the price under it. */
@@ -151,14 +152,11 @@ function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Re
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const deployer = useLaunchWallet();
   const { showDev, dev, history, signals, reading: readingCreator } = useDevLayer(coinTrades === null && !!deployer);
-  const showOwn = useContext(ShowOwnTrades);
   const followed = useFollowedTraders(useContext(ShowFollowedTrades));
   const following = followed.size > 0;
-  const wider = enabled || following;
   const min = useContext(MinTrade).value;
-  const { wallets: own, profile } = useOwnTrader();
-  const callsign = profile?.callsign;
-  const mine = showOwn && own.size > 0;
+  const { showOwn, own, callsign, mine, inList } = useOwnLayer();
+  const wider = enabled || following || inList;
   const any = wider || mine || dev;
   const tape = useTape(any && coinTrades === null, deployer, quoteDecimals, quoteUsd);
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
@@ -173,7 +171,16 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
     return filterPersonTrades(layers, min, own, callsign);
   }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
-  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, held, hasMarkers: people.length > 0 || signals.length > 0 };
+  const { hidden, unsized } = sized ?? NOT_SIZED;
+  return { people, signals, hidden, unsized, sinceMs: enabled || following ? sinceMs : null, held, hasMarkers: people.length > 0 || signals.length > 0 };
+}
+
+/** The viewer's own trades. A listed coin has no read of one account's trades: its wider list (`inList`) is where their earlier ones are. */
+function useOwnLayer() {
+  const showOwn = useContext(ShowOwnTrades);
+  const { wallets: own, profile } = useOwnTrader();
+  const mine = showOwn && own.size > 0;
+  return { showOwn, own, callsign: profile?.callsign, mine, inList: !useContext(OwnTradeHistory) && mine };
 }
 
 /**
@@ -280,6 +287,8 @@ function legendBox(layer: HTMLElement | null, resize: ResizeObserver): LegendBox
 function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, arriving: () => Bar | null, signals: DevEvents, keyNames: readonly KeyName[], tagAt: number | null, priceHeight: number | undefined, interval?: CandleInterval, signalStore?: SignalStore) {
   const touch = useMobileChartLayout();
   const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; y: number; vest: boolean }[] }>({ bubbles: [], size: BUBBLE_SIZE, pins: [] });
+  // Another scale moves every price while the candles in view stay the same.
+  const scale = usePriceScale();
   const latest = useRef({ people, topInset, signals, keyNames, interval });
   const schedule = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -375,7 +384,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
     latest.current = { people, topInset, signals, keyNames, interval };
     // Wait a frame so the chart has drawn the new bars and axis first.
     schedule.current();
-  }, [people, topInset, signals, keyNames, tagAt, priceHeight, interval]);
+  }, [people, topInset, signals, keyNames, tagAt, priceHeight, interval, scale]);
   return layout;
 }
 

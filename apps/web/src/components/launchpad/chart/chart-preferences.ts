@@ -7,7 +7,7 @@ import { CHART_CONTROLS_COOKIE, COIN_CHOICES, CHART_RANGES, LIVE_CHART_INTERVALS
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
 type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "followed-trades" | "large-trades" | "smart-money"
-  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "phone-indicators" | "indicator-settings" | "style" | "live-style";
+  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "phone-indicators" | "indicator-settings" | "style" | "live-style" | "scale";
 export type ShownPreference = Extract<Preference, "overlays" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders">;
 
 /** What is stored now, another tab's choice included. */
@@ -171,7 +171,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
     // Launch should return to this coin's visible overview, which can be coarser than
     // the underlying read. Keep that fit local to the visit, out of shared preferences.
     if (remember && displayed.range === "all" && !displayed.interval.endsWith("s") && (choice.range !== "all" || choice.interval.endsWith("s"))) overrides.current.set("all", displayed.interval);
-    const next = resolve(choice, remember, remember && exact);
+    const next = resolve(choice, remember, exact);
     if (remember && live && next.range === controls.range && !next.interval.endsWith("s")) overrides.current.set(next.range, next.interval);
     if (remember && compact) saveChartControls(displayed, next, coin, exact);
     setControls(next);

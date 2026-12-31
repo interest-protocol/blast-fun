@@ -10,6 +10,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CURVE_POOL_KEY, VENUE_POOL_KEY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import type { OpensRead } from "./use-coin-returns.ts";
+import { rangeMove } from "../../../../test/fixtures/social/range-tiles.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -136,7 +137,7 @@ async function mount(t: TestContext, venue: Venue) {
     aged: (seconds: number) => step(() => { for (const key of [venue.key, opensKey]) state(key, { dataUpdatedAt: Date.now() - seconds * 1_000 }); }),
     hasTile: () => container.querySelector('[data-return-window="24h"]') !== null,
     /** The 1D tile's figure, or null without one. */
-    day: () => /[+−]?[\d.]+%/.exec(container.querySelector('[data-return-window="24h"]')?.textContent?.replace(/^1D/, "") ?? "")?.[0] ?? null,
+    day: () => /[+−]?[\d.]+%/.exec(rangeMove(container)?.replace(/^1D/, "") ?? "")?.[0] ?? null,
   };
   await control.page(1, { open: "1", price: "1" });
   await step(() => root.render(<QueryProvider client={client}>{venue.screen}</QueryProvider>));

@@ -267,8 +267,11 @@ test("Smart Money and Whale read their own trades once and switch independently"
   try {
     await render();
     await act(async () => settleQueries(client));
+    assert.deepEqual([...host.querySelectorAll('[role="switch"]')].map(control => control.getAttribute("aria-checked")), ["false", "false"], "both groups wait to be asked for");
+    assert.deepEqual([output(), paths], ["", []], "and cost no read until then");
+    await toggle("Smart Money");
     assert.ok([...host.querySelectorAll('[role="switch"]')].every(control => control.classList.contains("xs")), "a larger switch is as tall as a desktop row, so it touches the next one");
-    assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true", "Smart Money starts on at desktop widths");
+    assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true");
     assert.equal(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-checked"), "false");
     assert.equal(output(), "Smart Money buy,Smart Money sell");
     assert.match(host.querySelector('[role="switch"][aria-label="Smart Money"]')?.getAttribute("aria-description") ?? "",
@@ -302,7 +305,7 @@ test("Smart Money keeps its row while the menu is open when its list cannot be r
   document.body.append(host);
   const root = createRoot(host);
   const client = createTestQueryClient();
-  localStorage.setItem("blast.coin-chart.large-trades", "on");
+  for (const name of LEVEL_PREFERENCES) localStorage.setItem("blast.coin-chart." + name, "on");
   try {
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
     await act(async () => settleQueries(client));

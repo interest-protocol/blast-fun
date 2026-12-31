@@ -65,7 +65,12 @@ export const ChartLineIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M3 19h18M4 14l5-5 4 3 6-7" /></LineIcon>
 );
 
-/** The chart's other ways to draw a price: hollow candles, bars, a line, a line over a filled area. `ChartLineIcon`, with its base, is the Indicators button's. */
+/** The Indicators button's: a function of x. */
+export const IndicatorsIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M13 4.5c-2.6-1-4.3.3-4.7 2.8L6.5 17c-.4 2.4-1.7 3.4-3.5 2.8M5 10h7M14 12.5l6.5 7M20.5 12.5l-6.5 7" /></LineIcon>
+);
+
+/** The chart's other ways to draw a price: hollow candles, bars, a line, a line over a filled area. */
 export const PriceTraceIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="m3 18 6-7 4 4 8-9" /></LineIcon>
 );
@@ -490,6 +495,13 @@ export const KeyboardIcon = (p: IconProps) => (
 /** Going up: Trending, the Top 10, a rush of buys. The flame is the HOT tag's alone. */
 export const TrendIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="m22 7-8.5 8.5-5-5L2 17M16 7h6v6" /></LineIcon>
+);
+
+/** A day to go to. */
+export const CalendarIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 9.5h16M8.5 3v4M15.5 3v4" />
+  </LineIcon>
 );
 
 /** A time: when it was, how long it takes, what was recent. */

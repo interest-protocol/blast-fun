@@ -131,15 +131,15 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
     // The price tag can differ from the close of an old candle. Use it only inside both axes.
     const now = scaling && chart.getVisibleRange().realTo >= chart.getDataList().length ? currentPrice() : null;
     const start = now !== null && now >= range.from && now <= range.to
-      ? height * (range.to - now) / range.range : event.clientY - plot.getBoundingClientRect().top;
-    const minimum = Math.min(range.range, axis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8);
+      ? height * (range.realTo - (axis.valueToRealValue?.(now, { range }) ?? now)) / range.realRange : event.clientY - plot.getBoundingClientRect().top;
+    const minimum = Math.min(range.realRange, axis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8);
     const place = (from: typeof range, y: number, span: number) => {
-      const next = priceRangeAt(from, start, y, height, span);
+      const next = priceRangeAt(from, start, y, height, span, axis);
       if (next) price(next);
     };
     if (scaling) {
       event.stopPropagation();
-      return (_, dy) => place(range, start, Math.max(minimum, range.range * Math.exp(dy / height)));
+      return (_, dy) => place(range, start, Math.max(minimum, range.realRange * Math.exp(dy / height)));
     }
     let previous = 0;
     // Prices can rescale during the sideways part. Move them from where they stand when they start to follow.
@@ -157,7 +157,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
       if (dx !== previous) chart.scrollByDistance(dx - previous);
       previous = dx;
       navigated();
-      if (pricePane && held) place(held, start + (priceTravel ?? 0), held.range);
+      if (pricePane && held) place(held, start + (priceTravel ?? 0), held.realRange);
     };
   }, event => {
     if (onAxis(event)) price(null);

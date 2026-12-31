@@ -124,7 +124,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const reach = useIntervalReach(displayed, (next) => {
     for (const choice of next) warmPoolCandles(client, poolKey, choice);
   });
-  const change = (choice: ChartControls, exact = false) => {
+  const change = (choice: ChartControls, exact = false, passing = false) => {
     clear();
     entryRange.picked();
     contextRetry.cancel();
@@ -132,7 +132,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     pendingRange.current = null;
     // The press's read may have been the first one, not the chart's own.
     opened.current = poolKey;
-    const next = commit(choice, true, displayed, exact);
+    const next = commit(choice, !passing, displayed, exact);
     // The size it already waits on: its stream goes on.
     if (next === controls) return;
     stream.current?.stop();

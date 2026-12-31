@@ -1,4 +1,5 @@
-import type { AxisRange, Chart, Crosshair } from "klinecharts";
+import type { AxisRange, Chart, Crosshair, YAxis } from "klinecharts";
+import { drawable } from "./price-scale.ts";
 
 type ChartTouchOptions = Readonly<{
   onInspect: (() => void) | null;
@@ -91,7 +92,7 @@ export function bindChartTouch(
       const range = pinchRange ?? priceAxis?.getRange();
       const adjusted = priceAxis && range
         ? priceRangeAt(range, pair.y - pane.top, next.y - pane.top, pane.height,
-          Math.max(priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8, range.range * pair.height / next.height))
+          Math.max(priceAxis.minSpan(chart.getSymbol()?.pricePrecision ?? 0) * 8, range.realRange * pair.height / next.height), priceAxis)
         : null;
       if (adjusted) {
         pinchRange = adjusted;
@@ -164,11 +165,16 @@ function touchPair(first?: Touch, second?: Touch): TouchPair | null {
   };
 }
 
-/** Keep the price under the grabbed point under its new position. The range already includes the pane gaps. */
-export function priceRangeAt(range: AxisRange, start: number, end: number, height: number, span: number): AxisRange | null {
-  const anchor = range.to - (start / height) * range.range;
-  const to = anchor + (end / height) * span;
-  const from = to - span;
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return null;
-  return { from, to, range: span, realFrom: from, realTo: to, realRange: span, displayFrom: from, displayTo: to, displayRange: span };
+/**
+ * Keep the price under the grabbed point under its new position. The range already includes the pane gaps. `span` and the
+ * move are in the axis's own units (a log axis's powers, a percent axis's percents), which `axis` turns into prices.
+ */
+export function priceRangeAt(range: AxisRange, start: number, end: number, height: number, span: number, axis?: Partial<Pick<YAxis, "realValueToValue">>): AxisRange | null {
+  const anchor = range.realTo - (start / height) * range.realRange;
+  const realTo = anchor + (end / height) * span;
+  const realFrom = realTo - span;
+  const price = (real: number) => axis?.realValueToValue?.(real, { range }) ?? real;
+  const from = price(realFrom), to = price(realTo);
+  if (!drawable({ from, to }, realFrom)) return null;
+  return { from, to, range: to - from, realFrom, realTo, realRange: span, displayFrom: from, displayTo: to, displayRange: to - from };
 }

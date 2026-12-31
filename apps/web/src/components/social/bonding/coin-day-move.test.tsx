@@ -10,6 +10,7 @@ import { listedType } from "../../../../../../packages/core/test/fixtures/module
 import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { rangeMove } from "../../../../test/fixtures/social/range-tiles.ts";
 
 const dom = installTestDom();
 installNoopCanvas(dom);
@@ -87,7 +88,7 @@ test("a pressed coin's 1D tile keeps the tiles' newer day until a newer price is
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  const tile = () => rangeMove(container);
   const plot = () => container.querySelector("[data-kline-plot]");
   let account = 0;
   const open = async () => {

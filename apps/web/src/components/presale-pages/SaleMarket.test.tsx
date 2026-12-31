@@ -9,6 +9,7 @@ import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, LIVE_TICKET_PATH, liveTicket } from "../../../test/fixtures/lib/live-socket.testing.ts";
 import type { MarketExtras } from "./SalePriceChart.tsx";
+import { rangeMove, rangeMoves } from "../../../test/fixtures/social/range-tiles.ts";
 
 const { document, window: testWindow } = installTestDom();
 const { act } = await import("react");
@@ -727,13 +728,13 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127");
   assert.equal(headline()?.getAttribute("data-timing-state"), "settled");
   assert.doesNotMatch(container.textContent!, /today/);
-  const daily = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  const daily = () => rangeMove(container);
   assert.equal(daily(), "1D+3.43%");
   await publish("0.000798", 7);
   await waitFor(() => /\+100% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   assert.equal(daily(), "1D+100%");
   // Every period follows the same trade ($0.798), and a sale without a month of prices keeps its shortcut.
-  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1D+100%", "1W+698%", "1M", "3M—", "1Y—", "All−50%"]);
+  assert.deepEqual(rangeMoves(container), ["1D+100%", "1W+698%", "1M", "3M—", "1Y—", "All−50%"]);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]');
   assert.ok(currency);
@@ -751,7 +752,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await answered(Date.now() - 130_000, { status: "error", error: new Error("The market is down"), errorUpdatedAt: Date.now() });
   await waitFor(() => !/\d/.test(shown()), "no move from an open of over two minutes ago", 5_000);
   assert.equal(daily(), "1D+100%", "the day's tile keeps the headline's opening price before one of the same age (+50%)");
-  assert.equal(container.querySelector('[data-return-window="7d"]')?.textContent, "1W+698%", "and the other periods measure from that read");
+  assert.equal(rangeMove(container, "7d"), "1W+698%", "and the other periods measure from that read");
   await publish("0.000798", 7, true);
   assert.equal(daily(), "1D+100%", "nor while nothing confirms the price");
   await publish("0.000798", 7);
@@ -802,7 +803,7 @@ for (const opens of [{ "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" }
     container.remove();
   });
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
-  const daily = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  const daily = () => rangeMove(container);
   await waitFor(() => daily() === "1D+3.42%", "the market's day", 5_000);
   await act(async () => publishChartPrice(poolKey, {
     poolKey, cursor: null, price: "0.5",

@@ -17,6 +17,7 @@ import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { rangeMove, rangeMoves } from "../../../../test/fixtures/social/range-tiles.ts";
 
 const poolCoin = (symbol: string) => indexedPoolCoin(listedType(symbol))!;
 
@@ -1295,25 +1296,25 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
   assert.equal(change()?.querySelector("[data-short-period]"), null, "beside a dollar price a day needs no more words");
-  const daily = container.querySelector('[data-return-window="24h"]');
-  assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
-  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent),
-    [daily?.textContent, "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
-  // What the data has: the age and the type. The creator is not in any read: nothing drawn for it.
+  const daily = () => rangeMove(container);
+  assert.equal(daily(), "1D" + change()?.textContent?.split(" ")[0]);
+  assert.deepEqual(rangeMoves(container),
+    [daily(), "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
   // A pool coin's age counts from its package's publish time: when the coin was created.
   assert.equal(age()?.querySelector("time")?.dateTime, "2024-03-04T12:00:00.000Z");
+
   assert.doesNotMatch(container.textContent ?? "", /Created by/);
   assert.ok(container.querySelector('button[aria-label^="Coin "][aria-label$="Copy full coin address"]'));
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  // The feed has no daily volume, pool depth, 3M or 1Y open. Nobody counted the coin's day, and its block keeps its place.
-  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|5m|Buys |Sells |.)—/g), ["24h volume—", "Liquidity—", "3M—", "1Y—", "Buys —", "Sells —"]);
+  // The feed has no daily volume or pool depth. Nobody counted the coin's day, and its block keeps its place.
+  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|5m|Buys |Sells |.)—/g), ["24h volume—", "Liquidity—", "Buys —", "Sells —"]);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
   await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
-  assert.equal(daily?.textContent, "1D+5.26%", "1D compares with a whole day ago, never with three hours");
+  assert.equal(daily(), "1D+5.26%", "1D compares with a whole day ago, never with three hours");
   assert.ok(change()?.querySelector(":scope > [data-short-period]"), "no tile names three hours, so the narrowest phone keeps them");
   // The price in SUI: the move is still the dollar price's, and says so.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;
