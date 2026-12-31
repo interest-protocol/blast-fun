@@ -1,3 +1,4 @@
+import { pictureCanBeCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { PRESALE_RECEIPT_IMAGE_PATH } from "@blast/core/modules/backend-api/private/presale-receipt-contracts.ts";
@@ -45,8 +46,8 @@ export const PRESALE_RECEIPT_OPEN_CACHE_CONTROL = "public, max-age=30, s-maxage=
  * caches pick up the real logo soon.
  */
 export const PRESALE_RECEIPT_CLOSED_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400";
-/** With the coin's picture on it, which can still be covered: no copy shows it for much longer than that. */
-export const PRESALE_RECEIPT_PICTURE_CACHE_CONTROL = "public, max-age=60, s-maxage=300";
+/** With a picture on it that can still be covered: no cache keeps a copy. */
+export const PRESALE_RECEIPT_PICTURE_CACHE_CONTROL = "private, no-store";
 
 const HEX_ID = /^0x[0-9a-fA-F]{64}$/;
 /** The route's formats and the image service's: `post` is the 1200 x 675 share layout. */
@@ -131,9 +132,11 @@ export function createPresaleReceiptRoute(dependencies: PresaleReceiptDependenci
       return new Response(cardImageBody(image.bytes), {
         headers: {
           "Cache-Control":
-            sale.lifecycle === "open" || (!logoOutcome.logo && logoOutcome.transient)
-              ? PRESALE_RECEIPT_OPEN_CACHE_CONTROL
-              : logoOutcome.logo ? PRESALE_RECEIPT_PICTURE_CACHE_CONTROL : PRESALE_RECEIPT_CLOSED_CACHE_CONTROL,
+            logoOutcome.logo && pictureCanBeCovered(logoOutcome.from ?? coin.iconUrl)
+              ? PRESALE_RECEIPT_PICTURE_CACHE_CONTROL
+              : sale.lifecycle === "open" || (!logoOutcome.logo && logoOutcome.transient)
+                ? PRESALE_RECEIPT_OPEN_CACHE_CONTROL
+                : PRESALE_RECEIPT_CLOSED_CACHE_CONTROL,
           "Content-Length": String(image.bytes.byteLength),
           "Content-Type": image.contentType,
           "X-Request-ID": context.requestId,

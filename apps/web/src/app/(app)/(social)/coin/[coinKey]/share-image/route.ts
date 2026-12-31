@@ -23,7 +23,7 @@ export async function GET(_request: Request, { params }: { params: Params }): Pr
     return new Response(new Uint8Array(card.bytes), {
       headers: {
         // One picture for every viewer: no viewer data, cookie, header or query reaches it, so the edge may share it.
-        "Cache-Control": card.transient ? noStore["Cache-Control"] : SHARED,
+        "Cache-Control": card.transient || card.drew ? noStore["Cache-Control"] : SHARED,
         "Content-Type": "image/png",
         "X-Content-Type-Options": "nosniff",
       },

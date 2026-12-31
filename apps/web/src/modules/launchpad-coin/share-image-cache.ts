@@ -4,7 +4,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { SingleFlight } from "@blast/server/modules/mission-control/card-images/single-flight.ts";
-import { pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { pictureCanBeCovered, pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { coinIdentity, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
@@ -19,7 +19,7 @@ import { shareQuoteRate, type ShareRate } from "./share-rate.ts";
  * `transient`: the image left out something a later read may have (a logo, a section, a figure, the quote's rate).
  * It is never shared at the edge, and the process keeps it only briefly so a burst of unfurls renders it once.
  */
-type Card = Readonly<{ bytes: Buffer; transient: boolean; /** The coin's picture, if it is on the image. */ drew: string | null }>;
+type Card = Readonly<{ bytes: Buffer; transient: boolean; /** The coin's picture, if it is on the image and can still be covered: no shared cache may keep it then. */ drew: string | null }>;
 
 const images = new LRUCache<string, Card>({
   maxSize: 8 * 1024 * 1024,
@@ -54,7 +54,9 @@ export async function loadCoinShareImage(coin: CoinPageKey): Promise<Card | null
         figures.quoteType ? coinShareLogo({ coinType: figures.quoteType, iconUrl: quoteIcon(figures.quoteType) }) : NO_LOGO,
       ]);
       const transient = logo.transient || quoteLogo.transient || !figures.complete;
-      const card = { bytes: await renderCoinShareImage(figures.card, { coin: logo.logo, quote: quoteLogo.logo }), transient, drew: logo.logo && identity.iconUrl };
+      const picture = ("from" in logo && logo.from) || identity.iconUrl;
+      const drew = logo.logo && pictureCanBeCovered(picture) ? picture : null;
+      const card = { bytes: await renderCoinShareImage(figures.card, { coin: logo.logo, quote: quoteLogo.logo }), transient, drew };
       images.set(key, card, transient ? { ttl: TRANSIENT_TTL_MS } : undefined);
       return card;
     } finally {

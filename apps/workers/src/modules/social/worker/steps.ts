@@ -51,7 +51,7 @@ export type SocialWorkerStepContext = Readonly<{
 
 export type SocialWorkerStepCommit = (tx: ModuleTransaction<"social">) => Promise<SocialWorkerStepReport>;
 
-/** Each callback gets one short repeatable-read snapshot; providers run after it returns. */
+/** Each callback gets one short repeatable-read snapshot, committed before it returns; providers run after that. */
 export type SocialWorkerReadSnapshot = <Value>(read: (db: ModuleTransaction<"social">) => Promise<Value>) => Promise<Value>;
 
 /** What a step's `health` check reports; the worker sends it as the alert's details. */

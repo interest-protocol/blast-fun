@@ -4,6 +4,7 @@ import { CoinFace } from "./CoinFace.tsx";
 import { coinHue } from "./coin-artwork-identity.ts";
 import { coinBrand } from "./coin-brand.ts";
 import { coinLogoUrl, useCoinImages } from "./coin-images.ts";
+import { useStartCovered } from "./covered-pictures.ts";
 import { prepareCoinIcon } from "./social-card-icon.ts";
 
 /**
@@ -14,16 +15,19 @@ export function useCardLogo(coinType: string, iconUrl: string | null | undefined
   const images = useCoinImages();
   const brand = coinBrand(coinType);
   const source = open ? brand?.src ?? coinLogoUrl(iconUrl ?? null, coinType, images.failed) : undefined;
+  // A picture covered while the card is open leaves it, and the file is drawn again without it.
+  const covered = useStartCovered([source]) === "1";
   const [icon, setIcon] = useState<{ source: string; png?: string }>();
   useEffect(() => {
-    if (!source) return;
+    if (!source || covered) return;
     let active = true;
     void prepareCoinIcon(source).then(png => {
       if (active) setIcon({ source, png });
     });
     return () => { active = false; };
-  }, [source]);
-  return { shape: brand?.shape, png: icon?.source === source ? icon?.png : undefined, pending: !!source && icon?.source !== source };
+  }, [source, covered]);
+  const ready = !covered && icon?.source === source;
+  return { shape: brand?.shape, png: ready ? icon?.png : undefined, pending: !!source && !covered && !ready };
 }
 
 export type CardLogo = ReturnType<typeof useCardLogo>;

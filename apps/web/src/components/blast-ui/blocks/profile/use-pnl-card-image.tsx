@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useStartCovered } from "../../covered-pictures.ts";
 import { pnlCardPng, type PnlCard } from "./pnl-card.ts";
 import { exportableReplay, replayPng } from "./replay-export.ts";
 import { replayVideo } from "./replay-video.tsx";
@@ -55,7 +56,9 @@ function useReplayVideo(staged: Staged | null, key: string, filename: string) {
 }
 
 /** The PNG Download and Share use: the replay's last frame when there is a replay, else the still card. */
-export function usePnlCardImage(card: PnlCard | null, replay: PnlReplay | null | undefined, key: string, filename: string) {
+export function usePnlCardImage(card: PnlCard | null, replay: PnlReplay | null | undefined, name: string, filename: string) {
+  // A picture covered while the card is open leaves it: the file made with it on is no longer this card's.
+  const key = [name, useStartCovered([card?.asset?.icon_url, replay?.coin?.icon, ...replay?.marks.map((mark) => mark.icon) ?? []])].join("#");
   const [image, setImage] = useState<CardImage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [staged, setStaged] = useState<Staged | null>(null);

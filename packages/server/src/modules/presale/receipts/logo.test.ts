@@ -69,6 +69,7 @@ function options(overrides: Partial<CoinLogoOptions> = {}): CoinLogoOptions {
   };
 }
 
+const STORED = `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${"d".repeat(64)}.webp`;
 const url = (path: string, host = "logo.test") => `https://${host}:${port}${path}`;
 
 before(async () => {
@@ -112,6 +113,7 @@ before(async () => {
       case "/redirect-good": response.writeHead(302, { location: "/good.png" }); return response.end();
       case "/redirect-private": response.writeHead(302, { location: url("/good.png", "private.logo.test") }); return response.end();
       case "/redirect-http": response.writeHead(301, { location: `http://logo.test:${port}/good.png` }); return response.end();
+      case "/redirect-stored": response.writeHead(302, { location: STORED }); return response.end();
       case "/redirect-loop": response.writeHead(302, { location: "/redirect-loop" }); return response.end();
       default: response.writeHead(404); return response.end();
     }
@@ -361,6 +363,7 @@ test("logos are cached per URL: one fetch in flight, ten minutes for a logo, one
 
 test("a picture covered after it was fetched is gone from the next image, and back once a person corrects it", async (t) => {
   t.after(() => coverPictures(coveredList([])));
+  coverPictures(coveredList([]));
   const id = "c".repeat(32);
   const image = createPresaleReceiptLogo(PNG);
   const logo = cachedCoinLogo(async () => ({ logo: image }));
@@ -370,6 +373,28 @@ test("a picture covered after it was fetched is gone from the next image, and ba
   assert.deepEqual(await logo(picture), { logo: null, transient: true }, "and no copy without it is kept for long");
   coverPictures(coveredList([]));
   assert.ok((await logo(picture)).logo);
+});
+
+test("a redirect to a covered picture is refused, and one covered later is gone at once", async (t) => {
+  t.after(() => coverPictures(coveredList([])));
+  coverPictures(coveredList([]));
+  const open = await fetchCoinLogo(url("/redirect-stored"), options());
+  assert.equal("reason" in open && open.reason, "dns", "it was followed: the test has no such host");
+  coverPictures(coveredList(["d".repeat(32)]));
+  const covered = await fetchCoinLogo(url("/redirect-stored"), options());
+  assert.deepEqual(covered, { logo: null, reason: "covered", transient: true });
+  const followed = await fetchCoinLogo(url("/redirect-good"), options());
+  assert.equal("from" in followed && followed.from, url("/good.png"), "whoever draws it knows whose picture it is");
+
+  coverPictures(coveredList([]));
+  let fetched = 0;
+  const image = createPresaleReceiptLogo(PNG);
+  const logo = cachedCoinLogo(async () => { fetched += 1; return fetched === 1 ? { logo: image, from: STORED } : { logo: null, reason: "covered", transient: true }; });
+  assert.equal((await logo("https://pictures.example/a")).from, STORED);
+  assert.equal((await logo("https://pictures.example/a")).from, STORED);
+  assert.equal(fetched, 1);
+  coverPictures(coveredList(["d".repeat(32)]));
+  assert.deepEqual(await logo("https://pictures.example/a"), { logo: null, transient: true });
 });
 
 test("logo cache budgets include refusal entries and evict least recently used URLs", async () => {

@@ -31,9 +31,11 @@ test("each published picture is asked about once, newest first, and a person's a
   };
   for (let n = 101; n <= 105; n += 1) await launch(n, picture(n));
   for (const [n, url] of [
-    "data:image/png;base64,AAAA", null, "https://pictures.example/a.webp?name=someone", `${picture(1)}?name=someone`, `${STORE}../${id(1)}.webp`,
+    "data:image/png;base64,AAAA", null, "https://pictures.example/a.webp?name=someone", `${STORE}../${id(1)}.webp`,
     picture(1).replace("h4sw", "other"), picture(1).replace("https:", "http:"), `https://pictures.example/?${picture(1)}`,
   ].entries()) await launch(150 + n, url);
+  // What follows the file's name changes nothing about the picture, and is not sent on.
+  await launch(107, `${picture(105)}?name=/someone#x`);
   // The same bytes under a launch's own name.
   await launch(108, `${STORE}72844328-d7a1-4d01-af2b-1a6ea8aed009/${id(105)}${"e".repeat(32)}.poster.webp`);
 
@@ -163,6 +165,24 @@ test("each published picture is asked about once, newest first, and a person's a
     assert.deepEqual(sent.slice(3), [4, 0, 0]);
     assert.equal(said.filter((event) => event === "social.worker.pictures_day_full").length, 1);
     assert.equal((await pass(86_400_000)).asked.length, 4, "the next day goes on");
+    // The places kept for new coins go to pictures nobody asked about yet, not to one that keeps failing.
+    await admin.query("UPDATE social_worker_state SET value = jsonb_set(value, '{pictures}', '6') WHERE name = 'check-pictures'");
+    await launch(401, picture(401), Date.now() + clock);
+    await launch(402, picture(402), Date.now() + clock - 1);
+    await admin.query("INSERT INTO social_coin_pictures (picture, attempts, retry_at) VALUES ($1, 3, now())", [id(401)]);
+    const kept = (await pass(20_000)).asked;
+    assert.ok(kept.includes(picture(402)) && !kept.includes(picture(401)), JSON.stringify(kept));
+  });
+
+  await t.test("a place is spent before the service is asked, so a worker that dies halfway never asks for more in a day", async () => {
+    const spent = async () => (await admin.query("SELECT value FROM social_worker_state WHERE name = 'check-pictures'")).rows[0]!.value.pictures;
+    const during: number[] = [];
+    await launch(501, picture(501), Date.now() + clock + 86_400_000);
+    answer = async () => { during.push(await spent()); return false; };
+    const { asked: sent } = await pass(86_400_000);
+    assert.ok(sent.length > 0);
+    assert.deepEqual(during, sent.map(() => sent.length), "all of them are written down while the first is asked about");
+    assert.equal(await spent(), sent.length, "and counted once");
   });
   await worker.release();
 });

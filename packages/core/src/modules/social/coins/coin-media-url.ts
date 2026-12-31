@@ -13,7 +13,18 @@ const launchStores = new Set([
 export const STORED_PICTURE = `^https://(?:${[...launchStores].map((host) => host.replaceAll(".", "\\.")).join("|")})/create-logos/(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/)?([a-f0-9]{32})[a-f0-9]{32}(?:\\.poster)?\\.webp$`;
 const storedPicture = new RegExp(STORED_PICTURE);
 
-export const storedPictureId = (url: string): string | null => storedPicture.exec(url)?.[1] ?? null;
+/** What names the stored picture at this address, however the address is written: with a query, other capitals or an encoded path a browser fetches the same file. */
+export function storedPictureId(url: string): string | null {
+  const plain = storedPicture.exec(url)?.[1];
+  // Bytes in the address, and a file of this site, are never one.
+  if (plain || /^(?:data:|\/(?![\\/]))/i.test(url)) return plain ?? null;
+  try {
+    const { hostname, pathname } = new URL(url, "https://blast.fun");
+    return storedPicture.exec(`https://${hostname.replace(/\.$/, "")}${decodeURIComponent(pathname).replace(/\/{2,}/g, "/")}`)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** Only launch posters carry this convention. Never probe arbitrary images for a sibling. */
 export function loopUrl(url: string) {

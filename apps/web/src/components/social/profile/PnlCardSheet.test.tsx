@@ -5,8 +5,11 @@ import { createRequire, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { useState } from "react";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
+import { coveredList, coverPictures } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { installTestDom, pageHeld, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
 
+// As on a real page, which comes with its list.
+coverPictures(coveredList([]));
 const { document } = installTestDom();
 // Next's image component is verified in the browser; DOM tests need only its image.
 const reactUrl = pathToFileURL(createRequire(import.meta.url).resolve("react")).href;

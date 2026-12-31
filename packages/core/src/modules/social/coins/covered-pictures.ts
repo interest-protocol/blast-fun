@@ -26,8 +26,12 @@ const SAMPLE = "/examples/nova.svg#covered";
 /** Seen by a person on New on 2026-12-30: a topless man on a coin named for it, and a man whose head is on fire. */
 const SEEN: ReadonlySet<string> = new Set(["f30097331d60b2724794c82b3b8579b4", "2fe90199c40dce585094a7d2dba15d3a"]);
 
-/** What the check found, as this process or page last heard it: a list the layout read is there for the pictures drawn after it. */
-const heard = processSingleton<{ by: number; found: ReadonlySet<string> }>("covered-pictures", () => ({ by: NAMED_BY, found: new Set() }));
+/**
+ * What the check found, as this process or page last heard it: a list the layout read is there for the pictures drawn
+ * after it. Null until the first one, and every picture Blast stores is covered until then.
+ */
+const heard = processSingleton<{ by: number; found: ReadonlySet<string> | null }>("covered-pictures", () => ({ by: NAMED_BY, found: null }));
+export const coveredListHeard = (): boolean => heard.found !== null;
 
 /** Takes over a newly read list. One that is not whole is refused, and the list from before stays: it must never uncover a picture. */
 export function coverPictures(answer: unknown): CoveredPicturesResponse {
@@ -40,8 +44,11 @@ export function coverPictures(answer: unknown): CoveredPicturesResponse {
   return { by, pictures };
 }
 
+/** Whether the picture can ever be covered, so an image with it on must not stay in a cache Blast can't empty. */
+export const pictureCanBeCovered = (url: string | null | undefined): boolean => Boolean(url && storedPictureId(url));
+
 export function pictureCovered(url: string | null | undefined): boolean {
   if (!url) return false;
   const id = storedPictureId(url);
-  return id ? SEEN.has(id) || heard.found.has(id.slice(0, heard.by)) : url === SAMPLE;
+  return id ? SEEN.has(id) || !heard.found || heard.found.has(id.slice(0, heard.by)) : url === SAMPLE;
 }

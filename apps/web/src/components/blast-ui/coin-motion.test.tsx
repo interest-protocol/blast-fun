@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { coveredList, coverPictures } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
+// As on a real page, which comes with its list.
+coverPictures(coveredList([]));
 const { document, window } = installTestDom();
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");

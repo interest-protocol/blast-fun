@@ -30,7 +30,8 @@ ON CONFLICT (picture) DO UPDATE SET covered = EXCLUDED.covered, checked_at = now
 ```
 
 The step is off without `OPENAI_MODERATION_API_KEY`. With it, every picture launched before is
-checked once too, newest first, at most 1,000 a day, 200 of them kept for coins of the last day. A
+checked once too, newest first, at most 1,000 a day, the last 200 of them for coins of the last day
+that were never asked about. Going back past migration 0247 keeps the table and its corrections. A
 picture without an answer is asked about until it has one: an unreadable one less and less often, down
 to once a day. `social.worker.pictures_away` with `PictureKeyRefused` means that
 OpenAI refused the key: nothing more is asked until the worker starts again with another one.

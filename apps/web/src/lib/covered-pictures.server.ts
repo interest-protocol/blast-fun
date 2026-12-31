@@ -24,9 +24,9 @@ async function refresh(): Promise<void> {
   }
 }
 
-/** For `instrumentation.ts`: beside the coin list's own read, and nothing waits for it. */
-export function startCoveredPictures(): void {
-  if (!webConfig().building) void refresh();
+/** For `instrumentation.ts`, beside the coin list's own read: until a list is here every stored picture is blurred. It takes a second at most. */
+export async function startCoveredPictures(): Promise<void> {
+  if (!webConfig().building) await refresh();
 }
 
 /** For a picture drawn here and then shared (`share-image`): it waits for a list from the last minute, up to a second. */
@@ -34,7 +34,7 @@ export async function keepCoveredPictures(): Promise<void> {
   if (Date.now() - refreshedAt >= REFRESH_MS) await refresh();
 }
 
-/** For the root layout, which writes the list into the page. No page ever waits for it: without one, the browser asks (`blast-ui/covered-pictures.ts`). */
+/** For the root layout, which writes the list into the page. No page ever waits for it: without one, its stored pictures stay blurred while the browser asks (`blast-ui/covered-pictures.ts`). */
 export function coveredPicturesNow(): CoveredPicturesResponse | null {
   if (!webConfig().building && Date.now() - refreshedAt >= REFRESH_MS) {
     refreshedAt = Date.now();

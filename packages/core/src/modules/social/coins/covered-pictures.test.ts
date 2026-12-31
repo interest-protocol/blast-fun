@@ -2,11 +2,36 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 
-import { coveredList, coverPictures, pictureCovered } from "./covered-pictures.ts";
+import { coveredList, coveredListHeard, coverPictures, pictureCanBeCovered, pictureCovered } from "./covered-pictures.ts";
 
 const id = (n: number) => createHash("sha256").update(String(n)).digest("hex").slice(0, 32);
 const address = (n: number) => `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id(n)}${"0".repeat(32)}.webp`;
 const ids = (count: number) => Array.from({ length: count }, (_, n) => id(n));
+
+test("until a list arrives, every picture Blast stores is covered, and no other", (t) => {
+  t.after(() => coverPictures(coveredList([])));
+  assert.equal(coveredListHeard(), false);
+  assert.equal(pictureCovered(address(1)), true);
+  assert.equal(pictureCovered("https://pictures.example/a.webp"), false);
+  assert.throws(() => coverPictures(null), TypeError);
+  assert.equal(pictureCovered(address(1)), true, "an answer that is no list uncovers nothing");
+  coverPictures(coveredList([]));
+  assert.deepEqual([coveredListHeard(), pictureCovered(address(1))], [true, false]);
+});
+
+test("a picture is known however its address is written", (t) => {
+  t.after(() => coverPictures(coveredList([])));
+  coverPictures(coveredList([id(1)]));
+  const plain = address(1);
+  for (const same of [
+    `${plain}?v=2`, `${plain}#x`, `${plain}?a=/b/c`, ` ${plain} `, plain.replace("https", "HTTPS"), plain.replace("h4swp", "H4SWP"), plain.replace(".com/", ".com:443/"), plain.replace(".com/", ".com./"),
+    plain.replace("create-logos", "%63reate-logos"), plain.replace("/create-logos", "//create-logos"), plain.replace("/create-logos", "/x/../create-logos"), plain.replace("https:", "http:"), plain.replace("https:", ""),
+    plain.replace("https://", "https://someone@"),
+  ]) assert.deepEqual([pictureCovered(same), pictureCanBeCovered(same)], [true, true], same);
+  for (const other of [address(2), `https://pictures.example/?${plain}`, `/create-logos/${id(1)}${"0".repeat(32)}.webp`, "data:image/png;base64,AAAA", "https://%", "", null]) assert.equal(pictureCovered(other), false, String(other));
+  assert.equal(pictureCanBeCovered(address(2)), true, "it can be covered later");
+  assert.equal(pictureCanBeCovered("https://pictures.example/a.webp"), false);
+});
 
 test("however many there are, the list stays small and every picture on it starts covered", (t) => {
   t.after(() => coverPictures(coveredList([])));

@@ -19,19 +19,22 @@ const KEPT_FOR_NEW = 200;
 
 /**
  * Every coin launched or sold on Blast with a picture Blast stores, newest first: a new coin never waits behind the ones
- * from before this existed. The name is `storedPictureId`. The pattern is slow (0.1 ms a row), so it comes last, for
- * pictures without an answer only.
+ * from before this existed. The name is `storedPictureId`, and what follows a file's name in an address is left out. The
+ * pattern is slow (0.1 ms a row), so it comes last, for pictures without an answer only. In the part of the day kept for
+ * new coins ($3), only a picture never asked about counts: the ones that keep failing cannot take its place.
  */
 const DUE_SQL = `
   SELECT coin.picture, min(coin.url) FILTER (WHERE coin.url ~ $1) AS url FROM (
     SELECT left(split_part(icon.url, '/', -1), 32) AS picture, icon.url, icon.created_at_ms FROM (
+      SELECT split_part(split_part(any_icon.url, '?', 1), '#', 1) AS url, any_icon.created_at_ms FROM (
       SELECT m.icon_url AS url, p.created_at_ms FROM chain_read_v1.pools p
       JOIN chain_read_v1.coin_metadata m ON m.coin_type = p.coin_type WHERE p.venue = 'blast_curve'
       UNION ALL
       SELECT sale_icon_url, created_at_ms FROM chain_read_v1.presales
+      ) any_icon
     ) icon WHERE icon.url LIKE 'https://%/create-logos/%'
   ) coin LEFT JOIN social_coin_pictures seen ON seen.picture = coin.picture
-  WHERE coin.created_at_ms >= $3 AND (seen.picture IS NULL OR (seen.covered IS NULL AND seen.retry_at <= now()))
+  WHERE coin.created_at_ms >= $3 AND (seen.picture IS NULL OR ($3 = 0 AND seen.covered IS NULL AND seen.retry_at <= now()))
   GROUP BY coin.picture HAVING min(coin.url) FILTER (WHERE coin.url ~ $1) IS NOT NULL ORDER BY max(coin.created_at_ms) DESC LIMIT $2`;
 
 /**
@@ -49,7 +52,7 @@ const SAVE_SQL = `
       ELSE now() + least(interval '1 minute' * 4 ^ least(seen.attempts, 6), interval '1 day') END
   WHERE seen.covered IS NULL`;
 
-/** What was asked about today, kept with the answers so that a worker that starts again goes on from there. */
+/** What was asked about today, saved before the service is asked: a worker that stops halfway has spent its places, never more. */
 const NAME = "check-pictures";
 const ASKED_SQL = "SELECT value FROM social_worker_state WHERE name = $1";
 type Asked = Readonly<{ day: number; pictures: number }>;
@@ -75,8 +78,7 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
   /** How many may still be asked about today, of coins launched since when. */
   function roomToday(now: number, saved: Asked | undefined): Readonly<{ room: number; sinceMs: number }> {
     const day = Math.floor(now / DAY_MS);
-    // Its own count too: the last answers may not have been saved.
-    asked = { day, pictures: Math.max(...[asked, saved].map((count) => count?.day === day ? count.pictures : 0)) };
+    asked = { day, pictures: saved?.day === day ? saved.pictures : 0 };
     const old = Math.min(BATCH, aDay - keptForNew - asked.pictures);
     if (old > 0) return { room: old, sinceMs: 0 };
     const room = Math.min(BATCH, aDay - asked.pictures);
@@ -106,7 +108,10 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
         due = await readSnapshot(async (db) => {
           const { rows: [saved] } = await db.read<{ value: Asked }>(ASKED_SQL, [NAME]);
           const { room, sinceMs } = roomToday(now(), saved?.value);
-          return room > 0 ? (await db.read<Due>(DUE_SQL, [STORED_PICTURE, room, sinceMs])).rows : null;
+          if (room <= 0) return null;
+          const { rows } = await db.read<Due>(DUE_SQL, [STORED_PICTURE, room, sinceMs]);
+          if (rows.length) await writeStepCursor(db, NAME, { ...asked, pictures: asked.pictures + rows.length });
+          return rows;
         });
       } catch (error) {
         // Every other step goes on. A worker that lost its lease hears of it at its next one.
@@ -119,7 +124,6 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
         nextLookMs = now() + IDLE_MS;
         return nothing;
       }
-      asked = { ...asked, pictures: asked.pictures + due.length };
       const answers = await Promise.all(due.map(ask));
       const away = answers.find(({ error }) => error)?.error;
       // Until these are saved too, so a failed write does not send the same ones again at once.
@@ -128,7 +132,6 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
       if (away instanceof PictureKeyRefused) nextLookMs = Infinity;
       return async (tx) => {
         await tx.write("social_coin_pictures", SAVE_SQL, [answers.map(({ picture }) => picture), answers.map(({ covered }) => covered), answers.map(({ error }) => error !== undefined)]);
-        await writeStepCursor(tx, NAME, asked);
         if (!away) nextLookMs = failures = 0;
         return {
           pictures_checked: answers.filter(({ covered }) => covered !== null).length,
