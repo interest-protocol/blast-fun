@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { heikinAshi, INSPECTED_BARS, axisWith, barChanges, barFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { heikinAshi, INSPECTED_BARS, axisWith, barChanges, barFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, LIVE_AXIS_SHARE, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, liveBars, foldTrade, foldTrades, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, momentLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader, dollarBars, dollarPeak, provenHigh } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -337,6 +337,12 @@ test("graduation keeps the time axis legible on a phone", () => {
   assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });
 
+test("a trade pressed in the list always has its word on the time axis, over a timestamp if need be", () => {
+  const tick = { coord: 105, text: "12:15" };
+  assert.equal(momentLabelX(61, 322, [tick]), 51.5, "beside the timestamp while there is room");
+  assert.equal(momentLabelX(105, 322, [tick]), 105);
+  assert.equal(momentLabelX(2, 322, [{ coord: 30, text: "12:15" }]), 16, "never cut at an edge");
+});
 
 test("a crowded axis keeps every second number, and the same prices as it moves", () => {
   const ticks = (from: number, gap: number) => Array.from({ length: 10 }, (_, index) => ({ coord: 400 - index * gap, value: String(from + index * 10), text: "" }));
