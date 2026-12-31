@@ -422,7 +422,7 @@ function readyAction({ cta, review, quoteError, inBalancePending, retryBalance, 
   if (cta.action === "retry" || cta.action === "page") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb: review?.verb ?? verb, buys };
   if (retryBalance) return { verb, block: { reason: BALANCE_FAILED, fix: retryBalance } };
-  if (retryPrice) return { verb, block: { reason: PRICE_FAILED, fix: retryPrice } };
+  if (retryPrice) return { verb, block: { ...PRICE_FAILED, fix: retryPrice } };
   if (cta.block) return { verb, block: cta.block };
   // The message above says what failed, with its code. A balance being read again may clear it.
   return quoteError === null || inBalancePending ? { verb, waiting: true } : { verb, block: CANT_TRADE };

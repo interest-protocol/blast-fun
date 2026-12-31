@@ -97,8 +97,8 @@ export function busyQuoteWaitMs(answers: number, retryAfterSeconds: number | nul
 }
 
 /** Blast was busy each time and is not asked again on its own: only the trader's press asks. */
-export function quoteGaveUp({ error }: Pick<TradeQuoteSnapshot, "error">): boolean {
-  return error?.code === "busy" && error.waitMs === null;
+export function quoteGaveUp({ error, loading }: Pick<TradeQuoteSnapshot, "error" | "loading">): boolean {
+  return !loading && error?.code === "busy" && error.waitMs === null;
 }
 
 function quoteBusyRetryMs(seconds: number | null): number {

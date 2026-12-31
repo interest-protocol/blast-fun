@@ -2,14 +2,13 @@ import { LRUCache } from "lru-cache";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { createSemaphore, type Release } from "@blast/server/lib/concurrency.ts";
-import { SingleFlight } from "@blast/server/modules/mission-control/card-images/single-flight.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { coinIdentity, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinShareFromPage } from "#web/components/social/bonding/coin-share.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { readSharedCoinRoute } from "./read.ts";
+import { createPictureLine } from "./share-image-line.ts";
 import { coinShareIdentity } from "./share.ts";
 import { coinShareLogo, renderCoinShareImage, type CoinUnfurl } from "./share-image.ts";
 import { shareQuoteRate, type ShareRate } from "./share-rate.ts";
@@ -26,41 +25,17 @@ const images = new LRUCache<string, Card>({
   ttl: 300_000,
 });
 const TRANSIENT_TTL_MS = 15_000;
-const flights = new SingleFlight<Card | null>();
-/** How long a picture waits in line in all: whoever unfurls a link asks once, and shows it without a picture when refused. */
-const LINE_WAIT_MS = 3_000;
-/** Pictures being read or drawn, for each one drawn at a time. */
-const IN_WORK_PER_SLOT = 8;
-
-/**
- * The pictures' line. One takes a place before it reads anything, so a burst of links can neither fill the backend with
- * reads nor hold more finished reads than are soon drawn; then it waits for a slot to be drawn in. There are more
- * places than slots, so a slow read keeps no other coin from being drawn.
- */
-export function createPictureLine(slots: number, waitMs = LINE_WAIT_MS) {
-  const places = createSemaphore(slots * IN_WORK_PER_SLOT);
-  const drawing = createSemaphore(slots);
-  return async <Result>(work: (slot: () => Promise<Release>) => Promise<Result>): Promise<Result> => {
-    const from = performance.now();
-    const leave = await places.acquire(waitMs);
-    const left = waitMs - (performance.now() - from);
-    try {
-      return await work(() => drawing.acquire(left));
-    } finally {
-      leave();
-    }
-  };
-}
 const NO_LOGO = { logo: null, transient: false } as const;
 
 /**
  * A coin link's unfurl image, one render per coin per five minutes per process. Every read is the shared copy's
  * (`SHARED_RENDER_ADDRESS`): no viewer's headers, cookies or query reach it, so one picture serves everyone.
+ * `signal`: the caller's request, whose end lets go of the picture when nobody else asks for it.
  */
-export async function loadCoinShareImage(coin: CoinPageKey): Promise<Card | null> {
+export async function loadCoinShareImage(coin: CoinPageKey, signal?: AbortSignal): Promise<Card | null> {
   const key = coin.kind === "launch-id" ? coin.launchId : coin.coinType;
-  const line = processSingleton("coin-share-image.line", () => createPictureLine(webConfig().coinShareImageConcurrency));
-  return images.get(key) ?? flights.run(key, () => line(async (slot) => {
+  const line = processSingleton("coin-share-image.line", () => createPictureLine<Card | null>(webConfig().coinShareImageConcurrency));
+  return images.get(key) ?? line(key, async (slot) => {
     // The reads wait on the backend, not on a render slot: a slow read must not turn other coins' unfurls away.
     const resolved = await readSharedCoinRoute(coin);
     const identity = coinShareIdentity(resolved);
@@ -80,7 +55,7 @@ export async function loadCoinShareImage(coin: CoinPageKey): Promise<Card | null
     } finally {
       release();
     }
-  })).promise;
+  }, signal);
 }
 
 type Identity = Pick<NonNullable<ReturnType<typeof coinShareIdentity>>, "coinType" | "name" | "symbol" | "iconUrl">;

@@ -350,3 +350,17 @@ test("a full server after the fee was paid never reads as a step that didn’t s
     postQuantum: terms, paymentState: "paid", refundsToDraft: true, sign: () => assert.fail(),
   }), { code: "busy", message: /couldn’t confirm delivery to your wallet/ });
 });
+
+test("the one repeat after a paid fee waits as long as the server asked", async (t) => {
+  const waits: number[] = [];
+  t.mock.method(globalThis, "setTimeout", (end: () => void, ms: number) => { waits.push(ms); queueMicrotask(end); return 0; });
+  const publish = (retryAfter: string | null) => publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "service_unavailable" } }, { status: 503, headers: retryAfter ? { "retry-after": retryAfter } : {} }) },
+    client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: "00000000-0000-4000-8000-000000000606", version: 1, creator: CREATOR, fee: "wallet", progress: () => {},
+    postQuantum: { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" }, paymentState: "paid", refundsToDraft: true, sign: () => assert.fail(),
+  });
+  await assert.rejects(publish(null), { code: "service_unavailable" });
+  await assert.rejects(publish("5"), { code: "service_unavailable" });
+  assert.deepEqual(waits, [1_000, 5_000]);
+});

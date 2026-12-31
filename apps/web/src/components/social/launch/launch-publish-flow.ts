@@ -374,7 +374,8 @@ async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTer
   // A transient failure between recording payment and delivering the ticket
   // can be resumed from the server's pinned transaction. Never retry signing.
   if (paid && response.status === "refused" && response.code === "service_unavailable") {
-    await new Promise(resolve => setTimeout(resolve, 1_000));
+    const waitMs = Math.max(1, response.retryAfterSeconds ?? 0) * 1_000;
+    await new Promise(resolve => setTimeout(resolve, waitMs));
     input.api.signal?.throwIfAborted();
     input.progress("publish_coin"); // Recheck the editor before resuming.
     response = await request();

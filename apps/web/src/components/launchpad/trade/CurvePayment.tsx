@@ -439,7 +439,7 @@ export function paymentBlock({ status, quote, selected, balance, needed }: Reado
     case "unsupported":
       return { reason: `Can’t pay with ${selected.symbol}. Pick another coin`, tone: "wrong", goTo: pickCoin };
     case "temporary-error":
-      return { reason: PRICE_FAILED, fix: refresh };
+      return { ...PRICE_FAILED, fix: refresh };
     case "expired":
       return { reason: "Get a new price", fix: refresh };
     default:

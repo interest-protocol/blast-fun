@@ -36,7 +36,7 @@ import { whileBusy, type BusyOptions } from "../while-busy.ts";
  */
 export type CreateApiResult<Body> =
   | Readonly<{ status: "ok"; body: Body; httpStatus: number }>
-  | Readonly<{ status: "refused"; code: string; httpStatus: number; error: Readonly<Record<string, unknown>>; requestId?: string }>
+  | Readonly<{ status: "refused"; code: string; httpStatus: number; error: Readonly<Record<string, unknown>>; requestId?: string; retryAfterSeconds?: number }>
   | Readonly<{ status: "error"; code?: string; httpStatus?: number; requestId?: string }>;
 
 export type CreateApiOptions = Readonly<{ getAccessToken: AccessTokenSource; fetch?: typeof globalThis.fetch }> & BusyOptions;
