@@ -431,6 +431,10 @@ export function createPresaleSponsorExecuteRoute(
       await countWrongSignature(row);
       throw new PresaleRouteError("invalid_signature");
     }
+    // The node may have taken seconds: an expired reservation spends no budget.
+    const checkedAt = clock();
+    if (checkedAt.getTime() >= row.expiresAt.getTime())
+      return expired(context, work, row, checkedAt);
     await dependencies.authorizeSubmission?.(row, context.request.signal);
     const buy = await requireAnsweredBuys(executions, dependencies.transactions, row, now);
     reserve(row, work);
