@@ -1325,6 +1325,11 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.match(change()?.textContent ?? "", /% 3h price USD$/);
   assert.equal(change()?.dataset.namesDollars, "true", "a phone has no room for it beside the ticker");
   assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
+  // Reviewed at 22b0ad39f: on a first visit the day's dollars waited, unseen, for the next page.
+  assert.equal(container.querySelector("[data-under-chart]"), null);
+  const priced = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
+  await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, activity: { ...row.activity, scope: "pool" as const, window: "24h" as const, to_ms: Date.now(), buyers: 3, sellers: 1, bought: priced("30.00"), sold: priced("10.00") } })) }); });
+  await waitFor(() => /Buyers 3\$30Net \+\$20Sellers 1\$10$/.test(container.querySelector("[data-under-chart] [data-coin-flow]")?.textContent ?? ""), "Home's day under the chart, at once");
 });
 
 test("a coin priced in USDC has the follow icon", async () => {

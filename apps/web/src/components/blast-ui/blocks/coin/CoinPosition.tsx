@@ -106,9 +106,9 @@ export function CoinFlowSlot() {
 }
 
 /** The short windows above the trade panel, or here, under the chart, where the ticket is a sheet. The stylesheet picks one before the page wakes. */
-export function CoinFlowPlacement({ children }: Readonly<{ children: ReactNode }>) {
+export function CoinFlowPlacement({ children, underChart = false }: Readonly<{ children: ReactNode; underChart?: boolean }>) {
   const host = useContext(FlowHost);
-  return host ? createPortal(children, host) : <div className={styles.flowInline}>{children}</div>;
+  return host && !underChart ? createPortal(children, host) : <div className={styles.flowInline} data-under-chart={underChart ? "" : undefined}>{children}</div>;
 }
 
 /** Places the coin's orders card under the position. Pages without a position slot show none. */

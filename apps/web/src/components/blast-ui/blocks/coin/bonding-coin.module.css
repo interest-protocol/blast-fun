@@ -1647,13 +1647,13 @@
       }
     }
   }
-  /* A phone's header shows those two: the four left share one line, or two even ones on the narrowest. */
+  /* A phone's header shows those marked: four left share one line, or two even ones on the narrowest. */
   @media (max-width: 760px) {
-    .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header] ~ [data-in-header]):has(> :nth-child(6):last-child) {
+    .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header]):has(> :nth-child(4 of :not([data-in-header]))):not(:has(> :nth-child(5 of :not([data-in-header])))) {
       grid-template-columns: repeat(4, minmax(max-content, 1fr));
     }
     @container (width < 21rem) {
-      .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header] ~ [data-in-header]):has(> :nth-child(6):last-child) {
+      .page[data-coin-page] .marketChart .marketStats .stats:has(> [data-in-header]):has(> :nth-child(4 of :not([data-in-header]))):not(:has(> :nth-child(5 of :not([data-in-header])))) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
@@ -1996,17 +1996,17 @@ button.headerChecks { cursor: pointer; }
 }
 
 /* The moves and the two sides stand over the trade panel, and under the chart where that panel is a sheet. */
-/* Their place is there from the first paint, or not at all while the page is open: on a listed coin `useListedFlowPlace` decides it for the next one. */
+/* The place over the panel is there from the first paint, or not at all while the page is open: on a listed coin `useListedFlowPlace` decides it for the next one, and dollars that come meanwhile stand under the chart. */
 .flowSlot { display: none; }
 /* Padding, not a margin: the room the chart holds for its controls is a margin, and would swallow it until they land. */
 @media (max-width: 760px) { .flowInline { padding: .5rem var(--coin-chart-heading-inset, .5rem) 0; } }
 @media (min-width: 761px) { .flowInline { padding-block-start: .75rem; } }
 @media (width >= 80rem) {
   .flowSlot { display: block; margin-block-end: calc(.75rem - var(--card-gap, 0px)); }
-  .layout:not([data-no-trade]) .flowInline { display: none; }
+  .layout:not([data-no-trade]) .flowInline:not([data-under-chart]) { display: none; }
 }
 /* A coin with no quote to count in has no block. */
-.flowSlot:empty, :global([data-legacy-coin]:not([data-coin-flow-place] *)) :is(.flowSlot, .flowInline) { display: none; }
+.flowSlot:empty, :global([data-legacy-coin]:not([data-coin-flow-place] *)) :is(.flowSlot, .flowInline:not([data-under-chart])) { display: none; }
 
 .devHolding, .devHolding > div {
   display: flex;

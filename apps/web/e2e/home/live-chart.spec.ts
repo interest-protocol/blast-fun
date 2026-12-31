@@ -145,13 +145,15 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path: "/", reducedMotion: true });
     const listed = listedType("MEOW");
     let counted = true;
+    let dollars = false;
     await page.route("**/social/home/coins?*", async (route) => {
       const url = new URL(route.request().url());
       if (url.searchParams.get("presale") !== listed) return route.fallback();
       url.searchParams.set("presale", COINS.AUG!.coinType);
       const data = await (await route.fetch({ url: url.href })).json();
       const [coin] = data.coins;
-      const activity = { ...coin.activity, bought: [], sold: [] };
+      const amount = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
+      const activity = { ...coin.activity, bought: dollars ? amount("30.00") : [], sold: dollars ? amount("10.00") : [] };
       const dex_swaps = { scope: "cetus_bluefin", count: 28, to_ms: Date.now(), market_checkpoint: 100, sides: { buys: 21, sells: 7 } };
       await route.fulfill({ json: { ...data, coins: [{ ...coin, activity, ...(counted && { dex_swaps }), coin_type: listed }] } });
     });
@@ -172,6 +174,12 @@ for (const frame of ["phone", "desktop"] as const) {
     await page.reload({ waitUntil: "commit" });
     await below.waitFor({ timeout: 30_000 });
     assert.equal(await block.count(), 0, "and the page after it opens without");
+    // Dollars that come on such a page do not wait: they stand under the chart, and the ticket stays where it was.
+    dollars = true;
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
+    assert.match(await block.first().innerText(), /Net \+\$20/);
+    assert.ok((await block.first().boundingBox())!.y > (await below.boundingBox())!.y, "under the chart's own periods, not over the ticket");
   });
 }
 

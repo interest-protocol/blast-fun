@@ -58,23 +58,27 @@ function dollarsOf({ buys, sells, boughtUsd, soldUsd, buyers, sellers, ownRates,
 
 type Counted = Pick<LiveCoinStats, "windows" | "asOfMs" | "lifecycle">;
 
+/** One side of Home's day: its priced dollars, null without any, and whether every trade of the side is in them. */
+function pricedSide(amounts: HomeCoin["activity"]["bought"]) {
+  const usd = amounts.reduce((sum, amount) => sum + Number(amount.usd ?? 0), 0);
+  const whole = amounts.every((amount) => amount.usd !== null && amount.usd_complete);
+  return { usd, whole, text: whole || usd > 0 ? readableUsd(numberDecimal(usd)) : null };
+}
+
 /**
- * Home's own day of a coin: the dollars and the wallets on each side, of the trades that have a price. It is what Blast knows
- * until the stream's windows come, so nobody waits for a trade to see it. Null without a price on a side that traded.
+ * Home's own day of a coin: the dollars and the traders on each side, of the trades that have a price. It is what Blast knows
+ * until the stream has a whole day, so nobody waits for a trade to see it. Without a price on every trade it has no net:
+ * the trades left out could turn its sign. Null without a dollar on either side.
  */
 function pricedDay(activity: HomeCoin["activity"] | null | undefined, now: number): FlowReading | null {
   if (activity?.window !== "24h" || activity.scope !== "pool" || now - activity.to_ms > WINDOW_MS["24h"]) return null;
-  const sides = [activity.bought, activity.sold].map((amounts) => {
-    const priced = amounts.flatMap(({ usd }) => usd === null ? [] : [Number(usd)]);
-    return { usd: priced.reduce((sum, usd) => sum + usd, 0), known: priced.length > 0 || !amounts.length, whole: priced.length === amounts.length };
-  });
-  const [bought, sold] = [sides[0]!, sides[1]!];
-  if (!bought.known || !sold.known || !(bought.usd + sold.usd > 0)) return null;
-  const text = (usd: number) => readableUsd(numberDecimal(usd));
+  const [bought, sold] = [pricedSide(activity.bought), pricedSide(activity.sold)];
+  if (!(bought.usd + sold.usd > 0)) return null;
+  const whole = bought.whole && sold.whole;
   return {
-    trades: null, partial: !bought.whole || !sold.whole, asOf: countedAt(activity.to_ms, now),
+    trades: null, partial: !whole, asOf: countedAt(activity.to_ms, now),
     dollars: {
-      boughtText: text(bought.usd), soldText: text(sold.usd), net: { bought: bought.usd, sold: sold.usd, text: netText(bought.usd, sold.usd) },
+      boughtText: bought.text, soldText: sold.text, net: whole ? { bought: bought.usd, sold: sold.usd, text: netText(bought.usd, sold.usd) } : null,
       buyers: activity.buyers, sellers: activity.sellers, pricedIn: null,
     },
   };
@@ -113,11 +117,17 @@ function newestWindows({ stats, quiet }: Pick<Known, "stats" | "quiet">): Counte
   return quiet ? quietWindows(quiet) : null;
 }
 
-/** Whether an answer has less of the day than Home: it is over, trades came after its empty day, or an older server counts a pool's trades without their dollars. */
-function lacksDay({ windows, asOfMs, lifecycle }: Counted, homeTo: number, now: number): boolean {
+/**
+ * Whether Home's day stands in place of an answer: of the two, the one with every dollar of the day. Neither has them all where
+ * a trade has no price, and then a server that prices each trade by itself says which side is short.
+ */
+function homeLeads(home: FlowReading, homeTo: number, { windows, asOfMs, lifecycle }: Counted, now: number): boolean {
   const day = windows["24h"];
-  if (day === NO_TRADES) return homeTo > asOfMs;
-  return now - asOfMs > WINDOW_MS["24h"] || (!day.ownRates && Boolean(day.trades) && !dollarsOf(day, lifecycle === "live", ""));
+  if (day.buys === null || day.sells === null || now - asOfMs > WINDOW_MS["24h"]) return true;
+  // Trades came after its empty day.
+  if (day.buys + day.sells === 0) return homeTo > asOfMs;
+  if (dollarsOf(day, lifecycle === "live", "")?.net) return false;
+  return !home.partial || !day.ownRates;
 }
 
 type Known = Readonly<{
@@ -125,7 +135,7 @@ type Known = Readonly<{
   stats: LiveCoinStats | null;
   /** The symbol of the coin it is priced in. */
   quote: string;
-  /** Home's activity of the coin's day. It stands alone, in place of the windows and never among them, until an answer has as much. */
+  /** Home's activity of the coin's day. It stands alone, in place of the windows and never among them, until an answer has a whole day (`homeLeads`). */
   activity?: HomeCoin["activity"];
   /** The DEXes' own count of a listed coin's day: it stands alone, and only while no message has windows. */
   day?: HomeCoin["dex_swaps"];
@@ -139,7 +149,7 @@ type Known = Readonly<{
 export function flowOf({ stats, quote, activity, day, quiet, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
   const counted = newestWindows({ stats, quiet });
   const home = now === null ? null : pricedDay(activity, now);
-  if (home && (!counted || lacksDay(counted, activity!.to_ms, now!))) return { "24h": home };
+  if (home && (!counted || homeLeads(home, activity!.to_ms, counted, now!))) return { "24h": home };
   if (counted && now !== null) {
     // All four are of this one answer, also a day it lacks: beside a count of another time, 24 hours could hold fewer trades than 6.
     return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, now, quote)]));
@@ -152,12 +162,14 @@ export function flowOf({ stats, quote, activity, day, quiet, waiting = false, no
 /**
  * Whether the block has a place on a listed coin's page; a launch's always has one. A server that sends the windows sends
  * them as the page joins its stream, and one that does not would leave dashes over the ticket. So the first answer of this
- * visit decides for the next: the block never comes or goes over a ticket someone is reading.
+ * visit decides for the next: the block never comes or goes over a ticket someone is reading. Null for a page without the block.
  * Every server sending the windows makes `coinFlow` true from the start.
  */
-export function useListedFlowPlace(model: CoinFlowModel) {
-  const seen = useEffectEvent(() => FLOW_WINDOWS.some((window) => model[window]?.trades || model[window]?.dollars));
+export function useListedFlowPlace(model: CoinFlowModel | null) {
+  const counts = model !== null;
+  const seen = useEffectEvent(() => FLOW_WINDOWS.some((window) => model?.[window]?.trades || model?.[window]?.dollars));
   useLayoutEffect(() => {
+    if (!counts) return;
     let decided: boolean | null = null;
     const timer = window.setTimeout(() => {
       // A page nobody looks at has not joined.
@@ -170,7 +182,7 @@ export function useListedFlowPlace(model: CoinFlowModel) {
       const next = decided ?? (seen() || null);
       if (next !== null) setShellPref("coinFlow", next);
     };
-  }, []);
+  }, [counts]);
 }
 
 /** What `CoinFlow` draws, from what the page already hears and reads. */

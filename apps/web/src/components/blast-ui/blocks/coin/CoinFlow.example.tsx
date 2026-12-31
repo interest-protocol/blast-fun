@@ -16,7 +16,7 @@ const dated = (model: CoinFlowModel, asOf = "12:04"): CoinFlowModel => Object.fr
 const examples: KitExample[] = [
   { id: "coin-flow", title: "Moves, with buys against sells in dollars", frame: "both", render: () => <CoinFlow model={dated(priced)} /> },
   { id: "coin-flow-day", title: "A listed coin with a count of its day alone", frame: "both", render: () => <CoinFlow tracked model={{ "24h": { trades: { buys: 456, sells: 727 }, asOf: "12:04" } }} /> },
-  { id: "coin-flow-day-priced", title: "A launch's day in dollars, until its windows are sent", frame: "both", render: () => <CoinFlow model={{ "24h": { trades: null, partial: true, asOf: "12:04", dollars: { boughtText: "$127.29", soldText: "$210.66", net: { bought: 127.29, sold: 210.66, text: "Net \u2212$83.37" }, buyers: 11, sellers: 6, pricedIn: null } } }} /> },
+  { id: "coin-flow-day-priced", title: "A launch's day in dollars, some of it without a price, until its windows are sent", frame: "both", render: () => <CoinFlow model={{ "24h": { trades: null, partial: true, asOf: "12:04", dollars: { boughtText: "$127.29", soldText: "$210.66", net: null, buyers: 11, sellers: 6, pricedIn: null } } }} /> },
   { id: "coin-flow-day-quiet", title: "A listed coin nobody traded today keeps its block", frame: "both", render: () => <CoinFlow tracked model={{ "24h": { trades: { buys: 0, sells: 0 }, asOf: "12:04" } }} /> },
   { id: "coin-flow-unpriced", title: "A trade without a price: the bar weighs trades, and says so", frame: "both",
     render: () => <CoinFlow tracked model={dated({ ...priced, "24h": { move: -120, trades: { buys: 20, sells: 14 }, unpriced: 1, dollars: { pricedIn: null, boughtText: "$310", soldText: null, net: null, buyers: null, sellers: null } } })} /> },

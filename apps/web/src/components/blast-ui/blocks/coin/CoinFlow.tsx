@@ -45,12 +45,13 @@ function sidesOf({ trades, dollars }: FlowReading) {
   };
 }
 
-/** The same for a day known in dollars and wallets alone. */
+/** The same for a day known in dollars and traders alone, as Home counts them. */
 function walletNote(window: FlowWindow, { partial, asOf }: FlowReading, { net }: FlowDollars): readonly string[] {
   return [
-    `Dollars bought and sold over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to, and the wallets on each side.`,
-    partial ? `${PARTIAL}, so their dollars are left out.` : "",
+    `Dollars bought and sold over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to.`,
+    partial ? `${PARTIAL}, so their dollars are left out and no net is shown.` : "",
     net?.text ?? "",
+    "Wallets linked to one account count as one buyer or seller. Trades under a cent add dollars, not buyers or sellers.",
   ].filter(Boolean);
 }
 
@@ -100,8 +101,10 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 
 const spokenDollars = (text: string | null | undefined) => text === null ? "dollars not known" : text;
 
+const people = (count: number | null, one: string) => `${qty(count ?? 0)} ${one}${count === 1 ? "" : "s"}`;
+
 const spokenWallets = ({ partial }: FlowReading, { buyers, sellers, boughtText, soldText, net }: FlowDollars) =>
-  [`${wallets(buyers ?? 0, "bought")} ${boughtText}`, `${wallets(sellers ?? 0, "sold")} ${soldText}`, net?.text, partial && "some trades have no price"].filter(Boolean).join(", ");
+  [people(buyers, "buyer"), spokenDollars(boughtText), people(sellers, "seller"), spokenDollars(soldText), net?.text, partial && "some trades have no price"].filter(Boolean).join(", ");
 
 /** The line as it is read out. */
 function spoken(window: FlowWindow, reading: FlowReading): string {

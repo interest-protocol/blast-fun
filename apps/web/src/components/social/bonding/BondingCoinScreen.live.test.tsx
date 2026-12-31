@@ -753,12 +753,13 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   // The slot of a move still to come holds a hidden sample.
   const move = () => /\S\d+(\.\d\d)?%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0];
   const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent ?? "";
-  // A chart seed older than Home cannot revalue its move. A newer $0.0022 observation can.
+  // A price from before Home's is what the page shows, so the move is that price's: $0.00198 is under the open, whatever Home says of its own.
   const publish = (timestampMs: number, checkpoint: number, price = "1.1") => act(async () => publishChartPrice(CURVE_POOL_KEY, {
     provenance: { ...read.provenance, checkpoint, timestampMs }, poolKey: CURVE_POOL_KEY, cursor: null, price,
   }));
-  await publish(homePriceAt - 1, homeAt);
-  assert.equal(move(), "+8.00%");
+  await publish(homePriceAt - 1, homeAt, "0.99");
+  await waitFor(() => /1\.00%/.test(move() ?? ""), "the move at an older price", 5_000);
+  assert.equal(move(), "\u22121.00%");
   await publish(homePriceAt + 1, homeAt + 1);
   await waitFor(() => move() === "+10.00%", "Home's move at the live price", 5_000);
   // The stream has no trade a day back for a quiet coin: its frame carries no move, and Home's stands.
@@ -881,11 +882,20 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await rate("2.002", (second + 3) * 1_000);
   // Reviewed at 51ab8b09c: past the header's two minutes the tile went back to the message, over Home's newer read.
   await dayWindow(homeAt + 15, { timestamp_ms: Date.now() - 130_000 });
-  await waitFor(() => move() === "+50.00%", "Home's newer move once the window's is over", 5_000);
+  // Home's own +50% is of $0.0026. The page shows $0.001, and an answer without its open still says where the day opened.
+  await waitFor(() => move() === "−42.31%", "Home's newer day, at the price on screen, once the window's is over", 5_000);
   assert.doesNotMatch(tile(), /\d%/, "Home's is of less than a day here, and the older message's is no answer");
-  // An unknown one is not filled in from the frame's market comparison: Home's own move stands.
+  // An unknown one is not filled in from the frame's market comparison: Home's day stands.
   await frame(homeAt + 31, { change_24h_bps: "9000" }, { price: "0.4995", windows: { "24h": { change_bps: null } } });
-  await waitFor(() => move() === "+50.00%", "Home's own move", 5_000);
+  await waitFor(() => move() === "−42.31%", "Home's day", 5_000);
+  // Reviewed at 22b0ad39f: the curve's money came back from Home's older read once the coin graduated.
+  const liquidity = () => container.querySelector('[data-header-facts] [data-market-fact="Liquidity"] dd')?.textContent ?? "";
+  await homeRead({ pool_liquidity: undefined, curve_liquidity: { usd: "3727.91" } });
+  await waitFor(() => liquidity().startsWith("$3.7K"), "Home's money in the curve", 5_000);
+  await frame(homeAt + 32, {}, { price: "0.4995", lifecycle: "live", quote_decimals: "9", liquidity_quote: "2000000000000" });
+  await waitFor(() => liquidity().startsWith("$4K"), "the stream's", 5_000);
+  await frame(homeAt + 33, {}, { price: "0.4995", lifecycle: "migrated", quote_decimals: "9", liquidity_quote: "2000000000000" });
+  await waitFor(() => !liquidity().includes("$"), "none once the coin has graduated", 5_000);
 });
 
 test("the market cap leads in USD whichever currency the price line shows", async (t) => {

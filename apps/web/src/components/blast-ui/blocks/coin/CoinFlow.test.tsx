@@ -97,10 +97,13 @@ test("while the page wakes the block keeps its place and cannot be reached", () 
   assert.doesNotMatch(html.textContent!, /—/);
 });
 
-test("a day known in dollars alone counts the wallets on each side, and says when some trades have no price", () => {
-  const day: FlowReading = { trades: null, asOf: "12:04", partial: true, dollars: { ...DOLLARS, pricedIn: null } };
-  const block = JSDOM.fragment(renderToStaticMarkup(<CoinFlow model={{ "24h": day }} />)).querySelector("[data-coin-flow]")!;
-  assert.equal(block.textContent, "Last 24 hoursas of 12:04Buyers 4$100Net −$200Some unpricedSellers 1$300");
-  assert.deepEqual([...block.querySelectorAll("[data-flow-bar] rect")].map((rect) => Number(rect.getAttribute("width"))), [25, 75]);
-  assert.equal(block.querySelector("button")!.getAttribute("aria-label"), "Last 24 hours, as of 12:04: 4 wallets bought $100, 1 wallet sold $300, Net −$200, some trades have no price");
+test("a day known in dollars alone counts who is on each side, and has no net or bar when some trades have no price", () => {
+  const drawn = (over: Partial<FlowReading> = {}) => {
+    const day: FlowReading = { trades: null, asOf: "12:04", partial: false, dollars: { ...DOLLARS, pricedIn: null }, ...over };
+    const block = JSDOM.fragment(renderToStaticMarkup(<CoinFlow model={{ "24h": day }} />)).querySelector("[data-coin-flow]")!;
+    return [block.textContent, [...block.querySelectorAll("[data-flow-bar] rect")].map((rect) => Number(rect.getAttribute("width"))), block.querySelector("button")!.getAttribute("aria-label")];
+  };
+  assert.deepEqual(drawn(), ["Last 24 hoursas of 12:04Buyers 4$100Net −$200Sellers 1$300", [25, 75], "Last 24 hours, as of 12:04: 4 buyers, $100, 1 seller, $300, Net −$200"]);
+  assert.deepEqual(drawn({ partial: true, dollars: { ...DOLLARS, pricedIn: null, net: null, soldText: null } }),
+    ["Last 24 hoursas of 12:04Buyers 4$100Some unpricedSellers 1—", [], "Last 24 hours, as of 12:04: 4 buyers, $100, 1 seller, dollars not known, some trades have no price"]);
 });
