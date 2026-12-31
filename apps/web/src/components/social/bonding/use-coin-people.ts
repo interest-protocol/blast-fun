@@ -14,6 +14,7 @@ import { VestedWallets } from "#web/components/blast-ui/blocks/coin/vested-walle
 import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
+import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
 import { useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
 import { findsTrader } from "#web/components/launchpad/activity/inspection.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
@@ -146,10 +147,10 @@ export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>,
   return { ...listState(read), rows: once(pages?.flatMap(page => page.rows) ?? []), total: pages?.at(-1)?.total ?? null, sortable: ranked ? NONE : TRADER_SORTABLE, whole: !ranked };
 }
 
-function listState(read: Pick<ReturnType<typeof useInfiniteQuery>, "isPending" | "isError" | "isPlaceholderData" | "isFetchingNextPage" | "isFetchNextPageError" | "hasNextPage" | "isRefetching"> & Readonly<{ fetchNextPage: (options: { cancelRefetch: boolean }) => unknown; refetch: () => unknown }>) {
+function listState(read: Pick<ReturnType<typeof useInfiniteQuery>, "isPending" | "isError" | "error" | "isPlaceholderData" | "isFetchingNextPage" | "isFetchNextPageError" | "hasNextPage" | "isRefetching"> & Readonly<{ fetchNextPage: (options: { cancelRefetch: boolean }) => unknown; refetch: () => unknown }>) {
   const load = () => void read.fetchNextPage({ cancelRefetch: false });
   return {
-    pending: read.isPending, failed: read.isError, changing: read.isPlaceholderData, loadingMore: read.isFetchingNextPage, moreFailed: read.isFetchNextPageError,
+    pending: read.isPending, failed: read.isError, reason: read.error instanceof TooManyFollowed ? read.error.message : null, changing: read.isPlaceholderData, loadingMore: read.isFetchingNextPage, moreFailed: read.isFetchNextPageError,
     more: read.hasNextPage && !read.isError && !read.isPlaceholderData ? load : undefined,
     retry: read.isFetchNextPageError ? load : () => void read.refetch(),
   };

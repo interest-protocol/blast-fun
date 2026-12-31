@@ -27,7 +27,7 @@ import { LAUNCH_FACTS, type HolderPnl, type HolderTrend, type PeopleSorting, typ
 import { EVERYBODY, orderOf, useHolderRows, useNarrowed, useOwners, useOwnTrader, usePeople, useTraderRows, type Narrowing, type PeopleCoin, type Who } from "./use-coin-people.ts";
 
 const PNL: readonly Readonly<{ value: HolderPnl; label: string }>[] = [{ value: "all", label: "All" }, { value: "profit", label: "In profit" }, { value: "loss", label: "At a loss" }];
-const PERIODS: readonly Readonly<{ value: TraderPeriod; label: string }>[] = [{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }, { value: "30d", label: "30d" }, { value: "all", label: "All time" }];
+const PERIODS: readonly Readonly<{ value: TraderPeriod; label: string }>[] = [{ value: "24h", label: "24h" }, { value: "7d", label: "7d" }, { value: "all", label: "All time" }];
 const WHO: Readonly<Record<Exclude<Who, "all">, Readonly<{ label: string; explain: string }>>> = {
   following: { label: "Following", explain: "Only people you follow who share their portfolio" },
   smart: { label: "Smart Money", explain: "Only wallets with the best results on Blast" },
@@ -147,18 +147,22 @@ type ListProps = Readonly<{
   kind: PeopleKind; label: string; scope?: string; rows: readonly PersonRow[]; own?: PersonRow | null; order?: PeopleOrder; facts?: PeopleFacts; empty: string; openGroups?: boolean;
   /** Why there is nobody yet, though there will be. */
   waiting?: string;
-  pending: boolean; failed: boolean; /** Another order or filter is on its way: the last answer stays until it lands. */ changing?: boolean;
+  pending: boolean; failed: boolean; /** Why it failed, where asking again is no help. */ reason?: string | null; /** Another order or filter is on its way: the last answer stays until it lands. */ changing?: boolean;
   loadingMore?: boolean; moreFailed?: boolean; more?: () => void; retry: () => void;
   observe: (row: HTMLElement | null) => (() => void) | undefined;
 }>;
 
 const UNAVAILABLE: Readonly<Record<PeopleKind, string>> = { holders: "Holders could not load", traders: "Top traders unavailable right now", recent: "Top traders unavailable right now" };
 
-function PeopleList({ kind, label, scope, rows, own, order, facts, openGroups, empty, waiting, pending, failed, changing = false, loadingMore = false, moreFailed = false, more, retry, observe }: ListProps) {
+function NoList({ reason, usual, recovery }: Readonly<{ reason: ListProps["reason"]; usual: string; recovery: ReactNode }>) {
+  return reason ? <EmptyState role="alert" title={reason} /> : <EmptyState role="alert" title={usual} action={recovery} />;
+}
+
+function PeopleList({ kind, label, scope, rows, own, order, facts, openGroups, empty, waiting, pending, failed, reason, changing = false, loadingMore = false, moreFailed = false, more, retry, observe }: ListProps) {
   const now = useCommitMinute();
   if (pending) return <PeopleSkeleton kind={kind} facts={facts} />;
   const recovery = <KitButton variant="text" onClick={retry}>Retry</KitButton>;
-  if (failed && !rows.length) return <EmptyState role="alert" title={UNAVAILABLE[kind]} action={recovery} />;
+  if (failed && !rows.length) return <NoList reason={reason} usual={UNAVAILABLE[kind]} recovery={recovery} />;
   if (waiting) return <EmptyState title={waiting} />;
   // Not found so far, with more of the list to go through.
   if (!rows.length) return <EmptyState title={empty} action={more && <KitButton loading={loadingMore} loadingLabel="Looking" onClick={more}>Look further</KitButton>} />;

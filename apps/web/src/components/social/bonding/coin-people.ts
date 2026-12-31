@@ -9,6 +9,7 @@ import type { MarketCapSupply } from "#web/components/blast-ui/blocks/coin/holde
 import { MARKET_ROUTE_PREFIX } from "#web/components/launchpad/blast-infra-browser.ts";
 import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { callSocialApi, type SocialResponseBody, type TokenSource } from "#web/components/social/social-api.ts";
+import { followedFailure } from "#web/components/launchpad/activity/following-lists.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { httpError } from "#web/lib/query/client.ts";
 import { noSuchRead } from "#web/lib/unknown-route.ts";
@@ -19,7 +20,7 @@ export type HolderPnl = "all" | "profit" | "loss";
 /** What a holder did over the last seven days: bought more than it sold, sold more, or neither. */
 export type HolderTrend = "any" | "buying" | "selling" | "holding";
 export type HolderFilter = Readonly<{ pnl: HolderPnl; trend: HolderTrend; /** Only wallets that bought in the coin's first minute. */ snipers?: boolean }>;
-export type TraderPeriod = "24h" | "7d" | "30d" | "all";
+export type TraderPeriod = "24h" | "7d" | "all";
 export type PeopleSorting = Readonly<{ by: PeopleSort; order: SortOrder }>;
 
 const HOLDER_SORTS: Readonly<Partial<Record<PeopleSort, string>>> = {
@@ -79,7 +80,7 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
 /** The same lists with only the people the viewer follows, by the viewer's own read. Everybody's list never stands in for it. */
 async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
   const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
-  if (answer.status !== "ok") throw new Error("Could not load");
+  if (answer.status !== "ok") throw followedFailure(answer);
   return answer.body;
 }
 export const readFollowedHolders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padHoldersSchema, signal, getAccessToken);

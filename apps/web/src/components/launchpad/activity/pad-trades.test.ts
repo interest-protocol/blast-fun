@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { padTradesPageSchema } from "@blast/core/modules/launchpad-contract/pad-trades.ts";
+import { MY_PAD_TRADES_PATH } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { CLEAR, type Filters } from "./inspection.ts";
 import { askTradesAgain, factsOf, joinTrades, padTradesKnown, readTradePage, tradeSearch, TradesNotKept, withNewest, type PadTradeRow } from "./pad-trades.ts";
 
@@ -11,7 +12,7 @@ const trade = (checkpoint: number, trader = nova, extra: object = {}) => ({
   amount_usd: "5.00", action: "first_buy", history_known: true, ...extra,
 });
 const row = (checkpoint: number, extra: object = {}) => ({ ...padTradesPageSchema.parse({ trades: [trade(checkpoint, nova, extra)], next_before: null }).trades[0]!, position: `${checkpoint}:1:0:0` }) as PadTradeRow;
-const search = (filters: Partial<Filters>, size: 0 | 1 | 100 = 1, people: { mine: readonly string[]; found: readonly string[] } = nobody) => tradeSearch({ ...CLEAR, ...filters }, size, people, NOW);
+const search = (filters: Partial<Filters>, size: 0 | 1 | 100 = 1, people: { mine: readonly string[]; linked?: boolean; found: readonly string[] } = nobody) => tradeSearch({ ...CLEAR, ...filters }, size, people, NOW);
 
 /** A server with `pages` by trader, or by "" for everybody's. */
 function server(t: test.TestContext, pages: Readonly<Record<string, readonly object[]>>, limit: number) {
@@ -61,6 +62,36 @@ test("two wallets share one page, and no trade falls between them", async t => {
     before = page.next;
   } while (before);
   assert.deepEqual(seen, [9, 8, 7, 5, 3, 2, 1]);
+});
+
+// Fails if a page live before the server's one list of the viewer's trades has none to show, or keeps asking for it.
+test("the viewer's own trades come in one answer, and wallet by wallet from a server without it", async t => {
+  t.after(askTradesAgain);
+  const mine = search({ cohort: "mine" }, 1, { mine: [nova, mika], linked: true, found: [] });
+  assert.deepEqual(mine.sources, [{ own: [nova, mika] }]);
+  assert.deepEqual(search({ cohort: "mine" }, 1, { mine: [nova], linked: false, found: [] }).sources, [{ trader: nova }], "a wallet the account hasn't linked is not in its list");
+  assert.deepEqual(search({ cohort: "mine" }, 1, { mine: [], linked: true, found: [] }).sources, [], "no wallets read yet is not everybody's trades");
+  let live = false, down = false;
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const { pathname, searchParams } = new URL(url, "https://blast.test");
+    const own = pathname === MY_PAD_TRADES_PATH.replace(":launch_id", launchId), trader = searchParams.get("trader");
+    asked.push(own ? "own" : trader === nova ? "nova" : "mika");
+    if (own && down) return Response.json({ error: { code: "service_unavailable", message: "" } }, { status: 503 });
+    if (own && !live) return Response.json({ error: { code: "private_gateway_forbidden", message: "" } }, { status: 403 });
+    return Response.json({ trades: own ? [trade(9), trade(8, mika)] : [trade(trader === nova ? 9 : 8, trader!)], next_before: null });
+  });
+  const read = async () => (await readTradePage({ ...request, getAccessToken: async () => "token" }, mine, null, 5)).rows.map(one => one.timestamp_ms);
+  assert.deepEqual(await read(), [9, 8]);
+  assert.deepEqual(await read(), [9, 8]);
+  assert.deepEqual(asked.splice(0), ["own", "nova", "mika", "nova", "mika"]);
+  live = true;
+  askTradesAgain();
+  assert.deepEqual(await read(), [9, 8]);
+  assert.deepEqual(asked.splice(0), ["own"]);
+  down = true;
+  await assert.rejects(read(), /Could not load/);
+  assert.deepEqual(asked, ["own"], "a server that is down has the list");
 });
 
 test("the newest page joins the older ones, and starts again when they no longer meet", () => {

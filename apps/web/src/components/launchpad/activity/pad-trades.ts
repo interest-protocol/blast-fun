@@ -1,20 +1,20 @@
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { padTradePosition, padTradesPageSchema, type PadTradeFacts, type PadTradesPage } from "@blast/core/modules/launchpad-contract/pad-trades.ts";
-import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
+import { FOLLOWING_PAD_PATHS, MY_PAD_TRADES_PATH } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { callSocialApi, type TokenSource } from "#web/components/social/social-api.ts";
 import { noSuchRead } from "#web/lib/unknown-route.ts";
 import { MARKET_ROUTE_PREFIX } from "../blast-infra-browser.ts";
-import { noSuchList } from "./following-lists.ts";
+import { followedFailure, noSuchList } from "./following-lists.ts";
 import { CLEAR, type Cohort, type Filters } from "./inspection.ts";
 import type { TradeFacts } from "./trade-did.ts";
 import type { TradeSize } from "./trade-size.ts";
 
 export type PadTradeRow = PadTradeFacts & Readonly<{ position: string }>;
 
-/** One list to ask for: a wallet's trades, everybody's, or those of the people the viewer follows. */
-export type TradeSource = Readonly<{ following?: true; trader?: string }>;
+/** One list to ask for: a wallet's trades, everybody's, those of the people the viewer follows, or of `own`, every wallet the viewer linked. */
+export type TradeSource = Readonly<{ following?: true; trader?: string; own?: readonly string[] }>;
 export type TradeSearch = Readonly<{
   sources: readonly TradeSource[];
   /** What every source is asked for. */
@@ -41,14 +41,16 @@ function leastDollars(filters: Filters, size: TradeSize): string | undefined {
   return least > 0 && least < 1_000_000_000 ? String(least) : undefined;
 }
 
-function sourcesOf(cohort: Cohort, wallets: readonly string[]): readonly TradeSource[] {
+const eachOf = (wallets: readonly string[]): readonly TradeSource[] => wallets.slice(0, SEARCH_WALLETS).map(trader => ({ trader }));
+
+function sourcesOf(cohort: Cohort, wallets: readonly string[], linked: boolean): readonly TradeSource[] {
   if (cohort === "following") return [{ following: true }];
-  if (wallets.length || cohort === "mine") return wallets.slice(0, SEARCH_WALLETS).map(trader => ({ trader }));
-  return [{}];
+  if (cohort === "mine" && linked && wallets.length) return [{ own: wallets }];
+  return wallets.length || cohort === "mine" ? eachOf(wallets) : [{}];
 }
 
-/** What the filters ask of the server, and what is left for the page. `wallets`: whose trades, where the choice is by wallet. */
-export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<{ mine: readonly string[]; found: readonly string[] }>, now: number): TradeSearch {
+/** What the filters ask of the server, and what is left for the page. `linked`: the viewer's account has all of `mine`, so one read answers for them. */
+export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<{ mine: readonly string[]; linked?: boolean; found: readonly string[] }>, now: number): TradeSearch {
   const { cohort, side, period, since, until } = filters;
   const from = period === "hour" ? Math.floor((now - HOUR_MS) / STEP_MS) * STEP_MS : since;
   const asked = Object.fromEntries(Object.entries({
@@ -60,13 +62,15 @@ export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<
   const wallets = cohort === "following" ? [] : cohort === "mine" ? people.mine : people.found;
   const known = LABELS[cohort] !== undefined;
   return {
-    sources: sourcesOf(cohort, wallets),
+    sources: sourcesOf(cohort, wallets, people.linked === true),
     asked, rest: { ...filters, cohort: known ? "all" : cohort, find: cohort !== "mine" && wallets.length ? "" : filters.find },
   };
 }
 
 /** How long a tab leaves a server alone that cannot answer these reads yet. */
 const REST_MS = 600_000;
+/** Until when each of the viewer's wallets is asked about by itself, for a server without the one list of them all. */
+let ownRestsUntil = 0;
 /** Until when, by coin: one coin's bad answer says nothing about another's. */
 const resting = new Map<string, number>();
 const waiting = new Set<() => void>();
@@ -76,7 +80,7 @@ export function subscribePadTrades(tell: () => void) {
   return () => { waiting.delete(tell); };
 }
 /** For a test that reads twice from servers that differ. */
-export function askTradesAgain() { resting.clear(); }
+export function askTradesAgain() { resting.clear(); ownRestsUntil = 0; }
 
 export class TradesNotKept extends Error {}
 const NOT_KEPT = "This server does not keep these trades";
@@ -96,7 +100,7 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
     if (!getAccessToken) throw new Error("Sign in to see the people you follow");
     const answer = await callSocialApi({ getAccessToken, signal: limits, fetch: request }, `${FOLLOWING_PAD_PATHS.trades.replace(":launch_id", launchId)}?${params}`, { method: "GET" }, padTradesPageSchema);
     if (answer.status === "ok") return answer.body;
-    throw noSuchList(answer) ? new TradesNotKept(NOT_KEPT) : new Error("Could not load");
+    throw noSuchList(answer) ? new TradesNotKept(NOT_KEPT) : followedFailure(answer);
   }
   const response = await request(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/trades?${params}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal: limits });
   if (!response.ok) {
@@ -105,6 +109,19 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
   }
   const page = padTradesPageSchema.safeParse(await response.json());
   return page.success ? page.data : notKept(launchId);
+}
+
+/** The trades of the viewer's own wallets, in one answer where the server has it. */
+async function readOwn(asking: TradesRequest, own: readonly string[], query: Readonly<Record<string, string>>): Promise<readonly PadTradesPage[]> {
+  const { launchId, signal, getAccessToken, request = gatedFetch } = asking;
+  if (getAccessToken && Date.now() >= ownRestsUntil) {
+    const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), fetch: request },
+      `${MY_PAD_TRADES_PATH.replace(":launch_id", launchId)}?${new URLSearchParams(query)}`, { method: "GET" }, padTradesPageSchema);
+    if (answer.status === "ok") return [answer.body];
+    if (!noSuchList(answer)) throw new Error("Could not load");
+    ownRestsUntil = Date.now() + REST_MS;
+  }
+  return Promise.all(eachOf(own).map(source => readSource(asking, source, query)));
 }
 
 export type TradePage = Readonly<{ rows: readonly PadTradeRow[]; next: string | null }>;
@@ -121,7 +138,7 @@ export function joinTrades(held: readonly PadTradeRow[], more: readonly PadTrade
 /** One page over every source. A source that has more ends the page where its own answer ends, so no trade between them is missed. */
 export async function readTradePage(request: TradesRequest, { sources, asked }: Pick<TradeSearch, "sources" | "asked">, before: string | null, limit: number): Promise<TradePage> {
   const query = { ...asked, limit: String(limit), ...(before && { before }) };
-  const pages = await Promise.all(sources.map(source => readSource(request, source, query)));
+  const pages = (await Promise.all(sources.map(async source => source.own ? readOwn(request, source.own, query) : [await readSource(request, source, query)]))).flat();
   const rows = joinTrades([], pages.flatMap(page => page.trades.map(trade => ({ ...trade, position: padTradePosition(trade.cursor) }))));
   const ends = pages.flatMap(({ next_before: next }) => next ? [next] : [])
     .sort((a, b) => compareEventCursors(padTradePosition(b), padTradePosition(a)));

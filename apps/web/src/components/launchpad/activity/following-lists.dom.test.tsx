@@ -71,6 +71,7 @@ for (const list of Object.keys(LISTS) as List[]) {
       ["no such route on the website's own server", () => new Response(null, { status: 404 }), false],
       ["a question an older blast-infra doesn't know", () => refusal(400, "invalid_parameter"), false],
       ["no such coin", () => refusal(404, "coin_not_found"), true],
+      ["more people than it looks through", () => refusal(422, "following_too_many"), true],
       ["a server that is down", () => refusal(503, "service_unavailable"), true],
     ] as const) await t.test(what, async t => {
       const { offered, asked } = await open(t, list, answer);
@@ -106,6 +107,15 @@ for (const list of ["holders", "traders"] as const) {
     down = false;
     await press("Retry");
     await waitFor(() => /Nobody you follow/.test(text()), "the server's own answer");
+  });
+}
+
+for (const list of ["holders", "traders"] as const) {
+  test(`${list}: somebody who follows too many wallets is told so, not to try again`, async t => {
+    const { press, text } = await open(t, list, () => refusal(422, "following_too_many"));
+    await press("Following");
+    await waitFor(() => /You follow too many wallets to list them here/.test(text()), "why there is no list");
+    assert.doesNotMatch(text(), /Retry|unavailable|could not load/);
   });
 }
 

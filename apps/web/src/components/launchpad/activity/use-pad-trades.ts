@@ -5,6 +5,7 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { TooManyFollowed } from "./following-lists.ts";
 import { useInspection } from "./trade-view.ts";
 import { EVERY_TRADE, factsOf, joinTrades, padTradesKnown, readTradePage, subscribePadTrades, TradesNotKept, withNewest, type PadTradeRow, type TradePage, type TradeSearch } from "./pad-trades.ts";
 import type { TradeFacts } from "./trade-did.ts";
@@ -54,7 +55,7 @@ export function useTradePages(launchId: string | null | undefined, { sources, as
     // list, nor public ones for the people followed: only the server knows from when each lets their trades be theirs.
     placeholderData: (previous, query) => (query?.queryKey.at(-1) === queryKey.at(-1) ? previous : undefined) ?? (following ? undefined : client.getQueryData<Held>(keyOf(EVERY_TRADE))),
     refetchInterval: ({ state: { data, error, dataUpdatedAt, errorUpdatedAt } }) => {
-      if (error) return error instanceof TradesNotKept ? false : spreadMs(FAILED_MS, errorUpdatedAt);
+      if (error) return error instanceof TradesNotKept || error instanceof TooManyFollowed ? false : spreadMs(FAILED_MS, errorUpdatedAt);
       return data && (data.head !== head || data.reads < READS) ? spreadMs(READ_MS, dataUpdatedAt) : false;
     },
   }, client);

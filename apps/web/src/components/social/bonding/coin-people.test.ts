@@ -19,7 +19,7 @@ test("every choice the table offers is one the server's own route accepts", () =
   for (const trend of ["buying", "selling", "holding"] as const) {
     assert.match(padHoldersPath(LAUNCH, asked(holdersPath(LAUNCH, { by: "value", order: "desc" }, { pnl: "all", trend, snipers: true }, 0, 50))), new RegExp(`(?=.*trend=${trend})(?=.*label=sniper)`));
   }
-  for (const by of TRADER_SORTABLE) for (const period of ["24h", "7d", "30d", "all"] as const) {
+  for (const by of TRADER_SORTABLE) for (const period of ["24h", "7d", "all"] as const) {
     assert.match(padTradersPath(LAUNCH, asked(tradersPath(LAUNCH, { by, order: "asc" }, period, 0, 50, WALLET))), /period=/);
   }
 });

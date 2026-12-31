@@ -24,7 +24,7 @@ import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, ty
 import { tradeWorth, filledAt } from "./trade-worth.ts";
 import { useSettledSuiName } from "./settled-sui-name.ts";
 import { useTraderProfile } from "./trader-profiles.ts";
-import { useFollowingList } from "./following-lists.ts";
+import { TooManyFollowed, useFollowingList } from "./following-lists.ts";
 import { TRADES_PAGE, useKeepsTrades, useTradePages } from "./use-pad-trades.ts";
 
 export type FoundUnits = Readonly<{
@@ -72,7 +72,8 @@ function useMatches(view: TradeView, minute: number, supply: MarketCapSupply | n
   const { filters, size, audience } = view;
   const found = useFoundWallets(filters.find);
   const mine = [...audience.mine].filter(who => WALLET.test(who));
-  const search = tradeSearch(filters, size, { mine, found: found.wallets }, minute);
+  const account = useContext(SocialAccountContext)?.account, linked = mine.every(who => account?.wallets.some(({ address }) => address === who));
+  const search = tradeSearch(filters, size, { mine, linked, found: found.wallets }, minute);
   const wallets = new Set(found.wallets);
   const units = supply && exactAtoms(supply.atoms, supply.decimals);
   return { found, search, /** `all`: the server was asked something else, so nothing is taken from its word. */ matches(row: PadTradeRow, all = false) {
@@ -105,9 +106,13 @@ function stateOf(found: ReturnType<typeof useFoundWallets>, { rows, standIn, pen
   return { failure: undefined, switching: !found.nobody && (found.pending || pending || standIn) };
 }
 
+/** Why there is no list to show at all, whatever trades come. */
+const noList = ({ nobody }: ReturnType<typeof useFoundWallets>, error: unknown, find: string) =>
+  nobody ? `Nobody named “${find}” shows their trades` : error instanceof TooManyFollowed ? error.message : null;
+
 /** Whose trades are asked for: until one of them trades there is nothing new to find. Empty: anybody's. */
 const whoTrades = ({ sources }: ReturnType<typeof useMatches>["search"], { audience }: TradeView): ReadonlySet<string> =>
-  sources.some(source => source.following) ? audience.following : new Set(sources.flatMap(({ trader }) => trader ?? []));
+  sources.some(source => source.following) ? audience.following : new Set(sources.flatMap(({ trader, own }) => own ?? trader ?? []));
 
 function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   const supply = useContext(ChartMarketCapSupply), smart = useSmartWallets();
@@ -128,7 +133,8 @@ function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   // Whose wallets the viewer has is not read yet: that is no answer, least of all everybody's trades.
   const switching = reading || (filters.cohort === "mine" && !search.sources.length && ownUnread);
   if (switching && !rows.length) return <TradeListSkeleton />;
-  if (found.nobody) return <EmptyState compact title={`Nobody named “${view.filters.find}” shows their trades`} action={<KitButton size="sm" onClick={view.reset}>Clear filters</KitButton>} />;
+  const none = noList(found, pages.error, filters.find);
+  if (none) return <EmptyState compact title={none} action={<KitButton size="sm" onClick={view.reset}>Clear filters</KitButton>} />;
   return <CompactTradeList sample={sample} side={row => row.side} usd={dollarsOf} did={row => row.action !== null}
     visibility={{ rows, inspection: { view, matches: row => matches(row) }, hideSmallTrades: false, onlySmall: false, showSmall: () => {}, allows: row => matches(row) }}
     switching={switching} failure={failure} columns={{ worth: tradeWorth(supply), symbol: units.symbol }}
