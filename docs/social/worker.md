@@ -22,7 +22,7 @@ and a saved day is final. On the same UTC day only, delete the `portfolio-snapsh
 **Correct a coin picture's cover.** The worker's `check-pictures` step asks OpenAI once about each
 published picture that Blast stores, and never touches a row that has an answer, so a person's
 correction stays. Open pages follow within about two minutes. A picture is named by the first 32
-characters of its file's name, after `create-logos/` and the folder that may follow.
+characters of its file's name, after the `create-logos` folder and the one that may follow.
 
 ```sql
 INSERT INTO social_coin_pictures (picture, covered, checked_at) VALUES ('<32 characters>', <true or false>, now())
