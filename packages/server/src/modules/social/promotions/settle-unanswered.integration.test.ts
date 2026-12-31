@@ -5,7 +5,7 @@ import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
-import { claimCoinName, markCoinNameRefunded, readCoinNameOrder } from "@blast/server/modules/social/coin-names/orders.ts";
+import { claimCoinName, closeCoinNameForRefund, readCoinNameOrder } from "@blast/server/modules/social/coin-names/orders.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
@@ -102,7 +102,7 @@ test("a sent payment is settled within minutes without its buyer, so a node that
     assert.equal(days[1]!.started_at_ms, days[0]!.ends_at_ms, "two payments are two days, one after the other");
     assert.equal(await nameState(secondName.order.order_id), "paid");
     assert.deepEqual([await nameState(late.order.order_id), await reservation(late.order.order_id)], ["expired", "executed"], "one name is not sold twice");
-    const refund = (id: string) => withTransaction(pool, (transaction) => markCoinNameRefunded(transaction.forModule("launchpad-coin-names"), { id, note: "paid twice", now: hours }));
+    const refund = (id: string) => withTransaction(pool, (transaction) => closeCoinNameForRefund(transaction.forModule("launchpad-coin-names"), { id, note: "paid twice", now: hours }));
     assert.equal(await refund(secondName.order.order_id), null);
     assert.equal((await refund(late.order.order_id))?.order_id, late.order.order_id, "the other payment is the operator's to refund");
 

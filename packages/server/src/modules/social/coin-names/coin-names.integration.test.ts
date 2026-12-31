@@ -5,16 +5,18 @@ import { setTimeout } from "node:timers/promises";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 
+import type { RefundOwed, RefundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
   banCoinName,
   claimCoinName,
   extendCoinNameHold,
-  markCoinNameRefunded,
+  closeCoinNameForRefund,
   readBuyerCoinNames,
   readLiveCoinName,
   readOwnLapsedCoinNames,
@@ -34,6 +36,7 @@ const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
 const THIRD_DIGEST = "7vQ2mD4rKc9XbTn3WfHs6LpYgJ8uZaEe5RkNdMtBxCw1";
 const FOURTH_DIGEST = "3kLm8pQrStUvWxYz2aBcDeFgHiJ4nNoP5qRsTuVw6XyZ";
+const FIFTH_DIGEST = "6Ckm2BrnXxsSjyG5b17kQQRjoECVrts92RKXVGT8XeqS";
 
 /**
  * Coin names over a disposable database, as `blast_web`: first paid wins, one
@@ -176,7 +179,7 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
     await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [lost]);
     assert.equal(taker.status, "granted");
     await run((orders) => revokeCoinName(orders, { id: taker.status === "granted" ? taker.order.order_id : "", reason: "Test", now: lapsed }));
-    const refund = () => run((orders) => markCoinNameRefunded(orders, { id: lost, note: "1 USDC", now: lapsed }));
+    const refund = () => run((orders) => closeCoinNameForRefund(orders, { id: lost, note: "1 USDC", now: lapsed }));
     assert.equal(await refund(), null);
     assert.equal((await readLiveCoinName(reader, { name: "x69lost" }, lapsed))?.coinKey, CURVE);
     // Losing one leaves the others: the next shortest stands for the coin.
@@ -375,6 +378,162 @@ test("coin names: the operator's list leaves out an order nobody paid", { skip: 
     const response = await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"));
     const { orders } = await response.json() as { orders: { name: string }[] };
     assert.deepEqual(orders.map(({ name }) => name).sort(), ["given", "noanswer", "onitsway", "refunded"]);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+test("coin names: an order closed for a refund never becomes a name, and stays owed until its money is recorded as sent", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-refund-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-refund-test" });
+  /** What Sui says of a transaction, asked for what the buyer is owed. */
+  let sui: RefundPayment = "paid";
+  const asked: RefundOwed[] = [];
+  const route = createAdminCoinNamesRoute(() => web, async (_digest, owed) => { asked.push(owed); return sui; });
+  const ask = (action: string, id: string, rest: object) => route(new Request("https://backend.test/api/admin/coin-names", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, order_id: id, ...rest }),
+  }));
+  const post = async (action: string, id: string, rest: object) => (await ask(action, id, rest)).status;
+  const claim = crypto.randomUUID();
+  const sent = (id: string, digest: string, replaces?: string) => post("refund_sent", id, { digest, claim, replaces });
+  const list = async () => (await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as {
+    orders: { order_id: string; owes_attention: boolean; refund_due: boolean; refunded_at: string | null; refund_note: string | null; refund_digest: string | null; refund_record: string | null; refund_transaction_missing: boolean }[];
+  }).orders;
+  const listed = async (id: string) => (await list()).find((order) => order.order_id === id);
+  try {
+    const now = new Date();
+    // Paid orders which lost their names to an operator's grant, and 205 newer ones like them.
+    await web.query(
+      `INSERT INTO mission_control_coin_name (name, coin_key, buyer_address, amount_units, currency, price_version, days, state, created_at, updated_at)
+       SELECT 'lost' || n, $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', $3::timestamptz - make_interval(days => 8, mins => n), $3::timestamptz - interval '8 days' FROM generate_series(1, 208) n`,
+      [CURVE, BUYER, now]);
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
+       SELECT id, 'did:privy:coin-names-test', $1, NULL, 'coin_name', '\\x01'::bytea, translate(lpad(substr(name, 5), 43, '9'), '0', 'A'), 1000, now(), now(), 'executed', 'success', 1
+         FROM mission_control_coin_name`, [BUYER]);
+    const { rows } = await web.query<{ id: string }>("SELECT id FROM mission_control_coin_name ORDER BY created_at LIMIT 6");
+    const [oldest, second, third, fourth, fifth, sixth] = rows.map(({ id }) => id) as [string, string, string, string, string, string];
+    await web.query("UPDATE presale_sponsor_reservations SET digest = $2 WHERE id = $1::uuid", [oldest, DIGEST]);
+
+    assert.equal(await sent(oldest, SECOND_DIGEST), 400, "it was never closed");
+    assert.equal(await post("refund", oldest, { note: "Jose sends 1 SUI", claim }), 200);
+    assert.equal(await post("refund", oldest, { note: "Jose sends 1 SUI", claim }), 200, "a lost answer can be asked for again");
+    assert.equal(await post("refund", oldest, { note: "me too", claim: crypto.randomUUID() }), 409, "only one operator is told to send the money");
+    for (const spelled of [claim.toUpperCase(), claim]) assert.equal(await post("refund", oldest.toUpperCase(), { note: "Jose sends 1 SUI", claim: spelled }), 200, "nor do capitals make it another claim, or another order");
+    const due = await listed(oldest);
+    assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest], [false, true, "Not sent yet: Jose sends 1 SUI", null], "listed below 207 newer orders that are owed too");
+    assert.equal(due?.refund_record, null, "the claim is nobody else's to read");
+    assert.equal(await post("refund_sent", oldest, { digest: SECOND_DIGEST }), 409, "and only it settles the refund");
+    assert.equal((await list()).length, 208);
+
+    // The name is free, and every way to it stays closed while the money is on its way back.
+    assert.equal((await run((orders) => settleCoinName(orders, { id: oldest, digest: DIGEST, now }))).status, "unchanged");
+    assert.equal((await readOwnLapsedCoinNames(autocommitReader(web, "launchpad-coin-names", { label: "coin-names-refund-test" }), { buyer: BUYER, now })).some((order) => order.order_id === oldest), false);
+    const again = await run((orders) => claimCoinName(orders, { name: "lost208", coinKey: CURVE, buyer: BUYER, priceMist: 1_000_000_000n, priceVersion: "admin-3", days: 365, now }));
+    assert.equal(again.status === "held" && again.created, true, "their next order is a new sale");
+    const { rows: recent } = await web.query("SELECT 1 FROM mission_control_coin_name WHERE state = 'expired' AND updated_at > $1::timestamptz - interval '1 hour'", [now]);
+    assert.equal(recent.length, 0, "a refund is no hold they walked away from");
+
+    assert.equal(await sent(oldest, "not a digest"), 400);
+    for (const [answer, status] of [["not_paid", 400], ["unknown", 503]] as const) {
+      sui = answer;
+      assert.equal(await sent(oldest, SECOND_DIGEST), status, answer);
+      assert.equal((await listed(oldest))?.refund_due, true, "and it stays open");
+    }
+    assert.deepEqual([asked[0]?.buyer, asked[0]?.coinType, asked[0]?.amount], [BUYER, SUI_COIN_TYPE, 1_000_000_000n]);
+    sui = "paid";
+    assert.equal(await sent(oldest, SECOND_DIGEST), 200);
+    sui = "unknown";
+    assert.equal(await sent(oldest, SECOND_DIGEST), 200, "a lost answer can be asked for again, also while Sui can't be read");
+    sui = "paid";
+    const done = await listed(oldest);
+    assert.deepEqual([done?.owes_attention, done?.refund_due, done?.refund_digest], [false, false, SECOND_DIGEST]);
+
+    assert.equal(await post("refund", second, { note: "Jose", claim }), 200);
+    assert.equal(await sent(second, SECOND_DIGEST), 400, "one transaction pays back one order");
+    // The admin website's button came after the money, so two operators could each send it: it closes nothing any more, whatever its note says.
+    for (const note of ["returned 1 SUI", `returned 1 SUI, tx ${THIRD_DIGEST}`, `returned 1 SUI, tx ${THIRD_DIGEST.slice(4)}`]) for (const id of [third, oldest]) {
+      const pressed = await ask("refunded", id, { note });
+      assert.equal(pressed.status, 409);
+      assert.match(await pressed.text(), /REFUND_CLAIM_FIRST.*send none.*send no more/);
+    }
+    assert.deepEqual([(await listed(third))?.owes_attention, (await listed(third))?.refunded_at, (await listed(oldest))?.refund_digest], [true, null, SECOND_DIGEST], "nothing changed");
+    // One that an API from before claims closed: nothing is due, but it stays on top until a transaction shows its money.
+    const closedBefore = (id: string) => web.query("UPDATE mission_control_coin_name SET refunded_at = now(), refund_note = 'returned 1 SUI' WHERE id = $1::uuid", [id]);
+    await closedBefore(third);
+    assert.equal(await post("refund", third, { note: "Ana", claim: crypto.randomUUID() }), 400, "nobody is told to send its money again");
+    const before = await listed(third);
+    assert.deepEqual([before?.owes_attention, before?.refund_due, before?.refund_transaction_missing, before?.refund_note], [false, false, true, "Transaction missing: returned 1 SUI"]);
+    const order = await list();
+    assert.equal(order.findIndex(({ owes_attention: owes }) => !owes), 205);
+    assert.deepEqual(order.slice(205).map(({ refund_digest: digest }) => digest), [null, null, SECOND_DIGEST], "after all that are owed, before all others");
+    // Until then no other refund of this buyer can be recorded: one payment could be shown for both.
+    assert.equal(await sent(second, FOURTH_DIGEST), 409);
+    await closedBefore(fourth);
+    assert.deepEqual([(await listed(fourth))?.refund_transaction_missing, (await listed(fourth))?.refund_digest], [true, null]);
+    const early = await ask("refund_sent", fourth, { digest: FOURTH_DIGEST });
+    assert.equal(early.status, 409, "of two that miss theirs, the one closed first comes first");
+    assert.match(await early.text(), new RegExp(`REFUND_MISSING.*lost206.*for order ${third}`));
+    // The transaction can still be added, but not one that paid a boost back.
+    await web.query("INSERT INTO mission_control_order_refund VALUES (gen_random_uuid(), $1, gen_random_uuid(), now())", [THIRD_DIGEST]);
+    assert.equal(await sent(third, THIRD_DIGEST), 400, "a boost was paid back with it");
+    await web.query("UPDATE mission_control_coin_name SET currency = 'USDC' WHERE id = $1::uuid", [third]);
+    assert.equal(await sent(third, FOURTH_DIGEST), 200, "the fourth's, by mistake");
+    assert.equal((await listed(third))?.refund_note, "returned 1 SUI");
+    assert.equal(asked.at(-1)?.coinType, USDC_COIN_TYPE, "an order from before names cost SUI is paid back in USDC");
+    const used = await ask("refund_sent", fourth, { digest: FOURTH_DIGEST });
+    assert.equal(used.status, 400);
+    assert.match(await used.text(), new RegExp(`REFUND_USED.*of order ${third}`));
+    // A wrong transaction can be corrected by naming its record, also while the fourth misses its own, and is free for its own order.
+    assert.equal(await sent(third, DIGEST), 409);
+    assert.equal(await sent(third, DIGEST, (await listed(third))!.refund_record!), 200);
+    assert.equal(await sent(fourth, FOURTH_DIGEST), 200);
+    assert.equal(await sent(second, SECOND_DIGEST), 400);
+
+    // Money that went out without a claim: the order is taken on afterwards, and its transaction recorded.
+    assert.equal(await post("refund", fifth, { note: "Jose, sent already", claim }), 200);
+    for (const cut of [FIFTH_DIGEST.slice(4), `${FIFTH_DIGEST} `, `tx ${FIFTH_DIGEST}`]) assert.equal(await sent(fifth, cut), 400, "a transaction id that isn't whole");
+    assert.equal((await listed(fifth))?.refund_due, true, "it is still owed");
+    assert.equal(await sent(fifth, FIFTH_DIGEST), 200);
+    assert.equal(await sent(second, FIFTH_DIGEST), 400, "and it pays back no other order");
+
+    // Two transactions on each other's orders: opening one refund again frees its transaction for the other.
+    const record = async (id: string) => (await listed(id))!.refund_record!;
+    const wrong = await record(fourth);
+    assert.equal(await sent(fourth, FIFTH_DIGEST, wrong), 400);
+    assert.equal(await sent(fifth, FOURTH_DIGEST, await record(fifth)), 400);
+    const keys = { Ana: crypto.randomUUID(), Ben: crypto.randomUUID() };
+    const claims = await Promise.all(Object.entries(keys).map(([note, key]) => ask("refund", fourth, { note, claim: key, replaces: wrong })));
+    assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 409], "only one operator takes it on");
+    const reopened = await listed(fourth);
+    assert.deepEqual([reopened?.owes_attention, reopened?.refund_due, reopened?.refund_transaction_missing, reopened?.refund_digest], [false, true, false, null]);
+    assert.match(reopened!.refund_note!, /^Not sent yet: (Ana|Ben)$/);
+    const key = Object.values(keys)[claims.findIndex(({ status }) => status === 200)]!;
+    assert.equal(await post("refund_sent", fourth, { digest: FOURTH_DIGEST, claim: key }), 409, "the old one never counts for this order again");
+    assert.equal(await sent(fifth, FOURTH_DIGEST, await record(fifth)), 200);
+    assert.equal(await sent(fourth, FIFTH_DIGEST), 409, "with somebody else's claim");
+    assert.equal(await post("refund_sent", fourth, { digest: FIFTH_DIGEST, claim: key }), 200);
+    assert.equal(await post("refund", fourth, { note: "Ana", claim: keys.Ana, replaces: wrong }), 409, "nor does a late claim open it once more");
+    assert.equal(await post("refund", second, { note: "Ana", claim: keys.Ana, replaces: wrong }), 409, "somebody else took this one on");
+
+    // Nothing closes while a transaction is being recorded.
+    const recording = await web.connect();
+    try {
+      await recording.query("BEGIN; SELECT pg_advisory_xact_lock(hashtext('mission_control_order_refund'))");
+      const closing = post("refund", sixth, { note: "Jose", claim });
+      assert.equal(await Promise.race([closing, setTimeout(300, "waits")]), "waits");
+      await recording.query("COMMIT");
+      assert.equal(await closing, 200);
+    } finally {
+      recording.release();
+    }
   } finally {
     await web.end();
     await database.drop();

@@ -52,6 +52,7 @@ const LAUNCHPAD_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
   mission_control_launchpad_outcome_commitments: ["blast_web:DELETE,INSERT,SELECT"],
   mission_control_promoted_coin: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   mission_control_coin_name: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  mission_control_order_refund: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   mission_control_sale_price: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   mission_control_banned_coin_name: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
 };

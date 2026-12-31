@@ -452,6 +452,10 @@ test("worker release decisions are append-only and outside a campaign reset's re
     );
     await owner.query("INSERT INTO mission_control_seasons (season_id) VALUES ('reset-probe')");
 
+    // Emptying the list of refunds is refused, so a reset from before it fails whole; today's leaves the list alone.
+    await owner.query("TRUNCATE mission_control_order_refund");
+    await owner.query("INSERT INTO mission_control_order_refund VALUES (gen_random_uuid(), repeat('9', 43), gen_random_uuid(), now())");
+    await assert.rejects(owner.query("TRUNCATE mission_control_seasons, mission_control_order_refund CASCADE"), { code: "23514" });
     assert.deepEqual(await resetDatabase(owner), applied);
     assert.deepEqual(
       (await owner.query("SELECT season_id FROM mission_control_seasons ORDER BY season_id")).rows,

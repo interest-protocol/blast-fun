@@ -1,3 +1,4 @@
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   COIN_NAME_HOLD_MS,
@@ -9,6 +10,7 @@ import {
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
 import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+import type { RefundOwed } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 
 /**
@@ -278,31 +280,58 @@ export async function releaseCoinNameHold(orders: CoinNameOrders, id: string, no
   );
 }
 
+type RefundedCoinName = Readonly<{ order_id: string; name: string; coin_key: string }>;
+
 /**
- * An operator recording that a paid order which lost its name was refunded.
- * Only an `expired` order whose payment the gas pool recorded as successful
- * qualifies; it stays `expired`, closed, so it never becomes a name later and
- * drops off the owed list. Null when the order is not owed, which includes one
+ * An operator closing a paid order which lost its name, before the money is sent
+ * back by hand, so it cannot become a name meanwhile. Only an `expired` order whose payment the gas pool recorded as
+ * successful qualifies; it stays `expired`, closed, and on the owed list
+ * until `recordRefundPayment`. `updated_at` is left alone: it is what a buyer's
+ * abandoned holds are counted by. Null when the order is not owed, which includes one
  * whose name is free again: the sweep gives it that name instead.
  */
-export async function markCoinNameRefunded(
+export async function closeCoinNameForRefund(
   orders: CoinNameOrders,
   request: Readonly<{ id: string; note: string; now: Date }>,
-): Promise<Readonly<{ order_id: string; name: string; coin_key: string }> | null> {
+): Promise<RefundedCoinName | null> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   await sweepCoinNames(orders, request.now);
-  const { rows } = await orders.write<{ id: string; name: string; coin_key: string }>(
+  const { rows } = await orders.write<RefundedCoinName>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name o
-        SET refunded_at = $3::timestamptz, refund_note = $2, updated_at = $3::timestamptz
+        SET refunded_at = $3::timestamptz, refund_note = $2
        FROM presale_sponsor_reservations r
       WHERE o.id = $1::uuid AND o.state = 'expired' AND NOT o.released AND o.refunded_at IS NULL
         AND r.id = o.id AND r.intent = 'coin_name' AND r.state = 'executed' AND r.effects_status = 'success'
-      RETURNING o.id, o.name, o.coin_key`,
+      RETURNING o.id AS order_id, o.name, o.coin_key`,
     [request.id, request.note, request.now],
   );
+  return rows[0] ?? null;
+}
+
+/** Who sends the money of a refund. */
+export async function noteCoinNameRefund(orders: CoinNameOrders, id: string, note: string): Promise<RefundedCoinName> {
+  const { rows } = await orders.write<RefundedCoinName>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name SET refund_note = $2
+      WHERE id = $1::uuid AND refunded_at IS NOT NULL RETURNING id AS order_id, name, coin_key`, [id, note]);
+  if (!rows[0]) throw new Error("the recorded refund is no name's");
+  return rows[0];
+}
+
+/** What is owed for an order closed for its refund. Null when the order was never closed. */
+export async function readCoinNameRefund(orders: CoinNameOrders, id: string): Promise<(RefundOwed & Readonly<{ order: RefundedCoinName }>) | null> {
+  const { rows } = await orders.read<RefundedCoinName & Pick<OrderRow, "buyer_address" | "amount_units" | "currency"> & Readonly<{ created_at: Date }>>(
+    `SELECT id AS order_id, name, coin_key, buyer_address, amount_units, currency, created_at FROM mission_control_coin_name
+      WHERE id = $1::uuid AND refunded_at IS NOT NULL`,
+    [id],
+  );
   const row = rows[0];
-  return row ? { order_id: row.id, name: row.name, coin_key: row.coin_key } : null;
+  return row ? {
+    order: { order_id: row.order_id, name: row.name, coin_key: row.coin_key },
+    buyer: row.buyer_address, coinType: row.currency === "SUI" ? SUI_COIN_TYPE : USDC_COIN_TYPE,
+    amount: BigInt(row.amount_units), orderedAt: row.created_at,
+  } : null;
 }
 
 export type CoinNameSettle =

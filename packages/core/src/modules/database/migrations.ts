@@ -44,6 +44,8 @@ const RESET_PRESERVED_TABLES = new Set([
   "mission_control_bonding_feature",
   // Paid promotions are money records: a Mission Control reset keeps what was sold.
   "mission_control_promoted_coin",
+  // And so are the transactions that paid orders back.
+  "mission_control_order_refund",
   // Coin names are money records too.
   "mission_control_coin_name",
   // What the admin website decided about them: today's prices and the banned names.

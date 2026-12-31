@@ -9,6 +9,7 @@ import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/soci
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { isReservedCoinName } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
+import { claimRefund, recordRefundPayment, refundDigest, refundId, refundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
@@ -16,8 +17,10 @@ import { coinNameCoin } from "./coin.ts";
 import {
   assignCoinName,
   banCoinName,
-  markCoinNameRefunded,
+  closeCoinNameForRefund,
+  noteCoinNameRefund,
   readBannedCoinNames,
+  readCoinNameRefund,
   revokeCoinName,
   unbanCoinName,
   type CoinNameOrders,
@@ -28,8 +31,10 @@ import {
  * (2026-12-18): revoke any name at any time, for any reason or none, with no
  * refund (the reason is an internal note); grant a name without payment; ban a
  * name so nobody can have it (2026-12-22), together with revoking it or on its
- * own; and close a paid order that lost its name once it has been refunded by
- * hand. The price is `/api/admin/prices`. Stopping sales is configuration
+ * own; and refund a paid order that lost its name: `refund` closes it, then the
+ * operator sends the money, then `refund_sent` names the transaction, which has to
+ * have paid the buyer on Sui. Until then the order stays on top of the list.
+ * `refunded`, the admin website's button from before, only says so. The price is `/api/admin/prices`. Stopping sales is configuration
  * (`BLAST_COIN_NAMES_PAUSED=1`). No route moves money out of the treasury.
  */
 const HEADERS = { "Cache-Control": "no-store" };
@@ -40,7 +45,7 @@ const reasonSchema = z.string().trim().min(1).max(200).refine((value) => !/[\u00
 const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("revoke"),
-    order_id: z.uuidv4(),
+    order_id: refundId,
     reason: reasonSchema,
     /** Also bans the name, so nobody can buy it again. */
     ban: z.boolean().default(false),
@@ -48,9 +53,19 @@ const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("ban"), name: nameSchema, reason: reasonSchema }),
   z.strictObject({ action: z.literal("unban"), name: nameSchema, reason: reasonSchema }),
   z.strictObject({
+    action: z.literal("refund"),
+    order_id: refundId,
+    /** Who sends the refund. */
+    note: z.string().trim().min(1).max(200),
+    /** A random id they choose and keep: only it records the money they send. */
+    claim: refundId,
+    /** The record of a transaction that was another order's: the refund is opened again. */
+    replaces: refundId.optional(),
+  }),
+  z.strictObject({ action: z.literal("refund_sent"), order_id: refundId, digest: refundDigest, claim: refundId.optional(), replaces: refundId.optional() }),
+  z.strictObject({
     action: z.literal("refunded"),
-    order_id: z.uuidv4(),
-    /** How it was refunded: "returned 50 SUI, tx 8vk…". */
+    order_id: refundId,
     note: z.string().trim().min(1).max(200),
   }),
   z.strictObject({
@@ -78,29 +93,38 @@ async function list(pool: Pool): Promise<Response> {
   const reader = autocommitReader(pool, "launchpad-coin-names", { label: "admin.coin_names" });
   // Recent orders with what the gas pool recorded for each payment. A payment
   // that succeeded on an order that is not a name is money we owe attention:
-  // those come first, whatever their age. An order nobody paid is left out
-  // (Jose 2026-12-23), before the limit, so it never pushes one with money off.
+  // those come first, then refunds with no transaction yet, all of them and
+  // whatever their age, and 200 others follow.
+  // An order nobody paid is left out (Jose 2026-12-23), before the limit, so it
+  // never pushes one with money off.
   // A payment that is out with no answer yet may have landed, so it stays.
   const orders = reader.read<{
     id: string; name: string; coin_key: string; buyer_address: string; amount_units: string; currency: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; revoked_reason: string | null;
-    assigned_by: string | null; payment_status: string | null; owed: boolean; refunded_at: Date | null; refund_note: string | null;
+    assigned_by: string | null; payment_status: string | null; owed: boolean; untold: boolean;
+    refunded_at: Date | null; refund_note: string | null; refund_claimed: boolean; refund_digest: string | null; refund_record: string | null;
   }>(
-    `SELECT o.id, o.name, o.coin_key, o.buyer_address, o.amount_units, o.currency, o.state, o.digest,
-            o.started_at, o.ends_at, o.revoked_reason, o.assigned_by, r.effects_status AS payment_status,
-            o.refunded_at, o.refund_note,
-            ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) AS owed
-       FROM mission_control_coin_name o
-       LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
-      WHERE o.state NOT IN ('held', 'expired') OR o.refunded_at IS NOT NULL
-         OR r.effects_status = 'success' OR r.state IN ('submitted', 'unconfirmed')
-      ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) DESC,
-               (o.state = 'paid') DESC, o.created_at DESC
-      LIMIT 200`,
+    `SELECT * FROM (
+       SELECT owing.*, row_number() OVER (PARTITION BY owed OR untold ORDER BY (state = 'paid') DESC, created_at DESC) AS place
+         FROM (
+           SELECT o.id, o.name, o.coin_key, o.buyer_address, o.amount_units, o.currency, o.state, o.digest,
+                  o.started_at, o.ends_at, o.revoked_reason, o.assigned_by, r.effects_status AS payment_status,
+                  o.refunded_at, o.refund_note, f.order_id IS NOT NULL AS refund_claimed, f.digest AS refund_digest, f.record_id AS refund_record, o.created_at,
+                  ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) AS owed,
+                  (o.refunded_at IS NOT NULL AND f.digest IS NULL) AS untold
+             FROM mission_control_coin_name o
+             LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
+             LEFT JOIN mission_control_order_refund f ON f.order_id = o.id
+            WHERE o.state NOT IN ('held', 'expired') OR o.refunded_at IS NOT NULL
+               OR r.effects_status = 'success' OR r.state IN ('submitted', 'unconfirmed')
+         ) owing
+     ) placed
+      WHERE owed OR untold OR place <= 200
+      ORDER BY owed DESC, untold DESC, place`,
   );
   const [{ rows }, banned] = await Promise.all([orders, readBannedCoinNames(reader, BANNED_LIMIT)]);
   return publicJson({
-    orders: rows.map((row) => ({
+    orders: rows.map((row) => ({ ...row, due: row.untold && row.refund_claimed })).map((row) => ({
       order_id: row.id,
       name: row.name,
       coin_key: row.coin_key,
@@ -114,9 +138,18 @@ async function list(pool: Pool): Promise<Response> {
       revoked_reason: row.revoked_reason,
       assigned_by: row.assigned_by,
       payment_status: row.payment_status,
+      // Never true once closed: the admin website shows it as money to send, and a second operator would.
       owes_attention: row.owed,
+      /** Closed for a refund whose money is not known to be sent, by whom `refund_note` says. */
+      refund_due: row.due,
+      /** Closed as refunded by an API from before claims, and no transaction shows it: nobody else's refund to this buyer can be recorded until one does. */
+      refund_transaction_missing: row.untold && !row.refund_claimed,
       refunded_at: row.refunded_at?.toISOString() ?? null,
-      refund_note: row.refund_note,
+      // The admin website shows a closed order as refunded, with this note.
+      refund_note: row.untold ? `${row.refund_claimed ? "Not sent yet" : "Transaction missing"}: ${row.refund_note}` : row.refund_note,
+      refund_digest: row.refund_digest,
+      /** What a correction names in `replaces`. */
+      refund_record: row.refund_digest === null ? null : row.refund_record,
     })),
     banned: banned.map((ban) => ({ name: ban.name, reason: ban.reason, banned_at: ban.bannedAt.toISOString() })),
   }, { headers: HEADERS });
@@ -149,14 +182,52 @@ async function setBan(pool: Pool, body: Readonly<{ action: "ban" | "unban"; name
   return publicJson({ name, banned, changed: answer === "changed" }, { headers: HEADERS });
 }
 
-async function act(request: Request, pool: Pool): Promise<Response> {
+type Action<Name extends z.output<typeof actionSchema>["action"]> = Extract<z.output<typeof actionSchema>, { action: Name }>;
+
+const refundMetric = (action: string, order: Readonly<{ order_id: string; name: string; coin_key: string }>, detail: Readonly<Record<string, string>>) =>
+  recordMetric("admin.coin_name", { action, operator: "admin-console", order: order.order_id, name: order.name, coin: order.coin_key, ...detail });
+
+const NOT_OWED = "That order isn't owed a refund, so send no money: only a successful payment that didn't get its name is, once.";
+
+/** One operator takes on sending the money: the order closes, or its refund is opened again. */
+async function takeOnRefund(pool: Pool, { order_id: id, note, claim, replaces }: Action<"refund">, now: Date): Promise<Response> {
+  const taken = await withTransaction(pool, async (transaction) => {
+    const orders: CoinNameOrders = transaction.forModule("launchpad-coin-names");
+    const claimed = await claimRefund(transaction, { id, claim, replaces, now }, async () => await closeCoinNameForRefund(orders, { id, note, now }) !== null);
+    return claimed === "claimed" ? { order: await noteCoinNameRefund(orders, id, note) } : claimed;
+  }, { label: "admin.coin_name_refund" });
+  if (!taken) return invalid(NOT_OWED);
+  if ("code" in taken) return publicJson({ error: { code: taken.code, message: taken.message } }, { status: taken.status, headers: HEADERS });
+  refundMetric("refund", taken.order, { note, ...(replaces && { replaces }) });
+  return publicJson({ refund: taken.order }, { headers: HEADERS });
+}
+
+/**
+ * The admin website's button from before. It came after the money, so two operators
+ * could each send it: the order was open until somebody pressed. It changes nothing now.
+ */
+const claimFirst = () => publicJson({ error: {
+  code: "REFUND_CLAIM_FIRST",
+  message: "Nothing changed. If you have not sent the money, send none: take the refund on first (refund, with a claim). If you have, send no more: take it on now with a note that says so, and record the transaction (refund_sent).",
+} }, { status: 409, headers: HEADERS });
+
+/** Records the transaction that sent the money, once Sui says that it did. */
+async function recordRefund(pool: Pool, { order_id: id, digest, claim, replaces }: Action<"refund_sent">, now: Date, paid: typeof refundPayment): Promise<Response> {
+  const recorded = await recordRefundPayment(pool, { id, digest, claim, replaces, now }, (transaction) => readCoinNameRefund(transaction.forModule("launchpad-coin-names"), id), paid);
+  if (!recorded) return invalid("Nothing changed. Nobody took that refund on: do that first, and send no money before.");
+  if ("problem" in recorded) return publicJson({ error: { code: recorded.problem.code, message: recorded.problem.message } }, { status: recorded.problem.status, headers: HEADERS });
+  refundMetric("refund_sent", recorded.owed.order, { digest, ...(replaces && { replaces }) });
+  return publicJson({ refund_sent: recorded.owed.order }, { headers: HEADERS });
+}
+
+async function act(request: Request, pool: Pool, paid: typeof refundPayment): Promise<Response> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return publicJson({ error: { code: "CONTENT_TYPE_INVALID", message: "Expected JSON." } }, { status: 415, headers: HEADERS });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     const owner = parsed.error.issues.find(({ code, path }) => code === "custom" && path[0] === "owner");
-    return invalid(owner?.message ?? "Send a revoke (order id and a note), a refunded (order id and a note), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
+    return invalid(owner?.message ?? "Nothing changed. Send a revoke (order id and a note), a refund (order id, a note and a claim, a random id you keep; with the refund_record it replaces when its transaction was another order's), a refund_sent (order id, the whole digest and your claim, or the refund_record it replaces to correct a mistake), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
   }
   const body = parsed.data;
   const now = new Date();
@@ -172,15 +243,9 @@ async function act(request: Request, pool: Pool): Promise<Response> {
     recordMetric("admin.coin_name", { action: "revoke", operator: "admin-console", order: revoked.order_id, name: revoked.name, coin: revoked.coin_key, reason: body.reason });
     return publicJson({ revoked }, { headers: HEADERS });
   }
-  if (body.action === "refunded") {
-    const refunded = await withTransaction(pool, async (transaction) => {
-      const orders: CoinNameOrders = transaction.forModule("launchpad-coin-names");
-      return markCoinNameRefunded(orders, { id: body.order_id, note: body.note, now });
-    }, { label: "admin.coin_name_refunded" });
-    if (!refunded) return invalid("That order isn't owed a refund: only a successful payment that didn't get its name is.");
-    recordMetric("admin.coin_name", { action: "refunded", operator: "admin-console", order: refunded.order_id, name: refunded.name, coin: refunded.coin_key, note: body.note });
-    return publicJson({ refunded }, { headers: HEADERS });
-  }
+  if (body.action === "refund") return takeOnRefund(pool, body, now);
+  if (body.action === "refunded") return claimFirst();
+  if (body.action === "refund_sent") return recordRefund(pool, body, now, paid);
   // Stored under the key the coin page reads, so the page shows the name.
   const coin = await coinNameCoin(body.coin_key, now.getTime());
   if (coin === null) return invalid("Blast doesn't know that coin. Paste its coin type, or a presale's ID.");
@@ -199,11 +264,11 @@ async function act(request: Request, pool: Pool): Promise<Response> {
 }
 
 /** Private operator capability; the admin website keeps the bearer server-side. */
-export function createAdminCoinNamesRoute(pool: () => Pool) {
+export function createAdminCoinNamesRoute(pool: () => Pool, paid: typeof refundPayment = refundPayment) {
   return async (request: Request): Promise<Response> => {
     try {
       if (request.method === "GET") return await list(pool());
-      if (request.method === "POST") return await act(request, pool());
+      if (request.method === "POST") return await act(request, pool(), paid);
       return publicJson(
         { error: { code: "METHOD_NOT_ALLOWED", message: "Use GET or POST." } },
         { status: 405, headers: { ...HEADERS, Allow: "GET, POST" } },
