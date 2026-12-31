@@ -6,46 +6,76 @@ import { inPeriod, moveAt, type ShownPrice } from "./shown-price.ts";
 
 /**
  * A move over a period, a day or an hour. In checkpoints: `answer` of the read or the frame whose opening price it has,
- * `price` of the price it was measured at. Null where that answer has an opening price, but does not say the move of the price
- * on screen: it is too old, its refresh failed, or that price is from before the period. An answer without an opening price for
- * the period is no `PeriodMove` at all.
+ * `price` of the price it was measured at. Null where that answer does not say the move of the price on screen.
  */
 export type PeriodMove = Readonly<{ bps: number | null; answer: number; price: number }>;
 
 /** The checkpoint a move was measured at: that of the price on screen, or, without one, of the server's own price (`own`). */
 export const measuredAt = (shown: ShownPrice | null, own: number): number => shown?.close.provenance.checkpoint ?? own;
 
-/** The stream's own move over one of its periods (`streamedMove`). Undefined where the frame says nothing of the price on screen. */
+/**
+ * The stream's own move over one of its periods (`streamedMove`), counted among the others as an `Opening` is. A frame has no
+ * opening price, only a move, and none where nothing traded in the hour before the period: that says nothing of a move, and is
+ * not counted. Any frame says when its period began, so no older answer measures a price from before that.
+ */
 export function frameMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, periodMs: number, shown: ShownPrice | null, now: number | null, forMs?: number): PeriodMove | undefined {
-  const bps = streamedMove(stats, changeBps, periodMs, shown, now, forMs);
-  return !stats || bps === undefined ? undefined : { bps, answer: stats.checkpoint, price: measuredAt(shown, stats.checkpoint) };
+  if (!stats) return undefined;
+  const bps = inPeriod(shown, stats.asOfMs - periodMs) ? streamedMove(stats, changeBps, periodMs, shown, now, forMs) : null;
+  return bps === undefined ? undefined : { bps, answer: stats.checkpoint, price: measuredAt(shown, stats.checkpoint) };
 }
 
 /** Its day. */
 export const frameDay = (stats: LiveCoinStats | null, shown: ShownPrice | null, now: number | null, forMs?: number) => frameMove(stats, stats?.changeBps, HOME_WINDOW_MS["24h"], shown, now, forMs);
 
-/** An hour in one of the page's answers: when it began, its move, the price that was measured at and the one the hour opened at, and the checkpoints of the answer and of that price. `serves`: whether that opening price is good, and for a price of then. */
-export type HourMove = Readonly<{ fromMs: number; bps: number | null; usd: string | null; open: string | null; answer: number; price: number; serves: (priceAsOf?: number) => boolean }>;
+/**
+ * What one of the page's reads knows of a period: when it began, the price it opened at (`open`), the read's own move and the
+ * price that is of (`bps`, `usd`), and the checkpoints of the read and of that price. `serves`: whether the read still counts,
+ * and for a price of then. `beganMs`: when the coin's prices began, where the page knows it.
+ */
+export type Opening = Readonly<{
+  fromMs: number; open: string | null; bps: number | null; usd: string | null; answer: number; price: number;
+  serves: (priceAsOf?: number) => boolean; beganMs?: number | null | undefined;
+}>;
 
-/** From its exact opening price where there is one, which also says the hour of a coin whose last trade was before it. */
-function hourAt({ fromMs, bps, usd, open, serves }: HourMove, shown: ShownPrice | null): number | null {
-  if (!serves(shown?.asOfMs) || !inPeriod(shown, fromMs)) return null;
-  return open === null || !shown ? moveAt(shown, bps ?? changeBps(usd, open), usd) : changeBps(shown.usd, open);
+/** Whether the coin had no price yet when the period began, so that no read can have one. */
+const youngerThan = ({ fromMs, beganMs }: Opening) => beganMs != null && beganMs > fromMs;
+
+/** From the exact opening price where there is one, else the read's own move taken to the price on screen (`moveAt`). */
+function moveSince({ open, bps, usd }: Opening, shown: ShownPrice | null): number | null {
+  if (!shown) return bps ?? changeBps(usd, open);
+  return open === null ? moveAt(shown, bps, usd) : changeBps(shown.usd, open);
 }
 
-/** That hour at the price on screen. */
-export function hourMove(hour: HourMove, shown: ShownPrice | null): PeriodMove | undefined {
-  return hour.bps === null && hour.open === null ? undefined : { bps: hourAt(hour, shown), answer: hour.answer, price: measuredAt(shown, hour.price) };
+/**
+ * What a read says of the period at the price on screen. This is the one rule for every read, and `leadingMove` picks among them:
+ *
+ * | The newest read                                                   | What the page shows                     |
+ * | ----------------------------------------------------------------- | --------------------------------------- |
+ * | has the opening price, and it counts                              | the move from it                        |
+ * | is too old, or is the tiles' own and its refresh failed           | a dash, until a newer answer            |
+ * | began its period after a price that waits for proof               | a dash, until that is proven            |
+ * | has no opening price, of a coin that is older than the period     | a dash, until a newer answer            |
+ * | has no opening price, of a coin that is younger than the period   | what the read before it says, if any    |
+ *
+ * So an older read never stands in for a newer one, but where no read can know more. Of two of one checkpoint the one with a
+ * move leads.
+ */
+export function periodMove(opening: Opening, shown: ShownPrice | null): PeriodMove | undefined {
+  const known = opening.open !== null || opening.bps !== null;
+  if (!known && youngerThan(opening)) return undefined;
+  const counts = known && opening.serves(shown?.asOfMs) && inPeriod(shown, opening.fromMs);
+  return { bps: counts ? moveSince(opening, shown) : null, answer: opening.answer, price: measuredAt(shown, opening.price) };
 }
 
 /**
  * Which answer says a move, wherever the page shows it: the page's own (a stream frame, Home or a sale's market) or the
  * tiles' read. The newer price leads. At the same price, as every move beside a price on screen is, the newer opening price
- * does, and the first named on a tie. The leader may have no figure: an older one never comes back in its place.
+ * does. On a tie one with a move leads one without, then the first named. The leader may have no move (`periodMove`).
  */
 export function leadingMove(...moves: readonly (PeriodMove | undefined)[]): PeriodMove | undefined {
   return moves.reduce((lead, next) => {
     if (!lead || !next) return lead ?? next;
-    return (next.price - lead.price || next.answer - lead.answer) > 0 ? next : lead;
+    const newer = next.price - lead.price || next.answer - lead.answer || Number(next.bps !== null) - Number(lead.bps !== null);
+    return newer > 0 ? next : lead;
   }, undefined);
 }

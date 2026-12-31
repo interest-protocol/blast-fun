@@ -4,7 +4,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
-import type { HourMove, PeriodMove } from "./day-move.ts";
+import type { Opening, PeriodMove } from "./day-move.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -14,7 +14,7 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { CurrencyContext } = await import("#web/components/blast-ui/blocks/coin/price-currency.ts");
 const { OPENS_SERVE_MS } = await import("./day-open.ts");
-const { hourMove } = await import("./day-move.ts");
+const { periodMove } = await import("./day-move.ts");
 const { shownPrice } = await import("./shown-price.ts");
 const { coinOpensQuery, useCoinReturns } = await import("./use-coin-returns.ts");
 
@@ -29,7 +29,7 @@ const close = (price: string, checkpoint: number, more = {}): ChartPriceRead => 
 });
 
 /** One coin's period tiles on a page where only the clock moves, or the price it is given. `aged`: how long an answer waited in caches. */
-async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, lastDay, hour, currency = { rate: "1" } }: { stats?: LiveCoinStats | null; lastDay?: PeriodMove; hour?: HourMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf" | "late"> } = {}) {
+async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, lastDay, hour, currency = { rate: "1" } }: { stats?: LiveCoinStats | null; lastDay?: PeriodMove; hour?: Opening; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf" | "late"> } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   // Node's mocked intervals run on after they are cleared from their own callback.
   const intervals = new Map<number, ReturnType<typeof setTimeout>>();
@@ -65,7 +65,7 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
   });
   const Tiles = ({ read }: { read: ChartPriceRead | null }) => {
     const shown = shownPrice({ memeDecimals: 6, quoteDecimals: 6 }, currency, read);
-    const { "5m": five, "1h": own, "6h": sixth, "24h": day, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, lastDay, hour: hour && hourMove(hour, shown), stats, shown });
+    const { "5m": five, "1h": own, "6h": sixth, "24h": day, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, lastDay, hour: hour && periodMove(hour, shown), stats, shown });
     const [one, two] = lastDay ? [day, week] : hour ? [five === undefined ? "held" : five, own] : stats ? [own, sixth] : [week, all];
     return <output>{`${one ?? "—"} ${two ?? "—"}`}</output>;
   };

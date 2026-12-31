@@ -184,15 +184,16 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
 /**
  * The stream's move over the last `periodMs` (`changeBps`, of `stats`) at the price on screen (`shown`): the server measured it
  * at the frame's own price and rate (`carriedMove`). Null where that says no move: a price without a rate or from before the
- * period, or a sign its rounding leaves open. Undefined where the frame says nothing of this price: it has no such move, price or
- * rate, it is of another pool, or it is `forMs` old, since the period has rolled on.
+ * period, a sign its rounding leaves open, or a frame that is `forMs` old, since the period has rolled on. Undefined where the
+ * frame says nothing of this price: it has no such move, price or rate, or it is of another pool.
  */
 export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, periodMs: number, shown: ShownPrice | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null | undefined {
-  if (!stats || changeBps == null || Math.max(now ?? 0, shown?.asOfMs ?? 0) - stats.asOfMs >= forMs) return undefined;
-  if (!shown) return changeBps;
+  if (!stats || changeBps == null) return undefined;
+  const ended = Math.max(now ?? 0, shown?.asOfMs ?? 0) - stats.asOfMs >= forMs;
+  if (!shown) return ended ? null : changeBps;
   const { close, rate } = shown;
   if (close.poolKey !== stats.poolKey || stats.price === null || stats.quoteUsd === null) return undefined;
-  if (rate === null || !inPeriod(shown, stats.asOfMs - periodMs)) return null;
+  if (ended || rate === null || !inPeriod(shown, stats.asOfMs - periodMs)) return null;
   return carriedMove(changeBps, (Number(close.price) / Number(stats.price)) * (Number(rate) / Number(stats.quoteUsd)));
 }
 

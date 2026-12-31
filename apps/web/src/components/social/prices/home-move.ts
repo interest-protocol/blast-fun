@@ -1,11 +1,10 @@
 import { HOME_WINDOW_MS, type HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
 import { marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
 import { movePeriod, shortPeriod } from "#web/lib/home-window.ts";
-import { hourMove, measuredAt, type PeriodMove } from "./day-move.ts";
+import { periodMove, type PeriodMove } from "./day-move.ts";
 import { dayOpenServes } from "./day-open.ts";
-import { inPeriod, moveAt, type ShownPrice } from "./shown-price.ts";
+import { inPeriod, type ShownPrice } from "./shown-price.ts";
 
 /** Home's values of one coin, and when they were so: on Home's clock (`asOf`), on this device's (`readAt`), and the checkpoints of their page and of the price in them, which can be read after that page. */
 export type HomeRead = Readonly<{ coin: HomeCoin; asOf: number | undefined; readAt: number; checkpoint: number; priceCheckpoint: number }>;
@@ -23,45 +22,34 @@ function homeServes({ coin, readAt }: HomeRead, now: number | null, forMs?: numb
   return (priceAsOf?: number) => dayOpenServes({ until, priceAsOf, readAt, now, forMs });
 }
 
-/** Home's own hour of the coin at the price on screen. */
+/** When the coin's prices began, as far as the page (`launchedMs`) and Home say: its launch, or the first price of a coin with less than a day of them. */
+export const coinBegan = (home: HomeRead | null, launchedMs?: number | null): number | null =>
+  Math.max(launchedMs ?? 0, home?.coin.launched_ms ?? 0, home?.coin.change_24h_from_ms ?? 0) || null;
+
+/** Home's own hour of the coin at the price on screen. Not counted where Home was not asked for hours. */
 export function homeHour(home: HomeRead | null, shown: ShownPrice | null, now: number | null, forMs?: number): PeriodMove | undefined {
-  if (!home || home.asOf === undefined) return undefined;
+  if (!home || home.asOf === undefined || !(home.coin.live_inputs ?? home.coin.mobile_market)) return undefined;
   const { coin, asOf, checkpoint: answer, priceCheckpoint: price } = home;
-  return hourMove({ fromMs: asOf - HOME_WINDOW_MS["1h"], answer, price, bps: coin.mobile_market?.change_1h_bps ?? null, usd: coin.price_usd, open: coin.live_inputs?.open_1h_usd ?? null, serves: homeServes(home, now, forMs) }, shown);
+  return periodMove({ fromMs: asOf - HOME_WINDOW_MS["1h"], open: coin.live_inputs?.open_1h_usd ?? null, bps: coin.mobile_market?.change_1h_bps ?? null, usd: coin.price_usd,
+    answer, price, serves: homeServes(home, now, forMs), beganMs: coinBegan(home) }, shown);
 }
 
 /**
- * The move from the exact price Home's day opened at to the one on screen, in dollars (`usd`). Null without such an opening
- * price: Home's own move is taken to the price on screen then. Undefined for a price from before the day, one the day no
- * longer serves (`dayOpenServes`), or one from after a young coin's first day.
+ * Home's 24h move at the price on screen (`periodMove`). Home's opening price is good for a minute and read once a minute, so
+ * it serves a little longer, up to `forMs` (`dayOpenServes`), and for a coin with less than a day of prices only until its
+ * first day is over. `bps` is undefined where Home's answer does not serve that price, and null where it says no move.
+ * `period` is what the move covers, "24h" or less, and `day` the same move among the page's others (`leadingMove`), for a full
+ * day only.
  */
-function changeSinceDayOpen(coin: HomeCoin, shown: ShownPrice, usd: string, readTo: number, serves: (priceAsOf: number) => boolean): number | null | undefined {
+export function homeDay(home: HomeRead, shown: ShownPrice | null, now: number | null, forMs?: number): Readonly<{ bps: number | null | undefined; period: string; day?: PeriodMove | undefined }> {
+  const { coin, asOf, checkpoint: answer, priceCheckpoint: price } = home;
   const dayMs = HOME_WINDOW_MS["24h"];
-  const open = coin.live_inputs?.open_24h_usd;
-  if (!inPeriod(shown, coin.change_24h_from_ms ?? readTo - dayMs)) return undefined;
-  if (open == null || coin.change_24h_bps === null) return null;
-  const asOf = shown.asOfMs;
-  return serves(asOf) && asOf < (coin.change_24h_from_ms ?? asOf) + dayMs ? changeBps(usd, open) : undefined;
-}
-
-/** Undefined where Home's answer is too old, or the price on screen is not of its day. */
-function dayAt({ coin, asOf }: HomeRead, shown: ShownPrice | null, serves: (priceAsOf?: number) => boolean): number | null | undefined {
-  if (!serves()) return undefined;
-  const measured = asOf !== undefined && shown?.usd != null ? changeSinceDayOpen(coin, shown, shown.usd, asOf, serves) : null;
-  return measured === null ? moveAt(shown, coin.change_24h_bps, coin.price_usd) : measured;
-}
-
-/**
- * Home's 24h move at the price on screen, from its exact opening price where it can be (`changeSinceDayOpen`), else its own
- * move taken to that price (`moveAt`). Home's opening price is good for a minute and read once a minute, so it serves a
- * little longer, up to `forMs` (`dayOpenServes`). `bps` is undefined where Home's answer does not serve that price, and null
- * where it says no move. `period` is what the move covers, "24h" or less, and `day` the same move among the page's others
- * (`leadingMove`), for a full day only.
- */
-export function homeDay(home: HomeRead, shown: ShownPrice | null, now: number | null, forMs?: number): Readonly<{ bps: number | null | undefined; period: string; day?: PeriodMove }> {
-  const { coin, asOf, checkpoint: answer, priceCheckpoint } = home;
-  const bps = dayAt(home, shown, homeServes(home, now, forMs));
+  const from = coin.change_24h_from_ms;
+  const fromMs = from ?? (asOf ?? 0) - dayMs;
+  const reads = homeServes(home, now, forMs);
+  const serves = (priceAsOf?: number) => reads(priceAsOf) && (priceAsOf ?? 0) < (from ?? Infinity) + dayMs;
+  const day = periodMove({ fromMs, open: coin.live_inputs?.open_24h_usd ?? null, bps: coin.change_24h_bps, usd: coin.price_usd, answer, price, serves, beganMs: coinBegan(home) }, shown);
   const period = shortPeriod(asOf !== undefined ? movePeriod(coin, "24h", asOf) : undefined);
-  const opened = coin.change_24h_bps !== null || coin.live_inputs?.open_24h_usd != null;
-  return { bps, period, day: opened && period === "24h" ? { bps: bps ?? null, answer, price: measuredAt(shown, priceCheckpoint) } : undefined };
+  const counts = serves(shown?.asOfMs) && inPeriod(shown, fromMs);
+  return { bps: counts ? day?.bps ?? null : undefined, period, day: period === "24h" ? day : undefined };
 }

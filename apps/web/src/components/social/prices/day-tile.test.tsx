@@ -35,8 +35,8 @@ const { coinOpensQuery } = await import("./use-coin-returns.ts");
 // The queries tell their readers at once, so each step below is done when it returns.
 notifyManager.setScheduler((tell) => tell());
 
-/** The page's own answer: its checkpoint, that of the price in it (`market`), and the day's opening and last price in dollars. `exact`: false where the answer has the day's move, but not the price it opened at. `hour`: the price its hour opened at. `ago`: how many seconds ago it was so. */
-type PageRead = Readonly<{ open: string; price: string; market?: number; at?: number; exact?: false; hour?: string; ago?: number; more?: object }>;
+/** The page's own answer: its checkpoint, that of the price in it (`market`), and the day's opening and last price in dollars. `exact`: false where the answer has the day's move, but not the price it opened at. `hour`: the price its hour opened at. `ago`: how many seconds ago it was so. `none`: it has no opening price and no move. */
+type PageRead = Readonly<{ open: string; price: string; market?: number; at?: number; exact?: false; hour?: string; ago?: number; none?: true; more?: object }>;
 type Venue = Readonly<{
   coinType: string; poolKey: string; key: readonly unknown[];
   /** A dollar price as the pool says it, at a rate of $1. */
@@ -52,10 +52,10 @@ const HOUR_MS = 3_600_000;
 const asOf = (checkpoint: number, ago = 0) => ({ checkpoint, timestamp_ms: Date.now() - ago * 1_000, lag_ms: 0 });
 
 /** Home's row of a coin in its answer. */
-const homeAnswer = (coin: object): Venue["answer"] => (checkpoint, { open, price, market = checkpoint, at = Date.now() - 1_000, exact, hour, ago, more }) => ({
+const homeAnswer = (coin: object): Venue["answer"] => (checkpoint, { open, price, market = checkpoint, at = Date.now() - 1_000, exact, hour, ago, none, more }) => ({
   missing: [], clock_ms: Date.now(), window: "24h", as_of: asOf(checkpoint, ago), pool_volumes: {},
   coins: [{ ...fixtureMarket(), ...coin, price_usd: price, price_as_of_ms: at, change_24h_bps: changeBps(price, open), live_inputs: {
-    price_checkpoint: market, total_supply: null, circulating_supply: null, open_1h_usd: hour ?? null, open_24h_usd: exact === false ? null : open, baselines_until_ms: Date.now() + 60_000, open_24h_until_ms: Date.now() + 60_000,
+    price_checkpoint: market, total_supply: null, circulating_supply: null, open_1h_usd: hour ?? null, open_24h_usd: exact === false || none ? null : open, baselines_until_ms: Date.now() + 60_000, open_24h_until_ms: Date.now() + 60_000,
   }, ...more }],
 });
 
@@ -73,17 +73,19 @@ function coinVenue(kind: "live" | "migrated"): Venue {
   };
 }
 
-function saleVenue(): Venue {
-  const { presale, terms } = fixtureDetail("kstl");
+/** `launched`: when it began to trade. */
+function saleVenue(launched?: number): Venue {
+  const { presale: fixture, terms } = fixtureDetail("kstl");
+  const presale = launched === undefined ? fixture : { ...fixture, launched_ms: launched };
   const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1" };
   const base = fixtureCoinMarket();
   return {
     coinType: base.coin_type, poolKey: `${pool.venue}:${pool.id}`, key: [...queryKeys.home.all, "market", presale.sale_token], raw: (usd) => usd,
     home: { key: coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id }).queryKey, answer: homeAnswer({}) },
-    answer: (checkpoint, { open, price, at = Date.now() - 1_000, exact, hour, ago = 0 }) => ({
+    answer: (checkpoint, { open, price, at = Date.now() - 1_000, exact, hour, ago = 0, none }) => ({
       ...base, quote: { ...base.quote, type: SUI_COIN_TYPE, symbol: "SUI", decimals: base.decimals }, as_of: asOf(checkpoint, ago), price_usd: price,
       pool: { ...pool, as_of_ms: at, price }, windows: { ...base.windows, "1h": { ...base.windows["1h"], from_ms: Date.now() - ago * 1_000 - HOUR_MS, open_usd: hour ?? null, change_bps: changeBps(price, hour ?? null) },
-        "24h": { ...base.windows["24h"], from_ms: Date.now() - ago * 1_000 - 24 * HOUR_MS, to_ms: Date.now() - ago * 1_000, open_usd: exact === false ? null : open, change_bps: changeBps(price, open) } },
+        "24h": { ...base.windows["24h"], from_ms: Date.now() - ago * 1_000 - 24 * HOUR_MS, to_ms: Date.now() - ago * 1_000, open_usd: exact === false || none ? null : open, change_bps: none ? null : changeBps(price, open), change_usd: none ? null : "0" } },
     }),
     screen: <LiveScreen enabled><SaleMarket nowMs={Date.now()} sale={presale} terms={terms}
       header={{ coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } } as never} /></LiveScreen>,
@@ -130,6 +132,7 @@ async function mount(t: TestContext, venue: Venue, first: "1" | false = "1") {
         ...(opens !== "without" && { opens: { "1h": hours, "6h": hours, "24h": opens === "none" ? null : open, "7d": open, "30d": open } }),
       },
     })),
+    fail: (source: "page" | "home" | "tiles") => step(() => state(source === "tiles" ? opensKey : source === "home" ? venue.home!.key : venue.key, { status: "error", error: new Error("It is down"), errorUpdatedAt: Date.now(), fetchStatus: "idle" })),
     tilesFail: () => step(() => state(opensKey, { status: "error", error: new Error("The prices are down"), errorUpdatedAt: Date.now(), fetchStatus: "idle" })),
     chart: (checkpoint: number | null, usd: string, more: Partial<KnownChartPrice> & { at?: number } = {}) => {
       const { at = Date.now(), ...rest } = more;
@@ -155,6 +158,8 @@ async function mount(t: TestContext, venue: Venue, first: "1" | false = "1") {
     }),
     /** Whether the header writes `amount` as the price. */
     prices: (amount: string) => container.querySelector("[data-cap-price]")!.textContent!.includes(amount),
+    /** One answer alone gets old. */
+    age: (source: "page" | "home" | "tiles", seconds: number) => step(() => state(source === "tiles" ? opensKey : source === "home" ? venue.home!.key : venue.key, { dataUpdatedAt: Date.now() - seconds * 1_000 })),
     aged: (seconds: number) => step(() => { for (const key of [venue.key, opensKey]) state(key, { dataUpdatedAt: Date.now() - seconds * 1_000 }); }),
     /** The header's day, or null without one. */
     header: () => /[+−]?[\d.]+%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0] ?? null,
@@ -171,7 +176,7 @@ async function mount(t: TestContext, venue: Venue, first: "1" | false = "1") {
 }
 
 const COINS = [["a live coin", () => coinVenue("live")], ["a graduated coin", () => coinVenue("migrated")]] as const;
-const PAGES = [...COINS, ["a graduated sale", saleVenue]] as const;
+const PAGES = [...COINS, ["a graduated sale", () => saleVenue()]] as const;
 const TEN = { open: "0.95", price: "1.045" };
 /** Each page keeps its header's day for two minutes. These are the 1D tile's after that, for as long as either answer serves. */
 const PAST_HEADER = 150;
@@ -407,6 +412,118 @@ for (const [name, venue] of PAGES) {
     await page(5, read);
     await noChart();
     assert.equal(day(), "+3.43%", "the page's own move once the price ends");
+  });
+}
+
+// The whole table of `periodMove`, on the page: the state of the newest answer, of the one before it, and what shows. This fails if any
+// pair of them shows another figure than the newest answer's, or the older one's where the newest may not be counted for it.
+type Source = "page" | "home" | "tiles";
+const STATES = ["good", "failed", "too old", "from before its period", "no opening price"] as const;
+type State = (typeof STATES)[number];
+const NEWEST = { open: "1", price: "1.02" }, BEFORE = { open: "1.10", price: "1.045" };
+const PAIRS: readonly (readonly [Source, Source])[] = [["tiles", "page"], ["page", "tiles"]];
+
+const WAITS: State = "from before its period";
+// Only the tiles' read ends with a failed refresh. The page's own answers go on until they are too old.
+const counted = (source: Source, state: State) => state === "good" || (state === "failed" && source !== "tiles");
+
+type Pair = Readonly<{ sources: readonly [Source, Source]; states: readonly [State, State] }>;
+/** What shows for the newest answer and the one before it. `young`: the coin is younger than the period. */
+function shownOf({ sources, states }: Pair, young: boolean): string | null {
+  if (counted(sources[0], states[0])) return "+3.00%";
+  return states[0] === "no opening price" && young && counted(sources[1], states[1]) ? "−6.36%" : null;
+}
+
+/** `at`: which of the two it is. */
+async function put(control: Awaited<ReturnType<typeof mount>>, { sources, states }: Pair, at: 0 | 1, launched: number) {
+  const [source, state, checkpoint, { open, price }] = [sources[at], states[at], at === 0 ? 110 : 100, at === 0 ? NEWEST : BEFORE];
+  const known = state !== "no opening price";
+  // The two periods begin a minute apart, with the price on screen of in between.
+  const ago = states.includes(WAITS) && state !== WAITS ? 60 : 0;
+  if (source === "tiles") await control.tiles(checkpoint, price, open, known ? "with" : "none", { hours: known ? open : null, ago });
+  else await control[source](checkpoint, known ? { open, price, hour: open, ago, more: { launched_ms: launched } }
+    : { open, price, ago, none: true, more: { launched_ms: launched, change_24h_bps: null, mobile_market: { market_cap_usd: null, change_1h_bps: null } } });
+  if (state === "failed") await control.fail(source);
+  if (state === "too old") await control.age(source, 250);
+}
+
+/** The header says a young coin's move since its launch, which is no day: its tile leaves it out where the tiles' read says so, or none came. */
+function leavesDayOut({ sources, states }: Pair): boolean {
+  const tiles = sources.indexOf("tiles");
+  return tiles < 0 || states[tiles] === "no opening price";
+}
+
+function checkPair(control: Awaited<ReturnType<typeof mount>>, pair: Pair, young: boolean) {
+  const step = pair.states.join(", then ");
+  const figure = shownOf(pair, young);
+  assert.equal(control.day(), young && leavesDayOut(pair) ? null : figure, step);
+  const page = pair.sources[0] === "tiles" ? 1 : 0;
+  if (counted(pair.sources[page], pair.states[page])) assert.equal(control.header(), figure, `${step}: the header`);
+  else assert.ok([null, figure].includes(control.header()), `${step}: the header has no other figure, not ${control.header()}`);
+  // Neither coin is younger than an hour, and a price from before the day is from before the hour.
+  assert.equal(control.tile("1h"), pair.states.includes(WAITS) ? null : shownOf(pair, false), `${step}: the hour`);
+}
+
+for (const young of [false, true]) for (const [name, venueOf, pairs] of [...COINS.map(([coin, venue]) => [coin, venue, PAIRS] as const),
+  ["a graduated sale", saleVenue, [...PAIRS, ["home", "page"], ["page", "home"]] as typeof PAIRS] as const]) for (const sources of pairs) {
+  test(`${name} ${young ? "launched five hours ago" : "older than a day"} shows what the newest answer says, whatever the one before says: ${sources.join(" before ")}`, async (t) => {
+    const launched = Date.now() - (young ? 5 : 500) * HOUR_MS;
+    const control = await mount(t, venueOf(launched));
+    // A young coin differs only where the newest answer has no opening price. `day-move.test.ts` has the rest.
+    for (const newest of young ? ["no opening price", "too old"] as const : STATES) for (const before of STATES) {
+      const pair: Pair = { sources, states: [newest, before] };
+      await put(control, pair, 1, launched);
+      await put(control, pair, 0, launched);
+      await (pair.states.includes(WAITS) ? control.chart(90, "1.03", { behindFence: true, at: Date.now() - 24 * HOUR_MS - 30_000 }) : control.chart(120, "1.03", { cursor: "120:0:0:0" }));
+      checkPair(control, pair, young);
+    }
+  });
+}
+
+for (const [name, venue] of PAGES) {
+  // Reviewed at 456bd58ff: an answer of the tiles that came without its opening prices took the hour from +3.00% to −6.36%.
+  test(`${name} keeps the tiles' opening prices through an answer without them, as long as they serve`, async (t) => {
+    const { page, tiles, age, chart, day, header, tile } = await mount(t, venue());
+    const shows = (figure: string | null, step: string) => assert.deepEqual([header(), day(), tile("1h"), tile("6h")], [figure, figure, figure, figure], step);
+    await page(100, { ...BEFORE, hour: "1.10" });
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    await tiles(110, "1.02", "1", "with", { hours: "1", ago: 40 });
+    shows("+3.00%", "with them");
+    for (const checkpoint of [115, 116]) {
+      await tiles(checkpoint, "1.02", null, "without");
+      shows("+3.00%", `answer ${checkpoint} without them`);
+    }
+    await tiles(117, null, null);
+    shows("+3.00%", "one without the coin");
+    await chart(90, "1.03", { behindFence: true, at: Date.now() - HOUR_MS - 20_000 });
+    assert.deepEqual([day(), tile("1h")], ["+3.00%", null], "a price from between the hours of the two answers");
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    await age("tiles", 180);
+    shows("+3.00%", "220 s old");
+    await age("tiles", 205);
+    assert.deepEqual([day(), tile("1h")], [null, null], "245 s old, in an answer of 205 s");
+    await tiles(118, "1.02", "1", "with", { hours: "1" });
+    shows("+3.00%", "the next one that has them");
+  });
+
+  // Reviewed at 456bd58ff: a failed read of the tiles hid the page's good answer of the same checkpoint.
+  test(`${name} shows the answer that has a move where two are of one checkpoint`, async (t) => {
+    const { page, tiles, tilesFail, chart, day, header, tile } = await mount(t, venue());
+    await tiles(110, "1.02", "1", "with", { hours: "1" });
+    await tilesFail();
+    await page(110, { ...NEWEST, hour: "1" });
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    assert.deepEqual([header(), day(), tile("1h")], ["+3.00%", "+3.00%", "+3.00%"]);
+  });
+}
+
+// Reviewed at 456bd58ff: $1.03 on screen and an exact opening price of $1 had no move where Home sent none of its own.
+for (const [name, venue, source] of [...COINS.map(([coin, make]) => [coin, make, "page"] as const), ["a graduated sale", () => saleVenue(), "home"] as const]) {
+  test(`${name}'s move is worked out from Home's exact opening price where Home sends no move`, async (t) => {
+    const { [source]: home, chart, day, header, tile } = await mount(t, venue());
+    await home(110, { ...NEWEST, hour: "1", more: { price_usd: null, change_24h_bps: null, mobile_market: { market_cap_usd: null, change_1h_bps: null } } });
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    assert.deepEqual([header(), day(), tile("1h")], ["+3.00%", "+3.00%", "+3.00%"]);
   });
 }
 

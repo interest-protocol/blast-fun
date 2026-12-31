@@ -706,13 +706,13 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   const coinType = read.data.launch.coinType;
   const homePriceAt = Date.now();
   const homeAt = read.provenance.checkpoint! + 1;
-  const homeRead = (more: Partial<ReturnType<typeof fixtureMarket>> = {}) => act(async () => void client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
+  const homeRead = (more: Partial<ReturnType<typeof fixtureMarket>> = {}, checkpoint = homeAt) => act(async () => void client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
     coins: [{
       ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800, holders: 1,
       // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI). That open is Home's until just after its price.
       live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "0.002", open_24h_until_ms: homePriceAt + 2, baselines_until_ms: Date.now() + 300_000 }, ...more,
     }], missing: [], clock_ms: Date.now(), window: "24h",
-    as_of: { checkpoint: homeAt, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+    as_of: { checkpoint, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
   }));
   await homeRead();
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
@@ -837,7 +837,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   const day = { ...quiet, change_24h_from_ms: Date.now() - 3_600_000, live_inputs: { ...quiet.live_inputs, open_24h_until_ms: Date.now() + 60_000 } };
   // An answer without the exact opening: the newer server's own move shows.
   const openless = { ...day.live_inputs, open_24h_usd: null };
-  await homeRead(day);
+  await homeRead(day, homeAt + 8);
   await waitFor(() => move() !== undefined, "Home's move again", 5_000);
   const kept = { ...day, retainedMarketAsOf: Date.now() - 130_000 };
   await homeRead(kept);
