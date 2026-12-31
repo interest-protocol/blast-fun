@@ -308,9 +308,13 @@ test("an older thesis keeps its words and loses its name once the holders could 
   const { container, routes } = await tab(t, { theses: { body: thesisFeed([]) }, holders: { body: HOLDERS } });
   const kaito = () => /Kaito/.test(text(container));
   await waitFor(kaito, "who wrote it");
+  const kept = [...container.querySelectorAll("li")].find(row => /Kaito/.test(row.textContent!))!;
+  assert.match(kept.textContent!, /\$\d/);
   routes.holders = refused("unavailable", 503);
   const at = Date.now() + 361_000;
   t.mock.method(Date, "now", () => at);
   await waitFor(() => !kaito(), "the name to go");
   assert.match(text(container), /Unknown holder.*Volume keeps coming back/);
+  assert.doesNotMatch(kept.textContent!, /\$\d/, "nor what they hold");
+  assert.doesNotMatch(kept.innerHTML, /kaito/i);
 });

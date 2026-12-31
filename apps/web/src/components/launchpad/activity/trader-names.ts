@@ -6,6 +6,7 @@ import { retryOnce } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { askNameAgain, NAME_MS, useSure } from "./name-age.ts";
 import { useInspection } from "./trade-view.ts";
+import type { Who } from "./who-shows.ts";
 import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY, traderQueryKey, useTraderProfile } from "./trader-profiles.ts";
 
 /**
@@ -94,21 +95,19 @@ const nameNow = (client: QueryClient, address: string) => ({
 });
 
 /** The names wallets have now, for what they hold now. Null: nobody shows trades with it, or it is not known (`known`: it once was). */
-export function useNamesNow(wallets: readonly string[]): Names<string> & Readonly<{ known: (wallet: string) => boolean }> {
+export function useNamesNow(wallets: readonly string[]): Names<string> & Readonly<{ known: (wallet: string) => boolean; /** As `nameOf`, apart from nobody where it is not known. */ whoOf: (wallet: string) => Who }> {
   const client = useAppQueryClient();
   const reads = useQueries({ queries: wallets.map(address => nameNow(client, address)) }, client);
   const answers = new Map(wallets.map((wallet, i) => [wallet, reads[i]!])), sure = useSure(reads.map(read => read.dataUpdatedAt));
-  return {
-    ...readOf(reads), known: wallet => answers.get(wallet)?.data !== undefined,
-    nameOf: wallet => { const read = answers.get(wallet); return read?.data && sure(read.dataUpdatedAt) ? read.data : null; },
-  };
+  const whoOf = (wallet: string): Who => { const read = answers.get(wallet); return read && sure(read.dataUpdatedAt) ? read.data : undefined; };
+  return { ...readOf(reads), known: wallet => answers.get(wallet)?.data !== undefined, whoOf, nameOf: wallet => whoOf(wallet) ?? null };
 }
 
 /**
  * The name that a trade's own answer gave its maker, for as long as the server goes on saying that the trade is theirs,
  * and whether they still show their portfolio. Undefined while that is not known.
  */
-export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: TraderProfile | null | undefined, seen = true): TraderProfile | null | undefined {
+export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: Who, seen = true): Who {
   const client = useAppQueryClient(), trader = { address: profile && wallet || "", timestampMs }, asks = trader.address !== "";
   const readMs = () => client.getQueryState(traderQueryKey(trader))?.dataUpdatedAt ?? 0;
   const { data, dataUpdatedAt } = useQuery({
@@ -121,7 +120,7 @@ export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: Tra
 }
 
 /** Who made the trade of a row in view. */
-export function useRowTrader(row: Parameters<typeof useTraderProfile>[0], seen: boolean): TraderProfile | null | undefined {
+export function useRowTrader(row: Parameters<typeof useTraderProfile>[0], seen: boolean): Who {
   return useStillTheirs({ wallet: row.actor, timestampMs: row.timestampMs }, useTraderProfile(row, seen), seen);
 }
 

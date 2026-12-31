@@ -104,7 +104,7 @@ for (const [ends, later, left] of [["their name", null, null], ["sharing their p
     const at = Date.now() + 361_000;
     t.mock.method(Date, "now", () => at);
   } else await act(async () => dropTakenBack(client, { [`${row!.actor}:${Date.now()}`]: later }));
-  await waitFor(() => left === null ? shown[key] === null : shown[key]?.callsign === "alice" && !shown[key].sharesPortfolio, "the end of it");
+  await waitFor(() => later === undefined ? !(key in shown) : left === null ? shown[key] === null : shown[key]?.callsign === "alice" && !shown[key].sharesPortfolio, "the end of it");
 });
 
 // This fails if the live screen keeps reading profiles every 15 s, or stops reading for a new trader.

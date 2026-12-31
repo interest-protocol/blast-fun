@@ -19,6 +19,7 @@ import { partOfAddress, useFoundWallets } from "#web/components/launchpad/activi
 import { findsTrader, goesBy } from "#web/components/launchpad/activity/inspection.ts";
 import { NAME_MS, useSure } from "#web/components/launchpad/activity/name-age.ts";
 import { together, useLaunchNames, useNamesNow, useNamesThroughout } from "#web/components/launchpad/activity/trader-names.ts";
+import { whoShows } from "#web/components/launchpad/activity/who-shows.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
@@ -31,7 +32,7 @@ import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, passes, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
+import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, passes, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, UNKNOWN_PERSON, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
 import { currentAccountRows } from "./holder-pages.ts";
 import { useSuiNames } from "./use-sui-names.ts";
 
@@ -208,8 +209,8 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
 
 /** The name a wallet may stand under beside what it holds or made: only of somebody who shows that now. */
 function nameIn({ nameOf }: Pick<ReturnType<typeof useNamesThroughout>, "nameOf">, wallet: string) {
-  const name = nameOf(wallet);
-  return name?.sharesPortfolio ? name : null;
+  const { profile, figures } = whoShows(nameOf(wallet));
+  return figures ? profile : null;
 }
 
 /**
@@ -281,7 +282,8 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
 
 /**
  * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about, each by the rule
- * for what it tells (`namedFrom`). A name that the row came with stands as long as any other.
+ * for what it tells (`namedFrom`). A name that the row came with stands as long as any other, and what the row tells goes
+ * with it where that was all it said of who it is about: such a row has no wallet.
  */
 export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<string> | null): readonly PersonRow[] {
   const viewer = useContext(SocialAccountContext);
@@ -303,7 +305,7 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");
     if (wallet && vested.has(wallet)) tags.add("vested");
-    return { ...row, profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
+    return { ...row, ...(row.profile && !profile && !wallet && UNKNOWN_PERSON), profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
   });
 }
 

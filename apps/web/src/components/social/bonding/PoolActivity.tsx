@@ -84,7 +84,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
 /**
  * Each holder's thesis as a feed row: who and when, the words, then the holding that backs them. Under the stamped
  * theses (`stamped`) the holding takes their columns, its rank and profit behind the tap. Without `sure` the names are too
- * old to stand beside a holding, and nobody is named.
+ * old to stand: nobody is named, and no holding of theirs is told.
  */
 function HolderThesisList({ holders, posts, nowMs, stamped = false, sure }: Readonly<{ sure: boolean; holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number; stamped?: boolean }>) {
   const rows = holderRows(posts);
@@ -104,20 +104,27 @@ function authorOf({ actor }: HomeHolderPosition, { name, avatar, key }: ReturnTy
   return { avatar: <AvatarBall decorative name={name} src={avatar} toneKey={key} />, author: <span className={account ? undefined : "mono"}>{name}</span> };
 }
 
-function HolderThesis({ holder, row, rank, nowMs, stamped, sure }: Readonly<{ sure: boolean; holder: HomeHolderPosition; row: ReturnType<typeof holderRows>[number]; rank: number; nowMs: number; stamped: boolean }>) {
-  const hidden = useHidesOwn()(holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address);
-  const at = holder.why_at_ms, title = rank > 0 ? `Holder #${rank}` : "Holder";
+/** What they hold and made, beside their words, or after them where the row is `stamped`. */
+function holdingOf(holder: HomeHolderPosition, row: ReturnType<typeof holderRows>[number], rank: number, { hidden, stamped }: Readonly<{ hidden: boolean; stamped: boolean }>) {
   const { profit, sub, stats, stamp } = hidden ? VEILED : {
     profit: row.profit, sub: row.share ? `${row.share} of supply` : undefined, stamp: holderFigures(holder),
     stats: [{ label: "Position", value: row.value }, { label: "Profit", value: row.profit?.text ?? null, tone: row.profit?.direction }],
   };
+  if (!stamped) return { position: { title: rank > 0 ? `Holder #${rank}` : "Holder", sub, stats } };
+  return { position: null, stamp: <PositionStamp label="Position now" figures={stamp} live={HOLDS_NOW}
+    facts={[{ label: "Holder", value: `#${rank}` }, ...(profit ? [{ label: "Profit", value: profit.text }] : [])]} /> };
+}
+
+function HolderThesis({ holder, row, rank, nowMs, stamped, sure }: Readonly<{ sure: boolean; holder: HomeHolderPosition; row: ReturnType<typeof holderRows>[number]; rank: number; nowMs: number; stamped: boolean }>) {
+  const hidden = useHidesOwn()(holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address);
+  const at = holder.why_at_ms;
+  // Their own words say who they are: once the name no longer stands, neither does what they hold and made.
+  const gone = !sure && holder.actor.type === "account";
   return <ThesisPost
     {...authorOf(holder, row, sure)}
     time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
     body={holder.why ?? ""}
-    position={stamped ? null : { title, sub, stats }}
-    stamp={stamped ? <PositionStamp label="Position now" figures={stamp} live={HOLDS_NOW}
-      facts={[{ label: "Holder", value: `#${rank}` }, ...(profit ? [{ label: "Profit", value: profit.text }] : [])]} /> : undefined}
+    {...(gone ? { position: null } : holdingOf(holder, row, rank, { hidden, stamped }))}
     rockets={holder.why_rockets ?? null}
   />;
 }

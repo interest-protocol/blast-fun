@@ -706,6 +706,17 @@ test("recent trades show only a matched curve sell’s return, including two fil
     assert.equal(container.querySelector("output")?.textContent, String(told));
     assert.equal(badges().length, told);
   }
+  // A name that nobody confirmed for six minutes is not nobody's: what it made goes with it.
+  maker = { callsign: "nova", avatarUrl: null, sharesPortfolio: false };
+  await act(async () => { await client.refetchQueries({ queryKey: ["trader-profiles"] }); await settleQueries(client); });
+  const at = Date.now() + 361_000, clock = t.mock.method(Date, "now", () => at);
+  await waitFor(() => !/nova/.test(list.textContent!), "the name to go");
+  assert.equal(container.querySelector("output")?.textContent, "0");
+  assert.deepEqual(badges(), []);
+  clock.mock.restore();
+  maker = null;
+  await act(async () => { await client.refetchQueries({ queryKey: ["trader-profiles"] }); await settleQueries(client); });
+  assert.equal(badges().length, 2);
   const mismatched = { ...shown, view: { ...shown.view, rows: [{ ...rows[0]!, amounts: { quote: 200n, meme: 1n } }] } };
   await show(mismatched);
   assert.deepEqual(badges(), [], "an amount mismatch hides the badge");
@@ -839,8 +850,13 @@ test("with blast-infra's reasons, a trade's tag gives its figure and the cutoff 
     labels: ["whale"] as const,
     labelReasons: { whale: [{ rule: "trade_usd" as const, value: "12400.5", cutoff: "10000" }] },
   };
-  const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows: [tagged] } } });
+  const listed = { ...state, view: { ...state.view!, rows: [tagged] } }, shown = { compact: true, activity: listed, confirmedActivity: listed };
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { profiles: { [traderProfileKey({ address: row.actor!, timestampMs: row.timestampMs })]: null }, sellReturns: {} });
+  const html = renderToStaticMarkup(withQueryClient(client, activityElement(shown)));
+  client.clear();
   assert.match(html, /Whale\. Trade of \$12,401 · whale size \$10,000/);
+  assert.doesNotMatch(render(shown), /12,401/, "nobody has said yet whose it is");
   assert.doesNotMatch(html, /large-trade size/);
 });
 

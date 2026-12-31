@@ -25,6 +25,7 @@ import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, ty
 import { tradeWorth, filledAt } from "./trade-worth.ts";
 import { useSettledSuiName } from "./settled-sui-name.ts";
 import { useRowTrader, useTradeNames } from "./trader-names.ts";
+import type { Who } from "./who-shows.ts";
 import { TooManyFollowed, useFollowingList } from "./following-lists.ts";
 import { TRADES_PAGE, useKeepsTrades, useTradePages } from "./use-pad-trades.ts";
 
@@ -114,6 +115,8 @@ function useUnderName(rows: readonly PadTradeRow[], { byName, failed, retry, pen
   const names = useTradeNames(trades);
   const theirs = new Set(trades.filter(trade => goesBy(names.nameOf(trade)?.callsign ?? null, find)).map(({ position }) => position));
   return {
+    /** Who the search says made a trade. Undefined where it asked nothing. */
+    whoOf: (row: PadTradeRow) => theirs.has(row.position) ? names.nameOf({ wallet: row.trader, timestampMs: row.timestamp_ms }) ?? undefined : undefined,
     rows: rows.filter(row => !byName || owns(row.trader) || theirs.has(row.position) || findsTrader(find, row.trader)),
     /** The search as a whole: who has the name, and which trades are theirs. */
     found: { nobody, failed: failed || names.failed, retry: failed ? retry : names.retry, pending: pending || names.pending },
@@ -149,7 +152,7 @@ function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   const { limit } = shown;
   const [seen, observe] = useRowsInView(true, SEEN_MS);
   const under = useUnderName(found.nobody ? NO_ROWS : (read ?? NO_ROWS).filter(row => matches(row, standIn)), found, filters.find), { rows } = under;
-  usePublishTrades(standIn ? null : read ?? null, row => foundFacts(row, { units, supply, smart, explorer, profile: null }));
+  usePublishTrades(standIn ? null : read ?? null, row => foundFacts(row, { units, supply, smart, explorer, profile: under.whoOf(row) }));
   const { failure, switching: reading } = stateOf(under.found, pages);
   // Whose wallets the viewer has is not read yet: that is no answer, least of all everybody's trades.
   const switching = reading || (filters.cohort === "mine" && !search.sources.length && ownUnread);
@@ -161,16 +164,16 @@ function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
     switching={switching} failure={failure} columns={{ worth: tradeWorth(supply), symbol: units.symbol }}
     page={{ limit, footer: visible => <PoolHistoryMore visible={visible} limit={limit} reveal={() => setShown({ of: view.filters, limit: limit + PAGE_ROWS })}
       history={{ onReading: () => {}, scanned: pages.pages * TRADES_PAGE, budget: FILL_BUDGET, ...older }} /> }}>
-    {(row, state) => <FoundRow key={row.position} {...state} row={row} units={units} explorer={explorer} observe={observe} seen={seen?.has(row.position) ?? false} />}
+    {(row, state) => <FoundRow key={row.position} {...state} row={row} units={units} explorer={explorer} observe={observe} seen={seen?.has(row.position) ?? false} searched={under.whoOf(row)} />}
   </CompactTradeList>;
 }
 
-const FoundRow = memo(function FoundRow({ row, units, explorer, observe, seen, ...state }: TradeRowState & Readonly<{
-  row: PadTradeRow; units: FoundUnits; explorer: TradeExplorer; seen: boolean; observe: (row: HTMLElement | null) => (() => void) | undefined;
+const FoundRow = memo(function FoundRow({ row, units, explorer, observe, seen, searched, ...state }: TradeRowState & Readonly<{
+  row: PadTradeRow; units: FoundUnits; explorer: TradeExplorer; seen: boolean; /** Who the search found it by. */ searched: Who; observe: (row: HTMLElement | null) => (() => void) | undefined;
 }>) {
   const supply = useContext(ChartMarketCapSupply), smart = useSmartWallets();
   const { position, trader, timestamp_ms: timestampMs, venue, side } = row;
-  const profile = useRowTrader({ actor: trader, timestampMs, position, kind: `${venue === "curve" ? "curve" : "venue"}_${side}` }, seen);
+  const asked = useRowTrader({ actor: trader, timestampMs, position, kind: `${venue === "curve" ? "curve" : "venue"}_${side}` }, seen), profile = asked === undefined ? searched : asked;
   const name = useSettledSuiName(trader, timestampMs, seen && profile === null);
-  return <TradeRow {...state} observe={observe} name={name} {...foundFacts(row, { units, supply, smart, explorer, profile: profile ?? null })} />;
+  return <TradeRow {...state} observe={observe} name={name} {...foundFacts(row, { units, supply, smart, explorer, profile })} />;
 });

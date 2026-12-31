@@ -29,6 +29,7 @@ import { TradeHead, TradeListSkeleton, TradeRow, TradeRows, type TradeRowFacts }
 import { useInspection, type OpenTrader } from "./trade-view.ts";
 import { useLaunchNames, useNamesNow, useTradeNames } from "./trader-names.ts";
 import { averageUsd, averageWorth, fillFacts, holdingOf, sideUsd, useLiveCap, useWalletInCoin, useWalletName, type Totals, type WalletInCoin } from "./wallet-in-coin.ts";
+import { whoShows } from "./who-shows.ts";
 import styles from "./TraderPanel.module.css";
 
 const NO_ROWS: readonly TradeRowFacts[] = [];
@@ -38,7 +39,7 @@ const NO_ROWS: readonly TradeRowFacts[] = [];
  * now: some of its trades may be from before. Under a name `tells` says how much:
  * - `all`: they had the wallet all along and show their portfolio, or it is the viewer's own.
  * - `since`: they show their portfolio, but only the trades the server names are theirs.
- * - `page`: they keep what they hold to themselves, so only their trades on this page.
+ * - `page`: they keep what they hold to themselves, or whose the wallet is could not be asked, so only their trades on this page.
  */
 type Tells = "all" | "since" | "page";
 const tellsOf = (shares: boolean, allAlong: boolean): Tells => shares ? allAlong ? "all" : "since" : "page";
@@ -46,16 +47,16 @@ const tellsOf = (shares: boolean, allAlong: boolean): Tells => shares ? allAlong
 /** The name a wallet was opened under, unless it is the viewer's own; `lost` once the server gives the wallet another or none, cannot be asked, or has not said for too long. */
 function useGivenName({ address, name }: OpenTrader) {
   const mine = useOwnAmounts().owns(address), given = isSocialCallsign(name) ? name : null, named = given !== null && !mine;
-  const today = useNamesNow(named ? [address] : []), lost = named && !today.pending && today.nameOf(address)?.callsign !== given;
-  return { callsign: lost ? null : given, lost, asks: named && !lost, pending: today.pending, shares: today.nameOf(address)?.sharesPortfolio === true };
+  const today = useNamesNow(named ? [address] : []), who = today.whoOf(address), lost = named && !today.pending && who?.callsign !== given;
+  return { callsign: lost ? null : given, lost, asks: named && !lost, pending: today.pending, shares: !!who && whoShows(who).figures, /** Nobody can say whose it is: the read of that. */ unsaid: lost && who === undefined ? today : null };
 }
 
 /** The name the wallet was opened under, if any, and what may be told under it. Once the wallet is no longer theirs, the panel is about its address. */
 function useOpenName({ address, name }: OpenTrader) {
-  const { callsign, lost, asks, pending, shares } = useGivenName({ address, name });
+  const { callsign, lost, asks, pending, shares, unsaid } = useGivenName({ address, name });
   const now = useWalletName(address), launch = useLaunchNames(asks ? [address] : []), first = launch.nameOf(address), allAlong = first?.callsign === callsign ? first : null;
-  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(shares && now.callsign === callsign, allAlong !== null) : "all", asking: asks && (pending || now.pending || launch.pending),
-    /** Whether they show their portfolio is not known: the read of it. */ unread: asks && now.failed ? now : null } as const;
+  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(shares && now.callsign === callsign, allAlong !== null) : unsaid ? "page" : "all", asking: asks && (pending || now.pending || launch.pending),
+    /** Whether they show their portfolio is not known: the read of it. */ unread: asks && now.failed ? now : unsaid } as const;
 }
 
 function useTraderIdentity(trader: OpenTrader) {
@@ -66,8 +67,10 @@ function useTraderIdentity(trader: OpenTrader) {
   // What the list drew beside its rows may be from before a name was taken back.
   const names = useTradeNames(asks ? rows : NO_ROWS);
   // Under a name each carries its answer, so a trade opened from here tells no more than it does in Trades.
-  const onPage = asks ? rows.map(row => ({ ...row, profile: names.nameOf(row) })).filter(({ profile }) => profile?.callsign === callsign) : rows;
-  const face = allAlong ?? onPage.find(row => row.profile)?.profile;
+  const onPage = asks ? rows.map(row => ({ ...row, profile: names.nameOf(row) })).filter(({ profile }) => profile?.callsign === callsign)
+    // Opened as an address it is about the address, whoever has it, unless nobody could say who that is.
+    : rows.map(row => ({ ...row, profile: open.tells === "all" ? null : undefined }));
+  const face = allAlong ?? (asks ? onPage : rows).find(row => row.profile)?.profile;
   // Why they carry a tag may say what they held, or be from before the wallet was theirs.
   const earned = !hidden && open.tells === "all";
   return { ...open, avatarUrl: (callsign && face?.avatarUrl) || null, tags, tagged: earned ? own?.tagged : tagSentence(tags), onPage, names };

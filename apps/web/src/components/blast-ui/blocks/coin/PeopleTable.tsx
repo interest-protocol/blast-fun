@@ -123,7 +123,7 @@ function OwnerRows({ shareBps, others, defaultOpen, ...line }: NonNullable<Perso
 function Row({ as: Tag, kind, row, columns, now, pinned = false, member = false, group, id, hidden: folded, observe }: RowProps) {
   const { amountsHidden } = useShellPrefs();
   const hidden = amountsHidden && row.own === true;
-  return <Tag ref={observe} id={id} hidden={folded} className={styles.row} data-stat={row.key} data-own={pinned || undefined} data-member={member || undefined}>
+  return <Tag ref={observe} id={id} hidden={folded} className={styles.row} data-stat={row.wallet ?? `place-${row.rank}`} data-own={pinned || undefined} data-member={member || undefined}>
     <span className={styles.rank}><span className="sr-only">{row.rank === null ? "Not ranked" : "Place "}</span>{row.rank?.toLocaleString("en-US") ?? <span aria-hidden="true">—</span>}</span>
     <span className={styles.who}><PersonCell whole wallet={row.wallet} profile={row.profile} name={pinned ? "You" : row.name} tags={row.tags} tagged={row.tagged} /><ServiceTag service={row.service} />{group}</span>
     {columns.map(({ key, label, start }) => <span key={key} className={clsx(styles[key], !start && styles.end)}>

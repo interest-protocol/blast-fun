@@ -266,6 +266,7 @@ for (const [what, List] of [["holders", CoinHolders], ["traders", CoinTraders], 
       holders: [{ actor, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, average_buy_usd: null, why: null }],
       insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } }));
   await waitFor(() => /nova/.test(text()), "who it is");
+  if (what !== "map") assert.match(text(), /5%|\$5/);
   down = true;
   if (what !== "map") {
     await readAgain(300_000);
@@ -273,7 +274,11 @@ for (const [what, List] of [["holders", CoinHolders], ["traders", CoinTraders], 
   }
   await readAgain(what === "map" ? 361_000 : 61_000);
   await waitFor(() => !/nova/.test(text()), "the name to go");
-  if (what !== "map") assert.equal(rows().length, 1, "the row keeps its place");
+  assert.doesNotMatch(dom.document.body.innerHTML, /nova/, "nor in anything the page does not draw");
+  if (what !== "map") {
+    assert.equal(rows().length, 1, "the row keeps its place");
+    assert.doesNotMatch(text(), /5%|\$5/, "without what the person holds or made");
+  }
   down = false;
   await readAgain(1_000);
   await waitFor(() => /nova/.test(text()), "the name to come back");

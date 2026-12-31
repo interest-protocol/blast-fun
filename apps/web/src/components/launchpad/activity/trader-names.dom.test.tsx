@@ -26,7 +26,7 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 
 /** The coin launched at 500 and the wallet traded at 1000 and at 3000. It is nova's now: `since` says from when. */
 const LAUNCHED = 500, wallet = "0x" + "2".repeat(64), launch = "0x" + "1".repeat(64), coin = launch + "::pico::PICO";
-const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** The names wait for this. */ wait: null as Promise<void> | null };
+const server = { since: 2_000, shares: true, down: false, /** No request gets through. */ offline: false, name: "nova", /** What the names say of their portfolio. */ portfolio: true, /** Nobody can say who made one trade, though a search by name still can. */ mute: false, /** The names wait for this. */ wait: null as Promise<void> | null };
 const cafe = "0x" + "cafe".padStart(64, "1");
 const WHALE: readonly TradeRowFacts[] = [{
   position: "3000", side: "buy", timestampMs: 3_000, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
@@ -59,6 +59,7 @@ function answer(url: URL): object | null {
   }
   // A curve trade is asked about by its own place.
   const [, at] = /^\/api\/social\/home\/trade\/(\d+):1:0:0\/trader$/.exec(url.pathname) ?? [];
+  if (at && server.mute) return null;
   if (at) return whose(at === "2500" ? cafe : wallet, Number(at));
   if (url.pathname === SMART_MONEY_PATH) return { asOfMs: 1, checkpoint: "1", trades: [], next: null, wallets: [], accountWallets: [wallet] };
   if (url.pathname === "/api/social/search") return { query: server.name, presales: [], people: [{ callsign: server.name, display_name: null, avatar_url: null, verified: false }], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
@@ -70,7 +71,7 @@ function answer(url: URL): object | null {
 }
 
 async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof server> = {}, around: (page: React.ReactNode) => React.ReactNode = page => page) {
-  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, wait: null }, state);
+  Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, mute: false, wait: null }, state);
   trades.splice(0, Infinity, 3_000, 1_000);
   askTradesAgain();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -138,8 +139,8 @@ test("a panel open under a name is about the address once the wallet is no longe
 // Fails if a name whose first check failed stands until one succeeds.
 test("a trader opened while the names cannot be read is the address, until they can", async t => {
   const { client, text, rows } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { down: true });
-  await waitFor(() => rows() === 2 && /0x2222/.test(text()), "all that the address did");
-  assert.doesNotMatch(text(), /nova/);
+  await waitFor(() => /0x2222/.test(text()) && /Try again/.test(text()), "the address, and a way to ask again");
+  assert.doesNotMatch(text(), /nova|holds now|Bought|\$/);
   server.down = false;
   await again(client, ([kind]) => kind === "trader-profiles");
   await waitFor(() => rows() === 1 && /nova/.test(text()), "the name, and what is theirs");
@@ -206,6 +207,21 @@ test("a named trade says what they hold only while they show their portfolio", a
   assert.equal(theirs().length, 2, "the trades are still theirs");
 });
 
+/** Looks for them by name. */
+function Look() {
+  const view = useInspection();
+  useEffect(() => { if (view && !view.filters.find) view.apply({ ...view.filters, find: "@nova" }); }, [view]);
+  return <FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} />;
+}
+
+// Fails if a trade found by its maker's name shows what they hold because the row's own question failed.
+for (const portfolio of [false, true]) test(`a trade found by name whose own lookup fails ${portfolio ? "goes by the search's answer" : "says nothing they keep to themselves"}`, async t => {
+  allInView(t);
+  const { page, rows } = await open(t, <Look />, { since: 0, mute: true, portfolio });
+  await waitFor(() => rows() === 2 && [...page.querySelectorAll("ol li")].every(row => /nova.*\$50/.test(row.textContent!)), "both trades, under the name");
+  assert.equal([...page.querySelectorAll("ol li")].filter(row => row.textContent!.includes("holds")).length, portfolio ? 2 : 0);
+});
+
 const names = ([kind]: readonly unknown[]) => kind === "trader-names";
 
 // Fails if trades from before they linked the wallet again, under the same name, go on being theirs.
@@ -251,6 +267,7 @@ test("an opened trader's name and figures go once the name could not be confirme
   t.mock.method(Date, "now", () => at);
   await again(client, ([kind]) => names([kind]) || kind === "trader-profiles");
   await waitFor(() => !/nova/.test(text()) && /0x2222/.test(text()), "the address");
+  assert.doesNotMatch(text(), /holds now|Profit|\$120/, "nobody said it is nobody's");
 });
 
 /** The page's list holds one trade of the wallet's, and its panel is opened from it under `name`. */

@@ -54,6 +54,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 const LIMIT = 10;
 const NO_TRADES = "No trades in the last 24 hours";
 
+/** Whoever made it was named, and that no longer stands. The feed kept their wallet to itself. */
+const GONE = { type: "gone" } as const;
+
 function tradeRows(page: HomeThreadPage) {
   return page.participants.flatMap(({ actor, events }) =>
     (events ?? []).filter((event) => event.kind === "trade_buy" || event.kind === "trade_sell")
@@ -61,8 +64,10 @@ function tradeRows(page: HomeThreadPage) {
   ).sort((a, b) => compareEventCursors(b.position, a.position));
 }
 
+/** `streamed`: it came with a wallet alone, and nobody has said yet whose that is. */
+type ReadRow = ReturnType<typeof tradeRows>[number] & Readonly<{ streamed?: true }>;
 type TradeRead = Readonly<{
-  rows: ReturnType<typeof tradeRows>;
+  rows: readonly ReadRow[];
   clockMs: number;
   checkpoint: number;
   receivedAt: number | null;
@@ -76,13 +81,14 @@ type TradeRead = Readonly<{
   complete: boolean;
 }>;
 
-function streamedRow(frame: PresaleMarketTrade, sale: SocialPresaleDetail["presale"]): TradeRead["rows"][number] {
+function streamedRow(frame: PresaleMarketTrade, sale: SocialPresaleDetail["presale"]): ReadRow {
   const quote = frame.quote_type === sale.quote_type
     ? { symbol: sale.quote_symbol, decimals: sale.quote_decimals }
     : createQuoteOf(frame.quote_type);
   const dollars = exactDecimal(frame.usd);
   return {
     position: frame.cursor,
+    streamed: true,
     actor: { type: "address", address: frame.actor, short: shortAddress(frame.actor) },
     event: {
       activity_id: frame.cursor,
@@ -106,7 +112,7 @@ function streamedRow(frame: PresaleMarketTrade, sale: SocialPresaleDetail["presa
 }
 
 /** A feed row as the chart marks it. */
-function chartTrade({ actor, event, position }: TradeRead["rows"][number]): PersonTrade {
+function chartTrade({ actor, event, position }: ReadRow): PersonTrade {
   const identity = actor.type === "account"
     ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
     : { address: actor.address };
@@ -294,7 +300,9 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
   return useMemo(() => ({ data, error, failed, isPending, isPlaceholderData, refetch, key }), [data, error, failed, isPending, isPlaceholderData, refetch, key]);
 }
 
-const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{
+const SaleTradeRead = createContext<(Omit<ReturnType<typeof useSaleTradeFeed>, "data"> & Readonly<{
+  /** The feed's last read, as it may be told now (`toldRows`). */
+  data: ToldRead | undefined;
   /** The trader has used the controls (the size menu or Try again), so a read with nothing to hold yet still waits under them. */
   touched: boolean;
   /** Reads again after a failure, keeping the controls on screen. */
@@ -314,10 +322,11 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
     setTouched(true);
     void refetch();
   }, [refetch]);
-  const read = useMemo(() => ({ ...feed, touched, retry }), [feed, touched, retry]);
-  const { data } = read, named = useNamed(data);
-  const people = useMemo(() => data?.rows.filter(({ actor, event }) => (named || actor.type === "address") && !isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))).map(chartTrade) ?? [],
-    [data?.rows, hideSmallTrades, named]);
+  const named = useNamed(feed.data);
+  const data = useMemo(() => feed.data && { ...feed.data, rows: toldRows(feed.data.rows, named) }, [feed.data, named]);
+  const read = useMemo(() => ({ ...feed, data, touched, retry }), [feed, data, touched, retry]);
+  const people = useMemo(() => data?.rows.flatMap(row => { const { actor, event } = row; return actor.type !== "gone" && !isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades)) ? [chartTrade({ ...row, actor })] : []; }) ?? [],
+    [data?.rows, hideSmallTrades]);
   const chart = useMemo(() => {
     // The Last-trade pill skips dust, as the trades list does.
     const row = data?.rows.find(({ event }) => !isHomeTradeUnderDollar(event.quote));
@@ -333,7 +342,7 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
         timestampMs: event.occurred_at_ms,
         side: event.kind === "trade_buy" ? "buy" as const : "sell" as const,
         quoteAmount: BigInt(quote?.atoms ?? 0),
-        trader: row.actor.type === "account" ? row.actor.callsign : row.actor.address,
+        trader: traderOf(row),
       } : null,
       receivedAt: isHead ? data?.receivedAt ?? null : null,
       venue: isHead ? data?.venue : undefined,
@@ -351,13 +360,15 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
 }
 
 /** Whether the names the last read gave its trades still stand. */
-function useNamed(data: TradeRead | undefined): boolean {
+function useNamed(data: Pick<TradeRead, "namedMs"> | undefined): boolean {
   const at = data?.namedMs ?? 0;
   return useSure([at])(at);
 }
 
-/** A trade whose maker's name no longer stands. The feed keeps their wallet to itself, so what the trade was to them goes too. */
-const NOBODY_NAMED = { profile: null, did: null } as const;
+/** A read's trades as they may be told now. Everything here that lists, searches or draws one reads these, so a name that no longer stands is on none. */
+function toldRows(rows: readonly ReadRow[], named: boolean): readonly SaleTradeEvent[] {
+  return named ? rows : rows.map(row => row.actor.type === "account" ? { ...row, actor: GONE } : row);
+}
 
 /** The sale's trades as they arrive, over the page's last read of them. */
 function useSaleTape(presaleId: string) {
@@ -365,11 +376,14 @@ function useSaleTape(presaleId: string) {
   const client = useAppQueryClient();
   const key = read?.key;
   const tape = useMemo(() => createSaleTape(client, key ?? queryKeys.home.presaleTrades(presaleId, null)), [client, key, presaleId]);
-  const { rows: recent, ...motion } = useSyncExternalStore(tape.subscribe, tape.snapshot, tape.serverSnapshot);
-  const latest = read?.data?.rows;
-  const rows = useMemo(() => recent.length ? recent : latest?.slice(0, LIMIT) ?? [], [recent, latest]);
-  return { read, rows, ...motion };
+  const { rows: recent, leaving: gone, ...motion } = useSyncExternalStore(tape.subscribe, tape.snapshot, tape.serverSnapshot);
+  const latest = read?.data?.rows, named = useNamed(read?.data);
+  const rows = useMemo(() => recent.length ? toldRows(recent, named) : latest?.slice(0, LIMIT) ?? [], [recent, latest, named]);
+  return { read, rows, leaving: gone && toldRows([gone], named)[0]!, ...motion };
 }
+
+/** Who the chart says traded last: their name, else their wallet, null once neither may be told. */
+const traderOf = ({ actor }: SaleTradeEvent) => actor.type === "account" ? actor.callsign : actor.type === "address" ? actor.address : null;
 
 /** Null where the feed names the trader instead. */
 const saleWallet = ({ actor }: SaleTradeEvent) => actor.type === "address" ? actor.address : null;
@@ -395,8 +409,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const supply = useContext(ChartMarketCapSupply);
   const decimals = sale.sale_decimals ?? null;
   const { searching, factsOf } = useSaleFacts(rows, decimals);
-  const named = useNamed(data);
-  const facts = (row: SaleTradeEvent) => ({ ...saleTradeFacts(row, sale, supply, explorer, factsOf(row)), ...(!named && row.actor.type === "account" && NOBODY_NAMED) });
+  const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
   const following = useFollowedTraders();
   const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,
@@ -430,12 +443,13 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
  * What the Trades tab shows: the quiet window, or the list. A failed read shows in the list, with its retry. Any size
  * keeps the list too, and so does a window whose trades are all small, which are one tap away.
  */
-function saleTradesView(data: TradeRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "quiet" | "retry" | "list" {
+function saleTradesView(data: ToldRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "quiet" | "retry" | "list" {
   if (!data) return switching ? "list" : "retry";
   return !listed && !switching && hideSmallTrades && !data.traded ? "quiet" : "list";
 }
 
-type SaleTradeEvent = TradeRead["rows"][number];
+type SaleTradeEvent = Omit<ReadRow, "actor"> & Readonly<{ actor: ReadRow["actor"] | typeof GONE }>;
+type ToldRead = Omit<TradeRead, "rows"> & Readonly<{ rows: readonly SaleTradeEvent[] }>;
 
 const saleTradeSide = ({ event }: SaleTradeEvent) => event.kind === "trade_buy" ? "buy" as const : "sell" as const;
 const saleTradeUsd = ({ event: { quote } }: SaleTradeEvent) => quote?.usd_complete ? quote.usd : null;
@@ -452,7 +466,7 @@ function saleTradeFacts(row: SaleTradeEvent, sale: SocialPresaleDetail["presale"
     at: dollars && coins?.n ? filledAt(dollars, coins, supply) : null,
     coins: { atoms: event.tokens, decimals: sale.sale_decimals ?? null, symbol: sale.symbol },
     paid: quote?.quote_symbol ? { atoms: quote.atoms, decimals: quote.quote_decimals, symbol: quote.quote_symbol } : null,
-    profile: actor.type === "account" ? { callsign: actor.callsign, avatarUrl: actor.avatar_url } : null,
+    profile: actor.type === "account" ? { callsign: actor.callsign, avatarUrl: actor.avatar_url } : actor.type === "gone" || row.streamed ? undefined : null,
     wallet: actor.type === "address" ? actor.address : null,
   };
 }

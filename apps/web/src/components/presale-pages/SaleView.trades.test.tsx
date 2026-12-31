@@ -511,15 +511,31 @@ test("after Show small trades, a failed read keeps the keyboard in the list", as
 });
 
 // Fails if a name the feed gave a trade stands on, in the list or on the chart, while the feed cannot say it again.
-test("a name on a sale's trade goes once the feed could not be read for six minutes", async (t) => {
+for (const search of [false, true]) test(`a name on a sale's trade goes${search ? " from the search" : ""} once the feed could not be read for six minutes`, async (t) => {
   const page = tradePage(101), actor = { type: "account" as const, callsign: "nova", display_name: null, avatar_url: null, x_handle: null, verified: false, path: "/@nova" };
   let down = false;
   const sale = await mountSale(t, () => down ? new Response(null, { status: 500 })
     : Response.json({ ...page, participants: page.participants.map((entry) => ({ ...entry, actor })) }));
   assert.match(sale.panel(), /nova/);
+  if (search) {
+    await act(async () => sale.container.querySelector<HTMLElement>('button[aria-label="Find a trader"]')!.click());
+    for (const [name, found] of [["someone", /No matching trades/], ["nova", /nova.*\$1K/s]] as const) {
+      const field = sale.container.querySelector<HTMLInputElement>('input[aria-label^="Find a trader"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, name);
+        field.dispatchEvent(testEvent("input"));
+      });
+      await waitFor(() => found.test(sale.panel()), `what looking for ${name} finds`);
+    }
+  }
   down = true;
   const at = Date.now() + 361_000;
   t.mock.method(Date, "now", () => at);
+  if (search) {
+    await waitFor(() => /No matching trades/.test(sale.panel()), "the name to find nothing any more");
+    return;
+  }
   await waitFor(() => !/nova/.test(sale.panel()), "the name to go");
   assert.match(sale.panel(), /Unknown trader.*\$1K/s, "the trade stays");
+  assert.doesNotMatch(sale.container.innerHTML, /nova/, "nor in anything the page does not draw");
 });

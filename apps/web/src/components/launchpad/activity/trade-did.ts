@@ -1,5 +1,5 @@
 import { addExact, divideExact, exactDecimal, exactText, multiplyExact, subtractExact, type Exact } from "@blast/core/web/exact-amount.ts";
-import type { SellReturn, TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { isHalf } from "#web/components/blast-ui/blocks/coin/people.ts";
 import { sellReturnLabel } from "#web/components/blast-ui/sell-return.ts";
 import { gainOver, readableUsd } from "#web/lib/market-format.ts";
@@ -23,10 +23,10 @@ export type TradeDid = Readonly<{ word: string; tells?: true; note: string | nul
 
 /**
  * The parts a viewer may read, without what gives something away where the amounts are the viewer's own and hidden, or where
- * the row carries the name of somebody who does not show their portfolio (`named`).
+ * whoever made the trade may not be shown with it (`figures`, from `whoShows`).
  */
-export function didShown(did: TradeDid | null, { hidden, named }: Readonly<{ hidden: boolean; named: boolean }>): Readonly<{ word: string | null; note: string | null }> {
-  const all = !hidden && !named;
+export function didShown(did: TradeDid | null, { hidden, figures }: Readonly<{ hidden: boolean; figures: boolean }>): Readonly<{ word: string | null; note: string | null }> {
+  const all = !hidden && figures;
   return { word: did && (all || !did.tells) ? did.word : null, note: did && (all || !did.noteTells) ? did.note : null };
 }
 
@@ -76,6 +76,3 @@ export function tradeDid(facts: TradeFacts | null | undefined, fill: Fill, sold?
     default: return returned(sold);
   }
 }
-
-/** Somebody known here only by the trade: what they hold, or made, is not told under that name. */
-export const namedByTrade = (profile: TraderProfile | null, own: boolean) => profile !== null && !profile.sharesPortfolio && !own;

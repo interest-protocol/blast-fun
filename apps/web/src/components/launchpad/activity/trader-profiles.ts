@@ -16,6 +16,7 @@ import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { useSure } from "./name-age.ts";
+import type { Who } from "./who-shows.ts";
 import { recentTrades } from "./recent-trades";
 import { listDisplay, type ListState } from "./activity-model";
 
@@ -291,13 +292,14 @@ function useSellReturns(rows: readonly ActivityRow[], confirmed: ReadonlySet<str
 
 /**
  * One answer's names as they stand now: each by its trade's own answer, which the next one about that wallet changes or
- * ends wherever it was asked (`dropTakenBack`), and nobody's once that is too old (`useSure`).
+ * ends wherever it was asked (`dropTakenBack`), and not known once that is too old (`useSure`), which is not nobody's.
  */
 function useStanding(client: QueryClient, profiles: TraderProfiles): TraderProfiles {
   const named = Object.keys(profiles).filter(key => profiles[key]);
   const reads = useQueries({ queries: named.map(key => ({ queryKey: [TRADER_PROFILES_QUERY, "trade", key], queryFn: skipToken as typeof skipToken | (() => Promise<TraderProfiles>) })) }, client);
   const sure = useSure(reads.map(read => read.dataUpdatedAt));
-  return { ...profiles, ...Object.fromEntries(named.map((key, i) => [key, sure(reads[i]!.dataUpdatedAt) ? reads[i]!.data?.[key] ?? null : null])) };
+  const now = new Map<string, Who>(named.map((key, i) => [key, sure(reads[i]!.dataUpdatedAt) ? reads[i]!.data?.[key] : undefined]));
+  return Object.fromEntries(Object.entries(profiles).flatMap(([key, profile]) => { const who = now.has(key) ? now.get(key) : profile; return who === undefined ? [] : [[key, who]]; }));
 }
 
 /** Keep a failed confirmed answer empty, including for cursors the tape still remembers. */
