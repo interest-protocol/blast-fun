@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Page, Request } from "playwright-core";
+import type { Locator, Page, Request } from "playwright-core";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -87,6 +87,23 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   assert.equal(await checkedLane(home.page), "Graduated");
 });
 
+/** The row's trade action, publication mark and ticker beside its Follow. */
+async function checkRowNeighbours(row: Locator, follow: Locator, name: string, adjacent: "first" | "sell") {
+  const action = row.getByRole("button", { name: adjacent === "first" ? /^First buy:/ : /^Sell / });
+  const bounds = await action.boundingBox();
+  const target = await follow.boundingBox();
+  assert.ok(bounds && target && (bounds.x + bounds.width <= target.x || target.x + target.width <= bounds.x),
+    "The trade action stays clear of Copy and Follow");
+  await action.tap({ trial: true });
+  const publication = row.locator(".coinPostQuantumLink");
+  if (await publication.isVisible()) await publication.tap({ trial: true });
+  const ticker = row.locator(".ticker");
+  assert.ok(await ticker.evaluate(el => el.clientWidth > 0), "The ticker remains visible");
+  if (name === "Held Moon" || name === "Pending Moon") {
+    assert.ok(await ticker.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "MOON fits beside the controls");
+  }
+}
+
 /** Copy and Follow each keep their whole 44px. Follow stands alone on a 320px phone, in a first buy's row and beside the quantum mark. */
 async function checkRowTargets(page: Page, name: string, { adjacent, copies = true }: Readonly<{ adjacent?: "first" | "sell"; copies?: boolean }> = {}) {
   const copy = page.getByRole("button", { name: `Copy ${name} address` }).filter({ visible: true }).first();
@@ -108,21 +125,7 @@ async function checkRowTargets(page: Page, name: string, { adjacent, copies = tr
       });
       assert.ok(reachable, `${width}px: all four edges and corners belong to ${await control.getAttribute("aria-label")}`);
     }
-    if (adjacent) {
-      const action = row.getByRole("button", { name: adjacent === "first" ? /^First buy:/ : /^Sell / });
-      const bounds = await action.boundingBox();
-      const target = await follow.boundingBox();
-      assert.ok(bounds && target && (bounds.x + bounds.width <= target.x || target.x + target.width <= bounds.x),
-        "The trade action stays clear of Copy and Follow");
-      await action.tap({ trial: true });
-      const publication = row.locator(".coinPostQuantumLink");
-      if (await publication.isVisible()) await publication.tap({ trial: true });
-      const ticker = row.locator(".ticker");
-      assert.ok(await ticker.evaluate(el => el.clientWidth > 0), "The ticker remains visible");
-      if (name === "Held Moon" || name === "Pending Moon") {
-        assert.ok(await ticker.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "MOON fits beside the controls");
-      }
-    }
+    if (adjacent) await checkRowNeighbours(row, follow, name, adjacent);
   }
   if (!copies) return;
   const start = page.url();

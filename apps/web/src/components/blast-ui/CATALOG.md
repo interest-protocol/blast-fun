@@ -1530,6 +1530,7 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-actions-waiting` | Header actions while the card waits for a price | both |
 | `coin-actions-follow-retry` | Header actions, followed coins failed to load | both |
 | `coin-details` | What a narrow screen keeps in Coin details | both |
+| `coin-follow-row` | Follow on a coin's row: to follow, followed, on its way | desktop |
 
 ### CoinNameForm
 
