@@ -439,15 +439,14 @@ export function useListContent<T>(
   const written = restoreOnMount && !visitRef && identity !== null ? JSON.stringify([identity, value]) : null;
   const first = useRef(written);
   useEffect(() => {
-    if (written === null || written === first.current) return;
+    if (identity === null || written === null || written === first.current) return;
     first.current = null;
     const page = pageKey();
     const timer = setTimeout(() => {
-      const [name, choice] = JSON.parse(written) as [string, T];
-      if (pageKey() === page) saveListContent(name, choice);
+      if (pageKey() === page) saveListContent(identity, current.current.value);
     }, SAVE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [written]);
+  }, [identity, written]);
 
   // A refresh can replace history.state and remount a market in the same commit.
   // Never reuse a choice for a new history entry, even if its URL is identical.

@@ -37,6 +37,7 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
   }, [controllers]);
   const live = useSyncExternalStore(subscribe, () => pricesLive(controllers, direction), () => false);
   const coin = curve.status === "ok" ? coinKey(curve.curve.launch.memeType) : null;
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- The cleanup below ends the subscription, the gate, the timeout and the read.
   useEffect(() => {
     if (!shown || !live || coin === null) return;
     let reading: AbortController | null = null;
