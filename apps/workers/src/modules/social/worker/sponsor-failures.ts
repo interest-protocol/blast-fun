@@ -7,7 +7,9 @@ import type { SocialAlerts } from "./alerts.ts";
  * users signed and that did not go through. The API's execute route counts
  * each failed reservation once per UTC hour (`sponsorFailureReason`). Refused
  * signatures alert apart from the rest: they usually mean one wallet or key
- * type cannot trade at all.
+ * type cannot trade at all. So do presale buys that landed and count for
+ * nobody (`settle-unanswered-buys.ts`): one is enough, and it is said once an
+ * hour until every one is recorded.
  */
 
 /** This many failed reservations in the current and the previous UTC hour raise an alert. */
@@ -21,6 +23,7 @@ const FAILURES_SQL = `SELECT hour::text AS hour, reason, count::int AS count
 type FailureRow = { hour: string; reason: string; count: number };
 
 const REFUSED: SponsorFailure = "invalid_signature";
+const UNRECORDED: SponsorFailure = "unrecorded";
 
 export type SponsorFailureCheck = (db: ReadableDatabase, nowMs: number) => Promise<void>;
 
@@ -48,8 +51,11 @@ export function createSponsorFailureCheck(alerts: SocialAlerts): SponsorFailureC
 
   return async (db, nowMs) => {
     const { rows } = await db.read<FailureRow>(FAILURES_SQL, [nowMs, SPONSOR_FAILURE_PREFIX]);
-    const isRefused = ({ reason }: FailureRow) => reason.startsWith(`${SPONSOR_FAILURE_PREFIX}${REFUSED}:`);
-    await raiseOrClear("sponsor_signatures_refused", rows.filter(isRefused));
-    await raiseOrClear("sponsor_executions_failing", rows.filter((row) => !isRefused(row)));
+    const are = (failure: SponsorFailure) => ({ reason }: FailureRow) => reason.startsWith(`${SPONSOR_FAILURE_PREFIX}${failure}:`);
+    const [refused, unrecorded] = [rows.filter(are(REFUSED)), rows.filter(are(UNRECORDED))];
+    await raiseOrClear("sponsor_signatures_refused", refused);
+    await raiseOrClear("sponsor_executions_failing", rows.filter((row) => !refused.includes(row) && !unrecorded.includes(row)));
+    if (unrecorded.length > 0) await alerts.raise("presale_buys_unrecorded");
+    else alerts.clear("presale_buys_unrecorded");
   };
 }

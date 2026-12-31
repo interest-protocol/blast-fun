@@ -7,7 +7,10 @@ import {
   replicaPooledUrl,
 } from "@blast/core/modules/database/topology.ts";
 import { parseRuntimeConfig } from "@blast/server/config/runtime-config.ts";
-import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
+import {
+  partnerCapacity,
+  partnerReservedInflight,
+} from "@blast/server/modules/partner-api-keys/capacity.ts";
 import { validateBackendFleet } from "../config/fleet.ts";
 import { backendTransportConfig, type Environment } from "../config/transport.ts";
 
@@ -27,13 +30,8 @@ export function backendConfig(environment: Environment = process.env) {
     );
   }
   const capacity = partnerCapacity(environment.BLAST_PARTNER_CAPACITY_CONFIG);
-  const partnerReservedInflight =
-    Math.floor(capacity.internalMaxInflight / capacity.maxReplicas) +
-    capacity.tenants.reduce(
-      (total, tenant) => total + Math.floor(tenant.maxInflight / capacity.maxReplicas),
-      0,
-    );
-  if (partnerReservedInflight >= config.maxInflight - config.maxAdminInflight) {
+  const reservedInflight = partnerReservedInflight(capacity);
+  if (reservedInflight >= config.maxInflight - config.maxAdminInflight) {
     throw new Error("Partner concurrency reservations exceed backend capacity.");
   }
   const fleet = validateBackendFleet(environment, {
@@ -59,7 +57,7 @@ export function backendConfig(environment: Environment = process.env) {
     ...config,
     maxLaunchMediaJobs,
     ingress,
-    partnerReservedInflight,
+    partnerReservedInflight: reservedInflight,
     fleet,
     runtime,
     homeRankEnabled,

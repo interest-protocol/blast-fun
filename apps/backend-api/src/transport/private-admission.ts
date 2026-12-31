@@ -4,6 +4,7 @@ import {
   SOCIAL_TRADE_QUOTE_BUSY_RETRY_SECONDS,
   SOCIAL_TRADE_QUOTE_WORKERS,
 } from "@blast/core/modules/social/contracts/trades.ts";
+import { sendingPlaces } from "@blast/server/modules/sponsor/presale-places.ts";
 import { observeAdmission, type PrivateResourceLane } from "./metrics.ts";
 import { refusal } from "./responses.ts";
 
@@ -68,9 +69,9 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
     allowlist: 1,
     "long-work": 4,
     presale: share(8),
-    // Every trade, claim and withdrawal Blast pays for is sent through here. Presale buys take turns inside it
-    // (`BLAST_PRESALE_SENDS_PER_SERVER`), so they never fill it.
-    send: share(2),
+    // Every trade, claim and withdrawal Blast pays for is sent through here. Presale buys and repeats have a part of
+    // it (`presalePlacesOf`), so they never fill it.
+    send: sendingPlaces(ordinaryCapacity),
     money: share(8),
   };
   /**
@@ -79,7 +80,9 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
    */
   const lines: Partial<Record<WaitingLane, Readonly<{ places: number; ms: number }>>> = {
     render: { places: Math.min(16, Math.floor(ordinaryCapacity / 4)), ms: 3_000 },
-    presale: { places: Math.floor(ordinaryCapacity / 8), ms: 5_000 },
+    presale: { places: Math.floor(ordinaryCapacity / 16), ms: 5_000 },
+    // Which buy it is, and whether it was already sent, is known only after its record is read.
+    send: { places: Math.floor(ordinaryCapacity / 16), ms: 3_000 },
     trade: { places: Math.floor(ordinaryCapacity / 16), ms: 3_000 },
     money: { places: Math.floor(ordinaryCapacity / 16), ms: 3_000 },
   };

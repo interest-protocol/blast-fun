@@ -1,6 +1,6 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test, { beforeEach, type TestContext } from "node:test";
 import { registerHooks } from "node:module";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, isOff, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
@@ -35,6 +35,10 @@ registerHooks({
       import { followTrade as follow } from ${JSON.stringify(import.meta.resolve("../trade/trade-settlement.ts"))};
       export * from ${JSON.stringify(import.meta.resolve("../trade/trade-settlement.ts"))};
       export const followTrade = (check, wanted) => follow(check, wanted, 1);
+      export const readTradeSettlement = (_client, digest) => globalThis.commitSettlementFixture(digest);
+    `)}` };
+    if (context.parentURL?.endsWith("/trade/sent-trade-check.ts") && specifier === "./trade-settlement.ts") return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
+      export * from ${JSON.stringify(import.meta.resolve("../trade/trade-settlement.ts"))};
       export const readTradeSettlement = (_client, digest) => globalThis.commitSettlementFixture(digest);
     `)}` };
     return nextResolve(specifier, context);
@@ -93,6 +97,9 @@ async function waitFor(check: () => unknown, label: string) {
   }
   assert.fail(label);
 }
+
+// No buy of an earlier test is remembered.
+beforeEach(() => dom.window.localStorage.clear());
 
 test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outcome, and requires a new press to contribute again", async (t) => {
   const provider = createTransactionProvider();
@@ -163,6 +170,13 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
 
   provider.setMode("confirmed");
   await typeAmount("50");
+  await act(async () => submit().click());
+  await waitFor(() => lost.asked.length === 2, "the next press first asks about the last buy");
+  await act(async () => lost.end("pending"));
+  await waitFor(() => submit().textContent === "You may buy twice. Confirm buy", "and then asks the trader");
+  assert.ok(container.querySelector("[data-commit-pending] a"), "with the way to the last buy");
+  assert.equal(provider.counts.executes, 1, "nothing was sent");
+  assert.equal(provider.counts.builds, 1);
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 2, "a later explicit contribution executes");
   await act(async () => provider.finish());
@@ -256,6 +270,8 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
 
   provider.setMode("cancelled");
   await act(async () => submit().click());
+  await waitFor(() => lost.asked.length === 2, "the next press first asks about the last buy");
+  await act(async () => lost.end("failed"));
   // A no in the wallet is a calm status, never an alert.
   await waitFor(() => [...container.querySelectorAll('[data-inline-commit] [role="status"]')].some((node) => /didn’t confirm|cancel|reject/i.test(node.textContent ?? "")), "explicit later cancellation is a calm refusal");
   assert.equal(container.querySelector('[data-inline-commit] [data-commit-pending]'), null);
@@ -274,7 +290,7 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 2, "the next press sends again");
   await act(async () => provider.finish());
-  await waitFor(() => lost.asked.length === 2, "and is looked for in turn");
+  await waitFor(() => lost.asked.length === 3, "and is looked for in turn");
   await act(async () => lost.end("failed"));
   await waitFor(() => /The buy failed on Sui\. Your coins did not move\./.test(container.querySelector('[data-inline-commit] [role="alert"]')?.textContent ?? ""), "the failure is said");
   assert.deepEqual([confirmed, isOff(submit())], [0, false]);
@@ -284,7 +300,7 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 3, "a third press sends again");
   await act(async () => provider.finish());
-  await waitFor(() => lost.asked.length === 3, "and is looked for in turn");
+  await waitFor(() => lost.asked.length === 4, "and is looked for in turn");
   await act(async () => lost.end("confirmed"));
   await waitFor(() => confirmed === 1 && provider.counts.moved === 2, "a buy that landed counts, answer or not");
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12.345678901");

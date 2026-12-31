@@ -2,6 +2,8 @@ import type { Pool } from "pg";
 
 import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
+import { LAUNCHPAD_REPORTING_POLICY } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
+import { sponsorFailureReason } from "@blast/core/modules/sponsor/failures.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { runAsOwnWork } from "@blast/server/lib/request-work.ts";
@@ -10,14 +12,21 @@ import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/r
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { privyAccountOf } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import { PostgresSponsorReservations } from "@blast/server/modules/sponsor/reservations.ts";
 
 /** The rest waits for the next pass. */
 const BUYS_PER_PASS = 10;
 /** Buys that landed in a rush and found no room to be recorded at once. One after another, for most of the minute at most. */
 const UNRECORDED_PER_PASS = 200;
 const RECORDING_FOR_MS = 45_000;
-/** Older ones are looked for by hand (docs/presale/runbooks/manual-settle-migrate.md). */
-const UNRECORDED_SINCE_MS = 24 * 60 * 60_000;
+/**
+ * As long as a record is kept at all, so whatever an older release left behind is still recorded: the nightly cleanup
+ * deletes one that much after the buy, and without an end every deleted one would be made again each minute. Three days
+ * less, because this goes by when the buy's end was known, which can be a day or two after it landed.
+ */
+const UNRECORDED_SINCE_MS = (LAUNCHPAD_REPORTING_POLICY.retentionDays - 3) * 24 * 60 * 60_000;
+/** One that takes longer to record raises an alert, however few they are (docs/presale/runbooks/manual-settle-migrate.md lists them). */
+export const RECORDED_WITHIN_MS = 60 * 60_000;
 /** Until then the request that sent the buy may still be asking about it itself. */
 const SENT_BEFORE_MS = 60_000;
 
@@ -42,20 +51,23 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
 type RecordableBuy = Parameters<PresaleOutcomeRecorder["recordSponsoredCommit"]>[0];
 
 /** Buys that landed and that nobody has recorded yet. In random order, for the same reasons. */
-async function readUnrecorded(pool: Pool, now: Date): Promise<readonly RecordableBuy[]> {
-  const { rows } = await autocommitRead<{ presale_id: string; privy_did: string; digest: string }>(
+async function readUnrecorded(pool: Pool, now: Date): Promise<readonly Readonly<{ buy: RecordableBuy; endedAt: Date }>[]> {
+  const { rows } = await autocommitRead<{ presale_id: string; privy_did: string; digest: string; completed_at: Date }>(
     pool,
     "presale-sponsor",
-    `SELECT presale_id, privy_did, digest
+    `SELECT presale_id, privy_did, digest, completed_at
        FROM presale_sponsor_reservations buy
-      WHERE intent = 'commit' AND state = 'executed' AND submitted_at BETWEEN $1 AND $2
+      WHERE intent = 'commit' AND state = 'executed' AND completed_at BETWEEN $1 AND $2
         AND NOT EXISTS (SELECT 1 FROM presale_outcomes WHERE tx_digest = buy.digest)
       ORDER BY random()
       LIMIT ${UNRECORDED_PER_PASS}`,
     [new Date(now.getTime() - UNRECORDED_SINCE_MS), new Date(now.getTime() - SENT_BEFORE_MS)],
     { label: "social.commit_unrecorded" },
   );
-  return rows.map((row) => ({ presaleId: row.presale_id, txDigest: row.digest, privyDid: privyAccountOf(row.privy_did) }));
+  return rows.map((row) => ({
+    buy: { presaleId: row.presale_id, txDigest: row.digest, privyDid: privyAccountOf(row.privy_did) },
+    endedAt: row.completed_at,
+  }));
 }
 
 /**
@@ -79,10 +91,15 @@ export async function settleUnansweredBuys(
       recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
     }
     const until = performance.now() + RECORDING_FOR_MS;
-    for (const buy of await readUnrecorded(pool, clock())) {
+    const lateBefore = clock().getTime() - RECORDED_WITHIN_MS;
+    let late = false;
+    for (const { buy, endedAt } of await readUnrecorded(pool, clock())) {
       if (performance.now() >= until) break;
       const { status } = await record(buy);
       recordPresaleMetric("presale.sponsor_execute", { outcome: `unrecorded_${status}`, intent: "commit" });
+      late ||= endedAt.getTime() < lateBefore && (status === "not_found" || status === "unavailable");
     }
+    // The social worker's Discord alert reads this. One count per pass, however many they are.
+    if (late) await new PostgresSponsorReservations(pool).countRefusal(sponsorFailureReason("unrecorded", "commit"), clock());
   });
 }

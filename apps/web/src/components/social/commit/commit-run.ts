@@ -38,6 +38,8 @@ export async function runCommitFor(input: Readonly<{
   allowlist: AllowlistProof | null;
   /** Reported as the flow moves (`runCommit`'s own steps), so a button can say what is happening. */
   onPhase?: (phase: CommitPhase) => void;
+  /** The earlier buys the trader was asked about (`runCommit`'s `repeat`). */
+  beside?: readonly string[];
 }>): Promise<CommitResult> {
   if (input.blockers.length > 0) return { status: "blocked", reasons: input.blockers };
   // The time is read here: a screen's clock pauses in a hidden tab, so it can still show an ended sale as open.
@@ -69,6 +71,7 @@ export async function runCommitFor(input: Readonly<{
       },
       sourceEntryId: input.sourceEntryId,
       why: input.input.why,
+      beside: input.beside,
       // The dollar value at submission, for the account's log (R3-27); the coin and atoms are the built commit's.
       usdValue: input.input.usd > 0 ? input.input.usd.toFixed(2) : null,
     },
