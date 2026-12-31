@@ -425,7 +425,7 @@ test("an empty wallet still offers all three preferred coins with exact zero bal
   });
 });
 
-test("a new withdrawal to one of Sui's own addresses leaves no row, and one recorded earlier can only be settled", { skip }, async () => {
+test("a new withdrawal to one of Sui's own addresses leaves no row, and one recorded earlier can only be settled or asked after", { skip }, async () => {
   await withFixture(async ({ transfer, admin, fullnode }) => {
     const system = `0x${"2".padStart(64, "0")}`;
     const id = randomUUID();
@@ -449,5 +449,13 @@ test("a new withdrawal to one of Sui's own addresses leaves no row, and one reco
     assert.equal((await answer<SocialTransfer>(await put(withdrawal({ recipient: system, digest: DIGEST })), 200, "transfer-response")).status, "confirmed");
     const lost = await answer<SocialTransfer>(await put(withdrawal({ recipient: system })), 200, "transfer-response");
     assert.equal(lost.digest, DIGEST, "a retry that lost the reply gets its digest back");
+
+    // A sponsored one that never went out: the page lets go of it only when it hears that no digest was recorded.
+    const sponsoredId = randomUUID();
+    const sponsored = (recipient: string) => transfer(sponsoredId, withdrawal({ coin_type: SUI, recipient }), { authorization: KAI });
+    await answer<SocialTransfer>(await sponsored(RECIPIENT), 201, "transfer-response");
+    await admin.query("UPDATE social_coin_transfers SET recipient = $1 WHERE request_id = $2::uuid", [system, sponsoredId]);
+    const unsent = await answer<SocialTransfer>(await sponsored(system), 200, "transfer-response");
+    assert.deepEqual([unsent.status, unsent.digest], ["pending", null]);
   });
 });
