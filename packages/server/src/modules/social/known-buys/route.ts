@@ -7,13 +7,13 @@ import type { PadReader } from "../pads/read.ts";
 import type { ReadCache } from "../read-cache.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
 import { socialParameter } from "../route-kit/validation.ts";
-import { readFollowedWallets, readSharedKnownBuys, withFollowedBuys, type KnownBuysContext, type SharedKnownBuys } from "./read.ts";
+import { readBlocksWith, readFollowedWallets, readSharedKnownBuys, withFollowedBuys, type KnownBuysContext, type SharedKnownBuys } from "./read.ts";
 
 const coinsSchema = z.array(socialCoinTypeSchema).min(1).max(KNOWN_BUYS_COINS_MAX);
 
 /**
  * `GET /api/social/me/home/known-buys` (contract in `contracts/known-buys.ts`). The follows come from the primary, so
- * one just written counts; the trades from the replica. Readers of the same coins share the public half.
+ * one just written counts, and so do blocks; the trades from the replica. Readers of the same coins share the public half.
  */
 export function createKnownBuysRoute(dependencies: Readonly<{
   kit: SocialRouteKit;
@@ -35,7 +35,7 @@ export function createKnownBuysRoute(dependencies: Readonly<{
         cache ? cache.read(JSON.stringify([read.tradesHidden, coins]), load) : load(),
         readFollowedWallets(primary(), context.account!.account_id),
       ]);
-      return context.json(await withFollowedBuys(database(), shared, followed, read));
+      return context.json(await withFollowedBuys(database(), shared, followed, (accounts) => readBlocksWith(primary(), context.account!.account_id, accounts), read));
     },
   );
 }
