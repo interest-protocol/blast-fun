@@ -14,8 +14,10 @@
 -- reservation's, so no boost and coin name share one. `record_id` is new with every
 -- correction, so a late repeat of an older one can't undo it. A row without a
 -- transaction is a refund opened again: the one it named wasn't this order's, and one
--- operator, in the order's note, has taken on sending the money. Emptying the table is
--- refused while it holds a refund: a reset script from before it would.
+-- operator, in the order's note, has taken on sending the money. `rejected` keeps that
+-- one for good: were it recorded for this order again, a second operator could open the
+-- refund again while the first still sends. Emptying the table is refused while it holds
+-- a refund: a reset script from before it would.
 --
 -- Runs before the API that reads it. Lock impact: the rules are checked under an
 -- exclusive lock, on two tables with one row per order; both waits are bounded, and
@@ -35,7 +37,8 @@ CREATE TABLE mission_control_order_refund (
   order_id UUID PRIMARY KEY,
   digest TEXT UNIQUE CHECK (digest ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
   record_id UUID NOT NULL,
-  recorded_at TIMESTAMPTZ NOT NULL
+  recorded_at TIMESTAMPTZ NOT NULL,
+  rejected TEXT[] NOT NULL DEFAULT '{}'
 );
 CREATE FUNCTION mission_control_keep_order_refunds() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN

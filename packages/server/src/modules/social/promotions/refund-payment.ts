@@ -55,7 +55,8 @@ export async function oneRefundAtATime(transaction: TransactionContext): Promise
  * Opens a refund again whose recorded transaction wasn't its own, so that its money
  * can be sent: `replaces` names the record, which is gone afterwards, so of several
  * operators asking only one is told to send it. The transaction is free for its own
- * order. The caller writes who sends the money in the order's note. The answer is
+ * order, and never counts for this one again, or a second operator could record it
+ * once more and open the refund while the first still sends. The caller writes who sends the money in the order's note. The answer is
  * the new record, which `refund_sent` then replaces, or why nothing changed.
  */
 export async function reopenRefund(transaction: TransactionContext, { id, replaces, now }: Readonly<{ id: string; replaces: string; now: Date }>): Promise<RefundProblem | string> {
@@ -65,16 +66,17 @@ export async function reopenRefund(transaction: TransactionContext, { id, replac
   if (own.digest === null) return problem(409, "REFUND_REOPENED", "Send no money: somebody opened that refund again already. Its note in the list says who sends it.");
   if (own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `Send no money: that refund is recorded as ${own.digest} now. Read the list.`);
   const record = randomUUID();
-  await refunds.write("mission_control_order_refund", "UPDATE mission_control_order_refund SET digest = NULL, record_id = $2::uuid, recorded_at = $3::timestamptz WHERE order_id = $1::uuid", [id, record, now]);
+  await refunds.write("mission_control_order_refund", "UPDATE mission_control_order_refund SET rejected = array_append(rejected, digest), digest = NULL, record_id = $2::uuid, recorded_at = $3::timestamptz WHERE order_id = $1::uuid", [id, record, now]);
   return record;
 }
 
 /** What is known of the order, its transaction and its buyer: null when the transaction can be recorded, `recorded` when it already is. */
 async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, { id, digest, replaces }: RefundRequest, buyer: string): Promise<RefundProblem | "recorded" | null> {
-  const { rows } = await refunds.read<{ order_id: string; digest: string | null; record_id: string }>(
-    "SELECT order_id, digest, record_id FROM mission_control_order_refund WHERE order_id = $1::uuid OR digest = $2", [id, digest]);
+  const { rows } = await refunds.read<{ order_id: string; digest: string | null; record_id: string; rejected: string[] }>(
+    "SELECT order_id, digest, record_id, rejected FROM mission_control_order_refund WHERE order_id = $1::uuid OR digest = $2", [id, digest]);
   const own = rows.find((row) => row.order_id === id);
   if (own?.digest === digest) return "recorded";
+  if (own?.rejected.includes(digest)) return problem(409, "REFUND_REJECTED", "That transaction was found to be another order's when this refund was opened again, so it never counts for this order.");
   if (own?.digest === null && own.record_id !== replaces) return problem(409, "REFUND_REOPENED", `That refund was opened again, and its note in the list says who sends the money. If you sent it, send this one again with "replaces": "${own.record_id}".`);
   if (own && own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `That refund is recorded as ${own.digest}. If that is a mistake, send this one again with "replaces": "${own.record_id}".`);
   if (!own && replaces) return problem(409, "REFUND_NOT_RECORDED", "That refund has no transaction yet, so there is none to replace. Read the list, and check which order you meant.");

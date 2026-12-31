@@ -58,11 +58,22 @@ payment could be shown for two orders. Of several, the one closed first comes fi
 correct that order with its own transaction, then record this one. If its own is on yet
 another order, or its money was never sent, open its refund again first: step 1 with
 `"replaces":` its `refund_record`. That frees the transaction, and the answer has the
-`refund_record` that step 3 then replaces.
+`refund_record` that step 3 then replaces. Look at the transaction first: once a refund is
+opened again, the one it had never counts for that order any more (`REFUND_REJECTED`).
 
 **Send money for it only after your own step 1 succeeded,** as for a first refund. Of several
 operators only one gets a success, and `refund_note` says who. Then, before you send, look in
 the treasury's transactions whether its money went out already.
+
+**If the person in the note can't finish,** someone else can take over, for a first refund too:
+
+1. Ask them to stop. The system can't stop them: all operators use the same key.
+2. Look on Sui whether anyone sent the buyer the money since the order was made: in the
+   treasury's transactions, in those of any other wallet that person pays from, and in the
+   buyer's. If it was sent, only record it.
+3. If nothing was sent, and that person says so too or can't be reached, tell the other
+   operators that you send it now. Then send it, and record it with the `refund_record` from
+   the list if there is one. The note keeps the first name.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
 enough and made after the order, passes too. So copy the id from the refund itself.

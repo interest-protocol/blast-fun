@@ -508,7 +508,7 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     const reopened = await listed(fourth);
     assert.deepEqual([reopened?.owes_attention, reopened?.refund_due, reopened?.refund_transaction_missing, reopened?.refund_digest], [false, true, false, null]);
     assert.match(reopened!.refund_note!, /^Not sent yet: (Ana|Ben)$/);
-    assert.equal(await sent(fourth, FOURTH_DIGEST), 409, "a late repeat doesn't bring the old one back");
+    for (const replaces of [undefined, await record(fourth)]) assert.equal(await sent(fourth, FOURTH_DIGEST, replaces), 409, "the old one never counts for this order again");
     assert.equal(await sent(fifth, FOURTH_DIGEST, await record(fifth)), 200);
     assert.equal(await sent(fourth, FIFTH_DIGEST, await record(fourth)), 200);
     assert.equal(await post("refund", fourth, { note: "Ana", replaces: claimed }), 409, "nor does a late claim open it once more");

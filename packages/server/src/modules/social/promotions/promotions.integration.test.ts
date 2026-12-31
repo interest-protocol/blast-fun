@@ -555,12 +555,19 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.match(await claims[1 - won]!.text(), /REFUND_REOPENED.*Send no money/);
     const { order: due } = await listed(lost.promotion_id);
     assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest, due?.refunded_at], [false, true, ["sent by Ana", "sent by Ben"][won], null, null]);
-    const late = await sent(lost.promotion_id, FOURTH_DIGEST);
-    assert.equal(late.status, 409, "a late repeat of the wrong one doesn't settle it");
-    assert.match(await late.text(), /REFUND_REOPENED.*its note in the list says who sends the money/);
-    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, due!.refund_record!)).status, 200);
+    // The other operator can't put the old one back, which would let them open the refund once more while the first sends.
+    for (const replaces of [undefined, due!.refund_record!]) {
+      const back = await sent(lost.promotion_id, FOURTH_DIGEST, replaces);
+      assert.equal(back.status, 409, "the old one never counts for this order again");
+      assert.match(await back.text(), /REFUND_REJECTED/);
+    }
+    const unnamed = await sent(lost.promotion_id, SIXTH_DIGEST);
+    assert.equal(unnamed.status, 409);
+    assert.match(await unnamed.text(), /REFUND_REOPENED.*its note in the list says who sends the money/);
+    assert.equal((await sent(lost.promotion_id, SIXTH_DIGEST, due!.refund_record!)).status, 200);
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, await record())).status, 409, "also once it is settled");
     assert.equal((await claim("sent by Ana")).status, 409, "nor does a late claim open it once more");
-    assert.deepEqual([(await listed(lost.promotion_id)).order?.refund_due, (await listed(lost.promotion_id)).order?.refund_digest], [false, FOURTH_DIGEST]);
+    assert.deepEqual([(await listed(lost.promotion_id)).order?.refund_due, (await listed(lost.promotion_id)).order?.refund_digest], [false, SIXTH_DIGEST]);
 
     assert.equal((await run((orders) => readPromotionOpening(orders, { coinKey: CURVE, buyer: BUYER, now }))).lapsed, 0, "a refund is no hold they walked away from");
     assert.equal(await run((orders) => readOwnLapsedOrder(orders, { coinKey: CURVE, buyer: BUYER })), null, "nothing of theirs is waiting");
