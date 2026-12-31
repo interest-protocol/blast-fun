@@ -79,7 +79,8 @@ export type SponsorExecutionStore = UnansweredBuysStore & Readonly<{
   /**
    * `submitted` or `unconfirmed` → `executed` (success) or `failed_execution`
    * (failure) with the outcome; true when this call settled it. Effects are
-   * facts, so they also settle a row an earlier call could not confirm.
+   * facts, so they also settle a row an earlier call could not confirm, or
+   * one that was sent and then called `expired`.
    */
   settle(
     id: string,
@@ -237,7 +238,7 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
       `UPDATE ${TABLE}
        SET state = CASE WHEN $2 = 'success' THEN 'executed' ELSE 'failed_execution' END,
            effects_status = $2, gas_used = $3, completed_at = $4, updated_at = now()
-       WHERE id = $1 AND state IN ('submitted', 'unconfirmed')`,
+       WHERE id = $1 AND (state IN ('submitted', 'unconfirmed') OR (state = 'expired' AND submitted_at IS NOT NULL))`,
       [id, outcome.status, outcome.gasUsed.toString(), now],
     );
     return result.rowCount === 1;

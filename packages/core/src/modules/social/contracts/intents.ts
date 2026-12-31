@@ -125,8 +125,6 @@ export const INTENT_LATE_AFTER_MS = 30_000;
 
 /** How long an unresolved intent is kept before it is deleted (AC-099), by the time the indexer has reached. */
 export const INTENT_EXPIRY_MS = 24 * 60 * 60 * 1_000;
-/** The same for one whose transaction is still open in the account's history: it can land after that day. */
-export const INTENT_OPEN_EXPIRY_MS = 14 * INTENT_EXPIRY_MS;
 
 // Published wire contracts. Semantic request checks keep their ordered route refusals.
 export const socialIntentRequestSchema = z.strictObject({

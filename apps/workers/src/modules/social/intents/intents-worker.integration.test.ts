@@ -426,14 +426,17 @@ test("regression: an intent never expires while its commit is on the chain or ma
       `INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, presale_id, idempotency_key, created_at_ms)
        VALUES (gen_random_uuid(), $1, 'commit', 'submitted', $2, $3, 'commit:' || $2, $4)`, [A.nova, digest, P.open, atMs]);
     // A worker that comes back finds more landed commits than one batch holds, and one nobody can say the end of.
-    const landed = Array.from({ length: 3 }, (_, index) => activity({ digest: `InBacklog${index + 2}`.padEnd(44, "1"), actor: W.nova, timestamp_ms: OLD + MINUTE }));
+    const landed = Array.from({ length: 3 }, (_, index) => activity({ digest: `LgBack${index + 2}`.padEnd(44, "1"), actor: W.nova, timestamp_ms: OLD + MINUTE }));
     await seedChainRead(admin, { activity: landed });
-    for (const { digest } of landed) await intent({ digest, account: A.nova, registeredMs: OLD });
+    for (const { digest } of landed) {
+      await intent({ digest, account: A.nova, registeredMs: OLD });
+      await log(digest, OLD);
+    }
     const [open, over, behind] = ["LgSent", "LgPast", "InBehind"].map((name) => name.padEnd(44, "1")) as [string, string, string];
     await intent({ digest: open, account: A.nova, registeredMs: OLD });
     await log(open, OLD);
-    await intent({ digest: over, account: A.nova, registeredMs: NOW - 15 * 24 * HOUR });
-    await log(over, NOW - 15 * 24 * HOUR);
+    await intent({ digest: over, account: A.nova, registeredMs: NOW - 60 * 24 * HOUR });
+    await log(over, NOW - 60 * 24 * HOUR);
     await intent({ digest: behind, account: A.nova, registeredMs: NOW - 25 * HOUR });
     const left = async () => (await statuses()).map(({ tx_digest, status }) => `${tx_digest.replace(/1+$/, "")} ${status}`).sort();
 
@@ -441,15 +444,16 @@ test("regression: an intent never expires while its commit is on the chain or ma
     let now = NOW;
     const running = worker(() => now, intentSteps({ batchSize: 1 }));
     await pass(running);
-    assert.deepEqual(await left(), ["InBacklog2 applied", "InBacklog3 pending", "InBacklog4 pending", "InBehind pending", "LgSent pending"]);
+    assert.deepEqual(await left(), ["InBehind pending", "LgBack2 applied", "LgBack3 pending", "LgBack4 pending", "LgPast pending", "LgSent pending"]);
     await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline IN ('market', 'presale')", [NOW]);
     for (let turn = 0; turn < 2; turn += 1) {
       now += 11 * MINUTE;
       await pass(running);
     }
-    assert.deepEqual(await left(), ["InBacklog2 applied", "InBacklog3 applied", "InBacklog4 applied", "LgSent pending"]);
-    const { rows } = await admin.query("SELECT DISTINCT state FROM social_transactions WHERE digest = ANY($1)", [[open, over]]);
-    assert.deepEqual(rows, [{ state: "submitted" }], "only the API, which can ask the chain, calls one failed");
+    assert.deepEqual(await left(), ["LgBack2 applied", "LgBack3 applied", "LgBack4 applied", "LgPast pending", "LgSent pending"], "without its intent nobody could close the history of one that is open");
+    const states = async (digests: readonly string[]) => (await admin.query("SELECT DISTINCT state FROM social_transactions WHERE digest = ANY($1)", [digests])).rows;
+    assert.deepEqual(await states([open, over]), [{ state: "submitted" }], "only the API, which can ask the chain, calls one failed");
+    assert.deepEqual(await states(landed.map(({ digest }) => digest)), [{ state: "confirmed" }]);
   }));
 
 test("T-026-AC-6 (AC-099, AC-130): a 25-hour-old pending intent is deleted, and no worker line carries a why", { skip }, (context) =>

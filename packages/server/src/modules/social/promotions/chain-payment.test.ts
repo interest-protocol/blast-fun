@@ -70,11 +70,9 @@ test("regression: a missing payment is unpaid only once Sui can no longer run it
   assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => false), ["unknown"], "it stays open");
   assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => { throw new Error("no answer"); }), ["unknown"]);
   const days = (count: number) => ({ missingAtMs: expiresAt.getTime() + count * 86_400_000 });
-  assert.deepEqual(await ask(days(4), async () => false), ["unknown"]);
-  assert.deepEqual(await ask(days(4.1), async () => false), ["unpaid", "abandoned"], "a node that never says which epochs it holds");
-  assert.deepEqual(await ask(days(7), async () => false), ["unpaid", "abandoned"]);
-  assert.deepEqual(await ask(days(8), async () => false), ["unknown"], "it may have dropped a payment that did land");
-  assert.deepEqual(await ask(days(8), async () => true), ["unpaid", "abandoned"], "one that still holds those epochs proves it at any age");
+  // Astra, 2026-12-31: signed for five days, a payment could still run when four had gone by.
+  for (const count of [4.1, 7, 8]) assert.deepEqual(await ask(days(count), async () => false), ["unknown"], "days that went by prove nothing");
+  assert.deepEqual(await ask(days(8), async () => true), ["unpaid", "abandoned"], "a node that still holds its epochs proves it at any age");
 
   // Without a stand-in it is the payment's own epochs that say so, on the node the server reads.
   let epoch = "1333";

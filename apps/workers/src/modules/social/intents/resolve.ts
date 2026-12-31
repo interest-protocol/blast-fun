@@ -1,7 +1,7 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { activityEntryId, FEED_ENTRY_SOURCES, type FeedEntrySource } from "@blast/core/modules/social/contracts/feed-entries.ts";
-import { INTENT_EXPIRY_MS, INTENT_LATE_AFTER_MS, INTENT_OPEN_EXPIRY_MS, type SocialIntentAction } from "@blast/core/modules/social/contracts/intents.ts";
+import { INTENT_EXPIRY_MS, INTENT_LATE_AFTER_MS, type SocialIntentAction } from "@blast/core/modules/social/contracts/intents.ts";
 import { doTheSameDescriptor } from "@blast/core/modules/social/items/do-the-same.ts";
 import { SHOWN_PRESALES, SHOWN_FEED_ENTRIES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { entryBranchFilterSql, entryIdBranch } from "@blast/core/modules/social/read-model/entries.ts";
@@ -143,10 +143,10 @@ const ACTION_KIND: Readonly<Record<SocialIntentAction, string>> = {
  * it by accident later (AC-099). Two kinds stay:
  *
  * - One the indexer has shown, which only waits for its turn in the batch.
- * - One whose commit is still open in the transaction log (R3-27), for 14 days:
- *   its transaction can still land. Time proves no failure, so nothing here
- *   writes one: the API closes the log row once it knows that the transaction
- *   can't run (`settle-unanswered-buys.ts`).
+ * - One whose commit is still open in the transaction log (R3-27), however
+ *   old: its transaction may have landed or can still land. Time proves no
+ *   failure, so nothing here writes one: the API closes the log row once it
+ *   knows its end (`settle-unanswered-buys.ts`), and needs the intent for it.
  *
  * The cutoff is compared against the column, not against a derived epoch, so
  * `social_intents_pending_idx` range-scans it: the sweep then costs what that
@@ -156,8 +156,8 @@ const EXPIRE_SQL = `DELETE FROM social_intents i
   WHERE i.status = 'pending' AND i.registered_at < to_timestamp($1::numeric / 1000)
     AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity a WHERE a.digest = i.tx_digest
       AND a.kind = CASE i.action ${Object.entries(ACTION_KIND).map(([action, kind]) => `WHEN '${action}' THEN '${kind}'`).join(" ")} END)
-    AND (i.registered_at < to_timestamp($2::numeric / 1000) OR NOT EXISTS (SELECT 1 FROM social_transactions t
-      WHERE t.account_id = i.account_id AND t.idempotency_key = i.action || ':' || i.tx_digest AND t.state = 'submitted'))`;
+    AND NOT EXISTS (SELECT 1 FROM social_transactions t
+      WHERE t.account_id = i.account_id AND t.idempotency_key = i.action || ':' || i.tx_digest AND t.state = 'submitted')`;
 
 for (const source of FEED_ENTRY_SOURCES) assertChainReadThroughViews(sourceSql(source));
 assertChainReadThroughViews(BATCH_SQL);
@@ -353,8 +353,7 @@ async function expiryStep(
 ): Promise<Readonly<{ report: SocialWorkerStepReport; at: number }>> {
   if (lastRun !== null && nowMs - lastRun.at < INTENT_EXPIRY_EVERY_MS) return { report: {}, at: lastRun.at };
   // An indexer that is behind may not have shown the transaction yet.
-  const reachedMs = Math.min(nowMs, indexedMs);
-  await tx.write("social_intents", EXPIRE_SQL, [reachedMs - INTENT_EXPIRY_MS, reachedMs - INTENT_OPEN_EXPIRY_MS]);
+  await tx.write("social_intents", EXPIRE_SQL, [Math.min(nowMs, indexedMs) - INTENT_EXPIRY_MS]);
   return { report: {}, at: nowMs };
 }
 

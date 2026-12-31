@@ -1,6 +1,6 @@
 import { toBase64 } from "@mysten/sui/utils";
 
-import { MISSING_PROVES_UNSENT_FOR_MS, SEND_SETTLES_WITHIN_MS } from "@blast/core/lib/sui/sent-transaction.ts";
+import { SEND_SETTLES_WITHIN_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import type { PostgresSponsorExecutions, SponsorExecutionRow } from "@blast/server/modules/sponsor/executions.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { findPresaleTransaction, presaleNodeClient } from "@blast/server/modules/sponsor/runtime.ts";
@@ -23,15 +23,11 @@ export const holdsNextPayment = (payment: ChainPayment, { expiresAt }: Pick<Sent
 const neverRuns = ({ digest, txBytes }: SentPayment, signal: AbortSignal): Promise<boolean> =>
   expiredWithoutExecution(presaleNodeClient(), { digest, transaction: toBase64(txBytes) }, signal);
 
-/** Signed bytes are good for two epochs, of a day each. A node this far past their time has ended both, whether or not it says so. */
-const EPOCHS_OVER_AFTER_MS = 4 * 86_400_000;
-
 /**
  * Asks the chain about a payment still in flight, by the digest the server itself registered, and records the
- * answer on its reservation, so it is asked once. Not finding it closes it only when it can no longer run: a node that
- * still holds its two epochs proves it at any age (`expiredWithoutExecution`), and one that does not say what it holds
- * only while it cannot have dropped the payment yet. `settle-unanswered.ts` and `settle-unanswered-buys.ts` ask every
- * minute.
+ * answer on its reservation, so it is asked once. Not finding it closes it only when a node is past the epochs it was
+ * signed for and still holds them, at any age (`expiredWithoutExecution`): the time that went by proves nothing.
+ * `settle-unanswered.ts` and `settle-unanswered-buys.ts` ask every minute.
  */
 export async function chainPayment(
   { signal, store, reservation }: Readonly<{ signal: AbortSignal; store: Pick<PostgresSponsorExecutions, "settle" | "abandon">; reservation: SentPayment }>,
@@ -43,9 +39,7 @@ export async function chainPayment(
   if ("missingAtMs" in found) {
     const sinceMs = found.missingAtMs === null ? null : found.missingAtMs - reservation.expiresAt.getTime();
     if (sinceMs !== null && sinceMs <= SEND_SETTLES_WITHIN_MS) return "unknown";
-    const over = (sinceMs !== null && sinceMs > EPOCHS_OVER_AFTER_MS && sinceMs <= MISSING_PROVES_UNSENT_FOR_MS) ||
-      await dead(reservation, AbortSignal.any([signal, AbortSignal.timeout(4_000)])).catch(() => false);
-    if (!over) return "unknown";
+    if (!await dead(reservation, AbortSignal.any([signal, AbortSignal.timeout(4_000)])).catch(() => false)) return "unknown";
     await store.abandon(reservation.id, new Date());
     return "unpaid";
   }
