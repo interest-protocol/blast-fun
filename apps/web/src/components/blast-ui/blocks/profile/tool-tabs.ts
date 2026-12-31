@@ -1,7 +1,12 @@
 /** The tabs of the profile's own pages and what each list's two columns hold: one place for the pages and for the frames that load before them. */
-export const HISTORY_TABS = ["coins", "wallets", "likes", "transactions"] as const;
+export const HISTORY_TABS = ["visited", "likes", "transactions"] as const;
 export type HistoryTab = (typeof HISTORY_TABS)[number];
+export const HISTORY_TAB_NAMES = { visited: "Visited", likes: "Likes", transactions: "Transactions" } as const;
+/** The lists behind the tabs: Visited holds two, one switch apart. */
+export type HistoryList = "coins" | "wallets" | "likes" | "transactions";
 export const HISTORY_NAMES = { coins: "Coins", wallets: "Wallets", likes: "Likes", transactions: "Transactions" } as const;
+export const VISITED = [{ value: "coins", label: "Coins" }, { value: "wallets", label: "Wallets" }] as const;
+export const historyTabOf = (list: HistoryList): HistoryTab => list === "coins" || list === "wallets" ? "visited" : list;
 export const HISTORY_COLUMNS = {
   coins: ["Coin", "Market cap · Since visit"], wallets: ["Wallet or profile", "Visited"],
   likes: ["Post", "Coin · Liked"], transactions: ["Coin", "Value · Amount"],

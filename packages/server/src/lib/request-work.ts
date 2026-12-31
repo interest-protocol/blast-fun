@@ -180,6 +180,11 @@ export function reserveAfterResponse(lane?: AfterResponseLane): AfterResponseRes
   return (owner as RequestWork).reserveAfterResponse(lane);
 }
 
+/** A load whose answer many requests share. It doesn't end with the request that happened to start it, so it needs a deadline of its own. */
+export function outlivingRequest<T>(load: () => T): T {
+  return owners.exit(load);
+}
+
 /** Read at provider invocation time; fresh background owners have no request signal. */
 export function requestWorkSignal(): AbortSignal | undefined {
   return owners.getStore()?.signal;

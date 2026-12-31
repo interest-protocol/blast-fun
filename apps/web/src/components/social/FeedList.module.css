@@ -1,5 +1,5 @@
 /* The feed (FEATURE-MAP §2.1 `.feed`): a column of post cards, gap 13. Tokens from the canonical UI (tokens.md). */
-.feed { display: flex; flex-direction: column; gap: 0.8125rem; min-width: 0; }
+.feed { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
 
 .list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .list > li { min-width: 0; }
@@ -14,7 +14,7 @@
 
 /* The delay notice (spec AC-042): a quiet notice card above the posts it does not remove. */
 .delayed {
-  margin: 0; padding: 0.8125rem 1.0625rem; border-radius: var(--r-sm);
+  margin: 0; padding: 0.75rem 1rem; border-radius: var(--rd-l);
   background: var(--warn-soft); color: var(--ink-2); font-size: 0.875rem;
 }
 .delayed strong { color: var(--warn); font-weight: 600; }
@@ -23,10 +23,10 @@
 .more { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); font-size: 0.875rem; }
 .more p { margin: 0; }
 /* The next page loading: post cards in the feed's own column and gap, where the posts will land. */
-.moreSkeleton { display: flex; flex-direction: column; align-self: stretch; gap: 0.8125rem; text-align: left; }
-.more > p[role="status"] { padding: 1.3125rem; }
-.more > p[role="alert"] { padding: 1.3125rem 1.3125rem 0; color: var(--ink-2); }
-.end { align-self: stretch; padding: 2.125rem 1.3125rem 1.3125rem; }
+.moreSkeleton { display: flex; flex-direction: column; align-self: stretch; gap: 0.75rem; text-align: left; }
+.more > p[role="status"] { padding: 1rem; }
+.more > p[role="alert"] { padding: 1rem 1rem 0; color: var(--ink-2); }
+.end { align-self: stretch; padding: 2rem 1rem 1rem; }
 /* Scrolling loads the next page; for the keyboard the shared button shows when focused (clipped, it takes no space). */
 [data-blast-ui] .showMore:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -31,6 +31,7 @@ const routes: ReadonlyArray<readonly [string, string, string]> = [
     "../../../app/api/launchpad/market/coins/[coinType]/distributions/route.ts",
     `market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
   ],
+  ["launchpad/market/pads/coins", "../../../app/api/launchpad/market/pads/coins/route.ts", "market/pads/coins"],
   ["launchpad/market/creator-claims", "../../../app/api/launchpad/market/creator-claims/route.ts", "market/creator-claims"],
   ...["cetus", "bluefin"].map((venue) => [`launchpad/market/pools/${venue}/0x${"a".repeat(64)}`, "../../../app/api/launchpad/market/pools/[venue]/[poolId]/route.ts", `market/pools/${venue}/0x${"a".repeat(64)}`] as const),
 ];
@@ -169,7 +170,7 @@ test("selected frontend public routes always use the signed backend without forw
     assert.equal(verifyGatewayRequest(request, secret, quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env)))?.ip, "198.18.0.1");
   }
   assert.equal(forwarded.length, routes.length, "Each frontend read forwards exactly once");
-  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]), routes.map(([path]) => /\/(?:links|distributions)$/.test(path) ? 8_000 : 5_000), "a coin's holder history gets longer than the backend's seven seconds");
+  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]), routes.map(([path]) => /\/(?:links|distributions)$/.test(path) ? 8_000 : 5_000), "only holder history gets a longer relay deadline");
 });
 
 test("only DeFiLlama reporting routes allow anonymous versioned reads", async (t) => {
@@ -221,4 +222,34 @@ test("only DeFiLlama reporting routes allow anonymous versioned reads", async (t
   assert.equal(forwarded.at(-1)!.headers.get("x-blast-partner-key"), "synthetic-key");
   await partnerV1Read(new Request("https://frontend.invalid/api/v1/prices", { headers }));
   assert.equal(forwarded.at(-1)!.url, "https://backend.invalid/api/v1/prices");
+});
+
+test("only a chart's first candle read may be kept five minutes at the edge, and the backend never sees that it is one", async () => {
+  const { createBackendRelay } = await import("./relay.ts");
+  const kept = "public, max-age=0, s-maxage=5, stale-while-revalidate=5";
+  const answer = { status: 200, cache: kept };
+  const seen: string[] = [];
+  const relay = createBackendRelay("https://backend.invalid", "s".repeat(32), {
+    namespace: "a".repeat(64), firstParty: true, clientAddress: () => "198.18.0.1",
+    fetch: (async (input: RequestInfo | URL) => {
+      seen.push(new URL(input instanceof Request ? input.url : String(input)).search);
+      return Response.json({ candles: [] }, { status: answer.status, headers: { "Cache-Control": answer.cache } });
+    }) as typeof fetch,
+  });
+  const market = `https://blast.fun/api/launchpad/market`;
+  const pool = `${market}/pools/cetus/0x${"a".repeat(64)}`;
+  const cache = async (url: string) => (await relay(new Request(url))).headers.get("cache-control");
+
+  assert.equal(await cache(`${pool}/candles?interval=15m&limit=300&opening=1`), "public, max-age=0, s-maxage=5, stale-while-revalidate=295");
+  assert.equal(await cache(`${pool}/candles?interval=15m&limit=300`), kept);
+  assert.deepEqual(seen, ["?interval=15m&limit=300", "?interval=15m&limit=300"]);
+  // Anything else keeps the parameter, which the backend refuses.
+  for (const url of [`${pool}/candles?interval=15m&opening=2`, `${pool}/candles?opening=1&opening=1`, `${pool}/trades?opening=1`]) {
+    assert.equal(await cache(url), kept);
+    assert.match(seen.at(-1)!, /opening=/);
+  }
+  answer.cache = "private, no-store";
+  assert.equal(await cache(`${pool}/candles?interval=15m&opening=1`), "private, no-store");
+  Object.assign(answer, { status: 503, cache: kept });
+  assert.equal(await cache(`${pool}/candles?interval=15m&opening=1`), kept);
 });

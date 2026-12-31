@@ -56,6 +56,22 @@ export function browserMarketDependencies(
   };
 }
 
+/**
+ * `dependencies` for a chart's first candle read, which the edge may answer from candles it kept (`OPENING_CANDLES` in the
+ * relay). `onOld` hears that it did, by the CDN's own word, so a wrong browser clock cannot pass them for fresh ones.
+ */
+export function openingCandles(dependencies: MarketDataDependencies, onOld: () => void): MarketDataDependencies {
+  const fetchOpening = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (!url.pathname.endsWith("/candles")) return dependencies.fetch(url, init);
+    url.searchParams.set("opening", "1");
+    const response = await dependencies.fetch(url, init);
+    if (response.headers.get("x-vercel-cache") === "STALE") onOld();
+    return response;
+  };
+  return { ...dependencies, fetch: fetchOpening as typeof fetch };
+}
+
 /** An answer behind its hint is read once more after this long. */
 export const BEHIND_RETRY_MS = 1_000;
 

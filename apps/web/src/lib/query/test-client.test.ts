@@ -17,3 +17,17 @@ test("query settling times out even when a fixture freezes the wall clock", asyn
     client.clear();
   }
 });
+
+test("query settling passes when a slow render uses the whole budget after the last read ends", async () => {
+  const client = createTestQueryClient();
+  const clock = performance.now.bind(performance);
+  const stop = client.getQueryCache().subscribe(({ query }) => {
+    if (query.state.status !== "success") return;
+    for (const end = clock() + 60; clock() < end;);
+  });
+  const read = client.fetchQuery({ queryKey: ["slow-render-fixture"], queryFn: async () => "done" });
+  await settleQueries(client, 50);
+  assert.equal(await read, "done");
+  stop();
+  client.clear();
+});

@@ -51,7 +51,7 @@
   line-height: 1.5rem;
   white-space: nowrap;
 }
-.readout[data-earlier-candles], .readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
+.readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
 @container (max-width: 720px) {
   .readout[data-latest-bar]:not([data-no-trades]) .readoutTime { display: none; }
 }
@@ -86,6 +86,8 @@
 @container (max-width: 560px) {
   .readout { gap: 0 .5rem; font-size: .75rem; line-height: 1.25rem; }
   .readoutPrices { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 0 .5rem; }
+  /* Long figures ($1.2298K) stand closer, so most phones set the four on one line. */
+  .readoutPrices[data-long] { gap: 0 .375rem; }
   .readoutLine { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; min-width: 0; }
   .readout[data-no-trades] .readoutVolume { display: none; }
 }
@@ -106,6 +108,36 @@
   z-index: 3;
 }
 .latest > * { box-shadow: var(--sh-pop); }
+/* The tool in hand, or the drawing picked: under the readout's row, so neither covers the other. */
+.drawing {
+  position: absolute;
+  inset-block-start: 3rem;
+  inset-inline: 0 4rem;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  inline-size: fit-content;
+  margin-inline: auto;
+  padding: .25rem .25rem .25rem .75rem;
+  border-radius: var(--rd-m);
+  background: var(--card);
+  box-shadow: var(--sh-pop);
+  color: var(--ink);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+/* Only its button takes a click: a line can be placed behind the words. */
+.drawing { pointer-events: none; }
+.drawing > button { pointer-events: auto; }
+/* A handle up there keeps its own place: the bar stands beside it, or halfway down (barPlace). */
+.drawing[data-place~="left"] { margin-inline: .5rem auto; }
+.drawing[data-place~="right"] { margin-inline: auto .5rem; }
+.drawing[data-place~="middle"] { inset-block-start: 50%; }
+.drawing[data-place="upper"] { inset-block-start: 6.75rem; }
+.plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
+/* With a tool in hand a click on a mark places the point under it, and opens no card. */
+.plot:has([data-drawing]) ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 
 
 /* The upper edge stays clear of the graduation label and the price axis. */
@@ -150,5 +182,3 @@
   border-inline-start: 1px dashed var(--side);
   opacity: .65;
 }
-
-:global(dialog) .readout[data-earlier-candles] { display: none; }

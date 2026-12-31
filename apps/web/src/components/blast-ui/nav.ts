@@ -157,9 +157,27 @@ type SearchKey = Readonly<{
 
 /** An open menu owns letters for typeahead and arrows for navigation. */
 export function shortcutBlocked(target: EventTarget | null): boolean {
+  return overlayHasKeys(target) || (target instanceof HTMLElement && !target.closest("[data-closed]") && isField(target));
+}
+
+const isField = (target: HTMLElement) => target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName);
+
+function overlayHasKeys(target: EventTarget | null): boolean {
   if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open], [role="menu"][data-open], [role="listbox"][data-open]')) return true;
   if (!(target instanceof HTMLElement) || target.closest("[data-closed]")) return false;
-  return !!target.closest('[role="dialog"], [role="menu"], [role="listbox"]') || target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName);
+  return !!target.closest('[role="dialog"], [role="menu"], [role="listbox"]');
+}
+
+/**
+ * Cmd+K, or Ctrl+K, opens Search on every page, from a field too. In a field only Cmd+K does: there a Mac's Ctrl+K
+ * deletes to the end of the line. `code` as well as `key`, for a keyboard that does not write Latin letters.
+ */
+export function isSearchCommand(event: SearchKey & Readonly<{ code: string; shiftKey: boolean; target: EventTarget | null }>): boolean {
+  if (event.metaKey === event.ctrlKey || event.altKey || event.shiftKey || event.isComposing || event.repeat || event.defaultPrevented) return false;
+  const letter = event.key.toLowerCase();
+  if (letter !== "k" && (/^[a-z]$/.test(letter) || event.code !== "KeyK")) return false;
+  if (event.ctrlKey && event.target instanceof HTMLElement && isField(event.target)) return false;
+  return !overlayHasKeys(event.target);
 }
 
 export function isSearchShortcut(event: SearchKey): boolean {

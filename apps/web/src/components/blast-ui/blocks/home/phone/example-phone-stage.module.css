@@ -3,6 +3,8 @@
 [data-blast-ui] .frame {
   position: relative;
   isolation: isolate;
+  /* What is fixed inside it stands on this screen, not on the page around it. */
+  contain: layout;
   height: 844px;
   overflow: hidden;
   background: var(--bg);
@@ -26,4 +28,15 @@
 [data-blast-ui] .section {
   margin-top: 16px;
   padding: 0 16px;
+}
+
+/* Home's bars stay where they are while the list goes by under them, as in the app. */
+[data-blast-ui] .over {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+[data-blast-ui] .over > * {
+  pointer-events: auto;
 }

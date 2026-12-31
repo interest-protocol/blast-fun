@@ -23,7 +23,7 @@ import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer
 import { agoText } from "@blast/core/web/format.ts";
 import { CLAIMS_PATH, HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
-import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
+import { EASE_OUT, T2, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { AmountUnit as AmountUnitMark, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
@@ -226,7 +226,7 @@ function RoundsList({
             { opacity: 1, transform: "none" },
           ],
           {
-            duration: 220,
+            duration: T2,
             delay: staggerDelay(index),
             easing: EASE_OUT,
             fill: "backwards",

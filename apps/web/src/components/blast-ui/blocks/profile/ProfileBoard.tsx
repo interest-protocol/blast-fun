@@ -126,7 +126,7 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
  * counts, the row of actions, your own menu, then the wallets.
  */
 export function ProfileIdentity({
-  avatar, name, mark, handle, byline, links, tag, bio, stats, actions, wallets, doors, mutuals,
+  avatar, name, mark, handle, byline, links, tag, bio, stats, address, actions, wallets, doors, mutuals,
 }: Readonly<{
   avatar: ReactNode;
   name: ReactNode;
@@ -144,9 +144,11 @@ export function ProfileIdentity({
   bio?: ReactNode;
   /** The counts row: followers and following. */
   stats?: ReactNode;
+  /** The wallet behind this page, beside the counts. */
+  address?: ReactNode;
   /** Edit and Share (yours), or Follow and Share (someone else's). */
   actions?: ReactNode;
-  /** The wallets behind this page, each with its PnL. */
+  /** Several wallets behind this page, each with its PnL. */
   wallets?: ReactNode;
   /** Settings, Invites and Claims; yours alone. */
   doors?: ReactNode;
@@ -161,9 +163,10 @@ export function ProfileIdentity({
         {handle !== undefined || byline || tag ? <div className={styles.handle}>{handle !== undefined ? <span>@{handle}</span> : null}{byline}{tag}</div> : null}
       </div>
       {bio ? <div className={styles.bio} dir="auto">{bio}</div> : null}
-      {links || stats ? <div className={styles.meta}>
+      {links || stats || address ? <div className={styles.meta}>
         {links ? <div className={styles.links}>{links}</div> : null}
         {stats ? <div className={styles.stats}>{stats}</div> : null}
+        {address}
       </div> : null}
       {actions ? <div className={styles.acts}>{actions}</div> : null}
       {/* Your menu keeps its place while the wallets arrive under it. */}

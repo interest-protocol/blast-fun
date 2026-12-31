@@ -214,7 +214,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
         </CrField>
       </div>
     </Card>
-    <div className={cx("cr-actions cr-sticky-action")}>
+    <div className={cx("cr-actions cr-sticky-action")} data-toast-clear="">
       <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</KitButton>
     </div>
     </>
@@ -294,7 +294,7 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
     </section>
     <LinksField form={form} />
     <Readiness issues={form.issues} state={form.state} />
-    <div className={cx("cr-actions cr-sticky-action")}>
+    <div className={cx("cr-actions cr-sticky-action")} data-toast-clear="">
       <KitButton onClick={() => goToStep("raise")}>Back</KitButton>
       <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</KitButton>
     </div>
@@ -914,7 +914,11 @@ export function CreateForm({
       inert={state.phase === "loading" || state.publishLocked}
       hidden={state.step === "review"}
       id="cr"
-      onClickCapture={(event) => { if (!blockUpload(event)) event.currentTarget.toggleAttribute("data-pointer-reveal", event.detail > 0); }}
+      onClickCapture={(event) => {
+        // A switch clicks its own hidden checkbox after the press; that click says nothing about the pointer.
+        const echo = event.target instanceof Element && event.target.matches('input[aria-hidden="true"]');
+        if (!blockUpload(event) && !echo) event.currentTarget.toggleAttribute("data-pointer-reveal", event.detail > 0);
+      }}
       onKeyDownCapture={(event) => { event.currentTarget.removeAttribute("data-pointer-reveal"); if (event.key === "Enter" || event.key === " ") blockUpload(event); }}
     >
       {state.step === "token" ? <TokenStep form={form} onLogo={onLogo} /> : null}
@@ -927,7 +931,7 @@ export function CreateForm({
           <FeesCard form={form} />
         </FoldList>
         {showRaise ? (
-          <div className={cx("cr-actions cr-sticky-action")}>
+          <div className={cx("cr-actions cr-sticky-action")} data-toast-clear="">
             <KitButton onClick={() => goToStep("token")}>Back</KitButton>
             <KitButton loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} variant="primary">Continue to details</KitButton>
           </div>

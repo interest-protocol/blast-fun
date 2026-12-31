@@ -2,6 +2,7 @@
 
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useEffect, type RefObject } from "react";
+import { T2 } from "./motion-tokens";
 import { prefersReducedMotion, useReducedMotion } from "./use-shell-prefs";
 
 export type SubscribeNotificationArrivals = (listener: () => void) => () => void;
@@ -30,9 +31,9 @@ export function useNotificationFeedback(subscribe: SubscribeNotificationArrivals
           { opacity: 0, transform: "scale(.96)" },
           { opacity: .28, transform: "scale(1)", offset: .25 },
           { opacity: 0, transform: "scale(1.12)" },
-        ], { duration: 240, easing }));
+        ], { duration: T2, easing }));
         if (badge.current && !badge.current.hasAttribute("data-empty")) {
-          animations.push(badge.current.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 200, easing }));
+          animations.push(badge.current.animate([{ opacity: .45 }, { opacity: 1 }], { duration: T2, easing }));
         }
       });
     });

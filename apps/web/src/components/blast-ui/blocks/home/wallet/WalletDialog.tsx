@@ -52,7 +52,7 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
           <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS.filter(({ value }) => offered.includes(value))} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
         <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
-          {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}
+          {activeWallet === undefined ? null : <ActiveWalletLine copies={tab !== "deposit"} wallet={activeWallet} />}
           {children}
         </div>
       </KitDialogPopup>
@@ -60,11 +60,12 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
   );
 }
 
-/** The wallet a panel is for; a press copies its address. As tall before it is read as after. */
-export function ActiveWalletLine({ wallet }: Readonly<{ wallet: HomeWallet | null }>) {
+/** The wallet a panel is for; a press copies its address, or it is plain text where the panel has its own Copy (`copies` false). As tall before it is read as after. */
+export function ActiveWalletLine({ wallet, copies = true }: Readonly<{ wallet: HomeWallet | null; copies?: boolean }>) {
   return (
     <div className={styles.wallet} data-ws-wallet="">
-      {wallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={wallet.label} value={wallet.address} /> : null}
+      {wallet && copies ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={wallet.label} value={wallet.address} /> : null}
+      {wallet && !copies ? <span className={styles.named}>Sui wallet · {wallet.label}</span> : null}
     </div>
   );
 }

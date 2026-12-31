@@ -84,7 +84,7 @@ export function HotCoins({ coins, loading, onOpen, onChoose, title = "Hot", opti
     <div aria-hidden="true" className={clsx(styles.strip, "k-sk-list")}>
       <div className={clsx(styles.heading, "k-sk-visual")}>{title}</div>
       <div className={clsx(styles.rail, "k-sk-visual")} inert>
-        {[0, 1, 2].map((index) => (
+        {[0, 1, 2, 3, 4].map((index) => (
           <div className={actionStyles.card} key={index}>
             <span className={styles.identity}>
               <span className={clsx("k-sk", styles.mark)} />

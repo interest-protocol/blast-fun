@@ -134,7 +134,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .actions { transition: opacity .14s linear; }
+  .actions { transition: opacity var(--t1) linear; }
 }
 
 .sell { display: inline-flex; }

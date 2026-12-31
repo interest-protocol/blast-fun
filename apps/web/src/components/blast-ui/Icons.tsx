@@ -65,6 +65,33 @@ export const ChartLineIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M3 19h18M4 14l5-5 4 3 6-7" /></LineIcon>
 );
 
+/** The chart's other ways to draw a price: hollow candles, bars, a line, a line over a filled area. `ChartLineIcon`, with its base, is the Indicators button's. */
+export const PriceTraceIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="m3 18 6-7 4 4 8-9" /></LineIcon>
+);
+export const HollowCandlesIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M8 3.5V7M8 15v5.5M16 3.5v4M16 17v3.5" /><rect height="8" rx="1" width="5" x="5.5" y="7" /><rect height="9.5" rx="1" width="5" x="13.5" y="7.5" /></LineIcon>
+);
+export const ChartBarsIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M8 4v16M4.5 8H8M8 16h3.5M16 4v16M12.5 14H16M16 8h3.5" /></LineIcon>
+);
+export const ChartAreaIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="m3.5 13.5 5-5 4 3 8-7v15h-17z" /></LineIcon>
+);
+/** The Draw menu's tools: a level across the chart, a line between two points, a measured box. */
+export const PriceLineIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M3 12h6M15 12h6" /><circle cx="12" cy="12" r="2.5" /></LineIcon>
+);
+export const TrendLineIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M7 17 17 7" /><circle cx="5" cy="19" r="2" /><circle cx="19" cy="5" r="2" /></LineIcon>
+);
+export const MeasureIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="m3.5 15.5 12-12 5 5-12 12zM7 12l2 2M10 9l2 2M13 6l2 2" /></LineIcon>
+);
+export const CameraIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M8.2 6.5 9.5 4.5h5l1.3 2h2.7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" /><circle cx="12" cy="13" r="3.5" /></LineIcon>
+);
+
 /** A coin whose place someone paid for: a megaphone, on the coin and in its Promote card. */
 export const BoostedIcon = (p: IconProps) => (
   <LineIcon {...p} strokeWidth="2"><path d="M11 5.5a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 3.5v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 13.5H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM6 13.5a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4 8 8 0 0 1-1.6-4.8M8 5.5v8" /></LineIcon>

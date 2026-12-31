@@ -47,10 +47,9 @@ function PaidWallets({ rows, unnamed }: Readonly<{ rows: readonly LaunchRecipien
 }
 
 /** Only the body locks while publishing. Reading a setting or copying a recipient stays available. */
-export function LaunchSection({ aside, children, icon, locked, name, open, onToggle, value, warning }: Readonly<{
+export function LaunchSection({ aside, children, locked, name, open, onToggle, value, warning }: Readonly<{
   aside?: ReactNode;
   children: ReactNode;
-  icon?: ReactNode;
   locked: boolean;
   name: string;
   open: boolean;
@@ -60,7 +59,7 @@ export function LaunchSection({ aside, children, icon, locked, name, open, onTog
 }>) {
   const id = useId();
   return (
-    <FormSection data-advanced-panel="" icon={icon} id={id} label={name} open={open} value={value} warning={warning} onToggle={() => {
+    <FormSection data-advanced-panel="" id={id} label={name} open={open} value={value} warning={warning} onToggle={() => {
       onToggle();
       if (!open) revealControl(id);
     }}>

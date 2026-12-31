@@ -404,17 +404,17 @@
 .surface {
   opacity: 1;
   transform: none;
-  transition: opacity 160ms cubic-bezier(.23,1,.32,1), transform 200ms cubic-bezier(.23,1,.32,1), display 200ms allow-discrete, overlay 200ms allow-discrete;
+  transition: opacity var(--t1) cubic-bezier(.23,1,.32,1), transform var(--t2) cubic-bezier(.23,1,.32,1), display var(--t2) allow-discrete, overlay var(--t2) allow-discrete;
 }
-.surface:not([open]) { opacity: 0; transform: translateY(8px); transition-duration: 140ms; }
-.surface::backdrop { opacity: 1; transition: opacity 160ms cubic-bezier(.23,1,.32,1), display 160ms allow-discrete, overlay 160ms allow-discrete; }
+.surface:not([open]) { opacity: 0; transform: translateY(8px); transition-duration: var(--t1); }
+.surface::backdrop { opacity: 1; transition: opacity var(--t1) cubic-bezier(.23,1,.32,1), display var(--t1) allow-discrete, overlay var(--t1) allow-discrete; }
 .surface:not([open])::backdrop { opacity: 0; }
 @starting-style {
   .surface[open] { opacity: 0; transform: translateY(8px); }
   .surface[open]::backdrop { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .surface { transition: opacity 120ms linear, display 120ms allow-discrete, overlay 120ms allow-discrete; }
+  .surface { transition: opacity var(--t1) linear, display var(--t1) allow-discrete, overlay var(--t1) allow-discrete; }
   .surface, .surface:not([open]) { transform: none; }
   @starting-style { .surface[open] { transform: none; } }
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 32;
+export const RATE_POLICY_REGISTRY_VERSION = 33;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -78,12 +78,11 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_allowlist_read",
   "presale_sponsor_ip",
   "presale_sponsor_global",
-  "mayan_bridge_out_account_daily",
-  "mayan_bridge_out_global_daily",
   "presale_sponsor_exec_ip",
   "presale_sponsor_exec_global",
   "presale_sponsor_account_daily",
   "presale_sponsor_bad_signature",
+  "presale_sponsor_failure",
   "presale_api_key_ip",
 ] as const;
 
@@ -128,6 +127,9 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_me_read",
   "social_app_wallet",
   "social_app_session",
+  "social_app_perps",
+  "social_app_perps_market",
+  "social_app_trending",
   "social_auth_failure",
 ] as const;
 
@@ -519,15 +521,15 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   // review H2): two are tolerated; the third expires the reservation. The
   // window outlives a reservation (about 140 s).
   presale_sponsor_bad_signature: presalePolicy("presale_sponsor_bad_signature", "attempt", 2, 3_600),
+  // A reservation counts once toward the failed-sponsorship alerts, however
+  // often it is retried.
+  presale_sponsor_failure: presalePolicy("presale_sponsor_failure", "attempt", 1, 86_400),
   // Agent API key lookups per client IP (review M2), counted in memory before
   // the key is read from the primary: a forged key of the right shape passes
   // the API gate. Above an agent's allowlist reads (120 / min per key).
   presale_api_key_ip: presalePolicy("presale_api_key_ip", "ip", 300, 60),
   // The platform-wide daily caps are set in createRatePolicyRegistry (configurable).
   presale_sponsor_global: presalePolicy("presale_sponsor_global", "global", DEFAULT_PRESALE_SPONSOR_DAILY_CAP, 86_400),
-  // Dev-only reverse bridges have independent gas budgets.
-  mayan_bridge_out_account_daily: presalePolicy("mayan_bridge_out_account_daily", "account", 10, 86_400),
-  mayan_bridge_out_global_daily: presalePolicy("mayan_bridge_out_global_daily", "global", 100, 86_400),
   presale_sponsor_exec_global: presalePolicy("presale_sponsor_exec_global", "global", DEFAULT_PRESALE_SPONSOR_EXEC_DAILY_CAP, 86_400),
 });
 
@@ -629,6 +631,12 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_app_wallet: socialPolicy("social_app_wallet", "account", 120, 60),
   // One gate cookie lasts two hours; the rest covers restarts and a second phone.
   social_app_session: socialPolicy("social_app_session", "account", 20, 600),
+  // The order book of the market on screen, every second.
+  social_app_perps: socialPolicy("social_app_perps", "account", 180, 60),
+  // The open market every second and the list every five, with room for a person who goes through markets and intervals.
+  social_app_perps_market: socialPolicy("social_app_perps_market", "account", 240, 60),
+  // The page on screen every five seconds, with room for a person who scrolls far.
+  social_app_trending: socialPolicy("social_app_trending", "account", 120, 60),
   // Review L4: wallet session cookies that name no live session, per client
   // IP, counted in memory. Each costs a session lookup on the primary; once
   // full, a cookie is not looked up until the window ends. A stale cookie is

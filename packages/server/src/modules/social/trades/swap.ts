@@ -82,7 +82,7 @@ export type ExecutedTrade = Readonly<{
 }>;
 
 export interface TradeLookup {
-  /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject. */
+  /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject, and so does an answer about another transaction or one with no checkpoint. */
   executed(digest: string, signal?: AbortSignal): Promise<ExecutedTrade | null>;
 }
 
@@ -100,7 +100,10 @@ export function fullnodeTradeLookup(client: () => Pick<ClientWithCoreApi, "core"
       const transaction = result.Transaction ?? result.FailedTransaction;
       const sender = transaction?.transaction?.sender;
       const effects = transaction?.effects;
-      if (!transaction || !effects || typeof sender !== "string") return null;
+      // An answer about another transaction, or one that is not final yet, settles nothing, and it does not mean unknown either.
+      if (!transaction || !effects || typeof sender !== "string" || effects.transactionDigest !== digest || transaction.checkpoint == null) {
+        throw new Error("The node did not answer about this transaction.");
+      }
       const used = effects.gasUsed;
       const gas = BigInt(used.computationCost) + BigInt(used.storageCost) - BigInt(used.storageRebate);
       const error = effects.status.error;
@@ -272,6 +275,9 @@ function shortBalance(reason: SocialTradeBalanceFailure["reason"], coinType: str
   return { code: "insufficient_balance", balanceFailure: { reason, coin_type: coinType, required_atoms: required.toString(), available_atoms: available.toString() } };
 }
 
+/** Whether the wallet may pay the network fee, and the most it may cost; null from a page that only says yes. */
+type FeeConsent = Readonly<{ accepted: boolean; maxMist: bigint | null }>;
+
 /** A swap ending that is not a trade answer: the fee prompt, carried to the route's error. */
 class FeeRequired extends Error {
   readonly feeMist: bigint;
@@ -353,7 +359,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return { payer: "wallet", bytes, reservationId: null, expiresAtMs: now() + WALLET_TRADE_TTL_MS };
   }
 
-  async function sponsoredSwap(quote: SealedTradeQuote, caller: SocialCaller, kind: Uint8Array, ip: string, signal: AbortSignal, gas: bigint, acceptFee: boolean): Promise<Built | null> {
+  async function sponsoredSwap(quote: SealedTradeQuote, caller: SocialCaller, kind: Uint8Array, ip: string, signal: AbortSignal, gas: bigint, consent: FeeConsent): Promise<Built | null> {
     const sender = quote.sender;
     try {
       const sponsored = await dependencies.sponsor().sponsor({
@@ -370,7 +376,8 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     } catch (error) {
       // The sponsor refused or is down (its code is the sponsor's, never shown): the wallet may pay instead.
       recordMetric("social.trade", { step: "sponsor", outcome: "unavailable", code: (error as { code?: unknown }).code === undefined ? "error" : String((error as { code?: unknown }).code) });
-      if (!acceptFee) throw new FeeRequired(gas);
+      // Asked before anything is recorded, so the next press starts clean.
+      if (!consent.accepted || (consent.maxMist !== null && walletTradeGasBudget(gas) > consent.maxMist)) throw new FeeRequired(gas);
       return null;
     }
   }
@@ -378,7 +385,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
   async function build(
     quote: SealedTradeQuote,
     caller: SocialCaller,
-    acceptFee: boolean,
+    consent: FeeConsent,
     ip: string,
     signal: AbortSignal,
   ): Promise<Built | Refusal> {
@@ -414,18 +421,18 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
       return "pool_unavailable";
     }
 
-    const sponsored = await sponsoredSwap(quote, caller, kind, ip, signal, gas, acceptFee);
+    const sponsored = await sponsoredSwap(quote, caller, kind, ip, signal, gas, consent);
     if (sponsored) return sponsored;
 
     return buildWalletSwap(quote, chain, router, held, price, gas, signal);
   }
 
   async function swapInput(request: Request) {
-    const body = await readSocialJson(request, ["quote_id", "amount_in", "min_out", "idempotency_key"], ["accept_fee"]);
+    const body = await readSocialJson(request, ["quote_id", "amount_in", "min_out", "idempotency_key"], ["accept_fee", "max_fee_mist"]);
     const parsed = socialInput(socialTradeInputSchema, body);
     const { quote_id: quoteId, amount_in: amountIn, min_out: minOutText, idempotency_key: key } = parsed;
-    const acceptFee = parsed.accept_fee === true;
-    return { quoteId, amountIn, minOutText, key, acceptFee };
+    const consent: FeeConsent = { accepted: parsed.accept_fee === true, maxMist: parsed.max_fee_mist === undefined ? null : BigInt(parsed.max_fee_mist) };
+    return { quoteId, amountIn, minOutText, key, consent };
   }
 
   async function boundQuote(quoteId: string, accountId: string, amountIn: string, minOutText: string, caller: SocialCaller): Promise<SealedTradeQuote> {
@@ -439,13 +446,13 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return quote;
   }
 
-  async function buildCurrentQuote(quote: SealedTradeQuote, blastFeeBps: number, createdAtMs: number, caller: SocialCaller, acceptFee: boolean, context: SocialRequestContext): Promise<Built | Refusal> {
+  async function buildCurrentQuote(quote: SealedTradeQuote, blastFeeBps: number, createdAtMs: number, caller: SocialCaller, consent: FeeConsent, context: SocialRequestContext): Promise<Built | Refusal> {
     let outcome: Built | Refusal;
     // A quote priced at another Blast fee rate than the one charged now is stale: the trade asks for a new quote.
     if (createdAtMs >= quote.expiresAtMs || quote.blastFeeBps !== blastFeeBps) outcome = "quote_expired";
     else {
       try {
-        outcome = await build(quote, caller, acceptFee, context.client.rateKey, context.request.signal);
+        outcome = await build(quote, caller, consent, context.client.rateKey, context.request.signal);
       } catch (error) {
         if (!(error instanceof FeeRequired)) throw error;
         recordMetric("social.trade", { step: "create", outcome: "fee_required" });
@@ -457,7 +464,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
   }
 
   async function create(context: SocialRequestContext): Promise<Response> {
-    const { quoteId, amountIn, minOutText, key, acceptFee } = await swapInput(context.request);
+    const { quoteId, amountIn, minOutText, key, consent } = await swapInput(context.request);
     const accountId = context.account!.account_id;
     const caller = context.caller!;
     const quoteDigest = createHash("sha256").update(quoteId).digest();
@@ -492,7 +499,7 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
       usd: inCoin && inCoin.usdPrice !== null ? atomsToUsd(quote.amountIn.toString(), inCoin.decimals, inCoin.usdPrice) : null,
     };
 
-    const outcome = await buildCurrentQuote(quote, blastFeeBps, createdAtMs, caller, acceptFee, context);
+    const outcome = await buildCurrentQuote(quote, blastFeeBps, createdAtMs, caller, consent, context);
 
     const { built, refusal, balanceFailure } = preparationFacts(outcome);
     const digest = built ? TransactionDataBuilder.getDigestFromBytes(built.bytes) : null;

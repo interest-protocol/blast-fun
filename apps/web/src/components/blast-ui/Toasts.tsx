@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ComponentProps, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -80,6 +80,9 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
+/** Down, towards the edge it came from, or off either side: on a phone it stands in the middle. */
+const SWIPE_AWAY: ComponentProps<typeof Toaster>["swipeDirections"] = ["bottom", "left", "right"];
+
 /** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` stands beside the link of the viewer's own buys. */
 export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
@@ -96,6 +99,7 @@ export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ ch
           gap={GAP}
           hotkey={NO_HOTKEY}
           position="bottom-right"
+          swipeDirections={SWIPE_AWAY}
           toastOptions={{ unstyled: true, className: styles.toast, classNames: TOAST_CLASSES }}
           visibleToasts={3}
         />

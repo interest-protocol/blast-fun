@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, mock } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
-beforeEach(() => fastTimeouts());
+/** A step may take 15 seconds or longer (`ANSWER_MS`, `STEP_MS`). */
+beforeEach(() => fastTimeouts(undefined, 15_000));
 afterEach(() => mock.restoreAll());
 
 import { bcs } from "@mysten/sui/bcs";
@@ -30,12 +31,12 @@ const WALLET = normalizeSuiAddress("0xe3b");
 const COIN = "0x0000000000000000000000000000000000000000000000000000000000000b0b::bee::BEE";
 const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 
-function bytesFor(sender: string, owner = SPONSOR): Uint8Array {
+function bytesFor(sender: string, owner = SPONSOR, budget = 2_000_000n): Uint8Array {
   return bcs.TransactionData.serialize({
     V1: {
       kind: { ProgrammableTransaction: { inputs: [], commands: [] } },
       sender,
-      gasData: { payment: [], owner, price: 750n, budget: 2_000_000n },
+      gasData: { payment: [], owner, price: 750n, budget },
       expiration: { None: true },
     },
   }).toBytes();
@@ -157,7 +158,7 @@ test("a trade the wallet pays for executes on the fullnode", async () => {
   const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
   const result = await runTrade(
     { api: api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }]), client: fullnode(executed), signer: signer() },
-    { ...request, acceptFee: true },
+    { ...request, maxFeeMist: "2000000" },
   );
   assert.equal(result.status, "traded");
   assert.deepEqual(executed, [BYTES]);
@@ -169,6 +170,44 @@ test("a trade the wallet pays for executes on the fullnode", async () => {
   );
   assert.equal(walletSession.status, "traded", "a wallet that answers the bytes it was given sends them");
   assert.deepEqual(executed, [BYTES, BYTES]);
+});
+
+test("a yes to one network fee never pays a higher one: the new fee is asked about, and nothing is signed", async () => {
+  const run = async (budget: bigint, maxFeeMist: string) => {
+    const bytes = bytesFor(WALLET, WALLET, budget);
+    const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null, transaction_bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes) });
+    const wallet = signer();
+    const executed: Uint8Array[] = [];
+    const result = await runTrade({ api: api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }]), client: fullnode(executed), signer: wallet }, { ...request, maxFeeMist });
+    return { result, signed: wallet.signed.length, sent: executed.length };
+  };
+  assert.deepEqual(await run(12_000_000n, "3000000"), { result: { status: "fee_required", feeMist: "10000000", requiredMist: "12000000" }, signed: 0, sent: 0 });
+  assert.equal((await run(3_000_001n, "3000000")).signed, 0);
+  assert.deepEqual([(await run(3_000_000n, "3000000")).sent, (await run(12_000_000n, "12000000")).sent], [1, 1], "the agreed fee is paid, and so is the new one once it is agreed to");
+});
+
+test("the bytes say who pays: a wallet asked for the fee without a yes is asked first, also when the answer names no payer", async () => {
+  const bytes = bytesFor(WALLET, WALLET, 3_000_000n);
+  const own = trade({ network_fee: null, reservation_id: null, transaction_bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes) });
+  const wallet = signer();
+  assert.equal((await runTrade({ api: api({ status: 201, body: own }), client: fullnode(), signer: wallet }, request)).status, "fee_required");
+  assert.equal((await runTrade({ api: api({ status: 201, body: own }), client: fullnode(), signer: wallet }, { ...request, maxFeeMist: "2999999" })).status, "fee_required");
+  assert.deepEqual(wallet.signed, []);
+});
+
+test("the agreed maximum goes to the server, and one that does not know it is never asked without it", async () => {
+  const own = trade({ network_fee: { payer: "wallet", label: "Paid from your SUI" }, reservation_id: null });
+  const calls: Call[] = [];
+  const knows = api({ status: 201, body: own }, [{ ...own, status: "confirmed", amount_out_filled: own.amount_out, transaction_bytes: null }], calls);
+  const old = { ...knows, fetch: (async (url: string, init?: RequestInit) =>
+    String(init?.body).includes("max_fee_mist") ? (calls.push({ url, body: "refused" }), Response.json({ error: { code: "invalid_request", message: "x" } }, { status: 400 })) : knows.fetch(url, init)) as typeof fetch };
+  assert.equal((await runTrade({ api: knows, client: fullnode(), signer: signer() }, { ...request, maxFeeMist: "2000000" })).status, "traded");
+  assert.deepEqual([(calls[0]!.body as { max_fee_mist?: string }).max_fee_mist, calls.filter(({ url }) => url === SOCIAL_TRADES_PATH).length], ["2000000", 1]);
+  calls.length = 0;
+  const wallet = signer();
+  const refused = await runTrade({ api: old, client: fullnode(), signer: wallet }, { ...request, maxFeeMist: "2000000" });
+  assert.deepEqual(refused, { status: "failed", message: "Your wallet can’t pay the network fee right now. Nothing was sent. Try again in a few minutes. Code: not_sent.", code: "not_sent", trade: null });
+  assert.deepEqual([calls.map(({ body }) => body), wallet.signed], [["refused"], []], "one request, and nothing to sign");
 });
 
 test("nothing is executed unsigned, nothing signed that the server did not build, nothing sent that the wallet rebuilt (R3-31-AC-7)", async () => {

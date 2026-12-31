@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { cashCoinOf, coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
@@ -233,13 +233,31 @@ const WALLET: PortfolioSummary = {
   wallet: { sui: { units: 140.1, usd: 507.16 }, usdc: { units: 0.0004, usd: null } },
 };
 
+test("phone and desktop open the exact holding even when tickers match and prices are hidden", () => {
+  const coins = [COIN, { ...UNPRICED, symbol: COIN.symbol, presale_id: "sale" }];
+  for (const hidden of [true, false]) {
+    const [sui, usdc, ...held] = walletBalances(WALLET, coins, hidden);
+    for (const [pay, row, type] of [["sui", sui, SUI_COIN_TYPE], ["usdc", usdc, USDC_COIN_TYPE]] as const) {
+      const desktop = cashCoinOf(pay, WALLET.wallet![pay], hidden);
+      assert.equal(row?.key, type);
+      assert.equal(row?.href, `/coin/${encodeURIComponent(type)}`);
+      assert.equal(row?.href, desktop.href);
+      assert.equal(row?.name, desktop.name);
+      assert.equal(row?.logo, desktop.logo);
+    }
+    assert.deepEqual(held.map(row => row.href), coins.map(coin => portfolioCoinOf(coin, hidden).href));
+    assert.deepEqual(held.map(row => row.href), coins.map(coin => `/coin/${encodeURIComponent(coin.coin_type)}`));
+    assert.equal(held[1]?.presaleId, "sale");
+  }
+});
+
 test("the wallet sheet lists cash and then every coin, so its lines add up to the total over them", () => {
   const rows = walletBalances(WALLET, [COIN, UNPRICED], false);
-  assert.deepEqual(rows.map((row) => row.key), ["SUI", "USDC", STONE, "0xdef::fog::FOG"]);
-  assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", pay: "SUI", amount: "140.1", usd: "$507.16" });
+  assert.deepEqual(rows.map((row) => row.key), [SUI_COIN_TYPE, USDC_COIN_TYPE, STONE, "0xdef::fog::FOG"]);
+  assert.deepEqual([rows[0]?.pay, rows[0]?.amount, rows[0]?.usd], ["SUI", "140.1", "$507.16"]);
   // Dust reads as the amount it is, never 0.00, and no price means no dollar figure.
-  assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", pay: "USDC", amount: "0.0004", usd: null });
-  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", verified: false, icon: null, amount: "1,000", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
+  assert.deepEqual([rows[1]?.pay, rows[1]?.amount, rows[1]?.usd], ["USDC", "0.0004", null]);
+  assert.deepEqual(rows[2], { key: STONE, toneKey: STONE, symbol: "STONE", name: "Stone Cut", presaleId: undefined, href: "/coin/0xabc%3A%3Astone%3A%3ASTONE", verified: false, logo: null, amount: "1,000", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
   assert.equal(rows[3]?.usd, null);
   // Hidden amounts hide every line, and there are no lines before the balances are read.
   assert.deepEqual([...new Set(walletBalances(WALLET, [COIN], true).map((row) => row.amount))], ["\u2022\u2022\u2022\u2022"]);

@@ -6,10 +6,12 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { git } from './eslint/git-env.mjs';
 import {
-  baseRef, fileOf, ledgerAt, ledgerGrowth, ledgerOnDisk, lists, renames, resolves,
+  baseRef, fileOf, ledgerAt, ledgerGrowth, ledgerOnDisk, isOfKind, lists, newKinds, renames, resolves,
 } from './eslint/ledger-growth.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const DETECTOR = 'apps/web/scripts/layout-faults.browser.ts';
 
 // Every ledger, and the sentence each one's growth should provoke.
 // Each already states in its
@@ -33,9 +35,13 @@ const LEDGERS = [
     fix: 'use the shared pattern from blast-ui; do not ledger a new hand-rolled one' },
   { path: 'scripts/eslint/own-figures-legacy.json',
     fix: 'use a shared figure writer; do not ledger a new hand-written one' },
-  { path: 'apps/web/scripts/layout-faults-legacy.json',
+  { path: 'scripts/eslint/watched-ref-legacy.json',
+    fix: 'keep the element in state and return its setter as the ref; do not ledger a new hook' },
+  { path: 'apps/web/scripts/layout-faults-legacy.json', detector: DETECTOR,
     fix: 'mend the screen; do not ledger a new fault' },
-  { path: 'apps/web/e2e/pages/faults-legacy.json',
+  { path: 'apps/web/src/components/blast-ui/spacing-legacy.json',
+    fix: 'use a step of the spacing scale; do not ledger a new value' },
+  { path: 'apps/web/e2e/pages/faults-legacy.json', detector: DETECTOR,
     fix: 'mend the page; do not ledger a new fault' },
   { path: 'apps/web/e2e/not-in-ci.json',
     fix: 'bring the browser test up to date; do not take one out of CI' },
@@ -232,7 +238,8 @@ test('fileOf finds the path in every ledger entry that has one', () => {
   // check fails with no way through but deleting an entry the move did not fix. The
   // extension list left out `.json` and plain `.js`, and the identity ledger records four
   // of those. Derived from the ledgers, so a new shape in one of them fails here.
-  const entries = LEDGERS.flatMap(({ path }) => {
+  // A detector's ledger names screens and the words on them.
+  const entries = LEDGERS.filter(({ detector }) => !detector).flatMap(({ path }) => {
     const ledger = ledgerOnDisk(ROOT, path);
     return ledger ? Object.values(lists(ledger)).flat() : [];
   });
@@ -247,7 +254,7 @@ test('fileOf finds the path in every ledger entry that has one', () => {
   }
 });
 
-for (const { path, fix, reword = false } of LEDGERS) {
+for (const { path, fix, detector, reword = false } of LEDGERS) {
   test(`${path} does not grow against the branch it merges into`, (t) => {
     const base = baseRef(ROOT);
     if (!base) return t.skip('no base ref; the CI guard above is what keeps this honest');
@@ -265,7 +272,9 @@ for (const { path, fix, reword = false } of LEDGERS) {
     assert.ok(now, `${base} has ${path} and this tree does not. A ledger cannot be renamed,
 `
       + 'deleted or left unparseable to escape this check: delete its entries instead.');
-    const grew = ledgerGrowth(before, now, renames(ROOT, base), { reword }).filter((entry) => !V2_RELEASE.has(entry));
+    const firstDay = detector ? newKinds(ROOT, base, detector) : [];
+    const grew = ledgerGrowth(before, now, renames(ROOT, base), { reword })
+      .filter((entry) => !V2_RELEASE.has(entry) && !isOfKind(entry, firstDay));
     assert.deepEqual(grew, [],
       `this branch adds an allowance to ${path}. An entry may record an old violation; it\n`
       + `may not silence a new one — ${fix}:\n  ${grew.join('\n  ')}`);
@@ -403,6 +412,23 @@ test('with no base to compare against, there is no base rather than this branch'
   });
   assert.equal(found, null,
     'a merge of another branch into this one is not a base: HEAD^1 is our own commit');
+});
+
+test('a kind of fault is new only on the branch that teaches it', () => {
+  scratchRepo((dir, run) => {
+    const write = (...kinds) => writeFileSync(join(dir, 'detector.ts'), kinds.map((kind) => `x = \`${kind}: \${nameOf(node)}\`;\n`).join(''));
+    write('words are cut');
+    run('add', '--all');
+    run('commit', '--quiet', '-m', 'first');
+    write('words are cut', 'a list slides');
+    assert.deepEqual(newKinds(dir, 'HEAD', 'detector.ts'), ['a list slides']);
+    run('commit', '--quiet', '--all', '-m', 'second');
+    assert.deepEqual(newKinds(dir, 'HEAD', 'detector.ts'), []);
+    write('words are cut short', 'a list slides');
+    assert.throws(() => newKinds(dir, 'HEAD', 'detector.ts'), /no longer says "words are cut"/);
+  });
+  assert.ok(isOfKind('phone /coin: 390px, a list slides: div "Top 10"', ['a list slides']));
+  assert.ok(!isOfKind('coin-row: words are cut: span "a list slides: now"', ['a list slides']));
 });
 
 // "The base does not carry this ledger yet" is a reason to skip. "We could not read it" is

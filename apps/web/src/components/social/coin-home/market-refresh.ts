@@ -1,6 +1,7 @@
-import { PublicError } from "#web/lib/errors.ts";
+import { PublicError, withoutDiagnostic } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
 import { homeCoinKey } from "./home-model";
 
 export function retryMarketRead(attempt: number, error: Error): boolean {
@@ -13,17 +14,34 @@ export function marketRetryDelay(attempt: number, error: Error): number {
 }
 
 type MarketQuery = Parameters<typeof recheckFailed>[0];
-const retryAfterByQuery = new WeakMap<MarketQuery, number>();
+const retryAfterByQuery = new WeakMap<MarketQuery, Readonly<{ until: number; error: PublicError }>>();
+/** A timer set for the deadline can fire just before it: such a read waits out the rest rather than fail. */
+const TIMER_SLACK_MS = 50;
 
-/** Keep the server's deadline even if unmount aborts a pending retry and TanStack reverts its state. */
+/** The server's last refusal while its wait still runs, with what is left of that wait. */
+function refusalStanding(query: MarketQuery | undefined): PublicError | null {
+  const asked = query && retryAfterByQuery.get(query);
+  const left = asked ? asked.until - Date.now() : 0;
+  if (!asked || left <= TIMER_SLACK_MS) return null;
+  const { code, requestId, httpStatus, message } = asked.error;
+  return new PublicError(withoutDiagnostic(message), { code, requestId, httpStatus, retryAfterSeconds: Math.ceil(left / 1_000) });
+}
+
+/**
+ * Keep the server's deadline even if unmount aborts a pending retry and TanStack reverts its state. Whatever asks
+ * before it (a page opened again, a poll, a return) gets the same refusal without a request.
+ */
 export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, read: () => Promise<T>): Promise<T> {
+  const refusal = refusalStanding(query);
+  if (refusal) throw refusal;
+  for (let left; (left = marketRetryAfterAt(query) - Date.now()) > 0;) await new Promise((resolve) => setTimeout(resolve, left));
   try {
     const data = await read();
     if (query) retryAfterByQuery.delete(query);
     return data;
   } catch (error) {
     if (query && error instanceof PublicError && error.retryAfterSeconds) {
-      retryAfterByQuery.set(query, Date.now() + error.retryAfterSeconds * 1_000);
+      retryAfterByQuery.set(query, { until: Date.now() + error.retryAfterSeconds * 1_000, error });
     }
     throw error;
   }
@@ -31,7 +49,7 @@ export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, 
 
 /** The explicit Retry-After deadline for this cached read. */
 export function marketRetryAfterAt(query: MarketQuery | undefined): number {
-  return query ? retryAfterByQuery.get(query) ?? 0 : 0;
+  return query ? retryAfterByQuery.get(query)?.until ?? 0 : 0;
 }
 
 /** An automatic read waits for the server's deadline and the existing failed-read backoff. */
@@ -42,11 +60,44 @@ export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: num
   return nowMs < marketRetryAfterAt(query);
 }
 
-type SourceTime = { as_of?: { timestamp_ms?: number }; clock_ms?: number };
+type SourceTime = { as_of?: { checkpoint?: number; timestamp_ms?: number; lag_ms?: number }; clock_ms?: number };
 
 function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
   const snapshot = page as (SourceTime & { row_clocks?: Record<string, SourceTime> }) | undefined;
   return snapshot?.row_clocks?.[homeCoinKey(coin)] ?? snapshot;
+}
+
+/**
+ * When, on this device's clock, `coin`'s market values were so, for a page answered at `answeredAt`: by the page's
+ * own time (`readAsOf`), and less the age of values kept from an earlier page (`retainMarketValues`), which no later answer renews.
+ */
+export function marketValuesAt(page: unknown, coin: HomeCoin, answeredAt: number): number {
+  const asOf = sourceTime(page, coin)?.as_of;
+  const readAt = readAsOf(answeredAt, asOf);
+  if (!("retainedMarketAsOf" in coin)) return readAt;
+  return typeof coin.retainedMarketAsOf === "number" && asOf?.timestamp_ms !== undefined ? readAt - Math.max(0, asOf.timestamp_ms - coin.retainedMarketAsOf) : 0;
+}
+
+/** The checkpoint of the page that `coin`'s market values came with, which for values kept from an earlier page is that one's. */
+export function valuesPageCheckpoint(page: unknown, coin: HomeCoin): number | null {
+  if ("retainedMarketCheckpoint" in coin) return typeof coin.retainedMarketCheckpoint === "number" ? coin.retainedMarketCheckpoint : null;
+  return sourceTime(page, coin)?.as_of?.checkpoint ?? null;
+}
+
+/** The checkpoint `coin`'s market values are of: the market's own, which can be past the page's, else the page's (`valuesPageCheckpoint`). A streamed price since then is newer. */
+export function marketValuesCheckpoint(page: unknown, coin: HomeCoin): number | null {
+  return coin.live_inputs?.price_checkpoint ?? valuesPageCheckpoint(page, coin);
+}
+
+/**
+ * Whether a stream frame of `checkpoint` says `coin`'s move, rather than its values here: it is newer than the page they
+ * came with. The market's own checkpoint can be past that page's without a trade since the frame, and the move here is
+ * then measured with the browser's rate, which can be older than the frame's. Values kept from an earlier page stay
+ * behind a frame only where the market's checkpoint is not past it, so a page without this coin's price changes nothing.
+ */
+export function frameLeadsMove(page: unknown, coin: HomeCoin, checkpoint: number): boolean {
+  const kept = "retainedMarketAsOf" in coin ? coin.live_inputs?.price_checkpoint ?? -1 : -1;
+  return checkpoint > (valuesPageCheckpoint(page, coin) ?? -1) && checkpoint >= kept;
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */
@@ -59,7 +110,7 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     const retainedUntil = before.live_inputs?.open_24h_until_ms;
     const retainedCheckpoint = before.live_inputs?.price_checkpoint;
     const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : sourceTime(old, coin)?.as_of?.timestamp_ms;
-    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
+    const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, retainedMarketCheckpoint: valuesPageCheckpoint(old, before), price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
       ...(coin.live_inputs && {
         live_inputs: {
           total_supply: coin.live_inputs.total_supply,

@@ -93,7 +93,7 @@ function marketPage(ids: readonly string[], window: HomeV1Window, rows: Readonly
 
 const MINUTE = 60_000;
 
-function newerThan(a: Clock["as_of"], b: Clock["as_of"]) {
+export function newerThan(a: Clock["as_of"], b: Clock["as_of"]) {
   return a.timestamp_ms > b.timestamp_ms || (a.timestamp_ms === b.timestamp_ms && a.checkpoint > b.checkpoint);
 }
 

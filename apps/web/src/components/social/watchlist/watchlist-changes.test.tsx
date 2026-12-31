@@ -168,7 +168,7 @@ test("while the session is still being read the card waits: it never says a trad
   assert.doesNotMatch(failed.textContent ?? "", /No followed presales/);
   await act(async () => failed.querySelector("button")!.click());
   assert.equal(refresh.mock.callCount(), 1, "the account is what could not be read");
-  assert.match((await card({ signedIn: false }, "signed_out")).textContent ?? "", /No followed presales/);
+  assert.match((await card({ signedIn: false }, "signed_out")).textContent ?? "", /Coins you follow show here/);
 });
 
 test("Follow coin retries a failed read, updates immediately, rolls back and clears across accounts", async (t) => {

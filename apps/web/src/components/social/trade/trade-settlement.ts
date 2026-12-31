@@ -1,14 +1,27 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
+import { atomsGrouped } from "@blast/core/web/format.ts";
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 import type { PressEnd } from "./trade-rounds.ts";
 
+export type TradeWord = "buy" | "sell" | "swap";
+
 /** How long a form waits for a trade whose answer got lost. It is free again after that, and says that the trade may still land. */
 export const LOST_ANSWER_MS = 30_000;
+/** Of that, how long the trade itself may take to be sent and answered. After it the form is told that nobody knows yet. */
+export const ANSWER_MS = 15_000;
 /** What a form says meanwhile, and after it. */
-export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
-export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+export const checkingLast = (side: TradeWord) => `Checking your last ${side}`;
+/** What the button asks while another one could be the second. */
+export const repeatQuestion = (side: TradeWord) => `You may ${side} twice. Confirm ${side}`;
+export const lastMayLand = (side: TradeWord) => `Your last ${side} may still go through. Blast on another device won’t warn you about it. Check your activity before you ${side} again.`;
+
+const feeText = (mist: string) => `${atomsGrouped(mist, 9)}\u00a0SUI`;
+/** The most a network fee paid by the wallet can cost, with every digit: the next press agrees to exactly this. */
+export const maxFeeText = (mist: string) => `Up to ${feeText(mist)}`;
+/** Blast's gas cannot pay this trade: the form asks, and the next press agrees to `maxFeeText`. */
+export const walletFeeAsk = (mist: string) => `Blast can’t pay the network fee right now. Nothing was sent. Press again to pay up to ${feeText(mist)}.`;
 
 /** The end of a one-tap trade nobody can speak for. It never says "not bought": a second try could pay twice. */
 export const NOBODY_KNOWS = { kind: "failed", message: "Couldn’t check the trade. See your activity before trying again.", unsure: true } as const satisfies PressEnd;
@@ -27,19 +40,6 @@ export async function readTradeSettlement(client: ClientWithCoreApi, digest: str
   const transaction = result.Transaction ?? result.FailedTransaction;
   if (!transaction?.effects || transaction.checkpoint == null || transaction.effects.transactionDigest !== digest) return "pending";
   return transaction.effects.status.success ? "confirmed" : "failed";
-}
-
-/** Checks a sent trade, one look at a time whoever asks, and calls `settled` once, with how it ended. */
-export function tradeCheck(client: ClientWithCoreApi, digest: string, settled: (now: "confirmed" | "failed") => void): () => Promise<TradeSettlement> {
-  let look: Promise<TradeSettlement> | null = null;
-  return () => look ??= readTradeSettlement(client, digest).then((now) => {
-    if (now === "pending") look = null;
-    else settled(now);
-    return now;
-  }, (error) => {
-    look = null;
-    throw error;
-  });
 }
 
 /** The first wait between looks at a sent trade. Each one is twice the last, up to `FOLLOW_MAX_MS`. */

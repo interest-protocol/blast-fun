@@ -15,11 +15,11 @@
 .coins > svg { inset: -.25rem; inline-size: calc(100% + .5rem); block-size: calc(100% + .5rem); }
 .closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); border-radius: 1rem; }
 
-.coin { position: relative; display: grid; border-radius: 50%; animation: enter .25s var(--ease-std); }
+.coin { position: relative; display: grid; border-radius: 50%; animation: enter var(--t3) var(--ease-std); }
 .coins[data-short] > [data-counted], .coins:not([data-short]) > b { display: none; }
 .coin[data-not] .picture { opacity: .4; }
 .picture.picture.picture { --k-s: 1.375rem; --k-r: 50%; font-size: .75rem; }
-.cross { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--ink); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.cross { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--ink); opacity: 0; transition: opacity var(--t1); pointer-events: none; }
 .coin[data-not] .cross { background: none; color: var(--down); opacity: 1; }
 .cross svg { inline-size: .875rem; block-size: .875rem; stroke-width: 3.5; }
 [data-blast-ui] .take.take { --s: 1.375rem; min-inline-size: 0; min-block-size: 0; border-radius: 50%; pointer-events: auto; }
@@ -27,7 +27,7 @@
 /* It answers over the bar's whole height, and up to the next coin. */
 .take::after { content: ""; position: absolute; inset: -.9375rem -.125rem; }
 
-.mark { position: absolute; inset: auto -.5rem -.25rem auto; display: grid; place-items: center; inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--tone); color: var(--on-pink); animation: enter .3s cubic-bezier(.3, 1.6, .5, 1); }
+.mark { position: absolute; inset: auto -.5rem -.25rem auto; display: grid; place-items: center; inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--tone); color: var(--on-pink); animation: enter var(--t4) cubic-bezier(.3, 1.6, .5, 1); }
 .coins:not([data-end="confirmed"][data-side="buy"]) > .mark { color: var(--bg); }
 .mark svg { inline-size: .625rem; block-size: .625rem; stroke-width: 4; }
 @keyframes enter { from { opacity: 0; transform: scale(.8); } }

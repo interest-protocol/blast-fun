@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
+import { PublicError } from "#web/lib/errors.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
-import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
+import { homeCoinKey } from "./home-model.ts";
+import { frameLeadsMove, keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
 import { coinsByIdsQuery, discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -19,7 +21,7 @@ test("partial market failures keep observed values without giving them a fresh t
   const before = { presale_id: "a", coin_type: "type-a", lifecycle: "migrated", price_usd: "0", price_as_of_ms: 1000, fdv_usd: "0", change_24h_bps: 0, change_24h_from_ms: 900 } as HomeCoin;
   const missing = { ...before, price_usd: null, price_as_of_ms: null, fdv_usd: null, change_24h_bps: null, change_24h_from_ms: undefined };
   const held = retainMarketValues({ coins: [before], as_of: { timestamp_ms: 1500 } }, { coins: [missing], as_of: { timestamp_ms: 1600 } });
-  assert.deepEqual(held.coins, [{ ...before, retainedMarketAsOf: 1500 }]);
+  assert.deepEqual(held.coins, [{ ...before, retainedMarketAsOf: 1500, retainedMarketCheckpoint: null }]);
   assert.deepEqual(retainMarketValues(held, { coins: [missing], as_of: { timestamp_ms: 1700 } }).coins, held.coins);
   const inputs = { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: null, baselines_until_ms: 2000 };
   const fullDay = { ...before, change_24h_from_ms: undefined, live_inputs: { ...inputs, open_24h_usd: "1", open_24h_until_ms: 1800, price_checkpoint: 4 } };
@@ -33,6 +35,55 @@ test("partial market failures keep observed values without giving them a fresh t
   assert.equal(retainMarketValues({ coins: [before] }, { coins: [{ ...missing, lifecycle: "open" }] }).coins[0]!.price_usd, null);
 });
 
+// This fails if an answer renews values it does not hold, or a server that is behind passes its figures off as new.
+test("market values are as old as the server's lag, their time in a cache and the page they were kept from", () => {
+  const row = (coin_type: string) => ({ presale_id: null, coin_type }) as HomeCoin;
+  const page = { as_of: { checkpoint: 9, timestamp_ms: 490_000, lag_ms: 3_000 }, row_clocks: { [homeCoinKey(row("0x9::late::LATE"))]: { as_of: { checkpoint: 5, timestamp_ms: 460_000, lag_ms: 33_000 } } } };
+  assert.equal(marketValuesAt(page, row("0x9::now::NOW"), 500_000), 490_000);
+  assert.equal(marketValuesAt(page, row("0x9::late::LATE"), 500_000), 460_000, "a row with its own clock");
+  const kept = (retainedMarketAsOf: number | null) => marketValuesAt(page, { ...row("0x9::now::NOW"), retainedMarketAsOf } as HomeCoin, 500_000);
+  assert.equal(kept(430_000), 430_000);
+  assert.equal(kept(null), 0, "kept from an unknown time");
+  // The checkpoint a streamed price is compared with: the page's, or that of the page the values are kept from.
+  assert.equal(marketValuesCheckpoint(page, row("0x9::now::NOW")), 9);
+  assert.equal(marketValuesCheckpoint(page, row("0x9::late::LATE")), 5);
+  assert.equal(marketValuesCheckpoint(page, { ...row("0x9::now::NOW"), retainedMarketCheckpoint: 4 } as HomeCoin), 4);
+  assert.equal(marketValuesCheckpoint(page, { ...row("0x9::now::NOW"), retainedMarketCheckpoint: null } as HomeCoin), null);
+});
+
+// This fails if the market's own checkpoint puts a frame's move behind a page the frame is newer than, or a page without a price puts one before a newer price.
+test("a frame leads the page a coin's values came with, and kept values only up to their market's checkpoint", () => {
+  const coin = (price_checkpoint: number, price_usd: string | null) => ({
+    presale_id: null, coin_type: "0x9::a::A", lifecycle: "migrated", price_usd, price_as_of_ms: price_usd && 1_000, fdv_usd: price_usd, change_24h_bps: null,
+    live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: "1", baselines_until_ms: 2_000, ...(price_usd && { price_checkpoint }) },
+  }) as unknown as HomeCoin;
+  const at = (checkpoint: number) => ({ as_of: { checkpoint, timestamp_ms: 1_000, lag_ms: 0 } });
+  for (const [market, kept101] of [[101, true], [102, false]] as const) {
+    const first = { ...at(100), coins: [coin(market, "0.9")] };
+    assert.deepEqual([100, 101].map((frame) => frameLeadsMove(first, first.coins[0]!, frame)), [false, true], `page 100, market ${market}`);
+    let held = retainMarketValues(first, { ...at(120), coins: [coin(market, null)] });
+    // A page after that keeps the same values, still those of page 100.
+    held = retainMarketValues(held, { ...at(140), coins: [coin(market, null)] });
+    assert.equal(valuesPageCheckpoint(held, held.coins[0]!), 100);
+    assert.equal(marketValuesCheckpoint(held, held.coins[0]!), market, "the market cap goes by the market's checkpoint");
+    assert.equal(frameLeadsMove(held, held.coins[0]!, 101), kept101, `kept from page 100, market ${market}`);
+  }
+});
+
+// This fails if a retry whose timer fires a little early asks a busy server before the time it named.
+test("a read a moment before the server's deadline waits for it", async (t) => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const query = client.getQueryCache().build(client, { queryKey: ["market"] });
+  const busy = new PublicError("Busy.", { httpStatus: 429, retryAfterSeconds: 1 });
+  await assert.rejects(readMarketWithCooldown(query, () => Promise.reject(busy)));
+  const deadline = marketRetryAfterAt(query);
+  const early = t.mock.method(Date, "now", () => deadline - 30);
+  const asked = readMarketWithCooldown(query, async () => Date.now());
+  early.mock.restore();
+  assert.ok(await asked >= deadline);
+});
+
 test("partial market failures retain each standalone coin's own observed price", () => {
   const native = (coin_type: string, price_usd: string, price_as_of_ms: number) => ({
     presale_id: null, coin_type, lifecycle: "migrated", price_usd, price_as_of_ms,
@@ -40,7 +91,7 @@ test("partial market failures retain each standalone coin's own observed price",
   }) as HomeCoin;
   const before = [native("type-cetus", "0.25", 1000), native("type-bluefin", "0.75", 2000)];
   const missing = before.map(coin => ({ ...coin, price_usd: null, price_as_of_ms: null }));
-  assert.deepEqual(retainMarketValues({ coins: before }, { coins: missing }).coins, before.map(coin => ({ ...coin, retainedMarketAsOf: null })));
+  assert.deepEqual(retainMarketValues({ coins: before }, { coins: missing }).coins, before.map(coin => ({ ...coin, retainedMarketAsOf: null, retainedMarketCheckpoint: null })));
 });
 
 const traded = (key: string, trader_stats?: HomeCoin["trader_stats"], window = "24h") => ({

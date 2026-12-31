@@ -69,7 +69,7 @@ function claimControl({ view, target, label, ariaLabel, describedBy, disabled = 
   return { busy, done, inactive, progress, progressLabel, action };
 }
 
-/** In a row it is small, beside figures it is quiet, and the page's one action is large. */
+/** In a row it is small and quiet, beside figures it is quiet, and the page's one action is large. */
 function claimSize(small: boolean, quiet: boolean) {
   if (small) return "xs";
   return quiet ? "lg" : "xl";
@@ -82,7 +82,7 @@ function ClaimAction(props: ClaimActionProps) {
     <>
       <KitButton {...action} aria-disabled={inactive} block={!small} icon={busy || done ? undefined : leadingIcon}
         loading={busy} loadingLabel={progressLabel} size={claimSize(small, quiet)}
-        variant={quiet && !small ? "default" : "primary"} wrap={!small}>
+        variant={quiet || small ? "default" : "primary"} wrap={!small}>
         {done ? progress : label}
       </KitButton>
       {!small && <ClaimFeedback view={view} />}

@@ -9,7 +9,9 @@ import test from "node:test";
  * set at runtime, not in a stylesheet.
  */
 const RUNTIME = new Map([
+  ["--anchor-width", "Base UI's positioner"],
   ["--available-height", "Base UI's positioner"],
+  ["--available-width", "Base UI's positioner"],
   ["--collapsible-panel-height", "Base UI's Collapsible panel"],
   ["--transform-origin", "Base UI's popups"],
   ["--z-index", "Sonner's toasts (the inline toast portal has none, so its z-index is auto)"],

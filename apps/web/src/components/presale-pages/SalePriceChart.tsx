@@ -7,7 +7,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useQuery } from "@tanstack/react-query";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { PriceMove } from "./sale-market-format";
@@ -23,6 +23,7 @@ import type { PriceWindow, SocialPriceHistory } from "@blast/core/web/contracts/
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { cx, presaleSlots } from "./cx";
+import { ChartReset } from "#web/components/charts/kline/chart-coin.ts";
 import PricePlot from "./SalePricePlot";
 
 const WINDOWS = [["24h", "24H"], ["launch", "Since launch"]] as const;
@@ -66,6 +67,8 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
   trade: ReactNode;
   note?: ReactNode;
 }>) {
+  const reset = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => { reset.current?.(); }, [window]);
   const quote = history?.price_usd == null ? history?.quote : undefined;
   const points = quote?.points ?? history?.points ?? [];
   const hasLine = points.length >= 2;
@@ -73,10 +76,10 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
   const plot = <>
         <div className={cx("trading-market-actions")}>
           {trade}
-          <Seg aria-label="Chart range" fit items={windows.map(([value, label]) => ({ value, label }))} onValueChange={onWindow} size="sm" value={window} />
+          <Seg aria-label="Chart range" fit items={windows.map(([value, label]) => ({ value, label }))} onValueChange={onWindow} onRepick={() => reset.current?.()} size="sm" value={window} />
         </div>
         <div aria-busy={loading || undefined} className={cx("trading-price-plot")} data-price-history={failed ? "error" : hasLine ? "available" : loading ? "loading" : "empty"}>
-          <PriceHistory failed={failed} fetching={fetching} hasHistory={history != null} loading={loading} points={points} quoteSymbol={quote?.symbol} retry={retry} />
+          <ChartReset value={reset}><PriceHistory failed={failed} fetching={fetching} hasHistory={history != null} loading={loading} points={points} quoteSymbol={quote?.symbol} retry={retry} /></ChartReset>
         </div>
         {note}
   </>;

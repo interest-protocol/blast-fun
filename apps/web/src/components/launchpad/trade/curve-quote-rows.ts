@@ -9,21 +9,25 @@ import { parseFormattedAtomic, parseTradeAmount } from "./amount.ts";
 import type { TradeDirection } from "./curve-adapter.ts";
 import type { IndicativeEstimate } from "./curve-trade-rail-model.ts";
 import type { QuoteAsset } from "./quote-asset.ts";
+import { maxFeeText } from "#web/components/social/trade/trade-settlement.ts";
 import { compactTradeText } from "./trade-display.ts";
 import { blastPaysGas } from "../transaction/signer.ts";
 import type { SignerSource } from "../transaction/controller.ts";
+import type { ActionState } from "../transaction/action-machine.ts";
 
 /** The traded coin and its curve's quote coin. */
 type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset }>;
 
 /** A curve trade as a form's rows, from its estimate or the reviewed trade: the same on the coin page and in the Swap dialog. */
-export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, signers, priceChanged, bonded = null, payment = [] }: Readonly<{
+export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, signers, maxFeeMist, priceChanged, bonded = null, payment = [] }: Readonly<{
   estimate: IndicativeEstimate | null | undefined;
   asset: Asset | null;
   direction: TradeDirection;
   rate: string | null;
   slippageBps: bigint | null;
   signers: SignerSource;
+  /** With a network fee Blast cannot pay (`walletMaxFee`). */
+  maxFeeMist?: bigint;
   priceChanged: boolean;
   bonded?: string | null;
   /** What paying with another coin adds. */
@@ -38,7 +42,7 @@ export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, 
     facts: {
       minimum: minimum && short ? { text: displayUnits(short, asset), exact: displayUnits(minimum, asset) } : null,
       blastFee: estimate?.detail ? displayUnits(compactTradeText(estimate.detail, asset), asset) : null,
-      network: curveNetworkFee(signers),
+      network: maxFeeMist === undefined ? curveNetworkFee(signers) : maxFeeText(maxFeeMist.toString()),
       rate: rate && unit ? displayUnits(rate, asset) : null,
       slippage: slippageBps === null ? null : bpsPercent(slippageBps),
       route: "Blast curve",
@@ -54,6 +58,16 @@ function curveNetworkFee(signers: SignerSource): string | null {
   if (!signer) return signers.kinds.includes("privy") ? "Paid by Blast" : null;
   return blastPaysGas(signer) ? "Paid by Blast" : "Paid from your SUI";
 }
+
+/** The last press stopped because Blast could not pay the network fee. The next one agrees to pay up to this from the wallet. */
+export const askedMaxFee = (state: ActionState<unknown>): bigint | undefined =>
+  state.phase === "blocked" && state.block.code === "wallet-pays-fee" ? state.block.maxFeeMist : undefined;
+
+const RUNNING: ReadonlySet<string> = new Set(["preflighting", "signing", "reconciling", "ambiguous"]);
+
+/** The most the wallet pays for a fee that Blast pays as a rule: what it is asked for, or agreed to for the trade under way. */
+export const walletMaxFee = (state: ActionState<Readonly<{ maxFeeMist?: bigint }>>): bigint | undefined =>
+  askedMaxFee(state) ?? (RUNNING.has(state.phase) ? state.input.maxFeeMist : undefined);
 
 /** The facts only a curve trade has, under Details. */
 function curveExtras(preview: IndicativeEstimate | null | undefined, bonded: string | null | undefined, asset: Asset | null): FormFact[] {

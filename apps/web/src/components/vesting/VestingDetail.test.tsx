@@ -25,6 +25,7 @@ const hooks = registerHooks({
 });
 const { VestingDetail } = await import("./VestingDetail");
 hooks.deregister();
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
@@ -717,6 +718,29 @@ test("one self-lock shows the full unlock once, keeps exact values and offers no
   assert.equal(host.querySelector('[aria-label="Copy full total allocation: 10,672,914.546573066 QSUI"]')?.textContent, "10.67MQSUI");
   assert.ok(host.querySelector('button[aria-label*="Copy creator and recipient address"]'));
   assert.equal(claimButton(host).textContent, "Nothing to claim yet");
+});
+
+const oneRelease: Detail["schedule"] = { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: "1827662400000", cumulative_amount: baseSchedule.total }] } };
+for (const [kind, schedule] of [["stepped", baseSchedule], ["one-time", oneRelease]] as const) {
+  test(`with amounts hidden, your own ${kind} schedule shows none`, async (t) => {
+    const { host } = await mountDetail(t, { schedule, now: CLAIMABLE_AT });
+    await act(async () => setShellPref("amountsHidden", true));
+    // The whole is 124.96M, a twelfth of it 10.41M.
+    assert.doesNotMatch(host.innerHTML, /124[.,]9|124,968|10[.,]41|62[.,]48/);
+    assert.match(host.textContent!, /••••/);
+  });
+  test(`with amounts hidden, someone else's ${kind} schedule keeps its figures`, async (t) => {
+    const { host } = await mountDetail(t, { schedule, now: CLAIMABLE_AT, wallet: `0x${"d".repeat(64)}` });
+    await act(async () => setShellPref("amountsHidden", true));
+    assert.match(host.textContent!, /124\.9/);
+  });
+}
+
+test("with amounts hidden, the review of a claim still says what you receive", async (t) => {
+  const { host } = await mountDetail(t, { now: CLAIMABLE_AT });
+  await act(async () => setShellPref("amountsHidden", true));
+  await act(async () => claimButton(host).click());
+  assert.match(document.querySelector('[role="dialog"]')!.textContent!, /You receive10,414,033/);
 });
 
 test("a longer schedule with one payment left keeps its chart and history", async (t) => {

@@ -117,7 +117,7 @@ test("desktop: a withdrawal sent while the drawer closes shows its receipt", asy
   await root.locator("#ws-wd-to").fill(FRIEND);
   await slowDrawerExit(page, "30s");
   await root.locator("#ws-wd-go").click();
-  await home.wallet.next();
+  await home.wallet.next().catch(async (error: Error) => { throw new Error(`${error.message}\nThe drawer says: ${await root.innerText()}`); });
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-closed"), "");
 
@@ -170,7 +170,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator(".ws-av").waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
-    await root.getByRole("button", { name: "Copy your Sui address" }).click();
+    await root.getByRole("button", { name: "Copy address" }).click();
     await root.getByRole("button", { name: "Address copied" }).waitFor();
     assert.equal(await home.readClipboard(), VIEWER.address);
   });
