@@ -32,8 +32,14 @@ export const SWAP_SLIPPAGE_BPS = 100;
 
 export type Credential = Readonly<{ bytes: string; signature: string }>;
 export type OrderFee = Readonly<{ feeBps: number; feeRecipient: string }>;
-/** Sends signed bytes, and keeps them for the coin's forms until the answer is in. */
-export type SentOrder = <Answer extends SentAnswer>(bytes: Uint8Array, send: () => Promise<Answer>) => Promise<Answer>;
+export type OrderSteps = Readonly<{
+  /** The last thing before the wallet is asked: throws when the order would no longer be placed. */
+  checkPrice: () => Promise<void>;
+  /** The last thing before signed bytes go out: throws when nothing may be sent any more. */
+  beforeSend: () => Promise<void>;
+  /** Sends signed bytes, and keeps them for the coin's forms until the answer is in. */
+  sent: <Answer extends SentAnswer>(bytes: Uint8Array, send: () => Promise<Answer>) => Promise<Answer>;
+}>;
 export type CoinAmount = Readonly<{ coin: string; amount: bigint }>;
 
 export type LimitOrder = Readonly<{

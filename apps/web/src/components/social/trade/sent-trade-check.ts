@@ -19,8 +19,9 @@ export function ownObjects(bytes: Uint8Array): SentTrade["objects"] {
 }
 
 /**
- * Whether a transaction that Sui does not show can never run: another one used up a coin object it holds, at the same
- * version. Sui runs one transaction per object version, so this is proof; a lost answer or a slow node is not.
+ * Whether a transaction that Sui does not show can never run: another one, in a checkpoint, used up a coin object it holds
+ * at the same version. Sui runs one transaction per object version, so this is proof. A lost answer or a slow node is not,
+ * and neither is an answer about any other transaction than the one asked for, this one's own included.
  */
 export async function neverRuns(client: ClientWithCoreApi, { digest, objects }: SentTrade): Promise<boolean> {
   const signal = AbortSignal.timeout(LOOK_MS);
@@ -30,7 +31,8 @@ export async function neverRuns(client: ClientWithCoreApi, { digest, objects }: 
       const user = object.previousTransaction;
       if (object.version === version || !user || user === digest) continue;
       const result = await client.core.getTransaction({ digest: user, include: { effects: true }, signal });
-      const { effects } = result.Transaction ?? result.FailedTransaction;
+      const { effects, checkpoint } = result.Transaction ?? result.FailedTransaction;
+      if (effects.transactionDigest !== user || checkpoint === null) continue;
       if (effects.changedObjects.some((change) => normalizeSuiAddress(change.objectId) === normalizeSuiAddress(id) && change.inputVersion === version)) return true;
     } catch { /* This object says nothing; another may. */ }
   }

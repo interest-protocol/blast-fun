@@ -176,7 +176,7 @@ test("in flight: Buying; confirmed: Bought; a lost answer: looked for, then free
   const reloaded = curveControls({ ...input, lastTrade: { side: "sell", now: "checking" } });
   assert.deepEqual([reloaded.locked, reloaded.cta.enabled, actionView(pair, reloaded).action.working], [true, false, "Checking your last sell"]);
   const unsure = actionView(pair, curveControls({ ...input, lastTrade: { side: "buy", now: "unsure" } }));
-  assert.deepEqual([unsure.action, unsure.error, unsure.notice], [{ verb: "Buy MOON", buys: true }, null, "Your last buy may still go through. Check your activity before you buy again."]);
+  assert.deepEqual([unsure.action, unsure.error, unsure.notice], [{ verb: "Buy MOON", buys: true }, null, "Your last buy may still go through. Blast on another device won’t warn you about it. Check your activity before you buy again."]);
   const refused = actionView(pair, curveControls({ ...input, lastTrade: { side: "buy", now: "unsure" }, state: { ...editing, notice: { tone: "caution", message: "The wallet did not connect." } } }));
   assert.deepEqual([refused.error, refused.notice], ["The wallet did not connect.", null], "the warning never hides a problem");
 });

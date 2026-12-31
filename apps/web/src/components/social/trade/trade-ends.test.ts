@@ -7,7 +7,7 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { SOCIAL_TRADES_PATH, type SocialTrade, type SocialTradeQuote } from "@blast/core/modules/social/contracts/trades.ts";
-import { keepOpenTrade, leftOpen, lastMoment, sendOpenTrade, type SentAnswer } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, leftOpen, lastMoment, refuseRepeat, sendOpenTrade, type SentAnswer } from "#web/components/launchpad/trade/open-trade.ts";
 
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { sentTradeCheck } from "./sent-trade-check.ts";
@@ -54,6 +54,8 @@ type World = Readonly<{
   create?: () => Answer | Promise<Answer>;
   /** The press repeats a trade that an earlier press may have sent. */
   replay?: true;
+  /** How many requests that could send it this press makes, where that is not told by its record. */
+  sends?: 0;
   sign?: () => Promise<string>;
   execute?: readonly (Answer | (() => Answer | Promise<Answer>))[];
   /** What the server says of the trade once it was sent. */
@@ -126,6 +128,7 @@ const answeredFor = (changes: Partial<SocialTrade>) => ({ ...CONFIRMED, ...chang
 const ROWS: readonly Row[] = [
   // Before the request that could send it.
   ["the server refuses to build it", "never made", "refused", { create: () => refusal(409, "price_moved") }],
+  ["the server answers with a trade that failed", "never made", "refused", { create: () => ({ status: 201, body: { ...trade("blast"), status: "failed", failure_code: "price_moved", digest: null, transaction_bytes: null } }) }],
   ["the build never answers", "never made", "refused", { create: never }],
   ["Blast can't pay the fee, so the form asks", "never made", "fee_required", { create: () => ({ status: 409, body: { error: { code: "sponsorship_unavailable", message: "x", fee_mist: "3120000" } } }) }],
   ["the trader says no in the wallet", "never made", "refused", { sign: async () => { throw Object.assign(new Error("User rejected the request"), { code: 4001 }); } }],
@@ -139,7 +142,7 @@ const ROWS: readonly Row[] = [
   ["Blast refuses the first request", "goes", "refused", { execute: [refusal(400, "invalid_signature")] }],
   ["its hold on the gas ended unused", "goes", "refused", { execute: [refusal(410, "reservation_expired")] }],
   ["busy, then sent", "goes", "traded", { execute: [BUSY, executed(trade("blast").digest)] }],
-  ["busy, then its hold on the gas ended unused", "goes", "refused", { execute: [BUSY, refusal(410, "reservation_expired")] }],
+  ["busy, then its hold on the gas ended", "stays", "pending", { execute: [BUSY, refusal(410, "reservation_expired")], settle: {} }],
   ["busy, then too many requests", "stays", "pending", { execute: [BUSY, refusal(429, "rate_limited")], settle: {} }],
   ["busy, then any other refusal", "stays", "pending", { execute: [BUSY, refusal(400, "invalid_signature")], settle: {} }],
   ["busy each time", "stays", "pending", { execute: [BUSY], settle: {} }],
@@ -161,7 +164,10 @@ const ROWS: readonly Row[] = [
   ["paid by the wallet: Sui never answers", "stays", "pending", { payer: "wallet", execute: [never] }],
   // The same press again, which an earlier try may have sent.
   ["a repeat of it is refused", "stays", "pending", { replay: true, execute: [refusal(400, "invalid_signature")], settle: {} }],
-  ["a repeat of it finds its hold on the gas ended unused", "goes", "refused", { replay: true, execute: [refusal(410, "reservation_expired")] }],
+  ["a repeat of it finds its hold on the gas ended", "stays", "pending", { replay: true, execute: [refusal(410, "reservation_expired")], settle: {} }],
+  ["a repeat of it asks the wallet again, which says no", "stays", "pending", { replay: true, sends: 0, sign: async () => { throw Object.assign(new Error("User rejected the request"), { code: 4001 }); }, settle: {} }],
+  ["a repeat of it asks the wallet again, which never answers", "stays", "pending", { replay: true, sends: 0, sign: never, settle: {} }],
+  ["a repeat of it asks the wallet again, and the first one landed", "goes", "traded", { replay: true, sends: 0, sign: async () => { throw new Error("locked"); } }],
   // The page itself breaks once it was sent.
   ["the page breaks while it shows it", "stays", "pending", { settle: {}, deps: { toast: lost, moved: lost, follow: lost, own: lost } }],
 ];
@@ -172,7 +178,7 @@ for (const [what, record, form, world] of ROWS) test(`${what}: the record ${reco
   assert.equal(result.status, form, JSON.stringify(result));
   assert.deepEqual(sentTrades(ME).map(({ digest }) => digest), record === "stays" ? [built.digest] : []);
   assert.deepEqual(leftOpen(PLACE).map(({ digest }) => digest), record === "stays" ? [built.digest] : [], "the coin's forms know what the wallet's record knows");
-  assert.equal(sends > 0, record !== "never made", "whether it was sent at all");
+  assert.equal(sends > 0, record !== "never made" && world.sends !== 0, "whether it was sent at all");
   if (sends > 0) assert.ok(took <= 20_000, `the form heard of it after ${took} ms`);
 });
 
@@ -180,6 +186,13 @@ test("another sell of the coin is open: it is not sent, and only the first one's
   afterwards(t);
   const other: SentTrade = { digest: OTHER_DIGEST, sentAt: NOW, sponsored: true, objects: [], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
   const { result, sends } = await press(t, { before: () => saveSentTrade(ME, other) });
+  assert.deepEqual([result.status, sends, sentTrades(ME)], ["refused", 0, [other]]);
+});
+
+test("another tab sends a sell of the coin while the wallet is open: this one is not sent, and only that one's record is there", async (t) => {
+  afterwards(t);
+  const other: SentTrade = { digest: OTHER_DIGEST, sentAt: NOW, sponsored: true, objects: [], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
+  const { result, sends } = await press(t, { sign: async () => { saveSentTrade(ME, other); return "c2lnbmF0dXJl"; } });
   assert.deepEqual([result.status, sends, sentTrades(ME)], ["refused", 0, [other]]);
 });
 
@@ -199,7 +212,10 @@ const shown = (digest: string, success: boolean, checkpoint: string | null = "10
 const unknown = async () => { throw new TransactionError("notFound", SENT.digest); };
 const tooLate = lastMoment(NOW, true) - NOW + 1_000;
 
-const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: string, after: number, read: () => Promise<unknown>, usedUp?: true])[] = [
+/** The coins of the trade as another transaction used them up, and what Sui answers when asked about that one. */
+type UsedUp = Readonly<{ digest?: string; checkpoint?: string | null; version?: string }>;
+
+const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: string, after: number, read: () => Promise<unknown>, usedUp?: UsedUp])[] = [
   ["Sui confirms it", "goes", "confirmed", 5_000, shown(SENT.digest, true)],
   ["Sui says that it failed", "goes", "failed", 5_000, shown(SENT.digest, false)],
   ["no checkpoint holds it yet", "stays", "pending", 5_000, shown(SENT.digest, true, null)],
@@ -207,7 +223,15 @@ const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: st
   ["the look gets no answer, however late", "stays", "pending", tooLate, lost],
   ["Sui does not know it, and it could still go through", "stays", "pending", 5_000, unknown],
   ["Sui does not know it after the last moment it could go through", "goes", "gone", tooLate, unknown],
-  ["Sui does not know it, and another transaction used up its coins", "goes", "failed", 5_000, unknown, true],
+  ["Sui does not know it, and another transaction used up its coins", "goes", "failed", 5_000, unknown, {}],
+  // Astra, 2026-12-31: the answer about the later transaction was this very trade's, which had landed.
+  ["its coins moved on, and the answer about that is this trade's own", "stays", "pending", 5_000, unknown, { digest: SENT.digest }],
+  ["its coins moved on, and the answer about that is a third transaction's", "stays", "pending", 5_000, unknown, { digest: "third" }],
+  ["its coins moved on in a transaction no checkpoint holds yet", "stays", "pending", 5_000, unknown, { checkpoint: null }],
+  ["its coins moved on after it, at a later version", "stays", "pending", 5_000, unknown, { version: "8" }],
+  ["the clock was set back since", "stays", "pending", -3_600_000, unknown],
+  // Known and accepted: the time it can still run is counted on this device.
+  ["the clock was set forward 16 minutes since, and Sui does not know it", "goes", "gone", 16 * 60_000, unknown],
 ];
 
 for (const [what, record, now, after, read, usedUp] of LOOKS) test(`looked for later, ${what}: the record ${record}`, async (t) => {
@@ -217,7 +241,7 @@ for (const [what, record, now, after, read, usedUp] of LOOKS) test(`looked for l
   t.mock.timers.setTime(NOW + after);
   const client = { core: {
     getTransaction: async ({ digest }: { digest: string }) => digest === SENT.digest ? read()
-      : { $kind: "Transaction", Transaction: { effects: { changedObjects: [{ objectId: SENT.objects[0]!.id, inputVersion: "7" }] } } },
+      : { $kind: "Transaction", Transaction: { checkpoint: usedUp?.checkpoint === undefined ? "101" : usedUp.checkpoint, effects: { transactionDigest: usedUp?.digest ?? digest, changedObjects: [{ objectId: SENT.objects[0]!.id, inputVersion: usedUp?.version ?? "7" }] } } },
     getObject: async () => ({ object: { version: usedUp ? "8" : "7", previousTransaction: OTHER_DIGEST } }),
   } } as unknown as ClientWithCoreApi;
   assert.equal(await sentTradeCheck(client, ME, SENT, () => {})(), now);
@@ -259,4 +283,16 @@ test("X sold for Y is a sell of X and a buy of Y, whichever form asked", async (
   keepOpenTrade({ coin: "0x2::x::X", address: ME }, { digest: "unrelated", side: "buy", sponsored: true });
   const { result, sends } = await press(t, {});
   assert.deepEqual([result.status, sends], ["refused", 0]);
+});
+
+test("a trade kept for a coin and its curve is over in both at once, whichever form hears of its end", async () => {
+  // Astra, 2026-12-31: the curve's copy stayed, no form told of it, and every next Buy was refused until a reload.
+  const places = ["0x2::twice::TWICE", normalizeSuiAddress("0x1a")].map((coin) => ({ coin, address: ME }));
+  for (const [heard, other] of [places, [...places].reverse()]) {
+    await assert.rejects(sendOpenTrade(places, { digest: "twice", side: "buy" }, async () => lost()));
+    assert.deepEqual(places.map((place) => leftOpen(place).length), [1, 1]);
+    assert.equal(dropOpenTrade(heard!, "twice", "confirmed"), true);
+    assert.equal(leftOpen(other!).length, 0);
+    await refuseRepeat(other!, "buy");
+  }
 });

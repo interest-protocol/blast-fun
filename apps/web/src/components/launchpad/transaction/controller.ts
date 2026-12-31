@@ -154,7 +154,7 @@ export function createActionController<Input, Fresh>({
 
   async function connect(kind: SignerKind, attempt: number) {
     try {
-      signer = await signers.connect(kind);
+      signer = await inStep(() => signers.connect(kind), limits?.signMs ?? Infinity);
       connectedForAttempt = attempt + 1;
       dispatch({ type: "signer-connected", attempt, signer: summary(signer)! });
     } catch (error) {
@@ -268,6 +268,7 @@ export function createActionController<Input, Fresh>({
         // Another tab can have sent one while the wallet was open.
         await checkOpen?.(review.signer.address, current.input);
         signedAt = Date.now();
+        adapter.sending?.();
         try {
           onSigned?.({ digest, input: current.input, review });
         } catch {

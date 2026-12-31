@@ -277,6 +277,9 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       sponsored = { key, ...checkedSponsorship(response, kind, signer.address) };
       return sponsored;
     },
+    sending() {
+      sponsored = null;
+    },
     expiresAtMs: (fresh) => fresh.routed?.expires_at_ms,
     completion: { kind: "event", source: "launchpad", event: direction === "buy" ? "Bought" : "Sold" },
     affectedReads: (input) => [

@@ -144,7 +144,7 @@ test("a trade left open by a reload holds the button while it is looked for, the
   await rail.press();
   assert.deepEqual(rail.calls(), []);
   await rail.show(FULL, {}, { side: "buy", now: "unsure" });
-  assert.match(rail.host.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
+  assert.match(rail.host.textContent!, /Your last buy may still go through\. Blast on another device won’t warn you about it\. Check your activity before you buy again\./);
   await rail.press();
   assert.deepEqual(rail.calls(), traded("sell"));
   const saying = (notice: object) => rail.set("sell", { ...editing("sell"), notice } as State);

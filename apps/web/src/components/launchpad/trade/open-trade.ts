@@ -38,7 +38,8 @@ export type TradeEnd = Exclude<TradeLook, "pending">;
 /** How long the form that sent it has to say the end itself. */
 const OWN_FORM_MS = 4_000;
 
-const keyOf = ({ coin, address }: Place) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:${coin.includes("::") ? normalizeStructTag(coin) : coin}`;
+const walletKey = (address: string) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:`;
+const keyOf = ({ coin, address }: Place) => `${walletKey(address)}${coin.includes("::") ? normalizeStructTag(coin) : coin}`;
 const kept = browserLists(isOpenTrade);
 const openTrades = (place: Place) => kept.read(keyOf(place));
 /** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
@@ -75,16 +76,23 @@ export function leaveOpenTrade(digest: string): void {
   if (attended.delete(digest)) changed();
 }
 
-/** Its end is known. Whether it was still open: whoever closes it says how it ended. */
+/** Its end is known, for every form of the wallet. Whether it was still open in this place: whoever closes it says how it ended. */
 export function dropOpenTrade(place: Place, digest: string, end?: TradeEnd): boolean {
   if (end) ends.set(digest, end);
   attended.add(digest);
   onTime.add(digest);
-  const trades = openTrades(place);
-  const others = trades.filter((trade) => trade.digest !== digest);
-  kept.write(keyOf(place), others);
+  const without = (key: string) => {
+    const trades = kept.read(key);
+    const others = trades.filter((trade) => trade.digest !== digest);
+    if (others.length === trades.length) return false;
+    kept.write(key, others);
+    return true;
+  };
+  const wasOpen = without(keyOf(place));
+  // A coin's curve and its pool both know of it.
+  for (const key of kept.keys(walletKey(place.address))) without(key);
   changed();
-  return others.length < trades.length;
+  return wasOpen;
 }
 
 /** The open trades a form of the coin tells of, the oldest first. */

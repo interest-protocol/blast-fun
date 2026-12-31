@@ -304,9 +304,11 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
   t.after(() => forgetCredential(address));
   const signed: Uint8Array[] = [];
   let declining = false;
+  let whileOpen: (signature: number) => unknown = () => undefined;
   const signerOf = (owner: string): LaunchpadSigner => ({ kind: "wallet", label: "Test", address: owner, chain: "sui:mainnet", signTransaction: async (bytes) => {
     if (declining) throw new Error("User rejected the request");
     signed.push(bytes);
+    await whileOpen(signed.length);
     return { bytes: toBase64(bytes), signature: "signature" };
   } });
   let signer: LaunchpadSigner | null = signerOf(address);
@@ -332,6 +334,8 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
     chainAt: (cap: number | null) => { onChain = cap; },
     /** The wallet that signs; null when it is gone. */
     connect: (owner: string | null) => { signer = owner === null ? null : signerOf(owner); },
+    /** What happens between the trader's yes in the wallet and its answer, by the number of the signature. */
+    during: (next: (signature: number) => unknown) => { whileOpen = next; },
     /** The trader says no to every signature from now on. */
     decline: () => { declining = true; },
     /** The one the account menu names; null when it cannot be read. */
@@ -856,12 +860,13 @@ type Connect = ReturnType<typeof orderDesk>["connect"];
 type OnSwapped = (connect: Connect, decline: () => void) => void;
 
 /** An order paid with 10 SUI in a coin priced in dollars: the swap is quoted to bring `brings` and lands, then `orderSent` is asked for the order. */
-async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: () => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]")) {
+async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: (order: Uint8Array) => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]"), whileOpen?: (signature: number, connect: Connect) => unknown) {
   const toasts: string[] = [];
   const tones: (string | undefined)[] = [];
   const quoted: [atoms: string, coinType: string][] = [];
   const orderKind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
-  const { asked, signed, address, connect, decline, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
+  const { asked, signed, address, connect, decline, choose, signers, during } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
+  if (whileOpen) during((signature) => whileOpen(signature, connect));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
   let wallet = inSui(address);
   suiWallet(t, () => wallet, { down: false });
@@ -888,7 +893,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => ({ $kind: "Transaction", Transaction: { balanceChanges } }));
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async ({ transaction }: Sending) => {
     readsWhenSent = listReads;
-    if (signed.length > 1) return orderSent();
+    if (signed.length > 1) return orderSent(transaction);
     onSwapped(connect, decline);
     return { $kind: "Transaction", Transaction: { digest: digestOf(transaction), balanceChanges } };
   });
@@ -1251,7 +1256,7 @@ test("an order whose ticket was closed while its swap was priced asks the wallet
     answer("39000000n");
   });
   await waitFor(() => toasts.length > 0, "the news", 5_000);
-  assert.deepEqual([signed.length, toasts], [0, ["You closed the order before it was signed. Nothing was sent."]]);
+  assert.deepEqual([signed.length, toasts], [0, ["The order was closed. Nothing was sent."]]);
 });
 
 test("an order whose ticket was closed while its swap was sent is not placed, and says what the swap left in the wallet", async (t) => {
@@ -1262,6 +1267,85 @@ test("an order whose ticket was closed while its swap was sent is not placed, an
   });
   await waitFor(() => toasts.length > 0, "the news", 5_000);
   assert.deepEqual([signed.length, toasts, tones], [1, ["Order not placed"], ["neutral"]]);
+});
+
+/**
+ * Every way the two steps of an order paid with another coin can end: the swap, then the order. The record of each is
+ * made right before it goes out, so one that was signed and not sent has none.
+ */
+type TwoSteps = Readonly<{ whileOpen?: (signature: number, does: Readonly<{ close: () => Promise<void>; connect: Connect }>) => unknown; swap?: "lost"; order?: "lost" | "failed" | "never" }>;
+/** The ticket goes and comes back, as its sheet does on a phone: it is the same one, with the same amounts. */
+async function reopened() {
+  await act(async () => publishMarket(coin.coinType, null));
+  await act(async () => marketAt(page.cap, page.quote));
+}
+const LOST = () => { throw new Error("network"); };
+const TWO_STEPS: readonly (readonly [what: string, sent: number, records: number, says: RegExp, does: TwoSteps])[] = [
+  ["the ticket closes once the swap is signed", 0, 0, /^The order was closed. Nothing was sent.$/, { whileOpen: (signature, { close }) => signature === 1 && close() }],
+  ["the ticket closes and opens again while the swap is signed", 0, 0, /^The order was closed. Nothing was sent.$/, { whileOpen: (signature) => signature === 1 && reopened() }],
+  ["the wallet changes once the swap is signed", 0, 0, /^Your wallet changed/, { whileOpen: (signature, { connect }) => signature === 1 && connect(OTHER) }],
+  ["another tab buys the coin once the swap is signed", 0, 1, /^Nothing was sent. Your last buy may still go through/, { whileOpen: (signature) => signature === 1 && lostTrade("buy", 40_000) }],
+  ["the swap's answer is lost", 1, 1, /^The swap was sent but not confirmed/, { swap: "lost" }],
+  ["the ticket closes once the order is signed", 1, 0, /^Order not placed$/, { whileOpen: (signature, { close }) => signature === 2 && close() }],
+  ["the wallet changes once the order is signed", 1, 0, /^Your wallet changed/, { whileOpen: (signature, { connect }) => signature === 2 && connect(OTHER) }],
+  ["another tab buys the coin once the order is signed", 1, 1, /^The swap went through, but the order was not placed. Nothing was sent/, { whileOpen: (signature) => signature === 2 && lostTrade("buy", 40_000) }],
+  ["the order's answer is lost", 2, 1, /^The order may have been placed/, { order: "lost" }],
+  ["the order fails on Sui", 2, 0, /^The order transaction failed on chain/, { order: "failed" }],
+  ["both land", 2, 0, /^Limit buy placed$/, {}],
+];
+
+for (const [what, sent, records, says, { whileOpen, swap, order }] of TWO_STEPS) test(`an order in two steps, ${what}: ${sent} sent, ${records} still open`, async (t) => {
+  t.mock.method(GrpcCoreClient.prototype, "getTransaction", async () => { throw new TypeError("Failed to fetch"); });
+  let close = async () => {};
+  let went = 0;
+  const { toasts, view } = await routed(t, "Limit", "39000000n", () => { went += 1; if (swap) LOST(); }, (sentOrder) => {
+    went += 1;
+    if (order === "lost") LOST();
+    const answer = { digest: digestOf(sentOrder) };
+    return order === "failed" ? { $kind: "FailedTransaction", FailedTransaction: answer } : { $kind: "Transaction", Transaction: answer };
+  }, async (ticket) => {
+    close = ticket.close;
+    await ticket.press("[data-trade]");
+    await ticket.settle();
+  }, (signature, connect) => whileOpen?.(signature, { close, connect }));
+  const said = () => [view.text('[role="alert"]') ?? "", view.text('div > [role="status"]') ?? "", ...toasts];
+  // Another trade that may still land gets a moment to settle first.
+  await act(async () => { await waitFor(() => said().some((words) => says.test(words)), String(says), 5_000).catch(() => undefined); });
+  assert.ok(said().some((words) => says.test(words)), `${says} among ${JSON.stringify(said())}`);
+  assert.deepEqual([went, leftOpen(PLACE).length], [sent, records]);
+});
+
+// Astra, 2026-12-31: the news of an order that went through broke, and the ticket said that nothing was sent.
+for (const [what, breaks] of [["its toast", (title: string) => title === "Limit buy placed"], ["every toast", () => true]] as const) test(`an order that went through never says that nothing was sent, though ${what} breaks`, async (t) => {
+  const kind = await limitKind();
+  const { signed, signers } = orderDesk(t, async () => Response.json({ txKind: kind }));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async ({ transaction }: Sending) => ({ $kind: "Transaction", Transaction: { digest: digestOf(transaction) } }));
+  const toasts: string[] = [];
+  toasts.push = (...titles) => { if (titles.some(breaks)) throw new Error("no toast"); return titles.length; };
+  const ticket = await openTicket(t, { tab: "Limit", side: "buy", signers, toasts });
+  await ticket.type("amount", "20");
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  assert.deepEqual([signed.length, ticket.text('[role="alert"]'), ticket.field("amount").value, ticket.tabOf("DCA").getAttribute("aria-disabled")], [1, null, "", "false"]);
+});
+
+for (const again of [false, true]) test(`the first order never asks for the terms once its ticket was closed${again ? " and opened again" : ""} while the wallet connected`, async (t) => {
+  const { signers, signed, address } = orderDesk(t, async () => assert.fail("no order is asked for"));
+  forgetCredential(address);
+  const { promise: connected, resolve } = Promise.withResolvers<LaunchpadSigner>();
+  let there: LaunchpadSigner | null = null;
+  const wallet: SignerSource = { ...signers, current: () => there, connect: () => connected };
+  const toasts: string[] = [];
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: wallet, toasts });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  if (again) await reopened();
+  else await act(async () => publishMarket(coin.coinType, null));
+  await act(async () => resolve(there = { ...signers.current()!, signPersonalMessage: async () => assert.fail("the wallet was asked") }));
+  const said = "The order was closed. Nothing was sent.";
+  await act(async () => { await waitFor(() => [text('div > [role="status"]'), ...toasts].includes(said), said, 5_000); });
+  assert.equal(signed.length, 0);
 });
 
 /** An order whose answer was lost, seen by the ticket `ago` milliseconds after it went out. */

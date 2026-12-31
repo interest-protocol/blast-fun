@@ -32,7 +32,7 @@ import {
   type DcaOrderRequest,
   type LimitOrder,
   type LimitOrderRequest,
-  type SentOrder,
+  type OrderSteps,
 } from "./aftermath-orders.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
@@ -115,7 +115,7 @@ export type Placed = Readonly<{ digest: string; ok: boolean }>;
  * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
  * as the market moves while Aftermath builds the order.
  */
-export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, checkPrice: () => Promise<void>, sent: SentOrder): Promise<Placed> {
+export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, { checkPrice, beforeSend, sent }: OrderSteps): Promise<Placed> {
   await ensureCredential(signer);
   const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
   const client = createMainnetClient();
@@ -130,6 +130,7 @@ export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
+  await beforeSend();
   const answer = await sent(bytes, () => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] })).catch(() => {
     throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
   });

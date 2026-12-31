@@ -15,7 +15,7 @@ export const ANSWER_MS = 15_000;
 export const checkingLast = (side: TradeWord) => `Checking your last ${side}`;
 /** What the button asks while another one could be the second. */
 export const repeatQuestion = (side: TradeWord) => `You may ${side} twice. Confirm ${side}`;
-export const lastMayLand = (side: TradeWord) => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+export const lastMayLand = (side: TradeWord) => `Your last ${side} may still go through. Blast on another device won’t warn you about it. Check your activity before you ${side} again.`;
 
 const feeText = (mist: string) => `${atomsGrouped(mist, 9)}\u00a0SUI`;
 /** The most a network fee paid by the wallet can cost, with every digit: the next press agrees to exactly this. */
