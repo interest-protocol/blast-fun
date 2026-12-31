@@ -12,6 +12,7 @@ import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import { useCaptureViewerScope } from "../../SignInGate.tsx";
+import { useFormPress } from "../../coins/use-form-press.ts";
 import { whenViewerLeaves } from "../../viewer-left.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { checkForm, cleanAmount, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
@@ -52,8 +53,8 @@ export type WalletWithdrawInput = Readonly<{
   fee: SocialTransferFee;
   /** The Blast wallet's own address (sending to it is refused). */
   own: string;
-  /** Builds, signs and sends one withdrawal (the V1 flow). With `check` it never sends: it asks after that one. */
-  send: (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt) => Promise<WithdrawSendResult>;
+  /** Builds, signs and sends one withdrawal (the V1 flow), unless `press` ends before it goes out. With `check` it never sends: it asks after that one. */
+  send: (coin: WalletCoinView, atoms: bigint, recipient: string, press: AbortSignal, check?: SentAttempt) => Promise<WithdrawSendResult>;
   /** How a send or a check ended, for the toast. `seen`: the form is on screen and says it too. */
   onResult: (result: WithdrawSendResult, amountText: string, seen: boolean) => void;
   onDone: () => void;
@@ -121,6 +122,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
+  const pressOf = useFormPress(active, own);
   const captureViewer = useCaptureViewerScope();
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
@@ -240,7 +242,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     setSending(ready);
     const sameViewer = captureViewer();
     // A check that broke off knows no more than before it.
-    const result = await send(ready.coin, ready.atoms, ready.recipient, check?.attempt).catch(() => check ?? UNKNOWN);
+    const result = await send(ready.coin, ready.atoms, ready.recipient, pressOf(), check?.attempt).catch(() => check ?? UNKNOWN);
     held.current = false;
     // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
     const mine = sameViewer();

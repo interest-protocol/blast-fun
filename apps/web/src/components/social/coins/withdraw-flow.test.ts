@@ -403,6 +403,79 @@ test("a cancelled signature sends nothing; an aborted execution is reported as f
   assert.deepEqual(result, { status: "failed", message: "The withdrawal failed on Sui. Your coins did not move. Code: execution_failed.", digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!) });
 });
 
+// Astra, 2026-12-31: a signature that came after the sheet was closed still went out.
+for (const coinType of [SUI_COIN_TYPE, USDC_COIN_TYPE]) {
+  test(`a wallet that has not answered when the form is left sends nothing of ${coinType}, also when it signs after all`, async () => {
+    const form = new AbortController();
+    const { fetch, calls } = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<string>();
+    const executed: unknown[] = [];
+    const digests: unknown[] = [];
+    const run = runWithdraw({
+      api: { getAccessToken: async () => "t", fetch }, press: form.signal, onDigest: (digest) => digests.push(digest),
+      client: coinType === SUI_COIN_TYPE ? client : walletClient(async (input) => { executed.push(input); }),
+      signer: { fee: "sponsored", address: SENDER, signTransaction: () => { asked.resolve(); return answer.promise; } },
+    }, { ...request, coinType });
+    await asked.promise;
+    form.abort();
+    assert.deepEqual(await run, { status: "failed", message: "Withdrawal cancelled. Nothing was sent.", digest: null, cancelled: true });
+    answer.resolve("AAAA");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([executed, digests, calls.filter(({ path }) => path.includes("/execute"))], [[], [], []]);
+  });
+}
+
+test("a withdrawal already on its way when the form is left is followed to its end", async () => {
+  const form = new AbortController();
+  const signed: Uint8Array[] = [];
+  const { fetch } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("confirmed", DIGEST)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => {
+      form.abort();
+      return [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }];
+    }],
+  });
+  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, press: form.signal, client, signer: sponsoredSigner(signed) }, request);
+  assert.equal(result.status, "sent");
+});
+
+// Astra, 2026-12-31: a signed withdrawal went out when its form was closed while the account was looked up.
+test("a signed withdrawal whose form is left before Blast is asked to send it never goes out", async () => {
+  const form = new AbortController();
+  const signed: Uint8Array[] = [];
+  const digests: (string | null)[] = [];
+  const { fetch, calls } = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
+  const getAccessToken = async () => {
+    if (signed.length > 0) form.abort();
+    return "t";
+  };
+  const result = await runWithdraw({ api: { getAccessToken, fetch }, press: form.signal, client, signer: sponsoredSigner(signed), onDigest: (digest) => digests.push(digest) }, request);
+  assert.deepEqual(result, { status: "failed", message: "Withdrawal cancelled. Nothing was sent.", digest: null, cancelled: true });
+  assert.equal(signed.length, 1);
+  assert.deepEqual(calls.filter(({ path }) => path.includes("/execute")), []);
+  assert.equal(digests.at(-1), null, "its receipt is let go");
+});
+
+// Astra, 2026-12-31: closing the form after a busy answer left a withdrawal that was never sent on "Sending" for good.
+test("once Blast was asked to send it, leaving the form ends nothing, also while Blast is too busy", async () => {
+  const signed: Uint8Array[] = [];
+  const form = new AbortController();
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), (body) => transfer("confirmed", String(body.digest))(body)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [
+      () => { form.abort(); return [503, { error: { code: "service_unavailable" } }]; },
+      () => [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }],
+    ],
+  });
+  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, press: form.signal, client, signer: sponsoredSigner(signed) }, request);
+  assert.equal(result.status, "sent");
+  assert.equal(calls.filter(({ path }) => path.endsWith("/execute")).length, 2);
+  assert.equal(signed.length, 1);
+});
+
 test("a SUI withdrawal never takes the sponsor's gas coin", () => {
   const sui = { coinType: SUI_COIN_TYPE, atoms: 5n, recipient: RECIPIENT };
   const intent = withdrawTransaction(sui, SENDER).getData().commands.find((command) => command.$Intent)?.$Intent?.data as { type?: string } | undefined;
@@ -594,6 +667,50 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
   });
   assert.equal(signed.length, 1, "asking never signs");
 });
+
+// Astra, 2026-12-31: the signed bytes of a withdrawal that Blast turned away made its record say sent, so it stayed on "Sending" for good.
+for (const [why, answers, vouched] of [
+  ["Blast is too busy three times", [503, 503, 503], false],
+  ["Blast is too busy, and then the reservation is over", [503, 410], false],
+  ["Blast is too busy, and then the answer is lost", [503, 0], true],
+] as const) {
+  test(`when ${why}, the signed bytes ${vouched ? "go" : "do not go"} to the server with the digest`, async (t) => {
+    const key = `viewer|wallet|sui|${why}`;
+    t.after(() => clearWithdrawReceipt(key));
+    const signed: Uint8Array[] = [];
+    const codes = { 503: "service_unavailable", 410: "reservation_expired" } as const;
+    const left = [...answers];
+    let status = "pending";
+    let digest: string | null = null;
+    const api: typeof globalThis.fetch = async (path, init) => {
+      const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
+      if (String(path).endsWith("/execute")) {
+        const answer = left.shift() ?? 410;
+        if (answer === 0) throw new TypeError("Failed to fetch");
+        return Response.json({ error: { code: codes[answer] } }, { status: answer });
+      }
+      if (String(path).endsWith("/sponsor")) return Response.json(sponsor()(body)[1]);
+      // As the server does: the signed bytes vouch for a digest that Sui does not have, and then its record says sent.
+      if (body.transaction_bytes) [status, digest] = ["submitted", String(body.digest)];
+      else if (body.digest && digest === null) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+      const [code, answer] = transfer(status, digest)(body);
+      return Response.json(answer, { status: code });
+    };
+    const press = () => {
+      const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
+      return runWithdraw({
+        api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed), knownDigest: attempt.digest, reservation: attempt.reservation,
+        client: { core: { ...client.core, getTransaction: nodeWithoutAt(SETTLED_MS + 1) } } as unknown as ClientWithCoreApi,
+        onDigest: (sent, reservation) => rememberWithdrawDigest(attempt, sent, reservation),
+      }, request);
+    };
+    assert.equal((await press()).status, "pending");
+    assert.equal(digest !== null, vouched);
+    const checked = await press();
+    assert.deepEqual([checked.status, checked.status === "failed" && checked.neverSent === true], vouched ? ["pending", false] : ["failed", true]);
+    assert.equal(signed.length, 1);
+  });
+}
 
 for (const [why, coinType, saved] of [
   ["a receipt saved before reservations were kept", SUI_COIN_TYPE, { requestId: REQUEST, digest: DIGEST }],

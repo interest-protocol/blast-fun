@@ -28,7 +28,7 @@ import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
-import { coinAmt, coinDraftKey, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { coinDraftKey, exactCoinAmt, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { useSignInDraft } from "../sign-in-draft";
 import { accountSwitchSignal } from "../account-selection";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "./signers";
@@ -165,7 +165,7 @@ const isEarlier = (current: WithdrawAttempt, check: SentWithdrawal | undefined) 
 
 /** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
 function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, earlier: boolean) {
-  const amount = coinAmt(ask.coin, ask.amount);
+  const amount = exactCoinAmt(ask.coin, ask.atoms);
   const id = result.digest ? withdrawToastId(result.digest) : undefined;
   if (result.status === "failed") {
     toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
@@ -315,7 +315,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const closeSent = (signal: AbortSignal | undefined) => {
     if (!signal?.aborted && latestSession.current === session) setOpen(false);
   };
-  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, check?: SentWithdrawal) => {
+  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, press: AbortSignal, check?: SentWithdrawal) => {
     // A check that cannot run leaves the withdrawal as it is: sent, and not confirmed yet.
     const stopped = check ?? false;
     if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return stopped;
@@ -345,6 +345,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return runWithdraw(
         {
           api: { ...api, signal: accountSwitchSignal },
+          press,
           client: client.current,
           signer,
           knownDigest: current.digest,

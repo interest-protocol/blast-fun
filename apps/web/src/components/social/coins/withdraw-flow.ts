@@ -56,6 +56,8 @@ export type WithdrawRequest = Readonly<{
 
 export type WithdrawDependencies = Readonly<{
   api: SocialApiOptions;
+  /** Ends when the trader leaves the form or its wallet. Nothing goes out after that; a withdrawal already on its way is followed to its end. */
+  press?: AbortSignal;
   /** Mainnet, to resolve the wallet's coins while building. */
   client: ClientWithCoreApi;
   signer: WithdrawSigner;
@@ -112,6 +114,16 @@ export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok
   }
 }
 
+/** What `step` answers, unless `signal` ends first: a wallet window left open never answers. */
+function unlessEnded<Answer>(step: Promise<Answer>, signal: AbortSignal): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const end = () => reject(signal.reason);
+    if (signal.aborted) end();
+    else signal.addEventListener("abort", end, { once: true });
+    step.then(resolve, reject).finally(() => signal.removeEventListener("abort", end));
+  });
+}
+
 /** A node or server that does not answer must not hold the button. */
 const LOOK_MS = 5_000;
 
@@ -152,18 +164,29 @@ export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawR
 }
 
 async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
-  const { signer } = deps;
   if (deps.api.signal?.aborted) return deps.knownDigest ? settledResult(null, deps.knownDigest) : cancelled();
-  const record = transferRecord(request);
-  const recorded = await putTransfer(deps.api, request.requestId, deps.knownDigest ? { ...record, digest: deps.knownDigest } : record);
-  if (recorded.status !== "ok") {
-    return deps.knownDigest
-      ? { status: "pending", digest: deps.knownDigest, transfer: null }
-      : refusedWithdrawal(recorded);
-  }
+  if (deps.knownDigest) return askAfter(deps, request, deps.knownDigest);
+  const press = AbortSignal.any([deps.api.signal, deps.press].filter((signal) => signal !== undefined));
+  const result = await withdrawNow(deps, request, press);
+  // Whatever stopped it, nothing was sent, and the trader hears so.
+  return press.aborted && result.status === "failed" && result.digest === null ? cancelled() : result;
+}
+
+/** Settles a withdrawal whose digest is known. It never sends. */
+async function askAfter(deps: WithdrawDependencies, request: WithdrawRequest, digest: string): Promise<WithdrawResult> {
+  const recorded = await putTransfer(deps.api, request.requestId, { ...transferRecord(request), digest });
+  if (recorded.status !== "ok") return { status: "pending", digest, transfer: null };
+  const known = recorded.body.digest ?? digest;
+  return settledResult(await settle(deps, request, known), known);
+}
+
+/** `press`: what stops it while nothing has been sent. */
+async function withdrawNow(deps: WithdrawDependencies, request: WithdrawRequest, press: AbortSignal): Promise<WithdrawResult> {
+  const recorded = await putTransfer({ ...deps.api, signal: press }, request.requestId, transferRecord(request));
+  if (recorded.status !== "ok") return refusedWithdrawal(recorded);
 
   // Already sent (an earlier attempt, another tab): settle it, never send again.
-  const existing = recorded.body.digest ?? deps.knownDigest ?? null;
+  const existing = recorded.body.digest;
   if (existing) {
     return settledResult(await settle(deps, request, existing), existing);
   }
@@ -172,24 +195,26 @@ async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): P
     return notSent(diagnosticMessage("Minimum withdrawal is 0.01 USDC. Nothing was sent.", { code: "insufficient_balance" }));
   }
 
+  const { signer } = deps;
   const transaction = withdrawTransaction(request, signer.address);
+  const bounded: SponsoredSigner = { ...signer, signTransaction: (bytes, signal) => unlessEnded(signer.signTransaction(bytes, signal), press) };
   return request.coinType === USDC_COIN_TYPE
-    ? sendGasless(deps, request, transaction, signer)
-    : sendSponsored(deps, request, transaction, signer);
+    ? sendGasless(deps, request, transaction, bounded, press)
+    : sendSponsored(deps, request, transaction, bounded, press);
 }
 
 /** Native USDC: the Blast wallet signs Sui's gasless transfer exactly and Blast submits it, no sponsor. */
-async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner): Promise<WithdrawResult> {
+async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner, press: AbortSignal): Promise<WithdrawResult> {
   let bytes: Uint8Array;
   try {
-    bytes = await buildGaslessWithdrawal(deps.client, transaction);
+    bytes = await unlessEnded(buildGaslessWithdrawal(deps.client, transaction), press);
   } catch (error) {
     return preparationFailed(error);
   }
 
-  const signed = await signExactly(signer, bytes, deps.api.signal);
+  const signed = await signExactly(signer, bytes, press);
   if (signed.status === "unsigned") return unsignedResult(signed);
-  if (deps.api.signal?.aborted) return cancelled();
+  if (press.aborted) return cancelled();
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const sent = await duringWithdrawalBroadcast(() => {
@@ -200,26 +225,26 @@ async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest,
 }
 
 /** Any other coin, on Blast's gas: the sponsor's `withdraw` intent pays the fee. */
-async function sendSponsored(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner): Promise<WithdrawResult> {
+async function sendSponsored(deps: WithdrawDependencies, request: WithdrawRequest, transaction: Transaction, signer: SponsoredSigner, press: AbortSignal): Promise<WithdrawResult> {
   let kind: Uint8Array;
   try {
-    kind = await transaction.build({ client: deps.client, onlyTransactionKind: true });
+    kind = await unlessEnded(transaction.build({ client: deps.client, onlyTransactionKind: true }), press);
   } catch (error) {
     return preparationFailed(error);
   }
 
-  const sponsorship = await requestSponsorship(deps.api, { sender: signer.address, transaction_kind_bytes: toBase64(kind), intent: "withdraw" });
+  const sponsorship = await requestSponsorship({ ...deps.api, signal: press }, { sender: signer.address, transaction_kind_bytes: toBase64(kind), intent: "withdraw" });
   if (sponsorship.status !== "ok") {
     return refusedWithdrawal(sponsorship);
   }
 
-  const signed = await signSponsored({ api: deps.api, sponsorship: sponsorship.body, kind, signer, signal: deps.api.signal });
+  const signed = await signSponsored({ api: { ...deps.api, leave: press }, sponsorship: sponsorship.body, kind, signer, signal: press });
   if (signed.status === "unsigned") {
     return signed.reason === "mismatch" && signed.error === undefined
       ? notSent(diagnosticMessage("Blast returned a different transaction. Nothing was signed.", { code: "invalid_response" }))
       : unsignedResult(signed);
   }
-  if (deps.api.signal?.aborted) return cancelled();
+  if (press.aborted) return cancelled();
 
   const sent = await duringWithdrawalBroadcast(async () => {
     deps.onDigest?.(signed.digest, { id: sponsorship.body.reservation_id, sendByMs: sponsorship.body.expires_at_ms });
@@ -242,7 +267,9 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
     return { status: "failed", message: FAILED_ON_SUI, digest };
   }
 
-  return settledResult(await settle(deps, request, digest, bytes), digest);
+  // The signed bytes make the server keep it as sent, for good. One that Blast turned away stays open, so that a later check can still find that it never went out.
+  const turnedAway = sent.status === "executed" && sent.turnedAway;
+  return settledResult(await settle(deps, request, digest, turnedAway ? undefined : bytes), digest);
 }
 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {

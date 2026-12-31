@@ -13,7 +13,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import type { ReactElement } from "react";
 import type { ToastT } from "sonner";
 
-import { answers, DIGEST, early, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, DIGEST, early, presses, signals } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
@@ -241,13 +241,39 @@ test("a withdrawal that was never sent is let go, so the next press is a new one
   await close();
 });
 
+test("what a stopped withdrawal said goes once the next one starts", async (t) => {
+  const answer = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => answer.promise);
+  const { close, fill, press } = await withdrawal(t);
+  await press();
+  await close();
+  await act(async () => answer.resolve({ status: "failed", message: "Cancelled.", digest: null, cancelled: true }));
+  const said = () => toasts().some(({ id }) => id === "withdraw:not-sent");
+  assert.equal(said(), true);
+  await fill();
+  await press();
+  assert.equal(said(), false);
+  await close();
+});
+
+test("closing the wallet ends a withdrawal that waits for a signature", async (t) => {
+  answers.push(() => new Promise(() => undefined));
+  early.on = true;
+  t.after(() => { early.on = false; });
+  const { close, press } = await withdrawal(t);
+  await press();
+  assert.equal(signals.at(-1)!.aborted, false);
+  await close();
+  assert.equal(signals.at(-1)!.aborted, true);
+});
+
 for (const [how, result, words] of [
   ["is not confirmed yet", pending(), /Sending 1 SUI.*Not confirmed yet.*View transaction/],
   ["failed on Sui", { status: "failed", message: "It failed on Sui.", digest: DIGEST }, /It failed on Sui\..*View transaction/],
   ["was refused", { status: "failed", message: "Withdrawals are paused.", digest: null }, /Withdrawals are paused\./],
-  ["was cancelled by the trader", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, null],
-] as const satisfies readonly (readonly [string, WithdrawResult, RegExp | null])[]) {
-  test(`a withdrawal that ${how} after its window closed ${words ? "says so until it is read" : "stays quiet"}`, async (t) => {
+  ["was stopped by that", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, /Cancelled\./],
+] as const satisfies readonly (readonly [string, WithdrawResult, RegExp])[]) {
+  test(`a withdrawal that ${how} after its window closed says so`, async (t) => {
     const answer = Promise.withResolvers<WithdrawResult>();
     answers.push(() => answer.promise);
     const { close, press } = await withdrawal(t);
@@ -255,13 +281,9 @@ for (const [how, result, words] of [
     await close();
     const before = new Set(toasts().map(({ id }) => id));
     await act(async () => answer.resolve(result));
-    if (words === null) {
-      assert.deepEqual(toasts().filter(({ id }) => !before.has(id)), []);
-      return;
-    }
     const said = await waitFor(() => toasts().find(({ id }) => !before.has(id)), "the message");
     assert.match(renderToString(said.jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), words);
-    assert.equal(said.duration, Infinity);
+    assert.equal(said.duration === Infinity, how !== "was stopped by that", "one the trader stopped goes by itself");
   });
 }
 

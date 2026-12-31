@@ -48,6 +48,12 @@ test("formats amounts and dollars as the board does", () => {
   assert.equal(cleanAmount("1a2.3.4"), "12.34");
 });
 
+test("the button, the line and the receipt name every digit that is sent", () => {
+  const view = form({ amount: "1.000412345", to: FRIEND });
+  assert.deepEqual([view.verb, view.line.text, view.ready!.amountText], ["Withdraw 1.000412345 SUI", "Send 1.000412345 SUI ($3.20) to", "1.000412345 SUI"]);
+  assert.equal(form({ coin: AUG, amount: "15190.5", to: FRIEND }).verb, "Withdraw 15,190.5 AUG");
+});
+
 test("lists cash first, then held coins by value, and finds them by ticker or name", () => {
   const empty = coin({ key: "x", symbol: "ZERO", atoms: 0n, value: 0 });
   const usdc = coin({ key: "usdc", coinType: "0x2::usdc::USDC", symbol: "USDC", name: "USD Coin", decimals: 6, atoms: 3_371_000n, amount: 3.371, price: 1, value: 3.37 });
