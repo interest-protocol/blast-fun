@@ -241,7 +241,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
         windows: [{ limit: 5, windowSeconds: 600 }],
       },
       // Review L3: the client IP alone, beside `wallet`.
-      wallet_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
+      wallet_ip: { scope: "ip", version: 1, windows: [{ limit: 100, windowSeconds: 600 }] },
       callsign: {
         scope: "attempt",
         version: 1,
@@ -348,7 +348,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       // WP3: unlimited presale reads, and the sponsor routes' per-IP and platform-wide daily layers.
       presale_allowlist_read: { scope: "account_or_api_key", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       presale_sponsor_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
-      presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
+      presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 180, windowSeconds: 3_600 }] },
       presale_sponsor_global: { scope: "global", version: 1, windows: [{ limit: 20_000, windowSeconds: 86_400 }] },
       presale_sponsor_exec_global: { scope: "global", version: 1, windows: [{ limit: 5_000, windowSeconds: 86_400 }] },
       // Review H1/H2: one account's share of the daily sponsor cap; wrong signatures per reservation.
@@ -359,7 +359,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       // Review M2: agent API key lookups per client IP (in memory).
       presale_api_key_ip: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
       // Social routes (social-feed T-002): account buckets are keyed by Privy DID.
-      social_account_create: { scope: "ip_and_account", version: 1, windows: [{ limit: 5, windowSeconds: 3_600 }] },
+      social_account_create: { scope: "ip_and_account", version: 1, windows: [{ limit: 20, windowSeconds: 3_600 }] },
       social_follow: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_reaction: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_why: { scope: "account", version: 1, windows: [{ limit: 20, windowSeconds: 3_600 }] },
@@ -369,7 +369,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_workspace_save: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 60 }] },
       social_account_update: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_read: { scope: "ip", version: 1, windows: [{ limit: 600, windowSeconds: 60 }] },
-      social_wallet_sign_in: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
+      social_wallet_sign_in: { scope: "ip", version: 1, windows: [{ limit: 100, windowSeconds: 600 }] },
       social_notification: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_picture_upload: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 3_600 }] },
       social_pnl_card_publish: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 3_600 }] },

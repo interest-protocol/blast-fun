@@ -294,7 +294,7 @@ test("automatic wallet onboarding recovers from the missing callsign migration a
     const down = await readFile(new URL("../../../../../../packages/core/src/modules/database/migrations/0113_social_callsign_history.down.sql", import.meta.url), "utf8");
     await admin.query(down);
     await admin.query("DELETE FROM mission_control_schema_migrations WHERE name = '0113_social_callsign_history'");
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
       const failed = await loadAccount(fixture, cookie);
       assert.ok(failed.requestId);
       assert.match(failed.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -538,7 +538,7 @@ test("UI-08: a session ends after 7 idle days or 30 days; use keeps it alive; ex
     assert.equal((await sessionRows(admin)).length, 1);
   }));
 
-test("UI-08: sign-in attempts are limited per IP (20 per 10 minutes) and per IP and address (5 per operation)", { skip }, () =>
+test("UI-08: sign-in attempts are limited per IP (100 per 10 minutes) and per IP and address (5 per operation)", { skip }, () =>
   withDatabase(async ({ routes, signIn }) => {
     const ip = "203.0.113.9";
     // Per IP and address: the sixth challenge for one wallet from one IP is refused.
@@ -549,8 +549,8 @@ test("UI-08: sign-in attempts are limited per IP (20 per 10 minutes) and per IP 
     const perAddress = await routes.challenge.POST(...request("challenge", { body: { address }, ip }));
     assert.ok(Number(perAddress.headers.get("retry-after")) >= 1);
     await refusal(perAddress, 429, "rate_limited");
-    // Per IP, across addresses: 20 counted requests in all, then 429.
-    for (let index = 0; index < 14; index += 1) {
+    // Per IP, across addresses: 100 counted requests in all, then 429.
+    for (let index = 0; index < 94; index += 1) {
       const wallet = new Ed25519Keypair().toSuiAddress();
       assert.equal((await routes.challenge.POST(...request("challenge", { body: { address: wallet }, ip }))).status, 200, String(index));
     }

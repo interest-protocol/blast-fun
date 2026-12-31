@@ -293,13 +293,13 @@ export function createRatePolicyRegistry(
     }),
     // Review L3: `wallet` is keyed by the client IP and an address the client
     // chooses, so rotating addresses multiplied it. This counts the client IP
-    // alone, beside it: about a dozen wallet sign-ins (an issue and a verify
-    // each) per ten minutes per address.
+    // alone, beside it: about fifty wallet sign-ins (an issue and a verify
+    // each) per ten minutes per address, as `social_wallet_sign_in` allows.
     wallet_ip: Object.freeze({
       bucket: "wallet_ip",
       version: 1,
       subjectScope: "ip",
-      windows: Object.freeze([Object.freeze({ limit: 30, windowSeconds: 600 })]),
+      windows: Object.freeze([Object.freeze({ limit: 100, windowSeconds: 600 })]),
     }),
     callsign: Object.freeze({
       bucket: "callsign",
@@ -511,9 +511,11 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   presale_allowlist_read: presalePolicy("presale_allowlist_read", "account_or_api_key", 120, 60),
   // Sponsored gas, per client IP on top of per account: free Privy accounts
   // would otherwise multiply the account budget. Four accounts' worth of
-  // reservations per ten minutes; executions an hour at a time.
+  // reservations per ten minutes; executions an hour at a time. An office or a
+  // phone carrier is one IP, so 180 (Jose, 2026-12-31), under the platform's
+  // daily cap even around the clock (4,320 of 5,000).
   presale_sponsor_ip: presalePolicy("presale_sponsor_ip", "ip", 120, 600),
-  presale_sponsor_exec_ip: presalePolicy("presale_sponsor_exec_ip", "ip", 60, 3_600),
+  presale_sponsor_exec_ip: presalePolicy("presale_sponsor_exec_ip", "ip", 180, 3_600),
   // One account's share of the platform's daily sponsor cap, counted with it
   // after the dry run for capped intents, including abandoned reservations.
   presale_sponsor_account_daily: presalePolicy("presale_sponsor_account_daily", "account", 100, 86_400),
@@ -540,7 +542,7 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
  * sign-ins. `social_account_create` counts IP and sign-in apart (`ip_and_account`).
  */
 const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Object.freeze({
-  social_account_create: socialPolicy("social_account_create", "ip_and_account", 5, 3_600),
+  social_account_create: socialPolicy("social_account_create", "ip_and_account", 20, 3_600),
   social_follow: socialPolicy("social_follow", "account", 120, 60),
   social_reaction: socialPolicy("social_reaction", "account", 240, 60),
   social_why: socialPolicy("social_why", "account", 20, 3_600),
@@ -552,9 +554,9 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_read: socialPolicy("social_read", "ip", 600, 60),
   // Wallet sign-in (UI-08), before any account exists: per client IP. A
   // challenge and a proof each count; every proof may cost a fullnode call
-  // (zkLogin), so the budget is a few full sign-ins per ten minutes. Sign-out
-  // counts here too.
-  social_wallet_sign_in: socialPolicy("social_wallet_sign_in", "ip", 20, 600),
+  // (zkLogin), so the budget is about fifty full sign-ins per ten minutes: people on
+  // one office or phone network share it. Sign-out counts here too.
+  social_wallet_sign_in: socialPolicy("social_wallet_sign_in", "ip", 100, 600),
   // Notifications (UI-13): reading a page and marking read, per account. A
   // row click marks one read, so the budget is a busy reader's clicks.
   social_notification: socialPolicy("social_notification", "account", 240, 60),
