@@ -127,6 +127,21 @@ test("a send that breaks off gives the button back, and says to check the wallet
 const attempt = { key: "all of it", requestId: "one", digest: "sent", earlier: false };
 const pending = async () => ({ status: "pending" as const, message: "Still confirming.", attempt });
 
+test("the press that picks a coin puts the cursor in the amount, and the one that changes it in the search, with the amount emptied and the address kept", async (t) => {
+  const { form, host, view } = await ready(t);
+  // Within the press itself: a phone opens its keypad for nothing later.
+  const press = (label: RegExp, field: string) => act(async () => {
+    [...host.querySelectorAll("button")].find((button) => label.test(button.getAttribute("aria-label") ?? ""))!.click();
+    assert.equal(document.activeElement?.id, field);
+  });
+  await press(/Change coin$/, "ws-wd-q");
+  assert.equal(view().step, "list");
+  await press(/^USD Coin|^USDC/, "ws-wd-amt");
+  assert.equal(form().mark.symbol, "USDC");
+  assert.equal(form().amount, "");
+  assert.equal(form().to, "0x" + "b".repeat(64));
+});
+
 test("a pending withdrawal stays checkable after its exact balance falls to zero", async (t) => {
   const { button, form, host, press, render, send, view } = await ready(t);
   await act(async () => form().onPreset(100));

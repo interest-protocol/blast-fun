@@ -42,7 +42,8 @@ async function pick(page: Page, frame: Frame, query: string) {
   await root.getByRole("searchbox", { name: "Search your coins" }).fill(query);
   // The list narrows a moment after the typing: the row pressed is the coin asked for.
   await root.locator(".ws-cr", { hasText: query }).first().click();
-  await root.locator("#ws-wd-amt").waitFor();
+  // Ready to type the amount: the sheet does not take the focus back.
+  await root.locator("#ws-wd-amt").and(page.locator(":focus")).waitFor();
 }
 
 /** Enough time to observe the closing drawer without racing its CSS transition. */
@@ -126,6 +127,21 @@ test("desktop: a withdrawal the wallet approves after the drawer is closed sends
   await home.wallet.approve();
   await page.clock.runFor(5_000);
   assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).count(), 0);
+});
+
+test("desktop: a coin picked while the drawer closes does not open it again", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await openWallet(home, "desktop", "Withdraw");
+  const root = drawer(page);
+  const coin = root.locator(".ws-cr", { hasText: "sui" }).first();
+  await coin.waitFor();
+  await slowDrawerExit(page, "2s");
+  await page.keyboard.press("Escape");
+  assert.equal(await root.getAttribute("data-closed"), "");
+  await coin.dispatchEvent("click");
+  assert.equal(await root.getAttribute("data-closed"), "", "it goes on closing");
+  await root.waitFor({ state: "detached" });
 });
 
 test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {

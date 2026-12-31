@@ -2,6 +2,8 @@
 
 import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- The field must be on screen within the press, or the sheet takes the focus back and a phone keeps its keypad shut; no view transition starts here.
+import { flushSync } from "react-dom";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -207,10 +209,12 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       onQuery: setQuery,
       rows: rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Withdraw")) ?? null,
       onPick: (key) => {
-        setCoinKey(key);
-        setAmount("");
-        setPreset(null);
-        setFailure(null);
+        flushSync(() => {
+          setCoinKey(key);
+          setAmount("");
+          setPreset(null);
+          setFailure(null);
+        });
         focusWithdrawField("amount");
       },
       note: heldCoinNote(rows, held, "No coins yet"),
@@ -331,11 +335,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       if (busy) return;
       // It is no longer on this form: its toast keeps the link, and an equal withdrawal still only asks after it.
       if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false, null);
-      setSent(null);
-      setCoinKey(null);
-      setAmount("");
-      setPreset(null);
-      setFailure(null);
+      flushSync(() => {
+        setSent(null);
+        setCoinKey(null);
+        setAmount("");
+        setPreset(null);
+        setFailure(null);
+      });
       focusWithdrawField("query");
     },
     announce: form.announce,

@@ -25,9 +25,12 @@ const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to" }
 const LINE_ID = "ws-wd-line";
 const ACTION_ID = "ws-wd-go";
 
-/** Focuses one of the Withdraw fields once it is on screen. */
+/**
+ * Focuses one of the Withdraw fields on screen. A press that brings the field draws it first (`flushSync`) and focuses it
+ * at once: a frame later the sheet has taken the focus back, and a phone opens its keypad only within the press.
+ */
 export function focusWithdrawField(field: keyof typeof WITHDRAW_FIELD) {
-  requestAnimationFrame(() => document.getElementById(WITHDRAW_FIELD[field])?.focus());
+  document.getElementById(WITHDRAW_FIELD[field])?.focus();
 }
 
 export type WithdrawPreset = 25 | 50 | 75 | 100;
