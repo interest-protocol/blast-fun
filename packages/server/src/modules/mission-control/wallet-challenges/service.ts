@@ -53,8 +53,7 @@ let suiVerifier: WalletPersonalMessageVerifier | undefined;
  * endpoint. A node that says "not valid" is final (`askNodes`).
  */
 export function createSuiPersonalMessageVerifier(options: Partial<SuiNodeOptions> = {}): WalletPersonalMessageVerifier {
-  // Two nodes fit in the 8 seconds a proof may take.
-  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 4_000 });
+  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 8_000 });
   // Malformed ones are counted by kind, so a wallet the SDK stops reading does not go unseen.
   return (message, signature, address) =>
     askNodes(
