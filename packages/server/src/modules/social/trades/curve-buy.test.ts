@@ -19,6 +19,7 @@ import {
 } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
 import { buildRoutedCurveBuy, buildRoutedCurveSale } from "./curve-buy.ts";
 import { sealTradeQuote, tradeQuoteKey } from "./quote-token.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 
@@ -209,7 +210,7 @@ test("a wallet session's sponsored routed buy spends the user's SUI rather than 
   await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), { code: "sponsorship_unavailable" });
   assert.equal(calls, 1);
   const refused = async () => { throw new PresaleRouteError("dry_run_failed", { extra: { move_abort: null, reason: "external_abort" } }); };
-  await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor: refused }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), { code: "dry_run_failed" });
+  await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor: refused }, request, ACCOUNT, SENDER, caller, "127.0.0.1"), (error) => error instanceof SocialRouteError && error.code === "dry_run_failed");
   await assert.rejects(buildSponsoredCurveTrade({ ...dependencies, sponsor }, { ...request, amount: "1" }, ACCOUNT, SENDER, caller, "127.0.0.1"));
   assert.equal(calls, 1, "changed payment amounts cannot obtain sponsorship");
 });
