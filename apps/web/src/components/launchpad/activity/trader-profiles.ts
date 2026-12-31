@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery, type Query, type QueryClient } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
@@ -15,6 +15,8 @@ import { batched } from "#web/lib/batched.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import { useSure } from "./name-age.ts";
+import type { Who } from "./who-shows.ts";
 import { recentTrades } from "./recent-trades";
 import { listDisplay, type ListState } from "./activity-model";
 
@@ -119,20 +121,25 @@ function namesIn({ queryKey: [kind, what, wallet], state: { data, dataUpdatedAt 
   return [[kind === TRADER_NAMES_QUERY ? String(what) : `${String(wallet)}:${dataUpdatedAt - CLOCKS_MS}`, (data ?? null) as TraderProfile | null]];
 }
 
-/** Ends the names one cached answer gives a wallet's trades until then, where they are not the one it has at that time. `asksAgain`: whose they are now has to be asked. */
-function takeBack(client: QueryClient, query: Query, wallet: string, until: number, profile: TraderProfile | null, asksAgain: boolean) {
-  const names = namesIn(query);
+/**
+ * Ends the names one cached answer gives a wallet's trades until `at`, and with `later` those after it too, where they
+ * are not the one it had then. Up to a time it was nobody's they are nobody's. Whose any other is now has to be asked,
+ * and is not known until that is answered: no answer in a map of them, and one without a time for a single name.
+ */
+function takeBack(client: QueryClient, query: Query, wallet: string, at: number, profile: TraderProfile | null, later: boolean) {
+  const names = namesIn(query), until = later ? Infinity : at;
   // Its own answer is on the way.
   if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) return;
   if (!query.getObserversCount()) { client.getQueryCache().remove(query); return; }
-  const byTrade = query.queryKey[1] === "trade";
-  client.setQueryData(query.queryKey, byTrade ? Object.fromEntries(names.map(([ask]) => [ask, null])) : null);
-  if (asksAgain || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  const nobody = profile === null && names.every(([ask]) => Number(ask.slice(wallet.length)) <= at);
+  if (query.queryKey[1] === "trade") client.setQueryData(query.queryKey, nobody ? Object.fromEntries(names.map(([ask]) => [ask, null])) : {});
+  else client.setQueryData(query.queryKey, null, nobody ? undefined : { updatedAt: 0 });
+  if (!nobody || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
 }
 
-/** Takes what lets a person's name stand beside what they hold off one cached answer, which stays as old as it was. */
-function stopSharing(client: QueryClient, query: Query, wallet: string, callsign: string) {
-  const names = namesIn(query), shares = ([ask, named]: (typeof names)[number]) => named?.callsign === callsign && named.sharesPortfolio === true && ask.startsWith(wallet);
+/** Takes what lets a person's name stand beside what they hold off one cached answer, whichever wallet of theirs it is about. It stays as old as it was. */
+function stopSharing(client: QueryClient, query: Query, callsign: string) {
+  const names = namesIn(query), shares = ([, named]: (typeof names)[number]) => named?.callsign === callsign && named.sharesPortfolio === true;
   if (!names.some(shares)) return;
   const kept = names.map(entry => [entry[0], shares(entry) ? { ...entry[1]!, sharesPortfolio: false } : entry[1]] as const);
   client.setQueryData(query.queryKey, query.queryKey[1] === "trade" ? Object.fromEntries(kept) : kept[0]![1], { updatedAt: query.state.dataUpdatedAt });
@@ -140,10 +147,10 @@ function stopSharing(client: QueryClient, query: Query, wallet: string, callsign
 
 /**
  * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
- * trades were given: those answers go, or change to nobody where they are on screen. A new name is asked for again, and so
- * is the one it has now. Whether they show their portfolio is a fact of today, whatever moment was asked about: once an
- * answer no longer says so, none does. An answer that takes back the name it gave before says that the wallet was linked
- * again since, or shared again: from when is not known, so the names of its later trades go too, until each is asked again.
+ * trades were given: those answers go, or change where they are on screen. Whether they show their portfolio is a fact of
+ * today and of all their wallets, whatever was asked about: once an answer says they don't, none says they do. An answer that takes back the name
+ * it gave before says that the wallet was linked again since, or shared again: from when is not known, so the names of its
+ * later trades go too, until each is asked again.
  */
 export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
   const cache = client.getQueryCache();
@@ -152,8 +159,8 @@ export function dropTakenBack(client: QueryClient, answers: TraderProfiles): voi
     const split = key.lastIndexOf(":"), wallet = key.slice(0, split + 1), until = Number(key.slice(split + 1));
     const changed = known.some(query => namesIn(query).some(([ask, named]) => ask === key && named && named.callsign !== profile?.callsign));
     for (const query of known) {
-      if (profile && !profile.sharesPortfolio) stopSharing(client, query, wallet, profile.callsign);
-      takeBack(client, query, wallet, changed ? Infinity : until, profile, changed || profile !== null);
+      if (profile?.sharesPortfolio === false) stopSharing(client, query, profile.callsign);
+      takeBack(client, query, wallet, until, profile, changed);
     }
   }
 }
@@ -224,7 +231,8 @@ export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfi
     },
     enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
   }, client);
-  return data && (data[traderProfileKey(trader)] ?? null);
+  // One taken back has no answer until the next.
+  return data?.[traderProfileKey(trader)];
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */
@@ -288,6 +296,17 @@ function useSellReturns(rows: readonly ActivityRow[], confirmed: ReadonlySet<str
   return sellReturns;
 }
 
+/**
+ * One answer's names as they stand now: each by its trade's own answer, which the next one about that wallet changes or
+ * ends wherever it was asked (`dropTakenBack`), and not known once that is too old (`useSure`), nobody's no less.
+ */
+function useStanding(client: QueryClient, profiles: TraderProfiles): TraderProfiles {
+  const keys = Object.keys(profiles);
+  const reads = useQueries({ queries: keys.map(key => ({ queryKey: [TRADER_PROFILES_QUERY, "trade", key], queryFn: skipToken as typeof skipToken | (() => Promise<TraderProfiles>) })) }, client);
+  const sure = useSure(reads.map(read => read.dataUpdatedAt));
+  return Object.fromEntries(keys.flatMap((key, i) => { const { data, dataUpdatedAt } = reads[i]!, who: Who = sure(dataUpdatedAt) ? data?.[key] : undefined; return who === undefined ? [] : [[key, who]]; }));
+}
+
 /** Keep a failed confirmed answer empty, including for cursors the tape still remembers. */
 function useProfileBatch(launchId: string, active: boolean, traders: readonly TraderProfileRequest[]): Batch {
   const client = useAppQueryClient();
@@ -307,7 +326,8 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
     staleTime: 0,
     refetchInterval: (query) => pollInterval(profilesPollMs(listening, traders, query.state.status === "error" ? undefined : query.state.data?.profiles), query),
   }, client);
-  return active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+  const answer = active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+  return { ...answer, profiles: useStanding(client, answer.profiles) };
 }
 
 /** Revalidate public profiles on the existing poll. Keep the last good answer while the next one is pending. */

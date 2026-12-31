@@ -12,6 +12,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("#web/components/launchpad/activity/TradeInspection.tsx");
 const { CoinHolders, CoinTraders, RecentTraders } = await import("./CoinPeople.tsx");
+const { CurrentMap } = await import("./CurrentMap.tsx");
 const { askAgain } = await import("./coin-people.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -52,7 +53,7 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} launchedMs={500} dev={null}>{node}</TradeInspection>)));
   await act(async () => settleQueries(client));
   return {
-    asked, /** The lists' next reads, that much later. */ readAgain: async (after: number) => {
+    client, asked, /** The lists' next reads, that much later. */ readAgain: async (after: number) => {
       const at = Date.now() + after;
       t.mock.method(Date, "now", () => at);
       await act(async () => { await client.refetchQueries(); await settleQueries(client); });
@@ -115,12 +116,25 @@ test("a server that cannot sort yet still shows the count, with nothing to sort 
 
 test("traders open by profit over all time, and a period asks for its own ranking", async t => {
   const { asked, press, text } = await open(t, <CoinTraders coin={coin} />, url => Response.json(
-    url.searchParams.get("period") === "24h" ? { traders: [], total: 0, next_offset: null } : { traders: [person(1, { rank: 1, balance: "0" })], total: 1, next_offset: null }));
+    url.searchParams.get("period") === "24h" ? { traders: [], total: 0, next_offset: null } : { traders: [person(1, { rank: 1, balance: "0", last_action: "sell_all", history_known: true })], total: 1, next_offset: null }));
   assert.match(asked[0]!, /^traders\?/);
   assert.match(text(), /Sold all/);
   await press("24h");
   assert.match(asked.at(-1)!, /period=24h/);
   assert.match(text(), /Nobody traded in this period/);
+});
+
+// Fails if one period's profit and rank stand under another's name while its own are on their way.
+test("a period chosen shows none of the last one's figures while its own are read", async t => {
+  let say: (answer: Response) => void = () => {};
+  const late = new Promise<Response>(resolve => { say = resolve; });
+  const list = (n: number) => Response.json({ traders: [person(n, { rank: 1, profit_usd: String(n), history_known: true })], total: 1, next_offset: null });
+  const { client, text, rows } = await open(t, <CoinTraders coin={coin} />, url => (url.searchParams.get("period") === "24h" ? late : list(41)) as Response);
+  assert.match(text(), /\$41/);
+  await act(async () => [...dom.document.querySelectorAll<HTMLElement>("button")].find(button => button.textContent === "24h")!.click());
+  assert.doesNotMatch(text(), /\$41/);
+  await act(async () => { say(list(42)); await settleQueries(client); });
+  await waitFor(() => rows().length === 1 && /\$42/.test(text()), "the period's own");
 });
 
 test("a read that failed says so and can be tried again", async t => {
@@ -150,7 +164,7 @@ test("an API from before the traders' route still gives the older ranking, with 
   const { rows, text, asked, readAgain } = await open(t, <CoinTraders coin={coin} />, url => url.pathname === SOCIAL_HOME_HOLDERS_PATH
     ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, holders: [],
       insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } })
-    : live ? Response.json({ traders: [person(1, { rank: 1, balance: "0" })], total: 1, next_offset: null }) : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 }));
+    : live ? Response.json({ traders: [person(1, { rank: 1, balance: "0", last_action: "sell_all", history_known: true })], total: 1, next_offset: null }) : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 }));
   assert.match(rows()[0]!.textContent!.replace(/\s+/g, " "), /Profit \+\$521\.90 \+897%Bought \$58\.17Sold \$0Now Holds \$580/);
   // Nothing that answer cannot be sorted or filtered by.
   assert.doesNotMatch(text(), /All time|24h/);
@@ -255,6 +269,34 @@ test("the older count of holders never looks up today's name for a wallet it did
   assert.doesNotMatch(text(), /nova/);
 });
 
+// Fails if a name that came with an older list stands beside what they hold or made while the list cannot be read again.
+for (const [what, List] of [["holders", CoinHolders], ["traders", CoinTraders], ["map", () => <CurrentMap coinType={coin.coinType} units={coin} />]] as const) test(`a name the older ${what} came with goes once the list could not be read for six minutes`, async t => {
+  allInView(t);
+  let down = false;
+  const actor = { type: "account", callsign: "nova", display_name: null, avatar_url: null, x_handle: null, verified: false, path: "/@nova" };
+  const { readAgain, text, rows } = await open(t, <List coin={coin} />, url => url.pathname !== SOCIAL_HOME_HOLDERS_PATH ? Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 })
+    : down ? Response.json({}, { status: 503 }) : Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 },
+      holders: [{ actor, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, average_buy_usd: null, why: null }],
+      insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } }));
+  await waitFor(() => /nova/.test(text()), "who it is");
+  if (what !== "map") assert.match(text(), /5%|\$5/);
+  down = true;
+  if (what !== "map") {
+    await readAgain(300_000);
+    assert.match(text(), /nova/);
+  }
+  await readAgain(what === "map" ? 361_000 : 61_000);
+  await waitFor(() => !/nova/.test(text()), "the name to go");
+  assert.doesNotMatch(dom.document.body.innerHTML, /nova/, "nor in anything the page does not draw");
+  if (what !== "map") {
+    assert.equal(rows().length, 1, "the row keeps its place");
+    assert.doesNotMatch(text(), /5%|\$5/, "without what the person holds or made");
+  }
+  down = false;
+  await readAgain(1_000);
+  await waitFor(() => /nova/.test(text()), "the name to come back");
+});
+
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.
 test("a coin launched elsewhere ranks its latest swaps by volume, and says how many", async t => {
   const swap = (n: number, trader: number, kind: string, usd: string | null) => ({ position: `${n}:1:0:0`, actor: wallet(trader), kind, volumeUsd: usd, amounts: { quote: "1", token: "1" } });
@@ -303,13 +345,17 @@ test("Smart Money is looked for down the whole list, and taken off again", async
 test("a name finds its wallets wherever they stand, and says when nobody has it", async t => {
   t.after(() => { smart.of = {}; smart.hidden.clear(); });
   smart.of = { nova: [wallet(9)] };
-  const { asked, press, rows, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(
+  const { client, asked, press, rows, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(
     url.pathname.includes("/wallets/") ? { wallet: person(9) } : { holders: [person(1)], total: 900, next_offset: 50 }));
   await press("Find a wallet");
   await type("nova", () => /\$991/.test(text()));
   assert.equal(asked.at(-1), wallet(9));
   assert.equal(rows().length, 1);
   assert.match(text(), /\$991/);
+  // It is read again with the list, not once.
+  const [found] = client.getQueryCache().findAll({ predicate: ({ queryKey }) => queryKey.includes("named") });
+  const every = found!.observers[0]!.options.refetchInterval as (asking: typeof found) => number | false;
+  assert.ok(Number(every(found)) > 0);
   smart.hidden.add("mika");
   smart.of.mika = [wallet(8)];
   await type("mika", () => /Nobody found for “mika”/.test(text()));

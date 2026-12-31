@@ -1,13 +1,12 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { traderProfileKey, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { subscribeClock } from "#web/components/social/commit/commit-clock.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { askNameAgain, NAME_MS, useSure } from "./name-age.ts";
 import { useInspection } from "./trade-view.ts";
+import type { Who } from "./who-shows.ts";
 import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY, traderQueryKey, useTraderProfile } from "./trader-profiles.ts";
 
 /**
@@ -18,24 +17,11 @@ import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES
  *   the coin only if the name was there when the coin launched, and still at the last thing it did (`useNamesThroughout`).
  * A trade from before somebody linked its wallet or shared it is never said to be theirs, and a name taken back goes with
  * the first answer without it (`dropTakenBack`). Whatever is not known shows the address, and so does whatever the server
- * has not said again for `SURE_MS`, whether the question was late or failed.
+ * has not said again for six minutes (`useSure`), whether the question was late or failed.
  */
 
-/** How long an answer stands. */
-const SURE_MS = 360_000;
-/** A name changes rarely, and one taken back must not stay: every name on screen is asked for again this often, and up to a fifth later, which leaves the answer time to arrive before the last one ends. */
-export const NAME_MS = 280_000;
-const FAILED_MS = 60_000;
-const again = (query: Parameters<typeof pollInterval>[1]) => pollInterval(query.state.error ? FAILED_MS : NAME_MS, query);
-
 /** Offline a name fails like any other read, so what waits for it can say so, and is asked for when the connection is back. The questions rest while the tab is hidden, so a return asks what is due. */
-const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: true, refetchInterval: again } as const;
-
-/** Which of these answers, by when each came, still stand. It redraws when one ends. */
-export function useSure(answeredMs: readonly number[]): (answeredMs: number) => boolean {
-  const ended = useSyncExternalStore(subscribeClock, () => answeredMs.reduce((last, at) => at > last && Date.now() - at >= SURE_MS ? at : last, 0), () => 0);
-  return at => at > ended;
-}
+const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: true, refetchInterval: askNameAgain } as const;
 
 type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
 type Names<Key> = Read & Readonly<{ /** Null: nobody is named, or it is not known. */ nameOf: (key: Key) => TraderProfile | null }>;
@@ -109,34 +95,35 @@ const nameNow = (client: QueryClient, address: string) => ({
 });
 
 /** The names wallets have now, for what they hold now. Null: nobody shows trades with it, or it is not known (`known`: it once was). */
-export function useNamesNow(wallets: readonly string[]): Names<string> & Readonly<{ known: (wallet: string) => boolean }> {
+export function useNamesNow(wallets: readonly string[]): Names<string> & Readonly<{ known: (wallet: string) => boolean; /** As `nameOf`, apart from nobody where it is not known. */ whoOf: (wallet: string) => Who }> {
   const client = useAppQueryClient();
   const reads = useQueries({ queries: wallets.map(address => nameNow(client, address)) }, client);
   const answers = new Map(wallets.map((wallet, i) => [wallet, reads[i]!])), sure = useSure(reads.map(read => read.dataUpdatedAt));
-  return {
-    ...readOf(reads), known: wallet => answers.get(wallet)?.data !== undefined,
-    nameOf: wallet => { const read = answers.get(wallet); return read?.data && sure(read.dataUpdatedAt) ? read.data : null; },
-  };
+  const whoOf = (wallet: string): Who => { const read = answers.get(wallet); return read && sure(read.dataUpdatedAt) ? read.data : undefined; };
+  return { ...readOf(reads), known: wallet => answers.get(wallet)?.data !== undefined, whoOf, nameOf: wallet => whoOf(wallet) ?? null };
 }
 
 /**
- * The name that a trade's own answer gave its maker, for as long as the server goes on saying that the trade is theirs,
- * and whether they still show their portfolio. Undefined while that is not known.
+ * Whom a trade's own answer gave as its maker, a person or nobody, for as long as the server goes on saying so, and
+ * whether they still show their portfolio. Undefined while that is not known. An account that is set up, or comes back,
+ * may have a trade that was nobody's. The answer that a shared cache keeps does not say what they show, so that is asked
+ * at once; the name stands meanwhile.
  */
-export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: TraderProfile | null | undefined, seen = true): TraderProfile | null | undefined {
-  const client = useAppQueryClient(), trader = { address: profile && wallet || "", timestampMs }, asks = trader.address !== "";
+export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: Who, seen = true): Who {
+  const client = useAppQueryClient(), trader = { address: profile !== undefined && wallet || "", timestampMs }, asks = trader.address !== "";
   const readMs = () => client.getQueryState(traderQueryKey(trader))?.dataUpdatedAt ?? 0;
   const { data, dataUpdatedAt } = useQuery({
     ...nameThen(client, trader), enabled: seen && asks,
-    initialData: () => profile && Date.now() - readMs() < NAME_MS ? profile : undefined, initialDataUpdatedAt: readMs,
+    initialData: () => Date.now() - readMs() < NAME_MS ? profile : undefined,
+    initialDataUpdatedAt: () => readMs() - (profile && profile.sharesPortfolio === undefined ? NAME_MS : 0),
   }, client);
   const sure = useSure([dataUpdatedAt]);
   if (!asks) return profile;
-  return data && !sure(dataUpdatedAt) ? undefined : data;
+  return sure(dataUpdatedAt) ? data : undefined;
 }
 
 /** Who made the trade of a row in view. */
-export function useRowTrader(row: Parameters<typeof useTraderProfile>[0], seen: boolean): TraderProfile | null | undefined {
+export function useRowTrader(row: Parameters<typeof useTraderProfile>[0], seen: boolean): Who {
   return useStillTheirs({ wallet: row.actor, timestampMs: row.timestampMs }, useTraderProfile(row, seen), seen);
 }
 

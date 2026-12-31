@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useContext, useState, type ReactNode } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
-import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { RECENT_TRADES_LIMIT } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useWalletFilter } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
 import { PersonCell, PersonSkeleton } from "#web/components/blast-ui/blocks/coin/PersonCell.tsx";
@@ -19,7 +19,8 @@ import { tradeAge } from "./trade-age.ts";
 import { shortAmount, wholeAmount, wholeFee, type TradeAmount } from "./trade-amount.ts";
 import { OpenTrade, ShowOnChart, TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
 import { TradeDetails } from "./TradeDetails.tsx";
-import { didShown, namedByTrade, type TradeDid } from "./trade-did.ts";
+import { didShown, type TradeDid } from "./trade-did.ts";
+import { whoShows, type Who } from "./who-shows.ts";
 import { momentText } from "./trade-filter-words.ts";
 import styles from "./TradeRow.module.css";
 
@@ -52,7 +53,7 @@ export type TradeRowProps = TradeRowState & Readonly<{
   /** What was bought or sold, and what was paid for it. */
   coins: TradeAmount;
   paid: TradeAmount | null;
-  profile: TraderProfile | null;
+  profile: Who;
   /** Another name for them: the wallet's own `.sui` name. */
   name?: string | null;
   /** The trader's wallet, when the row knows it. */
@@ -107,8 +108,8 @@ function Coins({ coins, hidden }: Readonly<{ coins: TradeAmount; hidden: boolean
 
 /** Why they carry a tag may say what this trade came to, which the viewer hides, or what they held after it, which they do not show: then it says only what the tag means. */
 function Trader({ wallet, profile, name, tags, tagged, gross, hidden }: TradeRowProps & Readonly<{ hidden: boolean }>) {
-  const { owns } = useOwnAmounts(), plain = hidden || namedByTrade(profile, owns(wallet));
-  return <span className={styles.trader}><PersonCell wallet={wallet} profile={profile} name={name} tags={tags} tagged={plain ? undefined : tagged}>
+  const { owns } = useOwnAmounts(), { figures } = whoShows(profile, owns(wallet)), plain = hidden || !figures;
+  return <span className={styles.trader}><PersonCell wallet={wallet} profile={profile ?? null} name={name} tags={tags} tagged={plain ? undefined : tagged}>
     {gross && <small title="Swap amounts before wallet fees">Gross</small>}
   </PersonCell></span>;
 }
@@ -131,7 +132,7 @@ export function TradeRow(props: TradeRowProps) {
   const columns = useContext(TradeColumns);
   const show = useContext(ShowOnChart), openTrade = useContext(OpenTrade);
   const sentence = tradeSentence(props, hidden);
-  const shown = didShown(did, { hidden, named: namedByTrade(props.profile, own) });
+  const shown = didShown(did, { hidden, ...whoShows(props.profile, own) });
   return <li ref={observe} data-stat={position} data-side={side} title={show ? undefined : sentence} className={styles.row} data-live-trade={entering ? side : undefined}
     data-selected={(open && columns.trader) || undefined}
     data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
