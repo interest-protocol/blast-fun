@@ -54,8 +54,8 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
   if (navigation) use(navigation);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [prefs, update] = useHomePrefs(initialPrefs);
-  // Snapshot only list choices. Positions and Following are URL-backed, and
-  // wallet data, balances and financial presets never enter browser history.
+  // Snapshot only list choices. Wallet data, balances and financial presets
+  // never enter browser history.
   const list = useListRestoration("home", prefs, (saved) => {
     update(() => parseAppHomePrefs(JSON.stringify(saved)));
   }, { restoreOnMount: "history-traversal" });

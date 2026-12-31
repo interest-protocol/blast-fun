@@ -1,4 +1,4 @@
-/** A profile list keeps its filter while the reader looks at another tab of the same page, and starts fresh on the next visit. */
+/** Lists keep their filters while the reader looks elsewhere: profile lists for the visit, Launches' switches for good, as Home's other filters. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -20,5 +20,24 @@ for (const frame of ["desktop", "phone"] as const) {
     await tab("Trades").click({ timeout: 45_000 });
     await sold.waitFor({ timeout: 30_000 });
     assert.equal(await sold.getAttribute("aria-checked"), "false", "a new visit starts on All");
+  });
+
+  test(`${frame}: Launches' Following is still on after a coin and Home`, async (t) => {
+    const { page, row } = await openHome(t, { frame, signedIn: true });
+    const following = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
+    await row("PICO").waitFor({ timeout: 45_000 });
+    await following.click();
+    await row("PICO").waitFor({ state: "detached", timeout: 30_000 });
+    await row("MOON").click();
+    await page.waitForURL(/\/coin\//, { timeout: 45_000 });
+    await page.getByRole("link", { name: /^(Home|Blast)/ }).filter({ visible: true }).first().click();
+    await row("MOON").waitFor({ timeout: 45_000 });
+    assert.equal(await following.getAttribute("aria-pressed"), "true");
+    assert.equal(await row("PICO").count(), 0);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 });
+    await row("MOON").waitFor({ timeout: 45_000 });
+    assert.equal(await row("PICO").count(), 0, "a reload never shows a coin the switch leaves out");
+    await following.click();
+    await row("PICO").waitFor({ timeout: 30_000 });
   });
 }

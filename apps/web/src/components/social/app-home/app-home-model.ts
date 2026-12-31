@@ -97,6 +97,9 @@ export type AppHomePrefs = Readonly<{
   following: boolean;
   /** Only the choice of list is saved on the device. Membership belongs to the account. */
   myCoins?: boolean;
+  /** Launches' Positions and Following switches. Like `myCoins`, only the choice is saved, never what it lists. */
+  held?: boolean;
+  followed?: boolean;
   /** The Theses tab's order; Top when it is left out. */
   theses?: ThesisOrder;
 }>;
@@ -224,6 +227,26 @@ export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
   return { ...prefs, tab: "trending", following: true, myCoins: false };
 }
 
+/** The query keys Launches' Positions and Following switches write, so a Home link can carry them. */
+export const LAUNCH_FILTER_KEYS = { held: "positions", followed: "followBuys" } as const;
+
+export function launchFilterUrl(href: string, held: boolean, followed: boolean): URL {
+  const url = new URL(href);
+  for (const [key, active] of [[LAUNCH_FILTER_KEYS.held, held], [LAUNCH_FILTER_KEYS.followed, followed]] as const) {
+    if (active) url.searchParams.set(key, "1");
+    else url.searchParams.delete(key);
+  }
+  return url;
+}
+
+/** Prefs as a link with Launches' switches opens them; a link without them leaves the saved ones. */
+export function withLaunchLink(prefs: AppHomePrefs, param: (key: (typeof LAUNCH_FILTER_KEYS)[keyof typeof LAUNCH_FILTER_KEYS]) => unknown): AppHomePrefs {
+  const on = (key: keyof typeof LAUNCH_FILTER_KEYS) => [param(LAUNCH_FILTER_KEYS[key])].flat()[0] === "1";
+  const held = on("held");
+  const followed = on("followed");
+  return held || followed ? { ...prefs, held, followed } : prefs;
+}
+
 /** The cookie back as choices; anything unreadable is the default, never an error. */
 export function parseAppHomePrefs(value: string | null | undefined): AppHomePrefs {
   if (!value) return APP_HOME_DEFAULT_PREFS;
@@ -250,6 +273,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     tabFilters: tabFiltersOf(prefs.tabFilters),
     following: prefs.following === true || prefs.tab === "following",
     ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
+    ...(prefs.held === true && { held: true }),
+    ...(prefs.followed === true && { followed: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
 }
@@ -299,6 +324,8 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
+    ...(prefs.held && { held: true }),
+    ...(prefs.followed && { followed: true }),
     ...savedOrder(prefs.theses),
   }));
 }

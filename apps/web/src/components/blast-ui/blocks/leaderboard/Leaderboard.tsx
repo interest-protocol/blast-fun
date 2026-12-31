@@ -28,6 +28,7 @@ import { OwnPlaceBar, YouTag, useOwnPlace, type BoardViewer } from "./OwnPlace";
 import { isOwn, type LoadFigure } from "./own-place";
 import place from "./OwnPlace.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import type {
@@ -790,6 +791,11 @@ export function Leaderboard({
     fail(undefined);
     setQuery(next);
   }, []);
+  // Back from a trader opens the search and page it was left on.
+  useListContent("leaderboard", query, (saved) => {
+    edit(saved.search);
+    ask(saved);
+  }, { restoreOnMount: true });
   const [attempt, retry] = useState(0);
   const [openKey, focus] = useState<string>();
   const start = useRef<HTMLDivElement>(null);

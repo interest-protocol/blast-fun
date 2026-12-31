@@ -8,6 +8,8 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
+import { replaceUrl } from "#web/lib/replace-url.ts";
+import { launchFilterUrl } from "./app-home-model";
 import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
@@ -144,6 +146,13 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
+    /** Launches' Positions and Following switches. The URL shows them too, so a copied link opens the same board. */
+    held: prefs.held === true,
+    followed: prefs.followed === true,
+    setLaunchFilters: (held: boolean, followed: boolean) => {
+      update((now) => ({ ...now, held, followed }));
+      replaceUrl(launchFilterUrl(window.location.href, held, followed));
+    },
     /** Trending's Following chip: only the coins you follow and the coins people you follow bought. */
     following: prefs.following,
     myCoins: prefs.myCoins === true && !prefs.following,

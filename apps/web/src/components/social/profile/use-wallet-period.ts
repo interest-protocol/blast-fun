@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PeriodPnl, PeriodPnlEstimate } from "@blast/core/web/contracts/pnl.ts";
 import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { pricedTotals, type PnlPeriod } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -34,6 +35,7 @@ type Seed = Readonly<{ month?: WalletInterval; readAt: number }>;
 export function useWalletPeriod(address: string, { initial = "all", enabled = true, seed }: Readonly<{ initial?: PnlPeriod; enabled?: boolean; seed?: Seed }> = {}) {
   const hydrated = useHydrated();
   const [range, setRange] = useState<PnlPeriod>(initial);
+  useListContent(address ? "pnl:" + address : null, range, setRange, { restoreOnMount: true });
   const reading = hydrated && enabled && !!address && range !== "all";
   const month = seed?.month;
   const query = useQuery({

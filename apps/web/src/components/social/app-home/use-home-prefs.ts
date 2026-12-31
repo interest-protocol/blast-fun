@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { replaceUrl } from "#web/lib/replace-url.ts";
-import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, type AppHomePrefs } from "./app-home-model";
+import { APP_HOME_DEFAULT_PREFS, APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, withLaunchLink, type AppHomePrefs } from "./app-home-model";
 
 /**
  * Whether Home has mounted in this tab. The first mount hydrates the server's HTML, so it starts from
@@ -31,13 +31,15 @@ function cookiePrefs(fallback: AppHomePrefs): AppHomePrefs {
 
 /**
  * Prefs for a later mount: the cookie, then an old Following link still in the URL (Back to
- * `/?tab=following` before any press) opens Trending with the chip on, as the server did.
+ * `/?tab=following` before any press) opens Trending with the chip on, as the server did. So do
+ * Launches' switches in the URL.
  */
 function remountPrefs(fallback: AppHomePrefs): AppHomePrefs {
   const prefs = cookiePrefs(fallback);
   try {
     const query = new URLSearchParams(window.location.search);
-    return window.location.href !== spentLink && isFollowingLink((key) => query.get(key)) ? withFollowingLink(prefs) : prefs;
+    const linked = withLaunchLink(prefs, (key) => query.get(key));
+    return window.location.href !== spentLink && isFollowingLink((key) => query.get(key)) ? withFollowingLink(linked) : linked;
   } catch {
     return prefs;
   }

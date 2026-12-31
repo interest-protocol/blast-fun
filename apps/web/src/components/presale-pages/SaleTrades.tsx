@@ -25,6 +25,7 @@ import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, u
 import { WalletAddress } from "#web/components/launchpad/activity/WalletAddress.tsx";
 import { createRecentTradeTape } from "#web/components/launchpad/activity/trade-tape.ts";
 import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor } from "#web/components/launchpad/activity/small-trades.ts";
+import { useSmallTrades } from "#web/components/launchpad/activity/use-small-trades.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { fetchHomeThread } from "#web/components/social/coin-home/home-client.ts";
 import { actorName } from "#web/components/social/coin-home/home-model.ts";
@@ -292,7 +293,7 @@ const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Reado
 const NO_FILTER = [true, () => {}] as const;
 
 export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresaleDetail["presale"]; children: ReactNode }>) {
-  const [hideSmallTrades, setHideSmallTrades] = useState(true);
+  const [hideSmallTrades, setHideSmallTrades] = useSmallTrades("sale");
   const [touched, setTouched] = useState(false);
   const changeFilter = useCallback((hide: boolean) => {
     setTouched(true);

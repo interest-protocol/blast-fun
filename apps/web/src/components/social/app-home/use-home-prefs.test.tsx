@@ -129,6 +129,26 @@ test("an old Following link holds on Back until a press saves the screen, then l
   }
 });
 
+test("Launches' switches hold when Home opens again without them in its URL, and a link alone saves nothing", async () => {
+  const tab = await freshTab("launch-switches");
+  const { view, dom } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    await act(async () => view.update((now) => ({ ...now, held: false, followed: true })));
+    // A coin, then the Home button: a new visit to "/", drawn from a payload older than the press.
+    await tab.remount(APP_HOME_DEFAULT_PREFS);
+    assert.equal(view.seen.followed, true);
+    const writes = tab.writes.length;
+    dom.reconfigure({ url: "https://blast.test/?positions=1" });
+    await tab.remount(APP_HOME_DEFAULT_PREFS);
+    assert.deepEqual([view.seen.held, view.seen.followed], [true, false], "the link's own board");
+    assert.equal(tab.writes.length, writes);
+    assert.equal(tab.stored().followed, true, "the saved choice stays");
+  } finally {
+    await tab.close();
+  }
+});
+
 test("Display away from Home updates only density, preserving the route and latest tab choices", async () => {
   const tab = await freshTab("external-display");
   const { useBoardDensity } = await import("./use-home-prefs.ts");

@@ -19,6 +19,7 @@ import { followLiveTrades } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
 import { useLaunchWallet, usePublishWalletTrades } from "./wallet-trades";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "./small-trades";
+import { useSmallTrades } from "./use-small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
 import { createTradeTape } from "./trade-tape";
@@ -137,7 +138,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   // "Hide trades under $1": while it is on, a streamed dust trade takes no row and asks no read, so a
   // bot's burst cannot push the real trades off the list. Turning it off reads through the newest one skipped.
   // A tiny trade never takes a row, the switch on or off.
-  const [hideSmallTrades, setHideSmallTrades] = useState(true);
+  const [hideSmallTrades, setHideSmallTrades] = useSmallTrades("curve");
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
   // Only the table filters small Dev trades. Keep the chart and its marks in sync.
   const launcher = useLaunchWallet();

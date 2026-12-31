@@ -56,7 +56,7 @@ async function open(t: TestContext, { keys, down = [] }: Readonly<{ keys: readon
   function Lists() {
     const trending = useFollowingRows("24h");
     const launches = useLaunchFollows(true);
-    const filters = useLaunchFilters({ signedOut: false, onlyHeld: false, onlyFollowed: true }, { positions: "pending", positionOwner: null, positionPresales: new Map() }, () => {});
+    const filters = useLaunchFilters({ signedOut: false, onlyHeld: false, onlyFollowed: true, select: () => {} }, { positions: "pending", positionOwner: null, positionPresales: new Map() }, () => {});
     const own = useWatchStar({ presale_id: OWN, name: "own" });
     const later = useWatchStar({ presale_id: LATER, name: "later" });
     useLayoutEffect(() => { Object.assign(now, { trending, launches, toggle: { [OWN]: own.toggle, [LATER]: later.toggle } }); });
