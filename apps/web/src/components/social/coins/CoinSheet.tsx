@@ -4,7 +4,7 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
-import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
+import { groupedText } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
@@ -39,7 +39,6 @@ import {
   coinValue,
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
-  numIn,
   PUBLIC_BASE_COINS,
   publicPreferredCoins,
   rowMarks,
@@ -839,10 +838,11 @@ function WithdrawTerms({ coinType, fee, known, pending }: Readonly<{ coinType: s
   );
 }
 
-function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
+function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
   id: string;
   coin: WalletCoinView;
   amount: string;
+  refused: boolean;
   value: string;
   locked: boolean;
   balanceKnown: boolean;
@@ -865,6 +865,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balance
             line
             autoComplete="off"
             data-coin-focus=""
+            aria-invalid={refused || undefined}
             disabled={locked}
             id={`${id}-amount`}
             inputMode="decimal"
@@ -959,7 +960,7 @@ function WithdrawForm({
   }, active);
   const [touched, setTouched] = useState(false);
   const typeAmount = (text: string) => {
-    setAmount(fmtLive(text, coin.decimals));
+    setAmount(groupedText(text));
     setTouched(true);
   };
   const [busy, setBusy] = useState(false);
@@ -984,7 +985,7 @@ function WithdrawForm({
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: numIn(amount), recipient: to.trim().toLowerCase() });
+    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: check.amount, recipient: to.trim().toLowerCase() });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
@@ -1013,6 +1014,7 @@ function WithdrawForm({
         id={id}
         coin={coin}
         amount={amount}
+        refused={check.refused}
         value={check.value}
         locked={locked}
         balanceKnown={balanceKnown}

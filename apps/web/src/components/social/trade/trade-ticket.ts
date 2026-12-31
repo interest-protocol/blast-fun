@@ -15,54 +15,60 @@ type SpendCoin = Readonly<{ atoms: bigint; decimals: number }>;
 
 export function typedPlaces(decimals: number): number { return Math.min(decimals, 6); }
 
-export function fmtLive(text: string, places = 6): string {
-  const [whole = "", fraction] = String(text).replace(/[^0-9.]/g, "").split(".");
-  const digits = whole.replace(/^0+(?=\d)/, "");
-  const head = digits !== "" ? groupDigits(digits) : fraction !== undefined ? "0" : "";
-  return head + (fraction !== undefined && places > 0 ? `.${fraction.slice(0, places)}` : "");
+/** What needs no word of its own: nothing yet and zero are only missing, and more than Sui can carry is more than any wallet holds. */
+const PLAIN: readonly AmountRefusal[] = ["empty", "zero", "overflow"];
+
+/** The order form's own parser; "1." is 1 on its way to 1.5. */
+const parseTyped = (text: string, decimals: number) => parseTradeAmount(text.replace(/\.$/, ""), decimals);
+
+/** Typed text as atoms: null while there is no number, or when it is none this coin can carry (`typedProblem`). Never another number than what is on screen. */
+export function parseAtoms(text: string, decimals: number): bigint | null {
+  const parsed = parseTyped(text, decimals);
+  if (parsed.ok) return parsed.atomic;
+  if (parsed.reason === "zero") return 0n;
+  if (parsed.reason !== "overflow") return null;
+  const [whole = "", fraction = ""] = text.replaceAll(",", "").trim().split(".");
+  return BigInt(whole + fraction.padEnd(decimals, "0"));
 }
 
-export function parseAtoms(text: string, decimals: number): bigint | null {
-  const parsed = /^(\d*)(?:\.(\d*))?$/.exec(String(text).replace(/,/g, "").trim());
-  if (!parsed || (parsed[1] === "" && (parsed[2] ?? "") === "")) return null;
-  const fraction = (parsed[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
-  return BigInt(parsed[1] || "0") * 10n ** BigInt(decimals) + BigInt(fraction || "0");
+/** Why typed text is no amount of a coin with `decimals`, in the button's words. */
+export function typedProblem(text: string, decimals: number): TradeBlock | null {
+  const parsed = parseTyped(text, decimals);
+  return parsed.ok || PLAIN.includes(parsed.reason) ? null : amountBlock(parsed.reason);
 }
 
 /** The field reads at typing precision; dust below it keeps every place, so a positive balance never reads "0". */
 export function atomsToField(atoms: bigint, decimals: number): string {
   const places = typedPlaces(decimals);
   const floored = unitsAt({ n: atoms, scale: decimals }, places, "floor");
-  if (floored === 0n && atoms > 0n) return fmtLive(exactText({ n: atoms, scale: decimals }), decimals);
-  return fmtLive(exactText({ n: floored, scale: places }), places);
+  if (floored === 0n && atoms > 0n) return groupDigits(exactText({ n: atoms, scale: decimals }));
+  return groupDigits(exactText({ n: floored, scale: places }));
 }
 
 /** A number on its way: "12", "1.", ".5". */
 const TYPING = /^\d*(?:\.\d*)?$/;
 
 /**
- * What is typed or pasted, regrouped while it is a number on its way. Anything else stays as it came, less its grouping,
- * and the button says what is wrong with it (`amountProblem`): cleaned up here, -5 and 1e-3 would trade as 5 and 13.
+ * What is typed or pasted, less its grouping. Anything that is no number stays as it came, and the button says what is
+ * wrong with it (`typedProblem`): cleaned up here, -5 and 1e-3 would go as 5 and 13.
  */
-export function typedAmount(raw: string): TradeAmount {
+export function plainText(raw: string): string {
   const [whole = "", ...rest] = raw.trim().split(".");
-  const plain = [whole.replaceAll(",", ""), ...rest].join(".");
-  const typed = TYPING.test(plain) ? groupDigits(plain.replace(/^0+(?=\d)/, "").replace(/^\./, "0.")) : plain;
-  return { typed, mode: "typed", unit: "token" };
+  return [whole.replaceAll(",", ""), ...rest].join(".");
 }
 
-/** The typed text by the order form's own parser; "1." is 1 on its way to 1.5. */
-const parseTyped = (amount: TradeAmount, decimals: number) => parseTradeAmount(amount.typed.replace(/\.$/, ""), decimals);
-
-/** What needs no word of its own: nothing yet and zero are only missing, and more than Sui can carry is more than any wallet holds. */
-const PLAIN: readonly AmountRefusal[] = ["empty", "zero", "overflow"];
-
-/** Why what is typed is no amount of this coin, in the button's words. */
-export function amountProblem(amount: TradeAmount, decimals: number): TradeBlock | null {
-  if (amount.mode !== "typed") return null;
-  const parsed = parseTyped(amount, decimals);
-  return parsed.ok || PLAIN.includes(parsed.reason) ? null : amountBlock(parsed.reason);
+/** The same, regrouped while it is a number on its way. */
+export function groupedText(raw: string): string {
+  const plain = plainText(raw);
+  return TYPING.test(plain) ? groupDigits(plain.replace(/^0+(?=\d)/, "").replace(/^\./, "0.")) : plain;
 }
+
+export function typedAmount(raw: string): TradeAmount {
+  return { typed: groupedText(raw), mode: "typed", unit: "token" };
+}
+
+/** Why what is typed is no amount of this coin; a preset is never typed. */
+export const amountProblem = ({ mode, typed }: TradeAmount, decimals: number): TradeBlock | null => (mode === "typed" ? typedProblem(typed, decimals) : null);
 
 /** Percentages floor only fractional atoms; a preset never loses coin precision in its text field, Max included. */
 export function sellPresetAtoms(value: string, coin: SpendCoin): bigint {
@@ -88,11 +94,7 @@ export function balanceModeAtoms(mode: Exclude<TradeAmount["mode"], "typed">, ba
 }
 
 export function tokenAmountAtoms(amount: TradeAmount, coin: SpendCoin): bigint | null {
-  if (amount.mode === "typed") {
-    const parsed = parseTyped(amount, coin.decimals);
-    if (parsed.ok) return parsed.atomic;
-    return PLAIN.includes(parsed.reason) ? parseAtoms(amount.typed, coin.decimals) : null;
-  }
+  if (amount.mode === "typed") return parseAtoms(amount.typed, coin.decimals);
   return amount.fixedAtoms ?? balanceModeAtoms(amount.mode, coin.atoms);
 }
 

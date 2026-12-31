@@ -3,7 +3,7 @@ import { groupedExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { capLabel, minimumLabel, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
 
 import type { WalletCoinBalance } from "../coins/use-wallet-coin-balance";
-import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
+import { BALANCE_FAILED, type TradeBlock } from "../trade/trade-ticket.ts";
 import type { PaymentStatus } from "./payment-status";
 
 export const BUY_VERB = "Buy allocation";
@@ -18,6 +18,8 @@ export type CommitButtonState = Readonly<{
   working: string | null;
   input: CommitInput;
   refusal: CommitRefusal;
+  /** Why what is typed is no amount of the coin it pays with. */
+  problem?: TradeBlock | null;
   /** The sale and what the viewer brings to it are read again, after `readAgain`. */
   readingAgain?: boolean;
   /** What leaves the wallet, in the coin it pays with. Null before an amount. */
@@ -40,7 +42,7 @@ export function commitButton(state: CommitButtonState, paths: CommitButtonPaths)
   if (!state.active) return { ...base, waiting: true };
   if (session.sessionPending) return { ...base, waiting: "Restoring your session" };
   if (!session.signedIn) return base;
-  const held = closedBlock(state, paths) ?? routeBlock(state, paths);
+  const held = closedBlock(state, paths) ?? typedBlock(state, paths) ?? routeBlock(state, paths);
   if (held) return { ...base, ...held };
   const wrong = amountBlock(state, paths);
   if (wrong) return { ...base, block: wrong };
@@ -91,6 +93,11 @@ function offBlock({ input: { blockers }, readingAgain }: CommitButtonState, { re
     return { block: { reason: "Allowlist didn’t load. Try again", fix: readAgain } };
   }
   return { block: { reason: "Not available for this sale yet" } };
+}
+
+/** Before the route and the limits: they have no amount to speak of. */
+function typedBlock({ problem }: CommitButtonState, { focusAmount }: CommitButtonPaths): Hold | null {
+  return problem ? { block: { reason: problem.reason, tone: problem.tone, goTo: focusAmount } } : null;
 }
 
 /** The swap into the sale's coin. */

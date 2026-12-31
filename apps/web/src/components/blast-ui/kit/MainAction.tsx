@@ -142,6 +142,10 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
       if (canClick(event)) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);
     },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) { keep(({ id, down }) => id !== event.pointerId || !down); },
+    /** A finger's button lets go of it only once it has lifted; before that, something else took the finger. */
+    onLostPointerCapture(event: PointerEvent<HTMLButtonElement>) {
+      presses.current = presses.current.map((press) => (press.id === event.pointerId && press.down ? { ...press, kind: null } : press));
+    },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       const { key, repeat } = event;
       if (key !== "Enter" && key !== " ") return;

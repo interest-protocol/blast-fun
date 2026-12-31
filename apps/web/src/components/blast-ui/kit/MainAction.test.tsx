@@ -304,6 +304,19 @@ test("sliding off the button and lifting is a way out, on every way the button o
   }
 });
 
+test("a finger that something else takes before it lifts sends nothing; letting go in the usual order does", async (t) => {
+  const view = await mount(t);
+  await view.draw({ asPressed: true });
+  const [lift, ...rest] = up(1);
+  const lost: Sent = ["lostpointercapture", lift![1]];
+  await view.send(down(1), lost, lift!, ...rest);
+  assert.deepEqual(view.ran.splice(0), []);
+  await view.settle(1_000);
+  view.pause();
+  await view.send(down(1), lift!, lost, ...rest);
+  assert.deepEqual(view.ran.splice(0), ["trade"]);
+});
+
 test("a release while the sheet closes sends nothing, whatever pressed", async (t) => {
   const view = await mount(t);
   await view.draw({});

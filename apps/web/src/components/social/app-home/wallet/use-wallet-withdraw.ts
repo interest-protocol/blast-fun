@@ -12,7 +12,8 @@ import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
-import { checkForm, cleanAmount, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
+import { plainText } from "../../trade/trade-ticket.ts";
+import { checkForm, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
 
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
@@ -272,7 +273,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     amount: typed.amount,
     onAmount: (text) => {
       if (locked) return;
-      setAmount(cleanAmount(text));
+      setAmount(plainText(text));
       setPreset(null);
       setFailure(null);
     },
