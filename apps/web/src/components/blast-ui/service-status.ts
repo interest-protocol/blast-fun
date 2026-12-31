@@ -44,10 +44,14 @@ export function useHealthRead(enabled = true) {
     queryKey: ["service-health"],
     async queryFn({ signal }): Promise<HealthRead> {
       const started = performance.now();
+      const ended = browserConnectivity.asking();
       const response = await fetch("/api/social/health", {
         cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+      }).catch((error: unknown) => {
+        ended(error instanceof TypeError ? false : null);
+        throw error;
       });
-      browserConnectivity.answered();
+      ended(true);
       if (!response.ok) throw new HealthReadError(response.status);
       const body: unknown = await response.json();
       const readMs = Math.max(0, Math.round(performance.now() - started));
