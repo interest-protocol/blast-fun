@@ -15,7 +15,7 @@ import { settlePromotion, sweepPromotions } from "./orders.ts";
 const PAYMENTS_PER_PASS = 10;
 
 /** `landed`: the payment is known to be on Sui, and only what it paid for is missing. */
-type Unsettled = Readonly<{ id: string; intent: "promote" | "coin_name"; digest: string; expiresAt: Date; landed: boolean }>;
+type Unsettled = Readonly<{ id: string; intent: "promote" | "coin_name"; digest: string; txBytes: Uint8Array; expiresAt: Date; landed: boolean }>;
 
 /**
  * Orders for a boost or a coin name whose payment was sent and whose time ran out, still waiting for what they paid
@@ -26,10 +26,10 @@ type Unsettled = Readonly<{ id: string; intent: "promote" | "coin_name"; digest:
  * node can answer for never keep the rest waiting, and the servers rarely ask about the same one.
  */
 async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[]> {
-  const { rows } = await autocommitRead<{ id: string; intent: Unsettled["intent"]; digest: string; expires_at: Date; landed: boolean }>(
+  const { rows } = await autocommitRead<{ id: string; intent: Unsettled["intent"]; digest: string; tx_bytes: Buffer; expires_at: Date; landed: boolean }>(
     pool,
     "launchpad-promoted",
-    `SELECT r.id::text AS id, r.intent, r.digest, r.expires_at, r.state = 'executed' AS landed
+    `SELECT r.id::text AS id, r.intent, r.digest, r.tx_bytes, r.expires_at, r.state = 'executed' AS landed
        FROM (SELECT id FROM mission_control_promoted_coin WHERE state IN ('held', 'expired')
              UNION ALL
              SELECT id FROM mission_control_coin_name WHERE state IN ('held', 'expired') AND refunded_at IS NULL) o
@@ -42,7 +42,7 @@ async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[
     [now],
     { label: "social.sale_payment_unanswered" },
   );
-  return rows.map((row) => ({ id: row.id, intent: row.intent, digest: row.digest, expiresAt: row.expires_at, landed: row.landed }));
+  return rows.map((row) => ({ id: row.id, intent: row.intent, digest: row.digest, txBytes: Uint8Array.from(row.tx_bytes), expiresAt: row.expires_at, landed: row.landed }));
 }
 
 /**

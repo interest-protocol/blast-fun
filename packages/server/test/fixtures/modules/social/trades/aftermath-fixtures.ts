@@ -12,7 +12,6 @@ import { Env } from "@cetusprotocol/aggregator-sdk";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { BlastTradeFee } from "../../../../../../core/src/lib/blast-trade-fee.ts";
-import { AFTERMATH_DAO } from "@blast/core/modules/sponsor/aftermath-dao.ts";
 import { createCetusTradeRouter, DEFAULT_TRADE_PROVIDERS, type TradeRoute, type TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { createAftermathDaoRouter, parseAftermathDaoPool, type AftermathDaoPool, type AftermathDaoPools } from "@blast/server/modules/social/trades/aftermath.ts";
 import { AGGREGATOR_PACKAGE, SUI, USDC } from "./fixtures.ts";
@@ -114,11 +113,4 @@ export function stubCetusBase(): TradeRouter & { log: string[] } {
 export function recordedAftermathRouter(fee: BlastTradeFee | null = null, pools: AftermathDaoPools = recordedPools()): TradeRouter & { base: ReturnType<typeof stubCetusBase> } {
   const base = stubCetusBase();
   return { ...createAftermathDaoRouter({ pools, base, fee }), base };
-}
-
-/** `route` as it was priced before Aftermath's upgrade: through a DAO-fee pool of the earlier package. */
-export async function pricedOverEarlierPackage(route: TradeRoute): Promise<TradeRoute> {
-  const found = await recordedAftermathRouter().findRoute({ from: SUI, target: YUM, amount: 1_000_000_000n, byAmountIn: true, aftermath: YUM_BINDING });
-  if (found.status !== "route") throw new Error("no recorded DAO-fee route");
-  return { ...route, paths: found.route.paths.map((path) => ({ ...path, publishedAt: AFTERMATH_DAO.earlierPackage })) };
 }

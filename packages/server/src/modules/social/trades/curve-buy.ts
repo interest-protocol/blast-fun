@@ -43,7 +43,6 @@ import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.t
 import type { SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { SponsorResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
-import { isStaleDaoRoute } from "./aftermath.ts";
 import type { TradeRouter } from "./aggregator.ts";
 import type { TradeChain } from "./chain.ts";
 import { openTradeQuote, type SealedTradeQuote } from "./quote-token.ts";
@@ -79,8 +78,7 @@ export async function buildRoutedCurveBuy(
     quote.expiresAtMs <= now ||
     quote.issuedAtMs > now ||
     quote.minOut <= 0n ||
-    quote.blastFeeBps !== (router.fee?.bps ?? 0) ||
-    isStaleDaoRoute(quote.route)
+    quote.blastFeeBps !== (router.fee?.bps ?? 0)
   )
     throw new SocialRouteError("invalid_request");
   const { deployment, launch } = await liveCurve(dependencies, input.launch_id);

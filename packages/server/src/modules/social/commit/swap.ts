@@ -4,7 +4,6 @@ import { Transaction } from "@mysten/sui/transactions";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { isStaleDaoRoute } from "@blast/server/modules/social/trades/aftermath.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { dryRunVerdict, simulationBytes, type TradeChain } from "@blast/server/modules/social/trades/chain.ts";
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
@@ -31,8 +30,7 @@ export async function swapCommitTransaction(
   if (!quote || quote.accountId !== input.accountId || quote.sender !== input.sender ||
     quote.expiresAtMs <= now || quote.issuedAtMs > now ||
     quote.outCoin !== input.quoteType ||
-    quote.minOut !== input.atoms || quote.minOut <= 0n || quote.blastFeeBps !== (router.fee?.bps ?? 0) ||
-    isStaleDaoRoute(quote.route)) {
+    quote.minOut !== input.atoms || quote.minOut <= 0n || quote.blastFeeBps !== (router.fee?.bps ?? 0)) {
     throw new SocialRouteError("commit_unavailable", { extra: { reasons: ["swap_unavailable"] } });
   }
   const coins = await readTradeCoins(dependencies.database(), [quote.inCoin], now);

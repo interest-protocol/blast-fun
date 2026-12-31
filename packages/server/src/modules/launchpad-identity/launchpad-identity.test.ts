@@ -15,6 +15,8 @@ import { buildLaunchpadProofMessage } from "@blast/server/modules/launchpad-iden
 import { syntheticSlushSigner } from "../../../../core/test/fixtures/modules/mission-control/wallet-challenges/testing.ts";
 import { createLaunchpadMutationHandler, type LaunchpadIdentity } from "@blast/server/modules/launchpad-identity/mutation.ts";
 import { LaunchpadIdentityService, verifyLaunchpadSignature } from "@blast/server/modules/launchpad-identity/service.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
+import { aliasNode } from "../../../test/fixtures/lib/alias-node.ts";
 import { installRuntimeConfig } from "../../../test/fixtures/config/runtime-config.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 
@@ -414,7 +416,8 @@ test("malformed signatures are invalid, never a verifier outage", async () => {
   const good = (await syntheticSlushSigner.signPersonalMessage(SIGNED)).signature;
   const bytes = Buffer.from(good, "base64");
   assert.equal(bytes.length, 97);
-  assert.equal(await verifyLaunchpadSignature(SIGNED, good, address), true);
+  const verify = createSuiPersonalMessageVerifier({ clients: [aliasNode()] });
+  assert.equal(await verifyLaunchpadSignature(SIGNED, good, address, verify), true);
   for (const [label, signature] of [
     ["96 bytes", bytes.subarray(0, 96).toString("base64")],
     ["98 bytes", Buffer.concat([bytes, Buffer.from([0])]).toString("base64")],
@@ -424,7 +427,7 @@ test("malformed signatures are invalid, never a verifier outage", async () => {
     ["unknown scheme flag", Buffer.concat([Buffer.from([0x7f]), bytes.subarray(1)]).toString("base64")],
     ["zkLogin flag, junk", Buffer.concat([Buffer.from([5]), Buffer.alloc(40, 1)]).toString("base64")],
   ] as const) {
-    assert.equal(await verifyLaunchpadSignature(SIGNED, signature, address), false, label);
+    assert.equal(await verifyLaunchpadSignature(SIGNED, signature, address, verify), false, label);
   }
 });
 
@@ -493,14 +496,14 @@ test("only a fullnode outage or transport failure is reported as unavailable", a
     );
   }
 
-  // A plain key's signature asks the node only when it signs for another address (a replaced key), so a throw is an outage.
+  // A plain key's signature is checked locally first, so only the node can throw: an outage.
   const ed25519 = (await syntheticSlushSigner.signPersonalMessage(SIGNED)).signature;
   for (const error of [rpcError("UNAVAILABLE"), new TypeError("fetch failed")]) {
     await assert.rejects(verifyLaunchpadSignature(SIGNED, ed25519, address, throwing(error)), (thrown) => thrown === error);
   }
 });
 
-test("launchpad reports a failed multisig with a zkLogin member as an invalid proof", async () => {
+test("a multisig with a zkLogin member is invalid when the node says so, and unavailable when none can", async () => {
   const member = await zkLoginMemberMultisig();
   assert.equal(
     await verifyLaunchpadSignature(SIGNED, member.signature, member.address, async () => false),
@@ -513,7 +516,7 @@ test("launchpad reports a failed multisig with a zkLogin member as an invalid pr
     "40 junk bytes",
   );
   for (const error of [rpcError("UNAVAILABLE"), new TypeError("fetch failed")]) {
-    assert.equal(await verifyLaunchpadSignature(SIGNED, member.signature, member.address, throwing(error)), false);
+    await assert.rejects(verifyLaunchpadSignature(SIGNED, member.signature, member.address, throwing(error)), (thrown) => thrown === error);
   }
 });
 

@@ -8,7 +8,6 @@ import { launchArguments, type LaunchDraft, type LaunchRules } from "@blast/core
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
-import { isStaleDaoRoute } from "@blast/server/modules/social/trades/aftermath.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { dryRunVerdict, simulationBytes, type TradeChain } from "@blast/server/modules/social/trades/chain.ts";
 import type { LaunchPayments } from "@blast/server/modules/social/launch/store.ts";
@@ -77,7 +76,7 @@ function openLeg(id: string, rule: LegRule, context: Readonly<{ key: Buffer; rou
   const quote = openTradeQuote(context.key, id);
   if (!quote || quote.amountIn <= 0n || quote.route.amountIn !== quote.amountIn) throw quoteRefusal(rule.field, "quote_invalid");
   if (quote.accountId !== context.accountId || normalizeSuiAddress(quote.sender) !== context.creator) throw quoteRefusal(rule.field, "quote_not_yours");
-  if (quote.issuedAtMs > context.now + QUOTE_CLOCK_SKEW_MS || quote.expiresAtMs <= context.now || isStaleDaoRoute(quote.route)) throw quoteRefusal(rule.field, "quote_expired");
+  if (quote.issuedAtMs > context.now + QUOTE_CLOCK_SKEW_MS || quote.expiresAtMs <= context.now) throw quoteRefusal(rule.field, "quote_expired");
   if (quote.blastFeeBps !== (context.router.fee?.bps ?? 0)) throw quoteRefusal(rule.field, "quote_fee_changed");
   const inCoin = normalizeStructTag(quote.inCoin);
   const outCoin = normalizeStructTag(quote.outCoin);

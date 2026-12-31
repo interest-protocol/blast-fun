@@ -2,6 +2,7 @@ import {
   recoverLaunchPayments,
   recoverSupersededPlans,
 } from "@blast/server/modules/social/launch/runtime.ts";
+import { signatureNodeCount } from "@blast/server/lib/sui-nodes.ts";
 import { poolRegistrations } from "@blast/server/config/exact-pool.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
@@ -40,7 +41,7 @@ import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
 import { createBackendOperators } from "./operators.ts";
 import { createPrivateHttp } from "./private-http.ts";
-import { logBackendListening } from "../logging.ts";
+import { logBackendListening, logSignatureNodes } from "../logging.ts";
 import { createBackendServer } from "../server.ts";
 
 export function startBackend() {
@@ -228,6 +229,7 @@ export function startBackend() {
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");
+  logSignatureNodes(signatureNodeCount());
   let draining = false;
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
