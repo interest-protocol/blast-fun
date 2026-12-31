@@ -39,7 +39,8 @@ before. Until it is pressed, the order can still turn into a name. When its note
 whole transaction id, Blast checks and records that one too, and closes the order only if it
 paid the buyer. Without one, the order stays on top of the list with
 `refund_transaction_missing: true` and a note that starts "Transaction missing", until step 3
-is done for it. Meanwhile no other refund to that buyer can be recorded.
+is done for it. Meanwhile no other refund to that buyer can be recorded. If several miss
+theirs, start with the one closed first.
 
 **Before the first refund is recorded,** do that for the names closed in earlier releases.
 They are on the same list, or read them with this query, which changes nothing:

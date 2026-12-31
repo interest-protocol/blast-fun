@@ -52,7 +52,11 @@ from the list, or from the refusal you get without it.
 
 `REFUND_MISSING` means that the same buyer was paid back for a coin name before, and nobody
 recorded with which transaction. Record that one first, as the message says. Otherwise one
-payment could be shown for two orders.
+payment could be shown for two orders. Of several, the one closed first comes first.
+
+`REFUND_USED` names the order that already has the transaction. If it isn't that order's,
+correct that order with its own transaction, then record this one. If that order's money was
+never sent, send it first: a recorded transaction can be replaced, not taken away.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
 enough and made after the order, passes too. So copy the id from the refund itself.

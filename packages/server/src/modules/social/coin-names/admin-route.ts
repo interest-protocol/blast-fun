@@ -9,7 +9,7 @@ import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/soci
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { isReservedCoinName } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
-import { REFUND_MISSING, recordRefundPayment, refundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
+import { REFUND_MISSING, oneRefundAtATime, recordRefundPayment, refundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
 import { isValidTransactionDigest, normalizeSuiAddress } from "@mysten/sui/utils";
 
@@ -200,7 +200,11 @@ async function closeForRefund(pool: Pool, { action, order_id: id, note }: Action
   const recorded = digest && await recordCoinNameRefund(pool, { id, digest, now }, paid, close);
   if (recorded === null) return invalid(NOT_OWED);
   if (recorded && !("problem" in recorded && recorded.problem.code === REFUND_MISSING)) return recordedAnswer("refunded", recorded, { digest });
-  const closed = await withTransaction(pool, close, { label: `admin.coin_name_${action}` });
+  const closed = await withTransaction(pool, async (transaction) => {
+    // Not while a payment to the same buyer is being recorded for another order: it may be this one's.
+    await oneRefundAtATime(transaction);
+    return close(transaction);
+  }, { label: `admin.coin_name_${action}` });
   if (!closed) return invalid(NOT_OWED);
   refundMetric(action, closed, { note });
   return publicJson({ [action]: closed }, { headers: HEADERS });

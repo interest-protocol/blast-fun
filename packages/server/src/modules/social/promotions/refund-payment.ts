@@ -44,6 +44,13 @@ type RefundRequest = Readonly<{
   now: Date;
 }>;
 
+/** Refunds are closed and recorded one at a time, whichever orders they are for, so what a recording looked up still holds when it writes. */
+export async function oneRefundAtATime(transaction: TransactionContext): Promise<ModuleTransaction<"launchpad-refunds">> {
+  const refunds = transaction.forModule("launchpad-refunds");
+  await refunds.read("SELECT pg_advisory_xact_lock(hashtext('mission_control_order_refund'))");
+  return refunds;
+}
+
 /** What is known of the order, its transaction and its buyer: null when the transaction can be recorded, `recorded` when it already is. */
 async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, { id, digest, replaces }: RefundRequest, buyer: string): Promise<RefundProblem | "recorded" | null> {
   const { rows } = await refunds.read<{ order_id: string; digest: string; record_id: string }>(
@@ -52,16 +59,18 @@ async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, {
   if (own?.digest === digest) return "recorded";
   if (own && own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `That refund is recorded as ${own.digest}. If that is a mistake, send this one again with "replaces": "${own.record_id}".`);
   if (!own && replaces) return problem(409, "REFUND_NOT_RECORDED", "That refund has no transaction yet, so there is none to replace. Read the list, and check which order you meant.");
-  if (rows.length > (own ? 1 : 0)) return problem(400, "REFUND_USED", "That transaction is already recorded for another order's refund.");
-  // It may be what paid this buyer back for a name whose refund names no transaction.
-  const { rows: missing } = await refunds.read<{ id: string; name: string }>(
+  const other = rows.find((row) => row.order_id !== id);
+  if (other) return problem(400, "REFUND_USED", `That transaction is already recorded for the refund of order ${other.order_id}. If it isn't that order's, correct that one first.`);
+  // A correction waits for nothing: a payment on the wrong order could never leave it if it did.
+  if (own) return null;
+  // It may be what paid this buyer back for a name whose refund names no transaction. Of those, the one closed first comes first.
+  const { rows: [oldest] } = await refunds.read<{ id: string; name: string }>(
     `SELECT o.id, o.name FROM mission_control_coin_name o
       WHERE o.buyer_address = $1 AND o.refunded_at IS NOT NULL AND NOT o.refund_announced
-        AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)`, [buyer]);
-  if (missing[0] && !missing.some((order) => order.id === id)) {
-    return problem(409, REFUND_MISSING, `The same buyer was paid back for the name ${missing[0].name}, and that refund has no transaction yet. Record it first, for order ${missing[0].id}.`);
-  }
-  return null;
+        AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)
+      ORDER BY o.refunded_at, o.id LIMIT 1`, [buyer]);
+  return !oldest || oldest.id === id ? null
+    : problem(409, REFUND_MISSING, `The same buyer was paid back for the name ${oldest.name} before, and that refund has no transaction yet. Record it first, for order ${oldest.id}.`);
 }
 
 /**
@@ -95,9 +104,7 @@ export async function recordRefundPayment<Owed extends RefundOwed>(
       break;
   }
   const recorded = await withTransaction(pool, async (transaction) => {
-    const refunds = transaction.forModule("launchpad-refunds");
-    // One at a time, whichever orders they are for, so what the look finds still holds at the write.
-    await refunds.read("SELECT pg_advisory_xact_lock(hashtext('mission_control_order_refund'))");
+    const refunds = await oneRefundAtATime(transaction);
     const known = await refundRecorded(refunds, request, order.owed.buyer);
     if (known !== null) return known;
     if (!await close(transaction)) return "gone";
