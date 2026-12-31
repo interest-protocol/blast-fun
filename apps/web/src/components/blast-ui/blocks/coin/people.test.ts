@@ -26,8 +26,8 @@ test("whether a trader still holds, from the part left or, without it, from the 
   assert.deepEqual([10_000, 9_950, 8_140, 5_500, 5_020, 4_499, 60, 0].map(heldBps => stillHolds({ ...row, heldBps })),
     ["Holds all", "Holds 99%", "Holds 81%", "Holds 55%", "Holds half", "Holds 44%", "Holds under 1%", "Sold all"]);
   assert.equal(stillHolds({ ...row, heldBps: null }), null);
-  assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "0.00" }), null, "dollars to the cent cannot say whether anything is left");
-  assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "3.10" }), "Still holds");
+  assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "0.00" }), "Holds $0", "dollars to the cent cannot say that all of it is sold");
+  assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "3.10" }), "Holds $3.10");
 });
 
 test("profit leads with dollars, shows a loss in full, and a huge win as its multiple", () => {

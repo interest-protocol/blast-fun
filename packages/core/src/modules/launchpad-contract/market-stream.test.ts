@@ -138,3 +138,17 @@ test("a windows or health block that does not parse drops alone, never the frame
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: { dev_bps: "4.5" } }).health, undefined);
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: null }).health, null);
 });
+
+test("the dollars of each side and the trades without a price reach every reader, in a window, its minutes and its slices", () => {
+  const example = JSON.parse(READER_EXAMPLE) as Record<string, unknown>;
+  const bucket = { volume_usd: "100", buys: 2, sells: 0, trades: 2, unpriced: 1 };
+  const window = { ...bucket, buy_usd: null, sell_usd: "0" };
+  const read = (windows: object) => coinStatsFrameSchema.parse({ ...example, windows }).windows!;
+  const minutes = [{ minute_ms: 1790235060000, ...bucket }], slices = [{ slice_ms: 1790235060000, ...bucket }];
+  assert.deepEqual(read({ "5m": { ...window, minutes }, "1m": { ...window, slices } }), { "5m": { ...window, minutes }, "1m": { ...window, slices } });
+  const { unpriced, ...older } = bucket;
+  assert.equal(unpriced, 1);
+  assert.deepEqual(read({ "5m": { ...older, minutes: [{ minute_ms: 1, ...older }] } })["5m"], { ...older, minutes: [{ minute_ms: 1, ...older }] }, "an older server's silence stays unknown");
+  assert.deepEqual(read({ "5m": { ...older, minutes: [{ minute_ms: 1, ...older, unpriced: "one" }] } })["5m"]?.minutes, [{ minute_ms: 1, ...older, unpriced: undefined }], "a count that does not parse costs no minute");
+  assert.equal(read({ "5m": { ...window, volume_usd: null, change_bps: null } })["5m"]?.volume_usd, null, "a total with an unpriced trade in it can be null");
+});

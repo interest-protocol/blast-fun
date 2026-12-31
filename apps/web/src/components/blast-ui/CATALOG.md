@@ -1768,7 +1768,7 @@ A coin header's market facts, beside the cap and the price: a short muted label 
 | --- | --- | --- |
 | `header-facts-graduated` | Every figure | both |
 | `header-facts-missing` | A figure its read did not bring: a dash holds the place | both |
-| `header-facts-uncounted` | A coin whose holders nobody counts has no place for them | both |
+| `header-facts-uncounted` | A listed coin: no place for holders nobody counts, and its high is since Blast began tracking it | both |
 | `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore

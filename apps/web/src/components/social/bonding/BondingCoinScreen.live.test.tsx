@@ -42,6 +42,7 @@ const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLa
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinHeaderParts.tsx");
+const { useCoinFlow } = await import("./coin-flow.ts");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
@@ -116,6 +117,66 @@ test("a graduated coin keeps its page volume through stats frames without volume
   // Holders rides the desktop header beside the cap.
   await waitFor(() => container.querySelector("[data-header-facts]")?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
   assert.equal(volume(), "24h volume$1K");
+});
+
+test("a launch nobody traded in a day shows no buys and sells from its own read, until a trade's message is newer", async (t) => {
+  const fixture = coinScreenFixture("live");
+  assert.ok(fixture.coin.state === "available");
+  const coin = fixture.coin.data;
+  const provenance = { ...fixture.coin.provenance, timestampMs: Date.now() };
+  const page = { ...fixture, launchId: "quiet-day-launch", coin: { ...fixture.coin, provenance,
+    data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeQuote: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 } } },
+  } };
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+    client.clear();
+  });
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(<AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}><QueryProvider client={client}><LiveScreen enabled>
+    <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
+  </LiveScreen></QueryProvider></AppRouterContext>));
+  const spoken = () => container.querySelector("[data-coin-flow] [aria-label^='Last']")?.getAttribute("aria-label") ?? "";
+  await waitFor(() => /as of \d\d:\d\d: 0 buys, \$0, 0 sells, \$0, Net \$0$/.test(spoken()), "the zeros of its own read");
+  const checkpoint = provenance.checkpoint! + 1;
+  const window = { buys: 1, sells: 0, trades: 1, volume_usd: "12.5", buy_usd: "12.5", sell_usd: "0", unpriced: 0, buyers: 1, sellers: 0, change_bps: null };
+  await act(async () => {
+    for (const listener of listeners) {
+      listener.stats?.({ type: "coin_stats", coin: coin.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {},
+        lifecycle: "live", windows: { "5m": window, "1h": window, "6h": window, "24h": window } });
+    }
+  });
+  await waitFor(() => /: 1 buys, \$12\.50, 0 sells, \$0, Net \+\$12\.50$/.test(spoken()), "the first trade's own message");
+});
+
+// Reviewed at b2ac397d2: a browser that only visited quiet launches never got the block.
+test("a launch's empty day keeps the block's place for the next page, and a page without an answer decides nothing", async (t) => {
+  const Flow = (known: Parameters<typeof useCoinFlow>[0]) => { useCoinFlow(known); return null; };
+  const visit = async (quiet: Parameters<typeof useCoinFlow>[0]["quiet"]) => {
+    localStorage.removeItem("blast.coinFlow");
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Flow stats={null} quote="SUI" quiet={quiet} waiting />));
+    await act(async () => root.unmount());
+    return localStorage.getItem("blast.coinFlow");
+  };
+  t.after(() => setShellPref("coinFlow", false));
+  assert.equal(await visit(null), null);
+  assert.equal(await visit({ checkpoint: 1, atMs: Date.now() }), "true");
 });
 
 /** What a skeleton stands in for: the text it hides, in the size of the figure to come. */
