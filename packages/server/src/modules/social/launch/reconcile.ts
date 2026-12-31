@@ -200,8 +200,9 @@ export async function walletPlanFailed(client: SuiGrpcClient, plan: Readonly<{ d
 /**
  * Whether a transaction with an epoch window is past it without having run: one node does not know its digest, is a
  * full epoch past the window, and still holds the window's whole history. Bytes without a window never expire.
+ * `epochChainChecked` also asks that the node which says where the window starts names the same chain.
  */
-export async function expiredWithoutExecution(client: SuiGrpcClient, saved: Readonly<{ transaction: string; digest: string }>, signal: AbortSignal): Promise<boolean> {
+export async function expiredWithoutExecution(client: SuiGrpcClient, saved: Readonly<{ transaction: string; digest: string }>, signal: AbortSignal, epochChainChecked = false): Promise<boolean> {
   const expiration = Transaction.from(saved.transaction).getData().expiration;
   const window = expiration?.$kind === "Validity" ? expiration.Validity : expiration?.$kind === "ValidDuring" ? expiration.ValidDuring : null;
   if (!window) return false;
@@ -220,9 +221,10 @@ export async function expiredWithoutExecution(client: SuiGrpcClient, saved: Read
     const floor = headers["x-sui-lowest-available-checkpoint"];
     if (typeof epoch !== "string" || typeof floor !== "string" || !/^\d+$/.test(epoch) || !/^\d+$/.test(floor) ||
       BigInt(epoch) <= BigInt(maxEpoch) + 1n) return false;
-    const { response } = await client.ledgerService.getEpoch({
+    const { response, headers: epochHeaders } = await client.ledgerService.getEpoch({
       epoch: BigInt(minEpoch), readMask: { paths: ["epoch", "first_checkpoint"] },
     }, { abort: signal });
+    if (epochChainChecked && epochHeaders["x-sui-chain-id"] !== chain) return false;
     const first = response.epoch?.firstCheckpoint;
     return response.epoch?.epoch === BigInt(minEpoch) && first !== undefined && BigInt(floor) <= first;
   } catch (error) {

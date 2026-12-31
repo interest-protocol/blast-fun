@@ -114,7 +114,8 @@ test("the network fee is never taken for the payout of a sale", () => {
   const sold = { coinType: SALE_B, address: SENDER, amount: "-100" };
   assert.equal(filled([]), 0n);
   assert.equal(filled([{ ...sold, address: `0x${"b".repeat(64)}` }]), 0n, "another wallet's changes say nothing");
-  assert.equal(filled([sold]), 1_500_000n, "what was sold is shown, so the payout was exactly the fee");
+  assert.equal(filled([sold]), 0n, "what was sold does not show what was paid");
+  assert.equal(filled([sold, { coinType: SUI, address: SENDER, amount: "0" }]), 1_500_000n, "a payout of exactly the fee, shown as no change");
   assert.equal(filled([sold, { coinType: SUI, address: SENDER, amount: "-500000" }]), 1_000_000n);
 });
 
@@ -135,46 +136,45 @@ async function signedBytes(payer: "blast" | "wallet"): Promise<Readonly<{ digest
   return { bytes, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
 }
 
-type Knows = Readonly<{ epoch?: bigint; /** The oldest checkpoint it holds; the trade's first epoch starts at 200. */ from?: bigint; /** What used the wallet's gas coin at the signed version. */ usedBy?: string }>;
+type Knows = Readonly<{ epoch?: bigint; /** The oldest checkpoint it holds; the trade's first epoch starts at 200. */ from?: bigint; /** The second look finds the trade. */ found?: true; /** The chain of the node that says where the trade's time starts. */ epochChain?: string | null }>;
 
-/** A node that does not know the trade. */
-function nodeWithout(trade: string, { epoch = EPOCH, from = 100n, usedBy }: Knows): SuiGrpcClient {
+/** A node asked about a trade that the first look did not find. It answers about epochs and that trade, and nothing else. */
+function nodeAsked(trade: string, { epoch = EPOCH, from = 100n, found, epochChain = CHAIN }: Knows, calls: string[] = []): SuiGrpcClient {
   return {
     ledgerService: {
       batchGetTransactions: ({ digests }: { digests: string[] }) => {
+        calls.push("trade");
         assert.deepEqual(digests, [trade]);
         return {
           headers: Promise.resolve({ "x-sui-chain-id": CHAIN, "x-sui-epoch": `${epoch}`, "x-sui-lowest-available-checkpoint": `${from}` }),
-          response: Promise.resolve({ transactions: [{ result: { oneofKind: "error", error: { code: 5 } } }] }),
+          response: Promise.resolve({ transactions: [{ result: found ? { oneofKind: "transaction", transaction: { digest: trade } } : { oneofKind: "error", error: { code: 5 } } }] }),
         };
       },
-      getEpoch: async (asked: { epoch: bigint }) => ({ response: { epoch: { epoch: asked.epoch, firstCheckpoint: 200n } } }),
-      getServiceInfo: async () => ({ response: { epoch, lowestAvailableCheckpoint: from } }),
-    },
-    core: {
-      getObjects: async () => ({ objects: [{ ...COIN, version: usedBy ? "6" : "5" }] }),
-      listTransactions: async () => ({
-        transactions: usedBy ? [{ $kind: "Transaction", Transaction: { digest: usedBy, effects: { changedObjects: [{ objectId: COIN.objectId, inputState: "Exists", inputVersion: "5", inputDigest: COIN.digest }] } } }] : [],
-        hasNextPage: false, endCursor: null,
-      }),
+      getEpoch: async (asked: { epoch: bigint }) => {
+        calls.push("epoch");
+        return { headers: epochChain === null ? {} : { "x-sui-chain-id": epochChain }, response: { epoch: { epoch: asked.epoch, firstCheckpoint: 200n } } };
+      },
     },
   } as unknown as SuiGrpcClient;
 }
 
-for (const [what, payer, knows, proven] of [
-  ["on Blast's gas, in its second and last epoch", "blast", { epoch: EPOCH + 1n }, false],
-  ["on Blast's gas, right after it", "blast", { epoch: EPOCH + 2n }, false],
-  ["on Blast's gas, a full epoch after it", "blast", { epoch: EPOCH + 3n }, true],
-  ["on Blast's gas, and the node dropped the start of its time", "blast", { epoch: EPOCH + 3n, from: 201n }, false],
-  ["on the wallet's coin, which nothing used", "wallet", { epoch: EPOCH + 300n }, false],
-  ["on the wallet's coin, which another transaction used", "wallet", { usedBy: "another" }, true],
-  ["on the wallet's coin, which the trade itself used", "wallet", { usedBy: "itself" }, false],
-] as const satisfies readonly (readonly [string, "blast" | "wallet", Knows, boolean])[]) {
+const OTHER_CHAIN = "8f7kPL6Fz4hZxVV1r7dE3nZbQnVtqcWMYrRz5p5uC2Ah";
+for (const [what, payer, knows, proven, reads] of [
+  ["on Blast's gas, in its second and last epoch", "blast", { epoch: EPOCH + 1n }, false, ["trade"]],
+  ["on Blast's gas, right after it", "blast", { epoch: EPOCH + 2n }, false, ["trade"]],
+  ["on Blast's gas, a full epoch after it", "blast", { epoch: EPOCH + 3n }, true, ["trade", "epoch"]],
+  ["on Blast's gas, but the second look finds it", "blast", { epoch: EPOCH + 3n, found: true }, false, ["trade"]],
+  ["on Blast's gas, and the node dropped the start of its time", "blast", { epoch: EPOCH + 3n, from: 201n }, false, ["trade", "epoch"]],
+  ["on Blast's gas, and another chain says when its time started", "blast", { epoch: EPOCH + 3n, epochChain: OTHER_CHAIN }, false, ["trade", "epoch"]],
+  ["on Blast's gas, and no chain is named for when its time started", "blast", { epoch: EPOCH + 3n, epochChain: null }, false, ["trade", "epoch"]],
+  ["on the wallet's coin, with no last epoch", "wallet", { epoch: EPOCH + 300n }, false, []],
+] as const satisfies readonly (readonly [string, "blast" | "wallet", Knows, boolean, readonly string[]])[]) {
   test(`a trade Sui does not show, ${what}: ${proven ? "it never runs" : "it may still go through"}`, async () => {
     const trade = await signedBytes(payer);
-    const usedBy = "usedBy" in knows ? { usedBy: knows.usedBy === "itself" ? trade.digest : "8f7kPL6Fz4hZxVV1r7dE3nZbQnVtqcWMYrRz5p5uC2Ah" } : {};
-    const client = nodeWithout(trade.digest, { ...knows, ...usedBy });
+    const calls: string[] = [];
+    const client = nodeAsked(trade.digest, knows, calls);
     assert.equal(await fullnodeTradeLookup(() => client).neverRuns(trade, AbortSignal.timeout(1_000)), proven);
+    assert.deepEqual(calls, reads);
   });
 }
 

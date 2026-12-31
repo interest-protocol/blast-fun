@@ -18,7 +18,7 @@ import { rebuildChainRead, type ChainPresaleRow } from "../../../../../../packag
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
-import { collectSwapReceipts, EXPORT_SWAP_RECEIPTS_SQL } from "@blast/server/modules/social/trades/tracking.ts";
+import { collectSwapReceipts, EXPORT_SWAP_RECEIPTS_SQL, type SwapTrackingCursor } from "@blast/server/modules/social/trades/tracking.ts";
 import { recordSwapReceipt } from "@blast/server/modules/social/trades/receipts.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { fixtureChainNode, SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../packages/core/test/fixtures/modules/presale/deployment/fixtures.ts";
@@ -563,12 +563,10 @@ test("the wallet can explicitly cover a fee when the sponsor is unavailable", { 
     assert.deepEqual([paid.status, paid.network_fee?.payer, paid.reservation_id], ["built", "wallet", null]);
     const data = bcs.TransactionData.parse(fromBase64(paid.transaction_bytes!)).V1!;
     assert.equal(normalizeSuiAddress(data.gasData.owner!), EMBEDDED);
-    // What the wallet pays for itself may never expire at all.
+    // What the wallet pays for itself has no last epoch, so it stays open.
     setNow(paid.expires_at_ms! + 30 * 24 * 60 * 60_000);
-    for (const [proof, status] of [[false, "built"], [true, "failed"]] as const) {
-      node.proof = proof;
-      assert.equal((await tradeOf(await settle(paid.trade_id), 200)).status, status);
-    }
+    assert.equal((await tradeOf(await settle(paid.trade_id), 200)).status, "built");
+    assert.deepEqual(node.asked, [paid.digest]);
   }, { sponsorUnavailable: true });
 });
 
@@ -609,12 +607,18 @@ test("every failure path is a failed trade with a published code, and no raw cha
       setNow(pending.expires_at_ms! + 60_000);
       assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
       assert.deepEqual(node.asked, [], "a trade that can still be on its way costs one look");
-      setNow(pending.expires_at_ms! + 30 * 24 * 60 * 60_000);
-      for (const proof of [false, new Error(RAW_CHAIN_ERROR)]) {
+      // The proof is looked for once in five minutes, however often the trade is asked about and whatever the last look gave.
+      const later = pending.expires_at_ms! + 30 * 24 * 60 * 60_000;
+      for (const [look, proof] of [false, new Error(RAW_CHAIN_ERROR)].entries()) {
         node.proof = proof;
+        setNow(later + look * 300_001);
         assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+        node.proof = true;
+        setNow(later + look * 300_001 + 299_000);
+        assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+        assert.equal(node.asked.length, look + 1);
       }
-      node.proof = true;
+      setNow(later + 2 * 300_001);
       const lapsed = await tradeOf(await body(await settle(pending.trade_id)), 200);
       assert.deepEqual([lapsed.status, lapsed.failure_code], ["failed", "expired"]);
       setNow(null);
@@ -772,6 +776,43 @@ test("tracking retires checkpointed failures while retrying delayed swaps and ex
       assert.deepEqual(failureReceipt, { success: false, amount_out: null });
       const exported = await admin.query(EXPORT_SWAP_RECEIPTS_SQL, [timestampMs, timestampMs + 1, 0, "00000000-0000-0000-0000-000000000000"]);
       assert.deepEqual(exported.rows.map((receipt) => receipt.trade_id), [delayed.trade_id]);
+    } finally {
+      await runtime.end();
+    }
+  });
+});
+
+test("tracking reads at most 100 open trades a pass, and the next pass goes on from there", { skip }, async () => {
+  await withFixture(async ({ admin, url, create }) => {
+    const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });
+    await tradeOf(await create(requestFor(quoteId, quote)), 201);
+    const { rows: columns } = await admin.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'social_swap_intents' AND is_generated = 'NEVER'");
+    const own: Record<string, string> = { trade_id: "gen_random_uuid()", idempotency_key: "gen_random_uuid()", digest: "repeat('1', 40) || translate(lpad(n::text, 3, '0'), '0', 'A')", reservation_id: "NULL" };
+    const names = columns.map((column) => column.column_name as string);
+    await admin.query(`INSERT INTO social_swap_intents (${names.join(", ")}) SELECT ${names.map((name) => own[name] ?? `i.${name}`).join(", ")} FROM social_swap_intents i, generate_series(1, 120) n`);
+    const runtime = createPool(urlAs(url, "blast_web"), { max: 1 });
+    try {
+      const seen = new Set<string>();
+      const collect = (after?: SwapTrackingCursor) => collectSwapReceipts({
+        database: autocommitReader(runtime, "social"),
+        transactions: { executed: async (digest) => {
+          seen.add(digest);
+          return null;
+        } },
+        transaction: (operation) => withTransaction(runtime, (tx) => operation(tx.forModule("social"))),
+      }, after);
+      const first = await collect();
+      assert.deepEqual([first.scanned, seen.size], [100, 100]);
+      const second = await collect(first.next!);
+      assert.deepEqual([second.scanned, seen.size, second.next], [21, 121, null]);
+      // The command takes the place that a pass printed. Past the last trade it asks no node.
+      const last = (await admin.query("SELECT created_at_ms, trade_id FROM social_swap_intents ORDER BY created_at_ms DESC, trade_id DESC LIMIT 1")).rows[0];
+      const printed = execFileSync(process.execPath, [
+        "--no-warnings", "--experimental-strip-types",
+        fileURLToPath(new URL("../../../../scripts/swap-tracking.ts", import.meta.url)),
+        "collect", "--after", `${last.created_at_ms}:${last.trade_id}`,
+      ], { env: { ...process.env, DATABASE_URL: urlAs(url, "blast_web") }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      assert.equal(JSON.parse(printed.trim()).scanned, 0);
     } finally {
       await runtime.end();
     }

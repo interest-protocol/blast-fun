@@ -5,6 +5,7 @@ import { socialInput } from "@blast/server/modules/social/route-kit/validation.t
 
 import { createHash, randomUUID } from "node:crypto";
 
+import { LRUCache } from "lru-cache";
 import { TransactionError } from "@mysten/sui/client";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -35,7 +36,7 @@ import { dryRunVerdict, minimumOutFailed, simulationBytes, swapKind, swapTransac
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
 import { openTradeQuote, type SealedTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
 import { filledOut, recordSwapReceipt } from "./receipts.ts";
-import { expiredWithoutExecution, planFence, walletPlanFailed } from "../launch/reconcile.ts";
+import { expiredWithoutExecution } from "../launch/reconcile.ts";
 export { filledOut } from "./receipts.ts";
 
 /**
@@ -86,7 +87,7 @@ export type ExecutedTrade = Readonly<{
 export interface TradeLookup {
   /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject, and so does an answer about another transaction or one with no checkpoint. */
   executed(digest: string, signal?: AbortSignal): Promise<ExecutedTrade | null>;
-  /** Asked once the fullnode does not know the digest: whether the signed bytes can never run any more. Time alone, or a missing answer, is no proof. */
+  /** Asked once the fullnode does not know the digest: whether the epochs its signed bytes hold for have passed without it. Bytes with no such epochs are never proven dead. */
   neverRuns(trade: Readonly<{ digest: string; bytes: Uint8Array }>, signal: AbortSignal): Promise<boolean>;
 }
 
@@ -133,11 +134,7 @@ export function fullnodeTradeLookup(client: () => SuiGrpcClient): TradeLookup {
         minimumOutFailed: minimumOutFailed(error, () => transaction.transaction?.kind.ProgrammableTransaction?.commands),
       };
     },
-    async neverRuns({ digest, bytes }, signal) {
-      const transaction = toBase64(bytes);
-      return await expiredWithoutExecution(client(), { digest, transaction }, signal)
-        || await walletPlanFailed(client(), { digest, fence: planFence(transaction) });
-    },
+    neverRuns: ({ digest, bytes }, signal) => expiredWithoutExecution(client(), { digest, transaction: toBase64(bytes) }, signal, true),
   };
 }
 
@@ -166,6 +163,8 @@ export type SocialSwapRoutesDependencies = Readonly<{
 export const WALLET_TRADE_TTL_MS = 110_000;
 /** Past `expires_at_ms`, how long the settle route only looks for the digest. After it, it also looks for proof that the trade never runs. */
 export const TRADE_PROOF_AFTER_MS = 60_000;
+/** How long one trade waits between two looks for that proof, however often it is asked about. An epoch lasts about a day. */
+export const TRADE_PROOF_EVERY_MS = 5 * 60_000;
 /** A wallet-paid trade's gas budget: the dry run's gas × 1.2, within these bounds (the sponsor's). */
 export const TRADE_MAX_GAS_BUDGET_MIST = 50_000_000n;
 
@@ -311,6 +310,8 @@ class FeeRequired extends Error {
 export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencies) {
   const { kit, database, blastWallet } = dependencies;
   const now = dependencies.now ?? Date.now;
+  /** The trades whose proof was looked for in the last `TRADE_PROOF_EVERY_MS`, by digest. */
+  const proofs = new LRUCache<string, true>({ max: 10_000, ttl: TRADE_PROOF_EVERY_MS, ttlResolution: 0, perf: { now } });
 
   async function readByKey(accountId: string, key: string): Promise<TradeRow | null> {
     const { rows } = await database().read<TradeRow>(TRADE_BY_KEY_SQL, [accountId, key]);
@@ -579,6 +580,8 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     const executed = await dependencies.transactions().executed(row.digest, signal);
     if (executed) return executed;
     if (row.tx_bytes === null || now() <= Number(row.expires_at_ms) + TRADE_PROOF_AFTER_MS) return "unknown";
+    if (proofs.has(row.digest)) return "unknown";
+    proofs.set(row.digest, true);
     return await dependencies.transactions().neverRuns({ digest: row.digest, bytes: row.tx_bytes }, signal) ? null : "unknown";
   }
 
