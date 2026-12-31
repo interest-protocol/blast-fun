@@ -10,7 +10,6 @@ import { coinSql } from "@blast/server/modules/social/home/holders.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
-import { LIVE_SQL } from "./live.ts";
 import { createSocialCoinThesesRoutes } from "./route.ts";
 import { SHARED_WALLETS_SQL } from "./shared-wallets.ts";
 import { STAMP_SQL, TRADED_SQL, walletsDigest } from "./stamp.ts";
@@ -19,7 +18,6 @@ const ORIGIN = "https://blast.fun";
 const NOW = 1_800_000_000_000;
 const COIN = `0x${"c0".repeat(32)}::coin::COIN`;
 const A = `0x${"a".repeat(64)}`;
-const B = `0x${"b".repeat(64)}`;
 const ACCOUNT_ID = "00000000-0000-4000-8000-000000000001";
 const AUTHOR_ID = "00000000-0000-4000-8000-0000000000a1";
 
@@ -78,10 +76,6 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
         statements.push("shared");
         return result<Row>(chain.shared === false ? [] : [ACCOUNT_ID, AUTHOR_ID].map((account_id) => ({ account_id, address: A })));
       }
-      if (sql === LIVE_SQL) {
-        statements.push("live");
-        return result<Row>([{ author: AUTHOR_ID, ready: true, balance: "960" }]);
-      }
       throw new Error(`unexpected statement ${sql.slice(0, 80)}`);
     },
   };
@@ -130,28 +124,11 @@ test("the list is public and fresh: shared 10 s, never stale, reads no caller, a
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "public, s-maxage=10");
   const page = coinThesesPageSchema.parse(await response.json());
-  assert.deepEqual(page.theses.map((thesis) => [thesis.author.callsign, thesis.earlier_count, thesis.live]), [["maya", 0, { state: "still_holds" }]]);
-  assert.deepEqual(fixture.statements.sort(), ["as_of", "authors_wallets", "coin", "live", "page", "shared"], "an origin miss: coin, page, watermark, wallets, shared wallets and one live statement");
+  assert.deepEqual(page.theses.map((thesis) => [thesis.author.callsign, thesis.earlier_count, thesis.stamp, thesis.live]), [["maya", 0, { position: "private" }, null]], "whatever is stored, a shared answer keeps it to itself");
+  assert.deepEqual(fixture.statements.sort(), ["as_of", "coin", "page"], "an origin miss: coin, page and watermark, and nobody's wallets");
   const again = await fixture.list(socialCoinThesesPath(COIN), "HEAD");
   assert.equal(again.status, 200);
-  assert.equal(fixture.statements.length, 6, "the process cache answers the repeat");
-});
-
-test("a thesis is private while its author shares no wallet, and one stored without a position stays so", async () => {
-  const PRIVATE = { stamp: { position: "private" }, live: null };
-  const read = async (chain: Chain) => {
-    const fixture = routes(chain);
-    const page = coinThesesPageSchema.parse(await (await fixture.list(socialCoinThesesPath(COIN))).json());
-    return { statements: fixture.statements, shown: page.theses.map(({ stamp, live }) => ({ stamp, live })) };
-  };
-  const stored = { theses: [thesisRow(1)] };
-  const none = await read({ ...stored, shared: false });
-  assert.deepEqual(none.shown, [PRIVATE]);
-  assert.equal(none.statements.includes("live"), false, "no position is read for a private author");
-  assert.equal((await read(stored)).shown[0]!.stamp.position, "shared", "the stored position again once a wallet is shared");
-  assert.deepEqual((await read({ theses: [thesisRow(1, { wallets_digest: walletsDigest([A, B]) })] })).shown, [PRIVATE], "stamped from another set");
-  const withoutPosition = { theses: [thesisRow(1, { eligibility: null, wallets_digest: null, as_of_checkpoint: null, as_of_ms: null, balance_atoms: null, decimals: null, supply_atoms: null, price_usd: null })] };
-  assert.deepEqual((await read(withoutPosition)).shown, [PRIVATE]);
+  assert.equal(fixture.statements.length, 3, "the process cache answers the repeat");
 });
 
 test("the list pages by an opaque cursor and reads one author's theses with author=", async () => {
@@ -175,6 +152,7 @@ test("holdings are asked for by one to fifty thesis ids", async () => {
     assert.deepEqual([response.status, (await errorCode(response)).code], [400, "invalid_parameter"]);
   }
   assert.equal((await fixture.holdings("/api/social/home/theses/holdings")).status, 400);
+  assert.equal((await fixture.holdings(`${socialThesisHoldingsPath(ids.slice(0, 1))}&only=profits`)).status, 400);
   assert.deepEqual(fixture.statements, []);
 });
 

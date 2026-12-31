@@ -6,7 +6,7 @@ import { FilterChoices, FilterRow, FilterRule } from "#web/components/blast-ui/b
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { hasFailed } from "#web/lib/query/failed-read.ts";
+import { hasFailed, type FailingRead } from "#web/lib/query/failed-read.ts";
 
 import { useSocialViewer } from "../SignInGate.tsx";
 import { useDevProfile } from "../bonding/use-dev-profile.ts";
@@ -37,7 +37,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
 }>) {
   const { signedIn } = useSocialViewer();
   const { order, pick, read, theses: listed, late } = useOrderedTheses(coinType, signedIn);
-  const theses = useHeldTheses(listed);
+  const { theses, read: held } = useHeldTheses(listed, true);
   const [holding, setHolding] = useState(false);
   const author = useDevProfile(dev);
   if (!theses && order === "top") {
@@ -47,10 +47,12 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   // Nothing to choose from: the box and one line say it all.
   const none = theses?.length === 0 && !filtered && !late;
   const shown = holding ? theses?.filter(stillIn) : theses;
+  // Nobody is said to have sold before it is known who still holds.
+  const unknown = holding && theses?.length && shown?.length === 0 && (held.isPlaceholderData || held.data === undefined) ? held : null;
   return <>
     {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />
-    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol, holding)} /> : <Unread read={read} />)}
+    {!none && (shown && !unknown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol, holding)} /> : <Unread read={unknown ?? read} />)}
     {theses && !filtered && <div className={none ? undefined : styles.after}>{older({ after: !none })}</div>}
   </>;
 }
@@ -71,7 +73,7 @@ function useOrderedTheses(coin: string, signedIn: boolean) {
 }
 
 /** No list yet: it is on its way, or could not be read. */
-function Unread({ read }: Readonly<{ read: ReturnType<typeof useThesisFeed>["read"] }>) {
+function Unread({ read }: Readonly<{ read: FailingRead }>) {
   return hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
 }
 

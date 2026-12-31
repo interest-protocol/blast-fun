@@ -89,6 +89,8 @@ for (const frame of FRAMES) {
     const theses = posts.panel.locator('article[data-pid]:not([data-pid^="a:"])');
     const authors = () => theses.getByRole("heading", { level: 3 }).evaluateAll((all) => all.map((name) => name.textContent.split(",")[0]!.replace(/ (Verified|verified).*/, "")));
     const best = theses.first();
+    // What became of a position is asked for by itself, after the list.
+    await best.getByText("still holds").waitFor();
     assert.match((await best.innerText()).replace(/\s+/g, " "), /Mika.*still holds.*3\.4×.*\$MOON.*\$2\.\d+K.*\$9\.\d+K/i);
     assert.match((await theses.nth(2).innerText()).replace(/\s+/g, " "), /sold.*−62/);
     const [thesis, trade] = await Promise.all([best.boundingBox(), posts.post(MOON_POST).boundingBox()]);

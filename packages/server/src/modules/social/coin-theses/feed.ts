@@ -4,7 +4,7 @@ import { COIN_THESES_PAGE_SIZE, THESES_TOP_MAX_MULTIPLE, THESES_TOP_POOL, THESES
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { displayPriceOf, displayPricesIn } from "@blast/core/modules/social/prices/test-sui.ts";
 import { rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
-import { AUTHOR_JOIN, THESIS_COLUMNS, beforeSql, type ThesisRow } from "./store.ts";
+import { AUTHOR_JOIN, STAMP_COLUMNS, THESIS_COLUMNS, beforeSql, type StampedThesisRow, type ThesisRow } from "./store.ts";
 
 /** A card's row: the thesis, its coin, the coin's figures at the post and the likes. */
 export type ThesisCardRow = ThesisRow & Readonly<{ coin_type: string; posted_usd: string | null; posted_market_cap_usd: string | null; likes: number }>;
@@ -79,10 +79,10 @@ export async function readThesisFeedRows(db: ReadableDatabase, query: ThesisFeed
 }
 
 /** What the holding of a thesis is worked out from. `presale_id`: its coin's sale, when it had one. */
-export type HeldThesisRow = ThesisRow & Readonly<{ coin_type: string; presale_id: string | null }>;
+export type HeldThesisRow = StampedThesisRow & Readonly<{ coin_type: string; presale_id: string | null }>;
 
 /** $1 thesis ids: the active ones by live authors. */
-const THESES_BY_ID_SQL = throughViews(`SELECT ${THESIS_COLUMNS}, t.coin_type,
+const THESES_BY_ID_SQL = throughViews(`SELECT ${THESIS_COLUMNS}, ${STAMP_COLUMNS}, t.coin_type,
     (SELECT p.presale_id FROM chain_read_v1.presales p WHERE p.sale_token = t.coin_type LIMIT 1) AS presale_id
   FROM social_coin_theses t
   ${AUTHOR_JOIN}

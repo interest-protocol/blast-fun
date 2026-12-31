@@ -99,25 +99,31 @@ export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) 
 export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
 
 /**
- * The theses with what each author has in the coin and made on it. No list carries that: it is asked for one viewer at a
- * time, and again as often as a coin's own list, because an author can stop sharing it at any moment.
+ * The theses with what each author did since and, with `bags`, has in the coin and made on it. No list carries that: it is
+ * asked for one viewer at a time because an author can stop sharing it at any moment. On a coin's own page, the one with
+ * `bags`, it is asked again as often as the list.
  */
-export function useHeldTheses(theses: readonly ThesisCard[] | undefined): readonly HeldThesis[] | undefined {
+export function useHeldTheses(theses: readonly ThesisCard[] | undefined, bags = false) {
   const viewer = useSocialViewer();
   // In one order, so a list that only moved is not a new question.
-  const ids = useMemo(() => (theses ?? []).filter(({ position }) => position !== null).map(({ thesis_id }) => thesis_id).toSorted(), [theses]);
+  const ids = useMemo(() => (theses ?? []).map(({ thesis_id }) => thesis_id).toSorted(), [theses]);
   const scope = scopeOf(viewer);
-  const { data } = useQuery({
-    queryKey: queryKeys.me.thesisHoldings(scope, ids),
-    queryFn: ({ signal }) => fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, signal),
+  const read = useQuery({
+    queryKey: queryKeys.me.thesisHoldings(scope, bags, ids),
+    queryFn: ({ signal }) => fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal),
     enabled: ids.length > 0 && !viewer.sessionPending,
     // While a longer list is asked about, the rows it had keep what they said. Never what another viewer was told.
     placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
     staleTime: FEED_FRESH_MS,
-    refetchInterval: (query) => !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && pollInterval(FEED_FRESH_MS, query),
+    refetchInterval: (query) => bags && !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && pollInterval(FEED_FRESH_MS, query),
     refetchOnWindowFocus: true,
   }, useAppQueryClient());
-  return useMemo(() => data ? theses?.map((card) => ({ ...card, holding: data[card.thesis_id] })) : theses, [data, theses]);
+  const { data } = read;
+  // A server from before `positions` says them in its lists, and the answer to a post has its own.
+  const held = useMemo((): readonly HeldThesis[] | undefined => data ? theses?.map((card) => ({
+    ...card, position: data.positions?.[card.thesis_id] ?? card.position, ...(bags && { holding: data.holdings[card.thesis_id] }),
+  })) : theses, [data, theses, bags]);
+  return { theses: held, read };
 }
 
 /** What this viewer did to their theses on this visit. */

@@ -14,7 +14,7 @@ import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { ThesisPages } from "../../theses/ThesisPages.tsx";
 import { TradedThesis, type ThesisMarket, type ThesisPlace } from "../../theses/TradedThesis.tsx";
-import { useThesisFeed, type ThesisOrder, type ThesesRead } from "../../theses/use-theses.ts";
+import { useHeldTheses, useThesisFeed, type ThesisOrder, type ThesesRead } from "../../theses/use-theses.ts";
 import type { BoardCoin } from "./posts-model.ts";
 
 /** The theses shown first and with each press of Show more: the trades under them stay a scroll away. */
@@ -28,7 +28,8 @@ export function useHomeTheses(order: ThesisOrder) {
   const theses = useMemo(() => written?.filter(({ coin }) => !hasSlur(coin)), [written]);
   const [open, setOpen] = useState({ order, count: STEP });
   const count = open.order === order ? open.count : STEP;
-  const rows = useMemo(() => theses?.slice(0, count) ?? [], [theses, count]);
+  const listed = useMemo(() => theses?.slice(0, count) ?? [], [theses, count]);
+  const rows = useHeldTheses(listed).theses ?? listed;
   const loaded = theses?.length ?? 0;
   const guest = order === "following" && !signedIn;
   return {

@@ -11,7 +11,7 @@ import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
 /** A coin's live price and market cap, in dollars. */
 export type CoinFigures = Readonly<{ priceUsd: string | null; marketCapUsd: string | null }>;
 
-/** A thesis with what its author has in the coin now: none while that is not known, or not shared with the viewer. */
+/** A thesis with what its author did since (`position`) and has in the coin now: none while that is not known, or not shared with the viewer. */
 export type HeldThesis = ThesisCard & Readonly<{ holding?: ThesisHolding }>;
 
 /** The page of a thesis's coin. */

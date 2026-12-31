@@ -37,11 +37,11 @@ export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, op
   return unwrapApiResult(await callSocialApi<ThesisFeed>({ getAccessToken, signal }, socialThesesFollowingPath(options), { method: "GET" }, thesisFeedSchema));
 }
 
-/** What these theses' authors have in the coin and made on it, as far as they share it with this viewer, signed in or not. */
-export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], signal: AbortSignal): Promise<ThesisHoldings["holdings"]> {
+/** What these theses' authors did since and, with `bags`, have in the coin and made on it, as far as they share it with this viewer, signed in or not. */
+export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], bags: boolean, signal: AbortSignal): Promise<ThesisHoldings> {
   const asked = Array.from({ length: Math.ceil(thesisIds.length / THESIS_HOLDINGS_MAX) }, (_, n) => thesisIds.slice(n * THESIS_HOLDINGS_MAX, (n + 1) * THESIS_HOLDINGS_MAX));
-  const answers = await Promise.all(asked.map(async (ids) => unwrapApiResult(await callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(ids), { method: "GET" }, thesisHoldingsSchema))));
-  return Object.assign({}, ...answers.map(({ holdings }) => holdings));
+  const answers = await Promise.all(asked.map(async (ids) => unwrapApiResult(await callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(ids, bags ? undefined : "positions"), { method: "GET" }, thesisHoldingsSchema))));
+  return { positions: Object.assign({}, ...answers.map(({ positions }) => positions)), holdings: Object.assign({}, ...answers.map(({ holdings }) => holdings)) };
 }
 
 /** When the signed-in viewer may post their next thesis. */
