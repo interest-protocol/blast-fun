@@ -1412,7 +1412,7 @@ function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   // Words alone stand in the row kept under the plot, so every range keeps one height (Jose, 2026-12-28).
   const spoken = typeof hint === "string";
   const refreshing = behind.length > 0 && behind.every(({ section }) => section?.state === "stale" && section.reason === "refreshing-snapshot");
-  return <>{spoken && <div className={styles.rowNote} role="status"><p className={styles.note}>{hint}</p></div>}<ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
+  return <>{spoken && <div className={styles.rowNote} role="status" data-live-hint=""><p className={styles.note}>{hint}</p></div>}<ChartPriceStatus className={styles.alertSlot} state={refreshing ? "refreshing" : behind.length ? "delayed" : "ready"}>
     {hint && !spoken ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
   </ChartPriceStatus></>;
 }

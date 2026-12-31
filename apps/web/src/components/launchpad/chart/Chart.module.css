@@ -437,6 +437,8 @@
   :global([data-coin-page]:not([data-sale-page])) .chart:has([data-chart-row]) .plotStage:not(dialog *):not(:has([data-plot-status]))::after { min-block-size: 0; }
   :global([data-coin-page]:not([data-sale-page])) .chart:has([data-chart-row]) .plotStage:not(dialog *) .alertSlot[data-plot-status]:not(:empty) { position: absolute; inset-block-end: 2rem; inset-inline: .5rem; z-index: 3; pointer-events: none; }
   :global([data-coin-page]:not([data-sale-page])) .chart:has([data-chart-row]) .plotStage:not(dialog *) .rowNote { inset-block-end: 1.5rem; padding-inline: .25rem; }
+  /* Live keeps the names of its levels at the left edge, so its own words stand at the right, before the price axis. */
+  :global([data-coin-page]:not([data-sale-page])) .chart:has([data-chart-row]) .plotStage:not(dialog *) .rowNote[data-live-hint] { padding-inline-end: 4.75rem; text-align: end; }
 }
 @media (max-width: 760px) {
   :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status]:not(:empty) { position: absolute; inset-block-end: 2rem; inset-inline: .5rem; z-index: 3; pointer-events: none; }
