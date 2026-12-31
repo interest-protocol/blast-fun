@@ -1,12 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { traderProfileKey, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { subscribeClock } from "#web/components/social/commit/commit-clock.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { askNameAgain, NAME_MS, useSure } from "./name-age.ts";
 import { useInspection } from "./trade-view.ts";
 import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES_QUERY, traderQueryKey, useTraderProfile } from "./trader-profiles.ts";
 
@@ -18,24 +16,11 @@ import { CLOCKS_MS, dropTakenBack, loadFace, TRADER_NAMES_QUERY, TRADER_PROFILES
  *   the coin only if the name was there when the coin launched, and still at the last thing it did (`useNamesThroughout`).
  * A trade from before somebody linked its wallet or shared it is never said to be theirs, and a name taken back goes with
  * the first answer without it (`dropTakenBack`). Whatever is not known shows the address, and so does whatever the server
- * has not said again for `SURE_MS`, whether the question was late or failed.
+ * has not said again for six minutes (`useSure`), whether the question was late or failed.
  */
 
-/** How long an answer stands. */
-const SURE_MS = 360_000;
-/** A name changes rarely, and one taken back must not stay: every name on screen is asked for again this often, and up to a fifth later, which leaves the answer time to arrive before the last one ends. */
-export const NAME_MS = 280_000;
-const FAILED_MS = 60_000;
-const again = (query: Parameters<typeof pollInterval>[1]) => pollInterval(query.state.error ? FAILED_MS : NAME_MS, query);
-
 /** Offline a name fails like any other read, so what waits for it can say so, and is asked for when the connection is back. The questions rest while the tab is hidden, so a return asks what is due. */
-const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: true, refetchInterval: again } as const;
-
-/** Which of these answers, by when each came, still stand. It redraws when one ends. */
-export function useSure(answeredMs: readonly number[]): (answeredMs: number) => boolean {
-  const ended = useSyncExternalStore(subscribeClock, () => answeredMs.reduce((last, at) => at > last && Date.now() - at >= SURE_MS ? at : last, 0), () => 0);
-  return at => at > ended;
-}
+const ALWAYS = { networkMode: "always", refetchOnReconnect: true, refetchOnWindowFocus: true, refetchInterval: askNameAgain } as const;
 
 type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
 type Names<Key> = Read & Readonly<{ /** Null: nobody is named, or it is not known. */ nameOf: (key: Key) => TraderProfile | null }>;

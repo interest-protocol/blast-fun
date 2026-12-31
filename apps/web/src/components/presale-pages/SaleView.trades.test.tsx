@@ -509,3 +509,17 @@ test("after Show small trades, a failed read keeps the keyboard in the list", as
   assert.ok(sale.button("Try again"));
   assert.equal(document.activeElement, sale.list(), "focus stays in the list, not the page body");
 });
+
+// Fails if a name the feed gave a trade stands on, in the list or on the chart, while the feed cannot say it again.
+test("a name on a sale's trade goes once the feed could not be read for six minutes", async (t) => {
+  const page = tradePage(101), actor = { type: "account" as const, callsign: "nova", display_name: null, avatar_url: null, x_handle: null, verified: false, path: "/@nova" };
+  let down = false;
+  const sale = await mountSale(t, () => down ? new Response(null, { status: 500 })
+    : Response.json({ ...page, participants: page.participants.map((entry) => ({ ...entry, actor })) }));
+  assert.match(sale.panel(), /nova/);
+  down = true;
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await waitFor(() => !/nova/.test(sale.panel()), "the name to go");
+  assert.match(sale.panel(), /Unknown trader.*\$1K/s, "the trade stays");
+});

@@ -3,13 +3,13 @@ import test from "node:test";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import type { ListState } from "./activity-model";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
-const { useTraderProfiles, profilesPollMs } = await import("./trader-profiles.ts");
+const { useTraderProfiles, profilesPollMs, dropTakenBack } = await import("./trader-profiles.ts");
 const { parseInfraProvenance } = await import("@blast/core/modules/launchpad-contract/provenance.ts");
 const { classifiedActivityBody } = await import("../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts");
 const { parseClassifiedActivityPage } = await import("@blast/core/modules/launchpad-contract/activity.ts");
@@ -18,6 +18,9 @@ const { afterRefresh, initialList, activityKey } = await import("./activity-mode
 const { recentTrades } = await import("./recent-trades.ts");
 const { traderProfileKey } = await import("@blast/core/modules/social/contracts/trader-profiles.ts");
 
+/** The app keeps an answer that nothing shows yet for a while, too. */
+const KEPT = { queries: { gcTime: 60_000 } };
+
 test("public profile links stay visible during refresh and clear on errors, stale feeds or privacy changes", async (t) => {
   const body = classifiedActivityBody("migrated", { limit: 100 }, 1_790_235_061_630);
   const page = parseClassifiedActivityPage(COIN_FIXTURE.launchId, body);
@@ -25,7 +28,7 @@ test("public profile links stay visible during refresh and clear on errors, stal
   const profiles = Object.fromEntries(recentTrades(page.activity).flatMap((row) => row.actor ? [[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs }), { callsign: "alice", avatarUrl: null }]] : []));
   const requests: Array<(response: Response) => void> = [];
   t.mock.method(globalThis, "fetch", () => new Promise<Response>((resolve) => requests.push(resolve)));
-  const client = createTestQueryClient();
+  const client = createTestQueryClient(KEPT);
   const container = dom.document.createElement("div");
   dom.document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
@@ -82,6 +85,26 @@ test("public profile links stay visible during refresh and clear on errors, stal
     client.clear();
     container.remove();
   }
+});
+
+// Fails if the newest trades keep the name, or what lets a holding stand beside it, after another part of the page heard that it ended.
+for (const [ends, later, left] of [["their name", null, null], ["sharing their portfolio", { callsign: "alice", avatarUrl: null }, false], ["saying who they are, for six minutes,", undefined, null]] as const) test(`the newest trades say so once somebody stops ${ends}`, async t => {
+  const body = classifiedActivityBody("migrated", { limit: 100 }, 1_790_235_061_630), page = parseClassifiedActivityPage(COIN_FIXTURE.launchId, body);
+  const activity = afterRefresh(initialList<ActivityRow>(), { kind: "rows", rows: page.activity, next: null, provenance: parseInfraProvenance(body.provenance), lagging: false }, activityKey);
+  const [row] = recentTrades(page.activity), key = traderProfileKey({ address: row!.actor!, timestampMs: row!.timestampMs });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ [key]: { callsign: "alice", avatarUrl: null, sharesPortfolio: true } }));
+  const client = createTestQueryClient(KEPT), root = createRoot(dom.document.createElement("div") as unknown as Element);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  let shown: TraderProfiles = {};
+  function Probe() { shown = useTraderProfiles("sixth", activity, true, [row!]).profiles; return null; }
+  await act(async () => root.render(withQueryClient(client, <Probe />)));
+  await act(async () => settleQueries(client));
+  assert.equal(shown[key]?.sharesPortfolio, true);
+  if (later === undefined) {
+    const at = Date.now() + 361_000;
+    t.mock.method(Date, "now", () => at);
+  } else await act(async () => dropTakenBack(client, { [`${row!.actor}:${Date.now()}`]: later }));
+  await waitFor(() => left === null ? shown[key] === null : shown[key]?.callsign === "alice" && !shown[key].sharesPortfolio, "the end of it");
 });
 
 // This fails if the live screen keeps reading profiles every 15 s, or stops reading for a new trader.

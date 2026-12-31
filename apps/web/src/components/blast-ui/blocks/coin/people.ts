@@ -44,6 +44,8 @@ export type PersonRow = Person & Readonly<{
    * `listed`: the list came with the names it may show, so a row without one is nobody's.
    */
   namedFrom?: "launch" | "never" | "listed";
+  /** When the server last said the name that the row came with. */
+  namedMs?: number;
   /** With `launch`: when the first thing told beside the name happened, where that may be before the coin's launch. */
   firstMs?: number;
   /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */

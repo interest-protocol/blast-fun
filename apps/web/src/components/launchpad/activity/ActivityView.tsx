@@ -8,12 +8,13 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile, type TraderProfiles, type TraderProfilesWithReturns } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, Transaction, useTradeVisibility } from "./CompactTradeList";
 import { FoundTrades, useSearchesTrades } from "./FoundTrades.tsx";
 import { headsOf } from "./pad-trades.ts";
 import { INITIAL_ACTIVITY_BUDGET, PoolHistoryMore, type PoolHistory } from "./PoolHistoryMore.tsx";
-import { tradeDid, type TradeFacts } from "./trade-did.ts";
+import { namedByTrade, tradeDid, type TradeFacts } from "./trade-did.ts";
+import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useTradeFacts } from "./use-pad-trades.ts";
 import { useFillFilter, useInspection, usePublishTrades, useSmartWallets } from "./trade-view.ts";
 import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, type TradeRowState, type TransactionExplorer } from "./TradeRow.tsx";
@@ -575,8 +576,8 @@ export const TradeList = memo(function TradeList({ rows, availableRows, history,
   const newest = visibility.rows.slice(0, RECENT_TRADES_LIMIT);
   const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, newest, leaving);
   const [seen, observe] = useRowsInView(profileSource !== undefined, SEEN_MS);
-  usePublishWalletSellReturns(sellReturns);
   const profileOf = (row: ActivityRow) => profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })] ?? null;
+  usePublishWalletSellReturns(useTellableReturns(leaving ? [...newest, leaving] : newest, profiles, sellReturns));
   const returnOf = (row: ActivityRow) => row.kind === "curve_sell" ? sellReturns[row.position] : undefined;
   // Keep the chart's return markers current even before the first visit to Trades.
   const { requested, searching, factsOf } = useRowFacts(rows, seen, units.memeDecimals);
@@ -634,6 +635,15 @@ function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer
     profile, wallet: row.actor,
     tags, tagged: tagSentence(tags, row.labelReasons),
   };
+}
+
+/** The chart puts its own name beside these, so it gets what a sale made only once that may stand beside whoever made it. */
+function useTellableReturns(rows: readonly ActivityRow[], profiles: TraderProfiles, returns: TraderProfilesWithReturns["sellReturns"]) {
+  const { owns } = useOwnAmounts();
+  return Object.fromEntries(rows.flatMap(({ actor, timestampMs, position }) => {
+    const profile = profiles[traderProfileKey({ address: actor ?? "", timestampMs })], made = returns[position];
+    return made && profile !== undefined && !namedByTrade(profile, owns(actor)) ? [[position, made]] : [];
+  }));
 }
 
 const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile: given, seen, observe, facts, sellReturn, ...state }: TradeRowState & Readonly<{

@@ -17,7 +17,8 @@ import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts
 import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
 import { partOfAddress, useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
 import { findsTrader, goesBy } from "#web/components/launchpad/activity/inspection.ts";
-import { NAME_MS, together, useLaunchNames, useNamesNow, useNamesThroughout } from "#web/components/launchpad/activity/trader-names.ts";
+import { NAME_MS, useSure } from "#web/components/launchpad/activity/name-age.ts";
+import { together, useLaunchNames, useNamesNow, useNamesThroughout } from "#web/components/launchpad/activity/trader-names.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
@@ -112,7 +113,7 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
     return ends.length ? Math.min(...ends) : null;
   }, read.dataUpdatedAt);
   const rows = counted.length
-    ? currentAccountRows(counted, now).map((row, i) => countedHolderRow(row, i + 1, supply, { symbol, decimals: counted[0]!.data.decimals }))
+    ? currentAccountRows(counted, now).map((row, i) => ({ ...countedHolderRow(row, i + 1, supply, { symbol, decimals: counted[0]!.data.decimals }), namedMs: Math.min(...counted.map(page => page.dataUpdatedAt)) }))
     : once(pages?.flatMap(page => page.rows) ?? []);
   return {
     ...listState(read), rows, total: pages?.at(-1)?.total ?? null,
@@ -137,7 +138,7 @@ export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>,
       const { coin_type, insights } = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
       // Too many trades to rank, or no time to: that is not a coin without traders.
       if (coin_type !== coinType || !insights?.public_traders) throw new Error("Traders unavailable");
-      return { rows: insights.public_traders.map((row, i) => rankedTraderRow(row, i + 1)), next: null, total: null, at: Date.now(), ranked: true };
+      return { rows: insights.public_traders.map((row, i) => ({ ...rankedTraderRow(row, i + 1), namedMs: Date.now() })), next: null, total: null, at: Date.now(), ranked: true };
     },
     getNextPageParam: last => last.next,
     staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer), refetchInterval: peoplePoll(listening, seen),
@@ -280,7 +281,7 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
 
 /**
  * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about, each by the rule
- * for what it tells (`namedFrom`).
+ * for what it tells (`namedFrom`). A name that the row came with stands as long as any other.
  */
 export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<string> | null): readonly PersonRow[] {
   const viewer = useContext(SocialAccountContext);
@@ -293,10 +294,11 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
   const today = useNamesNow(now), all = useNamesThroughout(launch);
   const suiNames = useSuiNames([...listed, ...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...launch.flatMap(({ wallet }) => all.settled(wallet) && !nameIn(all, wallet) ? [wallet] : [])]);
   const own = ownKeys(viewer), account = viewer?.account;
+  const sure = useSure(rows.flatMap(row => row.profile && row.namedMs ? [row.namedMs] : []));
   return rows.map(row => {
     const { wallet, namedFrom } = row;
-    const mine = wallet !== null && namedFrom !== "never" && account?.wallets.some(({ address }) => address === wallet);
-    const profile = row.profile ?? (wallet && (namedFrom === undefined ? nameIn(today, wallet) : namedFrom === "launch" && nameIn(all, wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
+    const mine = row.key === account?.callsign || (wallet !== null && namedFrom !== "never" && account?.wallets.some(({ address }) => address === wallet));
+    const profile = (sure(row.namedMs ?? 0) ? row.profile : null) ?? (wallet && (namedFrom === undefined ? nameIn(today, wallet) : namedFrom === "launch" && nameIn(all, wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
     const tags = new Set<WalletConcept>(row.tags);
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");

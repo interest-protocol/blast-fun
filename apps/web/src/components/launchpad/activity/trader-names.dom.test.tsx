@@ -135,17 +135,21 @@ test("a panel open under a name is about the address once the wallet is no longe
   assert.equal(rows(), 2, "an address keeps all that it did");
 });
 
-test("nothing stands under a name while the names cannot be read", async t => {
-  const { text, rows } = await open(t, <TraderBody trader={{ address: wallet, name: "nova" }} />, { down: true });
-  await waitFor(() => /couldn’t load/.test(text()), "that the names did not load");
-  assert.equal(rows(), 0);
+// Fails if a name whose first check failed stands until one succeeds.
+test("a trader opened while the names cannot be read is the address, until they can", async t => {
+  const { client, text, rows } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { down: true });
+  await waitFor(() => rows() === 2 && /0x2222/.test(text()), "all that the address did");
+  assert.doesNotMatch(text(), /nova/);
+  server.down = false;
+  await again(client, ([kind]) => kind === "trader-profiles");
+  await waitFor(() => rows() === 1 && /nova/.test(text()), "the name, and what is theirs");
 });
 
-// Fails if a name the list drew before it was taken back still says whose trade it is, or the panel then says there were none.
-for (const down of [false, true]) test(`trades of the page stand under a name only on the server's word${down ? ", and say so when it cannot be had" : ""}`, async t => {
+// Fails if a name the list drew before it was taken back still says whose trade it is, or a trade opened from the panel tells what they keep to themselves.
+test("trades of the page stand under a name only on the server's word, without what they hold or made", async t => {
   const row = (at: number): TradeRowFacts => ({
-    position: String(at), side: "buy", timestampMs: at, value: "$50", usd: "50", at: null, did: null, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
-    profile: { callsign: "nova", avatarUrl: null }, wallet, digest: null, explorer: null,
+    position: String(at), side: "buy", timestampMs: at, value: "$50", usd: "50", at: null, did: { word: "Sold all", tells: true, note: "+$60 (+150%)", noteTells: true }, coins: { atoms: "100", decimals: 0, symbol: "PICO" }, paid: null,
+    profile: null, wallet, digest: null, explorer: null,
   });
   const drawn = [row(3_000), row(1_000)], same = (facts: TradeRowFacts) => facts;
   function Page() {
@@ -154,9 +158,12 @@ for (const down of [false, true]) test(`trades of the page stand under a name on
     useEffect(() => { if (!trader) inspect?.select(wallet, "nova"); }, [trader, inspect]);
     return null;
   }
-  const { text, rows } = await open(t, <Page />, { shares: false, down });
-  await waitFor(() => down ? /couldn’t load/.test(text()) : rows() === 1, "what the server says");
-  assert.equal(rows(), down ? 0 : 1);
+  const { page, text, rows } = await open(t, <Page />, { shares: false, portfolio: false });
+  await waitFor(() => rows() === 1 && /nova/.test(text()), "what the server says");
+  await act(async () => page.querySelector<HTMLElement>('ol li button[aria-haspopup="dialog"]')!.click());
+  const details = () => dom.document.querySelector("[role=dialog]")?.textContent ?? "";
+  await waitFor(() => /100 PICO/.test(details()), "the trade in full");
+  assert.doesNotMatch(details(), /Sold all|60/);
 });
 
 // Fails if figures that count a trade nobody said is theirs stand under their name.

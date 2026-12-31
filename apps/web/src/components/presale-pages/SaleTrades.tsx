@@ -45,6 +45,7 @@ import {
   type FreshnessHint,
 } from "#web/components/social/home/feed-freshness.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { useSure } from "#web/components/launchpad/activity/name-age.ts";
 import { presaleFreshness } from "./presale-freshness.ts";
 import { usePresaleMarketStream } from "./use-presale-market-stream.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -65,6 +66,8 @@ type TradeRead = Readonly<{
   clockMs: number;
   checkpoint: number;
   receivedAt: number | null;
+  /** When the server last said who made them. The stream brings wallets alone. */
+  namedMs: number;
   streamed?: string;
   venue?: string;
   /** Whether the window holds any trade at all, dust included: the totals are never filtered. */
@@ -180,7 +183,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       const visibleHint = target && target.atMs > hiddenAt.current ? target : undefined;
       const traded = page.totals.buyers + page.totals.sellers > 0;
       const venue = rows[0]?.position === target?.trade?.cursor ? target?.trade?.venue : undefined;
-      return { rows, clockMs: page.clock_ms, checkpoint: page.as_of.checkpoint, receivedAt: tradeArrival(previous, rows, visibleHint), traded, complete: listsWholeWindow(page), venue };
+      return { rows, clockMs: page.clock_ms, checkpoint: page.as_of.checkpoint, receivedAt: tradeArrival(previous, rows, visibleHint), traded, complete: listsWholeWindow(page), venue, namedMs: Date.now() };
     },
     structuralSharing(oldData, newData) {
       const previous = oldData as TradeRead | undefined;
@@ -232,6 +235,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       return {
         rows: [row, ...known].sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, Math.max(LIMIT, known.length)),
         clockMs: previous?.clockMs ?? 0,
+        namedMs: previous?.namedMs ?? 0,
         checkpoint: previous?.checkpoint ?? -1,
         receivedAt: newer
           ? !historical && !document.hidden && solidFresh(frame.timestamp_ms, Date.now()) ? performance.now() : null
@@ -311,9 +315,9 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
     void refetch();
   }, [refetch]);
   const read = useMemo(() => ({ ...feed, touched, retry }), [feed, touched, retry]);
-  const { data } = read;
-  const people = useMemo(() => data?.rows.filter(({ event }) => !isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))).map(chartTrade) ?? [],
-    [data?.rows, hideSmallTrades]);
+  const { data } = read, named = useNamed(data);
+  const people = useMemo(() => data?.rows.filter(({ actor, event }) => (named || actor.type === "address") && !isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))).map(chartTrade) ?? [],
+    [data?.rows, hideSmallTrades, named]);
   const chart = useMemo(() => {
     // The Last-trade pill skips dust, as the trades list does.
     const row = data?.rows.find(({ event }) => !isHomeTradeUnderDollar(event.quote));
@@ -345,6 +349,15 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
     <ChartTradeContext value={chart}><ChartPeopleTrades value={people}>{children}</ChartPeopleTrades></ChartTradeContext>
   </SaleTradeRead>;
 }
+
+/** Whether the names the last read gave its trades still stand. */
+function useNamed(data: TradeRead | undefined): boolean {
+  const at = data?.namedMs ?? 0;
+  return useSure([at])(at);
+}
+
+/** A trade whose maker's name no longer stands. The feed keeps their wallet to itself, so what the trade was to them goes too. */
+const NOBODY_NAMED = { profile: null, did: null } as const;
 
 /** The sale's trades as they arrive, over the page's last read of them. */
 function useSaleTape(presaleId: string) {
@@ -382,7 +395,8 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const supply = useContext(ChartMarketCapSupply);
   const decimals = sale.sale_decimals ?? null;
   const { searching, factsOf } = useSaleFacts(rows, decimals);
-  const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
+  const named = useNamed(data);
+  const facts = (row: SaleTradeEvent) => ({ ...saleTradeFacts(row, sale, supply, explorer, factsOf(row)), ...(!named && row.actor.type === "account" && NOBODY_NAMED) });
   const following = useFollowedTraders();
   const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,

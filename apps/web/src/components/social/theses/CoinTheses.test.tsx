@@ -302,3 +302,15 @@ test("a live price that redraws the list before its next page is read leaves the
   await draw(false);
   assert.ok(document.activeElement === container.querySelector("article"));
 });
+
+// Fails if a holder's name stands on beside what they hold and made while the holders cannot be read again.
+test("an older thesis keeps its words and loses its name once the holders could not be read for six minutes", async (t) => {
+  const { container, routes } = await tab(t, { theses: { body: thesisFeed([]) }, holders: { body: HOLDERS } });
+  const kaito = () => /Kaito/.test(text(container));
+  await waitFor(kaito, "who wrote it");
+  routes.holders = refused("unavailable", 503);
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await waitFor(() => !kaito(), "the name to go");
+  assert.match(text(container), /Unknown holder.*Volume keeps coming back/);
+});

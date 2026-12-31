@@ -16,7 +16,7 @@ import { tabMarketStream } from "../market-stream-hub.ts";
 import { useMarketFigures } from "../trade/orders/order-store.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
 import { wholeAmount } from "./trade-amount.ts";
-import { NAME_MS, useSure } from "./trader-names.ts";
+import { NAME_MS, useSure } from "./name-age.ts";
 import { filledAt } from "./trade-worth.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection } from "./trade-view.ts";

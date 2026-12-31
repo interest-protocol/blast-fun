@@ -12,6 +12,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("#web/components/launchpad/activity/TradeInspection.tsx");
 const { CoinHolders, CoinTraders, RecentTraders } = await import("./CoinPeople.tsx");
+const { CurrentMap } = await import("./CurrentMap.tsx");
 const { askAgain } = await import("./coin-people.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -253,6 +254,29 @@ test("the older count of holders never looks up today's name for a wallet it did
   assert.equal(rows().length, 1);
   assert.deepEqual(named, []);
   assert.doesNotMatch(text(), /nova/);
+});
+
+// Fails if a name that came with an older list stands beside what they hold or made while the list cannot be read again.
+for (const [what, List] of [["holders", CoinHolders], ["traders", CoinTraders], ["map", () => <CurrentMap coinType={coin.coinType} units={coin} />]] as const) test(`a name the older ${what} came with goes once the list could not be read for six minutes`, async t => {
+  allInView(t);
+  let down = false;
+  const actor = { type: "account", callsign: "nova", display_name: null, avatar_url: null, x_handle: null, verified: false, path: "/@nova" };
+  const { readAgain, text, rows } = await open(t, <List coin={coin} />, url => url.pathname !== SOCIAL_HOME_HOLDERS_PATH ? Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 })
+    : down ? Response.json({}, { status: 503 }) : Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 },
+      holders: [{ actor, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, average_buy_usd: null, why: null }],
+      insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } }));
+  await waitFor(() => /nova/.test(text()), "who it is");
+  down = true;
+  if (what !== "map") {
+    await readAgain(300_000);
+    assert.match(text(), /nova/);
+  }
+  await readAgain(what === "map" ? 361_000 : 61_000);
+  await waitFor(() => !/nova/.test(text()), "the name to go");
+  if (what !== "map") assert.equal(rows().length, 1, "the row keeps its place");
+  down = false;
+  await readAgain(1_000);
+  await waitFor(() => /nova/.test(text()), "the name to come back");
 });
 
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.

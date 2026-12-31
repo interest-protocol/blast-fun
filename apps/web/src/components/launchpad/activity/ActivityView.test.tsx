@@ -9,7 +9,7 @@ import { COIN_FIXTURE, curvePoolBody } from "../../../../../../packages/core/tes
 import { activityAnchor, isActivityTrade, parseClassifiedActivityPage, parseCurveFlow, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { parseTraderProfilesRequest, parseTradeTraderRequest, traderProfileKey, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { parseTraderProfilesRequest, parseTradeTraderRequest, traderProfileKey, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
@@ -648,12 +648,13 @@ test("recent trades show only a matched curve sell’s return, including two fil
   ];
   const shown = { ...state, view: { ...state.view!, rows } };
   const requests: (readonly TraderProfileRequest[])[] = [];
+  let maker: TraderProfile | null = null;
   t.mock.method(globalThis, "fetch", async (resource: string) => {
     const traders = parseTraderProfilesRequest(new URL(resource, "https://blast.fun"), sell.timestampMs);
     assert.ok(traders);
     requests.push(traders);
     return Response.json({
-      profiles: { [`${sell.actor}:${sell.timestampMs}`]: null },
+      profiles: { [`${sell.actor}:${sell.timestampMs}`]: maker },
       sellReturns: {
         "15:0:4:0": { costAtoms: "100", proceedsAtoms: "300" },
         "15:0:3:0": { costAtoms: "100", proceedsAtoms: "70" },
@@ -663,7 +664,7 @@ test("recent trades show only a matched curve sell’s return, including two fil
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const client = createTestQueryClient();
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -698,6 +699,13 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.equal(container.querySelector('[aria-label="Recent trades"]'), list, "keep the list on subsequent visits");
   const badges = () => [...container.querySelectorAll('[aria-label="Recent trades"] .did')].map((item) => item.textContent).filter(Boolean);
   assert.deepEqual(badges(), ["Sold at a gain 3×", "Sold at a loss −30%"]);
+  // The chart names them beside its own marks, so what they keep to themselves must not reach it either.
+  for (const [sharesPortfolio, told] of [[false, 0], [true, 2]] as const) {
+    maker = { callsign: "nova", avatarUrl: null, sharesPortfolio };
+    await act(async () => { await client.refetchQueries({ queryKey: ["trader-profiles"] }); await settleQueries(client); });
+    assert.equal(container.querySelector("output")?.textContent, String(told));
+    assert.equal(badges().length, told);
+  }
   const mismatched = { ...shown, view: { ...shown.view, rows: [{ ...rows[0]!, amounts: { quote: 200n, meme: 1n } }] } };
   await show(mismatched);
   assert.deepEqual(badges(), [], "an amount mismatch hides the badge");
@@ -787,8 +795,10 @@ test("recent trades link only named event-time profiles and retain wallet identi
   const other = { ...row, timestampMs: row.timestampMs - 1, position: "1:1:1:0" };
   const rows = [row, other];
   const confirmedActivity = { ...state, view: { ...state.view!, rows } };
-  const client = createTestQueryClient();
-  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { profiles: { [`${row.actor}:${row.timestampMs}`]: { callsign: "alice", avatarUrl: "https://example.com/avatar.png" } }, sellReturns: {} });
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const named = { [`${row.actor}:${row.timestampMs}`]: { callsign: "alice", avatarUrl: "https://example.com/avatar.png" } };
+  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { profiles: named, sellReturns: {} });
+  client.setQueryData(["trader-profiles", "trade", `${row.actor}:${row.timestampMs}`], named);
   const html = renderToStaticMarkup(withQueryClient(client, activityElement({ compact: true, activity: confirmedActivity, confirmedActivity })));
   client.clear();
   assert.match(html, /href="\/@alice"/);

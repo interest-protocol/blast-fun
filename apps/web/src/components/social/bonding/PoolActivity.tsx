@@ -6,6 +6,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { askNameAgain, useSure } from "#web/components/launchpad/activity/name-age.ts";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { DevTab } from "#web/components/launchpad/activity/DevTab.tsx";
 import { YouTab } from "#web/components/launchpad/activity/YouTab.tsx";
@@ -49,7 +50,7 @@ function IndexedTheses({ coinType, symbol, dev }: Readonly<{ coinType: string; s
 }
 
 function useHolderTheses(coinType: string) {
-  return useQuery(holderThesesQuery(coinType), useAppQueryClient());
+  return useQuery({ ...holderThesesQuery(coinType), refetchInterval: askNameAgain, refetchOnWindowFocus: true }, useAppQueryClient());
 }
 
 function HolderTheses({ coinType }: Readonly<{ coinType: string }>) {
@@ -63,6 +64,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   after?: boolean;
   empty?: string;
 }>) {
+  const sure = useSure([read.dataUpdatedAt])(read.dataUpdatedAt);
   const none = <EmptyState title={empty ?? "No holder theses yet"} />;
   if (read.data?.coin_type !== coinType) {
     if (after) return null;
@@ -76,17 +78,18 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
     return empty === undefined && read.data.next_rank ? <EmptyState title="No theses from top holders" /> : none;
   }
   const list = { holders: read.data.holders, posts, nowMs: read.data.as_of.timestamp_ms + read.data.as_of.lag_ms };
-  return <HolderThesisList {...list} stamped={after} />;
+  return <HolderThesisList {...list} stamped={after} sure={sure} />;
 }
 
 /**
  * Each holder's thesis as a feed row: who and when, the words, then the holding that backs them. Under the stamped
- * theses (`stamped`) the holding takes their columns, its rank and profit behind the tap.
+ * theses (`stamped`) the holding takes their columns, its rank and profit behind the tap. Without `sure` the names are too
+ * old to stand beside a holding, and nobody is named.
  */
-function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{ holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number; stamped?: boolean }>) {
+function HolderThesisList({ holders, posts, nowMs, stamped = false, sure }: Readonly<{ sure: boolean; holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number; stamped?: boolean }>) {
   const rows = holderRows(posts);
   return <ThesisList label="Holder theses">{posts.map((holder, index) =>
-    <li key={holder.why_entry_id}><HolderThesis holder={holder} row={rows[index]!} rank={holders.indexOf(holder) + 1} nowMs={nowMs} stamped={stamped} /></li>)}</ThesisList>;
+    <li key={holder.why_entry_id}><HolderThesis holder={holder} row={rows[index]!} rank={holders.indexOf(holder) + 1} nowMs={nowMs} stamped={stamped} sure={sure} /></li>)}</ThesisList>;
 }
 
 /** A viewer's own position while they hide their amounts. */
@@ -95,7 +98,13 @@ const VEILED = {
   stats: [{ label: "Position", value: HIDDEN_AMOUNT }, { label: "Profit", value: HIDDEN_AMOUNT }],
 } as const;
 
-function HolderThesis({ holder, row, rank, nowMs, stamped }: Readonly<{ holder: HomeHolderPosition; row: ReturnType<typeof holderRows>[number]; rank: number; nowMs: number; stamped: boolean }>) {
+function authorOf({ actor }: HomeHolderPosition, { name, avatar, key }: ReturnType<typeof holderRows>[number], sure: boolean) {
+  const account = actor.type === "account";
+  if (account && !sure) return { avatar: <AvatarBall decorative name="?" empty />, author: <span>Unknown holder</span> };
+  return { avatar: <AvatarBall decorative name={name} src={avatar} toneKey={key} />, author: <span className={account ? undefined : "mono"}>{name}</span> };
+}
+
+function HolderThesis({ holder, row, rank, nowMs, stamped, sure }: Readonly<{ sure: boolean; holder: HomeHolderPosition; row: ReturnType<typeof holderRows>[number]; rank: number; nowMs: number; stamped: boolean }>) {
   const hidden = useHidesOwn()(holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address);
   const at = holder.why_at_ms, title = rank > 0 ? `Holder #${rank}` : "Holder";
   const { profit, sub, stats, stamp } = hidden ? VEILED : {
@@ -103,8 +112,7 @@ function HolderThesis({ holder, row, rank, nowMs, stamped }: Readonly<{ holder: 
     stats: [{ label: "Position", value: row.value }, { label: "Profit", value: row.profit?.text ?? null, tone: row.profit?.direction }],
   };
   return <ThesisPost
-    avatar={<AvatarBall decorative name={row.name} src={row.avatar} toneKey={row.key} />}
-    author={<span className={holder.actor.type === "account" ? undefined : "mono"}>{row.name}</span>}
+    {...authorOf(holder, row, sure)}
     time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
     body={holder.why ?? ""}
     position={stamped ? null : { title, sub, stats }}

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery, type Query, type QueryClient } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
@@ -15,6 +15,7 @@ import { batched } from "#web/lib/batched.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import { useSure } from "./name-age.ts";
 import { recentTrades } from "./recent-trades";
 import { listDisplay, type ListState } from "./activity-model";
 
@@ -288,6 +289,17 @@ function useSellReturns(rows: readonly ActivityRow[], confirmed: ReadonlySet<str
   return sellReturns;
 }
 
+/**
+ * One answer's names as they stand now: each by its trade's own answer, which the next one about that wallet changes or
+ * ends wherever it was asked (`dropTakenBack`), and nobody's once that is too old (`useSure`).
+ */
+function useStanding(client: QueryClient, profiles: TraderProfiles): TraderProfiles {
+  const named = Object.keys(profiles).filter(key => profiles[key]);
+  const reads = useQueries({ queries: named.map(key => ({ queryKey: [TRADER_PROFILES_QUERY, "trade", key], queryFn: skipToken as typeof skipToken | (() => Promise<TraderProfiles>) })) }, client);
+  const sure = useSure(reads.map(read => read.dataUpdatedAt));
+  return { ...profiles, ...Object.fromEntries(named.map((key, i) => [key, sure(reads[i]!.dataUpdatedAt) ? reads[i]!.data?.[key] ?? null : null])) };
+}
+
 /** Keep a failed confirmed answer empty, including for cursors the tape still remembers. */
 function useProfileBatch(launchId: string, active: boolean, traders: readonly TraderProfileRequest[]): Batch {
   const client = useAppQueryClient();
@@ -307,7 +319,8 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
     staleTime: 0,
     refetchInterval: (query) => pollInterval(profilesPollMs(listening, traders, query.state.status === "error" ? undefined : query.state.data?.profiles), query),
   }, client);
-  return active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+  const answer = active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+  return { ...answer, profiles: useStanding(client, answer.profiles) };
 }
 
 /** Revalidate public profiles on the existing poll. Keep the last good answer while the next one is pending. */

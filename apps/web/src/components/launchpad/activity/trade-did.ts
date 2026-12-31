@@ -15,18 +15,19 @@ export type TradeFacts = Readonly<{
   gainUsd: string | null;
 }>;
 
-/** What a part of the sentence gives away, beyond the trade itself: how much they hold, or what the trade made them. */
-type Tells = "holding" | "result";
-/** `word` says it; `note` is the quieter second part, coloured when it is a gain or a loss. */
-export type TradeDid = Readonly<{ word: string; tells?: Tells; note: string | null; noteTells?: Tells; tone?: "up" | "down" }>;
+/**
+ * `word` says it; `note` is the quieter second part, coloured when it is a gain or a loss. `tells`, `noteTells`: that part
+ * gives away more than the trade itself, which is how much they hold or what the trade made them.
+ */
+export type TradeDid = Readonly<{ word: string; tells?: true; note: string | null; noteTells?: true; tone?: "up" | "down" }>;
 
 /**
- * The parts a viewer may read. `hidden`: it is the viewer's own and their amounts are hidden, so neither part that gives
- * something away. `named`: the row carries the name of somebody who does not show their portfolio, so not what they hold.
+ * The parts a viewer may read, without what gives something away where the amounts are the viewer's own and hidden, or where
+ * the row carries the name of somebody who does not show their portfolio (`named`).
  */
 export function didShown(did: TradeDid | null, { hidden, named }: Readonly<{ hidden: boolean; named: boolean }>): Readonly<{ word: string | null; note: string | null }> {
-  const may = (tells: Tells | undefined) => !tells || (!hidden && (tells === "result" || !named));
-  return { word: did && may(did.tells) ? did.word : null, note: did && may(did.noteTells) ? did.note : null };
+  const all = !hidden && !named;
+  return { word: did && (all || !did.tells) ? did.word : null, note: did && (all || !did.noteTells) ? did.note : null };
 }
 
 type Fill = Readonly<{ usd: Exact | null; coins: Exact | null }>;
@@ -59,22 +60,22 @@ function gain(gainUsd: string | null, usd: Exact | null): Pick<TradeDid, "note" 
 function returned(value: SellReturn | undefined): TradeDid | null {
   const note = sellReturnLabel(value);
   if (!note) return null;
-  if (note === "1×") return { word: "Sold at cost", tells: "result", note: null };
+  if (note === "1×") return { word: "Sold at cost", tells: true, note: null };
   const [word, tone] = note.startsWith("−") ? ["Sold at a loss", "down"] as const : ["Sold at a gain", "up"] as const;
-  return { word, tells: "result", note, noteTells: "result", tone };
+  return { word, tells: true, note, noteTells: true, tone };
 }
 
 export function tradeDid(facts: TradeFacts | null | undefined, fill: Fill, sold?: SellReturn): TradeDid | null {
   switch (facts?.action) {
     case "first_buy": return { word: "First buy", note: null };
-    case "buy_more": return { word: "Bought more", note: holds(facts.held, fill), noteTells: "holding" };
-    case "buy_back": return { word: "Bought back", note: holds(facts.held, fill), noteTells: "holding" };
-    case "sell_part": return { word: soldWord(facts.soldBps), tells: "holding", note: holds(facts.held, fill), noteTells: "holding" };
+    case "buy_more": return { word: "Bought more", note: holds(facts.held, fill), noteTells: true };
+    case "buy_back": return { word: "Bought back", note: holds(facts.held, fill), noteTells: true };
+    case "sell_part": return { word: soldWord(facts.soldBps), tells: true, note: holds(facts.held, fill), noteTells: true };
     // The indexer calls it all with up to a hundredth left. What is left is there, so it was not all.
-    case "sell_all": if (facts.held?.n) return { word: soldWord(facts.soldBps), tells: "holding", note: holds(facts.held, fill), noteTells: "holding" }; return { word: "Sold all", tells: "holding", ...gain(facts.gainUsd, fill.usd), noteTells: "result" };
+    case "sell_all": if (facts.held?.n) return { word: soldWord(facts.soldBps), tells: true, note: holds(facts.held, fill), noteTells: true }; return { word: "Sold all", tells: true, ...gain(facts.gainUsd, fill.usd), noteTells: true };
     default: return returned(sold);
   }
 }
 
-/** Somebody known here only by the trade: what they hold is not told under that name. */
+/** Somebody known here only by the trade: what they hold, or made, is not told under that name. */
 export const namedByTrade = (profile: TraderProfile | null, own: boolean) => profile !== null && !profile.sharesPortfolio && !own;
