@@ -908,6 +908,12 @@ test("a DCA says what its network fee is and what comes back", async (t) => {
   assert.deepEqual([row("Network fee"), row("Refundable gas")].map((each) => each?.replace(/\u00a0/g, " ")), ["≈ 0.03 SUI", "≈ 0.25 SUI"]);
 });
 
+test("a limit order says what filling it costs, which never comes back", async (t) => {
+  const { row, type } = await openTicket(t, { tab: "Limit", side: "buy" });
+  await type("amount", "100");
+  assert.deepEqual([row("Network fee"), row("Fill fee"), row("Refundable gas")].map((each) => each?.replace(/\u00a0/g, " ")), ["≈ 0.03 SUI", "0.05 SUI", undefined]);
+});
+
 test("a buy is never refused for a SUI balance nobody could read", async (t) => {
   const { address, signers } = orderDesk(t, refused);
   suiWallet(t, () => ({ address, usd: "0", sui: "0" }), { down: true });

@@ -470,9 +470,11 @@ function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, 
   const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
   const kept = orderNetworkFee(market, funds.swapping);
   // A DCA puts 0.05 SUI aside per trade, of which its keeper uses about a hundredth: the rest comes back when the order ends.
-  const network = mode === "dca"
-    ? [{ label: "Network fee", value: sui(`≈ ${suiFigure(kept)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
-    : [{ label: "Network fee", value: sui(`≈ ${suiFigure(kept + funds.keeper)}`) }];
+  // A limit order hands its 0.05 SUI whole to the keeper that fills it, and nothing comes back (`order::begin_tx`, mainnet checkpoint 358699956).
+  const network = [
+    { label: "Network fee", value: sui(`≈ ${suiFigure(kept)}`) },
+    mode === "dca" ? { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) } : { label: "Fill fee", value: sui(String(suiFigure(funds.keeper))) },
+  ];
   const fee = funds.feeBps > 0 ? bpsPercent(funds.feeBps) : null;
   if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), ...network];
   // Said before the press: a cancelled order gives the quote coin back, not the coin it was paid with. Each step has its own fee.
@@ -490,6 +492,7 @@ function orderFees(mode: OrderMode, market: OrderMarket, { funds, limitDraft }: 
   if (limitDraft.amount <= 0n) return null;
   const spent = usdEach === null ? null : Number(limitDraft.amount) / 10 ** pay.decimals * usdEach;
   const share = (label: string): TicketFee => ({ label, said: bpsPercent(funds.feeBps), usd: spent === null ? null : spent * funds.feeBps / 10_000 });
+  // One figure for the total; the rows of `orderCosts` name its two parts.
   const sui = suiFigure(orderNetworkFee(market, funds.swapping) + (mode === "dca" ? 0n : funds.keeper));
   const suiUsd = sameCoin(market.quoteType, SUI_TYPE) ? market.quoteUsd : sameCoin(pay.type, SUI_TYPE) ? pay.price ?? null : null;
   return [
