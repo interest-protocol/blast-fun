@@ -29,7 +29,8 @@ import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
-import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import { takeEarlySearch } from "#web/components/blast-ui/early-search.ts";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
@@ -282,7 +283,8 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   useShellAction("openSearch", (next) => {
     if (!next && trading !== undefined) {
       // Loaded code skips `lazy`: React holds back what a lazy part draws late for 300 ms, even when its code is here.
-      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
+      // The press that opened it early is heard once more when React catches up: the open one stays as it is.
+      setRail((now) => now ?? { opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
       return;
     }
     setTopic(next);
@@ -292,6 +294,8 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     setRecents(readRecents(storage()));
     setOpen(true);
   });
+  const run = useShellActions();
+  useEffect(() => { if (takeEarlySearch()) run("openSearch"); }, [run]);
   const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing, peopleOnly);
   const busy = loading || openingCoin;
   // The answer on screen is for the text typed, or the last one while the next is read.

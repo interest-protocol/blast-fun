@@ -237,6 +237,24 @@ test("desktop: Enter before the answer opens the top match when it lands; closin
   await page.waitForURL(/\/coin\//, { timeout: 90_000, waitUntil: "commit" });
 });
 
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Search pressed before the page's code has arrived opens once it has, and closes for good`, async (t) => {
+    const { page } = await openHome(t, { frame, path: SEARCH_PATH });
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => { await arrived; await route.continue(); });
+    await page.reload({ waitUntil: "commit" });
+    await page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" }).click();
+    arrive();
+    const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    await panel.waitFor({ timeout: 40_000 });
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await page.waitForTimeout(1_000);
+    assert.equal(await panel.count(), 0);
+  });
+}
+
 /** A named shot for the review, when E2E_ARTIFACTS names a folder. */
 async function screenshot(page: Page, name: string) {
   const folder = process.env.E2E_ARTIFACTS;
