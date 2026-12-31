@@ -18,8 +18,8 @@ import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
  * keyboard highlight.
  */
 
-/** The prototype's key (`store` adds `blast.`), JSON: the five latest terms, newest first. */
-export const RECENTS_KEY = "blast.recents";
+/** The names of the five sales opened last, newest first. Never a person's: they can go private later, and this device can change hands. */
+export const RECENTS_KEY = "blast.recentSales";
 export const RECENTS_MAX = 5;
 /** A stored term is at most this long (a sale name or a callsign is far shorter). */
 const RECENT_MAX_LENGTH = 64;
@@ -223,8 +223,8 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
 export type SearchRow =
   | Readonly<{ kind: "recent"; key: string; term: string }>
   | Readonly<{ kind: "coin"; key: string; coin: SearchCoin; href: string | null }>
-  | Readonly<{ kind: "presale"; key: string; presale: SocialSearchPresale; pick: string }>
-  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson; pick: string }>
+  | Readonly<{ kind: "presale"; key: string; presale: SocialSearchPresale }>
+  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson }>
   | Readonly<{ kind: "wallet"; key: string; address: string }>;
 
 /** The whole Sui address the term is, lowercase, or null: a pasted address opens that wallet's profile. */
@@ -240,8 +240,7 @@ export type SearchGroup = Readonly<{ id: "recent" | "coins" | "presales" | "peop
  * while none has arrived): Recent only while nothing is typed, then Coins
  * (`pricedCoins`, OA-41), Presales and People (the viewer left out, at most
  * five each). A pasted address leads People: it opens that wallet's profile, which is the owner's
- * profile when a public account names it. A presale remembers its name, a person its callsign (the
- * prototype's `data-pick`); a coin is not remembered (the gate's `cview`).
+ * profile when a public account names it. Only a presale is remembered, by its name.
  */
 export function searchGroups(
   raw: string,
@@ -273,7 +272,7 @@ export function searchGroups(
     groups.push({
       id: "presales",
       title: "Presales",
-      rows: presales.map((presale) => ({ kind: "presale", key: `presale:${presale.presale_id}`, presale, pick: presale.name })),
+      rows: presales.map((presale) => ({ kind: "presale", key: `presale:${presale.presale_id}`, presale })),
     });
   }
   const people = peopleForViewer(answer.people, viewerCallsign);
@@ -281,7 +280,7 @@ export function searchGroups(
     groups.push({
       id: "people",
       title: "People",
-      rows: [...wallet, ...people.map((person): SearchRow => ({ kind: "person", key: `person:${person.callsign}`, person, pick: person.callsign }))],
+      rows: [...wallet, ...people.map((person): SearchRow => ({ kind: "person", key: `person:${person.callsign}`, person }))],
     });
   }
   return groups;
