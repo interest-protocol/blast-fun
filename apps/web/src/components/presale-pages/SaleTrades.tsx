@@ -298,7 +298,7 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
   const changeFilter = useCallback((hide: boolean) => {
     setTouched(true);
     setHideSmallTrades(hide);
-  }, []);
+  }, [setHideSmallTrades]);
   const feed = useSaleTradeFeed(sale, hideSmallTrades);
   const { refetch } = feed;
   const retry = useCallback(() => {

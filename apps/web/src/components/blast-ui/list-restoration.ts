@@ -1,7 +1,7 @@
 "use client";
 
 import { isOverviewReturn } from "./nav.ts";
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 export type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
 type SavedList<T> = Readonly<{ value: T; position: Position; positionKey?: string }>;
@@ -349,14 +349,39 @@ export function savedListContent<T>(identity: string): T | undefined {
   return typeof window === "undefined" ? undefined : window.history.state?.blastListContent?.[identity];
 }
 
+/** What a page's lists hold as one of its own tabs opens under another address: `href` takes them over. */
+let carried: Readonly<{ href: string; until: number; content: Readonly<Record<string, unknown>> }> | null = null;
+
+/**
+ * Call before a tab of the page navigates to `href`, its own history entry: each tab's filter is still there when the
+ * reader comes back to it. A link from anywhere else starts a new visit.
+ */
+export function carryLists(href: string): void {
+  adoptCarried();
+  window.dispatchEvent(new Event("blast:capture-content"));
+  carried = { href: new URL(href, window.location.href).href, until: Date.now() + 10_000, content: window.history.state?.blastListContent ?? {} };
+}
+
+function adoptCarried(): void {
+  if (carried?.href !== window.location.href) return;
+  const { until, content } = carried;
+  carried = null;
+  const state = window.history.state ?? {};
+  if (Date.now() < until) window.history.replaceState({ ...state, blastListContent: { ...content, ...state.blastListContent } }, "");
+}
+
 /** Record control choices at interaction time; pagehide can run after a reload has saved its entry. */
 export function saveListContent<T>(identity: string, value: T): void {
+  adoptCarried();
   const state = window.history.state ?? {};
   window.history.replaceState({ ...state, blastListContent: { ...state.blastListContent, [identity]: value } }, "");
 }
 
 /** The page the reader is on: another history entry, or another address in this one, is another page. */
 const pageKey = () => (window.navigation?.currentEntry?.key ?? window.history.length) + ":" + window.location.pathname;
+
+/** A choice settles first: Safari refuses more than 100 history writes in 30 seconds. */
+const SAVE_AFTER_MS = 350;
 
 /** Keep this above any keyed market that can remount during a router refresh. */
 export type ListVisit<T> = { current: { identity: string; entry: string; pathname: string; value: T } | null };
@@ -372,7 +397,11 @@ export function useListContent<T>(
 ): void {
   const initial = useRef(value);
   const current = useRef({ value, restore });
-  useLayoutEffect(() => { current.current = { value, restore }; });
+  useLayoutEffect(() => {
+    current.current = { value, restore };
+    // A tab that opened under its own address may keep this list mounted.
+    adoptCarried();
+  });
   useLayoutEffect(() => {
     if (identity === null) {
       if (visitRef) visitRef.current = null;
@@ -385,6 +414,7 @@ export function useListContent<T>(
     const back = () => {
       if (visitRef) visitRef.current = null;
       restoreTraversedLists();
+      adoptCarried();
       const saved = savedListContent<T>(identity);
       if (saved !== undefined) {
         current.current.restore(saved);
@@ -404,6 +434,20 @@ export function useListContent<T>(
       if (restoreOnMount && !visitRef && pageKey() === page) capture();
     };
   }, [identity, restoreOnMount, visitRef]);
+
+  // The browser's own Back gives no moment to save, so a choice is saved soon after it is made, while its page is open.
+  const written = restoreOnMount && !visitRef && identity !== null ? JSON.stringify([identity, value]) : null;
+  const first = useRef(written);
+  useEffect(() => {
+    if (written === null || written === first.current) return;
+    first.current = null;
+    const page = pageKey();
+    const timer = setTimeout(() => {
+      const [name, choice] = JSON.parse(written) as [string, T];
+      if (pageKey() === page) saveListContent(name, choice);
+    }, SAVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [written]);
 
   // A refresh can replace history.state and remount a market in the same commit.
   // Never reuse a choice for a new history entry, even if its URL is identical.

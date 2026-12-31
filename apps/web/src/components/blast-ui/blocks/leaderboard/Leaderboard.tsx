@@ -792,7 +792,7 @@ export function Leaderboard({
     setQuery(next);
   }, []);
   // Back from a trader opens the search and page it was left on.
-  useListContent("leaderboard", query, (saved) => {
+  useListContent("leaderboard", draft.trim() === query.search ? query : { search: draft.trim(), page: 1 }, (saved) => {
     edit(saved.search);
     ask(saved);
   }, { restoreOnMount: true });

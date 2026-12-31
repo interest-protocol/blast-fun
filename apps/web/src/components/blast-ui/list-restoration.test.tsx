@@ -7,7 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
-const { captureLists, initialListContent, savedList, savedListContent, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
+const { captureLists, carryLists, initialListContent, savedList, savedListContent, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
 test("history entries restore multiple expansions, loaded pages, focus and a nested scroll anchor once", async t => {
@@ -497,4 +497,60 @@ for (const strict of [false, true]) test(`a list one tab closes opens as it was 
   assert.equal(savedListContent("profile:trades"), undefined, "a page left behind saves nothing on the next one");
   await show("trades");
   assert.equal(container.textContent, "trades:all:");
+});
+
+test("tabs with an address each keep their own filter for as long as the reader goes between them", async t => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); window.history.replaceState(null, "", "/"); });
+  let type!: (value: string) => void;
+  function Search({ name }: { name: string }) {
+    const [value, setValue] = useState("");
+    type = setValue;
+    useListContent("vesting:" + name, value, setValue, { restoreOnMount: true });
+    return <span>{name}:{value}</span>;
+  }
+  const show = (name: string) => act(async () => root.render(<Search name={name} key={name} />));
+  const open = async (name: string, carry = true) => {
+    const href = "/vesting?view=" + name;
+    if (carry) carryLists(href);
+    window.history.pushState({ __NA: true }, "", href);
+    await show(name);
+  };
+  await open("receiving", false);
+  await act(async () => type("moon"));
+  await open("created");
+  assert.equal(container.textContent, "created:");
+  await act(async () => type("pico"));
+  t.mock.timers.tick(60_000);
+  await open("receiving");
+  assert.equal(container.textContent, "receiving:moon");
+  await open("created");
+  assert.equal(container.textContent, "created:pico");
+  await open("receiving", false);
+  assert.equal(container.textContent, "receiving:", "a link from elsewhere starts fresh");
+});
+
+test("a choice is saved while its page is open, so the browser's own Back and Forward find it", async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { container.remove(); window.history.replaceState(null, "", "/"); });
+  let type!: (value: string) => void;
+  function Search() {
+    const [value, setValue] = useState("");
+    type = setValue;
+    useListContent("leaderboard", value, setValue, { restoreOnMount: true });
+    return null;
+  }
+  window.history.pushState({}, "", "/leaderboard");
+  await act(async () => root.render(<Search />));
+  await act(async () => type("mira"));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
+  assert.equal(savedListContent("leaderboard"), "mira");
+  window.history.pushState({}, "", "/");
+  await act(async () => root.unmount());
+  assert.equal(savedListContent("leaderboard"), undefined);
 });

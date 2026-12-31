@@ -117,6 +117,8 @@ test("Launches' switches come back on the next visit, and a link opens its own o
   assert.equal(link(""), saved);
   assert.equal(link("positions=0"), saved);
   assert.deepEqual(switches(link("followBuys=1")), [false, true], "the link's board, not a mix of both");
+  const linked = withLaunchLink({ ...saved, theses: "new" }, (key) => key === "followBuys" ? "1" : null);
+  assert.equal(JSON.stringify(parseAppHomePrefs(JSON.stringify(linked))), JSON.stringify(linked), "Back puts a linked board back without a change to save");
 });
 
 test("the Following tab saved before 2026-12-09 opens as Trending with its Following chip on", () => {

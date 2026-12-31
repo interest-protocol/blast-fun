@@ -147,7 +147,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const smallTradeFilter = useMemo(() => [hideSmallTrades, (hide: boolean) => {
     setHideSmallTrades(hide);
     if (!hide) following.current?.showHidden();
-  }] as const, [hideSmallTrades]);
+  }] as const, [hideSmallTrades, setHideSmallTrades]);
 
   // Only the newest page follows the stream; a link's page stays on its reads.
   const pools = start === null ? [...new Set(source.livePools ?? [])].filter((pool) => POOL_KEY.test(pool)).slice(0, 2) : [];

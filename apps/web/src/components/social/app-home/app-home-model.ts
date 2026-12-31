@@ -239,12 +239,17 @@ export function launchFilterUrl(href: string, held: boolean, followed: boolean):
   return url;
 }
 
+/** Both switches set at once, in the shape and order the parser gives, so equal prefs serialize the same. */
+export function withLaunchSwitches({ held: _held, followed: _followed, theses, ...prefs }: AppHomePrefs, held: boolean, followed: boolean): AppHomePrefs {
+  return { ...prefs, ...(held && { held }), ...(followed && { followed }), ...(theses && { theses }) };
+}
+
 /** Prefs as a link with Launches' switches opens them; a link without them leaves the saved ones. */
 export function withLaunchLink(prefs: AppHomePrefs, param: (key: (typeof LAUNCH_FILTER_KEYS)[keyof typeof LAUNCH_FILTER_KEYS]) => unknown): AppHomePrefs {
   const on = (key: keyof typeof LAUNCH_FILTER_KEYS) => [param(LAUNCH_FILTER_KEYS[key])].flat()[0] === "1";
   const held = on("held");
   const followed = on("followed");
-  return held || followed ? { ...prefs, held, followed } : prefs;
+  return held || followed ? withLaunchSwitches(prefs, held, followed) : prefs;
 }
 
 /** The cookie back as choices; anything unreadable is the default, never an error. */

@@ -28,14 +28,19 @@ export function pricesLive({ buy, sell }: Controllers, direction: TradeDirection
  */
 export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: CurveTradeSession, direction: TradeDirection, shown: boolean): void {
   const subscribe = useCallback((changed: () => void) => {
-    const stops = [controllers.buy.subscribe(changed), controllers.sell.subscribe(changed)];
-    return () => stops.forEach((stop) => stop());
+    const stopBuy = controllers.buy.subscribe(changed);
+    const stopSell = controllers.sell.subscribe(changed);
+    return () => {
+      stopBuy();
+      stopSell();
+    };
   }, [controllers]);
   const live = useSyncExternalStore(subscribe, () => pricesLive(controllers, direction), () => false);
   const coin = curve.status === "ok" ? coinKey(curve.curve.launch.memeType) : null;
   useEffect(() => {
     if (!shown || !live || coin === null) return;
     let reading: AbortController | null = null;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     let missed: FreshnessHint | undefined;
     let repeated: FreshnessHint | undefined;
@@ -49,7 +54,7 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
       }
       if (!gate.admit(hint)) return;
       const read = new AbortController();
-      const timeout = setTimeout(() => read.abort(), READ_TIMEOUT_MS);
+      timeout = setTimeout(() => read.abort(), READ_TIMEOUT_MS);
       reading = read;
       void rereadCurve(read.signal, () => !stopped && pricesLive(controllers, direction)).then((moved) => {
         clearTimeout(timeout);
@@ -67,6 +72,7 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
       stopped = true;
       off();
       gate.cancel();
+      clearTimeout(timeout);
       reading?.abort();
     };
   }, [coin, controllers, curveReadAt, direction, live, rereadCurve, shown]);

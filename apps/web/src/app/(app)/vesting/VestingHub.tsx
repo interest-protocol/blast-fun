@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef } from "react";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { carryLists } from "#web/components/blast-ui/list-restoration.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { VestingCarousel, VestingCarouselPending } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
@@ -28,9 +29,14 @@ export function VestingHub({ query, view }: Readonly<{ query: string; view: stri
   const owner = viewer.signedIn && viewer.callsign ? profilePath(viewer.callsign) + "#vesting" : "/vesting?view=mine";
   const mine = !query && ["mine", "receiving", "created", "history"].includes(view);
   const filter = view === "created" || view === "history" ? view : "receiving";
+  function open(tab: string) {
+    const href = "/vesting?view=" + tab;
+    carryLists(href);
+    router.push(href);
+  }
   return <div className={styles.page}>
     <VestingHeader mineHref={mine ? undefined : owner} />
-    {mine ? <MyVestings onTab={tab => router.push("/vesting?view=" + tab)} tab={filter} /> : <Explore key={query} query={query} />}
+    {mine ? <MyVestings onTab={open} tab={filter} /> : <Explore key={query} query={query} />}
   </div>;
 }
 

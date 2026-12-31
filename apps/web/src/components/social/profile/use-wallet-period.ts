@@ -35,7 +35,7 @@ type Seed = Readonly<{ month?: WalletInterval; readAt: number }>;
 export function useWalletPeriod(address: string, { initial = "all", enabled = true, seed }: Readonly<{ initial?: PnlPeriod; enabled?: boolean; seed?: Seed }> = {}) {
   const hydrated = useHydrated();
   const [range, setRange] = useState<PnlPeriod>(initial);
-  useListContent(address ? "pnl:" + address : null, range, setRange, { restoreOnMount: true });
+  useListContent("pnl:" + address, range, setRange, { restoreOnMount: true });
   const reading = hydrated && enabled && !!address && range !== "all";
   const month = seed?.month;
   const query = useQuery({

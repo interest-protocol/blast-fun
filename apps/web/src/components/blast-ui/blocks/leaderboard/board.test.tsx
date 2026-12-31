@@ -47,6 +47,8 @@ async function mount(
   loadAccount: (callsign: string) => Promise<HomeTraderResults | null> = async (callsign) => accountResults(callsign),
   props: { last?: HomeTradersPage; live?: LiveCoins } = {},
 ) {
+  // Each test is a visit of its own.
+  window.history.replaceState(null, "");
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
