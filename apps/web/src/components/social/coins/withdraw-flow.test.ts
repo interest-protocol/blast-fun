@@ -604,7 +604,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     return runWithdraw({
       press: left,
       api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed),
-      client: { core: { ...walletClient(async ({ transaction }) => { executed.push(transaction); throw new Error("connection lost"); }).core, getTransaction: () => says.node(), getCurrentSystemState: async () => ({ systemState: { epoch: "100", epochStartTimestampMs: String(SEND_BY_MS), parameters: { epochDurationMs: "86400000" } } }) } } as unknown as ClientWithCoreApi,
+      client: { core: { ...walletClient(async ({ transaction }) => { executed.push(transaction); throw new Error("connection lost"); }).core, getTransaction: () => says.node(), getCurrentSystemState: async () => ({ systemState: { epoch: "100", epochStartTimestampMs: String(SEND_BY_MS), parameters: { epochDurationMs: "86400000" } } }) }, ledgerService: { getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: 10n } } }) } } as unknown as ClientWithCoreApi,
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
     }, { ...request, coinType, requestId: attempt.requestId });
   };
