@@ -19,8 +19,8 @@ import {
 } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
 import {
   executeHarness,
-  fakeClock,
   executeRequest,
+  fakeClock,
   NET_GAS_USED,
   poolEffects,
   reservedRow,
@@ -243,12 +243,11 @@ test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unav
 test("a reservation that expires while the node checks its signature submits nothing and spends no budget", async () => {
   const time = fakeClock();
   const h = executeHarness({
-    time,
     async verifySignature() {
       time.advance(10 * 60_000);
       return true;
     },
-  });
+  }, { time });
   const { reservation, signature } = await signedReservation();
   h.executions.rows.push(reservation);
   await assertError(
