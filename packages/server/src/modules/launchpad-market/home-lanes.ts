@@ -131,6 +131,9 @@ type Lane = {
   changed: Set<number>;
   dropped: Set<number>;
   orderChanged: boolean;
+  /** Each coin's newest `coin_stats` as it came, and the newest read's numbers for it. A read priced later ends the first. */
+  said: Map<number, HomeLaneStat>;
+  read: Map<number, HomeLaneStat>;
   /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
   launched: Map<number, number>;
   newestBorn: number;
@@ -192,6 +195,20 @@ function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): H
 }
 
 /**
+ * A figure the newest `coin_stats` leaves unknown is the newest read's, as on a row nothing streams for: a message comes
+ * every minute, so the stream's own older figure would stand as new for a day.
+ */
+function withUnknown(stat: HomeLaneStat, said: HomeLaneStat | undefined, read: HomeLaneStat | undefined): HomeLaneStat {
+  if (!said || !read) return stat;
+  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...stat.w };
+  for (const window of HOME_WINDOWS) {
+    const [own, now] = [said.w[window], read.w[window]];
+    if (own || now) w[window] = [own?.[0] ?? now?.[0] ?? null, own ? own[1] : w[window]?.[1] ?? null];
+  }
+  return { ...stat, m: said.m ?? read.m, c: said.c ?? read.c, w };
+}
+
+/**
  * The app Home's three lanes on one hints process, shared by every tab on them. It holds each lane's
  * coins (from the API's lanes, plus New launches from the discovery stream), merges each coin's
  * newest `coin_stats`, ranks New and Bonding by it, and every `HOME_LANE_FLUSH_MS` sends each changed lane once: the frames are
@@ -217,7 +234,7 @@ export class HomeLanes {
     this.#flushMs = flushMs;
     const lane = (): Lane => ({
       coins: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
-      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Set(),
+      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, said: new Map(), read: new Map(), launched: new Map(), newestBorn: 0, listeners: new Set(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
   }
@@ -297,7 +314,10 @@ export class HomeLanes {
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, stat));
+      const merged = mergeHomeLaneStat(coin.s, stat);
+      if (merged.k !== stat.k || merged.t !== stat.t) continue;
+      lane.said.set(coin.i, stat);
+      this.#setStat(lane, coin, withUnknown(merged, stat, lane.read.get(coin.i)));
     }
   }
 
@@ -407,7 +427,7 @@ export class HomeLanes {
 
   #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
     if (lane.next + membership.coins.length > MAX_ID) {
-      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map() });
+      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, said: new Map(), read: new Map(), launched: new Map() });
       lane.whole = true;
     }
     if (!lane.loaded) lane.whole = true;
@@ -438,7 +458,10 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, clockMs) : read.s };
+      const s = known ? withRead(known.s, read.s, clockMs) : read.s;
+      if (s.t !== known?.s.t) lane.said.delete(id);
+      lane.read.set(id, read.s);
+      const coin: HomeLaneCoin = { ...read, i: id, s: withUnknown(s, lane.said.get(id), read.s) };
       if (!known || identity(known) !== identity(coin)) lane.added.add(id);
       else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
       lane.coins.set(id, coin);
@@ -506,6 +529,8 @@ export class HomeLanes {
 
   #drop(lane: Lane, id: number): void {
     lane.coins.delete(id);
+    lane.said.delete(id);
+    lane.read.delete(id);
     lane.launched.delete(id);
     lane.added.delete(id);
     lane.changed.delete(id);
