@@ -8,7 +8,7 @@
   position: sticky;
   top: var(--pin-top);
   block-size: calc(100dvh - var(--pin-top) - var(--side-end, 5rem));
-  min-block-size: 24rem;
+  min-block-size: 21rem;
 }
 .card {
   composes: surface from "../../../FadeCard.module.css";
@@ -22,7 +22,9 @@
   box-shadow: var(--home-board-edge, none);
   color: var(--ink);
 }
-.live { flex: 1 1 0; min-block-size: 0; }
+/* On a short screen your coins give way and scroll, and Live keeps room for three trades. */
+.yours { flex: 0 1 auto; }
+.live { flex: 1 0 14rem; }
 
 /* The lanes' own heading line. */
 .head { display: flex; align-items: center; gap: .5rem; flex: none; min-block-size: 2.75rem; padding: .25rem .25rem 0 .75rem; }
@@ -31,7 +33,7 @@
 .hide { flex: none; }
 .dot { inline-size: .4375rem; block-size: .4375rem; border-radius: 50%; background: var(--up); }
 
-.coins { display: grid; margin: 0; padding: 0 0 .5rem; list-style: none; }
+.coins { flex: 0 1 auto; min-block-size: 0; margin: 0; padding: 0 0 .5rem; overflow-y: auto; scrollbar-width: none; list-style: none; }
 .coin, .trade {
   position: relative;
   display: grid;
@@ -58,7 +60,7 @@
 .worth [data-dir="up"], .did[data-side="buy"], .did[data-side="join"] { color: var(--up); }
 .worth [data-dir="down"], .did[data-side="sell"] { color: var(--down); }
 .none { margin: 0; padding: 0 .75rem 1rem; font-size: .8125rem; color: var(--muted); }
-.more { align-self: flex-start; margin: 0 .25rem .5rem; }
+.more { flex: none; align-self: flex-start; margin: 0 .25rem .5rem; }
 
 .scroll { flex: 1 1 0; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: auto; scrollbar-width: none; }
 .trades { position: relative; margin: 0; padding: 0 0 .5rem; list-style: none; }

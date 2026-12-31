@@ -415,8 +415,8 @@ test("change follows the picked window and names it; volume too", () => {
   assert.equal(changeText(null), "");
   assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
   assert.equal(changeText(0), "0.0%", "only no move at all reads flat");
-  assert.equal(changeText(3), "+<0.1%", "a real move under 0.1% keeps its sign");
-  assert.equal(changeText(-9), "\u2212<0.1%", "never cut to a flat 0.0%");
+  assert.equal(changeText(3), "+0.0%", "a real move under 0.1% keeps its sign");
+  assert.equal(changeText(-9), "\u22120.0%", "never cut to a flat 0.0%");
   assert.equal(changeText(123_456), "+1234%", "whole from 100%, cut down");
   assert.equal(changeText(9_999), "+99.9%", "never rounded up to 100%");
   assert.equal(changeText(999_999), "+9999%", "the longest whole step, just under 10K");

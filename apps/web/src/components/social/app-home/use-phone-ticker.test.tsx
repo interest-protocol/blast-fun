@@ -272,14 +272,14 @@ async function homeLine(t: import("node:test").TestContext, { answer, shown = tr
   const board: { history?: ReturnType<typeof usePhoneTicker>["tradeHistory"] } = {};
   const opened: number[] = [];
   const onTopTen = () => { opened.push(1); };
-  function Strip() {
-    const { ticker, tradeHistory } = usePhoneTicker({ nowMs: NOW, live: true, home: { initial, onTopTen } });
+  function Strip({ atHome }: Readonly<{ atHome: boolean }>) {
+    const { ticker, tradeHistory } = usePhoneTicker({ nowMs: NOW, live: true, ...(atHome && { home: { initial, onTopTen } }) });
     useEffect(() => { board.history = tradeHistory; });
     return ticker;
   }
-  const render = (who: object | null, on = true) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+  const render = (who: object | null, on = true, atHome = true) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
     <SocialAccountContext value={{ status: who ? "ready" : "loading", account: who } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
-      {on && <Strip />}
+      {on && <Strip atHome={atHome} />}
     </SocialAccountContext>
   </AppRouterContext>)));
   await render(account);
@@ -292,6 +292,7 @@ async function homeLine(t: import("node:test").TestContext, { answer, shown = tr
     signIn: (who: object) => render(who),
     leave: () => render(account, false),
     open: () => render(account),
+    openOther: () => render(account, true, false),
     lands: (ageMs = 0, over: object = {}) => act(async () => board.history!.setTrade({
       id: "93:1:0:0", coin: cat, side: "sell", atMs: NOW - ageMs, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", usd: "36.2", big: false, expiresAt: Date.now() + MINUTE, ...over,
     })),
@@ -380,6 +381,14 @@ test("only the trade on the line is asked about again, and only while it is ther
   assert.deepEqual(tapeNamesWanted(), [], "nobody sees it any more");
   await open();
   assert.match(line(), /mooncat/, "the list is still as young as its names");
+});
+
+test("away from Home the Top 10 keeps its line, also once Home has read the day's trades", async (t) => {
+  const { line, page, openOther } = await homeLine(t, { answer: list(event("95:1:0:0", 5_000, MOONCAT)) });
+  await waitFor(() => /mooncat/.test(line()), "the newest trade");
+  await openOther();
+  assert.doesNotMatch(page.textContent, /mooncat|QCAT/);
+  assert.match(page.textContent, /ONE/);
 });
 
 test("leaving Home before the list answers doesn't ask for it again on the way back", async (t) => {

@@ -149,6 +149,8 @@ test("ticker: a corrected amount brings its own dollars, or none", () => {
   assert.deepEqual(after({ position, amount: 6, usd: null }, { position, amount: 6, usd: "19.2" }), [6, "19.2"], "its dollars can come later");
   assert.deepEqual(after({ position, usd: "31" }), [10, "31"], "only the dollars were corrected");
   assert.deepEqual(after({ position }), [10, "32"], "the same amount keeps them");
+  const committed = latestHomeTickerTrade(guess, { ...early, position, usd: undefined });
+  assert.equal(latestHomeTickerTrade(committed, guess)?.usd, undefined, "an estimate that comes after says nothing");
   assert.deepEqual(after({ position, amount: 6, usd: "19.2" }, { amount: 10, usd: "32" }), [6, "19.2"], "a preliminary report never undoes the indexed one");
 });
 

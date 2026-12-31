@@ -19,7 +19,7 @@ import { useSocialViewer } from "../SignInGate";
 import { SocialAccountContext } from "../use-social-account";
 import { useWatchlistSnapshot } from "../watchlist/Watchlist.tsx";
 import { statKey, type Board } from "./app-home-live.ts";
-import { boardTrades, earlyFill, followedTrades, keepParts, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, tickerFill, type LiveTrade, type ReadPage } from "./live-trades-model.ts";
+import { boardTrades, earlyFill, followedTrades, keepParts, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, settleTrades, tickerFill, withoutNobody, type LiveTrade, type ReadPage } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 
 /** The first page of the day's trades: more than the panel lists, since a transaction can fill several rows. */
@@ -113,9 +113,15 @@ function tickerLive({ id, coin, side, atMs, actor, position, usd, amount, pay }:
   };
 }
 
-/** The trades that landed since the panel opened, newest first. */
-function useLandedTrades(rows: readonly AppHomeCoin[], latest: HomeTickerTrade | null, on: boolean, onLanded: () => void) {
+/** The trades that landed since the panel opened, newest first, each as the server's last `answer` with it had it. */
+function useLandedTrades(rows: readonly AppHomeCoin[], latest: HomeTickerTrade | null, answer: readonly LiveTrade[], on: boolean, onLanded: () => void) {
   const [landed, setLanded] = useState<readonly LiveTrade[]>([]);
+  const [settled, setSettled] = useState(answer);
+  if (settled !== answer) {
+    setSettled(answer);
+    // Also by the one before, for a report that came after it.
+    setLanded((now) => [settled, answer].reduce(settleTrades, now));
+  }
   const [noted, setNoted] = useState(latest);
   if (noted !== latest) {
     setNoted(latest);
@@ -226,9 +232,9 @@ export function useLiveTrades({ board, latest, on, following }: Readonly<{
   const { mine, tape, people, coins, waits } = useFollowed(on, following);
 
   const rows = useMemo(() => rowsOf(board), [board]);
-  const landed = useLandedTrades(rows, latest, on, useReadAgain(on));
   const answered = useReadTrades(read.data, mine ? tape.data : undefined);
-  const known = useMemo(() => mergeTrades(answered, landed, boardTrades(rows)), [rows, answered, landed]);
+  const landed = useLandedTrades(rows, latest, answered, on, useReadAgain(on));
+  const known = useMemo(() => withoutNobody(mergeTrades(answered, landed, boardTrades(rows)), names), [rows, answered, landed, names]);
   const trades = useMemo(() => (following ? mine ? followedTrades(known, { people, coins }) : [] : known).slice(0, LIVE_SHOWN), [known, following, mine, people, coins]);
 
   const settled = !read.isPending && !(following && waits);

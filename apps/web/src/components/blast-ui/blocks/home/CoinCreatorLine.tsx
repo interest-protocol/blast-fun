@@ -7,6 +7,7 @@ import { useState } from "react";
 import { avatarSource } from "../../avatar-source.ts";
 import { settledImage } from "../../coin-images.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
+import { CoinsIcon } from "../../Icons.tsx";
 import { FigurePlaceholder } from "../../kit/Figures.tsx";
 import type { CoinCreator } from "./coin-stats.ts";
 import styles from "./CoinCreatorLine.module.css";
@@ -46,18 +47,24 @@ export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
 
 /**
  * Who launched it: the ball and the @handle (or the short wallet). A wallet byline is `CopyAddress`: the glyph and the short wallet are one copy
- * button with shared hover, focus and feedback, and the exact wallet is what is copied.
+ * button with shared hover, focus and feedback, and the exact wallet is what is copied. `inline` fits it into a card's line.
  */
-export function CreatorLine({ creator, className }: Readonly<{ creator: CoinCreator; className?: string }>) {
+export function CreatorLine({ creator, className, inline }: Readonly<{ creator: CoinCreator; className?: string; inline?: boolean }>) {
   const wallet = creator.named === false ? creator.address : undefined;
   return (
     <span className={clsx(styles.line, className)}>
       <CreatorBall creator={creator} />
-      {wallet ? <CopyAddress className={clsx(styles.wallet, uiSlots.number)} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
+      {wallet ? <CopyAddress inline={inline} className={clsx(styles.wallet, uiSlots.number)} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
         : <span aria-hidden="true" className={styles.name}>{creator.madeFor ? `for ${creator.name}` : creator.name}</span>}
       <span className="vh">{creator.say ?? `by ${creator.name}`}</span>
     </span>
   );
+}
+
+/** The creator's earlier launches with the coins: "4 launches". Pointing at them adds how many graduated, and the creator line speaks both. */
+export function CreatorLaunches({ creator, className }: Readonly<{ creator: CoinCreator; className?: string }>) {
+  if (!creator.launches) return null;
+  return <span aria-hidden="true" className={clsx(styles.fact, className)} title={creator.launches}><CoinsIcon size={12} strokeWidth={2.2} />{creator.launches.split(" · ")[0]}</span>;
 }
 
 /** The creator line's same-size stand-in while the read that carries it is on the way. */

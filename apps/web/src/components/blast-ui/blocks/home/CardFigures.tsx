@@ -32,6 +32,11 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
   );
 }
 
+/** The coin's name over its picture's foot, when another coin in the list has the same ticker: the ticker alone would not say which this is. */
+export function CardName({ coin, className }: Readonly<{ coin: Readonly<{ name: string; standout?: Standouts | undefined }>; className?: string }>) {
+  return coin.standout?.sharesTicker ? <span aria-hidden="true" className={clsx(styles.name, className)} dir="auto">{coin.name}</span> : null;
+}
+
 /** A presale's headline: the raise in the market cap's place and its target in the change's. */
 export function SaleHeadline({ presale, pop }: Readonly<{ presale: SaleRaise; pop?: TradePop | null }>) {
   return (

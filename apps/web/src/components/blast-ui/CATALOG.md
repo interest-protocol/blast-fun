@@ -2365,7 +2365,7 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, and one line for who holds it and how much traded, the same line as on a row.
+A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, one line for who holds it and how much traded, the same line as on a row, and one for its largest shares and who launched it.
 
 | Example | Title | Frame |
 | --- | --- | --- |

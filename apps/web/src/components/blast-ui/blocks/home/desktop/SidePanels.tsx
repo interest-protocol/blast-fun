@@ -88,7 +88,7 @@ function YourTotal({ total, note }: Readonly<{ total: string; note?: string | nu
 }
 
 function YourCoins({ rows, total, note, more, onMore, onHide }: NonNullable<SidePanelsProps["coins"]> & Pick<SidePanelsProps, "onHide">) {
-  return <section aria-label="Your coins" className={styles.card}>
+  return <section aria-label="Your coins" className={clsx(styles.card, styles.yours)}>
     <Head onHide={onHide} title="Your coins">{total !== null && rows?.length ? <YourTotal note={note} total={total} /> : null}</Head>
     {rows === null ? <SkeletonRows count={3} label="Your coins" /> : rows.length ? <ul className={styles.coins}>
       {rows.map((coin) => <li className={styles.coin} key={coin.key}>

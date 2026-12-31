@@ -115,10 +115,13 @@ function netOfSlices(buckets: LiveWindow["buckets"], countedAtMs: number | undef
   return usd(rolledHomeLaneNet(buckets, nowMs ?? countedAtMs));
 }
 
-/** Whether a net read at `readAtMs` is older than what the stream says since: that it lost the window, or a slice with a later trade. */
+/** How long one slice of a window's volume is: ten seconds of the last minute, a minute of the last five. */
+const sliceMs = (window: HomeTrendingWindow) => window === "1m" ? 10_000 : 60_000;
+
+/** Whether a net read at `readAtMs` is older than what the stream says since: that it lost the window, or a slice that can hold a later trade. */
 function isOutdated(live: LiveWindow | undefined, window: HomeTrendingWindow, readAtMs: number | null): boolean {
   if (live?.atMs === undefined || readAtMs === null || live.atMs <= readAtMs) return false;
-  return live.withdrawn === true || live.buckets?.some(([until]) => until - HOME_WINDOW_MS[window] > readAtMs) === true;
+  return live.withdrawn === true || live.buckets?.some(([until]) => until - HOME_WINDOW_MS[window] + sliceMs(window) > readAtMs) === true;
 }
 
 /** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */
@@ -402,6 +405,7 @@ export function creatorView(creator: AppHomeCoin["creator"], madeFor?: AppHomeCo
     avatar: creator.avatar_url,
     address: creator.address,
     named: handle !== null,
+    ...(launches && { launches }),
     say: said.join(", "),
   };
 }
@@ -420,6 +424,7 @@ function madeForView(madeFor: NonNullable<AppHomeCoin["made_for"]>): CoinCreator
     avatar: null,
     named: true,
     madeFor: true,
+    ...(launches && { launches }),
     say: said.join(", "),
   };
 }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
-import { openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
+import { eventually, openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and opens Top 10 on desktop`, async (t) => {
@@ -456,6 +456,7 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
 
   await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
   await trades.getByText("PICO").first().waitFor({ state: "detached" });
+  await trades.getByText("nova_k").first().waitFor();
   assert.deepEqual([...new Set(await trades.getByRole("listitem").locator("a").filter({ hasText: /^(rho|nova_k|sable|0x.*)$/ }).allInnerTexts())].sort(), ["nova_k", "rho", "sable"]);
 
   await coins.getByRole("button", { name: "Hide side panels" }).click();
@@ -468,6 +469,27 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
   assert.equal(await trades.count(), 0);
   await toggle.click();
   await coins.waitFor();
+
+  // On a short laptop your coins give way, so Live still shows two trades above the bottom bar and scrolls to its last.
+  await page.setViewportSize({ width: 1366, height: 550 });
+  await page.mouse.move(400, 350);
+  await page.mouse.wheel(0, 700);
+  const bar = page.getByRole("button", { name: /^Buy preset/ });
+  const shown = async (index: number) => {
+    const [trade, frame] = await Promise.all([trades.getByRole("listitem").nth(index).boundingBox(), bar.boundingBox()]);
+    return trade !== null && frame !== null && trade.y + trade.height <= frame.y;
+  };
+  await eventually(() => shown(1), "two trades above the bottom bar");
+  const last = trades.getByRole("listitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await eventually(() => shown(-1), "the last trade scrolls into view");
+
+  // The grid's extra control fits the same row.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByRole("radio", { name: "Grid", exact: true }).click();
+  const tops = await Promise.all([page.getByRole("tab", { name: "Launches", exact: true }), toggle].map(async (item) => (await item.boundingBox())!.y));
+  assert.ok(Math.abs(tops[0]! - tops[1]!) < 8, "the toolbar stays one row");
+  await page.getByRole("radio", { name: "List", exact: true }).click();
 
   // A window without room for them gives the lanes everything, and loses the switch.
   await page.setViewportSize({ width: 1200, height: 900 });

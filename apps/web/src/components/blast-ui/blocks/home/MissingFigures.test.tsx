@@ -642,8 +642,8 @@ test("a card in Trending says what its ten largest holders and its dev hold", as
     <DesktopCoinCard coin={{ ...NEW_GRID[0]!, stats }} quickBuy={null} onQuickBuy={() => {}} />
     <DesktopCoinCard coin={{ ...NEW_GRID[0]!, stats: { top10: { ...stats.top10, none: true } } }} quickBuy={null} onQuickBuy={() => {}} />
   </ul>));
-  const [line, ...others] = container.querySelectorAll(".shares");
-  assert.equal(others.length, 0, "an unread share draws nothing");
+  const [line, unread] = container.querySelectorAll(".foot");
+  assert.doesNotMatch(unread!.textContent, /Top 10|Dev/, "an unread share draws nothing, and the line keeps its place");
   assert.match(line?.textContent ?? "", /Top 10 38%.*Dev Sold/);
   assert.match(line?.textContent ?? "", /The ten largest holders own 38%/, "and says it in words");
 });

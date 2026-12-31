@@ -367,17 +367,9 @@ export function homeLaneTradeCounts(frame: Pick<CoinStatsFrame, "windows" | "win
   return n;
 }
 
-/** Quote atoms (a decimal string, signed when `signed`) in USD to the cent with the frame's own quote stamp; null when unpriced. */
-function quoteUsd(frame: CoinStatsFrame, atoms: string | null | undefined, signed = false): string | null {
-  const negative = signed && atoms?.startsWith("-") === true;
-  const cents = usdOrNull(marketCapUsd(negative ? atoms!.slice(1) : atoms ?? null, frame.quote_decimals ?? null, frame.quote_usd));
-  return cents !== null && negative && Number(cents) !== 0 ? `-${cents}` : cents;
-}
-
-/** The tape's quote bought less sold, in signed quote atoms; null unless both sides are whole atoms. */
-function tapeNetQuote(bought: string | null | undefined, sold: string | null | undefined): string | null {
-  if (bought == null || sold == null || !/^\d+$/.test(bought) || !/^\d+$/.test(sold)) return null;
-  return (BigInt(bought) - BigInt(sold)).toString();
+/** Quote atoms (a decimal string) in USD to the cent with the frame's own quote stamp; null when unpriced. */
+function quoteUsd(frame: CoinStatsFrame, atoms: string | null | undefined): string | null {
+  return usdOrNull(marketCapUsd(atoms ?? null, frame.quote_decimals ?? null, frame.quote_usd));
 }
 
 /** What was bought less what was sold, each in dollars of its own trades' time, cut to the cent; null unless both are known. */
@@ -406,28 +398,21 @@ export function isCalendarMinute(frame: Pick<CoinStatsFrame, "windows">, window:
   return window === "1m" && frame.windows?.["1m"]?.slices === undefined;
 }
 
-/** A window's net buy in dollars: of its two dollar sides once the server sends them (blast-infra#451), else of its quote. */
-function netUsdOf(frame: CoinStatsFrame, each: NonNullable<NonNullable<CoinStatsFrame["windows"]>[HomeTrendingWindow]>): string | null {
-  // Sent as null, a side holds a trade without a price: the quote would only guess at it.
-  if (each.buy_usd !== undefined || each.sell_usd !== undefined) return sidesNetUsd(each.buy_usd, each.sell_usd);
-  return quoteUsd(frame, tapeNetQuote(each.buy_quote, each.sell_quote) ?? each.net_quote_flow, true);
-}
-
 /**
  * Each window's flow the frame carries: [buyers, sellers, net buy USD]. Buyers and sellers are the launch
  * curve's. The net is what was bought less what was sold over every pool of the coin, so a graduated coin has one
- * too: in dollars of each trade's time, or from a server without those the quote (`buy_quote`, `sell_quote`, else the
- * curve's `net_quote_flow`) at its latest price. A window counted over other trades than its rolled volume is left out.
+ * too, in dollars of each trade's own time (`buy_usd`, `sell_usd`, blast-infra#451; null while one has no price).
+ * A server without those sends the quote alone. At one price for all of it a loss can read as a gain, so such a
+ * window is left out and the read's net stands. So is one counted over other trades than its rolled volume.
  */
 function flowOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets): Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> {
   const f: Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> = {};
   for (const window of HOME_TRENDING_WINDOWS) {
     const each = frame.windows?.[window];
-    const sided = each?.buy_usd !== undefined || each?.sell_usd !== undefined || tapeNetQuote(each?.buy_quote, each?.sell_quote) !== null;
-    if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined && !sided)) continue;
+    if (!each || (each.buy_usd === undefined && each.sell_usd === undefined)) continue;
     if (countsOtherTrades(frame, window, buckets)) continue;
     const tallyOf = (value: number | null | undefined) => (value == null ? null : Math.min(value, TALLY_MAX));
-    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), netUsdOf(frame, each)];
+    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), sidesNetUsd(each.buy_usd, each.sell_usd)];
   }
   return f;
 }

@@ -120,6 +120,8 @@ export type LiveStat = Readonly<{
   atMs: number;
   lifecycle: string | null;
   marketCapUsd: string | null;
+  /** When the market cap was observed, once a later frame came without one; else `atMs`. */
+  capAtMs?: number;
   /** The stream had a market cap and no longer knows it, so an older one does not stand in. */
   capGone?: true;
   /** The market cap's 24 h move, in basis points. */
@@ -298,11 +300,11 @@ function poolFrameProgress(current: LiveStat | undefined, frame: CoinStatsFrame)
 
 const isPast = ({ checkpoint, atMs }: LiveStat, frame: CoinStatsFrame) => checkpoint > frame.checkpoint || (checkpoint === frame.checkpoint && atMs > frame.timestamp_ms);
 
-/** The cap after a frame that sent `cap`: null once the stream had one takes it back, and no word keeps it. */
-function frameCap(current: LiveStat | undefined, cap: string | null | undefined): Pick<LiveStat, "marketCapUsd" | "capGone"> {
+/** The cap after a frame that sent `cap`: null once the stream had one takes it back, and no word keeps it, with its own time. */
+function frameCap(current: LiveStat | undefined, cap: string | null | undefined): Pick<LiveStat, "marketCapUsd" | "capAtMs" | "capGone"> {
   const known = current?.marketCapUsd ?? null;
   if (cap == null && (current?.capGone || (cap === null && known !== null))) return { marketCapUsd: null, capGone: true };
-  return { marketCapUsd: cap ?? known };
+  return cap == null && current && known !== null ? { marketCapUsd: known, capAtMs: current.capAtMs ?? current.atMs } : { marketCapUsd: cap ?? null };
 }
 
 /**
@@ -606,6 +608,7 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
       checkpoint: pool.checkpoint, atMs: pool.atMs,
       progressAtMs: lane.progressAtMs ?? lane.atMs,
       marketCapUsd: pool.capGone ? null : pool.marketCapUsd ?? lane.marketCapUsd,
+      capAtMs: pool.marketCapUsd === null ? lane.capAtMs ?? lane.atMs : pool.capAtMs,
       capGone: pool.capGone ?? (pool.marketCapUsd === null ? lane.capGone : undefined),
       changeBps: pool.windows["24h"] ? pool.changeBps : pool.changeBps ?? lane.changeBps,
       windows: pool.windows,

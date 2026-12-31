@@ -690,9 +690,9 @@ export function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | n
     const type = coinKey(coin.coin_type);
     const row = type && !streamed.has(type) ? boardCoin(board.board, coin.coin_type, coinKey) : undefined;
     if (!type || !row) continue;
-    const { priceUsd, asOfMs } = board.figuresOf(row);
+    const { priceUsd, priceAtMs } = board.figuresOf(row);
     const price = Number(priceUsd);
-    if (!(price > 0) || !Number.isFinite(price) || (asOfMs ?? 0) <= readAsOf) continue;
+    if (!(price > 0) || !Number.isFinite(price) || (priceAtMs ?? 0) <= readAsOf) continue;
     prices ??= new Map(streamed);
     prices.set(type, price);
   }

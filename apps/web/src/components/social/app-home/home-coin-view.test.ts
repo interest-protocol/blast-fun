@@ -62,8 +62,8 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(blank.progress, null, "graduated has no curve");
   assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat", bps: 0 }, "zero is neutral");
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down", bps: -600 });
-  assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down", bps: -9 }, "a move under 0.1% keeps its direction");
-  assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up", bps: 4 });
+  assert.deepEqual(changeView(-9), { text: "\u22120.0%", dir: "down", bps: -9 }, "a move under 0.1% keeps its direction");
+  assert.deepEqual(changeView(4), { text: "+0.0%", dir: "up", bps: 4 });
 });
 
 test("a coin with no market here leads with its price and its day's move, at any window, and no cap or trades", () => {
@@ -211,6 +211,11 @@ test("a trade that left the hour takes its move with it, and no coin is pink for
   const lane = [row, coin("low"), coin("mid"), coin("top")];
   const figures = lane.map((each, index) => ({ ...liveFigures(each, { window: "1h", nowMs: NOW }), changeWindow: "1h" as const, changeBps: [9_000, 100, 1_000, 2_000][index]! }));
   assert.deepEqual(laneStandouts(lane, figures).map(({ change: pink }) => Boolean(pink)), [false, false, false, true]);
+});
+
+test("only coins with the same ticker in one list ask a card for their names", () => {
+  const lane = [coin("CAT"), coin("dog"), coin("cat")];
+  assert.deepEqual(laneStandouts(lane, lane.map((row) => liveFigures(row))).map(({ sharesTicker }) => sharesTicker), [true, undefined, true]);
 });
 
 test("the price chart adds the latest price after its history and ignores an older tick", () => {

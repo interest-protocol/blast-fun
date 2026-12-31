@@ -330,7 +330,10 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
   // The buys the activity line draws: from the trade count's own reading, so the standout never lands on a hidden figure.
   const buys = of("buys", (row, figure) => windowTrades(row, figure, figure.volume.window)?.buys);
   const liquidity = of("liquidity", (row) => currentPoolLiquidity(row)?.usd);
+  const tickers = rows.map(({ symbol }) => symbol.toUpperCase());
+  const shared = new Set(tickers.filter((ticker, index) => tickers.indexOf(ticker) !== index));
   return rows.map((_, index) => ({
+    ...(shared.has(tickers[index]!) && { sharesTicker: true }),
     marketCap: marketCap[index], change: change[index], holders: holders[index],
     volume: volume[index], buys: buys[index], liquidity: liquidity[index],
   }));
@@ -640,7 +643,7 @@ function thinCapOf(row: AppHomeCoin, figures: LiveFigures): string | undefined {
 /** The live figures by what a row writes of them, as `writtenCoin` does for a drawn coin. */
 function writtenFigures(row: AppHomeCoin, figures: LiveFigures) {
   return {
-    ...figures, asOfMs: null, priceUsd: figures.priceUsd && readableUsdPrice(figures.priceUsd),
+    ...figures, asOfMs: null, priceAtMs: null, priceUsd: figures.priceUsd && readableUsdPrice(figures.priceUsd),
     marketCapUsd: shownMarketCap(row, figures),
     changeBps: changeText(figures.changeBps),
   };

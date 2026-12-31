@@ -37,6 +37,8 @@ export type LiveTrade = Readonly<{
    */
   account?: Readonly<{ callsign: string; avatar: string | null; saidAtMs: number }>;
   wallet?: string;
+  /** The server's own answer for this trade names no account, so no other read names one either. */
+  nobody?: true;
   /** The viewer's own Following read has it. */
   followed?: true;
   /** The indexer's own row for this trade, which a name read asks by. */
@@ -90,9 +92,9 @@ function cutTransactions(pages: readonly ReadPage[]): ReadonlySet<string> {
 }
 
 /** Who made each row, by the page the server said last: an account that went private since the other page is not named again. */
-function traders(pages: readonly ReadPage[]): ReadonlyMap<string, Pick<LiveTrade, "account" | "wallet">> {
+function traders(pages: readonly ReadPage[]): ReadonlyMap<string, Pick<LiveTrade, "account" | "wallet" | "nobody">> {
   return new Map(pages.toSorted((a, b) => a.saidAtMs - b.saidAtMs).flatMap(({ events, saidAtMs }) => events.map(({ activity_id, actor }) => [
-    activity_id, actor.type === "account" ? { account: { callsign: actor.callsign, avatar: actor.avatar_url, saidAtMs } } : { wallet: actor.address },
+    activity_id, actor.type === "account" ? { account: { callsign: actor.callsign, avatar: actor.avatar_url, saidAtMs } } : { wallet: actor.address, nobody: true },
   ] as const)));
 }
 
@@ -201,6 +203,27 @@ export function landTrade(landed: readonly LiveTrade[], trade: LiveTrade): reado
   return landed.with(at, { ...known, fills, wallet: known.wallet ?? trade.wallet, position: known.position ?? trade.position });
 }
 
+/**
+ * What landed, as the server's answer has it: its amounts, its market cap, and that nobody is named. The answer's page is
+ * short, and a trade that leaves it keeps what it said. Its names stay out: they are good for that answer alone.
+ */
+export function settleTrades(landed: readonly LiveTrade[], read: readonly LiveTrade[]): readonly LiveTrade[] {
+  const answers = new Map(read.map((trade) => [trade.id, trade]));
+  if (!landed.some(({ id }) => answers.has(id))) return landed;
+  return landed.map((trade) => {
+    const said = answers.get(trade.id);
+    if (!said) return trade;
+    return { ...trade, fills: serverFills(trade.fills, said), wallet: trade.wallet ?? said.wallet, position: trade.position ?? said.position, capUsd: said.capUsd ?? trade.capUsd, nobody: said.nobody };
+  });
+}
+
+/** These trades without the names the tape has since heard are nobody's (`TapeNames.nobody`): not named, and nobody the viewer follows. */
+export function withoutNobody(trades: readonly LiveTrade[], { nobody }: TapeNames): readonly LiveTrade[] {
+  if (!nobody?.size) return trades;
+  return trades.map((trade) => trade.account && trade.position !== undefined && nobody.has(trade.position)
+    ? { ...trade, account: undefined, followed: undefined, nobody: true } : trade);
+}
+
 const LAST = "last|";
 /** A trade's place on chain; null for the board's last trade of a coin, which has only its time. */
 const placeOf = ({ id }: Pick<LiveTrade, "id">) => id.startsWith(LAST) ? null : id.split("|", 1)[0]!;
@@ -280,7 +303,7 @@ export function nameLapses(trades: readonly LiveTrade[], nowMs: number): Readonl
 export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): SideTrade["who"] {
   if (trade.account && !names.naming) return null;
   const read = trade.account && namedAtMs < lapseOf(trade.account) ? trade.account : undefined;
-  const named = read ?? (trade.position === undefined ? undefined : names.trades.get(trade.position));
+  const named = read ?? (trade.nobody || trade.position === undefined ? undefined : names.trades.get(trade.position));
   if (named) return { name: named.callsign, src: named.avatar, toneKey: named.callsign, href: profilePath(named.callsign) };
   return trade.wallet === undefined ? null : { name: shortAddress(trade.wallet, 4, 4), toneKey: trade.wallet, href: `/wallet/${trade.wallet}` };
 }

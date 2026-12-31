@@ -118,6 +118,16 @@ const graduate = (n: number) => coin(n, { lifecycle: "migrated", curve: { lifecy
 const live = (over: Partial<LiveStat> = {}): LiveStat => ({ ...laneStat(stat())!, ...over });
 const stats = (entries: readonly (readonly [number, LiveStat])[]) => new Map(entries.map(([n, stat]) => [statKey(`${ID(n)}::c::C`), stat]));
 
+test("a frame without a market cap never makes the price it leaves look newer", async () => {
+  const { liveFigures } = await import("./app-home-model.ts");
+  const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 200_000, bought: [], sold: [], committed: [] }, price_usd: "2", price_as_of_ms: NOW - 200_000, decimals: 9, live_inputs: { circulating_supply: "1000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: NOW } };
+  const old = mergeStat(undefined, frame(1, { timestamp_ms: NOW - 150_000, market: { market_cap_usd: "3000.00", change_24h_bps: "350" } }));
+  const now = mergeStat(old, frame(1, { checkpoint: 101, market: { change_24h_bps: "360" } } as Partial<CoinStatsFrame>));
+  const figures = liveFigures(row as never, { stat: now, nowMs: NOW });
+  assert.deepEqual([figures.priceUsd, figures.priceAtMs, figures.asOfMs, figures.changeBps], ["3", NOW - 150_000, NOW, 360]);
+  assert.equal(mergeStat(now, frame(1, { checkpoint: 102, timestamp_ms: NOW + 5 })).capAtMs, undefined, "a new one is as new as its frame");
+});
+
 test("an unpriced tape tally is live activity for its own window until it expires", () => {
   const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW, bought: [], sold: [], committed: [] } };
   const tally = mergeStat(undefined, frame(1, {

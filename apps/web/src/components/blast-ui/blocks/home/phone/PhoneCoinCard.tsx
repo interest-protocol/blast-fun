@@ -22,7 +22,7 @@ import { Ticker } from "../../../Ticker.tsx";
 import { coinInitial } from "../../../coin-artwork-identity.ts";
 import { bondingPercent, tileFace, tileTone } from "../../../kit/Tile.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
-import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
+import { CardBonding, CardHeadline, CardName, SaleHeadline } from "../CardFigures.tsx";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
@@ -136,6 +136,7 @@ function CardPicture({ coin }: { coin: PhoneCoin }) {
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
       {coin.presale ? <span className={styles.presale}><PresaleTag allowlisted={coin.presale.allowlisted} /></span> : null}
+      <CardName coin={coin} />
     </span>
   );
 }

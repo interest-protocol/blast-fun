@@ -40,14 +40,17 @@ export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone:
  * `naming` is the device's switch, published with the names rather than read separately, so anything
  * holding a name can tell the difference between "nobody is named" and "names are off". A pinned or
  * snapshotted name has to go when the switch does, and an empty map alone does not say which it is.
+ *
+ * `nobody`: the fills whose own answer names nobody. It is news over a name another read brought.
  */
-export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; returns?: ReadonlyMap<string, SellReturn>; naming: boolean }>;
+export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; nobody?: ReadonlySet<string>; returns?: ReadonlyMap<string, SellReturn>; naming: boolean }>;
 
 /**
  * How long a name stands after the server last said it. A name shown to every viewer must drop soon
  * after its account goes private, so nothing extends this: not a read on its way, not one that failed.
+ * A minute, less the two seconds that dates written in whole seconds can hide.
  */
-export const ANSWER_TTL_MS = 60_000;
+export const ANSWER_TTL_MS = 58_000;
 /** The fill on screen is asked about again this long before its name lapses, so a name that is still true never blinks. */
 const RENEW_BEFORE_MS = 5_000;
 /** Trades remembered from reads. A tab's tape turns over; the oldest answers go first. */
@@ -70,8 +73,8 @@ let renewing: string | null = null;
 
 /** Off until the host says otherwise: nothing is named, and nothing is asked. */
 let naming = false;
-/** One entry per trade read, `name: null` when nothing names its trader. `atMs` is when the server said so, on this device's clock. */
-const looked = new Map<string, Readonly<{ name: TapeName | null; sellReturn?: SellReturn; atMs: number }>>();
+/** One entry per trade read, `name: null` when nothing names its trader, or (`refused`) when nobody said. `atMs` is when the server said so, on this device's clock. */
+const looked = new Map<string, Readonly<{ name: TapeName | null; refused?: true; sellReturn?: SellReturn; atMs: number }>>();
 /** Trades the tape has shown and nothing can name, with the time each was asked about. */
 const wanted = new Map<string, Readonly<{ askedFor: number; withReturn: boolean }>>();
 /**
@@ -101,12 +104,14 @@ function nameOf(callsign: string, avatar: string | null): TapeName {
 function merged(): TapeNames {
   if (!naming) return NO_NAMES;
   const trades = new Map<string, TapeName>();
+  const nobody = new Set<string>();
   const returns = new Map<string, SellReturn>();
-  for (const [tradeId, { name, sellReturn }] of looked) {
+  for (const [tradeId, { name, refused, sellReturn }] of looked) {
     if (name) trades.set(tradeId, name);
+    else if (!refused) nobody.add(tradeId);
     if (sellReturn) returns.set(tradeId, sellReturn);
   }
-  return { trades, returns, naming: true };
+  return { trades, nobody, returns, naming: true };
 }
 
 /** True when both maps hold the same people, so a read that changes nothing redraws nothing. */
@@ -123,7 +128,8 @@ function republish() {
   const next = merged();
   const sameReturns = next.returns?.size === shown.returns?.size &&
     (!next.returns || [...next.returns].every(([id, value]) => shown.returns?.get(id) === value));
-  if (sameReturns && next.naming === shown.naming && same(next.trades, shown.trades)) return;
+  const sameNobody = next.nobody?.size === shown.nobody?.size && (!next.nobody || [...next.nobody].every((id) => shown.nobody?.has(id)));
+  if (sameReturns && sameNobody && next.naming === shown.naming && same(next.trades, shown.trades)) return;
   shown = next;
   for (const listener of listeners) listener();
 }
@@ -251,10 +257,14 @@ export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
  */
 export function learnTapeName(tradeId: string, answer: TraderProfile | TradeTraderWithReturn | null, atMs: number = Date.now()): void {
   const { profile, sellReturn } = answer && "profile" in answer ? answer : { profile: answer, sellReturn: undefined };
+  remember(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, sellReturn, atMs });
+}
+
+function remember(tradeId: string, answer: Parameters<(typeof looked)["set"]>[1]): void {
   dropWant(tradeId);
-  if ((looked.get(tradeId)?.atMs ?? 0) > atMs) return;
+  if ((looked.get(tradeId)?.atMs ?? 0) > answer.atMs) return;
   looked.delete(tradeId);
-  looked.set(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, sellReturn, atMs });
+  looked.set(tradeId, answer);
   while (looked.size > LOOKED_CAP) looked.delete(looked.keys().next().value!);
   republish();
 }
@@ -284,7 +294,7 @@ export function missTapeName(tradeId: string): boolean {
 
 /** A trade whose read was refused outright: remembered as unnamed, so nothing asks again this window. */
 export function refuseTapeName(tradeId: string, nowMs: number = Date.now()): void {
-  learnTapeName(tradeId, null, nowMs);
+  remember(tradeId, { name: null, refused: true, atMs: nowMs });
 }
 
 /** Who can be named at this moment. The hook below is how a component should read them. */

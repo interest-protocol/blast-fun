@@ -431,6 +431,17 @@ test("a minute's net stays while the seconds pass, and a slice that holds both s
   assert.equal(minuteOf(frame([slice(40_000, 1, 0, "10"), slice(20_000, 1, 1, "17")]), NOW + 30_000).net, null, "one sum of both sides says no net");
 });
 
+test("a net the read counted while a slice was still filling is not the window's once the stream says more", () => {
+  const slice = (at: number, over: object) => ({ slice_ms: NOW + at, buys: 1, sells: 0, trades: 1, volume_usd: "10", unpriced: 0, ...over });
+  // A $10 buy, then a $7 sell just before the read's count of +$3. A $1 buy joins the sell's slice just after it.
+  const mixed = slice(-4_000, { sells: 1, trades: 2, volume_usd: "8" });
+  const minute = { buys: 2, sells: 1, trades: 3, volume_usd: "18", unpriced: 0, change_bps: null, slices: [slice(-30_000, {}), mixed] };
+  const read = { trader_stats: { top10_bps: null, dev: null, net_usd: "3.00", net_as_of_ms: NOW } };
+  assert.equal(minuteOf(minute, NOW + 1_000, read).net, null, "+$3 was before the last buy");
+  assert.equal(minuteOf({ ...minute, buy_usd: "11", sell_usd: "7" }, NOW + 1_000, read).net, 4, "with each side in dollars the stream says it");
+  assert.equal(minuteOf({ ...minute, slices: [slice(-30_000, {}), { ...mixed, slice_ms: NOW - 10_000 }] }, NOW + 1_000, read).net, 3, "that slice had closed before the read");
+});
+
 test("a minute whose every trade has a price is its whole sum, however small", () => {
   const slice = (ago: number, usd: string) => ({ slice_ms: NOW + 1_000 - ago, buys: 1, sells: 0, trades: 1, volume_usd: usd, unpriced: 0 });
   const small = { buys: 2, sells: 0, trades: 2, volume_usd: "0.25", buy_usd: "0.25", sell_usd: "0", unpriced: 0, change_bps: null, slices: [slice(20_000, "0.1"), slice(10_000, "0.15")] };

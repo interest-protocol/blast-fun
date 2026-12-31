@@ -156,11 +156,11 @@ test("the board's price fills in for a coin the stream has no price for, and nev
   const key = coinKey(type)!;
   const wallet = { prices_as_of_ms: now - 60_000, coins: [{ coin_type: type }] } as unknown as SocialPortfolio;
   const row = { coin_type: type };
-  const board = (asOfMs: number) => ({ board: { new: [row], graduating: [], graduated: [] }, nowMs: now, figuresOf: () => ({ priceUsd: "3", asOfMs }) }) as unknown as Parameters<typeof boardPrices>[2];
+  const board = (asOfMs: number) => ({ board: { new: [row], graduating: [], graduated: [] }, nowMs: now, figuresOf: () => ({ priceUsd: "3", asOfMs: now, priceAtMs: asOfMs }) }) as unknown as Parameters<typeof boardPrices>[2];
   const none = new Map<string, number | null>();
   assert.equal(boardPrices(new Map([[key, 6]]), wallet, board(now)).get(key), 6);
   assert.equal(boardPrices(new Map([[key, null]]), wallet, board(now)).get(key), null, "a price the stream took back stays away");
   assert.equal(boardPrices(none, wallet, board(now - 10_000)).get(key), 3);
-  assert.equal(boardPrices(none, wallet, board(now - 90_000)), none, "older than the wallet's own");
+  assert.equal(boardPrices(none, wallet, board(now - 90_000)), none, "older than the wallet's own, however new its other figures");
   assert.equal(boardPrices(none, { ...wallet, prices_as_of_ms: undefined } as never, board(now - 600_000)), none, "too old to show");
 });

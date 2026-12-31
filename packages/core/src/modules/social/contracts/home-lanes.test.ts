@@ -238,7 +238,7 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   const quote = { quote_usd: { price: "345210000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "9" };
   const lane = homeLaneStatOf({
     ...frameOf(), ...quote, checkpoint: 9, timestamp_ms: 10, liquidity_quote: "2000000000000",
-    windows: { "5m": { buyers: 4, sellers: 2, net_quote_flow: "-1500000000" }, "1h": { buyers: 9, sellers: 3, net_quote_flow: "12000000000" }, "6h": { volume_usd: "5" } },
+    windows: { "5m": { buyers: 4, sellers: 2, buy_usd: "2", sell_usd: "7.17" }, "1h": { buyers: 9, sellers: 3, buy_usd: "42", sell_usd: "0.58" }, "6h": { volume_usd: "5" } },
     health: { holders: 7, top10_bps: 1_800, sniper_bps: 400, insider_bps: 100, bundled_bps: null, fees_quote: "3000000000" },
   } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([lane.t10, lane.sn, lane.ib, lane.bb], [1_800, 400, 100, null]);
@@ -248,16 +248,15 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   assert.deepEqual(lane.fl, { "5m": [4, 2, "-5.17"], "1h": [9, 3, "41.42"] }, "net buy is signed; a window without flow stays out");
   assert.equal(lane.flt, 10, "flow carries its own time");
   const usdc = { quote_usd: { price: "99980000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "6" };
-  const small = homeLaneStatOf({ ...frameOf(), ...usdc, liquidity_quote: "1234567", windows: { "5m": { buyers: 1, sellers: 1, net_quote_flow: "-4000" } } } as Parameters<typeof homeLaneStatOf>[0]);
+  const small = homeLaneStatOf({ ...frameOf(), ...usdc, liquidity_quote: "1234567", windows: { "5m": { buyers: 1, sellers: 1, buy_usd: "0", sell_usd: "0.004" } } } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([small.lq, small.fl?.["5m"]?.[2]], ["1.23", "0.00"], "a 6-decimal quote; a net sell under a cent shows 0.00, never -0.00");
   const unpriced = homeLaneStatOf({ ...frameOf(), liquidity_quote: "5", windows: { "5m": { buyers: 1, sellers: 0, net_quote_flow: "7" } } } as Parameters<typeof homeLaneStatOf>[0]);
-  assert.deepEqual([unpriced.lq, unpriced.fl], [null, { "5m": [1, 0, null] }], "no quote price, no dollars");
-  // Past the curve the frame has no curve flow, but the tape's bought and sold over every pool give the net.
+  assert.deepEqual([unpriced.lq, unpriced.fl], [null, undefined], "no quote price, no dollars");
   const graduated = homeLaneStatOf({ ...frameOf(), ...quote, windows: {
     "5m": { buyers: null, sellers: null, net_quote_flow: null, buy_quote: "3000000000", sell_quote: "1500000000" },
     "1h": { buyers: 9, sellers: 3, net_quote_flow: "12000000000", buy_quote: "1000000000", sell_quote: "4000000000" },
   } } as Parameters<typeof homeLaneStatOf>[0]);
-  assert.deepEqual(graduated.fl, { "5m": [null, null, "5.17"], "1h": [9, 3, "-10.35"] }, "the tape's net wins over the curve's");
+  assert.equal(graduated.fl, undefined, "a server that sends the quote alone says no net, on the curve or past it");
   assert.equal(homeLaneStatOf(frameOf() as Parameters<typeof homeLaneStatOf>[0]).t10, undefined, "a frame without health says nothing");
 
   const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, t10: 1_900 });
@@ -371,7 +370,7 @@ test("the net is of the dollars of each trade's own time, unknown while a side h
   assert.equal(net({ buy_usd: "1", sell_usd: "1.004" }), "0.00", "never -0.00");
   assert.equal(net({ buy_usd: null, sell_usd: "3" }), null);
   assert.equal(net({ buy_usd: "2", sell_usd: null }), null);
-  assert.equal(net({}), "1.00", "a server without the dollar sides: the quote at its latest price, as before");
+  assert.equal(net({}), undefined, "a server without the dollar sides: at its latest price the quote would say +$1.00");
   assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), "-1");
   assert.equal(net({ buy_usd: "2", sell_usd: "3", slices: [{ slice_ms: MINUTE - 40_000, ...sums("1") }, { slice_ms: MINUTE, ...sums("5", 2), sells: 1 }] }, "1m"), undefined,
     "the calendar minute's net is not of the 60 s the volume beside it sums");

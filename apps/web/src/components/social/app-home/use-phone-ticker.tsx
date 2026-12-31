@@ -61,7 +61,9 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
   // A trade by any public Blast account carries their callsign on the ticker.
   const tapeNames = useTapeNames();
   const heard = useTradesHeld() ? null : keptTrade;
-  const last = useLastTrade(home?.initial ?? null, live && !!home, heard);
+  const newest = useLastTrade(home?.initial ?? null, live && !!home, heard);
+  // Elsewhere the Top 10 has the line, also once Home has read the day's trades.
+  const last = home ? newest : null;
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   // Read even while a trade holds the slot: when its timer runs out the Top 10 is there, and Trending's own read

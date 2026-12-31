@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HomeActivityStreamEvent } from "@blast/core/modules/social/contracts/home.ts";
 
 import { ANSWER_TTL_MS } from "../buy-alerts/tape-names.ts";
-import { boardTrades, earlyFill, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, sideTrade, tickerFill, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
+import { boardTrades, earlyFill, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, settleTrades, sideTrade, tickerFill, withoutNobody, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
 
 const NOW = 1_800_000_000_000;
 const TYPE = `0x${"a".repeat(64)}::moon::MOON`;
@@ -99,6 +99,32 @@ test("a name the server's list brought lapses as one on the tape does, so a trad
   assert.equal(nameAt(heldTrades([named!], [now!])[0]!, NOW + 50_000), "0x77…7777");
   const rows = [named!];
   assert.equal(heldTrades(rows, []), rows, "a row the page no longer knows stays until the reader leaves");
+});
+
+test("a trade the server said is nobody's is not named by an older answer, whichever read that came from", () => {
+  const cursor = "100:4:0:0";
+  const person = { callsign: "mooncat", avatar: null, tone: "blue" as never };
+  const named = { ...nobody, trades: new Map([[cursor, person]]) };
+  const whoIn = (trades: readonly LiveTrade[], names = named) => withoutNobody(trades, names).map((trade) => sideTrade(trade, names, AT, shows).who?.name);
+  const [anonymous] = read([event()]);
+  assert.deepEqual(whoIn([anonymous!]), ["0x77…7777"], "the tape's name is from before");
+  const kept = settleTrades([landed({ position: cursor })], [anonymous!]);
+  assert.deepEqual(whoIn(mergeTrades([], kept, [])), ["0x77…7777"], "also once the trade has left the server's page");
+  // The other way round: the list named its trader, and the tape has asked since.
+  const [public_] = read([event({ actor: { type: "account", callsign: "mooncat", avatar_url: null } as never })]);
+  const since = { ...nobody, nobody: new Set([cursor]) };
+  assert.deepEqual([whoIn([public_!], nobody), whoIn([public_!], since)], [["mooncat"], [undefined]]);
+  assert.deepEqual(followedTrades(withoutNobody([{ ...public_!, followed: true }], since), { people: new Set(["mooncat"]), coins: new Set() }), [], "nor is it listed as theirs");
+});
+
+test("the server's figures of a trade stay when it leaves the server's page", () => {
+  const guess = landed({ fills: new Map([[earlyFill("100:4:0:0"), { usd: 32, quote: null }]]) });
+  const answer = read([event({ market_cap_usd: "27600" })]);
+  const [after] = mergeTrades([], settleTrades([guess], answer), []);
+  assert.deepEqual([amountOf(after!), after!.capUsd], ["$30", 27_600], "not the first estimate again");
+  assert.deepEqual(landTrade([after!], guess), [after!], "nor when the estimate is heard late");
+  const rows = [guess];
+  assert.equal(settleTrades(rows, []), rows);
 });
 
 test("the server's row replaces the same trade that landed", () => {
