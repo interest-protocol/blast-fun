@@ -184,7 +184,10 @@ test(
       const racedRequest = verificationRequest(raced, racedSignature.signature);
       let waiting = 0;
       let release = () => {};
-      const bothWaiting = new Promise<void>((resolve) => { release = resolve; });
+      const bothWaiting = new Promise<void>((resolve, reject) => {
+        const stuck = setTimeout(() => reject(new Error("one use blocked the other")), 3_000);
+        release = () => { clearTimeout(stuck); resolve(); };
+      });
       whileVerifying = async () => {
         waiting += 1;
         if (waiting === 2) {
@@ -194,13 +197,29 @@ test(
         await bothWaiting;
       };
       const uses = await Promise.allSettled([service.verify(racedRequest, rateSubject), service.verify(racedRequest, rateSubject)]);
-      assert.deepEqual(uses.map((use) => use.status).sort(), ["fulfilled", "rejected"]);
+      assert.equal(uses.filter((use) => use.status === "fulfilled").length, 1);
+      const loser = uses.find((use) => use.status === "rejected");
+      assert.ok(loser?.reason instanceof WalletChallengeError);
+      assert.equal(loser.reason.code, "WALLET_PROOF_INVALID");
 
       // A challenge that runs out while the node answers is not spent.
       const slow = await issueFor(syntheticSlushSigner);
       const slowSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(slow.message));
       whileVerifying = async () => { now = new Date(baseTime.getTime() + 5 * 60 * 1_000); };
       await assertInvalid(service.verify(verificationRequest(slow, slowSignature.signature), rateSubject));
+      now = new Date(baseTime);
+
+      // Nor is one that runs out while its last write waits for a connection.
+      const queued = await issueFor(syntheticSlushSigner);
+      const queuedSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(queued.message));
+      whileVerifying = async () => {
+        const held = await Promise.all(Array.from({ length: 4 }, () => pool.connect()));
+        setTimeout(() => {
+          now = new Date(baseTime.getTime() + 5 * 60 * 1_000);
+          for (const client of held) client.release();
+        }, 200);
+      };
+      await assertInvalid(service.verify(verificationRequest(queued, queuedSignature.signature), rateSubject));
       now = new Date(baseTime);
       whileVerifying = async () => {};
 

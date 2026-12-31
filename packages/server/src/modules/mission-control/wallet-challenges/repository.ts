@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import {
   autocommitRead,
   autocommitWrite,
+  type ModuleTransaction,
   type ReadableDatabase,
 } from "@blast/core/modules/database/transaction.ts";
 import type {
@@ -131,13 +132,11 @@ export class WalletChallengeRepository {
    * columns never change. Of concurrent uses, one conditional UPDATE matches.
    */
   async consume(
-    pool: Pool,
+    database: ModuleTransaction<"wallet-challenge">,
     challengeId: string,
     consumedAt: Date,
   ): Promise<boolean> {
-    const result = await autocommitWrite(
-      pool,
-      "wallet-challenge",
+    const result = await database.write(
       "mission_control_wallet_challenges",
       `UPDATE mission_control_wallet_challenges
        SET consumed_at = $2

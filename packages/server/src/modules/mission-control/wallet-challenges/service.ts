@@ -13,6 +13,7 @@ import type {
   WalletChallengeRateLimiter,
   WalletRateSubject,
 } from "@blast/core/lib/web-security/rate-limits.ts";
+import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import {
   parseIssueWalletChallengeRequest,
   parseVerifyWalletChallengeRequest,
@@ -223,10 +224,13 @@ export class WalletChallengeService {
       throw new WalletChallengeError("WALLET_PROOF_INVALID");
     }
 
-    const verifiedAt = this.#clock();
-    if (!(await this.#repository.consume(this.#pool, stored.challengeId, verifiedAt))) {
-      throw new WalletChallengeError("WALLET_PROOF_INVALID");
-    }
+    const verifiedAt = await withTransaction(this.#pool, async (transaction) => {
+      // Read once a connection is held, so a wait for one counts against the expiry.
+      const now = this.#clock();
+      const spent = await this.#repository.consume(transaction.forModule("wallet-challenge"), stored.challengeId, now);
+      if (!spent) throw new WalletChallengeError("WALLET_PROOF_INVALID");
+      return now;
+    });
 
     return {
       proofType: "sui_personal_message",
