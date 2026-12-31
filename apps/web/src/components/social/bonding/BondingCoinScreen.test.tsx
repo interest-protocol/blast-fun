@@ -739,7 +739,9 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
   try {
     const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(differentTotals, false, false)))).window.document;
     const overview = doc.querySelector('[aria-label="Market overview"]')!;
-    assert.match(overview.textContent!, /24h volume\$1K/);
+    assert.match(overview.textContent!, /24h volume\$1K24h volume: \$1K \(priced subtotal\)/);
+    const quiet = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "0", buys: 0, sells: 0, trades: 0 } } } } };
+    assert.match(renderToStaticMarkup(withQueryClient(client, coinScreen(quiet, false, false))).replace(/<[^>]+>/g, ""), /24h volume\$0(?!.{0,40}subtotal)/, "a day without a trade is whole");
     // The venue left the facts row with the board's five; a page with no chart still names it, in the
     // identity block that every lifecycle draws, so the trader is never shown a pool without its venue.
     assert.match(doc.body.textContent!, /Bluefin/);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { frameDayChange, type CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import { exactAtoms } from "@blast/core/lib/exact-amount.ts";
@@ -98,7 +98,7 @@ export type LiveCoinStats = Readonly<{
   volumeUsd: string | null;
   /** False when `volumeUsd` is a partial sum (an unpriced trade, or coverage short of the window): its label says it is a priced subtotal. */
   volumeComplete: boolean;
-  /** The market cap's move over 24 hours, in basis points. */
+  /** The day's move in basis points: the day window's own, so the header and the block of buys and sells say one figure (`frameDayChange`). */
   changeBps: number | null;
 }>;
 
@@ -167,7 +167,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     windows: { "5m": windowOf(windows?.["5m"]), "1h": windowOf(windows?.["1h"]), "6h": windowOf(windows?.["6h"]), "24h": windowOf(windows?.["24h"]) },
     volumeUsd: frame.volume_24h?.usd ?? null,
     volumeComplete: frame.volume_24h?.usd_complete !== false,
-    changeBps: bpsOrNull(frame.market?.change_24h_bps),
+    changeBps: bpsOrNull(frameDayChange(frame)),
   };
 }
 

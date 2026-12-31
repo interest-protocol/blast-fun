@@ -104,7 +104,7 @@ test("a graduated coin keeps its page volume through stats frames without volume
     <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
   </LiveScreen></QueryProvider></AppRouterContext>));
   const volume = () => [...container.querySelectorAll("dt")].find((label) => label.textContent === "24h volume")?.parentElement?.textContent;
-  assert.equal(volume(), "24h volume$1K");
+  assert.equal(volume(), "24h volume$1K24h volume: $1K (priced subtotal)", "this sum leaves out trades without a price");
   const checkpoint = fixture.venue.provenance.checkpoint! + 1;
   await act(async () => {
     for (const listener of listeners) {
@@ -115,7 +115,7 @@ test("a graduated coin keeps its page volume through stats frames without volume
   });
   // Holders rides the desktop header beside the cap.
   await waitFor(() => container.querySelector("[data-header-facts]")?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
-  assert.equal(volume(), "24h volume$1K");
+  assert.equal(volume(), "24h volume$1K24h volume: $1K (priced subtotal)", "this sum leaves out trades without a price");
 });
 
 test("a launch nobody traded in a day shows no buys and sells from its own read, until a trade's message is newer", async (t) => {
@@ -866,6 +866,19 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await rate("2.002", (second + 1) * 1_000);
   await waitFor(() => move() === "+0.10%", "the move in dollars once the rate is newer than the frame's", 5_000);
   assert.equal(tile(), "1D+0.10%");
+  // The day window opens at another minute than the market comparison and Home's day, and can have the other sign.
+  await frame(homeAt + 14, { change_24h_bps: "5000" }, { price: "0.4995", windows: { "24h": { change_bps: "-2500" } } });
+  await waitFor(() => move() === "−25.00%", "the day window's own move", 5_000);
+  const newerHome = () => act(async () => void client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, (page) => page && {
+    ...page, as_of: { checkpoint: homeAt + 30, timestamp_ms: Date.now(), lag_ms: 0 }, coins: [{ ...page.coins[0]!, ...day, change_24h_bps: 5_000, live_inputs: undefined }],
+  }));
+  await newerHome();
+  await publish(Date.now(), homeAt + 14, "0.4995");
+  assert.equal(move(), "−25.00%", "and a newer Home read does not turn it over");
+  assert.equal(tile(), "1D−25%");
+  // An unknown one is not filled in from the frame's market comparison: Home's own move stands.
+  await frame(homeAt + 31, { change_24h_bps: "9000" }, { price: "0.4995", windows: { "24h": { change_bps: null } } });
+  await waitFor(() => move() === "+50.00%", "Home's own move", 5_000);
 });
 
 test("the market cap leads in USD whichever currency the price line shows", async (t) => {

@@ -122,7 +122,7 @@ import { useLiveListening, useLiveScreen, useReportListening } from "#web/compon
 import type { HolderRead } from "#web/components/launchpad/coin/frame-evidence.ts";
 import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
 import { statsAfterRead, streamedMove, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
-import { dayVolume } from "#web/components/social/coin-home/home-model.ts";
+import { dayVolume, volumeFigure, type MarketVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { marketClock } from "#web/components/social/coin-home/market-batch.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
@@ -1156,8 +1156,11 @@ function leadingStats(page: unknown, coin: HomeCoin | null, streamed: LiveCoinSt
   return {
     /** Newer than Home's price, which can be one kept from an earlier page. */
     priceStats: coin ? statsAfterRead(streamed, marketValuesCheckpoint(page, coin)) : streamed,
-    /** Says the move, rather than Home (`frameLeadsMove`). */
-    moveStats: !streamed || !coin || frameLeadsMove(page, coin, streamed.checkpoint) ? streamed : null,
+    /**
+     * Says the move, rather than Home (`frameLeadsMove`). The day window's own move leads for as long as it serves, a newer
+     * Home read included: Home measures from another opening, and would turn the figure over on each read, beside a block that keeps the window's.
+     */
+    moveStats: !streamed || !coin || streamed.windows["24h"].changeBps !== null || frameLeadsMove(page, coin, streamed.checkpoint) ? streamed : null,
     /** The page that Home's values came with. */
     checkpoint: coin && valuesPageCheckpoint(page, coin),
     /** Of the price in them, which can be read after that page. */
@@ -1381,7 +1384,7 @@ function marketFacts(
   market: ReturnType<typeof useHomeCoinMarket>,
   /** Undefined while Home's read is on its way, so the cell waits; null when nobody counts them. */
   holders: number | null | undefined,
-  pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null; untracked?: boolean }>,
+  pool: Readonly<{ exists: boolean; dayVolume: MarketVolume | null; untracked?: boolean }>,
   fdvUsd: string | null,
 ): readonly MarketFact[] {
   const fdv = fdvUsd === null ? null : readableUsd(fdvUsd);
@@ -1398,14 +1401,16 @@ function marketFacts(
   const liquidity = market.liquidityUsd === null ? (pool.exists ? waiting : null) : readableUsd(market.liquidityUsd);
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
-  const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
+  const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolume?.text != null ? <VolumeText volume={pool.dayVolume} /> : undefined);
   return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps,
     topExcludesServices: market.topExcludesServices, fdv, waiting, holdersWaiting: market.figurePending, timing: market, fdvTiming: market.fdvTiming });
 }
 
 /** What the page's own read can say about the coin's pool, for the cells Home has not answered yet. */
-function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string | null }> {
-  return { exists: view.pool !== null && view.pool !== undefined, dayVolumeUsd: view.coin?.stats.day.volumeUsd ?? null };
+function poolFacts(view: View): Readonly<{ exists: boolean; dayVolume: MarketVolume | null }> {
+  const day = view.coin?.stats.day;
+  // This sum leaves out trades without a price and does not say whether there were any, so only a day without a trade is whole.
+  return { exists: view.pool !== null && view.pool !== undefined, dayVolume: day ? volumeFigure("24h", { usd: day.volumeUsd, usd_complete: day.trades === 0 }) : null };
 }
 
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{
@@ -1633,7 +1638,7 @@ type ListedMarket = Readonly<{
 
 /** A listed coin's figures, for its desktop header and the row under its chart. */
 function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket): readonly MarketFact[] {
-  return marketFacts(homeMarket, homeMarket.holders ?? (homeMarket.launchPending && !untracked ? undefined : null), { exists: true, dayVolumeUsd: null, untracked },
+  return marketFacts(homeMarket, homeMarket.holders ?? (homeMarket.launchPending && !untracked ? undefined : null), { exists: true, dayVolume: null, untracked },
     major ? null : homeMarket.fdvUsd ?? null)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
     // Keep the venue in its column if the pool read finishes without one of the primary figures.
