@@ -224,7 +224,7 @@ export function isFollowingLink(param: (key: (typeof FOLLOWING_LINK_KEYS)[number
 
 /** Prefs as an old Following link opens them: Trending with the Following chip on. */
 export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
-  return { ...prefs, tab: "trending", following: true, myCoins: false };
+  return asSaved({ ...prefs, tab: "trending", following: true, myCoins: false });
 }
 
 /** The query keys Launches' Positions and Following switches write, so a Home link can carry them. */
@@ -239,9 +239,11 @@ export function launchFilterUrl(href: string, held: boolean, followed: boolean):
   return url;
 }
 
-/** Both switches set at once, in the shape and order the parser gives, so equal prefs serialize the same. */
-export function withLaunchSwitches({ held: _held, followed: _followed, theses, ...prefs }: AppHomePrefs, held: boolean, followed: boolean): AppHomePrefs {
-  return { ...prefs, ...(held && { held }), ...(followed && { followed }), ...(theses && { theses }) };
+/** Prefs in the shape the cookie gives them back, so opening a link is never taken for a choice to save. */
+const asSaved = (prefs: AppHomePrefs) => parseAppHomePrefs(JSON.stringify(prefs));
+
+export function withLaunchSwitches(prefs: AppHomePrefs, held: boolean, followed: boolean): AppHomePrefs {
+  return asSaved({ ...prefs, held, followed });
 }
 
 /** Prefs as a link with Launches' switches opens them; a link without them leaves the saved ones. */

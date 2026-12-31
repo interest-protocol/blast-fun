@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { StrictMode, useState, type ReactNode } from "react";
-import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
@@ -500,7 +500,6 @@ for (const strict of [false, true]) test(`a list one tab closes opens as it was 
 });
 
 test("tabs with an address each keep their own filter for as long as the reader goes between them", async t => {
-  t.mock.timers.enable({ apis: ["Date"] });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -524,7 +523,6 @@ test("tabs with an address each keep their own filter for as long as the reader 
   await open("created");
   assert.equal(container.textContent, "created:");
   await act(async () => type("pico"));
-  t.mock.timers.tick(60_000);
   await open("receiving");
   assert.equal(container.textContent, "receiving:moon");
   await open("created");
@@ -548,9 +546,89 @@ test("a choice is saved while its page is open, so the browser's own Back and Fo
   window.history.pushState({}, "", "/leaderboard");
   await act(async () => root.render(<Search />));
   await act(async () => type("mira"));
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
-  assert.equal(savedListContent("leaderboard"), "mira");
+  await waitFor(() => savedListContent("leaderboard") === "mira", "the search in the history entry");
   window.history.pushState({}, "", "/");
   await act(async () => root.unmount());
   assert.equal(savedListContent("leaderboard"), undefined);
+});
+
+test("browser Back right after a choice keeps it for Forward, and another wallet starts without it", async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const navigation = { currentEntry: { key: "vesting" } };
+  Object.defineProperty(window, "navigation", { configurable: true, value: navigation });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    Reflect.deleteProperty(window, "navigation");
+    window.history.replaceState(null, "", "/");
+  });
+  let choose!: (value: string) => void;
+  function List({ wallet }: { wallet: string }) {
+    const [value, setValue] = useState("receiving");
+    choose = setValue;
+    useListContent("vesting:" + wallet, value, setValue, { restoreOnMount: true });
+    return <span>{value}</span>;
+  }
+  const show = (wallet: string | null) => act(async () => root.render(wallet && <List wallet={wallet} />));
+  window.history.replaceState({}, "", "/vesting");
+  await show("a");
+  await act(async () => choose("created"));
+  navigation.currentEntry = { key: "home" };
+  window.history.replaceState({}, "", "/");
+  await show(null);
+  assert.equal(savedListContent("vesting:a"), undefined);
+  navigation.currentEntry = { key: "vesting" };
+  window.history.replaceState({}, "", "/vesting");
+  await show("a");
+  assert.equal(container.textContent, "created");
+  await show("b");
+  assert.equal(container.textContent, "receiving");
+  await show("a");
+  assert.equal(container.textContent, "created");
+});
+
+test("lists are saved in one history write, and a refused or needless one never stops the page", async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); window.history.replaceState(null, "", "/"); });
+  function List({ name }: { name: string }) {
+    const [value, setValue] = useState(name);
+    useListContent(name, value, setValue, { restoreOnMount: true });
+    return null;
+  }
+  window.history.replaceState({}, "", "/@ana");
+  await act(async () => root.render(["trades", "calls", "orders"].map(name => <List key={name} name={name} />)));
+  const write = t.mock.method(window.history, "replaceState");
+  carryLists("/@ana/followers");
+  assert.equal(write.mock.callCount(), 1);
+  carryLists("/@ana/followers");
+  assert.equal(write.mock.callCount(), 1);
+  write.mock.mockImplementation(() => { throw new Error("SecurityError"); });
+  assert.doesNotThrow(() => saveListContent("trades", "sold"));
+  write.mock.restore();
+});
+
+test("a tab the reader gave up on hands its filters to no later visit", async t => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); window.history.replaceState(null, "", "/"); });
+  function List({ name }: { name: string }) {
+    const [value, setValue] = useState("");
+    useListContent(name, value, setValue, { restoreOnMount: true });
+    return <span>{value}</span>;
+  }
+  const show = (name: string) => act(async () => root.render(<List key={name} name={name} />));
+  window.history.replaceState({}, "", "/@ana/followers");
+  await show("followers");
+  saveListContent("following", "moon");
+  carryLists("/@ana/following");
+  window.history.pushState({}, "", "/@ana");
+  await show("trades");
+  window.history.pushState({}, "", "/@ana/following");
+  await show("following");
+  assert.equal(container.textContent, "");
 });

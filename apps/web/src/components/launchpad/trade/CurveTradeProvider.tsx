@@ -309,7 +309,7 @@ export function CurveTradeProvider({
       rereading.current = false;
       settledAt.current = Date.now();
     });
-  }, [chain, signers]);
+  }, [chain, curveRef, signers]);
   useEffect(() => {
     if (!displayBalances || !wallet?.identity) return undefined;
     const reread = () => {
@@ -420,7 +420,7 @@ export function CurveTradeProvider({
       refresh,
       onCompleted: readCompletion,
     });
-  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, refresh, signers, trades, tradedCoins]);
+  }, [chain, coinIconUrl, confirmationToasts, controllers, curveRef, deployment, launchId, refresh, signers, trades, tradedCoins]);
 
   return (
     <Session
