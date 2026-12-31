@@ -2,15 +2,15 @@
 
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode, type TouchEvent } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { TradeDockLoading } from "./CoinLoading.tsx";
-import { CoinMetadataRow } from "./CoinMetadataRow.tsx";
+import { CoinDetailsRow, CoinHeaderRow, type CoinHeaderMeta } from "./CoinMetadataRow.tsx";
+import { CoinScrollHeader } from "./CoinScrollHeader.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
-import { CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { CoinFlowPlacement, CoinFlowSlot, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
@@ -18,20 +18,27 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import fade from "../../FadeCard.module.css";
 import styles from "./bonding-coin.module.css";
 
-/** One terminal header: identity, live figures and market facts, with copyable metadata below. */
-function CoinChartHeader({ identity, price, stats, pressure, metadata, recentCoins, showCurrency = true }: Readonly<{
-  identity: ReactNode; price: ReactNode; recentCoins?: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+/** Two rows over the chart: who the coin is, how safe it looks and what to do with it, then its figures. */
+function CoinChartHeader({ coin, identity, price, meta, narrow, phone, recentCoins }: Readonly<{
+  coin: HeaderCoin; identity: ReactNode; price: ReactNode; recentCoins?: ReactNode; meta: CoinHeaderMeta; narrow: boolean; phone: boolean;
 }>) {
-  return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
+  return <CoinScrollHeader coin={coin} phone={phone}>{(back) => <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
     {recentCoins}
+    {back}
     <div className={styles.headerIdentity}>{identity}</div>
-    {metadata && <CoinMetadataRow metadata={metadata} stats={stats} showCurrency={showCurrency} />}
+    <CoinHeaderRow meta={meta} narrow={narrow} />
     <div className={styles.headerPrice}>{price}</div>
-    {showCurrency && <div className={styles.headerCurrency}><PriceCurrencySelect /></div>}
-    {/* The facts and the bar under them share the one area, so the board's reading order holds at
-        every width and a coin with no facts row still gets its pressure. */}
-    {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
-  </div>;
+  </div>}</CoinScrollHeader>;
+}
+
+type HeaderCoin = Parameters<typeof CoinScrollHeader>[0]["coin"];
+
+/** Browsers publish no width for the strip where a swipe back starts; this one is a guess that costs the chart little. */
+const SCREEN_EDGE_PX = 24;
+
+/** A finger that starts at the screen's left edge goes back a page. The chart claims every sideways drag it hears of, so it never hears of this one. */
+function leaveScreenEdge(event: TouchEvent) {
+  if (event.touches.length === 1 && event.touches[0]!.clientX < SCREEN_EDGE_PX) event.stopPropagation();
 }
 
 /**
@@ -40,7 +47,7 @@ function CoinChartHeader({ identity, price, stats, pressure, metadata, recentCoi
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={styles.marketChart} aria-label="Price chart">
+  return <section className={styles.marketChart} aria-label="Price chart" onTouchStartCapture={leaveScreenEdge}>
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;
@@ -52,9 +59,13 @@ export function useNarrowCoin() {
 }
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
-export function CoinTerminal({ identity, metadata, price, foot, chart, returns, overview, activity, recentCoins }: Readonly<{
-  identity: ReactNode; metadata: ReactNode; price: ReactNode; foot: ReactNode;
+export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns, flow, overview, activity, recentCoins }: Readonly<{
+  /** The coin as its mark draws it, for a phone's small header. */
+  coin: HeaderCoin;
+  identity: ReactNode; meta: CoinHeaderMeta; price: ReactNode; foot: ReactNode;
   chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
+  /** The short windows' moves with their buys against sells: above the trade panel, or under the chart where that panel is a sheet. */
+  flow?: ReactNode;
 }>) {
   const narrow = useNarrowCoin();
   const phone = usePhoneLayout();
@@ -85,14 +96,14 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   const historyBelow = narrow && !phone;
   return <>
-    <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={false}
-      metadata={!narrow && metadata} recentCoins={!historyBelow && history} />} foot={foot}>
+    <ChartCard head={<CoinChartHeader coin={coin} identity={identity} price={price} meta={meta} narrow={narrow} phone={phone}
+      recentCoins={!historyBelow && history} />} foot={foot}>
       <CoinChartToolsOpen value={narrow ? panel === "tools" : null}>
         <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       </CoinChartToolsOpen>
       {narrow && <div className={styles.chartActions} data-coin-chart-actions="">
         <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
-          <CoinMetadataRow metadata={metadata} />
+          <CoinDetailsRow meta={meta} />
         </div>
         <div className={styles.actionPair}>
           <DisclosureButton size="md" aria-expanded={panel === "details"}
@@ -102,6 +113,7 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
         </div>
         {historyBelow && history}
       </div>}
+      {flow && <CoinFlowPlacement>{flow}</CoinFlowPlacement>}
       {overview}
     </ChartCard>
     {activity}
@@ -127,20 +139,34 @@ function useTicketHost(listen: boolean) {
   return { host, placeExecution, prepareTicket: listen ? prepareTicket : undefined };
 }
 
+/** Whether the ticket is a sheet behind a docked bar, which it always is on a phone. */
+function useTicketDocked() {
+  const phone = usePhoneLayout();
+  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
+  return { phone, docked: phone || stacked };
+}
+
+/** Buy or Sell in the docked bar. It keeps the focus, for the sheet to give back. */
+function DockButton({ side, onPress }: Readonly<{ side: TradeSideRequest["side"]; onPress: (side: TradeSideRequest["side"]) => void }>) {
+  const buy = side === "buy";
+  return <KitButton aria-haspopup="dialog" onClick={(event) => {
+    event.currentTarget.focus({ preventScroll: true });
+    onPress(side);
+  }} size="lg" className={buy ? undefined : toolbar.action} variant={buy ? "primary" : "default"}>{buy ? "Buy" : "Sell"}</KitButton>;
+}
+
 export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   /** What the coin owes the viewer, right under the ticket: it arrives after the page and must not move the ticket. */
   claim?: ReactNode;
   execution: ReactNode; checks?: ReactNode; resumeWallet?: boolean; symbol: string | null; sheet: ComponentType<CoinSheetProps>;
   /**
-   * The risk level, drawn beside Buy in the docked bar. A docked ticket leaves the Checks card
+   * The risk level, drawn beside Buy in a tablet's docked bar. A docked ticket leaves the Checks card
    * out of sight, so the one word travels with the action; beside the side panel the card itself
-   * sits under the ticket and says it.
+   * sits under the ticket and says it. A phone has the checks in its header.
    */
   verdict?: ReactNode;
 }>) {
-  const phone = usePhoneLayout();
-  const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
-  const docked = phone || stacked;
+  const { phone, docked } = useTicketDocked();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<TradeSideRequest | null>(null);
@@ -156,19 +182,16 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     setOpen(true);
   }), [docked]);
   const visible = !docked || open;
-  const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
-    event.currentTarget.focus({ preventScroll: true });
+  const trade = (side: TradeSideRequest["side"]) => {
     setRequest({ side });
     setOpen(true);
-  }} size="lg" className={side === "sell" ? toolbar.action : undefined} variant={side === "sell" ? "default" : "primary"}>
-    {side === "buy" ? "Buy" : "Sell"}
-  </KitButton>;
+  };
   return <>
     {!hydrated && <TradeDockLoading checks={Boolean(verdict)} />}
     {docked && (
       <>
         <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {verdict}{action("buy")}{action("sell")}
+          {!phone && verdict}<DockButton side="buy" onPress={trade} /><DockButton side="sell" onPress={trade} />
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
@@ -178,9 +201,12 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     {!phone && (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
-          {!docked && <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
-            {hydrated ? null : execution}
-          </section>}
+          {!docked && <>
+            <CoinFlowSlot />
+            <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
+              {hydrated ? null : execution}
+            </section>
+          </>}
           {claim}
           <CoinPositionSlot />
           {checks}

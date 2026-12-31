@@ -36,7 +36,7 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--dialog-top$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
-  [/^--(coin-heading-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
+  [/^--(coin-(heading|bar|dock)-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],
   // The shared list's row, its mark and its one action column, and the gap at a row's edges.
   [/^--list-(row|mark|action)$/, "size"],
   // A coin's logo in the Launch form and its currency marks, a wallet's tile, a post's rocket button and a window's title line.

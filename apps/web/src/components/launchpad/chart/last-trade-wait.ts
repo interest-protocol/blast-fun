@@ -4,6 +4,7 @@ import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { CandlesOnly } from "#web/components/charts/kline/chart-coin.ts";
 import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
 import { useTradesListed, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { DrawnSeries } from "./chart-geometry";
 
 /** The longest a coin's first draw waits for its trade list. */
@@ -24,6 +25,8 @@ type FirstDraw = Readonly<{
   listed: boolean;
 }>;
 
+const NO_TRADES: ReturnType<typeof useWalletTrades> = [];
+
 /** How many trades the newest traded candle holds. */
 function newestTrades(drawn: readonly DrawnSeries[]): number {
   const newest = drawn.flatMap(({ page }) => page.candles.findLast(({ trades }) => trades > 0) ?? []);
@@ -37,7 +40,9 @@ function newestTrades(drawn: readonly DrawnSeries[]): number {
  * waits again, whatever its interval. A pressed coin's frame has no trade list, so it never waits, nor does the page's chart after it.
  */
 export function useLastTradeWait({ coin, interval, drawn, quoteUsd, listed }: FirstDraw): boolean {
-  const trades = useWalletTrades();
+  const listedTrades = useWalletTrades();
+  // The page's list may have its trades before the chart hydrates. The server had none, so that first draw has none either.
+  const trades = useHydrated() ? listedTrades : NO_TRADES;
   const coming = useTradesListed();
   const inFrame = useContext(CandlesOnly);
   const opening = () => ({ coin, interval, done: inFrame || (coin !== null && framed === coin) });

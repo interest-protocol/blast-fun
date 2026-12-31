@@ -8,6 +8,7 @@ import { exactAtoms } from "@blast/core/lib/exact-amount.ts";
 import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap-usd.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import type { ChartPriceUpdate } from "../chart/chart-live-price.ts";
 import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
@@ -20,10 +21,14 @@ export type LiveWindow = Readonly<{
   buys: number | null;
   sells: number | null;
   trades: number | null;
+  /** No total while `unpriced` is not 0. */
   volumeUsd: string | null;
-  /** What wallets paid in and took out, in dollars of the quote coin's price now. */
+  /** What wallets paid in and took out, in dollars: of the quote coin's price at the message, or with `ownRates` of each trade's own time. Null for a side with a trade nobody priced. */
   boughtUsd: string | null;
   soldUsd: string | null;
+  ownRates: boolean;
+  /** How many of the trades have no price; null when the server does not say. */
+  unpriced: number | null;
   /** The move over the window in basis points. */
   changeBps: number | null;
 }>;
@@ -112,17 +117,23 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   /** The frame's own window type, so a field the reader adds needs no second declaration here. */
   const quoteDecimals = frame.quote_decimals == null ? null : Number(frame.quote_decimals);
   const inUsd = (atoms: string | null | undefined) => quoteValueUsd(exactAtoms(atoms, quoteDecimals), frame.quote_usd);
-  const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => ({
-    buyers: window?.buyers ?? null,
-    sellers: window?.sellers ?? null,
-    buys: window?.buys ?? null,
-    sells: window?.sells ?? null,
-    trades: window?.trades ?? null,
-    volumeUsd: window?.volume_usd ?? null,
-    boughtUsd: inUsd(window?.buy_quote),
-    soldUsd: inUsd(window?.sell_quote),
-    changeBps: bpsOrNull(window?.change_bps),
-  });
+  const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => {
+    // The two sides are of one rule: the quote coin's one price serves only a server that sends neither in dollars.
+    const ownRates = window?.buy_usd !== undefined || window?.sell_usd !== undefined;
+    return {
+      buyers: window?.buyers ?? null,
+      sellers: window?.sellers ?? null,
+      buys: window?.buys ?? null,
+      sells: window?.sells ?? null,
+      trades: window?.trades ?? null,
+      volumeUsd: window?.volume_usd ?? null,
+      boughtUsd: (ownRates ? window?.buy_usd : inUsd(window?.buy_quote)) ?? null,
+      soldUsd: (ownRates ? window?.sell_usd : inUsd(window?.sell_quote)) ?? null,
+      ownRates,
+      unpriced: window?.unpriced ?? null,
+      changeBps: bpsOrNull(window?.change_bps),
+    };
+  };
   const windows = frame.windows ?? null;
   const health = frame.health ?? null;
   const holderRead = frameHolders(frame);
@@ -163,7 +174,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
 /** `next` unless `current` is newer: stats are state, the newest checkpoint wins. The holder count and the proof of a trade keep their own dates. */
 export function newerStats(current: LiveCoinStats | null, next: LiveCoinStats): LiveCoinStats {
   if (!current) return next;
-  if (current.checkpoint > next.checkpoint) return current;
+  if (newestAnswer(current, next, (stats) => stats.checkpoint) === current) return current;
   return { ...next, holderRead: next.holderRead ?? current.holderRead, tradedSinceMs: Math.max(current.tradedSinceMs, next.tradedSinceMs) };
 }
 

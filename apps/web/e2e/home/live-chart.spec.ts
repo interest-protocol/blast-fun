@@ -12,7 +12,7 @@ import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 const path = `/coin/${encodeURIComponent(COINS.AUG!.coinType)}?range=live&interval=1s`;
 const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0")}`;
 
-async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full" } = {}) {
+async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true, flow = true } = {}) {
   const home = await openHome(t, { frame, path: "/", reducedMotion });
   const { page } = home;
   await page.evaluate((mode) => localStorage.setItem("blast.animations", JSON.stringify(mode)), animations);
@@ -31,6 +31,8 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
       socket.send(typeof message === "string" ? message.replaceAll("a".repeat(64), FIXTURE_DEPLOYMENT) : message);
     });
   });
+  // The last coin page had the buys and sells, so this one opens with their place.
+  if (flow) await page.addInitScript(() => localStorage.setItem("blast.coinFlow", "true"));
   // Home follows no pool, so the one fenced from here on is this coin's.
   fenced.clear();
   await page.goto(path, { waitUntil: "load" });
@@ -39,7 +41,7 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
   for (let tries = 0; tries < 40 && !fenced.size; tries++) await page.waitForTimeout(250);
   assert.ok(fenced.size, "the page follows the coin's pool");
   await page.waitForTimeout(500);
-  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1) });
+  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1), counted });
   await page.locator("[data-side][data-tier]").first().waitFor({ timeout: 5_000 });
   assert.ok((await floats(page)).length, "a trade stands beside the candle");
   assert.ok(traded.size && [...traded].every((pool) => fenced.has(pool)), "of the pool it follows");
@@ -50,7 +52,7 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
 const floats = (page: Page) => page.locator("[data-side][data-tier]").evaluateAll((all) =>
   all.filter((row) => row.checkVisibility({ visibilityProperty: true })).map((row) => ({ side: row.getAttribute("data-side"), text: row.textContent?.trim() ?? "", moving: getComputedStyle(row).animationName !== "none" })));
 
-const pressure = (page: Page) => page.locator("svg[aria-label^='Buying'] rect").first().getAttribute("width").then(Number);
+const pressure = (page: Page) => page.locator("[data-flow-bar] rect").first().getAttribute("width").then(Number);
 
 /** The plot's pixels, which hold its candles and no label. */
 const drawn = (page: Page) => page.locator("[data-kline-plot]").first().evaluate((plot) =>
@@ -97,7 +99,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const sold = await pressure(page);
     assert.ok(sold < before, `a sell lowers the buying side: ${before} to ${sold}`);
     await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "2000", trader: wallet(3), move: 1.04 });
-    await page.waitForFunction((width) => Number(document.querySelector("svg[aria-label^='Buying'] rect")?.getAttribute("width")) > width, sold);
+    await page.waitForFunction((width) => Number(document.querySelector("[data-flow-bar] rect")?.getAttribute("width")) > width, sold);
     await reads(page, capAt(1.04));
     const move = (value: string) => page.locator(`[data-kline-chart][data-price-move="${value}"]`).first().waitFor({ timeout: 5_000 });
     await move("up");
@@ -108,6 +110,47 @@ for (const frame of ["phone", "desktop"] as const) {
     await move("flat");
     assert.equal(sockets(), lines, "all of it on the line the page has");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "nothing reaches past the window");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: a trade the server has not counted yet adds nothing to the buys and sells, and moves nothing`, async (t) => {
+    const { page } = await openLive(t, frame, { counted: false });
+    const block = page.locator("[data-coin-flow]:visible").first();
+    const [text, box] = [await block.innerText(), await block.boundingBox()];
+    assert.match(text.replaceAll(/\s+/g, " "), /^5m \u2014 1h \u2014 6h \u2014 24h \u2014 Buys \u2014 Sells \u2014$/, "no count, and none made up from the trade");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
+    await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+    await page.waitForTimeout(400);
+    assert.equal(await block.innerText(), text);
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-coin-flow]")].some((flow) => /Buys 1\$.*Sells 2/.test(flow.textContent!)));
+    assert.deepEqual(await block.boundingBox(), box, "the server's count fills the places that were held");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: the buys and sells never come over a ticket on screen: the first answer decides for the next page`, async (t) => {
+    const { page } = await openLive(t, frame, { flow: false });
+    const block = page.locator("[data-coin-flow]:visible");
+    const tabs = page.locator(frame === "phone" ? '[aria-label="Market overview"]' : '[aria-label="Trade direction"]').first();
+    const place = await tabs.boundingBox();
+    const numbers = () => page.waitForFunction(() => /Buys \d/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""));
+    await numbers();
+    assert.equal(await block.count(), 0, "the numbers are here, and wait for the next page");
+    assert.deepEqual(await tabs.boundingBox(), place);
+    const remembered = (value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 15_000 });
+    await remembered("true");
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
+    await tabs.waitFor({ timeout: 30_000 });
+    const held = await tabs.boundingBox();
+    assert.ok(held!.y > place!.y + 100, "the next one has its place");
+    await remembered("false");
+    assert.deepEqual(await tabs.boundingBox(), held, "a page without numbers keeps the place it opened with");
+    await page.reload();
+    await tabs.waitFor({ timeout: 30_000 });
+    assert.equal(await block.count(), 0, "and the page after it opens without");
   });
 }
 

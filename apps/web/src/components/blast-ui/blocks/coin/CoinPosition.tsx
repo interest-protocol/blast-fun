@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { CoinFlowSkeleton } from "./CoinFlow.tsx";
 import { NEVER_BOUGHT, type HolderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -16,6 +17,9 @@ const PlacePosition = createContext<RefCallback<HTMLDivElement> | null>(null);
 // Open limit and DCA orders sit right under the position, wherever the position is placed.
 const OrdersHost = createContext<HTMLElement | null | undefined>(undefined);
 const PlaceOrders = createContext<RefCallback<HTMLDivElement> | null>(null);
+// The short windows sit above the ticket, and read the chart's own price and stream (`CoinFlowPlacement`).
+const FlowHost = createContext<HTMLElement | null>(null);
+const PlaceFlow = createContext<RefCallback<HTMLDivElement> | null>(null);
 
 function useSlotHost() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -31,6 +35,7 @@ function useSlotHost() {
 export function CoinPositionProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [host, place] = useSlotHost();
   const [ordersHost, placeOrders] = useSlotHost();
+  const [flowHost, placeFlow] = useSlotHost();
   // Measure only on departure. Neither account data nor the coin goes into storage.
   useEffect(() => {
     if (!host || !ordersHost) return;
@@ -76,7 +81,7 @@ export function CoinPositionProvider({ children }: Readonly<{ children: ReactNod
     };
   }, []);
   return <PlacePosition value={place}><PlaceOrders value={placeOrders}><PositionHost value={host}><OrdersHost value={ordersHost}>
-    {children}
+    <PlaceFlow value={placeFlow}><FlowHost value={flowHost}>{children}</FlowHost></PlaceFlow>
   </OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
 }
 
@@ -91,6 +96,19 @@ export function CoinPositionSlot({ preview = false }: Readonly<{ preview?: boole
       <SkeletonBox className={styles.ordersHold} />
     </div>
   </>;
+}
+
+/** The place above the trade panel for `CoinFlowPlacement`, at the height of what fills it. */
+export function CoinFlowSlot() {
+  const place = useContext(PlaceFlow);
+  const placed = useContext(FlowHost) !== null;
+  return place && <div ref={place} className={styles.flowSlot} data-flow-slot="">{!placed && <CoinFlowSkeleton />}</div>;
+}
+
+/** The short windows above the trade panel, or here, under the chart, where the ticket is a sheet. The stylesheet picks one before the page wakes. */
+export function CoinFlowPlacement({ children }: Readonly<{ children: ReactNode }>) {
+  const host = useContext(FlowHost);
+  return host ? createPortal(children, host) : <div className={styles.flowInline}>{children}</div>;
 }
 
 /** Places the coin's orders card under the position. Pages without a position slot show none. */

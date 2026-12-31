@@ -104,7 +104,7 @@ test("UI-01: the privacy eye is remembered; anything but true is off", () => {
   const storage = memory();
   writeShellPref(storage, "amountsHidden", true);
   assert.equal(storage.data.get(SHELL_PREF_KEYS.amountsHidden), "true");
-  assert.deepEqual(readShellPrefs(storage), { theme: "dark", amountsHidden: true, hideSmallBalances: true });
+  assert.deepEqual(readShellPrefs(storage), { theme: "dark", amountsHidden: true, hideSmallBalances: true, coinFlow: false });
   assert.equal(readShellPrefs(memory({ "blast.hideBal": '"true"' })).amountsHidden, false);
 });
 
@@ -127,8 +127,9 @@ test("UI-01: the root's attributes carry the preferences; system leaves data-the
     "data-theme-setting": "system",
     "data-amounts": "shown",
     "data-small-balances": "hidden",
+    "data-coin-flow-place": null,
   });
-  const prefs = { theme: "dark", amountsHidden: true, hideSmallBalances: true } as const;
+  const prefs = { theme: "dark", amountsHidden: true, hideSmallBalances: true, coinFlow: false } as const;
   const attributes = shellPrefAttributes(prefs);
   assert.equal(attributes["data-theme"], "dark");
   assert.deepEqual(shellPrefsFromAttributes((name) => attributes[name] ?? null), prefs);
@@ -136,17 +137,18 @@ test("UI-01: the root's attributes carry the preferences; system leaves data-the
 
 test("UI-01: the boot script (no flash) applies exactly what readShellPrefs reads, for every stored combination", () => {
   const cases = [undefined, '"light"', '"dark"', '"system"', "junk"].flatMap((theme) =>
-    [undefined, "true", "false", "1"].flatMap((hidden) => [undefined, "true", "false"].map((small) => ({ theme, hidden, small }))));
-  for (const { theme, hidden, small } of cases) {
+    [undefined, "true", "false", "1"].flatMap((hidden) => [undefined, "true", "false"].flatMap((small) => [undefined, "true", "false"].map((flow) => ({ theme, hidden, small, flow })))));
+  for (const { theme, hidden, small, flow } of cases) {
     const entries: Record<string, string> = {};
     if (theme) entries["blast.theme"] = theme;
     if (hidden) entries["blast.hideBal"] = hidden;
     if (small) entries["blast.hideSmallBalances"] = small;
+    if (flow) entries["blast.coinFlow"] = flow;
     const storage = memory(entries);
     const expected = Object.entries(shellPrefAttributes(readShellPrefs(storage))).filter(([, value]) => value !== null);
     const actual = boot(storage, 1440);
     actual.delete("data-applied-palette");
-    assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected), `${theme} ${hidden} ${small}`);
+    assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected), `${theme} ${hidden} ${small} ${flow}`);
   }
   // Blocked storage: the defaults, and a stale data-theme is replaced.
   assert.deepEqual(Object.fromEntries(boot(null, 1024)), {

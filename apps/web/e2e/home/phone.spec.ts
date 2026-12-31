@@ -752,6 +752,25 @@ test("phone: the profile menu opens Sound above the coin trade dock", async (t) 
   await page.getByRole("dialog", { name: "Sound", exact: true }).waitFor();
 });
 
+test("phone: the chart leaves a drag from the screen's left edge to the browser, for the swipe back", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
+  const plot = page.locator("[data-kline-plot]").first();
+  await plot.locator("canvas").first().waitFor();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    addEventListener("touchmove", (event) => { if (event.defaultPrevented) root.dataset.claimed = ""; });
+  });
+  const claims = async (x: number) => {
+    await page.evaluate(() => { delete document.documentElement.dataset.claimed; });
+    const box = (await plot.boundingBox())!;
+    await swipe(page, x, box.y + box.height / 2, 90, 0);
+    return page.evaluate(() => "claimed" in document.documentElement.dataset);
+  };
+  // The chart takes a while to listen after its first canvas; a drag further in says when it does.
+  await eventually(() => claims(120), "a drag further in to move the chart");
+  for (const x of [1, 12, 23]) assert.equal(await claims(x), false, `a drag from ${x} px is the browser's`);
+});
+
 test("phone: the shared header keeps Sound and notifications in the profile menu", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/settings", signedIn: true, reducedMotion: true });
   const header = page.locator("[data-shell-topbar]");

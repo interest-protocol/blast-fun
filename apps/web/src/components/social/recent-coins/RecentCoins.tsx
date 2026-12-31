@@ -150,10 +150,12 @@ function PendingRow() {
   return <div className={styles.pending} aria-hidden="true"><SkeletonBox className={styles.loading} /></div>;
 }
 
-function SavedCoins({ scope, coin }: Readonly<{ scope: string; coin: RecentCoin }>) {
+function SavedCoins({ scope, coin, raising }: Readonly<{ scope: string; coin: RecentCoin; raising: boolean }>) {
   const phone = usePhoneLayout();
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
+  // A phone's coin page gives this row's place to the coin. The visit is still saved, for Search and larger screens.
+  if (phone && !raising) return null;
   if (!history) return <PendingRow />;
   if (!history.coins.length) return null;
   return <CoinRail coin={coin} history={history} store={store} compact={phone} />;
@@ -167,7 +169,7 @@ export function RecentCoins({ raising = false, ...props }: CoinVisit & { raising
   useRecordVisit(coin, !raising);
   useEffect(() => { if (coin?.symbol) namePage(coin.symbol); }, [coin?.coinType, coin?.symbol]);
   return <div className={styles.recent} data-recent-coins="">
-    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} />
+    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} raising={raising} />
       : coin && <PendingRow />}
   </div>;
 }

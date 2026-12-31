@@ -75,14 +75,6 @@ export function latestCoinTapeCue(tape: SharedCoinTape, history: CoinTradeCue | 
   return latest ?? null;
 }
 
-/**
- * The newest swaps with none missing between them, newest first: across a gap they would not be the last trades. A live
- * swap is past its snapshot's last checkpoint, so only where the newest stretch began bounds it.
- */
-export function newestStretch({ data }: SharedCoinTape): readonly MarketCoinSwap[] {
-  return data ? data.swaps.filter((swap) => cursorCheckpoint(swap.cursor)! >= data.coverage[0].fromCheckpoint) : [];
-}
-
 /** One subscription drives the quiet recent list and the single foreground cue. */
 export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled: boolean): SharedCoinTape {
   const [tape, setTape] = useState<Tape | null>(null);

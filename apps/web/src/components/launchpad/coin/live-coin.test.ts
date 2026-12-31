@@ -20,7 +20,7 @@ function frame(checkpoint: number, extra: Record<string, unknown> = {}): CoinSta
   });
 }
 
-const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, boughtUsd: null, soldUsd: null, changeBps: null };
+const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: null };
 const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, devBoughtBps: null, devSoldBps: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null };
 
 // The wire type for a signed figure allows 80 characters, and the page draws these as percentages.
@@ -71,10 +71,10 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
     health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
-      "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", boughtUsd: null, soldUsd: null, changeBps: 180 },
-      "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", boughtUsd: null, soldUsd: null, changeBps: 322 },
-      "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volumeUsd: "9100.00", boughtUsd: null, soldUsd: null, changeBps: -45 },
-      "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volumeUsd: "8400.25", boughtUsd: null, soldUsd: null, changeBps: -2124 },
+      "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: 180 },
+      "6h": { buyers: 36, sellers: 15, buys: 74, sells: 23, trades: 97, volumeUsd: "11000.00", boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: 322 },
+      "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volumeUsd: "9100.00", boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: -45 },
+      "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volumeUsd: "8400.25", boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: -2124 },
     },
     volumeUsd: "8400.25", volumeComplete: false, changeBps: -2124,
   });

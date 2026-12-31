@@ -114,6 +114,19 @@ export function nextPoolTrade(coin: BoardCoin, now: number, { move = 1, ...trade
   return next;
 }
 
+/** What the server says of a launch's coin right after a trade: every window counted anew, this trade in it. */
+export function sentTradesFrame(coin: BoardCoin, { checkpoint, timestamp_ms, pool_key }: Readonly<{ checkpoint: number; timestamp_ms: number; pool_key: string }>) {
+  const trades = sent.get(coin.n) ?? [];
+  const quote = (side: string) => String(trades.filter((trade) => trade.side === side).reduce((sum, trade) => sum + BigInt(String(trade.quote_amount)), 0n));
+  const buys = trades.filter(({ side }) => side === "buy").length;
+  const window = { buys, sells: trades.length - buys, trades: trades.length, buy_quote: quote("buy"), sell_quote: quote("sell"), change_bps: null };
+  return {
+    type: "coin_stats", coin: coin.coinType, pool_key, checkpoint, timestamp_ms, cursor: `${checkpoint}:0:0:1`, price: trades[0]?.price,
+    quote_usd: { price: String(SUI_USD * 1e8), expo: -8, publish_time: Math.floor(timestamp_ms / 1_000), age_ms: 0 }, quote_decimals: "9",
+    windows: { "5m": window, "1h": window, "6h": window, "24h": window },
+  };
+}
+
 const busyWallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
 /** The busy chart's traders with a profile, by wallet: the first ten have a picture, the others the drawn default. The other 11 wallets have no name. */
 const BUSY_PEOPLE = new Map(([[2, "mika"], [3, "tidepool"], [5, "juno_k"], [6, "the_longest_name_yet"], [9, "sol_and_sea"], [11, "pepper"], [14, "nightowl"], [17, "rui"], [20, "goldie"], [23, "kato"], [12, "blobfish"], [15, "zed"], [18, "marble"], [21, "ferro"]] as const)
@@ -164,6 +177,18 @@ function poolCandles(request: RouteRequest): Response {
     return json(forCoin(busyCandles(whole, bound("from"), bound("to")), coin));
   }
   return json(forCoin(body, coin));
+}
+
+/** The coin's one series over its curve and its pool, which the block above the trade panel counts. The fixture has the current side. */
+function coinCandles(request: RouteRequest): Response {
+  const coin = [...request.live.board.coins.values()].find((c) => c.coinType === request.params.coinType);
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown coin" } }, 404);
+  const asked = request.url.searchParams.get("interval") ?? "1m";
+  const graduated = coin.lane === "graduated";
+  const { provenance, candles, migration } = candleFixtureBody(graduated ? "venue" : "curve", graduated ? "migrated" : "live",
+    { interval: (INTERVALS.has(asked) ? asked : "1m") as Parameters<typeof candleFixtureBody>[2]["interval"], limit: Number(request.url.searchParams.get("limit") ?? 500) },
+    Date.now(), { lagMs: 1_000 });
+  return json({ provenance, interval: asked, candles, migration });
 }
 
 /** Fixture cursors are bound to their launch. Rebind the same row position at both boundaries. */
@@ -255,6 +280,7 @@ export function coinMarketRoutes(): Route[] {
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/candles", handle: poolCandles },
     { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/trades", handle: poolTrades },
+    { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/candles", handle: coinCandles },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType/trades", handle: poolTrades },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/rewards", handle: launchRewards },
     { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/activity", handle: launchActivity },

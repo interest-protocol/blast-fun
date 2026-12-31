@@ -5,7 +5,7 @@ import { use, type ReactNode } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinLink } from "#web/lib/coin-link.ts";
 import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
-import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { CoinActions } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import type { ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -47,10 +47,10 @@ function usePoolCoinShare(coin: PoolCoin, units: PoolUnits | null, read: ChartPr
 }
 
 /**
- * The link row of a coin that trades in a pool with no Blast curve behind it, listed or graduated from a
- * presale: the share card first, as on a launched coin, from the figures the page already reads.
+ * The header actions of a coin that trades in a pool with no Blast curve behind it, listed or graduated from a
+ * presale: the share card as on a launched coin, from the figures the page already reads.
  */
-export function PoolCoinLinks({ coin, units, read, reading = false, shareMenu = null, links = [], follow, children }: Readonly<{
+export function PoolCoinActions({ coin, units, read, reading = false, shareMenu = null, follow, children }: Readonly<{
   coin: PoolCoin; units: PoolUnits | null;
   /** The very price read the header shows. */
   read: ChartPriceRead | null;
@@ -58,11 +58,11 @@ export function PoolCoinLinks({ coin, units, read, reading = false, shareMenu = 
   reading?: boolean;
   /** Share for a pool no chart follows, whose card could never fill its market cap. */
   shareMenu?: ReactNode;
-  links?: Parameters<typeof CoinProjectLinks>[0]["links"]; follow: ReactNode; children?: ReactNode;
+  follow: ReactNode; children?: ReactNode;
 }>) {
   const share = usePoolCoinShare(coin, units, read);
   // While the quote's rate is read, the card would freeze without its market cap.
   const rateReading = useCoinPriceCurrency()?.reading === true;
   const pending = !shareMenu && (reading || rateReading);
-  return <CoinProjectLinks links={links} share={shareMenu || pending ? null : share} sharePending={pending} follow={<>{shareMenu}{follow}</>}>{children}</CoinProjectLinks>;
+  return <CoinActions floating share={shareMenu || pending ? null : share} sharePending={pending} shareMenu={shareMenu} follow={follow}>{children}</CoinActions>;
 }
