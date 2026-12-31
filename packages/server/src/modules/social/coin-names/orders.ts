@@ -1,3 +1,4 @@
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   COIN_NAME_HOLD_MS,
@@ -9,6 +10,7 @@ import {
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
 import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+import type { RefundOwed } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 
 /**
@@ -308,24 +310,40 @@ export async function closeCoinNameForRefund(
   return rows[0] ?? null;
 }
 
+/** What is owed for a closed order, and the transaction recorded for it. Null when the order was never closed. */
+export async function readCoinNameRefund(orders: CoinNameOrders, id: string): Promise<(RefundOwed & Readonly<{ recorded: string | null }>) | null> {
+  const { rows } = await orders.read<{ buyer_address: string; amount_units: string; currency: OrderRow["currency"]; created_at: Date; refund_digest: string | null }>(
+    `SELECT buyer_address, amount_units, currency, created_at, refund_digest FROM mission_control_coin_name
+      WHERE id = $1::uuid AND refunded_at IS NOT NULL`,
+    [id],
+  );
+  const row = rows[0];
+  return row ? {
+    buyer: row.buyer_address, coinType: row.currency === "SUI" ? SUI_COIN_TYPE : USDC_COIN_TYPE,
+    amount: BigInt(row.amount_units), orderedAt: row.created_at, recorded: row.refund_digest,
+  } : null;
+}
+
 /**
- * The money of a closed order was sent, in this transaction. Saying so again with the
- * same digest changes nothing and answers the same, so a lost answer can be asked for
- * again. One transaction pays back one order. Null when no money was due, or this is
- * the order's own payment or another order's refund.
+ * The money of a closed order was sent, in this transaction, which `refundPayment`
+ * found to have paid it. Saying so again changes nothing and answers the same, so a
+ * lost answer can be asked for again, and another transaction corrects a wrong one.
+ * One transaction pays back one order, of a name or a boost. Null when the order was
+ * not closed, or this is another order's refund.
  */
 export async function recordCoinNameRefund(
   orders: CoinNameOrders,
   request: Readonly<{ id: string; digest: string }>,
 ): Promise<RefundedCoinName | null> {
-  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  // The same transaction recorded for two orders at once waits here, a boost's too (`recordPromotionRefund`).
+  await orders.read("SELECT pg_advisory_xact_lock(hashtext('refund:' || $1))", [request.digest]);
   const { rows } = await orders.write<RefundedCoinName>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name o
         SET refund_due = false, refund_digest = $2
-      WHERE o.id = $1::uuid AND (o.refund_due OR o.refund_digest = $2)
+      WHERE o.id = $1::uuid AND o.refunded_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM mission_control_coin_name other WHERE other.refund_digest = $2 AND other.id <> o.id)
-        AND NOT EXISTS (SELECT 1 FROM presale_sponsor_reservations r WHERE r.id = o.id AND r.digest = $2)
+        AND NOT EXISTS (SELECT 1 FROM mission_control_promoted_coin boost WHERE boost.refund_digest = $2)
       RETURNING o.id AS order_id, o.name, o.coin_key`,
     [request.id, request.digest],
   );

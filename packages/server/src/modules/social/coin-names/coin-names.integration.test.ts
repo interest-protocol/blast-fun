@@ -5,9 +5,12 @@ import { setTimeout } from "node:timers/promises";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 
+import { recordPromotionRefund } from "@blast/server/modules/social/promotions/orders.ts";
+import type { RefundOwed, RefundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
@@ -389,7 +392,10 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
   }, "coin-names-refund-test");
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-refund-test" });
-  const route = createAdminCoinNamesRoute(() => web);
+  /** What Sui says of a transaction, asked for what the buyer is owed. */
+  let sui: RefundPayment = "paid";
+  const asked: RefundOwed[] = [];
+  const route = createAdminCoinNamesRoute(() => web, async (_digest, owed) => { asked.push(owed); return sui; });
   const post = async (action: string, id: string, rest: object) => (await route(new Request("https://backend.test/api/admin/coin-names", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, order_id: id, ...rest }),
   }))).status;
@@ -419,7 +425,7 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     assert.equal(await post("refund", oldest, { note: "me too" }), 400, "only one operator is told to send the money");
     assert.equal(await post("refunded", oldest, { note: "returned" }), 400, "nor does an older admin page close it again");
     const due = await listed(oldest);
-    assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest], [true, true, "Jose sends 1 SUI", null], "listed below 207 newer orders that are owed too");
+    assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest], [false, true, "Not sent yet: Jose sends 1 SUI", null], "listed below 207 newer orders that are owed too");
     assert.equal((await list()).length, 208);
 
     // The name is free, and every way to it stays closed while the money is on its way back.
@@ -431,10 +437,17 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     assert.equal(recent.length, 0, "a refund is no hold they walked away from");
 
     assert.equal(await sent(oldest, "not a digest"), 400);
-    assert.equal(await sent(oldest, DIGEST), 400, "that is the payment, not its refund");
+    for (const [answer, status] of [["not_paid", 400], ["unknown", 503]] as const) {
+      sui = answer;
+      assert.equal(await sent(oldest, SECOND_DIGEST), status, answer);
+      assert.equal((await listed(oldest))?.refund_due, true, "and it stays open");
+    }
+    assert.deepEqual([asked[0]?.buyer, asked[0]?.coinType, asked[0]?.amount], [BUYER, SUI_COIN_TYPE, 1_000_000_000n]);
+    sui = "paid";
     assert.equal(await sent(oldest, SECOND_DIGEST), 200);
-    assert.equal(await sent(oldest, SECOND_DIGEST), 200, "a lost answer can be asked for again");
-    assert.equal(await sent(oldest, THIRD_DIGEST), 400, "a second refund does not replace the first");
+    sui = "unknown";
+    assert.equal(await sent(oldest, SECOND_DIGEST), 200, "a lost answer can be asked for again, also while Sui can't be read");
+    sui = "paid";
     const done = await listed(oldest);
     assert.deepEqual([done?.owes_attention, done?.refund_due, done?.refund_digest], [false, false, SECOND_DIGEST]);
 
@@ -444,7 +457,20 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     assert.equal(await post("refunded", third, { note: "returned 1 SUI" }), 200);
     const before = await listed(third);
     assert.deepEqual([before?.owes_attention, before?.refund_due, before?.refund_note], [false, false, "returned 1 SUI"]);
-    assert.equal(await sent(third, FOURTH_DIGEST), 400);
+    // The transaction can still be added, and one that belongs to a boost cannot.
+    await web.query(
+      `INSERT INTO mission_control_promoted_coin (coin_key, buyer_address, amount_mist, price_version, hours, state, refund_started_at, refund_note, refunded_at, refund_digest)
+       VALUES ($1, $2, 1, 'v', 24, 'expired', now(), 'n', now(), $3)`, [CURVE, BUYER, THIRD_DIGEST]);
+    assert.equal(await sent(third, THIRD_DIGEST), 400, "a boost was paid back with it");
+    await web.query("UPDATE mission_control_coin_name SET currency = 'USDC' WHERE id = $1::uuid", [third]);
+    assert.equal(await sent(third, FOURTH_DIGEST), 200);
+    assert.equal(asked.at(-1)?.coinType, USDC_COIN_TYPE, "an order from before names cost SUI is paid back in USDC");
+    // A wrong transaction can be corrected, and is free for its own order.
+    assert.equal(await sent(third, DIGEST), 200);
+    assert.equal(await sent(second, FOURTH_DIGEST), 200);
+    const { rows: [boost] } = await web.query<{ id: string }>("SELECT id FROM mission_control_promoted_coin");
+    await assert.rejects(web.query("UPDATE mission_control_coin_name SET refund_digest = $1 WHERE id = $2::uuid", [FOURTH_DIGEST, third]), /refund_digest/);
+    assert.equal(await withTransaction(web, (transaction) => recordPromotionRefund(transaction.forModule("launchpad-promoted"), { id: boost!.id, digest: FOURTH_DIGEST, now }), { label: "coin-names-refund-test" }), null, "nor does a boost take a name's");
   } finally {
     await web.end();
     await database.drop();

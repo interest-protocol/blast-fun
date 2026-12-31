@@ -652,8 +652,8 @@ export async function readPromotionRefund(orders: PromotedOrders, id: string): P
  * The money of a closed order was sent, in this transaction, which `refundPayment`
  * found to have paid it. Saying so again changes nothing and answers the same, so a
  * lost answer can be asked for again, and another transaction corrects a wrong one.
- * One transaction pays back one order. Null when the order was not closed, or this is
- * another order's refund.
+ * One transaction pays back one order, of a boost or a coin name. Null when the order
+ * was not closed, or this is another order's refund.
  */
 export async function recordPromotionRefund(
   orders: PromotedOrders,
@@ -667,6 +667,7 @@ export async function recordPromotionRefund(
         SET refunded_at = CASE WHEN refund_digest = $2 THEN refunded_at ELSE $3::timestamptz END, refund_digest = $2
       WHERE id = $1::uuid AND refund_started_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM mission_control_promoted_coin other WHERE other.refund_digest = $2 AND other.id <> $1::uuid)
+        AND NOT EXISTS (SELECT 1 FROM mission_control_coin_name name WHERE name.refund_digest = $2)
       RETURNING ${COLUMNS}`,
     [request.id, request.digest, request.now],
   );

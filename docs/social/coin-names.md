@@ -26,10 +26,13 @@ the order shows as owed:
 2. **Send the refund** from the treasury, in the coin the order was paid in. An order whose
    `mission_control_coin_name.currency` is USDC is refunded in USDC.
 3. **Record it:** `POST` `{ "action": "refund_sent", "order_id": …, "digest": … }` with the
-   refund's transaction, one transaction for each order. This one is safe to repeat.
+   refund's transaction, one transaction for each order. Blast looks it up on Sui, as for
+   [boosts](promoted-coins.md#refund-by-hand).
 
-Until step 3 the order stays on top of the list as owed. Before sending the money of an
-order closed earlier, look in the treasury's transactions whether it went out already.
+Until step 3 the order stays on top of the list with `refund_due: true`. The admin website
+shows it as refunded, with a note that starts "Not sent yet", so that nobody pays it twice.
+Before sending the money of an order closed earlier, look in the treasury's transactions
+whether it went out already.
 
 The website's own button marks an order refunded in one step, for money that was sent
 before. Until it is pressed, the order can still turn into a name.
