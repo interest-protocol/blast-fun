@@ -163,8 +163,11 @@ const keyOf = (coinType: string) => {
   }
 };
 const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.p, stat.w, stat.a]);
-/** Also when the price and the stream's totals were seen: a page needs the time of an unchanged figure too. A read's total is told without. */
-const shownDated = ({ stat, said }: Dated) => JSON.stringify([shown(stat), stat.at.m ?? stat.t, stat.at.c ?? stat.t, HOME_WINDOWS.map((window) => said?.w[window]?.[1])]);
+/**
+ * Also when the price and the stream's totals were seen, and that a stream has the coin (`k`): a page needs the time of an
+ * unchanged figure too. A read's total is told without.
+ */
+const shownDated = ({ stat, said }: Dated) => JSON.stringify([shown(stat), stat.k > 0, stat.at.m ?? stat.t, stat.at.c ?? stat.t, HOME_WINDOWS.map((window) => said?.w[window]?.[1])]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
