@@ -176,6 +176,11 @@ for (const frame of ["phone", "desktop"] as const) {
     health.resolve();
     if (frame === "phone") await header.getByRole("button", { name: /^Service status/ }).waitFor({ timeout: 30_000 });
     assert.deepEqual(await places(), before, "the buttons beside a service warning");
+    if (frame === "desktop") return;
+    // The smallest phone has the ticker alone, beside the warning and two marks.
+    await page.setViewportSize({ width: 320, height: 640 });
+    const ticker = await header.locator("[data-page-head] .ticker:visible").first().evaluate((node) => [node.scrollWidth > node.clientWidth, getComputedStyle(node).textOverflow]);
+    assert.deepEqual(ticker, [true, "ellipsis"], "a ticker without room ends in dots");
   });
 }
 

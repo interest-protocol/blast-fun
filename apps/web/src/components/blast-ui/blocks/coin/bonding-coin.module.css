@@ -1932,7 +1932,8 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName > [data-copy-value] { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
-  .headerStatus { display: block; grid-area: status; align-self: center; }
+  /* The icon has air of its own in its 44px, so the gap before it goes to the name. */
+  .headerStatus { display: block; grid-area: status; align-self: center; margin-inline-start: -.5rem; }
   /* It takes back the gap of the status, which is empty nearly always. */
   .headerActions { margin-inline: -.5rem -.75rem; }
   .headerActions .projectLink { color: var(--ink); }
@@ -1969,7 +1970,7 @@ button.headerChecks { cursor: pointer; }
 /* The narrowest phones: the ticker alone names the coin. */
 @media (max-width: 359px) {
   .page[data-coin-page] .terminalHeader .coinName[data-has-symbol] :is(.coinNameText, .secondaryCoinSymbol) { display: none; }
-  .page[data-coin-page] .terminalHeader .mobileCoinSymbol { display: inline; }
+  .page[data-coin-page] .terminalHeader .mobileCoinSymbol { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .headerPrice .quoteLead strong { font-size: 1.25rem; }
 }
 /* A short phone, by its screen and not its window, which grows as the browser's bars slide away: the figures are one
