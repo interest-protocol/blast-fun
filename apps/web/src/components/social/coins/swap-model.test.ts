@@ -1,7 +1,7 @@
 import { DEFAULT_PERCENTS } from "#web/components/blast-ui/preset-prefs.ts";
 import { tradedToast } from "../trade/trade-result.ts";
 import { IDLE_TRADE_QUOTE, tradeRequestKey, type TradeQuoteSnapshot } from "#web/components/social/trade/trade-quotes.ts";
-import { amountProblem, CANT_TRADE, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
+import { CANT_TRADE, EMPTY_TRADE_AMOUNT, parseAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, typedProblem } from "#web/components/social/trade/trade-ticket.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,6 +11,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 
 import { priceText, type WalletCoinView } from "./coin-model";
 
+import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { canTrade, curveBuyOf, coinQuoteFacts, coinQuoteFees, ecosystemCoinViews, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, routeFees, salePair, spentText, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -115,75 +116,55 @@ test("USD text keeps cents, rounded down, and rejects anything that is not a pla
   assert.equal(usdText("1e9"), "—");
 });
 
-test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exact atoms; a keystroke visibly leaves it", () => {
-  const max = sellPresetAmount("max", SUI);
-  assert.deepEqual(max, { typed: "412.38", mode: "all", unit: "token" });
-  assert.equal(tokenAmountAtoms(max, SUI), SUI.atoms, "the whole balance's exact atoms");
+test("R3-33-AC-4 (defect 8): a pick writes its share out to the last atom, and that text is what is traded", () => {
+  assert.deepEqual(sellPresetAmount("max", SUI), { typed: "412.38", whole: true });
+  assert.deepEqual(sellPresetAmount("25", SUI), { typed: "103.095" });
+  assert.deepEqual(sellPresetAmount("50", USDC), { typed: "430" });
   // Astra, 2026-12-31: Max said 1.234567 and paid 1.234567891. The field shows every digit the trade sells.
-  const dusty = { ...SUI, atoms: 412_380_000_123n };
-  assert.equal(sellPresetAmount("max", dusty).typed, "412.380000123");
-  assert.equal(tokenAmountAtoms(sellPresetAmount("max", dusty), dusty), 412_380_000_123n);
-  // An exact balance's Max (the coin page, Home's wallet swap) reads and sells the same.
-  const nogas = { ...SUI, decimals: 9, atoms: 4_583_904_703_412n };
-  const exactMax = exactMaxAmount(nogas);
-  assert.equal(exactMax.typed, "4,583.904703412");
-  assert.equal(tokenAmountAtoms(exactMax, nogas), 4_583_904_703_412n);
-  assert.equal(selectedSellPreset(exactMax, nogas, DEFAULT_PERCENTS), "max");
-  assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, [10, 33, 90]), "33");
-  assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, DEFAULT_PERCENTS), null, "a share off the row marks none of its picks");
+  for (const [atoms, typed] of [[412_380_000_123n, "412.380000123"], [4_583_904_703_412n, "4,583.904703412"], [5n, "0.000000005"], [0n, "0"], [2n ** 64n - 1n, "18,446,744,073.709551615"]] as const) {
+    const coin = { ...SUI, atoms };
+    const max = sellPresetAmount("max", coin);
+    assert.deepEqual([max.typed, parseAtoms(max.typed, 9)], [typed, atoms]);
+    if (atoms > 0n) assert.equal(selectedSellPreset(max, coin, DEFAULT_PERCENTS), "max");
+    // A balance read later never makes it more: the pick is only no longer all of it.
+    assert.deepEqual([parseAtoms(max.typed, 9), selectedSellPreset(max, { ...coin, atoms: atoms * 10n + 1n }, DEFAULT_PERCENTS)], [atoms, null]);
+  }
+  const coin = { ...SUI, atoms: 4_583_904_703_412n };
+  assert.equal(selectedSellPreset(sellPresetAmount("33", coin), coin, [10, 33, 90]), "33");
+  assert.equal(selectedSellPreset(sellPresetAmount("33", coin), coin, DEFAULT_PERCENTS), null, "a share off the row marks none of its picks");
   // 40% and 60% of three atoms are both one atom: the press on 60% never marks 40%.
-  assert.equal(selectedSellPreset(sellPresetAmount("60", { ...nogas, atoms: 3n }), { ...nogas, atoms: 3n }, [40, 60, 90]), null);
-  // A positive balance never reads "0".
-  const dust = { ...SUI, decimals: 9, atoms: 5n };
-  assert.equal(exactMaxAmount(dust).typed, "0.000000005");
-  assert.equal(tokenAmountAtoms(exactMaxAmount(dust), dust), 5n);
-  assert.equal(exactMaxAmount({ ...dust, atoms: 0n }).typed, "0");
-// Editing dust keeps it: the last digit changes without the field falling to zero.
-assert.equal(typedAmount("0.000000004").typed, "0.000000004");
-assert.equal(tokenAmountAtoms(typedAmount("0.000000004"), dust), 4n);
-// Delete the last digit, then type another: the zero prefix survives, so the value stays 4 atoms.
-assert.equal(typedAmount("0.00000000").typed, "0.00000000");
-assert.equal(typedAmount("0.00000000" + "4").typed, "0.000000004");
-assert.equal(tokenAmountAtoms(typedAmount("0.000000004"), dust), 4n);
-  // Typing replaces the mode: the field is what was typed, nothing is re-read from the balance.
-  const typed = typedAmount("412.385");
-  assert.deepEqual(typed, { typed: "412.385", mode: "typed", unit: "token" });
-  assert.equal(tokenAmountAtoms(typed, SUI), 412_385_000_000n);
-  // Both trade surfaces preserve the selected percentage down to integer atoms.
-  assert.deepEqual(sellPresetAmount("25", SUI), { typed: "103.095", mode: "typed", unit: "token" });
-  assert.deepEqual(sellPresetAmount("50", USDC), { typed: "430", mode: "typed", unit: "token" });
-  assert.equal(tokenAmountAtoms(EMPTY_TRADE_AMOUNT, SUI), null);
-  assert.equal(tokenAmountAtoms(typedAmount("0"), SUI), 0n);
+  assert.equal(selectedSellPreset(sellPresetAmount("60", { ...coin, atoms: 3n }), { ...coin, atoms: 3n }, [40, 60, 90]), null);
+  // Editing dust keeps it: the zeros stay while its last digit changes.
+  assert.deepEqual(["0.00000000", "0.000000004"].map((text) => typedAmount(text).typed), ["0.00000000", "0.000000004"]);
+  assert.deepEqual(typedAmount("412.385"), { typed: "412.385" }, "typed over, it is no Max any more");
 });
 
 // Astra, 2026-12-31: on a coin without decimals 1.5 became 15, 1e-3 gave 13 and -5 gave 5.
-for (const [raw, decimals, shown, reason] of [
-  ["1.5", 0, "1.5", "Use fewer decimals"], ["1.2345678", 6, "1.2345678", "Use fewer decimals"], ["1e-3", 9, "1e-3", "Enter a plain number, like 12.5"],
-  ["-5", 9, "-5", "Enter an amount above zero"], ["-1,000", 9, "-1000", "Enter an amount above zero"], ["12abc", 9, "12abc", "Enter a plain number, like 12.5"],
-  ["$1,500", 9, "$1500", "Enter a plain number, like 12.5"], ["1.2.3", 9, "1.2.3", "Enter a plain number, like 12.5"],
+for (const [raw, decimals, reason] of [
+  ...ODD_AMOUNTS.map(([text, words]) => [text, 6, words] as const),
+  ["1.5", 0, "Use fewer decimals"], ["-1,000", 9, "Remove the comma"], ["$1,500", 9, "Remove the comma"], ["1.2.", 9, "Enter a plain number, like 12.5"],
+  ["1,2,3", 9, "Remove the comma"], ["1,2.3", 9, "Remove the comma"], ["1 234,56", 9, "Remove the comma"], ["99999999999999999999", 0, "Enter a smaller amount"],
 ] as const) {
   test(`${raw} on a coin with ${decimals} decimals is shown and refused, never read as another amount`, () => {
-    const field = typedAmount(raw);
-    assert.equal(field.typed, shown);
-    assert.equal(tokenAmountAtoms(field, { atoms: 0n, decimals }), null);
-    const { enabled, block } = cta({ atoms: null, problem: amountProblem(field, decimals) });
+    const { typed } = typedAmount(raw);
+    assert.equal(typed.replaceAll(",", ""), raw.replaceAll(",", ""));
+    assert.equal(parseAtoms(typed, decimals), null);
+    const { enabled, block } = cta({ atoms: null, problem: typedProblem(typed, decimals) });
     assert.deepEqual([enabled, block], [false, { reason, field: "pay", tone: "wrong" }]);
   });
 }
 
 test("an amount on its way is no mistake, and reads as the number so far", () => {
-  const read = (raw: string) => { const field = typedAmount(raw); return [field.typed, tokenAmountAtoms(field, { atoms: 0n, decimals: 6 }), amountProblem(field, 6)]; };
-  assert.deepEqual(["", ".", "1.", "007", "1,0005", "0.0", " 12 "].map(read), [
-    ["", null, null], ["0.", 0n, null], ["1.", 1_000_000n, null], ["7", 7_000_000n, null], ["10,005", 10_005_000_000n, null], ["0.0", 0n, null], ["12", 12_000_000n, null],
+  const read = (raw: string) => { const { typed } = typedAmount(raw); return [typed, parseAtoms(typed, 6), typedProblem(typed, 6)]; };
+  assert.deepEqual(["", ".", "1.", "007", "10005", "10,005", "0.0"].map(read), [
+    ["", null, null], ["0.", 0n, null], ["1.", 1_000_000n, null], ["7", 7_000_000n, null], ["10,005", 10_005_000_000n, null], ["10,005", 10_005_000_000n, null], ["0.0", 0n, null],
   ]);
-  assert.equal(amountProblem(sellPresetAmount("max", SUI), 0), null, "a preset is never typed");
-  assert.equal(tokenAmountAtoms(typedAmount("99999999999999999999"), { atoms: 0n, decimals: 0 }), 99999999999999999999n, "over any balance, which the button says");
 });
 
 test("R3-33-AC-2: the flip swaps the pair and sells what the quote gave, rounded so flipping back does not drift", () => {
-  assert.deepEqual(flippedField(341_997_073n, 6), { typed: "342", mode: "typed", unit: "token" });
-  assert.deepEqual(flippedField(99_999_146_198n, 9), { typed: "100", mode: "typed", unit: "token" });
-  assert.deepEqual(flippedField(2_099_993n, 6), { typed: "2.1", mode: "typed", unit: "token" });
+  assert.deepEqual(flippedField(341_997_073n, 6), { typed: "342" });
+  assert.deepEqual(flippedField(99_999_146_198n, 9), { typed: "100" });
+  assert.deepEqual(flippedField(2_099_993n, 6), { typed: "2.1" });
   assert.deepEqual(flippedField(null, 9), EMPTY_TRADE_AMOUNT);
   assert.deepEqual(pairFor("sui"), { in: "sui", out: "usdc" });
   assert.deepEqual(pairFor("usdc"), { in: "usdc", out: "sui" });
@@ -542,7 +523,7 @@ test("quote figures stay authoritative when wallet prices disagree and amounts e
   assert.equal(before.out.text, after.out.text);
   assert.equal(before.out.text, "123.45");
   assert.equal(typedAmount("9,007,199,254,740,993").typed, "9,007,199,254,740,993");
-  assert.equal(tokenAmountAtoms(typedAmount("9007199254740993"), { atoms: 0n, decimals: 0 }), 9007199254740993n);
+  assert.equal(parseAtoms(typedAmount("9007199254740993").typed, 0), 9007199254740993n);
 });
 
 test("a held coin is verified by the wallet's own read, and by the coin list where that read does not say", () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, keeperSui, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderNetworkFee, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
+import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, evenSplit, keeperSui, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderNetworkFee, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
 import { parseTradeAmount } from "../amount.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
@@ -150,7 +150,7 @@ test("a DCA runs as often as every minute, in the counts Aftermath's contract ta
   const asks = (over: Partial<typeof dca>) => dcaBlock(market, { ...dca, ...over }, funds(null))?.reason ?? null;
   assert.equal(asks({ everyMs: 60_000 }), null);
   assert.equal(asks({ everyMs: 0 }), "Set how often to buy");
-  assert.equal(asks({ trades: 255, amount: 100n * SUI }), null);
+  assert.equal(asks({ trades: 255, amount: 102n * SUI }), null);
   assert.equal(asks({ everyMs: Number.NaN }), "Time between buys needs a whole number");
   assert.equal(asks({ everyMs: 400 * 86_400_000 }), "Set a year or less");
   for (const trades of [0, 1, 256, Number.NaN]) assert.equal(asks({ trades }), "Set 2 to 255 buys");
@@ -229,7 +229,7 @@ test("a DCA limit too small to hold blocks the order; it never leaves the reques
   const held = funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: 5_000_000n, spendable: 5_000_000n });
   assert.equal(dcaBlock(market, draft, held)?.reason, "Each sell is too small");
   assert.equal(dcaBlock(market, { ...draft, limit: null, limitOn: false }, held)?.reason, "Not enough JOEY for $0.10 a sell");
-  const enough = { ...draft, amount: 100_000_000_000_000n };
+  const enough = { ...draft, amount: 102_000_000_000_000n };
   assert.equal(dcaBlock(market, enough, { ...held, balance: enough.amount, spendable: enough.amount }), null);
   assert.ok(dcaRequest(market, enough, wallet, null).strategy, "a limit that passes is in the request");
 });
@@ -243,6 +243,30 @@ test("each trade of a DCA is worth at least $0.10, on both sides, once its price
   assert.deepEqual([says("buy", 890_000_000n), says("buy", 895_000_000n)], ["Each buy needs at least $0.10", null]);
   assert.deepEqual([says("sell", 1_785_000_000_000n), says("sell", 1_786_000_000_000n)], ["Each sell needs at least $0.10", null]);
   assert.equal(says("buy", 1_000_000n, { ...market, quoteUsd: null }), null, "no price, no claim");
+});
+
+// Astra, 2026-12-31: nine of a coin without decimals over five sells sold five of them, and nothing said so.
+test("a DCA spends the whole total it shows: one that does not split evenly offers the one that does", () => {
+  const whole = { ...market, decimals: 0 };
+  const held = funds(null, { pay: { symbol: "JOEY", decimals: 0 }, balance: 10n ** 12n, spendable: 10n ** 12n });
+  const draft = { ...dca, side: "sell" as const, amount: 1_000_000_004n };
+  const block = dcaBlock(whole, draft, held);
+  assert.deepEqual([block?.reason, block?.fix], ["Use 1,000,000,000\u00a0JOEY for 5 equal sells", 1_000_000_000n]);
+  assert.equal(dcaBlock(whole, { ...draft, amount: block!.fix! }, held), null, "one press settles it");
+  assert.equal(dcaBlock(market, { ...dca, amount: SUI + 1n }, funds(20n * SUI))?.fix, SUI, "an atom counts too");
+  // Every total that may go is allocated to the last atom.
+  for (let atoms = 60_000_000n; atoms < 60_000_020n; atoms += 1n) for (const trades of [2, 3, 7, 255]) {
+    const next = { ...dca, trades, amount: atoms * 1_000n + atoms % 11n };
+    const says = dcaBlock(market, next, funds(200n * SUI));
+    assert.equal(says === null, next.amount % BigInt(trades) === 0n);
+    const amount = says?.fix ?? next.amount;
+    assert.equal(dcaRequest(market, { ...next, amount }, wallet, null).allocateCoinAmount, amount);
+  }
+  for (const trades of [0, Number.NaN, Number.POSITIVE_INFINITY, 256]) assert.equal(evenSplit(9n, trades), 9n);
+  // What it offers for want of gas splits evenly too.
+  const short = dcaBlock(market, { ...dca, trades: 7, amount: 3n * SUI }, funds(3n * SUI, { keeper: keeperSui(7) }));
+  assert.ok(short?.fix && short.reason.endsWith("keep the rest for gas"));
+  assert.equal(short.fix % 7n, 0n);
 });
 
 test("a wallet too small for its DCA says so whatever is typed, never to enter more", () => {
@@ -293,7 +317,9 @@ test("an amount no transaction can carry says so; a number still being typed doe
 test("typed market caps accept suffixes", () => {
   assert.equal(parseCap("20k"), 20_000);
   assert.equal(parseCap("$1.5M"), 1_500_000);
-  assert.equal(parseCap("abc"), null);
+  assert.equal(parseCap("1,500,000"), 1_500_000);
+  for (const odd of ["abc", "1,2,3m", "1,5", "1 500", "1e6", "-5"]) assert.equal(parseCap(odd), null, odd);
+  for (const odd of ["1e1", "0x10", "1,0", "1.2.3", " ", "-5"]) assert.equal(capAway(100, "sell", odd), null, odd);
 });
 
 test("a switched-on stop loss or DCA limit with no cap blocks the order instead of dropping it", () => {

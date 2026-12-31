@@ -54,7 +54,8 @@ const GROUPED = /^[1-9]\d{0,2}(,\d{3})+$/;
  * decimal mark (`0,5`).
  */
 export function parseTradeAmount(text: string, decimals: number): ParsedAmount {
-  let trimmed = text.trim();
+  // "1." is 1 on its way to 1.5; "1.2." is nothing.
+  let trimmed = text.trim().replace(/^([\d,]*)\.$/, "$1");
   if (!trimmed) return { ok: false, reason: "empty" };
   if (trimmed.includes(",")) {
     const [whole = "", ...rest] = trimmed.split(".");

@@ -115,7 +115,7 @@ test("typed amounts: grouped as typed, at most six places, parsed to exact atoms
   assert.equal(numIn(""), 0);
   assert.equal(parseAtoms("100", 6), 100_000_000n);
   assert.equal(parseAtoms("1,000.123456", 6), 1_000_123_456n);
-  assert.equal(parseAtoms("0.1234567", 6), 123_456n, "extra places are dropped, never rounded up");
+  assert.equal(parseAtoms("0.1234567", 6), null, "more places than the coin has are refused, never cut off");
   assert.equal(parseAtoms("412.38", 9), 412_380_000_000n);
   assert.equal(parseAtoms("", 6), null);
   assert.equal(parseAtoms(".", 6), null);

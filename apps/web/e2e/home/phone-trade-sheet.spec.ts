@@ -72,6 +72,29 @@ test("the amount is typed on the sheet's own keys, and the button says what it s
   assert.equal(await field.inputValue(), "12.5");
 });
 
+test("a figure put in the middle of the amount stays there, and a paste is never read as more than it says", async (t) => {
+  const { page, sheet, type } = await openSheet(t, "AUG");
+  const field = sheet.locator("input[data-keypad]").first();
+  const pick = (from: number, to: number) => field.evaluate((input: HTMLInputElement, [start, end]) => { input.focus(); input.setSelectionRange(start!, end!); }, [from, to]);
+  await type("123");
+  await pick(1, 1);
+  await type("45");
+  assert.equal(await field.inputValue(), "14,523");
+  await page.keyboard.type("6");
+  assert.equal(await field.inputValue(), "145,623", "a real keyboard goes on from there");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const paste = async (text: string) => { await page.evaluate((copied) => navigator.clipboard.writeText(copied), text); await page.keyboard.press("Control+V"); };
+  await pick(0, 7);
+  await paste("9.00");
+  await sheet.getByRole("button", { name: "Buy $9 of AUG" }).waitFor();
+  await pick(0, 1);
+  await paste("1,5");
+  await sheet.getByRole("button", { name: "Enter a plain number, like 12.5" }).waitFor();
+  await pick(0, 99);
+  await paste("1,5");
+  await sheet.getByRole("button", { name: "Buy $1.50 of AUG" }).waitFor();
+});
+
 test("two thumbs over each other type in the order they landed, and a percent keeps its decimal mark", async (t) => {
   const { page, sheet, type } = await openSheet(t, "MOON");
   const field = sheet.locator("input[data-keypad]").first();

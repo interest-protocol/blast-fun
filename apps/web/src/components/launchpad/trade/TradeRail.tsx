@@ -367,7 +367,7 @@ function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, co
     selected={(percents) => pickedTradePreset(state.input.amount, amount.balance, amount.decimals, percents)}
     disabled={!ready || !amount.editable || amount.balance === null} off={() => !amount.balance} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
-    controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
+    controller.edit({ ...state.input, amount: preset === null ? "" : tradePresetAmount(preset, amount.balance, amount.decimals) });
   }} />;
 }
 

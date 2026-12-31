@@ -116,7 +116,7 @@ export function flippedField(amountOut: bigint | null, decimals: number): TradeA
   const scale = 10n ** BigInt(decimals);
   const unit = amountOut >= 100n * scale ? scale : decimals >= 2 ? scale / 100n : 1n;
   const rounded = ((amountOut + unit / 2n) / unit) * unit;
-  return { typed: atomsToField(rounded > 0n ? rounded : amountOut, decimals), mode: "typed", unit: "token" };
+  return { typed: atomsToField(rounded > 0n ? rounded : amountOut, decimals) };
 }
 
 // ---------- the pair ----------
@@ -490,7 +490,7 @@ export function swapCta(input: Readonly<{
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
   atoms: bigint | null;
-  /** What is typed is no amount at all (`amountProblem`). */
+  /** What is typed is no amount at all (`typedProblem`). */
   problem?: TradeBlock | null;
   snapshot: TradeQuoteSnapshot;
   nowMs: number;

@@ -45,7 +45,8 @@ function kept(drafts: Drafts, now: QuickPercents): QuickPercents {
 /**
  * The shares of what you pay with, at the end of a trade form's line: three percents of the trader's own,
  * and Max. Edit turns the three into fields in the same place. A typed percent fills the amount at once and
- * stays as a pick on every trade form; one that cannot (0, 150, 1.5) is red and says what can. Without
+ * stays as a pick on every trade form; one that cannot (0, 150, 1.5) is red, says what can, and empties the amount,
+ * so the 15% typed on the way to 150 is never left ready to trade. Without
  * `onPick` they only hold their place while the form loads. Over a form's own keypad they are keys too: boxes, with
  * the pencil in a column of its own.
  */
@@ -56,7 +57,8 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
   /** A pick with nothing behind it. */
   off?(pick: AmountPick): boolean;
   disabled?: boolean;
-  onPick?(pick: AmountPick): void;
+  /** Null: what is typed is no share, so there is no amount. */
+  onPick?(pick: AmountPick | null): void;
 }>) {
   const [percents, save] = useQuickPercents();
   const [drafts, setDrafts] = useState<Drafts | null>(null);
@@ -71,7 +73,7 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
     if (!drafts || !/^[\d.,-]{0,5}$/.test(text)) return;
     setDrafts([at === 0 ? text : drafts[0], at === 1 ? text : drafts[1], at === 2 ? text : drafts[2]]);
     const pick = pickOf(text);
-    if (pick && !off?.(pick)) onPick?.(pick);
+    onPick?.(pick && !off?.(pick) ? pick : null);
   }
   function done() {
     if (!drafts || locked) return;

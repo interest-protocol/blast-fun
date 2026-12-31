@@ -5,15 +5,32 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { window } = installTestDom();
 Object.assign(globalThis, { InputEvent: window.InputEvent });
-const { act } = await import("react");
+const { act, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { KeypadExample } = await import("./Keypad.example.client.tsx");
+const { FieldBox, FieldBoxInput } = await import("./Field.tsx");
+const { Keypad } = await import("./Keypad.tsx");
+const { KeypadContext } = await import("./keypad-field.ts");
+const { decimalFieldProps } = await import("#web/lib/decimal-input.ts");
+
+/** An order's form: an amount of 50 and a market cap of 900 over one pad. */
+function TwoFields() {
+  const root = useRef<HTMLDivElement>(null);
+  const [values, setValues] = useState(["50", "900"]);
+  return <KeypadContext value>
+    <div ref={root}>
+      {values.map((value, at) => <FieldBox key={at} surface="toolbar"><FieldBoxInput aria-label={`Field ${at}`} inputMode="decimal" value={value}
+        {...decimalFieldProps((next) => setValues((now) => now.map((one, index) => index === at ? next : one)))} /></FieldBox>)}
+      <Keypad form={() => root.current} />
+    </div>
+  </KeypadContext>;
+}
 
 /** The pad under a field that starts at 50, and the ways to press a key. */
-async function pad(t: import("node:test").TestContext, disabled = false, still?: () => boolean) {
+async function pad(t: import("node:test").TestContext, disabled = false, still?: () => boolean, form = <KeypadExample disabled={disabled} still={still} />) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  await act(async () => root.render(<KeypadExample disabled={disabled} still={still} />));
+  await act(async () => root.render(form));
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const field = container.querySelector("input")!;
   const key = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[data-keypad-keys] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name)!;
@@ -25,7 +42,9 @@ async function pad(t: import("node:test").TestContext, disabled = false, still?:
   const tap = async (...names: string[]) => {
     for (const name of names) { await point(name, "pointerdown"); await point(name, "pointerup"); await click(name, 1); }
   };
-  return { field, key, point, click, tap };
+  const values = () => [...container.querySelectorAll("input")].map((one) => one.value);
+  const focus = (at: number) => act(async () => container.querySelectorAll("input")[at]!.focus());
+  return { field, key, point, click, tap, values, focus };
 }
 
 test("each key types once, through the field's own rules, and the phone's keyboard stays down", async (t) => {
@@ -154,4 +173,32 @@ test("a key that goes down while nothing may be typed does nothing, even when it
   assert.equal(field.value, "50");
   await tap("4");
   assert.equal(field.value, "504");
+});
+
+// Astra, 2026-12-31: a key chose its field as it lifted, so 1 pressed in one field could land in another.
+test("a key types in the field that was in use when it went down, or nowhere", async (t) => {
+  const { point, click, tap, values, focus } = await pad(t, false, undefined, <TwoFields />);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await focus(0);
+  await point("1", "pointerdown");
+  await focus(1);
+  await point("1", "pointerup");
+  await click("1", 1);
+  assert.deepEqual(values(), ["50", "900"]);
+  await tap("1");
+  assert.deepEqual(values(), ["50", "9001"], "the next key goes where the trader is now");
+  await point("Delete", "pointerdown");
+  await focus(0);
+  await act(async () => t.mock.timers.tick(500));
+  await point("Delete", "pointerup");
+  assert.deepEqual(values(), ["50", "9001"], "a held Delete clears neither");
+});
+
+test("a key pressed with a keyboard has the focus itself, and types in the field that had it last", async (t) => {
+  const { key, click, values, focus } = await pad(t, false, undefined, <TwoFields />);
+  await focus(1);
+  await act(async () => key("7").focus());
+  await click("7");
+  await click("7");
+  assert.deepEqual(values(), ["50", "90077"]);
 });

@@ -1066,7 +1066,7 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
     disabled={busy}
     off={() => figure("max") === "0"}
     selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, figure, percents)}
-    onPick={(preset) => onAmount(figure(preset))}
+    onPick={(preset) => onAmount(preset === null ? "" : figure(preset))}
   />;
 }
 
