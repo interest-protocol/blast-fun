@@ -163,8 +163,8 @@
   box-decoration-break: clone;
   user-select: none;
 }
-/* The end of the list, watched to load the next page. */
-.pageMarker { block-size: 1px; }
+/* Watched to load the next page. It takes no room: over a short first page, the rows would move up as it goes. */
+.pageMarker { block-size: 1px; margin-block-end: -1px; }
 
 .tradeGap { position: sticky; inset-block-start: 3rem; block-size: 0; z-index: 3; text-align: center; }
 .newTrades { position: absolute; inset-block-start: 100%; justify-self: center; z-index: 1; }
