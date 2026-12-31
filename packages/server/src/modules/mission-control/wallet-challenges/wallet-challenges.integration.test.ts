@@ -16,7 +16,9 @@ import {
   syntheticEmbeddedSigner,
   syntheticSlushSigner,
 } from "../../../../../core/test/fixtures/modules/mission-control/wallet-challenges/testing.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 import { installRuntimeConfig } from "../../../../test/fixtures/config/runtime-config.ts";
+import { aliasNode } from "../../../../test/fixtures/lib/alias-node.ts";
 
 // The default wallet verifier reads its node URL from the API runtime config.
 installRuntimeConfig();
@@ -63,6 +65,7 @@ test(
     let nonceByte = 1;
     const service = new WalletChallengeService(pool, {
       rateLimiter: limiter,
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ client: aliasNode() }),
       clock: () => new Date(now),
       createId: () => `00000000-0000-4000-8000-${String(id++).padStart(12, "0")}`,
       createNonce: () => Buffer.alloc(32, nonceByte++).toString("base64url"),

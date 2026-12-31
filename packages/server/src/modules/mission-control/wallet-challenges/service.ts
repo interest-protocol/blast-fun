@@ -1,11 +1,11 @@
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
+import { createSuiSignatureVerifier, type SuiSignatureVerifier } from "@blast/server/lib/sui-signature.ts";
 import { z } from "zod";
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { parseSerializedSignature } from "@mysten/sui/cryptography";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
-import { isValidPersonalMessageSignature } from "@mysten/sui/verify";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -35,11 +35,7 @@ import {
 } from "@blast/server/modules/mission-control/wallet-challenges/repository.ts";
 
 
-export type WalletPersonalMessageVerifier = (
-  message: Uint8Array,
-  signature: string,
-  address: string,
-) => Promise<boolean>;
+export type WalletPersonalMessageVerifier = SuiSignatureVerifier;
 
 export interface WalletChallengeServiceDependencies {
   rateLimiter: WalletChallengeRateLimiter;
@@ -52,7 +48,7 @@ export interface WalletChallengeServiceDependencies {
 
 const encoder = new TextEncoder();
 
-// Signatures carrying a zkLogin proof need a fullnode.
+// A zkLogin proof, or a key that replaced the account's own, needs a fullnode.
 let suiVerifier: WalletPersonalMessageVerifier | undefined;
 
 /**
@@ -62,52 +58,24 @@ let suiVerifier: WalletPersonalMessageVerifier | undefined;
  */
 export function createSuiPersonalMessageVerifier(
   options: Readonly<{
+    /** Stands in for the node client; the settings below are then unused. */
+    client?: ClientWithCoreApi;
     baseUrl?: string;
     fetch?: typeof globalThis.fetch;
     timeoutMs?: number;
   }> = {},
 ): WalletPersonalMessageVerifier {
   const timeoutMs = options.timeoutMs ?? 8_000;
-  const baseUrl = options.baseUrl ?? runtimeConfig().suiNodeUrl;
-  const client = new SuiGrpcClient({
+  const client = options.client ?? new SuiGrpcClient({
     network: "mainnet",
-    baseUrl,
+    baseUrl: options.baseUrl ?? runtimeConfig().suiNodeUrl,
     format: "text",
     timeout: timeoutMs,
     fetch: boundedFetch(timeoutMs, options.fetch),
   });
-  return async (message, signature, address) => {
-    let parsed: ReturnType<typeof parseSerializedSignature>;
-    try {
-      parsed = parseSerializedSignature(signature);
-    } catch {
-      return false;
-    }
-    if (
-      parsed.signatureScheme === "ZkLogin" ||
-      (parsed.signatureScheme === "MultiSig" &&
-        parsed.multisig.sigs.some((partial) => "ZkLogin" in partial))
-    ) {
-      return isValidPersonalMessageSignature(message, signature, {
-        address,
-        client,
-        checkAddressAliases: false,
-      });
-    }
-    try {
-      return await isValidPersonalMessageSignature(message, signature, { address, offline: true });
-    } catch (error) {
-      // No node is asked here, so a throw is a malformed signature, never an
-      // outage: the SDK throws when a plain-key signature has the wrong length.
-      // Counted by kind, so a wallet the SDK stops reading does not go unseen.
-      recordMetric("wallet_challenge.verify", {
-        error: errorLabel(error),
-        outcome: "malformed",
-        scheme: parsed.signatureScheme,
-      });
-      return false;
-    }
-  };
+  // Counted by kind, so a wallet the SDK stops reading does not go unseen.
+  return createSuiSignatureVerifier("personalMessage", () => client, (error, scheme) =>
+    recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "malformed", scheme }));
 }
 
 /** Verifies a Sui personal-message signature (shared with launchpad-identity). */

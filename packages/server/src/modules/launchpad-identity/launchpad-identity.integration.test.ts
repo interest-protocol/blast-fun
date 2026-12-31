@@ -35,7 +35,9 @@ import {
   verifyLaunchpadSignature,
   type LaunchpadIdentityServiceDependencies,
 } from "@blast/server/modules/launchpad-identity/service.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 import { installRuntimeConfig } from "../../../test/fixtures/config/runtime-config.ts";
+import { aliasNode } from "../../../test/fixtures/lib/alias-node.ts";
 import { testClient } from "../../../../core/test/fixtures/lib/web-security/client-address.ts";
 
 // The default wallet verifier reads its node URL from the API runtime config.
@@ -123,11 +125,11 @@ async function withHarness(
     verifierFails: false,
     identity: options.defaultVerifier ? new LaunchpadIdentityService(web, dependencies) : new LaunchpadIdentityService(web, {
       ...dependencies,
-      // The production verifier (local for these Ed25519 and secp256k1
-      // signers), with a fixture failure standing in for an unreachable fullnode.
+      // The production verifier on a fixture node, with a fixture failure
+      // standing in for an unreachable fullnode.
       verifyPersonalMessage: async (message, signature, address) => {
         if (harness.verifierFails) throw new Error("fullnode unreachable");
-        return verifyLaunchpadSignature(message, signature, address);
+        return verifyLaunchpadSignature(message, signature, address, createSuiPersonalMessageVerifier({ client: aliasNode() }));
       },
     }),
     limiter,
