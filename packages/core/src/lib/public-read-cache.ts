@@ -10,7 +10,14 @@ const LOCAL_MAX_BYTES = 4 * 1_024 * 1_024;
 const LOCAL_MAX_ENTRIES = 128;
 const LOCAL_TTL_MS = 250;
 const unlock = redisScript("if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0");
-const storeScript = redisScript("if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3]) redis.call('DEL', KEYS[1]) return 1");
+// A key's answers all live equally long from their read, so the one that expires first was read first: it never replaces the
+// other, however late its command arrives. The signed expiry is at the end of the record (`seal`), so its tail is enough.
+const isNewer = `local function newer(key, expires)
+  local held = string.match(redis.call('GETRANGE', key, -120, -1), '"expiresAt":(%d+),"mac":"%x+"}$')
+  return not held or tonumber(held) < tonumber(expires)
+end `;
+const storeScript = redisScript(`${isNewer}if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end if newer(KEYS[2], ARGV[4]) then redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3]) end redis.call('DEL', KEYS[1]) return 1`);
+const putScript = redisScript(`${isNewer}if not newer(KEYS[1], ARGV[3]) then return 0 end redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) return 1`);
 
 function recordReadFailure(error: unknown): void {
   if (!(error instanceof RedisNotReady)) recordMetric("public_read.cache", { outcome: "unavailable" });
@@ -107,22 +114,28 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     }
   }
 
+  /** The signed record to store, or null for one already expired or too large. */
+  function seal(key: string, value: unknown, expiresAt: number): { encoded: string; remainingMs: number; expiresAt: number } | null {
+    const payload = JSON.stringify(value);
+    const remainingMs = expiresAt - Date.now();
+    if (remainingMs <= 0) {
+      recordMetric("public_read.cache", { outcome: "expired_before_store" });
+      return null;
+    }
+    // The expiry and its signature stay last: `isNewer` reads them there.
+    const encoded = JSON.stringify({ version: 2, payload, expiresAt, mac: signature(key, payload, expiresAt).toString("hex") });
+    if (Buffer.byteLength(encoded) > MAX_VALUE_BYTES) {
+      recordMetric("public_read.cache", { outcome: "too_large" });
+      return null;
+    }
+    return { encoded, remainingMs, expiresAt };
+  }
+
   async function store<T>(key: string, lock: string, token: string, result: T, readAt: number, ttlMs: number, valueReadAt?: (value: T) => number): Promise<boolean> {
     try {
-      const payload = JSON.stringify(result);
-      const storedAt = Date.now();
-      const expiresAt = Math.min(options.expireFromReadStart ? readAt : storedAt, valueReadAt?.(result) ?? Infinity) + ttlMs;
-      const remainingMs = expiresAt - storedAt;
-      if (remainingMs <= 0) {
-        recordMetric("public_read.cache", { outcome: "expired_before_store" });
-        return false;
-      }
-      const encoded = JSON.stringify({ version: 2, payload, expiresAt, mac: signature(key, payload, expiresAt).toString("hex") });
-      if (Buffer.byteLength(encoded) > MAX_VALUE_BYTES) {
-        recordMetric("public_read.cache", { outcome: "too_large" });
-        return false;
-      }
-      const stored = await storeScript(redis, [lock, key], [token, encoded, String(remainingMs)]) === 1;
+      const entry = seal(key, result, Math.min(options.expireFromReadStart ? readAt : Date.now(), valueReadAt?.(result) ?? Infinity) + ttlMs);
+      if (!entry) return false;
+      const stored = await storeScript(redis, [lock, key], [token, entry.encoded, String(entry.remainingMs), String(entry.expiresAt)]) === 1;
       if (!stored) recordMetric("public_read.cache", { outcome: "stale_write_refused" });
       return stored;
     } catch {
@@ -216,9 +229,23 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     if (pending.size > 500) pending.delete(pending.keys().next().value!);
     return promise;
   }
+  /**
+   * Store an answer its caller read anyway, such as a scheduled reader's, for whoever asks next. It takes no writer
+   * lease, never replaces a newer answer and never fails its caller. The answer expires `ttlMs` after `readAt`, when its source read began.
+   */
+  async function put<T>(inputKey: string, value: T, ttlMs: number, readAt: number): Promise<void> {
+    if (!z.number().int().min(1).max(maxTtlMs(inputKey)).safeParse(ttlMs).success) throw new TypeError(`Public cache TTL must be at most ${maxTtlMs(inputKey)} ms.`);
+    try {
+      const key = entryKey(inputKey);
+      const entry = seal(key, value, readAt + ttlMs);
+      if (entry) await putScript(redis, [key], [entry.encoded, String(entry.remainingMs), String(entry.expiresAt)]);
+    } catch {
+      recordMetric("public_read.cache", { outcome: "write_skipped" });
+    }
+  }
   /** What is stored now, or null. It takes no writer lease, so it never holds up whoever fills the cache. */
   async function peek<T>(inputKey: string): Promise<T | null> {
     return (await cached<T>(entryKey(inputKey)).catch(() => null))?.data ?? null;
   }
-  return Object.assign(publicRead, { peek });
+  return Object.assign(publicRead, { peek, put });
 }

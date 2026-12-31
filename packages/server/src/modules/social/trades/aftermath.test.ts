@@ -263,6 +263,17 @@ test("no route, never a guess: an unbound pair, the pool unreadable or not a DAO
   assert.deepEqual(await router.findRoute({ from: SUI, target: YUM, amount: 10n ** 19n, byAmountIn: false, aftermath: YUM_BINDING }), { status: "no_route" }, "more than the pool holds");
 });
 
+test("a quote sealed over the package Aftermath switched off is built with the current one", async () => {
+  const router = recordedAftermathRouter(TEST_BLAST_FEE);
+  for (const [from, target, amount] of [[SUI, YUM, 1_000_000_000n], [USDC, YUM, 3_000_000n], [YUM, SUI, 2_000_000_000_000n], [YUM, USDC, 2_000_000_000_000n]] as const) {
+    const quoted = await route(router, from, target, amount);
+    const earlier = quoted.paths.map((path) => (path.provider === AFTERMATH_DAO_PROVIDER ? { ...path, publishedAt: AFTERMATH_DAO.earlierPackage } : path));
+    const { commands } = await commandsOf(router, { ...quoted, paths: earlier }, from);
+    const called = commands.flatMap((command) => (command.MoveCall?.function === "swap_exact_in" ? [normalizeSuiAddress(command.MoveCall.package)] : []));
+    assert.deepEqual(called, ["0x0fb6a41e8bfc63d729b059e05ebc3f5720646a4af381a8a104d2de25064ed8c6"]);
+  }
+});
+
 test("a route priced at another fee, or with no single pinned DAO-fee leg, is never built", async () => {
   const router = recordedAftermathRouter(TEST_BLAST_FEE);
   const built = await route(router, SUI, YUM, 1_000_000_000n);

@@ -33,6 +33,7 @@ import {
   type RatePolicyRegistryOptions,
 } from "@blast/core/lib/web-security/rate-limits.ts";
 import { assertPublishedProfile, parseProfile } from "@blast/core/modules/defillama/contracts.ts";
+import { replicaPoolSettingsFromEnvironment } from "@blast/core/modules/database/pool-settings.ts";
 import { reportingConnectionUrl } from "@blast/core/modules/database/topology.ts";
 import type { DefillamaSettings } from "@blast/core/modules/defillama/runtime.ts";
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
@@ -184,7 +185,7 @@ export type RuntimeConfig = Readonly<{
   coinThesesPerCoinHour: number;
   /** Concurrent uncached App Home threshold builds in this API process. */
   homeFilteredBuilds: number;
-  /** `BLAST_HOME_BUILD_READS`, else 4 (1–50): replica reads the app Home's builds send at once in this API process. Keep it below `DATABASE_REPLICA_POOL_MAX`. */
+  /** `BLAST_HOME_BUILD_READS`, else 4 (1–50): replica reads the app Home's builds send at once in this API process, always at least one fewer than `DATABASE_REPLICA_POOL_MAX` (unless that is 1): the other reads keep a connection. */
   homeBuildReads: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
@@ -328,7 +329,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     walletMapLimit: boundedInteger(environment, "BLAST_WALLET_MAP_LIMIT", 12, 1, 50),
     routedTradeLimit: boundedInteger(environment, "BLAST_ROUTED_TRADE_LIMIT", 2, 1, 8),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
-    homeBuildReads: concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50),
+    homeBuildReads: Math.min(concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50), Math.max(1, replicaPoolSettingsFromEnvironment(environment).max - 1)),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
     homeTradersInfraRank: switchFromEnvironment(environment, "BLAST_HOME_TRADERS_INFRA_RANK", false),
     coinThesesPerCoinHour: boundedInteger(environment, "BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR", 60, 1, 10_000),
