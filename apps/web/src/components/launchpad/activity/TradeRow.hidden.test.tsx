@@ -7,7 +7,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
-const { TradeColumns, TradeRow } = await import("./TradeRow.tsx");
+const { TradeColumns } = await import("./trade-columns.ts");
+const { TradeRow } = await import("./TradeRow.tsx");
 
 const mine = "0x" + "a".repeat(64), theirs = "0x" + "b".repeat(64);
 const trade = {

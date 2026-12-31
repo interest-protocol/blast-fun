@@ -532,6 +532,15 @@ function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnit
   return { ...units, ...quote, quoteUsd: null };
 }
 
+/** What each trade was to its trader, for the rows down to the last one seen. A search reads its own. */
+function useRowFacts(rows: readonly ActivityRow[], seen: ReadonlySet<string> | null, decimals: number | null) {
+  const requested = useContext(TradeListRequested);
+  const searching = useSearchesTrades() && requested;
+  const head = rows[0]?.position ?? null;
+  const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, seen ? rows.findLast(row => seen.has(row.position))?.position ?? null : null, decimals);
+  return { requested, searching, head, factsOf: (row: ActivityRow) => factsAt({ position: row.position, digest: row.digest, side: tradeSide(row) }) };
+}
+
 export const TradeList = memo(function TradeList({ rows, availableRows, history, units, explorer, profileSource, next, entering, leaving, slide, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
@@ -568,11 +577,7 @@ export const TradeList = memo(function TradeList({ rows, availableRows, history,
   const profileOf = (row: ActivityRow) => profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })] ?? null;
   const returnOf = (row: ActivityRow) => row.kind === "curve_sell" ? sellReturns[row.position] : undefined;
   // Keep the chart's return markers current even before the first visit to Trades.
-  const requested = useContext(TradeListRequested);
-  const searching = useSearchesTrades() && requested;
-  const head = rows[0]?.position ?? null;
-  const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, seen ? rows.findLast(row => seen.has(row.position))?.position ?? null : null, units.memeDecimals);
-  const factsOf = (row: ActivityRow) => factsAt({ position: row.position, digest: row.digest, side: tradeSide(row) });
+  const { requested, searching, head, factsOf } = useRowFacts(rows, seen, units.memeDecimals);
   usePublishTrades(searching ? null : rows, row => tradeFacts(row, { units: unitsOf(row), supply, deployer, smart, explorer, profile: profileOf(row), facts: factsOf(row), sellReturn: returnOf(row) }));
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.

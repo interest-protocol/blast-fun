@@ -19,7 +19,9 @@ import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts"
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { tradeWorth } from "./trade-worth.ts";
-import { tradeListClass, TradeColumns, TradeHead, TradeListSkeleton, TradeRow, TradeRows, type TradeRowFacts } from "./TradeRow.tsx";
+import { TradeColumns } from "./trade-columns.ts";
+import rowStyles from "./TradeRow.module.css";
+import { TradeHead, TradeListSkeleton, TradeRow, TradeRows, type TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection, type OpenTrader } from "./trade-view.ts";
 import { averageUsd, averageWorth, fillFacts, holdingOf, sideUsd, useWalletFills, useWalletPage, type Totals } from "./wallet-in-coin.ts";
 import styles from "./TraderPanel.module.css";
@@ -89,7 +91,7 @@ export function WalletTradeRows({ rows, label, supply, partial = false }: Readon
   const columns = useMemo(() => ({ did: false, trader: false, symbol, worth: tradeWorth(supply) }), [symbol, supply]);
   return <TradeColumns value={columns}>
     {rows.length > 0 && <TradeHead />}
-    <TradeRows><ol className={tradeListClass} aria-label={label}>
+    <TradeRows><ol className={rowStyles.list} aria-label={label}>
       {rows.map(row => <TradeRow key={row.position} {...row} entering={false} leaving={false} big={false} />)}
     </ol></TradeRows>
     {partial && <p className={styles.note}>Trades on this page only. Blast doesn’t have this coin’s full history.</p>}

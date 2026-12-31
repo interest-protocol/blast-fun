@@ -1313,7 +1313,7 @@ function SaleCheckVerdict({ sale, ticker, creator, inHeader }: Readonly<{ inHead
 
 function TradingSale(props: TradingProps) {
   const { detail, claims, viewerEntry } = props;
-  const sale = detail.presale;
+  const sale = detail.presale, creator = detail.creator?.wallet ?? null;
   const details = useSaleDetails(sale);
   const nowMs = useAgoClock(props.nowMs);
   const phone = usePhoneLayout();
@@ -1325,11 +1325,11 @@ function TradingSale(props: TradingProps) {
   const [underTicket, underChart] = besideChart ? [due, null] : [null, due];
   const phoneChecks = phone && supported;
   const ticker = sale.symbol.replace(/^\$/, "");
-  const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id, detail.creator?.wallet ?? null);
+  const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id, creator);
   const link = useSaleLink(sale, details.metadata);
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-top-bar={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <TradeInspection key={sale.presale_id} launch={sale.presale_id} coin={sale.sale_token} dev={detail.creator?.wallet ?? null}><CoinPositionProvider>
+    <TradeInspection key={sale.presale_id} launch={sale.presale_id} coin={sale.sale_token} dev={creator}><CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
@@ -1338,16 +1338,16 @@ function TradingSale(props: TradingProps) {
               recentCoins: <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
-              {phoneChecks && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
+              {phoneChecks && <SaleChecks sale={sale} ticker={ticker} creator={creator} />}
               <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
-                holderMap={{ coinType: sale.sale_token, expected: null, units: { symbol: ticker, decimals: sale.sale_decimals ?? null }, dev: detail.creator?.wallet ?? null }}
+                holderMap={{ coinType: sale.sale_token, expected: null, units: { symbol: ticker, decimals: sale.sale_decimals ?? null }, dev: creator }}
                 posts={<SaleTheses presaleId={sale.presale_id} coinType={sale.sale_token} symbol={ticker} nowMs={nowMs} />} />
             </>} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
-        checks={<><SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
+      {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={creator} />}
+        checks={<><SaleChecks sale={sale} ticker={ticker} creator={creator} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
         {phoneChecks && <SaleRewards coinType={sale.sale_token} source={detail} />}

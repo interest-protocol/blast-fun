@@ -446,7 +446,7 @@ export function SaleMarketView({
   const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), loading, marketLoading });
   // As on a coin page, where there is a terminal header.
   const inHeader = Boolean(header && chart);
-  const pooled = { covered: asOf?.checkpoint, coinType: coin?.coin_type ?? market?.coin_type ?? liquidity?.coin_type ?? null, coin, stats: latest };
+  const pooled = { covered: asOf?.checkpoint, coinType: [coin, market, liquidity].find(source => source?.coin_type)?.coin_type ?? null, coin, stats: latest };
   const overview = header ? <PoolOverview {...pooled} claim={header.claim} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
     : <SaleOverview coin={coin} holders={holderCount} market={market} marketLoading={marketLoading} live={live} loading={loading} volume={volume} venue={venue} timing={timing} tradeId={tradeId} />;
   const poolLiquidity = market?.liquidity_usd == null ? null

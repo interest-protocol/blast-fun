@@ -7,8 +7,8 @@ import { FilterSheet, SheetChoices, SheetFind } from "#web/components/blast-ui/b
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
 import { HoldersTools } from "#web/components/blast-ui/blocks/coin/holders-tools.ts";
 import { COUNTING_HOLDERS } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
-import { PeopleSkeleton, PeopleTable, SORT_WORDS, type PeopleKind, type PeopleOrder } from "#web/components/blast-ui/blocks/coin/PeopleTable.tsx";
-import type { PeopleFacts, PeopleSort, PersonRow } from "#web/components/blast-ui/blocks/coin/people.ts";
+import { PeopleSkeleton, PeopleTable, type PeopleKind, type PeopleOrder } from "#web/components/blast-ui/blocks/coin/PeopleTable.tsx";
+import { SORT_WORDS, type PeopleFacts, type PeopleSort, type PersonRow } from "#web/components/blast-ui/blocks/coin/people.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
@@ -65,7 +65,7 @@ export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
   const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing })} offered={{ sniper: true, linked: owners.any }}
     on={pnl !== "all" || trend !== "any"} clear={() => change({ pnl: "all", trend: "any", narrowing: EVERYBODY })}
     sheet={<><SheetChoices label="Profit" options={PNL} value={pnl} onPick={pnl => change({ pnl })} /><SheetChoices label="What they did in the last 7 days" options={TRENDS} value={trend} onPick={trend => change({ trend })} /></>}
-    removes={trend !== "any" && <RemoveFilter onRemove={() => change({ trend: "any" })}>{TRENDS.find(({ value }) => value === trend)!.label}</RemoveFilter>}>
+    removes={trend !== "any" && <RemoveFilter onRemove={() => change({ trend: "any" })}>{TRENDS.find(({ value }) => value === trend)?.label ?? trend}</RemoveFilter>}>
     <FilterChoices label="Profit or loss" options={PNL} value={pnl} onPick={pnl => change({ pnl })} />
   </PeopleTools>;
   return <>

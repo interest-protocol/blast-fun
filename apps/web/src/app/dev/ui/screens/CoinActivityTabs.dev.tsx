@@ -1,5 +1,6 @@
 "use client";
 
+import type { TradeWorthUnit } from "#web/components/launchpad/activity/trade-columns.ts";
 import { useState } from 'react';
 import type { ComponentProps } from 'react';
 import { CoinTradingActivity } from '#web/components/social/bonding/CoinPageParts.tsx';
@@ -10,7 +11,7 @@ import { ChartMarketCapSupply } from '#web/components/launchpad/chart/chart-mark
 import type { TradeDid } from '#web/components/launchpad/activity/trade-did.ts';
 import { useFillFilter, usePublishTrades } from '#web/components/launchpad/activity/trade-view.ts';
 import { TradeInspection } from '#web/components/launchpad/activity/TradeInspection.tsx';
-import { TradeRow, type TradeRowFacts, type TradeWorthUnit } from '#web/components/launchpad/activity/TradeRow.tsx';
+import { TradeRow, type TradeRowFacts } from '#web/components/launchpad/activity/TradeRow.tsx';
 import type { WalletConcept } from '#web/components/blast-ui/blocks/coin/wallet-concepts.tsx';
 import { CoinTerminal, CoinTradePlacement } from '#web/components/blast-ui/blocks/coin/CoinTerminal.tsx';
 import { ExampleSheet } from '#web/components/blast-ui/blocks/coin/CoinTerminal.example.client.tsx';

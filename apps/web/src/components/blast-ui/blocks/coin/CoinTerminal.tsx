@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type Ref } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { TradeDockLoading } from "./CoinLoading.tsx";
@@ -170,6 +170,25 @@ function DockButton({ side, onPress }: Readonly<{ side: TradeSideRequest["side"]
   }} size="lg" className={buy ? undefined : toolbar.action} variant={buy ? "primary" : "default"}>{buy ? "Buy" : "Sell"}</KitButton>;
 }
 
+/** The docked bar: Buy and Sell, the table's tabs over them on a phone, the risk beside them on a tablet. */
+function TradeDock({ prepare, phone, verdict, onTrade }: Readonly<{ prepare: Ref<HTMLDivElement> | undefined; phone: boolean; verdict: ReactNode; onTrade: (side: TradeSideRequest["side"]) => void }>) {
+  const holdTable = useContext(CoinTableDock)?.hold;
+  return <div ref={prepare} className={styles.tradeDock} data-coin-trade-dock="">
+    {phone && holdTable && <div ref={holdTable} className={styles.dockTable} data-coin-table-tabs="" />}
+    {!phone && verdict}<DockButton side="buy" onPress={onTrade} /><DockButton side="sell" onPress={onTrade} />
+  </div>;
+}
+
+/** The ticket in its column. The page's HTML holds it in place until the browser moves the working one in. */
+function ColumnTicket({ hydrated, place, children }: Readonly<{ hydrated: boolean; place: Ref<HTMLElement>; children: ReactNode }>) {
+  return <>
+    <CoinFlowSlot />
+    <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? place : undefined}>
+      {hydrated ? null : children}
+    </section>
+  </>;
+}
+
 export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   /** What the coin owes the viewer, right under the ticket: it arrives after the page and must not move the ticket. */
   claim?: ReactNode;
@@ -197,7 +216,6 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     setOpen(true);
   }), [docked]);
   const visible = !docked || open;
-  const holdTable = useContext(CoinTableDock)?.hold;
   const { panel, column } = useSidePanel(!docked && hydrated);
   const trade = (side: TradeSideRequest["side"]) => {
     setRequest({ side });
@@ -207,10 +225,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     {!hydrated && <TradeDockLoading checks={Boolean(verdict)} />}
     {docked && (
       <>
-        <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {phone && holdTable && <div ref={holdTable} className={styles.dockTable} data-coin-table-tabs="" />}
-          {!phone && verdict}<DockButton side="buy" onPress={trade} /><DockButton side="sell" onPress={trade} />
-        </div>
+        <TradeDock prepare={prepareTicket} phone={phone} verdict={verdict} onTrade={trade} />
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
         </TradeSheet>
@@ -220,12 +235,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone} ref={column} data-panel={panel ? "" : undefined}>
           {panel && <div data-side-panel="" data-coin-surface="" className={clsx(styles.card, fade.solid)}>{panel}</div>}
-          {!docked && <>
-            <CoinFlowSlot />
-            <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
-              {hydrated ? null : execution}
-            </section>
-          </>}
+          {!docked && <ColumnTicket hydrated={hydrated} place={placeExecution}>{execution}</ColumnTicket>}
           {claim}
           <CoinPositionSlot />
           {checks}

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { createContext, useContext, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
@@ -18,6 +18,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { explorerTransactionUrl } from "../transaction/explorer";
 import { tradeAge } from "./trade-age.ts";
+import { ShowOnChart, TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
 import type { TradeDid } from "./trade-did.ts";
 import styles from "./TradeRow.module.css";
 
@@ -33,21 +34,7 @@ export function useTransactionUrl(digest: string | null, explorer: TradeExplorer
     : explorerTransactionUrl(explorer as Parameters<typeof explorerTransactionUrl>[0], digest, choice)) || null;
 }
 
-/** The market cap a trade was filled at, or its price for a coin whose supply is unknown. */
-export type TradeWorthUnit = "MC" | "Price";
-export const WORTH_NAMES: Readonly<Record<TradeWorthUnit, Readonly<{ label: string; explain: string }>>> = {
-  MC: { label: "Market cap", explain: "Fill price × current circulating supply" },
-  Price: { label: "Price", explain: "Dollars paid for one coin" },
-};
-
 export type TradeRowState = Readonly<{ entering: boolean; leaving: boolean; /** One of the coin's largest trades lately. */ big: boolean }>;
-
-/** Which optional parts a list's rows share, so a row with a part missing keeps every column in place. */
-export type TradeColumnSet = Readonly<{ did: boolean; trader: boolean; symbol: string | null; worth: TradeWorthUnit }>;
-export const TradeColumns = createContext<TradeColumnSet>({ did: false, trader: true, symbol: null, worth: "MC" });
-
-/** Shows a trade on the chart. Null on a page without one. */
-export const ShowOnChart = createContext<((trade: Readonly<{ position: string; timestampMs: number; side: "buy" | "sell" }>) => void) | null>(null);
 
 export type TradeAmount = Readonly<{ atoms: bigint | string | null | undefined; decimals: number | null; symbol: string; fee?: bigint }>;
 
@@ -106,20 +93,44 @@ function tradeSentence({ side, coins, paid, gross }: Pick<TradeRowProps, "side" 
   return (sold ? "Sold " : "Bought ") + (amount || "an unknown amount") + (quote && " for " + quote) + (gross ? ", before wallet fees" : "");
 }
 
+/** What the trade was to its trader, and what they hold after it. */
+function Did({ did, hidden }: Readonly<{ did: TradeRowProps["did"]; hidden: boolean }>) {
+  if (!did) return <span className={styles.did} />;
+  const note = hidden ? null : did.note;
+  return <span className={styles.did} title={[did.word, note].filter(Boolean).join(" ")}>
+    <b>{did.word}</b>{note && <> <span data-tone={did.tone}>{note}</span></>}
+  </span>;
+}
+
+/** The dollars, and the word for a big one. */
+function Value({ value, big, hidden }: Readonly<{ value: ReactNode; big: boolean; hidden: boolean }>) {
+  if (hidden) return <span className={styles.value}><span>{HIDDEN_AMOUNT}</span></span>;
+  return <span className={styles.value} data-big={big || undefined}><span>{value}</span>{big && <span className="sr-only"> Big trade</span>}</span>;
+}
+
+function Coins({ coins, hidden }: Readonly<{ coins: TradeAmount; hidden: boolean }>) {
+  return <span className={styles.amount}>{hidden ? HIDDEN_AMOUNT : shortAmount(coins)}<span className="sr-only"> {coins.symbol}</span></span>;
+}
+
+/** The trader whose panel is open: their rows stand out in a list of everybody. */
+function useIsOpen(wallet: string | null): boolean {
+  const open = useWalletFilter(wallet);
+  return !!wallet && open?.address === wallet.toLowerCase();
+}
+
 /**
  * One trade, in every place that lists them: who, buy or sell, the dollars, what it was to them, the coins, the market
  * cap and the age. A narrow list folds the same facts into two lines. Pressing the trader opens them; pressing
  * anywhere else shows the trade on the chart. The viewer's own amounts hide with their balances.
  */
 export function TradeRow(props: TradeRowProps) {
-  const { observe, position, side, value, at, did, coins, wallet, timestampMs, digest, explorer, entering, leaving } = props;
-  const hidden = useHidesOwn()(wallet), big = props.big && !hidden, note = hidden ? null : did?.note;
+  const { observe, position, side, at, did, coins, wallet, timestampMs, digest, explorer, entering, leaving } = props;
+  const hidden = useHidesOwn()(wallet), open = useIsOpen(wallet);
   const columns = useContext(TradeColumns);
   const show = useContext(ShowOnChart);
-  const open = useWalletFilter(wallet);
   const sentence = tradeSentence(props, hidden);
   return <li ref={observe} data-stat={position} data-side={side} title={show ? undefined : sentence} className={styles.row} data-live-trade={entering ? side : undefined}
-    data-selected={(wallet && open?.address === wallet.toLowerCase() && columns.trader) || undefined}
+    data-selected={(open && columns.trader) || undefined}
     data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     {show && <ButtonBase className={styles.spot} title={sentence} aria-label={sentence + ". Show on chart"}
       onClick={() => show({ position, timestampMs, side })} />}
@@ -127,15 +138,16 @@ export function TradeRow(props: TradeRowProps) {
       {props.gross && <small title="Swap amounts before wallet fees">Gross</small>}
     </PersonCell></span>}
     <b className={styles.type} data-folded={(columns.did && did !== null) || undefined}>{side === "sell" ? "Sell" : "Buy"}</b>
-    <span className={styles.value} data-big={big || undefined}><span>{hidden ? HIDDEN_AMOUNT : value}</span>{big && <span className="sr-only"> Big trade</span>}</span>
-    {columns.did && <span className={styles.did} title={did ? [did.word, note].filter(Boolean).join(" ") : undefined}>
-      {did && <><b>{did.word}</b>{note && <> <span data-tone={did.tone}>{note}</span></>}</>}
-    </span>}
-    <span className={styles.amount}>{hidden ? HIDDEN_AMOUNT : shortAmount(coins)}<span className="sr-only"> {coins.symbol}</span></span>
+    <Value value={props.value} big={props.big} hidden={hidden} />
+    {columns.did && <Did did={did} hidden={hidden} />}
+    <Coins coins={coins} hidden={hidden} />
     <span className={styles.worth}>{at ?? "—"}<span className="sr-only"> {WORTH_NAMES[columns.worth].label.toLowerCase()}</span></span>
     <Age at={timestampMs} href={digest} explorer={explorer} />
   </li>;
 }
+
+/** The day and time where the viewer is: only the browser knows it. */
+const momentText = (at: number) => new Date(at).toLocaleString();
 
 /** The only part of a row that redraws each second: one shared clock serves every row's age. On a wide list it opens the transaction. */
 function Age({ at, href: digest, explorer }: Readonly<{ at: number; href: string | null; explorer: TradeExplorer }>) {
@@ -143,7 +155,7 @@ function Age({ at, href: digest, explorer }: Readonly<{ at: number; href: string
   const href = useTransactionUrl(digest, explorer);
   const time = <time dateTime={new Date(at).toISOString()} aria-label={now ? tradeAge(at, now) : "Trade time"}>{tradeAge(at, now, true)}</time>;
   return href
-    ? <a className={styles.age} href={href} rel="noopener noreferrer" target="_blank" title={new Date(at).toLocaleString() + ". View transaction"}>{time}</a>
+    ? <a className={styles.age} href={href} rel="noopener noreferrer" target="_blank" title={(now ? momentText(at) + ". " : "") + "View transaction"}>{time}</a>
     : <span className={styles.age}>{time}</span>;
 }
 
@@ -169,8 +181,6 @@ export function TradeRows({ children, className }: Readonly<{ children: ReactNod
   const columns = useContext(TradeColumns);
   return <div className={clsx(styles.table, className)} data-did={columns.did || undefined} data-trader={columns.trader || undefined}>{children}</div>;
 }
-
-export const tradeListClass = styles.list;
 
 export function TradeListSkeleton({ count = RECENT_TRADES_LIMIT }: Readonly<{ count?: number }> = {}) {
   return <TradeRows>

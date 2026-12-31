@@ -12,7 +12,7 @@ import { useSmartMoney } from "#web/components/social/bonding/use-smart-money.ts
 import { ChartCandles, ChartMoment, ChartTrader, type ChartCandlesView, type ChartMomentRequest, type ChartTraderMarks } from "../chart/chart-focus.ts";
 import { CLEAR, normalized, type Filters } from "./inspection.ts";
 import { DEFAULT_TRADE_SIZE, type TradeSize } from "./trade-size.ts";
-import { ShowOnChart } from "./TradeRow.tsx";
+import { ShowOnChart } from "./trade-columns.ts";
 import { TraderBody, TraderName, TraderSidePanel } from "./TraderPanel.tsx";
 import { TradeViewContext, type LoadedTrader, type OpenTrader, type TradeView, type TraderCohortLabel } from "./trade-view.ts";
 

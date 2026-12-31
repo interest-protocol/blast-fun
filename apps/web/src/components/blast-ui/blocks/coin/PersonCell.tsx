@@ -25,7 +25,7 @@ export type Person = Readonly<{
 }>;
 
 /** What a list calls them: a chosen name, their callsign, or the short address. */
-export function personName({ wallet, profile, name }: Person): string {
+function personName({ wallet, profile, name }: Person): string {
   return name ?? profile?.callsign ?? (wallet ? holderAddress(wallet) : "Unknown trader");
 }
 

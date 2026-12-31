@@ -1,23 +1,17 @@
 "use client";
 
 import clsx from "clsx";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { shortQty } from "@blast/core/lib/format.ts";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
-import { numberDecimal } from "#web/lib/market-format.ts";
-import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
-import { directoryAmounts, duration, lockState, ownSchedule, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
-import { releaseDate } from "#web/lib/vesting/discovery.ts";
+import { directoryAmounts, lockState, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { YEAR, lockedAt, lockingRows, nextRelease } from "#web/lib/vesting/locked-curve.ts";
-import { scheduleBounds, unlockDate } from "#web/lib/vesting/schedule-display.ts";
 import { EmptyState } from "../../EmptyState.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { PendingPanel } from "../../PendingPanel.tsx";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { usePhoneLayout, useShellPrefs } from "../../use-shell-prefs.ts";
 import { PersonCell, type Person } from "../coin/PersonCell.tsx";
-import { dollars, supplyText } from "../coin/people.ts";
 import { TabFigures } from "../coin/TabFigures.tsx";
+import { figuresOf, NONE, onDate, wordsFor, type Shared, type VestedCoin, type Words } from "./coin-vesting.ts";
 import { LockedCurve } from "./LockedCurve.tsx";
 import { RiskBadge } from "./VestingList.tsx";
 import table from "../coin/PeopleTable.module.css";
@@ -34,23 +28,6 @@ export function AllocationBar({ locked, ready, paid = BigInt(0) }: Readonly<{ lo
     <rect width={x(paid)} height="10" fill="var(--ink-2)" />
   </svg>;
 }
-
-/** The coin's live price and market cap in dollars, null while unknown. */
-export type VestedCoin = Readonly<{ symbol: string; priceUsd: string | null; marketCapUsd: string | null }>;
-
-/** Amounts of the coin in words: dollars at the live price, else coins; and as a share of the supply its market cap counts. */
-function wordsFor({ symbol, priceUsd, marketCapUsd }: VestedCoin) {
-  const price = Number(priceUsd), cap = Number(marketCapUsd);
-  return {
-    say: (coins: number) => price > 0 ? dollars(numberDecimal(coins * price))! : `${shortQty(coins)} ${symbol}`,
-    share: (coins: number) => price > 0 && cap > 0 ? supplyText({ shareBps: coins * price / cap * 1e4 }) : null,
-  };
-}
-type Words = ReturnType<typeof wordsFor>;
-
-const DAY = 86_400_000;
-/** "on 12 Jan", or how long until it once that is under a day. */
-const onDate = (at: number, nowMs: number) => at - nowMs < DAY ? duration(BigInt(at - nowMs), false) : "on " + releaseDate(BigInt(at), BigInt(nowMs));
 
 /** What all of them lock together, when the next part comes free, and the line down to nothing. */
 function Totals({ rows, nowMs, words: { say, share } }: Readonly<{ rows: readonly DirectoryRow[]; nowMs: number; words: Words }>) {
@@ -71,29 +48,6 @@ function Totals({ rows, nowMs, words: { say, share } }: Readonly<{ rows: readonl
 
 /** Who a schedule pays, as every tab of the coin's table names them. */
 export type Beneficiaries = ReadonlyMap<string, Omit<Person, "wallet">>;
-
-type Shared = Readonly<{ nowMs: number; words: Words; wallet: string | null; /** The reader hides their amounts. */ amountsHidden: boolean }>;
-
-const NONE = "—";
-
-/** The day a schedule's last coins come free. */
-function endsOn(row: DirectoryRow): string {
-  const end = scheduleBounds(row.terms)?.[1];
-  return end === undefined ? NONE : unlockDate(end).day;
-}
-
-/** The row's figures in words. Amounts of the reader's own stay hidden while they hide theirs. */
-export function figuresOf(row: DirectoryRow, { nowMs, words: { say, share }, wallet, amountsHidden }: Shared) {
-  const amounts = directoryAmounts(row, BigInt(nowMs)), one = [row], total = BigInt(row.total);
-  const always = { released: amounts && total ? Number(amounts.vested * 100n / total) + "%" : NONE, ends: endsOn(row) };
-  const hide = amountsHidden && ownSchedule(row, wallet);
-  if (!amounts) return { ...always, locked: NONE, share: NONE, next: null };
-  const locked = lockedAt(one, nowMs), next = row.coin_decimals !== null && amounts.unvested > 0n ? nextRelease(one, nowMs) : null;
-  const when = next && (next.at === null ? "a day" : onDate(next.at, nowMs));
-  if (hide) return { ...always, locked: HIDDEN_AMOUNT, share: NONE, next: when ? { amount: HIDDEN_AMOUNT, when } : null };
-  if (row.coin_decimals === null) return { ...always, locked: compactVestingAmount(amounts.unvested, null), share: NONE, next: null };
-  return { ...always, locked: say(locked), share: (locked > 0 && share(locked)) || NONE, next: next && when ? { amount: say(next.amount), when } : null };
-}
 
 function Row({ row, rank, person, ...shared }: Shared & Readonly<{ row: DirectoryRow; rank: number; person: Omit<Person, "wallet"> | undefined }>) {
   const { nowMs, wallet } = shared;

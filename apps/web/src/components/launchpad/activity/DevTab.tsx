@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { PadHolder } from "@blast/core/modules/launchpad-contract/pad-people.ts";
-import { padDevCoinsSchema, type PadDevCoin } from "@blast/core/modules/launchpad-contract/pad-dev.ts";
-import { DevCoins, DevCoinsSkeleton, type DevCoin } from "#web/components/blast-ui/blocks/coin/DevCoins.tsx";
+import type { PadDevCoin } from "@blast/core/modules/launchpad-contract/pad-dev.ts";
+import type { DevCoin } from "#web/components/blast-ui/blocks/coin/dev-coins.ts";
+import { DevCoins, DevCoinsSkeleton } from "#web/components/blast-ui/blocks/coin/DevCoins.tsx";
 import { dollars, spanText, supplyText, type PersonRow } from "#web/components/blast-ui/blocks/coin/people.ts";
 import { PersonCell } from "#web/components/blast-ui/blocks/coin/PersonCell.tsx";
 import { TabFigures, type TabFigure } from "#web/components/blast-ui/blocks/coin/TabFigures.tsx";
@@ -16,26 +17,13 @@ import { Explained } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { readHolder, UNKNOWN_PERSON } from "#web/components/social/bonding/coin-people.ts";
 import { usePeople } from "#web/components/social/bonding/use-coin-people.ts";
 import { useCommitMinute } from "#web/components/social/commit/commit-clock.ts";
-import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { MARKET_ROUTE_PREFIX } from "../blast-infra-browser.ts";
+import { readDevCoins } from "./dev-coins-read.ts";
 import styles from "./DevTab.module.css";
 
-/** The most coins one answer holds. A dev with more has a `+` on their totals. */
-const MOST = 100;
 const LIVE = { staleTime: 15_000, retry: false, refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(60_000, query) } as const;
-
-/** Every coin this wallet launched on Blast, newest first. Coins of other launchpads are not shown on Blast yet. */
-export async function readDevCoins(dev: string, signal: AbortSignal, request: typeof fetch = gatedFetch) {
-  const response = await request(`${MARKET_ROUTE_PREFIX}/pads/coins?pad=blast&creator=${dev}&limit=${MOST}`, {
-    credentials: "same-origin", headers: { accept: "application/json" }, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
-  });
-  if (!response.ok) throw new Error("Could not load");
-  const { coins, next_offset } = padDevCoinsSchema.parse(await response.json());
-  return { coins: coins.filter(({ pad }) => pad === "blast"), more: next_offset !== null };
-}
 
 const devCoin = (coin: PadDevCoin): DevCoin => ({
   coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url, launchedMs: coin.launched_ms, graduated: coin.status === "graduated",

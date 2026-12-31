@@ -92,20 +92,27 @@ type ListProps = Readonly<{
   sample: readonly (string | null)[];
 }>;
 
+/** Whether the search failed, and whether what is on screen still answers another one. */
+function stateOf(found: ReturnType<typeof useFoundWallets>, { rows, standIn, pending, error, retry }: Pick<ReturnType<typeof useTradePages>, "rows" | "standIn" | "pending" | "error" | "retry">) {
+  if (found.failed) return { failure: { retry: found.retry, error: null }, switching: false };
+  if (error && !rows) return { failure: { retry, error }, switching: false };
+  return { failure: undefined, switching: !found.nobody && (found.pending || pending || standIn) };
+}
+
 function FoundList({ view, head, units, explorer, sample }: ListProps) {
   const supply = useContext(ChartMarketCapSupply), smart = useSmartWallets();
   // "Last hour" moves on with the clock.
   const minute = useCommitMinute();
   const { found, search, matches } = useMatches(view, minute, supply, units.decimals);
-  const { rows: read, standIn, pending, error, retry, older } = useTradePages(view.launch, search, { enabled: !found.pending && !found.nobody && !found.failed, head, limit: TRADES_PAGE });
+  const pages = useTradePages(view.launch, search, { enabled: !found.pending && !found.nobody && !found.failed, head, limit: TRADES_PAGE });
+  const { rows: read, standIn, older } = pages;
   const [shown, setShown] = useState({ of: view.filters, limit: PAGE_ROWS });
   if (shown.of !== view.filters) setShown({ of: view.filters, limit: PAGE_ROWS });
   const { limit } = shown;
   const [seen, observe] = useRowsInView(true, SEEN_MS);
   const rows = found.nobody ? [] : (read ?? []).filter(row => matches(row, standIn));
   usePublishTrades(standIn ? null : read ?? null, row => foundFacts(row, { units, supply, smart, explorer, profile: null }));
-  const failure = found.failed ? { retry: found.retry, error: null } : error && !read ? { retry, error } : undefined;
-  const switching = !failure && !found.nobody && (found.pending || pending || standIn);
+  const { failure, switching } = stateOf(found, pages);
   if (switching && !rows.length) return <TradeListSkeleton />;
   if (found.nobody) return <EmptyState compact title={`Nobody named “${view.filters.find}” shows their trades`} action={<KitButton size="sm" onClick={view.reset}>Clear filters</KitButton>} />;
   return <CompactTradeList sample={sample} side={row => row.side} usd={dollarsOf} did={row => row.action !== null}

@@ -35,11 +35,6 @@ const COLUMNS: Readonly<Record<PeopleKind, readonly Column[]>> = {
   ],
 };
 
-/** The words of each order, for the menu a narrow list has in place of column names. */
-export const SORT_WORDS: Readonly<Record<PeopleSort, string>> = {
-  value: "Value", share: "Supply", profit: "Profit", buy: "Average buy", held: "Held for", lately: "Last trade", bought: "Bought", sold: "Sold",
-};
-
 const dash = <><span aria-hidden="true">—</span><span className="sr-only">Not known</span></>;
 
 /**
@@ -73,7 +68,7 @@ export function PeopleTable({ kind, label, rows, own = null, order, now, observe
     {own && <div className={styles.list}><Row as="div" kind={kind} row={own} columns={columns} now={now} pinned /></div>}
     <ol className={styles.list} aria-label={label}>
       {rows.map(row => row.group
-        ? <OwnerRows key={row.key + openGroups} {...row.group} from={openGroups} kind={kind} row={row} columns={columns} now={now} observe={observe} />
+        ? <OwnerRows key={row.key + openGroups} {...row.group} defaultOpen={openGroups} kind={kind} row={row} columns={columns} now={now} observe={observe} />
         : <Row as="li" key={row.key} kind={kind} row={row} columns={columns} now={now} observe={observe} />)}
     </ol>
   </div>;
@@ -99,8 +94,8 @@ function SortName({ column: { key, label }, order }: Readonly<{ column: Column; 
 type RowProps = Readonly<{ as: "li" | "div"; kind: PeopleKind; row: PersonRow; columns: readonly Column[]; now: number; pinned?: boolean; /** A likely owner's other wallet, under their first. */ member?: boolean; group?: ReactNode; id?: string; hidden?: boolean; observe?: (row: HTMLElement | null) => (() => void) | undefined }>;
 
 /** One likely owner on one row, their other wallets behind it until asked for. */
-function OwnerRows({ shareBps, others, from, ...line }: NonNullable<PersonRow["group"]> & Omit<RowProps, "as" | "pinned" | "member" | "group"> & Readonly<{ from: boolean }>) {
-  const [open, setOpen] = useState(from);
+function OwnerRows({ shareBps, others, defaultOpen, ...line }: NonNullable<PersonRow["group"]> & Omit<RowProps, "as" | "pinned" | "member" | "group"> & Readonly<{ defaultOpen: boolean }>) {
+  const [open, setOpen] = useState(defaultOpen);
   const id = useId(), share = supplyText({ shareBps }), words = `+${others.length} ${others.length === 1 ? "wallet" : "wallets"}`;
   return <>
     <Row as="li" {...line} group={<ButtonBase className={styles.group} aria-expanded={open} aria-controls={others.map((_, i) => id + i).join(" ")} onClick={() => setOpen(!open)}
@@ -118,7 +113,7 @@ function Row({ as: Tag, kind, row, columns, now, pinned = false, member = false,
     <span className={styles.rank}><span className="sr-only">{row.rank === null ? "Not ranked" : "Place "}</span>{row.rank?.toLocaleString("en-US") ?? <span aria-hidden="true">—</span>}</span>
     <span className={styles.who}><PersonCell whole wallet={row.wallet} profile={row.profile} name={pinned ? "You" : row.name} tags={row.tags} tagged={row.tagged} /><ServiceTag service={row.service} />{group}</span>
     {columns.map(({ key, label, start }) => <span key={key} className={clsx(styles[key], !start && styles.end)}>
-      <span className="sr-only">{label} </span>{hidden ? HIDDEN_AMOUNT : member && key === "lately" ? <span className={styles.quiet}>{SAME_OWNER}</span> : <Cell of={key} row={row} now={now} />}
+      <span className="sr-only">{label} </span>{hidden ? HIDDEN_AMOUNT : member && key === "lately" ? <span className={styles.quiet}>{SAME_OWNER}</span> : CELLS[key](row, now)}
     </span>)}
     {!hidden && <span className={styles.line} aria-hidden="true">{pinned && row.rank !== null && `#${row.rank.toLocaleString("en-US")} · `}{member ? [supplyText(row), SAME_OWNER].filter(Boolean).join(" · ") : lineOf(kind, row, now)}</span>}
   </Tag>;
@@ -134,20 +129,19 @@ function lineOf(kind: PeopleKind, row: PersonRow, now: number): string {
   return parts.filter(Boolean).join(" · ");
 }
 
-function Cell({ of, row, now }: Readonly<{ of: Column["key"]; row: PersonRow; now: number }>): ReactNode {
-  switch (of) {
-    case "value": return <b title={row.amount ?? undefined}>{dollars(row.valueUsd) ?? dash}</b>;
-    // A service wallet (a burn address, Blast's own) is tagged, not warned about.
-    case "share": return <span data-high={(!row.service && (row.shareBps ?? 0) >= HIGH_HOLDER_BPS) || undefined}>{supplyText(row) ?? dash}</span>;
-    case "profit": return <Profit row={row} />;
-    case "buy": return row.received ? dash : dollars(row.buyCapUsd) ?? dash;
-    case "held": return row.heldSinceMs === null || !now ? dash : <time dateTime={new Date(row.heldSinceMs).toISOString()} title={"Since " + new Date(row.heldSinceMs).toLocaleString()}>{spanText(now - row.heldSinceMs)}</time>;
-    case "lately": return latelyText(row, now) ?? dash;
-    case "bought": return <Side usd={row.boughtUsd} cap={row.buyCapUsd} />;
-    case "sold": return <Side usd={row.soldUsd} cap={row.sellCapUsd} />;
-    case "now": return stillHolds(row) ?? dash;
-  }
-}
+/** What each column says of a row; `now` is 0 until the clock runs in the browser. */
+const CELLS: Readonly<Record<Column["key"], (row: PersonRow, now: number) => ReactNode>> = {
+  value: row => <b title={row.amount ?? undefined}>{dollars(row.valueUsd) ?? dash}</b>,
+  // A service wallet (a burn address, Blast's own) is tagged, not warned about.
+  share: row => <span data-high={(!row.service && (row.shareBps ?? 0) >= HIGH_HOLDER_BPS) || undefined}>{supplyText(row) ?? dash}</span>,
+  profit: row => <Profit row={row} />,
+  buy: row => row.received ? dash : dollars(row.buyCapUsd) ?? dash,
+  held: ({ heldSinceMs: since }, now) => since === null || !now ? dash : <time dateTime={new Date(since).toISOString()} title={"Since " + new Date(since).toLocaleString()}>{spanText(now - since)}</time>,
+  lately: (row, now) => latelyText(row, now) ?? dash,
+  bought: row => <Side usd={row.boughtUsd} cap={row.buyCapUsd} />,
+  sold: row => <Side usd={row.soldUsd} cap={row.sellCapUsd} />,
+  now: row => stillHolds(row) ?? dash,
+};
 
 const PARTIAL = "Some of their coins moved before our records begin, so this counts only their trades since";
 

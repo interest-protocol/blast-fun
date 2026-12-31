@@ -121,3 +121,8 @@ export function widened(one: PeopleFacts, other: PeopleFacts): PeopleFacts {
   const both = { profit: one.profit || other.profit, buy: one.buy || other.buy, held: one.held || other.held, lately: one.lately || other.lately };
   return (Object.keys(both) as (keyof PeopleFacts)[]).every(key => both[key] === one[key]) ? one : both;
 }
+
+/** The words of each order, for the menu a narrow list has in place of column names. */
+export const SORT_WORDS: Readonly<Record<PeopleSort, string>> = {
+  value: "Value", share: "Supply", profit: "Profit", buy: "Average buy", held: "Held for", lately: "Last trade", bought: "Bought", sold: "Sold",
+};

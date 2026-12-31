@@ -3,7 +3,8 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { TradeColumns, TradeHead, TradeRow, type TradeRowProps } from "./TradeRow.tsx";
+import { TradeColumns } from "./trade-columns.ts";
+import { TradeHead, TradeRow, type TradeRowProps } from "./TradeRow.tsx";
 
 const WALLET = `0x${"a".repeat(64)}`;
 const trade: TradeRowProps = {

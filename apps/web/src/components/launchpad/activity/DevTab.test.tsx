@@ -5,7 +5,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { bagText } = await import("#web/components/blast-ui/blocks/coin/DevCoins.tsx");
+const { bagText } = await import("#web/components/blast-ui/blocks/coin/dev-coins.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { askAgain } = await import("#web/components/social/bonding/coin-people.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");

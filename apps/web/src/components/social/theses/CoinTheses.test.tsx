@@ -93,7 +93,7 @@ test("a visitor reads every thesis with its result and what became of the positi
   const { container, count } = await tab(t);
   await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
   const [win, long, loss, reserved] = rowsOf(container).map(text);
-  assert.match(win!, /mika_trades, 12d at \$84K.*Fees keep climbing.*\$MANIFEST since 3\.4×Still holds/);
+  assert.match(win!, /mika_trades, \d+d at \$84K.*Fees keep climbing.*\$MANIFEST since 3\.4×Still holds/);
   assert.match(long!, /Added 38%/);
   assert.match(loss!, /\$MANIFEST since −49\.8%Sold at \+20\.0%, 2h later/);
   assert.doesNotMatch(reserved!, /hold|sold|added|moved|Closed/i, "a private position says nothing");

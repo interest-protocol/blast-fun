@@ -345,29 +345,46 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
   </SaleTradeRead>;
 }
 
-export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+/** The sale's trades as they arrive, over the page's last read of them. */
+function useSaleTape(presaleId: string) {
   const read = useContext(SaleTradeRead);
   const client = useAppQueryClient();
   const key = read?.key;
-  const tape = useMemo(() => createSaleTape(client, key ?? queryKeys.home.presaleTrades(sale.presale_id, null)), [client, key, sale.presale_id]);
-  const { rows: recent, entering, leaving, slide } = useSyncExternalStore(tape.subscribe, tape.snapshot, tape.serverSnapshot);
+  const tape = useMemo(() => createSaleTape(client, key ?? queryKeys.home.presaleTrades(presaleId, null)), [client, key, presaleId]);
+  const { rows: recent, ...motion } = useSyncExternalStore(tape.subscribe, tape.snapshot, tape.serverSnapshot);
+  const latest = read?.data?.rows;
+  const rows = useMemo(() => recent.length ? recent : latest?.slice(0, LIMIT) ?? [], [recent, latest]);
+  return { read, rows, ...motion };
+}
+
+/** What each trade was to its trader. A search reads its own. */
+function useSaleFacts(rows: readonly SaleTradeEvent[], decimals: number | null) {
+  const searching = useSearchesTrades(), requested = useContext(TradeListRequested);
+  const head = rows[0]?.position ?? null;
+  const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, null, decimals);
+  return { searching, head, factsOf: (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row) }) };
+}
+
+/** Whom the viewer follows, by the names the sale's feed gives them. */
+function useFollowedTraders() {
+  const view = useInspection();
+  return useFollowedNames(view?.audience.following ?? NOBODY, useContext(ChartPeopleTrades) ?? [], view?.filters.cohort === "following");
+}
+
+export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+  const { read, rows, entering, leaving, slide } = useSaleTape(sale.presale_id);
   const { explorer } = useDevicePrefs();
   const data = read?.data;
-  const latest = data?.rows;
-  const rows = useMemo(() => recent.length ? recent : latest?.slice(0, LIMIT) ?? [], [recent, latest]);
   const supply = useContext(ChartMarketCapSupply);
-  const viewState = useInspection();
-  const searching = useSearchesTrades();
-  const head = rows[0]?.position ?? null, decimals = sale.sale_decimals ?? null;
-  const factsAt = useTradeFacts(viewState?.launch, useContext(TradeListRequested) && !searching, head, null, decimals);
-  const factsOf = (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row) });
+  const decimals = sale.sale_decimals ?? null;
+  const { searching, head, factsOf } = useSaleFacts(rows, decimals);
   const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
-  const following = useFollowedNames(viewState?.audience.following ?? NOBODY, useContext(ChartPeopleTrades) ?? [], viewState?.filters.cohort === "following");
+  const following = useFollowedTraders();
   const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,
     callsign: actor.type === "account" ? actor.callsign : undefined,
     timestampMs: event.occurred_at_ms, side: event.kind === "trade_buy" ? "buy" : "sell",
-    usd: event.quote?.usd_complete ? event.quote.usd ?? null : null, atoms: event.tokens ?? null, decimals: sale.sale_decimals ?? null,
+    usd: event.quote?.usd_complete ? event.quote.usd ?? null : null, atoms: event.tokens ?? null, decimals,
   }), following);
   usePublishTrades(searching ? null : rows, facts);
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), inspect);

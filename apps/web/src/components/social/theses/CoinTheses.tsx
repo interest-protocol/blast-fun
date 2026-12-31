@@ -36,27 +36,34 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   older: (under?: OlderPlace) => ReactNode;
 }>) {
   const { signedIn } = useSocialViewer();
-  const [picked, pick] = useState<ThesisOrder>("top");
+  const [order, pick] = useOrder(signedIn);
   const [holding, setHolding] = useState(false);
-  const order = picked === "following" && !signedIn ? "top" : picked;
   const { read, theses } = useThesisFeed(order, { coin: coinType });
   const author = useDevProfile(dev);
   if (!theses && order === "top") {
-    if (!hasFailed(read)) return <PendingPanel label="Loading theses" />;
-    return hasOlder ? older() : <ThesesUnavailable read={read} />;
+    return hasOlder && hasFailed(read) ? older() : <Unread read={read} />;
   }
   const filtered = holding || order === "following";
   // Nothing to choose from: the box and one line say it all.
   const none = theses?.length === 0 && !filtered;
   const shown = holding ? theses?.filter(stillIn) : theses;
-  const list = shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol)} />
-    : hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   return <>
     {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />
-    {!none && list}
+    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol)} /> : <Unread read={read} />)}
     {theses && !filtered && <div className={none ? undefined : styles.after}>{older({ after: !none })}</div>}
   </>;
+}
+
+/** The chosen order. Signed out there is nobody to follow, so the top theses stand in. */
+function useOrder(signedIn: boolean) {
+  const [picked, pick] = useState<ThesisOrder>("top");
+  return [picked === "following" && !signedIn ? "top" : picked, pick] as const;
+}
+
+/** No list yet: it is on its way, or could not be read. */
+function Unread({ read }: Readonly<{ read: ReturnType<typeof useThesisFeed>["read"] }>) {
+  return hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
 }
 
 /** Whose theses and in which order, then only those whose author still holds. `following`: the viewer is signed in, so there can be people they follow. */

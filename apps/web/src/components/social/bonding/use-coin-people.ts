@@ -191,6 +191,18 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
   };
 }
 
+/** While too few of a list's rows are picked, each page that lands asks for the next. */
+function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean): boolean {
+  const fill = on && !!more && !loadingMore && !moreFailed && rows.length < FILL_BUDGET;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (fill) more?.(); }, [fill, rows.length]);
+  return fill;
+}
+
+/** The server looks a name or a whole address up; anything else is found in the list itself. */
+const looksUp = (find: string, { wallets, pending, nobody, failed }: ReturnType<typeof useFoundWallets>) =>
+  find !== "" && (wallets.length > 0 || pending || nobody || failed);
+
 /**
  * `list` narrowed to whom the viewer asked for. Names and whole addresses are looked up; Smart Money and part of an
  * address are picked out of the list, which reads on by itself until the first rows are full.
@@ -199,21 +211,17 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   const smart = useInspection()?.audience.smart;
   const found = useFoundWallets(list.whole ? find : "");
   const named = useNamed(kind, coin, sorting, period, found.wallets);
-  const looks = find !== "" && (found.wallets.length > 0 || found.pending || found.nobody || found.failed);
+  const looks = looksUp(find, found);
   // The people followed and the snipers are the server's own answer.
   const among = who === "smart" ? smart : null;
   const rows = (looks ? named.rows : list.rows).filter(({ wallet }) => (!among || (!!wallet && among.has(wallet))) && (looks || findsTrader(find, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
-  const { more, loadingMore, moreFailed } = list;
-  const fill = picks && !!more && !loadingMore && !moreFailed && rows.length < FILL && list.rows.length < FILL_BUDGET;
-  // Each page that lands asks for the next, while there are still too few.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (fill) more?.(); }, [fill, list.rows.length]);
+  const fill = useFill(list, picks && rows.length < FILL);
   if (looks) return {
     ...list, rows, pending: found.pending || named.pending, failed: found.failed || named.failed, changing: false, loadingMore: false, moreFailed: false, more: undefined,
     retry: found.failed ? found.retry : named.retry,
   };
-  return picks && !rows.length && (fill || loadingMore) ? { ...list, rows, pending: true } : { ...list, rows };
+  return picks && !rows.length && (fill || list.loadingMore) ? { ...list, rows, pending: true } : { ...list, rows };
 }
 
 /** Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about. */

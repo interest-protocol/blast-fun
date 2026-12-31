@@ -172,10 +172,10 @@ test("pressing the rest of a row asks the chart for that trade, again on a secon
 
 test("one candle's trades: offered only by a chart that can answer, and off again in one press", async t => {
   const { container, render, press, button, ids } = await page(t);
-  let candles: React.ContextType<typeof ChartCandles> = null;
+  const chart: { candles: React.ContextType<typeof ChartCandles> } = { candles: null };
   function CandleChart() {
-    candles = useContext(ChartCandles);
-    const offer = candles?.offer;
+    const candles = useContext(ChartCandles), offer = candles?.offer;
+    useEffect(() => { chart.candles = candles; }, [candles]);
     useEffect(() => offer?.(), [offer]);
     return null;
   }
@@ -186,9 +186,9 @@ test("one candle's trades: offered only by a chart that can answer, and off agai
   await render(rows, <CandleChart />);
   await press(button("Filters"));
   await press(button("One candle on the chart"));
-  assert.equal(candles!.asked, true);
-  await act(async () => candles!.show(200, 60_199));
-  assert.equal(candles!.asked, false);
+  assert.equal(chart.candles!.asked, true);
+  await act(async () => chart.candles!.show(200, 60_199));
+  assert.equal(chart.candles!.asked, false);
   assert.deepEqual(ids(), [], "every trade here is older than that candle");
   const chip = [...container.querySelectorAll("button")].find(node => /^Candle /.test(node.textContent ?? ""))!;
   await press(chip);

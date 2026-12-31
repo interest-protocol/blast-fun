@@ -1,5 +1,6 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { DevCoins, DevCoinsSkeleton, type DevCoin } from "./DevCoins.tsx";
+import type { DevCoin } from "./dev-coins.ts";
+import { DevCoins, DevCoinsSkeleton } from "./DevCoins.tsx";
 
 const NOW = Date.UTC(2026, 11, 30), DAY = 86_400_000;
 const coin = (n: number, symbol: string, days: number, more: Partial<DevCoin>): DevCoin => ({

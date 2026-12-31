@@ -295,6 +295,7 @@ function useTradesRequest(open: () => void, after: () => void) {
   const [handled, setHandled] = useState(0);
   if (request !== handled) {
     setHandled(request);
+    // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render -- `open` sets the state of the same component, once per request, so the tab changes in the frame that asked.
     open();
   }
   const answer = useEffectEvent(after);
@@ -316,6 +317,44 @@ function usePhoneTable(visitKey: string | null, map: object | null) {
   return { docks: dock !== null, place: dock?.place ?? null, up, raise };
 }
 
+/** The numbers on the tabs, and the ones whose room is kept until they are known. */
+function useCounts(given: Counts | undefined, counted: Counted | undefined) {
+  const read = useActivityCounts(counted?.coinType ?? null, counted?.older);
+  return { counts: given ?? (counted && read), usual: counted && USUAL_COUNTS };
+}
+type Counts = Readonly<Partial<Record<ActivityTab, string>>>;
+type Counted = Readonly<{ coinType: string | null; older: OlderTheses }>;
+
+/** Where the trades stand while they are beside the chart, else null. */
+function useSideSlot(): HTMLElement | null {
+  const side = useContext(CoinTradesSide);
+  return side?.beside === true ? side.slot : null;
+}
+
+/** Every tab's panel under the filters. `mounted`: the tabs whose lists run, also while another is open. */
+function ActivityLists({ group, tabs, open, panels, mounted }: Readonly<{
+  group: string; tabs: readonly ActivityTab[]; open: ActivityTab | undefined; panels: Readonly<Record<ActivityTab, ReactNode>>; mounted: (key: ActivityTab) => boolean;
+}>) {
+  return <>
+    <TradeFilters active={open === "trades"} />
+    {tabs.map(key => <ActivityPanel key={key} name={key} group={group} open={open === key}>
+      {open === key || mounted(key) ? panels[key] : undefined}
+    </ActivityPanel>)}
+  </>;
+}
+
+/** The table as a card of the page: its tabs, the open list and the edge that sizes it. */
+function ActivityCard({ coin, docks, tabs, trades, children }: Readonly<{ coin: boolean; docks: boolean; tabs: ReactNode; /** Trades are open here, so they can move beside the chart. */ trades: boolean; children: ReactNode }>) {
+  return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined} data-docks={docks || undefined}>
+    <div className={styles.activityHead}>
+      <div className={styles.activityNavigation}>{tabs}</div>
+      {trades && <MoveTrades />}
+    </div>
+    <div className={styles.activityLists} data-activity-lists="">{children}</div>
+    {coin && <TableEdge />}
+  </section>;
+}
+
 /**
  * Keep the Trades feed running for the chart while other tabs are visible.
  * Defer holder lookups, rankings and the Theses signing provider until requested.
@@ -324,9 +363,9 @@ function usePhoneTable(visitKey: string | null, map: object | null) {
  */
 export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, dev, you, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
   /** What the tabs count: the coin, and where its older theses are. */
-  counted?: Readonly<{ coinType: string | null; older: OlderTheses }>;
+  counted?: Counted;
   /** The numbers themselves, for a sample with no reads behind it. */
-  counts?: Readonly<Partial<Record<ActivityTab, string>>>;
+  counts?: Counts;
   visitKey?: string | null;
   visit?: ListVisit<ActivityTab>;
   vestings?: ReactNode;
@@ -339,8 +378,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
 }>) {
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
-  const read = useActivityCounts(counted?.coinType ?? null, counted?.older);
-  const counts = given ?? (counted && read);
+  const { counts, usual } = useCounts(given, counted);
   const [visited, setVisited] = useState(() => new Set([defaultTab]));
   const location = useMapLocation();
   const { arrival } = location;
@@ -355,60 +393,45 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     setArrived(arrival.id);
     if (mapNamed) activate("holders");
   }
-  function select(key: ActivityTab) {
-    activate(key);
+  /** The tab the viewer asked for: a phone's table comes up, the address follows, and this visit keeps it. */
+  function bringUp(key: ActivityTab) {
     raise(true);
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
+  function select(key: ActivityTab) {
+    activate(key);
+    bringUp(key);
+  }
   const { docks, place, up, raise } = usePhoneTable(visitKey, mapNamed ? arrival : null);
   // Beside the chart the trades are always in view, so the table keeps its own tab.
-  const side = useContext(CoinTradesSide);
-  const beside = side?.beside === true && side.slot !== null;
-  useTradesRequest(() => { if (!beside) activate("trades"); }, () => {
-    if (beside) return;
-    raise(true);
-    if (holderMap) location.front(false);
-    if (visitKey) saveListContent(visitKey, "trades");
-  });
+  const slot = useSideSlot(), beside = slot !== null;
+  useTradesRequest(() => { if (!beside) activate("trades"); }, () => { if (!beside) bringUp("trades"); });
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings, dev, you,
     trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
   };
-  const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" ? !beside : panels[key] != null);
-  const open = tabs.some(([key]) => key === tab) ? tab : tabs[0]?.[0];
+  const tabs = ACTIVITY_TABS.map(([key]) => key).filter(key => key === "trades" ? !beside : panels[key] != null);
+  const open = tabs.includes(tab) ? tab : tabs[0];
   // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
   useLayoutEffect(() => {
     if (mapNamed && visitKey) saveListContent(visitKey, "holders");
   }, [arrival, mapNamed, visitKey]);
   // Keep the tab through a remount or reload of this visit. A new entry uses the route default.
   useListContent(visitKey, tab, saved => {
-    if (tabs.some(([key]) => key === saved)) activate(saved);
+    if (tabs.includes(saved)) activate(saved);
   }, { visit });
-  const mounted = (key: ActivityTab) => open === key || (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin));
   const tabRow = <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
-    tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} usual={counted && USUAL_COUNTS} onTab={select} />;
-  const lists = <>
-    <TradeFilters active={open === "trades"} />
-    {tabs.map(([key]) => <ActivityPanel key={key} name={key} group={id} open={open === key}>
-      {mounted(key) ? panels[key] : undefined}
-    </ActivityPanel>)}
-  </>;
+    tabs={tabs} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} usual={usual} onTab={select} />;
+  const lists = <ActivityLists group={id} tabs={tabs} open={open} panels={panels} mounted={key => (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin))} />;
   if (place) return createPortal(<PhoneTable tabs={tabRow} up={up} close={() => {
     raise(false);
     document.getElementById(id + "-" + open)?.focus({ preventScroll: true });
   }}>{lists}</PhoneTable>, place);
   return <>
-    {beside && createPortal(<TradesBeside>{panels.trades}</TradesBeside>, side.slot!)}
-    {open && <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined} data-docks={docks || undefined}>
-      <div className={styles.activityHead}>
-        <div className={styles.activityNavigation}>{tabRow}</div>
-        {open === "trades" && <MoveTrades />}
-      </div>
-      <div className={styles.activityLists} data-activity-lists="">{lists}</div>
-      {coin && <TableEdge />}
-    </section>}
+    {slot && createPortal(<TradesBeside>{panels.trades}</TradesBeside>, slot)}
+    {open && <ActivityCard coin={coin} docks={docks} tabs={tabRow} trades={open === "trades"}>{lists}</ActivityCard>}
   </>;
 }
 

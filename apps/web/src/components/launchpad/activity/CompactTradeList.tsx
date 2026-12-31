@@ -17,7 +17,9 @@ import { tradeFloor } from "./small-trades";
 import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending } from "./SmallTrades";
 import { bigTradeFloor, isBigTrade } from "./trade-size.ts";
 import { useTradeSize, type useFillFilter } from "./trade-view.ts";
-import { TradeColumns, TradeHead, tradeListClass, TradeRows, useTransactionUrl, type TradeExplorer, type TradeRowState, type TradeWorthUnit } from "./TradeRow.tsx";
+import { TradeColumns, type TradeWorthUnit } from "./trade-columns.ts";
+import { TradeHead, TradeRows, useTransactionUrl, type TradeExplorer, type TradeRowState } from "./TradeRow.tsx";
+import rowStyles from "./TradeRow.module.css";
 import { usePoolTradeTint, useTradeSlide } from "./use-trade-slide";
 import styles from "./Activity.module.css";
 
@@ -180,7 +182,7 @@ export function CompactTradeList<Row extends { position: string }>({
     <TradeHead><LatestTrades count={offset} show={showLatest} /></TradeHead>
     {visibleRows.length ? (
       <TradeRows>
-        <ol ref={list} className={tradeListClass} aria-label="Recent trades">
+        <ol ref={list} className={rowStyles.list} aria-label="Recent trades">
           {rendered.map((row) => children(row, {
             entering: !page && row.position === entering, leaving: row === leaving, big: isBigTrade(usd(row), floor),
           }))}
