@@ -11,8 +11,9 @@
 
 /* The amount and its two lines hold one height; only a long failure takes more. */
 .hero { --amount-max-size: 3.25rem; --amount-line: 3.5rem; display: flex; flex-direction: column; justify-content: center; min-block-size: 6.75rem; text-align: center; }
-/* A message of three lines gets its room from the amount, so nothing under it moves. */
-.hero[data-long] { --amount-max-size: 2.25rem; --amount-line: 2.5rem; }
+/* A message of three lines gets its room from the amount, so nothing under it moves. One with a warning beside it takes more. */
+.hero[data-room="some"] { --amount-max-size: 2.25rem; --amount-line: 2.5rem; }
+.hero[data-room="more"] { --amount-max-size: 1.5rem; --amount-line: 1.5rem; }
 .hero > * { min-inline-size: 0; }
 .hero > [data-amount-fit] { flex: none; inline-size: 100%; }
 .amount { display: flex; align-items: baseline; justify-content: center; font-size: var(--amount-font-size, 3.25rem); font-weight: 600; line-height: var(--amount-line); block-size: var(--amount-line); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -36,7 +37,7 @@
 .worth { color: var(--muted); }
 .status { min-block-size: 1.25rem; overflow-wrap: anywhere; }
 /* Two lines of a message fit in the height the amount always has, so the shares under it stay whole. */
-.status > :is([role="alert"], [role="status"]) { line-height: 1rem; }
+.status > :is([role="alert"], [role="status"], [role="alert"] + p, [role="status"] + p) { line-height: 1rem; }
 .held { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .75rem; }
 .alerts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .75rem; }
 .alerts b { font-weight: 600; }
