@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { judgeAlerts, type AlertTrade, type Stretch, type WaitingAlert } from "./reach.ts";
+import { createJudge, type AlertTrade, type WaitingAlert } from "./reach.ts";
 
 const PLACES = { decimals: 6, quoteDecimals: 9 };
 
@@ -9,9 +9,13 @@ const PLACES = { decimals: 6, quoteDecimals: 9 };
 const trade = (timestampMs: number, price: string | null, quoteUsd: string | null = "2"): AlertTrade => ({ timestampMs, price, quoteUsd });
 const waiting = (alert: Partial<WaitingAlert> = {}): WaitingAlert => ({ alertId: "a", unit: "price_quote", direction: "above", level: "1", coin_count: "1", checkedMs: 0, ...alert });
 
-/** Holds alerts against trades listed oldest first, which are all there are unless `stretch` says otherwise. */
-const judge = (alerts: readonly WaitingAlert[], trades: readonly AlertTrade[], stretch: Partial<Stretch> = {}) =>
-  judgeAlerts(alerts, { trades: trades.toReversed(), from: 0, through: 1_000, lostBefore: 0, ...stretch }, PLACES);
+/** Holds alerts against trades listed oldest first, given in pages of a size, which are all there are unless `from` says otherwise. */
+function judge(alerts: readonly WaitingAlert[], trades: readonly AlertTrade[], { from = 0, gaps = [], page = 2 }: Readonly<{ from?: number; gaps?: readonly (readonly [number, number])[]; page?: number }> = {}) {
+  const all = createJudge(alerts, PLACES);
+  for (let newest = trades.length; newest > 0; newest -= page) all.trades(trades.slice(Math.max(0, newest - page), newest).toReversed());
+  gaps.forEach(([first, last]) => { all.missing(first, last); });
+  return all.settled(from, 1_000);
+}
 const reachedAt = (alert: Partial<WaitingAlert>, trades: readonly AlertTrade[]) => judge([waiting(alert)], trades)[0]!.reachedMs;
 
 test("a price is told in whole coins, dollars and market cap", () => {
@@ -57,13 +61,26 @@ test("a market cap is one fixed price, whatever the other alerts on the coin wer
   assert.deepEqual(judge(alerts, [trade(3, "999"), trade(5, "1000"), trade(7, "1500"), trade(9, "2000")]).map(({ alert, reachedMs }) => [alert.alertId, reachedMs]), [["early", 5], ["late", 9], ["price", 7]]);
 });
 
-test("a stretch takes on the alerts whose every trade is in it, and leaves the others", () => {
+test("alerts are settled whose every trade was given, and the others are left", () => {
   const alerts = [10, 7, 6, 1_000, 2_000].map((checkedMs) => waiting({ alertId: String(checkedMs), checkedMs }));
-  const held = (stretch: Partial<Stretch>) => judge(alerts, [trade(7, "1000"), trade(9, "1"), trade(12, "3000")], stretch)
-    .map(({ alert, checkedMs, reachedMs, tradesLost }) => [alert.alertId, checkedMs, reachedMs, tradesLost]);
-  assert.deepEqual(held({ from: 8 }), [["10", 1_000, 12, false]], "others of the oldest trade's millisecond may be missing");
-  assert.deepEqual(held({}), [["10", 1_000, 12, false], ["7", 1_000, 7, false], ["6", 1_000, 7, false]], "none goes back");
-  assert.deepEqual(held({ lostBefore: 7 }).map(([id, , , lost]) => [id, lost]), [["10", false], ["7", false], ["6", true]]);
+  const settled = (from: number) => judge(alerts, [trade(7, "1000"), trade(9, "1"), trade(12, "3000")], { from }).map(({ alert, checkedMs, reachedMs, tradesLost }) => [alert.alertId, checkedMs, reachedMs, tradesLost]);
+  assert.deepEqual(settled(8), [["10", 1_000, 12, false]], "others of the oldest trade's millisecond may be missing");
+  assert.deepEqual(settled(0), [["10", 1_000, 12, false], ["7", 1_000, 7, false], ["6", 1_000, 7, false]], "none goes back");
+});
+
+test("an alert may miss a trade that came since it was set and before it was reached", () => {
+  const lost = (gaps: readonly (readonly [number, number])[], level = "2") => judge([waiting({ checkedMs: 5, level })], [trade(6, "1"), trade(9, "3000")], { gaps })[0]!.tradesLost;
+  assert.deepEqual([lost([]), lost([[4, 4]]), lost([[0, 5]]), lost([[7, 7]]), lost([[4, 4], [7, 12]])], [false, false, true, true, true]);
+  assert.deepEqual([lost([[10, 12]]), lost([[10, 12]], "4")], [false, true], "what comes after a crossing changes nothing of it");
+});
+
+test("the same is found whatever size the pages have", () => {
+  let state = 7;
+  const next = (below: number) => (state = (state * 1_103_515_245 + 12_345) % 2 ** 31) % below;
+  const trades = Array.from({ length: 60 }, (_, index) => trade(Math.floor(index / 2), String(500 + 250 * next(12))));
+  const alerts = Array.from({ length: 80 }, (_, index) => waiting({ alertId: String(index), direction: next(2) ? "above" : "below", level: String(0.5 + 0.25 * next(12)), checkedMs: next(32) }));
+  const expected = alerts.map(({ direction, level, checkedMs }) => trades.find(({ timestampMs, price }) => timestampMs >= checkedMs && (direction === "above" ? Number(price) >= 1_000 * Number(level) : Number(price) <= 1_000 * Number(level)))?.timestampMs ?? null);
+  for (const page of [1, 3, 7, 60]) assert.deepEqual(judge(alerts, trades, { page }).map(({ reachedMs }) => reachedMs), expected);
 });
 
 test("many levels on one coin are each reached at their own time", () => {

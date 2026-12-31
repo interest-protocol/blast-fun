@@ -35,8 +35,13 @@ export const PRICE_ALERTS_SEEN_PATH = "/api/social/me/price-alerts/seen" satisfi
 export const PRICE_ALERT_PREFIX = "/api/social/me/price-alerts/";
 export const PRICE_ALERT_PATH = "/api/social/me/price-alerts/:alert_id" satisfies RoutePath;
 
-/** Alerts one account can have waiting at a time. */
+/** Alerts one account can have waiting at a time (`price_alert_limit`). */
 export const PRICE_ALERT_LIMIT = 50;
+/**
+ * Alerts that everyone together can have waiting on one coin (`price_alert_coin_limit`). It keeps a check of the coin small:
+ * that holds up to 4,000 trades in pages of 200 against all of them, which takes about a million comparisons at worst.
+ */
+export const PRICE_ALERT_COIN_LIMIT = 5_000;
 /** Reached alerts are listed until a page showed them and at least this long, the newest `PRICE_ALERT_REACHED_MAX` of them. */
 export const PRICE_ALERT_REACHED_DAYS = 30;
 export const PRICE_ALERT_REACHED_MAX = 50;
@@ -81,8 +86,9 @@ export const priceAlertSchema = z.object({
   /** The time of the first trade that reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
   /**
-   * Some trades since it was set were archived before Blast read them. It goes on without them, so it may have been reached
-   * earlier than `reached_ms` says, or while it still waits. Setting it to another level starts it anew.
+   * It may have been missed: some trades since it was set were archived before Blast read them, or could not be read. It goes on
+   * without them, so it may have been reached earlier than `reached_ms` says, or while it still waits. Setting it to another
+   * level starts it anew.
    */
   trades_lost: z.boolean(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */

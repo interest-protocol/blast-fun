@@ -11,7 +11,7 @@ import { socialFeedDatabase } from "../feed/runtime.ts";
 import { optionalSource } from "../optional-source.ts";
 import { sharedSocialRouteKit } from "../route-kit/shared-runtime.ts";
 import { createPriceAlertRoutes } from "./route.ts";
-import { readOldestSince, readWaitingAlerts, readWaitingCoins, saveChecks } from "./store.ts";
+import { readWaitingAlerts, readWaitingCoins, saveChecks } from "./store.ts";
 import { readSupplyNow } from "./supply.ts";
 import { createPriceAlertWatch, PRICE_ALERT_TICK_MS } from "./watch.ts";
 
@@ -56,7 +56,6 @@ export function createPriceAlertJob({ redis, namespace, visible, coinsAtOnce }: 
   const watch = createPriceAlertWatch({
     waitingCoins: () => readWaitingCoins(database()),
     waitingAlerts: (coinType, after, limit) => readWaitingAlerts(database(), coinType, after, limit),
-    oldestSince: (coinType, sinceMs) => readOldestSince(database(), coinType, sinceMs),
     coinOf: readCoin,
     replica: socialFeedDatabase,
     market: defaultMarketDataDependencies,

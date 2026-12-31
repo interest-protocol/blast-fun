@@ -19,7 +19,7 @@ CREATE TABLE social_price_alerts (
   -- Every trade before this is judged.
   checked_ms bigint NOT NULL,
   reached_ms bigint,
-  -- Some trades it needed were archived before they were judged, so it may have been reached earlier than it knows.
+  -- Some trades it needed were archived or could not be read, so it may have been reached earlier than it knows.
   trades_lost boolean NOT NULL DEFAULT false,
   seen_ms bigint,
   CHECK (unit = 'market_cap_usd' OR coin_count = 1),

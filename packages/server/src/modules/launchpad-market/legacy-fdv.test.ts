@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyCoinMarket, legacyFdvUsd, newestSupplies, publishTimes, supplyOf, trackedPoolLiquidity, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
+import { marketPools } from "@blast/server/config/exact-pool.ts";
+import { legacyCoinMarket, legacyFdvUsd, newestSupplies, publishTimes, readCirculatingNow, supplyOf, trackedPoolLiquidity, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
 
 test("values Wheels at the on-chain Bluefin close and rounds once after converting to USD", () => {
   const wheelsSupply = 981840660133807896n;
@@ -127,4 +128,21 @@ test("a tracked pool's liquidity is both of its balances in dollars, or nothing"
   assert.equal(trackedPoolLiquidity(fields, coin, undefined, "0.5", 7), undefined, "never half a pool");
   assert.equal(trackedPoolLiquidity(fields, coin, "0.005", undefined, 7), undefined);
   assert.equal(trackedPoolLiquidity(null, coin, "0.005", "0.5", 7), undefined);
+});
+
+test("the coins in circulation now are what one recent checkpoint says, or nothing", async () => {
+  const coin = marketPools()[0]!;
+  const now = Date.parse("2026-12-31T10:00:30.000Z");
+  const read = (change: Readonly<{ timestamp?: string; supply?: string | null; burned?: string; decimals?: number; errors?: object[]; coinType?: string }> = {}) => {
+    const { timestamp = "2026-12-31T10:00:00.000Z", supply = "1000", burned = "250", decimals = coin.decimals, errors, coinType = coin.coinType } = change;
+    const data = { checkpoint: { timestamp, query: { coinMetadata: { decimals, supply }, address: { balance: { totalBalance: burned } } } } };
+    return readCirculatingNow(coinType, { query: async () => ({ data, errors }) } as unknown as NonNullable<Parameters<typeof readCirculatingNow>[1]>, () => now);
+  };
+  assert.equal(await read(), "750");
+  assert.equal(await read({ timestamp: "2026-12-31T09:59:59.999Z" }), null, "a node that stands still");
+  assert.equal(await read({ supply: null }), null);
+  assert.equal(await read({ burned: "1001" }), null);
+  assert.equal(await read({ decimals: coin.decimals + 1 }), null);
+  assert.equal(await read({ errors: [{ message: "half an answer" }] }), null);
+  assert.equal(await read({ coinType: "0x9::nobody::NOBODY" }), null);
 });

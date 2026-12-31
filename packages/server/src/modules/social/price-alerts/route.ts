@@ -64,9 +64,11 @@ function noContent(context: SocialRequestContext): Response {
 export function createPriceAlertRoutes({ kit, database, coinsOf, circulatingNow, now = Date.now }: PriceAlertRoutesDependencies) {
   const spec = (name: string, bucket: "social_read" | "social_price_alert") =>
     ({ name, auth: "account", account: "required", bucket, cache: "private" }) as const;
-  /** How many coins a level is the worth of from now on. Null for a market cap that is unknown. */
-  const coinCountOf = async ({ unit }: PriceAlertPut, coin: ListedCoinMarket): Promise<string | null> => {
-    if (unit !== "market_cap_usd") return "1";
+  /** How many coins a level is the worth of from now on. Null for a market cap that is unknown, or that the alert has already. */
+  const coinCountOf = async (accountId: string, alertId: string, put: PriceAlertPut, coin: ListedCoinMarket): Promise<string | null> => {
+    if (put.unit !== "market_cap_usd") return "1";
+    // Set like this already, it keeps its number of coins, also while the one of now is unknown.
+    if (await isAlertSet(database(), accountId, alertId, put)) return null;
     const coins = exactAtoms(await circulatingNow(coin), coin.card.decimals);
     return coins?.n ? exactText(coins) : null;
   };
@@ -91,8 +93,7 @@ export function createPriceAlertRoutes({ kit, database, coinsOf, circulatingNow,
       if (!coin || !tradeSourceOf(coin)) throw new SocialRouteError("not_found");
       requireUnit(put, coin);
       const accountId = context.account!.account_id;
-      // An alert that is set like this already keeps its number of coins, also while the one of now is unknown.
-      const coinCount = await isAlertSet(database(), accountId, alertId, put) ? null : await coinCountOf(put, coin);
+      const coinCount = await coinCountOf(accountId, alertId, put, coin);
       const alert = await context.transaction((social) => putAlert(social, accountId, alertId, put, coinCount, now()), { label: "social.price_alert" });
       return context.json(answerOf(alert, coin));
     }),

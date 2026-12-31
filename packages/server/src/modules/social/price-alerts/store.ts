@@ -1,5 +1,5 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { PRICE_ALERT_LIMIT, PRICE_ALERT_REACHED_DAYS, PRICE_ALERT_REACHED_MAX, type PriceAlertPut, type PriceAlertsSeen } from "@blast/core/modules/social/contracts/price-alerts.ts";
+import { PRICE_ALERT_COIN_LIMIT, PRICE_ALERT_LIMIT, PRICE_ALERT_REACHED_DAYS, PRICE_ALERT_REACHED_MAX, type PriceAlertPut, type PriceAlertsSeen } from "@blast/core/modules/social/contracts/price-alerts.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { lockSocialAccount } from "../accounts/lookup.ts";
 import type { Judged } from "./reach.ts";
@@ -53,13 +53,6 @@ export async function readWaitingAlerts(db: ReadableDatabase, coinType: string, 
     [coinType, after ?? NIL_ID, limit])).rows.map(alertOf);
 }
 
-/** How far the furthest behind of a coin's waiting alerts was checked, among those checked at least up to a time. */
-export async function readOldestSince(db: ReadableDatabase, coinType: string, sinceMs: number): Promise<number | null> {
-  const { oldest_ms } = (await db.read<{ oldest_ms: string | null }>(
-    "SELECT min(checked_ms)::text AS oldest_ms FROM social_price_alerts WHERE reached_ms IS NULL AND coin_type = $1 AND checked_ms >= $2", [coinType, sinceMs])).rows[0]!;
-  return oldest_ms === null ? null : Number(oldest_ms);
-}
-
 /** Every waiting alert, and the newest reached ones. */
 export async function readAlerts(db: ReadableDatabase, accountId: string, nowMs: number): Promise<StoredAlert[]> {
   const { rows } = await db.read<AlertRow>(
@@ -96,6 +89,10 @@ export async function putAlert(social: Social, accountId: string, alertId: strin
     const { waiting } = (await social.read<{ waiting: number }>(
       "SELECT count(*)::int AS waiting FROM social_price_alerts WHERE account_id = $1 AND reached_ms IS NULL", [accountId])).rows[0]!;
     if (waiting >= PRICE_ALERT_LIMIT) throw new SocialRouteError("price_alert_limit");
+    // Requests of several accounts at once can go over this by as many: it keeps the watch's work small, and need not be exact.
+    const { on_coin } = (await social.read<{ on_coin: number }>(
+      `SELECT count(*)::int AS on_coin FROM (SELECT 1 FROM social_price_alerts WHERE coin_type = $1 AND reached_ms IS NULL LIMIT ${PRICE_ALERT_COIN_LIMIT}) waiting`, [put.coin_type])).rows[0]!;
+    if (on_coin >= PRICE_ALERT_COIN_LIMIT) throw new SocialRouteError("price_alert_coin_limit");
   }
   await social.write("social_price_alerts",
     `DELETE FROM social_price_alerts WHERE account_id = $1 AND reached_ms IS NOT NULL AND alert_id <> $3 AND alert_id NOT IN (${LISTED})`,
@@ -130,8 +127,8 @@ export type CheckedAlert = Judged<StoredAlert>;
 /** All that a check began from. */
 const BEGAN = ["alertId", "coin_type", "unit", "direction", "level", "coin_count", "armedMs", "checkedMs"] as const satisfies readonly (keyof StoredAlert)[];
 
-/** How many of some checks were taken, and how many of those reached their level. */
-export type Saved = Readonly<{ saved: number; reached: number }>;
+/** How many of some checks were taken, and how many of those reached their level or may miss trades. */
+export type Saved = Readonly<{ saved: number; reached: number; lost: number }>;
 
 /**
  * Saves how far alerts were checked, and which were reached. Only an alert that still stands exactly where its check began
@@ -139,7 +136,7 @@ export type Saved = Readonly<{ saved: number; reached: number }>;
  * it has, however late this comes. Rows are locked in one order, so two processes never wait on each other.
  */
 export async function saveChecks(social: Social, checks: readonly CheckedAlert[]): Promise<Saved> {
-  const { rows } = await social.write<{ reached: boolean }>("social_price_alerts",
+  const { rows } = await social.write<{ reached: boolean; lost: boolean }>("social_price_alerts",
     `UPDATE social_price_alerts a SET checked_ms = held.through_ms, reached_ms = held.found_ms, trades_lost = a.trades_lost OR held.lost
      FROM (
        SELECT w.alert_id, c.through_ms, c.found_ms, c.lost FROM social_price_alerts w
@@ -149,7 +146,7 @@ export async function saveChecks(social: Social, checks: readonly CheckedAlert[]
        WHERE w.reached_ms IS NULL ORDER BY w.alert_id FOR UPDATE OF w
      ) held
      WHERE a.alert_id = held.alert_id
-     RETURNING a.reached_ms IS NOT NULL AS reached`,
+     RETURNING a.reached_ms IS NOT NULL AS reached, held.lost`,
     [...BEGAN.map((column) => checks.map(({ alert }) => alert[column])), checks.map(({ checkedMs }) => checkedMs), checks.map(({ reachedMs }) => reachedMs), checks.map(({ tradesLost }) => tradesLost)]);
-  return { saved: rows.length, reached: rows.filter(({ reached }) => reached).length };
+  return { saved: rows.length, reached: rows.filter(({ reached }) => reached).length, lost: rows.filter(({ lost }) => lost).length };
 }
