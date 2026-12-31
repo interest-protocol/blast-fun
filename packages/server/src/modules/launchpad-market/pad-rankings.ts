@@ -1,5 +1,5 @@
 import { createSemaphore, type Semaphore } from "@blast/server/lib/concurrency.ts";
-import { answersPadList, type PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { answersPadList, answersPadWalletTrades, type PadAmong, type PadWalletTrades } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { MARKET_BODY_LIMIT_BYTES, type MarketUpstream } from "./routes.ts";
 
@@ -44,9 +44,11 @@ function boundedList(url: URL, body: unknown): Bounded | null {
   const whole = coins.length === 1 && WHOLE[list]!(asked, wallets);
   if (!whole && wallets === null) return null;
   const places = whole ? "rankings" : "wallets";
-  // Buys in several coins are an older read, which says nothing of a ledger.
   const values = new Map(Object.entries(asked).filter(([name]) => name !== "launch_ids").map(([name, value]) => [name, String(value)]));
-  const answers = path || asked.since !== undefined ? (page: unknown) => answersPadList(list as PadAmong, values, page) : () => true;
+  // Without the times from which a wallet is somebody's, it is the read of the known buys (`social/pads/read.ts`).
+  const answers = path || asked.since !== undefined
+    ? (page: unknown) => answersPadList(list as PadAmong, values, page)
+    : (page: unknown) => answersPadWalletTrades(asked as PadWalletTrades, page);
   return { places, rests: `${places} ${[...coins].sort().join()}`, answers };
 }
 

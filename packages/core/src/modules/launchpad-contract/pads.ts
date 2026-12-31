@@ -249,13 +249,23 @@ function isPadList(list: PadAmong, body: unknown): boolean {
   return page(CHECKPOINT.nullable(), list, "profit").safeParse(body).success;
 }
 
+/** What a reader that knows of no ledger says of a row: there anything else is `null`, or not there. */
+const PLAIN_ROWS = { trades: PLAIN_TRADE, holders: new Set(["address", "balance", "share_bps"]) } as const;
+const plainRow = (fields: ReadonlySet<string>) =>
+  z.record(z.string(), z.unknown()).refine((row) => Object.entries(row).every(([name, value]) => fields.has(name) || value === null));
+
+/** Whether `body` is a plain page of a reader that knows of no ledger: it says nothing of what its wallets hold or made. */
+function isPlainPage(list: keyof typeof PLAIN_ROWS, body: unknown): boolean {
+  return z.looseObject({ wallets_checkpoint: z.undefined().optional(), [list]: z.array(plainRow(PLAIN_ROWS[list])).nullable() }).safeParse(body).success;
+}
+
 /**
  * Whether `body` is the coin's `list` asked for by `values`. Only a plain page (`limit`, `before`) can come from a reader that knows of no
- * ledger: that one says nothing of wallets, and one that knows of it is held to its word there too.
+ * ledger, and one that knows of it is held to its word there too.
  */
 export function answersPadList(list: PadAmong, values: ReadonlyMap<string, string>, body: unknown): boolean {
   if (list === "traders") return padLedgerPage(list, body, values.get("sort")) !== null;
-  if (!asksLedger(values)) return !z.object({ wallets_checkpoint: z.unknown() }).required().safeParse(body).success || isPadList(list, body);
+  if (!asksLedger(values)) return isPlainPage(list, body) || isPadList(list, body);
   return list === "holders" && asksLargest(values) ? isPadList(list, body) : padLedgerPage(list, body) !== null;
 }
 
@@ -291,3 +301,11 @@ export const padTradesSchema = z.object({
   })),
 });
 export type PadTrade = Readonly<z.infer<typeof padTradesSchema>["trades"][number]>;
+
+/** Whether `body` is the trades that `asked` names, and no other coin's, wallet's or side's: any reader's answer, held to its word like a page. */
+export function answersPadWalletTrades(asked: PadWalletTrades, body: unknown): boolean {
+  const { data } = padTradesSchema.safeParse(body);
+  if (!data || !(isPlainPage("trades", body) || isPadList("trades", body))) return false;
+  const [wallets, coins] = [new Set<string | null>(asked.wallets), new Set(asked.launch_ids)];
+  return data.trades.every((trade) => wallets.has(trade.trader) && coins.has(trade.launch_id) && trade.side === asked.side);
+}

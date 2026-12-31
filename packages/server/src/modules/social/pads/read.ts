@@ -1,6 +1,7 @@
 import {
   PAD_WALLET_TRADES_PATH,
   PAD_WALLETS_MAX,
+  answersPadWalletTrades,
   padCoinsPath,
   padCoinsSchema,
   padTradesSchema,
@@ -45,6 +46,7 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
         for (let batch = batches.shift(); batch; batch = batches.shift()) {
           const body: PadWalletTrades = { wallets: batch, launch_ids: launchIds, side: "buy", limit };
           const page = await read(PAD_WALLET_TRADES_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
+          if (!answersPadWalletTrades(body, page)) throw new Error("The pads' read answered something else.");
           trades.push(...padTradesSchema.parse(page).trades);
         }
       };

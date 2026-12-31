@@ -61,11 +61,13 @@ export async function visibleMarketPage(route: MarketRouteName, input: URL, read
 type PadCoin = Readonly<{ launch_id: string }>;
 type PadCoins = Readonly<{ coins: readonly PadCoin[]; next_offset: number | null }>;
 const PAD_COINS_MOST = 100;
+/** The most launches of one creator that a page looks through. A page behind them fails rather than leave some out unsaid. */
+const PAD_COINS_READS = 50;
 
 /**
- * A page of pad coins without the launches this site shows nowhere: the ones after them take their places, and `next_offset` is the
- * place of the next shown coin in blast-infra's own count, or null when only hidden ones are left. `answers` tells the list that was
- * asked for from an older reader's: any other body goes back as it came, for the caller to refuse.
+ * A page of the pad coins that this site shows: the others are left out before anything is counted, so `offset`, `limit` and `next_offset`
+ * go by the shown ones alone. It reads from the list's start for that, in answers that every page of the list shares. `answers` tells the
+ * list that was asked for from an older reader's: any other body goes back as it came, for the caller to refuse.
  */
 export async function visiblePadCoins(
   input: URL,
@@ -74,16 +76,19 @@ export async function visiblePadCoins(
   read: (url: URL) => Promise<MarketTextResponse>,
 ): Promise<MarketTextResponse> {
   const url = new URL(input);
-  const limit = Number(url.searchParams.get("limit") ?? 25);
-  let next: number | null = Number(url.searchParams.get("offset") ?? 0);
-  let first: PadCoins | undefined;
-  const shown: Readonly<{ coin: PadCoin; place: number }>[] = [];
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  // Whoever names the coins gets all of them on one page, as from blast-infra.
+  const end = offset + Number(url.searchParams.get("limit") ?? (url.searchParams.has("coin_types") ? PAD_COINS_MOST : 25));
   // One more than the page tells whether another follows.
-  url.searchParams.set("limit", String(Math.min(limit + 1, PAD_COINS_MOST)));
-  // All reads have the request's own deadline. After this many the page says where to go on, whoever comes there.
-  for (let attempt = 0; attempt < 10 && next !== null && shown.length <= limit; attempt++) {
-    const start: number = next;
-    url.searchParams.set("offset", String(start));
+  url.searchParams.set("limit", String(Math.min(end + 1, PAD_COINS_MOST)));
+  let next: number | null = 0;
+  let first: PadCoins | undefined;
+  // By launch: one that is new since the read before moves the rest a place on, and its last coin comes again.
+  const shown = new Map<string, PadCoin>();
+  for (let reads = 0; next !== null && shown.size <= end; reads++) {
+    // The request's own deadline goes for all reads together.
+    if (reads === PAD_COINS_READS) throw new RangeError("A creator's launches exceed the read limit");
+    url.searchParams.set("offset", String(next));
     if (first) url.searchParams.set("limit", String(PAD_COINS_MOST));
     const reply = await read(url);
     if (reply.status !== 200) return reply;
@@ -92,8 +97,9 @@ export async function visiblePadCoins(
     const found = body as PadCoins;
     first ??= found;
     const listed = await Promise.all(found.coins.map(({ launch_id: id }) => visible(new URL(padCoinPath(id), input.origin))));
-    found.coins.forEach((coin, index) => { if (listed[index]) shown.push({ coin, place: start + index }); });
+    found.coins.forEach((coin, index) => { if (listed[index]) shown.set(coin.launch_id, coin); });
     next = found.next_offset;
   }
-  return { status: 200, text: JSON.stringify({ ...first, coins: shown.slice(0, limit).map(({ coin }) => coin), next_offset: shown[limit]?.place ?? next }) };
+  const coins = [...shown.values()];
+  return { status: 200, text: JSON.stringify({ ...first, coins: coins.slice(offset, end), next_offset: coins.length > end ? end : null }) };
 }

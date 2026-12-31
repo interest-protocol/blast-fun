@@ -87,6 +87,19 @@ test("a body that is not the list, or is too large for one, rests the coin like 
   }
   [body, reads] = [JSON.stringify(PAGE), 0];
   assert.deepEqual([await ask(), await ask(), reads], [200, 200, 2]);
+  // The known buys: another wallet's, or none at all, is no answer either.
+  const buys = async () => {
+    const response = await fetch("https://infra.test/v1/pads/trades", { method: "POST", body: JSON.stringify({ wallets: [hex("1")], launch_ids: [hex("b"), hex("c")], side: "buy", limit: 5 }) });
+    return (await response.text(), response.status);
+  };
+  const trade = { cursor: "9-1-2", launch_id: hex("b"), timestamp_ms: 1, trader: hex("1"), side: "buy", coin_amount: "1", amount_usd: null, market_cap_usd: null };
+  for (const wrong of [{}, { trades: [{ ...trade, trader: hex("2") }] }, { trades: [{ ...trade, gain_usd: "3" }] }]) {
+    [body, reads] = [JSON.stringify(wrong), 0];
+    assert.deepEqual([await buys(), await buys(), reads], [200, 503, 1], body);
+    now += RANKING_REST_MS;
+  }
+  [body, reads] = [JSON.stringify({ trades: [trade] }), 0];
+  assert.deepEqual([await buys(), await buys(), reads], [200, 200, 2]);
 });
 
 test("one that waited while the coin's ranking failed rests too, for as long as blast-infra asks", async () => {

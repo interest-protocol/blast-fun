@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { answersPadList, padCoinsOf, padLedgerPage, plainPadTrade, type PadLedgerList } from "./pads.ts";
+import { answersPadList, answersPadWalletTrades, padCoinsOf, padLedgerPage, plainPadTrade, type PadLedgerList } from "./pads.ts";
 
 /** Answers of a blast-infra reader over its own test chain (interest-protocol/blast-infra#447), each list cut to a row of every kind. */
 const ANSWERS = JSON.parse(readFileSync(new URL("../../../test/fixtures/modules/launchpad-contract/pad-answers.json", import.meta.url), "utf8")) as Record<PadLedgerList | "creator", Record<string, unknown>>;
@@ -30,6 +30,30 @@ test("a plain page of an older reader is taken, and one that says a profit it is
   assert.ok(!answersPadList("trades", new Map([["side", "buy"]]), { trades: [{ cursor: "9-1-2" }] }));
   const row = { trader: null, timestamp_ms: 1, history_known: false, gain_usd: "3", realized_usd: null };
   assert.ok(!answersPadList("trades", plain, { wallets_checkpoint: null, trades: [row] }));
+  // Without a checkpoint nothing may be said of a wallet, however sure the row says it is.
+  const holder = { address: `0x${"a".repeat(64)}`, balance: "5", share_bps: "1" };
+  assert.ok(answersPadList("holders", plain, { holders: [holder] }));
+  assert.ok(answersPadList("holders", plain, { holders: null }));
+  for (const said of [row, { ...row, history_known: true }, { cursor: "9-1-2", labels: ["whale"] }]) assert.ok(!answersPadList("trades", plain, { trades: [said] }), JSON.stringify(said));
+  for (const said of [{ profit_usd: "3" }, { history_known: true, profit_usd: "3" }, { labels: [] }]) assert.ok(!answersPadList("holders", plain, { holders: [{ ...holder, ...said }] }), JSON.stringify(said));
+  for (const { list, body } of UNKNOWN) {
+    if (list !== "trades" && list !== "holders" || !(body[list] as unknown[] | null)?.length) continue;
+    assert.ok(!answersPadList(list, plain, { ...body, wallets_checkpoint: undefined }), JSON.stringify(body));
+  }
+});
+
+test("the trades of some wallets are theirs, in the coins asked for, or no answer", () => {
+  const [wallet, launch] = [`0x${"a".repeat(64)}`, `0x${"b".repeat(64)}`];
+  const asked = { wallets: [wallet], launch_ids: [launch], side: "buy", limit: 5 } as const;
+  const trade = { cursor: "9-1-2", launch_id: launch, timestamp_ms: 1, trader: wallet, side: "buy", coin_amount: "1", amount_usd: null, market_cap_usd: null };
+  for (const body of [{ trades: [] }, { trades: [trade] }]) assert.ok(answersPadWalletTrades(asked, body));
+  const known = { ...trade, history_known: false, gain_usd: null, realized_usd: null };
+  assert.ok(answersPadWalletTrades(asked, { wallets_checkpoint: 4, trades: [known] }));
+  for (const wrong of [{ trader: launch }, { trader: null }, { launch_id: wallet }, { side: "sell" }, { coin_amount: 1 }, { gain_usd: "3" }]) {
+    assert.ok(!answersPadWalletTrades(asked, { trades: [{ ...trade, ...wrong }] }), JSON.stringify(wrong));
+    assert.ok(!answersPadWalletTrades(asked, { wallets_checkpoint: 4, trades: [{ ...known, ...wrong }] }), JSON.stringify(wrong));
+  }
+  for (const body of [{}, null, { trades: null }]) assert.ok(!answersPadWalletTrades(asked, body));
 });
 
 test("what blast-infra answers is taken as it is, and nothing of it while its ledger is too far back", () => {
