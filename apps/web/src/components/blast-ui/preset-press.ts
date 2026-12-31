@@ -22,7 +22,7 @@ const CLICK_MS = 1_000;
 
 /** What was pressed: the button, and the coin and amount its name said. `change` counts what the ⚡ preset spent until then. */
 type Press = Readonly<{ at: number; change: number; button: Element | null; name: string | null }>;
-/** One let go of, on `button`. Without a tap it began elsewhere, or before this page watched. */
+/** One let go of, on `button`. Without a tap this page never saw it begin. */
 type Release = Readonly<{ at: number; button: Element; tap: Press | null }>;
 
 /** What one ⚡ spends now, and how often that changed. */
@@ -106,7 +106,8 @@ export function watchPresses(): () => void {
     const at = performance.now();
     const button = buttonOf(event.target);
     released = released.filter((release) => at - release.at < CLICK_MS);
-    if (button) released.push({ at, button, tap: press?.button === button ? press : null });
+    // A drag that ends here is no tap, and browsers click neither end of it: it must not cost the next tap its click.
+    if (button && (!press || press.button === button)) released.push({ at, button, tap: press });
     waiting = at - releasedAt < NEVER_MS ? waiting + 1 : 1;
     releasedAt = at;
     // Blast mode buys here, before any click, and checks its coin itself.

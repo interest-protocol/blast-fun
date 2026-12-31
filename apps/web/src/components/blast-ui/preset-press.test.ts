@@ -79,6 +79,10 @@ const ROWS: readonly Readonly<{
   { press: "let go beside it", buys: [], steps: (change) => { down(); change(); up("blank"); click(1, "blank"); } },
   { press: "a canceled one", buys: [], steps: (change) => { down(); change(); point("pointercancel", "a", 1); up(); click(); } },
   { press: "the mouse's right button", buys: [], steps: (change) => { change(); wait(1_000); point("pointerdown", "a", 1, 2); point("pointerup", "a", 1, 2); click(); } },
+  // A drag that ends here costs the tap right after it nothing, and is no tap itself.
+  { press: "right after a drag from another Buy", buys: NOT_TABS, steps: (change) => { down("b"); up(); change(); wait(100); tap("a", 2); click(2); } },
+  { press: "right after a drag from a link", buys: NOT_TABS, steps: (change) => { down("link"); up(); click(1, "blank"); change(); wait(100); tap("a", 2); click(2); } },
+  { press: "right after a drag from nothing, and its click too", buys: NOT_TABS, steps: (change) => { down("blank"); up(); change(); wait(100); tap("a", 2); click(2); click(1); } },
   // Several taps, clicks in any order: an older one costs one click, and there are never more buys than taps on what is shown.
   { press: "an old tap and a new one", buys: ["unchanged"], times: 2, otherwise: 1, replaced: 0, steps: (change) => { tap("a", 1); change(); wait(999); tap("a", 2); click(1); click(2); } },
   { press: "the same, clicks the other way round", buys: ["unchanged"], times: 2, otherwise: 1, replaced: 0, steps: (change) => { tap("a", 1); change(); wait(999); tap("a", 2); click(2); click(1); } },
@@ -92,6 +96,7 @@ const ROWS: readonly Readonly<{
   { press: "a click with no press before the tap's own", buys: ["unchanged"], steps: (change) => { tap("a", 2); change(); click(9); click(2); } },
   { press: "a click with no press on another control", buys: ["unchanged"], steps: (change) => { tap("a", 2); click(9, "pay"); change(); click(2); } },
   { press: "one begun too early and a new one", buys: ALL, steps: (change) => { change(); wait(1_000); up("a", 1); tap("a", 2); click(); click(); } },
+  { press: "one begun too early and a new one, one click", buys: [], steps: (change) => { change(); wait(1_000); up("a", 1); tap("a", 2); click(); } },
   // The limit in the PR: the browser drops the new tap's click, and the old one's comes more than a second late. It buys once, what the tapped button shows.
   { press: "a click over a second late after a new tap", buys: ["unchanged"], otherwise: 1, steps: (change) => { tap("a", 1); change(); wait(1_000); tap("a", 2); click(1); } },
   // Quick taps on one amount all buy.
