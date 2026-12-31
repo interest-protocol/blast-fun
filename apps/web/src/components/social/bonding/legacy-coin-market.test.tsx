@@ -1257,8 +1257,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  // The feed has no daily volume, pool depth, 3M or 1Y open, and one candle covers no window. Every other reading has its figure.
-  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|5m|Buys|Sells|.)—/g), ["24h volume—", "Liquidity—", "3M—", "1Y—", "5m—", "Buys—", "Sells—"]);
+  // The feed has no daily volume, pool depth, 3M or 1Y open. One candle covers no window, so the block's four have neither a move nor a count.
+  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|5m|Buys|Sells|.)—/g), ["24h volume—", "Liquidity—", "3M—", "1Y—", "5m—", "h—", "h—", "h—", "Buys—", "Sells—"]);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });

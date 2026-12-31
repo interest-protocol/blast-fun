@@ -9,7 +9,7 @@ const priced: CoinFlowModel = {
   "24h": { move: 1_240, trades: { buys: 1_204, sells: 986 }, dollars: { bought: 61_200, sold: 48_900, boughtText: "$61.2K", soldText: "$48.9K", netText: "Net +$12.3K", buyers: 612, sellers: 498 } },
 };
 const counted: CoinFlowModel = {
-  "5m": { move: 0, moveIn: "SUI", trades: { buys: 1, sells: 0 } }, "1h": { move: -138, trades: { buys: 7, sells: 10 } },
+  "5m": { move: 0, trades: { buys: 1, sells: 0 } }, "1h": { move: -138, trades: { buys: 7, sells: 10 } },
   "6h": { move: -207, trades: { buys: 92, sells: 34 } }, "24h": { move: 35, trades: { buys: 456, sells: 727 } },
 };
 const nobody = { move: null, trades: null };
@@ -20,8 +20,11 @@ const examples: KitExample[] = [
   { id: "coin-flow-last-trades", title: "Nobody counted the day: the coin's last trades, by name", frame: "both",
     render: () => <CoinFlow tracked lastTrade={<p>Last trade 8m ago</p>} model={{ ...counted, "24h": { move: 35, lastTrades: 20, trades: { buys: 12, sells: 8 },
       dollars: { bought: 1_240, sold: 906, boughtText: "$1.2K", soldText: "$906", netText: "Net +$334", buyers: 9, sellers: 6, unpriced: 2 } } }} /> },
-  { id: "coin-flow-ended", title: "The stream was away: the figures end where they were counted", frame: "both",
-    render: () => <CoinFlow model={{ ...priced, "24h": { ...priced["24h"], trades: null, upTo: "09:05" } }} /> },
+  { id: "coin-flow-ended", title: "The last answer is late: the figures say when they were counted", frame: "both",
+    render: () => <CoinFlow model={{ ...priced, "24h": { ...priced["24h"], upTo: "09:05" } }} /> },
+  { id: "coin-flow-large", title: "The largest moves and figures", frame: "both",
+    render: () => <CoinFlow model={{ "5m": { ...priced["5m"], move: -9_999 }, "1h": { ...priced["1h"], move: 99_990 }, "6h": { ...priced["6h"], move: 999_900 }, "24h": { ...priced["24h"], move: 12_345_678, upTo: "09:05",
+      trades: { buys: 123_456, sells: 98_765 }, dollars: { ...priced["24h"].dollars!, boughtText: "$123.4M", soldText: "$98.7M", netText: "Net +$24.7M" } } }} /> },
   { id: "coin-flow-quiet", title: "No trades in the window", frame: "both",
     render: () => <CoinFlow model={{ ...counted, "24h": { move: 0, trades: { buys: 0, sells: 0 } } }} /> },
   { id: "coin-flow-unknown", title: "Nothing known: dashes hold every place", frame: "both",

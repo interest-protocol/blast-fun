@@ -1,57 +1,62 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useQuery, type Query } from "@tanstack/react-query";
 
 import { readCoinCandles } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
-import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
-import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
-import type { ChartPriceRead, ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { streamedMove, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
 import { useServingClock } from "#web/components/social/prices/day-open.ts";
-import { dollarCoin } from "#web/components/social/coins/swap-model.ts";
-import { spreadMs } from "#web/lib/query/polling.ts";
+import { readOnReturn, spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import type { Pressure } from "./CoinPageParts.tsx";
-import { fiveMinuteMove, FLOW_PAGES, flowOf, flowSides, frameMoves, pageDay, type FlowPage, type FlowPageName } from "./coin-flow.ts";
-import { useHeardTrades, type Heard } from "./heard-trades.ts";
+import { FLOW_PAGES, flowOf, pageDay, type FlowPage, type FlowPageName, type ListedDay } from "./coin-flow.ts";
 
-/** The stream adds each trade as it lands, so a page is read again only for what the stream may have missed. */
-const FLOW_POLL_MS = 4 * 60_000;
-/** After a gap a page is read once more, this long after and spread over five times as long, as the tabs that lost the stream together come back together. */
-const CATCH_UP_MS = 5_000;
+/** A page is not asked for sooner than this, however long ago the last answer or message was. */
+const SOONEST_MS = 1_000;
+
+/**
+ * When a page is next read: a period after its last try, or after the coin's last stream message, which says as much. The
+ * period is spread by the tab's own last answer, so tabs that heard the same message do not ask together.
+ */
+export function flowPolling(everyMs: number, heardMs: number) {
+  const polling = indexedPoolPolling(everyMs);
+  return {
+    ...polling,
+    refetchOnWindowFocus: readOnReturn,
+    refetchInterval: (query: Pick<Query, "state">) => {
+      const wait = polling.refetchInterval(query);
+      const { dataUpdatedAt, errorUpdatedAt } = query.state;
+      const now = Date.now();
+      const tried = Math.max(dataUpdatedAt, errorUpdatedAt);
+      // The first read is on its way.
+      if (wait === false || tried === 0) return wait;
+      // A message from a clock ahead of this one is not from later than now.
+      const heard = Math.min(heardMs, now);
+      return Math.max(heard >= tried ? heard + Math.max(wait, spreadMs(everyMs, tried)) - now : tried + wait - now, SOONEST_MS);
+    },
+  };
+}
 
 /** One page of the coin's merged candles, across its pools and its graduation. The same address for every viewer, so the edge answers most of them. */
-function useFlowPage(coinType: string | null, name: FlowPageName, gap: number | null = null): FlowPage | null | undefined {
-  const { interval, limit } = FLOW_PAGES[name];
+function useFlowPage(coinType: string | null, name: FlowPageName, heardMs = 0): FlowPage | null | undefined {
+  const { interval, limit, everyMs } = FLOW_PAGES[name];
   const coin = coinKey(coinType);
   const queryKey = ["coin-flow", coin, interval];
-  const { data, isPending, isError, refetch } = useQuery({
+  const { data, isPending, isError } = useQuery({
     queryKey,
     enabled: coin !== null,
     queryFn: async ({ signal, client }): Promise<FlowPage | null> => {
       const read = await readIndexedPool("Trades unavailable", signal, (market) => readCoinCandles(coin!, { interval, limit }, market));
       const { checkpoint, timestampMs } = read.provenance;
       const held = client.getQueryData<FlowPage | null>(queryKey) ?? null;
-      // An answer without a page, or from before the one held, takes nothing back: that one is still whole up to its own checkpoint.
-      if (read.status !== "fresh" || read.data.kind === "refused" || checkpoint === null || timestampMs === null || checkpoint < (held?.checkpoint ?? -1)) return held;
-      return { checkpoint, timestampMs, candles: read.data.value.candles };
+      if (read.status !== "fresh" || read.data.kind === "refused" || checkpoint === null || timestampMs === null) return held;
+      const { candles } = read.data.value;
+      // The page held stands, up to its own time, beside an answer that is no newer or that could not be filled.
+      return held && (checkpoint <= held.checkpoint || candles.length === 0) ? held : { checkpoint, timestampMs, candles };
     },
-    ...indexedPoolPolling(FLOW_POLL_MS),
+    ...flowPolling(everyMs, heardMs),
   }, useAppQueryClient());
-  // The page is from before the stream last began. One read asks for what lies between, whatever it answers: after it, the poll does.
-  const asked = useRef<string | null>(null);
-  const behind = gap !== null && data != null && data.checkpoint < gap ? `${coin}@${gap}` : null;
-  useEffect(() => {
-    if (behind === null || behind === asked.current) return;
-    const timer = setTimeout(() => {
-      asked.current = behind;
-      void refetch();
-    }, spreadMs(CATCH_UP_MS, Date.now(), 1, 5));
-    return () => clearTimeout(timer);
-  }, [behind, refetch]);
   return coin === null || (isError && !data) ? null : isPending ? undefined : data;
 }
 
@@ -72,70 +77,35 @@ function netText(bought: number, sold: number): string {
   return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
 }
 
-function dollarsOf({ bought, sold, buyers, sellers, unpriced, partial }: Pressure): FlowDollars {
-  const left = partial ? true : unpriced;
+function dollarsOf({ bought, sold, buyers, sellers, unpriced }: Pressure): FlowDollars {
   return {
     bought, sold, boughtText: readableUsd(numberDecimal(bought)), soldText: readableUsd(numberDecimal(sold)),
-    netText: netText(bought, sold), buyers, sellers, ...(left && { unpriced: left }),
+    netText: netText(bought, sold), buyers, sellers, ...(unpriced && { unpriced }),
   };
 }
 
 /** A time of day on the viewer's clock. */
 const clockTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format;
 
-/** A move this old is of other five minutes. */
-const FIVE_MINUTE_FRAME_MS = 60_000;
-
-type Shown = Readonly<{ read: ChartPriceUpdate; price: string; checkpoint: number }>;
-/** The pool's price while live data stands behind it, and the checkpoint it is from. */
-function shownPrice(read: ChartPriceRead | null): Shown | null {
-  const checkpoint = read?.provenance.checkpoint ?? null;
-  return !read || read.price === null || read.behindFence || read.retained || checkpoint === null ? null : { read, price: read.price, checkpoint };
-}
+/** Nobody counts a coin without a pool, so it has nothing to wait for. */
+const NOT_COUNTED: FlowReading = { move: null, trades: null };
+const READING: FlowReading = { move: undefined, trades: undefined };
 
 /**
- * The five-minute move in dollars, like every other tile, from the coin's own live frame. A coin that nobody has traded
- * for a minute has no such frame: its move is then of the pool's own coin, and says so.
+ * What `CoinFlow` draws: for each window, the newest of the stream's message and two small reads a coin, which every
+ * caller on the page shares. `listed`: what else a listed coin has for its day, null for a Blast launch.
  */
-function useFiveMinuteMove({ stats, shown, page, heard, now }: Readonly<{
-  stats: LiveCoinStats | null; shown: Shown | null; page: FlowPage | null | undefined; heard: Heard; now: number | null;
-}>): Pick<FlowReading, "move" | "moveIn"> {
-  const currency = useCoinPriceCurrency();
-  if (stats && now !== null && frameMoves(stats, shown, heard, now)) {
-    const move = streamedMove(stats, stats.windows["5m"].changeBps, shown?.read ?? null, currency, now, FIVE_MINUTE_FRAME_MS);
-    if (move !== null) return { move };
-  }
-  if (page === undefined || now === null) return { move: undefined };
-  const move = fiveMinuteMove(page, shown, heard, now);
-  const inDollars = !currency?.quoteType || dollarCoin(currency.quoteType);
-  return { move, ...(move !== null && !inDollars && { moveIn: currency.quoteSymbol }) };
-}
-
-/**
- * What `CoinFlow` draws: the moves the page's period tiles show, the five-minute one, and each window's two sides. Two
- * small reads a coin, shared with every other caller on the page.
- */
-export function useCoinFlow({ coinType, pools, returns, read, pressure, stats, listed = null }: Readonly<{
-  coinType: string | null;
-  /** A listed coin's pools, whose record starts when we began to follow them. Null for a Blast launch, whose record is its whole life. */
-  pools: readonly string[] | null;
-  returns: CoinReturns;
-  /** The pool's live price as its candles write it. */
-  read: ChartPriceRead | null;
-  pressure: Parameters<typeof flowSides>[0]["day"]; stats: LiveCoinStats | null;
-  /** A listed coin's other counts, for a day the candles do not cover. */
-  listed?: Parameters<typeof flowSides>[0]["listed"];
-}>): CoinFlowModel {
-  const heard = useHeardTrades(coinType, pools);
-  const short = useFlowPage(coinType, "short", heard.gap);
-  const long = useFlowPage(coinType, "long", heard.gap);
-  const now = useServingClock(coinType !== null || stats !== null);
-  const five = useFiveMinuteMove({ stats, shown: shownPrice(read), page: short, heard, now });
-  const counts = now === null ? null : flowOf({ short, long }, heard, now, pools === null);
+export function useCoinFlow({ coinType, stats, listed }: Readonly<{ coinType: string | null; stats: LiveCoinStats | null; listed: ListedDay | null }>): CoinFlowModel {
+  // Only a message with windows stands in for a read: a listed coin's has none.
+  const heardMs = stats && stats.windows["5m"].buys !== null ? stats.asOfMs : 0;
+  const short = useFlowPage(coinType, "short", heardMs);
+  const long = useFlowPage(coinType, "long", heardMs);
+  const now = useServingClock(coinType !== null);
+  const flow = now === null ? null : flowOf({ pages: { short, long }, stats, listed, now });
   return Object.fromEntries(FLOW_WINDOWS.map((window): [FlowWindow, FlowReading] => {
-    const move = window === "5m" ? five : { move: returns.before?.includes(window) ? null : returns[window] };
-    if (now === null || counts === null) return [window, { ...move, trades: coinType === null ? null : undefined }];
-    const { trades, pressure: sides, lastTrades, upTo } = flowSides({ window, counts: counts[window], stats, heard, day: pressure, listed, now });
-    return [window, { ...move, trades, dollars: sides && dollarsOf(sides), lastTrades, ...(upTo !== undefined && { upTo: clockTime(upTo) }) }];
+    if (coinType === null) return [window, NOT_COUNTED];
+    if (!flow) return [window, READING];
+    const { move, trades, pressure, lastTrades, upTo } = flow[window];
+    return [window, { move, trades, dollars: pressure && dollarsOf(pressure), lastTrades, ...(upTo !== undefined && { upTo: clockTime(upTo) }) }];
   })) as CoinFlowModel;
 }

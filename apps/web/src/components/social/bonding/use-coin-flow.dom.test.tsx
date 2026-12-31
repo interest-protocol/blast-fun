@@ -1,120 +1,143 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import test, { type TestContext } from "node:test";
+
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { withQueryClient } from "#web/lib/query/test-client.ts";
-import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
-import type { MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
-import type { FlowPage } from "./coin-flow.ts";
 
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { coinKey, MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
-const { useCoinFlow } = await import("./use-coin-flow.ts");
+const { environmentManager, QueryClient } = await import("@tanstack/react-query");
+const { withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { flowPolling, useCoinFlow } = await import("./use-coin-flow.ts");
+
+// The query library looks for a browser as it loads, before the page above, and does not poll without one.
+environmentManager.setIsServer(() => false);
 
 const COIN = `0x${"a".repeat(64)}::moon::MOON`;
 const NOW = Date.UTC(2026, 11, 30, 12);
 const SECOND = 1_000;
-const START = new Date(NOW).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-const page = (timestampMs: number, checkpoint: number, buys: number): FlowPage => ({
-  checkpoint, timestampMs, candles: [{ bucketStart: NOW - 1_500 * 60 * SECOND, buys: 1, sells: 0, close: "1", volumeUsd: "1" }, { bucketStart: NOW - 120 * SECOND, buys, sells: 1, close: "1", volumeUsd: "9" }],
-});
+const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-const FINGERPRINT = "a".repeat(64);
+type Reply = Readonly<{ at?: number; checkpoint: number; buys: number; sells?: number; empty?: boolean; lagMs?: number }>;
 /** An answer as the engine gives it. `lagMs` over its bound makes it one that says nothing about now. */
-const answer = (interval: string, timestampMs: number, checkpoint: number, buys: number, lagMs = 100) => Response.json({
+const answer = (interval: string, { at = Date.now(), checkpoint, buys, sells = 1, empty, lagMs = 100 }: Reply) => Response.json({
   interval, migration: null,
-  provenance: { network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint, timestamp_ms: timestampMs, observed_ms: timestampMs + lagMs, lag_ms: lagMs },
-  candles: [[NOW - 1_500 * 60 * SECOND, 1, 0], [NOW - (interval === "1m" ? 120 : 300) * SECOND, buys, 1]].map(([bucket_start, bought, sold]) => ({
+  provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint, timestamp_ms: at, observed_ms: at + lagMs, lag_ms: lagMs },
+  candles: empty ? [] : [[NOW - 1_500 * 60 * SECOND, 1, 0], [Math.floor(at / 300_000) * 300_000, buys, sells]].map(([bucket_start, bought, sold]) => ({
     bucket_start, interval, open: "1", high: "1", low: "1", close: "1", volume_quote: "1", volume_meme: "1", volume_usd: "1", buys: bought, sells: sold, trades: bought! + sold!,
   })),
 });
 
-type Listener = Parameters<InstanceType<typeof MarketStreamHub>["observe"]>[1];
+const message = (asOfMs: number, checkpoint: number): LiveCoinStats => {
+  const all = { buys: 40, sells: 30, trades: 70, volumeUsd: "9", boughtUsd: "5", soldUsd: "4", buyers: 1, sellers: 1, changeBps: 5 };
+  return { checkpoint, asOfMs, lifecycle: "live", windows: { "5m": all, "1h": all, "6h": all, "24h": all } } as LiveCoinStats;
+};
 
-async function flow(t: import("node:test").TestContext, reply: (interval: string) => Response) {
+async function flow(t: TestContext, reply: (interval: string) => Response, coinType: string | null = COIN) {
   t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: NOW });
-  const socket = installLiveSocket();
-  let stream!: Listener;
-  t.mock.method(MarketStreamHub.prototype, "observe", (_: string, listener: Listener) => { stream = listener; return () => {}; });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  for (const interval of ["1m", "5m"]) client.setQueryData(["coin-flow", coinKey(COIN), interval], page(NOW, 10, 2));
-  // The library was loaded before the page, so it does not poll: every read here is the block's own.
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const interval = /interval=(\w+)/.exec(String(input instanceof Request ? input.url : input))![1]!;
     asked.push(interval);
     return reply(interval);
   });
-  function Probe() {
-    const model = useCoinFlow({ coinType: COIN, pools: null, returns: {}, read: null, pressure: null, stats: null });
+  function Probe({ stats }: Readonly<{ stats: LiveCoinStats | null }>) {
+    const model = useCoinFlow({ coinType, stats, listed: null });
     return <output>{(["5m", "1h", "24h"] as const).map((window) => {
-      const { trades, move, upTo } = model[window];
-      return `${trades ? `${trades.buys}/${trades.sells}` : trades === null ? "—" : "?"}${upTo ? ` to ${upTo}` : ""}${window === "5m" ? ` ${move}` : ""}`;
+      const { trades, dollars, upTo } = model[window];
+      return `${trades ? `${trades.buys}/${trades.sells}` : trades === null ? "—" : "?"}${dollars ? ` ${dollars.boughtText}` : ""}${upTo ? ` to ${upTo}` : ""}`;
     }).join(" · ")}</output>;
   }
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); socket.restore(); });
-  await act(async () => root.render(withQueryClient(client, <Probe />)));
+  const show = (stats: LiveCoinStats | null = null) => act(async () => root.render(withQueryClient(client, <Probe stats={stats} />)));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await show();
+  const settle = async () => {
+    for (let turn = 0; turn < 5; turn++) {
+      t.mock.timers.tick(0);
+      await new Promise(setImmediate);
+    }
+  };
+  await act(settle);
   return {
-    asked, shown: () => container.textContent,
-    wait: async (seconds: number) => { for (let i = 0; i < seconds; i += 5) await act(async () => { t.mock.timers.tick(5 * SECOND); await new Promise(setImmediate); }); },
-    live: (from: number | null) => act(async () => stream.live(from !== null, new Map(), false, from)),
-    trade: (checkpoint: number, side = "buy") => act(async () => {
-      stream.trade({ poolKey: "cetus:0x1", checkpoint, summary: null, trade: { cursor: `${checkpoint}:0:0:0`, timestampMs: Date.now(), side, kind: "trade", volumeUsd: "1" } } as unknown as MarketTrade);
-      t.mock.timers.tick(20);
-    }),
+    show, shown: () => container.textContent,
+    /** How many reads of the one-minute page and of the five-minute page there were since the last call. */
+    reads: () => { const all = asked.splice(0); return [all.filter((one) => one === "1m").length, all.filter((one) => one === "5m").length]; },
+    wait: async (seconds: number) => { for (let i = 0; i < seconds; i++) await act(async () => { t.mock.timers.tick(SECOND); await settle(); }); },
   };
 }
 
-test("a dropped stream ends every window where it was counted, and one read after it is back brings them to now", async (t) => {
-  const at = { checkpoint: 30, buys: 7 };
-  const { asked, shown, wait, live, trade } = await flow(t, (interval) => answer(interval, Date.now(), at.checkpoint, at.buys));
-  await live(10);
-  assert.equal(shown(), "2/1 0 · 2/1 · 2/1");
-  await trade(11);
-  assert.match(shown()!, /^3\/1 null · 3\/1/, "a trade is counted as it lands, and no price is known from after it");
-  await wait(60);
-  assert.match(shown()!, /^3\/1 /, "a quiet minute on a live stream is known to be quiet");
-
-  await live(null);
-  assert.equal(shown(), `2/1 to ${START} null · 2/1 to ${START} · 2/1`, "none of the trades since the page, as another may be missing");
-  await wait(100);
-  assert.equal(shown(), `— null · 2/1 to ${START} · 2/1 to ${START}`, "half of five minutes ago is no last five minutes");
-  assert.deepEqual(asked, [], "nothing asks while the stream is away");
-  await live(25);
-  await trade(31, "sell");
-  assert.ok(shown()!.startsWith(`— null · 2/1 to ${START}`), "back, and what it missed is still not known");
-  await wait(35);
-  assert.deepEqual([...asked].sort(), ["1m", "5m"], "one read of each page");
-  assert.equal(shown(), "7/2 null · 7/2 · 7/2", "with the sell that landed after the read's checkpoint");
-  await wait(60);
-  assert.equal(asked.length, 2);
+test("each window shows the last answer, read again every half minute for the short ones", async (t) => {
+  const at = { checkpoint: 10, buys: 2 };
+  const { reads, shown, wait } = await flow(t, (interval) => answer(interval, at));
+  assert.equal(shown(), "2/1 · 2/1 · 2/1");
+  assert.deepEqual(reads(), [1, 1]);
+  // Reviewed at a815ad703: after a gap the trades it missed stayed out for up to 150 seconds.
+  Object.assign(at, { checkpoint: 11, buys: 3 });
+  await wait(40);
+  assert.equal(shown(), "3/1 · 3/1 · 2/1");
+  reads();
+  await wait(300);
+  const [short, long] = reads();
+  assert.ok(short! >= 7 && short! <= 10, `${short} short reads in five minutes`);
+  assert.ok(long === 1 || long === 2, `${long} long reads`);
 });
 
-test("a gap is asked about once, whatever the answer", async (t) => {
-  // Reviewed at de9c0d352: an answer with nothing in it was asked for again every 5 to 10 seconds.
-  const replies: Readonly<Record<string, (interval: string) => Response>> = {
-    "a lagging engine": (interval) => answer(interval, Date.now(), 40, 9, 90_000),
-    "an answer from before the gap": (interval) => answer(interval, Date.now(), 9, 9),
+test("a stream message stands while it is newest, and puts the reads off", async (t) => {
+  const { reads, show, shown, wait } = await flow(t, (interval) => answer(interval, { checkpoint: Math.floor((Date.now() - NOW) / SECOND), buys: 2 }));
+  reads();
+  for (let second = 10; second <= 120; second += 10) {
+    await show(message(Date.now(), second));
+    await wait(10);
+  }
+  assert.deepEqual(reads(), [0, 0]);
+  assert.equal(shown(), "40/30 $5 · 40/30 $5 · 40/30 $5");
+  await wait(40);
+  assert.deepEqual(reads()[0], 1, "quiet for half a minute, so the page is read");
+  assert.equal(shown(), "2/1 · 2/1 · 40/30 $5", "and stands alone, without the message's dollars");
+});
+
+test("while nothing newer answers, the last answer says its time and then goes", async (t) => {
+  const fails: Readonly<Record<string, (interval: string) => Response>> = {
+    "a lagging engine": (interval) => answer(interval, { checkpoint: 40, buys: 9, lagMs: 180_000 }),
+    "an older answer": (interval) => answer(interval, { checkpoint: 9, buys: 9 }),
+    "an empty answer of the same checkpoint": (interval) => answer(interval, { checkpoint: 10, buys: 9, empty: true }),
+    "an empty answer": (interval) => answer(interval, { checkpoint: 50, buys: 9, empty: true }),
     "no answer": () => Response.json({ error: { code: "not_ready", message: "starting" } }, { status: 503 }),
-    "a page that the gap is newer than": (interval) => answer(interval, NOW, 12, 9),
   };
-  for (const [name, reply] of Object.entries(replies)) await t.test(name, async (one) => {
-    const { asked, shown, wait, live } = await flow(one, reply);
-    await live(10);
-    await live(null);
-    await live(25);
-    await wait(40);
-    assert.deepEqual([...asked].sort(), ["1m", "5m"]);
-    await wait(130);
-    assert.equal(asked.length, 2, "then the poll's own time");
-    if (name !== "a page that the gap is newer than") assert.ok(shown()!.includes(`· 2/1 to ${START} ·`), "the page held still says when it ends");
-    await live(null);
-    await live(26);
-    await wait(40);
-    assert.equal(asked.length, 4, "another gap is another question");
+  for (const [name, fail] of Object.entries(fails)) await t.test(name, async (one) => {
+    let away = false;
+    const { reads, shown, wait } = await flow(one, (interval) => away ? fail(interval) : answer(interval, { checkpoint: 10, buys: 2 }));
+    away = true;
+    reads();
+    await wait(70);
+    assert.equal(shown(), `2/1 to ${clock(NOW)} · 2/1 to ${clock(NOW)} · 2/1`);
+    await wait(90);
+    assert.equal(shown(), `— · 2/1 to ${clock(NOW)} · 2/1`);
+    const [short] = reads();
+    assert.ok(short! >= 2 && short! <= 6, `${short} tries, never a loop`);
   });
+});
+
+test("a coin without a pool has a dash in every window, and reads nothing", async (t) => {
+  // Reviewed at a815ad703: its five-minute figure was read for ever.
+  const { reads, shown } = await flow(t, () => { throw new Error("nothing to read"); }, null);
+  assert.equal(shown(), "— · — · —");
+  assert.deepEqual(reads(), [0, 0]);
+});
+
+test("a message puts the next read off, and tabs that heard the same one ask apart", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW + 40 * SECOND });
+  const due = (heardMs: number, answeredMs: number) => {
+    const { refetchInterval } = flowPolling(30_000, heardMs);
+    return refetchInterval({ state: { status: "success", dataUpdatedAt: answeredMs, errorUpdatedAt: 0, dataUpdateCount: 5, errorUpdateCount: 0, error: null } } as Parameters<typeof refetchInterval>[0]) as number;
+  };
+  assert.equal(due(0, NOW), SECOND, "overdue: at once, and never sooner than a second");
+  assert.ok(due(NOW + 39 * SECOND, NOW) >= 29 * SECOND);
+  assert.ok(due(NOW + 3_600 * SECOND, NOW) <= 36 * SECOND, "a clock ahead of this one puts it off no longer");
+  const tabs = new Set(Array.from({ length: 100 }, (_, tab) => due(NOW + 39 * SECOND, NOW + tab * 10)));
+  assert.ok(tabs.size > 90);
 });

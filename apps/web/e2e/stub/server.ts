@@ -20,7 +20,7 @@ import { accountRoutes } from "./account-reads.ts";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
-import { coinMarketRoutes, nextPoolTrade, forgetSentTrades, setBusyChart } from "./coin-market.ts";
+import { coinMarketRoutes, nextPoolTrade, sentTradesFrame, forgetSentTrades, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
@@ -320,8 +320,9 @@ async function control(request: Request, path: string): Promise<Response> {
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "pool-trade": {
       const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string; move?: number };
-      const now = Date.now(), trade = nextPoolTrade(board.bySymbol(symbol), now, input), { cursor, checkpoint: at, pool_key } = trade;
+      const now = Date.now(), coin = board.bySymbol(symbol), trade = nextPoolTrade(coin, now, input), { cursor, checkpoint: at, pool_key } = trade;
       receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
+      receive({ ...sentTradesFrame(coin, { checkpoint: at, timestamp_ms: now, pool_key }), provenance: provenance(at, now) });
       return json({ ok: true });
     }
     case "tick": return json(live.tick(body as never));

@@ -91,7 +91,7 @@ function usePreviewEvidence(props: Preview) {
   // No other check can raise an Extreme warning. Avoid asking for more data in that case.
   const checkHolders = settled && !pending && plan?.warning?.state !== "extreme";
   const detail = usePreviewDetail(props, checkHolders);
-  const links = useCoinLinks(coin.address, null, checkHolders, null, false, false);
+  const links = useCoinLinks(coin.address, null, checkHolders);
   const stats = previewChecks(props, detail.match);
   const linked = linkedCheckState(withFewHolders(links, !!stats.holders));
   const unread = failed || detail.missing;

@@ -147,7 +147,6 @@ import { coinMarketFacts, rowFacts } from "./coin-market-facts.ts";
 import { FLOW_SERVES_MS } from "./coin-flow.ts";
 import { listedDayCounts, poolPressureSwaps, recentTrades, type RecentTape } from "./listed-pressure.ts";
 import { useCoinFlow, usePoolDay } from "./use-coin-flow.ts";
-import { useLivePressure } from "./use-live-pressure.ts";
 import { CoinHolderCount } from "./activity-counts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -405,10 +404,10 @@ export function MarketPrice({ units, read, tradeId = null, activity, showCurrenc
 }
 
 /** The pool headline and the daily shortcut use the same repriced Home row. */
-function PoolTerminal({ price, pools, venue, tape, streamed, streamJoining, launchedMs, hour, major, ...panel }: Readonly<{
+function PoolTerminal({ price, venue, tape, streamed, streamJoining, launchedMs, hour, major, ...panel }: Readonly<{
   venue?: string; major: boolean; launchedMs: number | null; hour: number | null | undefined;
   price: Parameters<typeof MarketPrice>[0] & { coinType: string | null };
-  streamed: LiveCoinStats | null; streamJoining: boolean; tape: RecentTape; pools: readonly VenuePoolKey[];
+  streamed: LiveCoinStats | null; streamJoining: boolean; tape: RecentTape;
 }> & Omit<Parameters<typeof CoinTerminal>[0], "price" | "returns" | "flow">) {
   const read = price.read?.price != null ? price.read : null;
   const { changeBps, dayPeriod, day, lastDay } = useHeaderMove(price.coinType, streamed, price.units, read, streamJoining);
@@ -420,7 +419,7 @@ function PoolTerminal({ price, pools, venue, tape, streamed, streamJoining, laun
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={price.coinType === null ? returns["24h"] : changeBps} dayPeriod={dayPeriod} />
     </>}
-    flow={price.units?.coinType && <ListedFlow coinType={price.units.coinType} pools={pools} major={major} streamed={streamed} returns={returns} read={read} tape={tape} />}
+    flow={price.units?.coinType && <ListedFlow coinType={price.units.coinType} major={major} streamed={streamed} tape={tape} />}
     returns={returns} />;
 }
 
@@ -460,7 +459,7 @@ function useDisplayedFdv(view: View, close: ChartPriceUpdate | null) {
 }
 
 /** `streamed` is every live frame: the holders and 24h volume take the newest one over the reads. */
-function ProgressFacts({ buyers, view, tradeId, streamed, displayedFdv, inHeader = false }: Readonly<{ buyers: number | null; view: View; tradeId: string | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
+function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false }: Readonly<{ view: View; tradeId: string | null; streamed: LiveCoinStats | null; displayedFdv: string | null; inHeader?: boolean }>) {
   const { venue, lifecycle } = view;
   const holders = useHoldersCell(view, streamed);
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
@@ -472,7 +471,7 @@ function ProgressFacts({ buyers, view, tradeId, streamed, displayedFdv, inHeader
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const cells = rowFacts(marketFacts({ ...market, buyers }, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
+  const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
   if (cells.every((fact) => fact.inHeader) && !venue) return null;
   return <dl className={styles.stats} data-layout-inset="">
     {cells.map(({ value, ...fact }) => (
@@ -957,7 +956,6 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<LaunchActivity creator={creator} page={page} view={view} details={details} poolKey={poolKey} expected={expected}><CoinHolderCount value={holders}>{activity}</CoinHolderCount></LaunchActivity>}
         identity={identity} meta={launchHeaderMeta({ expected, poolKey, page, view, details, share, sharePending: currency?.reading, risk })}
-        priceRead={priceRead}
         price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={priceInView(price)} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} dayPeriod={dayPeriod} coinType={view.identity.coinType}
@@ -1092,34 +1090,32 @@ function PoolChips({ coinType, launchedMs, links, ...where }: Readonly<{
   return <CoinHeaderChips {...where} launchedMs={launchedMs} now={useCommitClock()} links={<CoinProjectLinks links={links} coinType={coinType} />} />;
 }
 
-/** A launch's moves and trades by window. Its own component, so a trade draws this block and not the page. */
-function LaunchFlow(reading: Omit<Parameters<typeof useCoinFlow>[0], "pools">) {
-  return <CoinFlow model={useCoinFlow({ pools: null, ...reading })} />;
+/** A launch's moves and trades by window. Its own component, so a trade draws this block and not the page. Once it has graduated, others can open pools for it that Blast does not follow. */
+function LaunchFlow({ graduated, ...reading }: Omit<Parameters<typeof useCoinFlow>[0], "listed"> & Readonly<{ graduated: boolean }>) {
+  return <CoinFlow tracked={graduated} model={useCoinFlow({ ...reading, listed: null })} />;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
-function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId, stats, streamed, priceRead, identity, meta, chart, activity, price, foot }: Readonly<{
+function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId, stats, streamed, identity, meta, chart, activity, price, foot }: Readonly<{
   returns: CoinReturns; displayedFdv: string | null; graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
-  streamed: LiveCoinStats | null; priceRead: ReturnType<typeof useChartPriceRead>; identity: ReactNode; meta: CoinHeaderMeta; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
+  streamed: LiveCoinStats | null; identity: ReactNode; meta: CoinHeaderMeta; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
   const coinType = view.identity.coinType;
-  const { coin, covered } = useHomeCoin(coinType, streamed);
-  const { pressure, buyers } = useLivePressure({ coinType, coin, stats: streamed, covered });
   const position = <CoinPositionSlot preview={!phone} />;
   // The header over a chart carries volume, liquidity and holders (`CoinHeaderFacts`); the row under the chart hides them there.
   const inHeader = Boolean(chart);
   const overview = graduated
-    ? <><GraduatedMarketOverview buyers={buyers} displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{position}</>
+    ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{position}</>
     : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">
-        <div className={styles.marketStats}><ProgressFacts buyers={buyers} displayedFdv={displayedFdv} view={view} tradeId={tradeId} streamed={streamed} inHeader={inHeader} /></div>
+        <div className={styles.marketStats}><ProgressFacts displayedFdv={displayedFdv} view={view} tradeId={tradeId} streamed={streamed} inHeader={inHeader} /></div>
         {position}
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : position;
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal coin={{ key: coinType ?? view.identity.symbol, coinType: coinType ?? undefined, iconUrl: view.identity.iconUrl, symbol: view.identity.symbol }} identity={identity} meta={meta} price={price} foot={foot}
     recentCoins={<RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
-    flow={<LaunchFlow coinType={coinType} returns={returns} read={priceRead} pressure={pressure} stats={streamed} />}
+    flow={<LaunchFlow coinType={coinType} graduated={graduated} stats={streamed} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1417,8 +1413,8 @@ function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string
   return { exists: view.pool !== null && view.pool !== undefined, dayVolumeUsd: view.coin?.stats.day.volumeUsd ?? null };
 }
 
-function GraduatedMarketOverview({ buyers, view, tick, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{
-  buyers: number | null; displayedFdv: string | null; inHeader?: boolean;
+function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, displayedFdv, inHeader = false }: Readonly<{
+  displayedFdv: string | null; inHeader?: boolean;
   view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null;
 }>) {
   // Without the venue's read (an outage) the page shows no market figures, the day's volume among them.
@@ -1427,7 +1423,7 @@ function GraduatedMarketOverview({ buyers, view, tick, tradeId, stats, streamed,
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
   const holders = useHoldersCell(view, streamed);
-  return <MarketOverview facts={marketFacts({ ...market, buyers }, holders, poolFacts(view), fdv)} inHeader={inHeader}
+  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv)} inHeader={inHeader}
     timing={market} tradeId={tradeId} />;
 }
 
@@ -1555,7 +1551,7 @@ function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, {
   const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
   const dev = useCheckDev(page);
   const holders = usePageHolders(view, streamed);
-  const read = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
+  const read = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType));
   if (!share) return null;
   const curve = curveChecks(view, page);
   if (!coin && !curve?.warning) return null;
@@ -1681,16 +1677,11 @@ function LastTradeAge({ at, live }: Readonly<{ at: number | null; live: boolean 
   return <p>{live ? "Last trade" : "Last known trade"} {at === null ? "time unavailable" : <DateStamp at={at} label="last trade time" displayText={age === "now" ? "just now" : age ? `${age} ago` : NO_VALUE} />}</p>;
 }
 
-/** A listed coin's moves and trades by window: the counts are of the pools Blast tracks, and Home splits the day's dollars where it knows them. */
-function ListedFlow({ coinType, pools, major, streamed, returns, read, tape }: Readonly<{
-  coinType: string; pools: readonly VenuePoolKey[]; major: boolean; streamed: LiveCoinStats | null; returns: CoinReturns; read: ReturnType<typeof useChartPriceRead>; tape: RecentTape;
-}>) {
-  const home = major ? null : coinType;
-  const { coin, covered } = useHomeCoin(home, streamed);
-  const { pressure } = useLivePressure({ coinType: home, coin, stats: major ? null : streamed, pools, covered });
+/** A listed coin's moves and trades by window: the counts are of the pools Blast tracks. */
+function ListedFlow({ coinType, major, streamed, tape }: Readonly<{ coinType: string; major: boolean; streamed: LiveCoinStats | null; tape: RecentTape }>) {
+  const { coin } = useHomeCoin(major ? null : coinType, streamed);
   const recent = recentTrades(tape);
-  const listed = { day: listedDayCounts(coin?.dex_swaps, tape.swaps, useServingClock(home !== null)), recent };
-  return <CoinFlow tracked model={useCoinFlow({ coinType, pools, returns, read, pressure, stats: streamed, listed })}
+  return <CoinFlow tracked model={useCoinFlow({ coinType, stats: streamed, listed: { day: listedDayCounts(coin?.dex_swaps), recent } })}
     lastTrade={recent && <LastTradeAge at={recent.at} live={recent.live} />} />;
 }
 
@@ -1843,7 +1834,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
           <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
           <div className={styles.market}>
             <ChartMarketCapSupply value={supply}>
-              <PoolTerminal coin={{ key: coinType, coinType, iconUrl: logoUrl, symbol }} pools={poolKeys} venue={venue} tape={tape} streamed={live.stats} streamJoining={live.joining}
+              <PoolTerminal coin={{ key: coinType, coinType, iconUrl: logoUrl, symbol }} venue={venue} tape={tape} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status="" graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),

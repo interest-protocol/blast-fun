@@ -125,7 +125,7 @@ export function MarketOverview({
 }
 
 /** The window's buying against its selling, for `CoinFlow`'s dollars. Wallets are null where nobody counted them. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; window: string }>;
 
 import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 
@@ -267,8 +267,8 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   const own = chosen?.visit === arrival.id ? chosen.view : null;
   const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
-  // The list groups its wallets by the answer the Bundle check has already asked for. Only an open map keeps asking.
-  const read = useCoinLinks(coinType, expected, active, dev, shown, shown);
+  // The list groups its wallets by the answer the Bundle check has already asked for, so an open list adds no read to it.
+  const read = useCoinLinks(coinType, expected, active, dev, shown);
   const groups = useMemo(() => holderGroups(read.links), [read.links]);
   const counting = useCountingHolders(coinType, shown && !read.links && (!read.pending || read.retrying === true));
   // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
