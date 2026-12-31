@@ -8,17 +8,8 @@
   "amount-presets": [
     "1440px, words touch the edge of their button: button.k-preset \"25%\""
   ],
-  "board-call": [
-    "a control is too small for a finger: button.hp-rr \"Trade\""
-  ],
   "board-navigation": [
     "a control is too small for a finger: button.nav \"Home\""
-  ],
-  "board-post-reply": [
-    "a control is too small for a finger: button.hp-n \"Reply\""
-  ],
-  "board-post-share": [
-    "a control is too small for a finger: button.hp-n \"Share\""
   ],
   "board-profile-tab": [
     "a control is too small for a finger: button.tab \"Holdings\""
@@ -480,9 +471,6 @@
     "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
-  "phone-post-edges": [
-    "320px, words lie over words: span \"2\" and span \"+\""
-  ],
   "phone-profile-menu": [
     "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
   ],
@@ -534,21 +522,6 @@
   ],
   "position-sheet-received": [
     "320px, a figure breaks over two lines: dd \"20.4K MEME\""
-  ],
-  "post-curve": [
-    "320px, the page scrolls sideways: span.percent \"96%\"",
-    "390px, the page scrolls sideways: span.percent \"96%\""
-  ],
-  "post-well-mark": [
-    "320px, the page scrolls sideways: span.hp-art \"N\"",
-    "390px, the page scrolls sideways: span.hp-art \"N\""
-  ],
-  "posts-panel-desktop-grid": [
-    "1440px, a pressed choice moves: button \"Reply\"",
-    "1440px, a pressed choice moves: button \"Reply, 2\""
-  ],
-  "posts-panel-phone-open": [
-    "390px, a pressed choice moves: button \"Team tokens vest for a year. We expect to move t\""
   ],
   "price-row-phone": [
     "320px, the page scrolls sideways: img.mark"
@@ -672,9 +645,6 @@
   "trade-card-signed-out": [
     "320px, the page scrolls sideways: div.action \"Sign in\"",
     "390px, the page scrolls sideways: div.action \"Sign in\""
-  ],
-  "trade-run-window": [
-    "a control is too small for a finger: button.k-qbuy \"Quick buy 0.01 SUI of Nogas\""
   ],
   "vesting-coin-facts-long": [
     "320px, a figure breaks over two lines: b.num \"124,968,397.112711982 SUI\""

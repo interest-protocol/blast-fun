@@ -134,7 +134,7 @@ function itemAmount(item: FeedItem, inCoin = true): string | null {
 }
 
 /** The item's amount in dollars as a number: as served, or an unpriced USDC quote at $1; null when nothing prices it. */
-export function itemDollars({ amounts }: Pick<FeedItem, "amounts">): number | null {
+function itemDollars({ amounts }: Pick<FeedItem, "amounts">): number | null {
   if (!amounts) return null;
   const atoms = paidAtoms(amounts);
   if (decimal(amounts.usd) !== null) return servedUsd(amounts.usd!, atoms);

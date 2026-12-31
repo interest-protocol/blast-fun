@@ -9,13 +9,15 @@ import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { IntentLink } from "../../../NavigationLink.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { RankMotion } from "../RankMotion.tsx";
+import { TradeLine, type TradeLineModel } from "../TradeLine.tsx";
+import { whileRead } from "../while-read.ts";
 import styles from "./SidePanels.module.css";
 
 type SideCoinFace = Readonly<{ symbol: string; logo?: string | null; toneKey?: string; href?: string }>;
@@ -28,20 +30,16 @@ export type SideCoin = SideCoinFace & Readonly<{
   gain: Readonly<{ amount: string; dir: DeltaDir }> | null;
 }>;
 
-/** One real trade, by whoever made it. */
-export type SideTrade = Readonly<{
-  id: string;
-  side: "buy" | "sell" | "join";
-  /** The trader; null when nobody reported one, and then the coin leads the row. */
-  who: Readonly<{ name: string; src?: string | null; toneKey: string; href: string }> | null;
-  /** "$42", or in the coin it was paid in; null while the viewer hides amounts. */
-  amount: string | null;
-  /** The coin's market cap at that trade ("$27.6K"). */
-  cap: string | null;
-  age: string;
-  coin: SideCoinFace;
-  /** The whole row in words. */
-  label: string;
+/** A trader worth following. */
+export type SideTrader = Readonly<{
+  key: string;
+  name: string;
+  src?: string | null;
+  href: string;
+  /** What they made in the last seven days ("$1.2K", no sign). */
+  profit: string;
+  /** The follow button; it can come a moment later, and its room is kept. */
+  follow: ReactNode;
 }>;
 
 export type SidePanelsProps = Readonly<{
@@ -59,9 +57,10 @@ export type SidePanelsProps = Readonly<{
     more: number;
     onMore: () => void;
   }>;
-  trades: Readonly<{
+  /** Everyone's trades as they land. Left out where the page itself lists them. */
+  trades?: Readonly<{
     /** Null while they load. */
-    rows: readonly SideTrade[] | null;
+    rows: readonly TradeLineModel[] | null;
     following: boolean;
     onFollowing: (following: boolean) => void;
     /** The read failed and there is nothing to show. */
@@ -69,12 +68,17 @@ export type SidePanelsProps = Readonly<{
     /** The list stays as it is while the reader is on it. */
     onHold: (held: boolean) => void;
   }>;
+  /** Who did best this week, each with a Follow button. Left out while no server says so. */
+  traders?: Readonly<{
+    /** Null while they load. */
+    rows: readonly SideTrader[] | null;
+    /** The whole ranking. */
+    allHref: string;
+  }>;
   onHide: () => void;
 }>;
 
 const SIGN = { up: "+", down: "\u2212", flat: "" } as const;
-const DID = { buy: "bought", sell: "sold", join: "joined" } as const;
-const ALONE = { buy: "Buy", sell: "Sell", join: "Join" } as const;
 
 function Head({ title, children, onHide }: Readonly<{ title: ReactNode; children?: ReactNode; onHide?: () => void }>) {
   return <div className={styles.head}>
@@ -108,40 +112,16 @@ function YourCoins({ rows, failed, total, note, more, onMore, onHide }: NonNulla
   </section>;
 }
 
-function TradeRow({ trade: { side, who, amount, cap, age, coin, label } }: Readonly<{ trade: SideTrade }>) {
-  const picture = <Tile decorative size={who ? "xs" : "sm"} src={coin.logo} symbol={coin.symbol} toneKey={coin.toneKey} />;
-  return <>
-    {who ? <AvatarBall decorative name={who.name} size="sm" src={who.src} toneKey={who.toneKey} /> : picture}
-    <span className={styles.said}>
-      <span className={styles.line}>
-        {who && <IntentLink className={styles.who} dir="auto" href={who.href}>{who.name}</IntentLink>}
-        <span aria-hidden="true" className={styles.did} data-side={side}>{who ? DID[side] : ALONE[side]}</span>
-        {amount && <b aria-hidden="true" className="num">{amount}</b>}
-      </span>
-      <span className={clsx(styles.line, styles.about)}>
-        {who && picture}
-        <IntentLink aria-label={label} className={styles.open} href={coin.href ?? "/"}><b dir="auto"><Ticker bare symbol={coin.symbol} /></b></IntentLink>
-        {cap && <span aria-hidden="true" className="num">at {cap}</span>}
-        <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span>
-      </span>
-    </span>
-  </>;
-}
-
-function LiveTrades({ rows, following, onFollowing, onRetry, onHold, onHide }: SidePanelsProps["trades"] & Readonly<{ onHide?: () => void }>) {
+function LiveTrades({ rows, following, onFollowing, onRetry, onHold, onHide }: NonNullable<SidePanelsProps["trades"]> & Readonly<{ onHide?: () => void }>) {
   return <section aria-label="Live trades" className={clsx(styles.card, styles.live)}>
     <Head onHide={onHide} title={<>Live<i aria-hidden="true" className={styles.dot} /></>}>
       <Seg aria-label="Trades by" items={[{ value: "all", label: "All" }, { value: "following", label: "Following" }]}
         onValueChange={(value) => onFollowing(value === "following")} size="sm" tight value={following ? "following" : "all"} />
     </Head>
     {rows === null && !onRetry ? <SkeletonRows count={6} label="Live trades" />
-      : rows?.length ? <div className={styles.scroll}
-        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onHold(false); }}
-        onFocus={(event) => { if (event.target.matches(":focus-visible")) onHold(true); }}
-        onPointerEnter={(event) => { if (event.pointerType === "mouse") onHold(true); }}
-        onPointerLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) onHold(false); }}>
+      : rows?.length ? <div className={styles.scroll} {...whileRead(onHold)}>
         <RankMotion as="ul" className={styles.trades} group={following ? "following" : "all"} order={rows.map(({ id }) => id).join()}>
-          {rows.map((trade) => <li className={styles.trade} data-list-row={trade.id} key={trade.id}><TradeRow trade={trade} /></li>)}
+          {rows.map((trade) => <li data-list-row={trade.id} key={trade.id}><TradeLine trade={trade} variant="side" /></li>)}
         </RankMotion>
       </div>
       : onRetry ? <EmptyState action={<KitButton onClick={onRetry} size="sm">Retry</KitButton>} compact role="alert" title="Trades did not load" />
@@ -149,13 +129,33 @@ function LiveTrades({ rows, following, onFollowing, onRetry, onHold, onHide }: S
   </section>;
 }
 
+function TradersToFollow({ rows, allHref, onHide }: NonNullable<SidePanelsProps["traders"]> & Readonly<{ onHide?: () => void }>) {
+  return <section aria-label="Traders to follow" className={clsx(styles.card, styles.traders)}>
+    <Head onHide={onHide} title="Traders to follow"><span className={styles.total}>7d</span></Head>
+    {rows === null ? <SkeletonRows count={5} label="Traders to follow" /> : <ul className={styles.coins}>
+      {rows.map(({ key, name, src, href, profit, follow }) => <li className={clsx(styles.coin, styles.trader)} key={key}>
+        <AvatarBall decorative name={name} size="sm" src={src} toneKey={key} />
+        <IntentLink aria-label={`${name}, up ${profit} in 7 days`} className={styles.open} href={href}>
+          <b className={styles.symbol} dir="auto">{name}</b>
+          <span className={clsx("num", styles.profit)}>+{profit}</span>
+        </IntentLink>
+        <span className={styles.follow}>{follow}</span>
+      </li>)}
+    </ul>}
+    <KitButtonLink className={styles.more} href={allHref} size="sm" variant="text">See the full ranking</KitButtonLink>
+  </section>;
+}
+
 /**
- * Home's right side on a wide screen: what you hold and what it made you, above the trades of everyone as they
- * land. One press hides both and the lists take the room back.
+ * Home's right side on a wide screen: what you hold and what it made you, above the trades of everyone as they land, or
+ * above the traders to follow. One press hides it all and the lists take the room back.
  */
-export function SidePanels({ coins, trades, onHide }: SidePanelsProps) {
-  return <aside aria-label="Your coins and live trades" className={styles.side}>
+export function SidePanels({ coins, trades, traders, onHide }: SidePanelsProps) {
+  if (!coins && !trades && !traders) return null;
+  const under = coins ? undefined : onHide;
+  return <aside aria-label={`Your coins and ${trades ? "live trades" : "traders to follow"}`} className={styles.side}>
     {coins && <YourCoins {...coins} onHide={onHide} />}
-    <LiveTrades {...trades} onHide={coins ? undefined : onHide} />
+    {trades && <LiveTrades {...trades} onHide={under} />}
+    {traders && <TradersToFollow {...traders} onHide={under} />}
   </aside>;
 }

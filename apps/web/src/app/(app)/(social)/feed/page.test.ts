@@ -197,7 +197,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
 
     state.cookie = saved({ tab: "posts" });
     await Home({});
-    assert.deepEqual(state.requests.splice(0), ["/api/social/feed?tab=for_you"]);
+    assert.deepEqual(state.requests.splice(0), [], "the browser reads the feed of theses and trades");
 
     state.cookie = undefined;
     state.mode = "fail";
@@ -206,14 +206,14 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     state.metrics.splice(0);
 
     // A hung backend holds the board for the budget, not the relay's own deadline.
-    state.cookie = saved({ tab: "posts" });
+    state.cookie = saved({ tab: "trending" });
     state.mode = "hang";
     const started = Date.now();
     const hung = await Home({});
     const waited = Date.now() - started;
     assert.ok(waited >= SEED_BUDGET_MS - 50 && waited < SEED_BUDGET_MS + 1_000, `waited ${waited} ms`);
     assert.equal(screen(hung).seeds, null, "nothing to seed");
-    assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "timeout", read: "posts" }]]);
+    assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "timeout", read: "trending" }]]);
   } finally {
     hooks.deregister();
     Reflect.deleteProperty(globalThis, fixture);

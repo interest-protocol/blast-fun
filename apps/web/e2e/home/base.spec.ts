@@ -16,6 +16,8 @@ import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-
 
 /** An open Top 10 puts Trending in the server's first answer; closed, the browser reads it once Trending opens. */
 const TOP_CLOSED = { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ top: false })) };
+/** Without the side panels the table has room for every column. */
+const SIDE_CLOSED = { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: false })) };
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
@@ -950,7 +952,7 @@ for (const frame of FRAMES) {
 
   // The table sorts by volume, whose rank the socket keeps live. The phone has no such sort: its 24h list is the day's gainers in the read's own order, and the socket only refreshes the figures.
   test(`${frame}: 24-hour Trending ${frame === "desktop" ? "rows slide to their new volume ranks" : "keeps its order and refreshes its figures"} on the socket`, async (t) => {
-    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false, cookies: SIDE_CLOSED });
     if (frame === "desktop") await waitForDesktopToolbar(home.page);
     await home.row("MOON").waitFor();
     await home.live();

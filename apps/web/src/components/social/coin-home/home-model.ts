@@ -1,7 +1,7 @@
 import { SPOKEN_WINDOW } from "#web/lib/home-window.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDollars, qs, qsRaised, personName, qm, raisedShort, servedUsd, short, shortAddress, shortDollars, signPct, timeUntil } from "@blast/core/web/format.ts";
-import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, fixedExact, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
@@ -35,7 +35,10 @@ export function coinFigure(atoms: string, symbol: string | null, decimals: numbe
   const coin = COIN(symbol, decimals);
   if (coin === null) return null;
   const value = exactAtoms(atoms, coin.decimals);
-  return value === null ? null : `${groupedExact(value, places)} ${coin.symbol}`;
+  if (value === null) return null;
+  const text = groupedExact(value, places);
+  // A real amount never reads as nothing.
+  return `${text === "0" && value.n > 0n ? `<${fixedExact({ n: 1n, scale: places }, places)}` : text} ${coin.symbol}`;
 }
 
 /**

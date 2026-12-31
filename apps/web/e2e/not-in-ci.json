@@ -42,7 +42,6 @@
     "desktop: Launches grid pins the lane switch under the toolbar (1054px, light)",
     "desktop: Launches grid pins the lane switch under the toolbar (1440px, dark)",
     "desktop: List and Grid match the Home toolbar control height and corners",
-    "desktop: Posts switches from a list to a multi-column grid",
     "desktop: Trending drops a migrated coin's holder count when its snapshot goes, and rebaselines when it returns",
     "desktop: Trending gets new holder counts from a migrated coin's live pool",
     "desktop: a huge ⚡ amount keeps the header in the window at the desktop breakpoint",
@@ -82,9 +81,6 @@
     "desktop: paired trade buttons align and keep their color states in light mode",
     "desktop: the Sui holding uses the shared transparent mark in light mode",
     "phone: a coin's dust and its own artwork fit the wallet at 320px"
-  ],
-  "e2e/home/posts.spec.ts": [
-    "phone: a post's coin ticks with the coin's trades"
   ],
   "e2e/home/ranking-controls.spec.ts": [
     "desktop grid: long symbols stay complete without a lone trailing letter",

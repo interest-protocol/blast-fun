@@ -266,7 +266,9 @@ export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
 export function learnTapeName(tradeId: string, answer: TraderProfile | TradeTraderWithReturn | null, atMs: number = Date.now(), heardAtMs = atMs): void {
   const { profile, sellReturn } = answer && "profile" in answer ? answer : { profile: answer, sellReturn: undefined };
   if (!profile) nameNobody(tradeId, heardAtMs);
-  remember(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, sellReturn, atMs });
+  // What a sale made somebody stands beside their name only while they show their portfolio.
+  const shown = profile && !profile.sharesPortfolio ? undefined : sellReturn;
+  remember(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, sellReturn: shown, atMs });
 }
 
 /**

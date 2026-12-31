@@ -16,7 +16,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
-const { DesktopSide } = await import("./DesktopSide.tsx");
+const { DesktopSide, ThesesSide } = await import("./DesktopSide.tsx");
 const { ANSWER_TTL_MS, forgetTapeNames, learnTapeName, setTapeNamesEnabled } = await import("../../buy-alerts/tape-names.ts");
 
 // It took this process for a server, where a query sets no timer.
@@ -155,3 +155,48 @@ for (const [next, who] of [["other", "another account"], [null, "nobody"]] as co
     assert.match(text(), /0x77…7777/, "everyone's trades instead");
   });
 }
+
+test("a trader to follow leaves with their profit when nobody has confirmed it for six minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
+  let busy = false;
+  const week = { window: "7d", as_of_ms: NOW, traders: [{ actor: MOONCAT, followers: 3, pnl_usd: "812.50" }] };
+  t.mock.method(globalThis, "fetch", async () => busy ? Response.json({ error: "busy" }, { status: 503 }) : Response.json(week));
+  const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); queries.clear(); });
+  const pass = async (ms: number) => {
+    await act(async () => t.mock.timers.tick(ms));
+    for (let turn = 0; turn < 4; turn += 1) await act(async () => { await new Promise((resolve) => setImmediate(resolve)); t.mock.timers.tick(0); });
+  };
+  const show = (open: boolean) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+    <SocialViewerProvider signedIn={false}>
+      {open && <ThesesSide guest on onHide={() => undefined} portfolio={wallet} signIn={() => undefined} />}
+    </SocialViewerProvider>
+  </AppRouterContext>)));
+  await show(true);
+  await pass(0);
+  assert.match(container.textContent, /mooncat\+\$812/);
+  await pass(5 * 60_000 + 40_000);
+  assert.match(container.textContent, /mooncat/, "said again since");
+  busy = true;
+  await pass(6 * 60_000);
+  assert.doesNotMatch(container.textContent, /mooncat|812/);
+  assert.match(container.textContent, /Traders to follow/, "the card keeps its place");
+  busy = false;
+  await pass(5 * 60_000);
+  assert.match(container.textContent, /mooncat/);
+
+  // Closed for longer than that and opened again: what it kept is never drawn, not even until the clock has looked.
+  await show(false);
+  busy = true;
+  await pass(7 * 60_000);
+  let drawn = "";
+  const watch = new window.MutationObserver(() => { drawn += container.textContent; });
+  watch.observe(container, { childList: true, subtree: true, characterData: true });
+  await show(true);
+  await pass(0);
+  watch.disconnect();
+  assert.match(drawn, /Traders to follow/);
+  assert.doesNotMatch(drawn, /mooncat|812/);
+});

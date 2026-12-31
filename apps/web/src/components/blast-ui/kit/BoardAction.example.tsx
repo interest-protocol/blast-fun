@@ -3,12 +3,7 @@ import { BoardAction } from "./BoardAction.tsx";
 
 const examples: KitExample[] = [
   { id: "board-post-open", title: "Post open", frame: "both", render: () => (<BoardAction surface="postOpen">Post</BoardAction>) },
-  { id: "board-post-reply", title: "Post reply", frame: "both", render: () => (<BoardAction surface="postReply">Reply</BoardAction>) },
-  { id: "board-post-share", title: "Post share", frame: "both", render: () => (<BoardAction surface="postShare">Share</BoardAction>) },
   { id: "board-phone-post-open", title: "Phone post open", frame: "both", render: () => (<BoardAction surface="phonePostOpen">Post</BoardAction>) },
-  { id: "board-phone-post-action", title: "Phone post action", frame: "both", render: () => (<BoardAction surface="phonePostAction">Reply</BoardAction>) },
-  { id: "board-phone-post-rocket", title: "Phone post rocket", frame: "both", render: () => (<BoardAction surface="phonePostRocket">Rocket</BoardAction>) },
-  { id: "board-call", title: "Call", frame: "both", render: () => (<BoardAction surface="call">Trade</BoardAction>) },
   { id: "board-new-posts", title: "New posts", frame: "both", render: () => (<BoardAction surface="newPosts">New posts</BoardAction>) },
   { id: "board-wallet-chain", title: "Wallet chain", frame: "both", render: () => (<BoardAction surface="walletChain">Sui</BoardAction>) },
   { id: "board-wallet-choice", title: "Wallet choice", frame: "both", render: () => (<BoardAction surface="walletChoice">Wallet</BoardAction>) },

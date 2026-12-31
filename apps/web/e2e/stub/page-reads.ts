@@ -11,6 +11,7 @@ import { SOCIAL_REWARDS_PATH, socialRewardsResponseSchema } from "@blast/core/mo
 import { routedHistorySchema, routedTradesSchema } from "@blast/core/modules/social/contracts/routed-trades.ts";
 import { socialWalletPageSchema } from "@blast/core/modules/social/contracts/wallet-page.ts";
 import { walletTradesSchema } from "@blast/core/modules/social/contracts/wallet-trades.ts";
+import { WEEK_TRADERS_PATH, weekTradersSchema } from "@blast/core/modules/social/contracts/week-traders.ts";
 import { SOCIAL_WATCHLIST_PATH, socialWatchlistPageSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { VestingDetail } from "@blast/core/modules/vesting/model.ts";
@@ -67,6 +68,9 @@ function today(value: unknown): unknown {
 const SALES = new Map(FIXTURE_SALE_KEYS.map((key) => { const detail = fixtureDetail(key); return [detail.presale.presale_id, detail]; }));
 /** The first sale that takes money now. */
 export const OPEN_SALE_ID = [...SALES.values()].find(({ presale }) => presale.phase === "open")!.presale.presale_id;
+
+/** Who made the most this week, best first. */
+const WEEK_TRADERS = [["mika", "Mika", "1240.50"], ["rho", "Rho", "812.00"], ["aleks_whitfield", "Aleksandra Konstantinopoulou-Whitfield", "264.10"], ["dizzy", "Dizzy", "42.10"]] as const;
 
 const PNL = {
   scope: "indexed_sale_coins", period: "since_launch", totals: { realized_usd: "12.40", unrealized_usd: "-3.10", total_usd: "9.30" }, assets: [],
@@ -138,6 +142,13 @@ export const pageRoutes: Route[] = [
       return through === null ? json(checked(routedTradesSchema, { ...page, scope: "single_router_receipts" }))
         : json(checked(routedHistorySchema, { ...page, scope: "single_router_history", through: Number(through) }));
     },
+  },
+  {
+    method: "GET", path: WEEK_TRADERS_PATH, handle: () => json(checked(weekTradersSchema, {
+      window: "7d", as_of_ms: Date.now(), traders: WEEK_TRADERS.map(([callsign, display_name, pnl_usd]) => ({
+        actor: { type: "account", callsign, display_name, avatar_url: null, x_handle: null, path: `/@${callsign}`, verified: callsign === "mika" }, followers: 0, pnl_usd,
+      })),
+    })),
   },
   {
     method: "GET", path: "/api/social/home/traders", handle: ({ url }) => json(checked(homeTradersPageSchema, {

@@ -22,4 +22,6 @@
 /* The panels need this much beside three lanes (`use-side-room.ts`), so without it their switch goes too. */
 @media (width < 82rem) { [data-blast-ui] .sideToggle.sideToggle { display:none; } }
 .sideToggle[aria-expanded=true] { background:var(--ink-tint-10); }
+/* It shows a state and opens nothing over itself, so unlike a menu's button it stays in its place while on. */
+[data-blast-ui] .sideToggle.sideToggle.sideToggle[aria-expanded=true]:not(:active) { transform:none; }
 .pane { fill:currentColor; opacity:.35; }

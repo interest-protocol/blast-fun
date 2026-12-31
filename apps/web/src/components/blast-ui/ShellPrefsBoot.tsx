@@ -12,6 +12,7 @@ import {
 } from "./prefs";
 import { cancelCoinMotion } from "./coin-motion.ts";
 import { CURSOR_TINT_SCRIPT } from "./cursor-tint.ts";
+import { EARLY_SEARCH_SCRIPT } from "./early-search.ts";
 import { installMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
 import { notifyShellPrefs } from "./use-shell-prefs";
 
@@ -92,5 +93,5 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     };
   }, []);
   if (!fromServer) return null;
-  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT + CURSOR_TINT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
+  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT + CURSOR_TINT_SCRIPT + EARLY_SEARCH_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
 }

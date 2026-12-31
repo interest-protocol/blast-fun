@@ -417,6 +417,17 @@ test("a sale has a fill-specific return, even if its owner cannot be named", (t)
   assert.equal(tapeNamesNow().returns?.get(FILL), undefined, "a withdrawn result disappears even though the name did not change");
 });
 
+test("what a sale made somebody stands beside their name only while they show their portfolio", (t) => {
+  naming(t);
+  const sellReturn = { costAtoms: "10", proceedsAtoms: "30" };
+  learnTapeName(FILL, { profile: { ...profile("mooncat"), sharesPortfolio: true }, sellReturn }, NOW);
+  assert.equal(tapeNamesNow().returns?.get(FILL), sellReturn);
+  // They stopped, or an older server does not say.
+  learnTapeName(FILL, { profile: profile("mooncat"), sellReturn }, NOW + 1_000);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "mooncat");
+  assert.equal(tapeNamesNow().returns?.get(FILL), undefined);
+});
+
 test("an answer that names nobody wins until one surely given later names somebody, whichever read brought it", (t) => {
   naming(t);
   // The list came at 21 s, but its clock runs behind, so it may have been said as early as 1 s.

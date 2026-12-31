@@ -8,6 +8,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHasCommandKey } from "#web/components/blast-ui/platform.ts";
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type HotCoinCard, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import { openHomeSearch, useEarlySearch } from "../../search/open-search.ts";
 import { moveHighlight } from "../../search/search-model.ts";
 import { encodeTradeAction } from "../../coins/swap-model.ts";
 import { namesTickerBetter, panelRowIds, readPicks, rememberPick, searchTerm, topicKey, type SearchHomeCoin } from "./search-panel-model.ts";
@@ -49,6 +50,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
   // The account menu's own Hotkeys entry, so Search has it on every page and from every opening.
   const { onHotkeys, railKeys } = useHeaderExtras();
   const run = useShellActions();
+  useEarlySearch("home", openHomeSearch);
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
   const [opened, setOpen] = useState<boolean>();

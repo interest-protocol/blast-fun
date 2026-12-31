@@ -4,9 +4,6 @@ import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/pr
 import { socialProfilePath, withProfileDetails, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 import { socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
-import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
-import { withoutTestPosts } from "#web/lib/test-launches.ts";
 import { publicWalletPagePath, socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
 import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
 import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
@@ -55,10 +52,4 @@ export function readProfileCallsFromBackend(callsign: string): Promise<SocialPro
 export async function readTrendingFromBackend(query: HomeQuery, signal?: AbortSignal, source?: BackendPageReadDependencies): Promise<HomeCoinsPage | null> {
   const parsed = parseSocialResponse(homeCoinsPageReadSchema, await socialRead<unknown>(withHomeDiscoverDetails(socialHomePath(query)), signal, source));
   return parsed ? parsed.data as HomeCoinsPage : null;
-}
-
-/** The first page of Home's Posts (the main feed), filtered as the browser's `fetchFeedPage` filters it. */
-export async function readHomePostsFromBackend(signal?: AbortSignal): Promise<SocialFeedPage | null> {
-  const parsed = parseSocialResponse(socialFeedPageSchema, await socialRead<unknown>(HOME_FEED_ENDPOINT, signal));
-  return parsed ? withoutTestPosts(parsed.data) : null;
 }

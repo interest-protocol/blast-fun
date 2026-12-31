@@ -1,13 +1,11 @@
 import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState, type Query, type QueryKey } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { cleanTrending } from "#web/lib/clean-coins.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
 import { discoverQuery } from "../coin-home/home-client";
 import { marketReadCoolingDown, marketRetryAfterAt, retryMarketRead } from "../coin-home/market-refresh";
-import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
 import { chipSort, rankedListOf, trendingQuery, viewSort } from "./phone-home-model";
@@ -40,7 +38,6 @@ export function trendingReadOptions(query: HomeQuery, visible: boolean) {
   };
 }
 
-const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
 const trendingCut = homeCoinsPageReadSchema.pick({ clock_ms: true, as_of: true }).loose();
 
 /**
@@ -67,9 +64,8 @@ export function reopenedTrendingQuery(prefs: ListPrefs, tree: HomeTree) {
   return trendingSeedQuery(prefs.trendingWindow, sort);
 }
 
-/** The cache key of the list Home reopens on, as `tree` reads it; null for Launches. */
+/** The cache key of the list Home reopens on, as `tree` reads it; null for any but Trending. */
 export function reopenedListKey(prefs: ListPrefs, tree: HomeTree): QueryKey | null {
-  if (prefs.tab === "posts") return queryKeys.feed.list(HOME_FEED_ENDPOINT);
   if (prefs.tab !== "trending") return null;
   return discoverKey(firstTrendingQuery(prefs, tree));
 }
@@ -120,17 +116,15 @@ export type ReopenedList = Readonly<{ shown: QueryKey | null; hidden: QueryKey |
  * After mount, on every return to Home:
  * - a Trending page older than the seed takes it through `setQueryData`, so the list's own merge
  *   keeps a figure the newer read lacks; never from a replayed page, whose seed is old itself;
- * - Posts is never replaced, so a reader's loaded pages and place stay;
- * - on a replayed page, a list whose rows are the page's own (or older, for Trending) is read again
+ * - on a replayed page, a list whose rows are the page's own or older is read again
  *   once if it is on screen, and dropped if not, so its next mount reads it;
  * - the reopened list on screen, if it holds one page older than `SEED_REPLAY_MS`, is read again
- *   once, whether or not the response carried a seed. A Posts list the reader paged is theirs: it
- *   keeps its pages, and the feed's new-posts pill brings newer ones.
+ *   once, whether or not the response carried a seed.
  * So Back never leaves old rows on screen as current, and no list is read twice for one return.
  */
 export function followSeeds(client: QueryClient, state: DehydratedState | null, renderedAt: number, nowMs: number, reopened?: ReopenedList): void {
   const shown = reopened?.shown ?? null;
-  // Posts is one key for both trees: then there is no other tree's copy to drop.
+  // Movers and Most holders are one key for both trees: then there is no other tree's copy to drop.
   const hidden = reopened?.hidden && !sameKey(reopened.hidden, shown) ? reopened.hidden : null;
   const done = state ? followSeedPages(client, state, renderedAt, nowMs, hidden) : new Set<string>();
   if (hidden && !done.has(hashKey(hidden))) dropOldUnobserved(client, hidden, nowMs);
@@ -155,7 +149,7 @@ export function prepareSeedPages(client: QueryClient, state: DehydratedState, re
   if (isOld(renderedAt, nowMs)) return;
   for (const seed of state.queries) {
     const held = client.getQueryState(seed.queryKey);
-    if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt &&
+    if (held && held.dataUpdatedAt < seed.state.dataUpdatedAt &&
       canAdoptTrendingSeed(held.data, seed.state.data)) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
@@ -172,8 +166,7 @@ function followSeedPages(client: QueryClient, state: DehydratedState, renderedAt
     if (!cached) continue;
     const before = cached.state;
     const at = before.dataUpdatedAt;
-    const pageRows = seed.queryHash === POSTS_HASH ? at === seed.state.dataUpdatedAt : at <= renderedAt;
-    if (!pageRows) continue;
+    if (at > renderedAt) continue;
     done.add(seed.queryHash);
     if (hidden && sameKey(hidden, seed.queryKey)) {
       if (!marketReadCoolingDown(cached, nowMs)) client.removeQueries({ queryKey: seed.queryKey, exact: true });
@@ -192,33 +185,28 @@ function dropOldUnobserved(client: QueryClient, queryKey: QueryKey, nowMs: numbe
   }
 }
 
-/** The reopened list on screen, holding one old page: read again. A Posts list the reader paged stays theirs. */
+/** The reopened list on screen, its rows old: read again. */
 function readAgainIfOld(client: QueryClient, queryKey: QueryKey, nowMs: number): void {
   const held = client.getQueryState(queryKey);
-  if (held?.data === undefined || !isOld(held.dataUpdatedAt, nowMs)) return;
-  const pages = (held.data as { pages?: readonly unknown[] }).pages?.length ?? 1;
-  if (pages <= 1) reread(client, queryKey, held.dataUpdatedAt, false);
+  if (held?.data !== undefined && isOld(held.dataUpdatedAt, nowMs)) reread(client, queryKey, held.dataUpdatedAt, false);
 }
 
 /**
- * One read of a list with its own options, for rows `heldAt` old. Not `refetchQueries`: it skips a
- * Posts observer with `staleTime: "static"`. The rows stay on screen
+ * One read of a list with its own options, for rows `heldAt` old. Not `refetchQueries`: it skips an
+ * observer with `staleTime: "static"`. The rows stay on screen
  * while they refresh, so nothing on Home empties or moves on the way back. For a list still holding
  * those rows when the read settles:
  * - the read was cancelled because the list left the screen (TanStack aborts it and puts the rows
  *   back): off screen, the list is dropped (this query only, never one a new mount built under the
  *   same key), so its next mount reads it as a first visit does; back on screen already, it is read
- *   again. Otherwise `staleTime: "static"` would show the old rows as current on the next mount. On
- *   desktop the Home search observes the Posts key all the time (`use-home-search.ts`, disabled until
- *   searched), so leaving the Posts tab there never cancels the read; on phone nothing else observes
- *   it. Removing that search read changes nothing here.
+ *   again. Otherwise `staleTime: "static"` would show the old rows as current on the next mount.
  * - the read failed and the rows are only a replayed seed (`seedOnly`): the seed is dropped, so the
  *   list shows its own error and retry, as a first visit does. Rows the browser read itself, or wrote
  *   during the read, stay, as after any failed refresh.
  */
 function reread(client: QueryClient, queryKey: QueryKey, heldAt: number, seedOnly: boolean): void {
   const query = client.getQueryCache().find({ queryKey, exact: true });
-  if (query && query.queryHash !== POSTS_HASH && marketReadCoolingDown(query, Date.now())) return;
+  if (query && marketReadCoolingDown(query, Date.now())) return;
   if (!query?.isActive()) {
     client.removeQueries({ queryKey, exact: true });
     return;
@@ -269,10 +257,8 @@ function discoverKey(query: HomeQuery) {
 
 export const topTenQuery = () => trendingQuery("24h", "trending", HOME_PAGE_DEFAULT);
 
-export type HomeSeeds = Readonly<{
-  trending: Readonly<{ query: HomeQuery; page: HomeCoinsPage }> | null;
-  posts: SocialFeedPage | null;
-}>;
+/** What the server read of Trending; null when nothing was. */
+export type HomeSeed = Readonly<{ query: HomeQuery; page: HomeCoinsPage }> | null;
 
 /**
  * What the server read for the tab Home reopens on, as the browser's own reads cache it, for
@@ -282,22 +268,19 @@ export type HomeSeeds = Readonly<{
  * twelve, each with the coins its browser read leaves out dropped from its own rows (`cleanTrending`); the phone
  * keeps the total and no cursor (Trending grows by rows, never by cursor). Null when nothing was read.
  */
-export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedState | null {
-  if (!seeds.trending && !seeds.posts) return null;
+export function homeSeedState(trending: HomeSeed, updatedAt: number): DehydratedState | null {
+  if (!trending) return null;
   const client = new QueryClient();
-  if (seeds.trending) {
-    const { query, page } = seeds.trending;
-    for (const limit of query.limit === HOME_PAGE_MAX ? [HOME_PAGE_MAX] : TRENDING_FIRST_ROWS) {
-      if (limit > query.limit) continue;
-      const first = limit === query.limit ? page : {
-        ...page,
-        coins: page.coins.slice(0, limit),
-        pages: Math.max(1, Math.ceil(page.total / limit)),
-        next_cursor: null,
-      };
-      client.setQueryData(discoverKey({ ...query, limit }), cleanTrending(first), { updatedAt });
-    }
+  const { query, page } = trending;
+  for (const limit of query.limit === HOME_PAGE_MAX ? [HOME_PAGE_MAX] : TRENDING_FIRST_ROWS) {
+    if (limit > query.limit) continue;
+    const first = limit === query.limit ? page : {
+      ...page,
+      coins: page.coins.slice(0, limit),
+      pages: Math.max(1, Math.ceil(page.total / limit)),
+      next_cursor: null,
+    };
+    client.setQueryData(discoverKey({ ...query, limit }), cleanTrending(first), { updatedAt });
   }
-  if (seeds.posts) client.setQueryData(queryKeys.feed.list(HOME_FEED_ENDPOINT), feedFirstPage(seeds.posts), { updatedAt });
   return dehydrate(client);
 }

@@ -20,7 +20,7 @@ import clsx from "clsx";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
-import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
@@ -46,13 +46,12 @@ import { openBuy } from "../buy-dialog";
 import { rankedListOf, tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts/HomePosts.tsx";
-import { ThesisOrderSwitch } from "../posts/ThesisOrderSwitch.tsx";
-import { HomeSearch, openHomeSearch } from "../search";
+import { ThesesOnly, ThesisOrderSwitch } from "../posts/ThesisOrderSwitch.tsx";
+import { HomeSearch } from "../search";
 import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
-import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useSettledLine, useSettledTrade } from "../use-last-trade.ts";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
@@ -70,7 +69,7 @@ import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, shownRows } from "./desktop-home-model";
 import { ageOf, trendingFiltersOn, withAge, withRange } from "../tab-filters";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
-import { DesktopSide } from "./DesktopSide.tsx";
+import { DesktopSide, ThesesSide } from "./DesktopSide.tsx";
 import { GridFilters, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
@@ -110,11 +109,6 @@ function hiddenWalletActions(walletReady: boolean, canOpenPortfolio: boolean): H
   return canOpenPortfolio ? [] : ["portfolio"];
 }
 
-/** What the open tab lets you do, next to the tabs. */
-function tabAction(tab: DesktopHomeTab) {
-  return tab === "posts" ? <AddThesis /> : null;
-}
-
 /** Opens and closes the portfolio panel, once there is one to open. */
 const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<typeof usePortfolio>) =>
   ready && state.status !== "loading" && desktop ? toggle : undefined;
@@ -123,14 +117,15 @@ const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<
 const showsPositions = ({ tab, view, columns }: HomeController, own: Readonly<{ positions: boolean }>) =>
   tab === "trending" ? own.positions : tab === "launches" && view === "list" && columns.includes("positions");
 
-/** A tab's lists, with Your coins and Live beside them (`shown`) while there is room and the reader has not hidden them. */
-function Beside({ shown, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ shown: boolean; children: ReactNode }>) {
+/** A tab's lists, with Your coins and Live, or Traders to follow, beside them while there is room and the reader has not hidden them. */
+function Beside({ tab, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ tab: DesktopHomeTab; children: ReactNode }>) {
+  const Side = tab === "posts" ? ThesesSide : DesktopSide;
   const display = useContext(HomeDisplay);
   const room = useSideRoom();
-  const sided = shown && display?.side === true;
+  const sided = display?.side === true;
   return <div className={styles.beside} data-side={sided || undefined}>
     <div className={styles.body}>{children}</div>
-    {sided && <div className={styles.side}><DesktopSide {...side} on={on && room} onHide={() => display.setSide(false)} /></div>}
+    {sided && <div className={styles.side}><Side {...side} on={on && room} onHide={() => display.setSide(false)} /></div>}
   </div>;
 }
 
@@ -143,8 +138,6 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  // Your coins and Live stand beside every coin list.
-  const sides = tab !== "posts";
   const tradeHistory = useHomeTradeHistory();
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
@@ -198,7 +191,6 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   });
 
   useSwapActions(swap.open);
-  useShellAction("openHomeSearch", openHomeSearch);
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
    * (`ShellHeaderMoney`); what is Home's about it is behind it -- the board's prices move the
@@ -275,8 +267,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
-              sides={sides}
-              beside={tabAction(tab)}
+              beside={tab === "posts" ? <ThesesOnly home={home} /> : null}
               search={<HomeSearch coins={searchCoins} hotkey={keys.actions.search} nowMs={nowMs} />}
               order={tabOrderControls({ keys, tabs })}
             />
@@ -285,11 +276,11 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={sides} signIn={signIn}>
+            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} signIn={signIn} tab={tab}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.
-                ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
+                ? <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="desktop" home={home} latest={trades.latestTrade} nowMs={nowMs} onBuy={ctx.tap} trading={trading} view={home.view} />
                 : <div className={styles.kit} data-kit="">
                   {/*
                     * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
