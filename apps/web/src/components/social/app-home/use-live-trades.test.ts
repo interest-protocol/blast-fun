@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { landTrade } from "./live-trades-model.ts";
-import { heardTrade, NAMES_EVERY_MS, readAgainInMs, renewInMs, renewOnReturn, SHARED_MS } from "./use-live-trades.ts";
+import { heardTrade, liveTradesQuery, NAMES_EVERY_MS, readAgainInMs, renewInMs, renewOnReturn, SHARED_MS } from "./use-live-trades.ts";
 
 const NOW = 1_800_000_000_000;
 const state = (over: object) => ({ state: { status: "success" as const, error: null, dataUpdatedAt: 0, errorUpdatedAt: 0, errorUpdateCount: 0, ...over } });
@@ -45,4 +45,24 @@ test("a list that names somebody is read again before the names lapse, and one t
   assert.equal(renewOnReturn(listed("account"), NOW + 1_000), true, "the ordinary rule: only when stale");
   assert.equal(renewOnReturn(listed("account"), NOW + 60_000), "always", "its turn passed while the tab was away");
   assert.equal(renewOnReturn(failed, NOW + 1_000), false, "a failure's wait holds on return too");
+});
+
+test("the list is asked for with its market caps, and again without from a server that does not know them", async (t) => {
+  const page = { window: "24h", from_ms: 0, to_ms: NOW, clock_ms: NOW, events: [], next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 } };
+  const asked: string[] = [];
+  let status = 400;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input);
+    asked.push(url.slice(url.indexOf("?")));
+    return url.includes("market_caps") && status !== 200 ? Response.json({ error: { code: "invalid_parameter", message: "No" } }, { status }) : Response.json(page);
+  });
+  const read = () => (liveTradesQuery().queryFn as (context: object) => Promise<unknown>)({ signal: new AbortController().signal });
+  await read();
+  assert.deepEqual(asked.splice(0), ["?window=24h&limit=50&market_caps=1", "?window=24h&limit=50"]);
+  status = 503;
+  await assert.rejects(read());
+  assert.equal(asked.splice(0).length, 1, "a server that is down is not asked twice");
+  status = 200;
+  await read();
+  assert.equal(asked.length, 1);
 });

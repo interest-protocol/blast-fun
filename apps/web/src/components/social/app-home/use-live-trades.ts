@@ -6,6 +6,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from
 import { APP_HOME_COLUMNS, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TAPE_LIMIT, SOCIAL_HOME_ACTIVITY_STREAM_PATH, type HomeActivityStreamPage } from "@blast/core/modules/social/contracts/home.ts";
 import { homeActivityStreamReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { PublicError } from "#web/lib/errors.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -25,6 +26,18 @@ import type { HomeTickerTrade } from "./use-home-board.ts";
 
 /** The first page of the day's trades: more than the panel lists, since a transaction can fill several rows. */
 const LIVE_PAGE = `${SOCIAL_HOME_ACTIVITY_STREAM_PATH}?window=24h&limit=50`;
+
+/** With each trade's market cap. A server from before `market_caps` refuses the whole request, so it is asked again without. */
+async function readLivePage(signal: AbortSignal): Promise<LivePage> {
+  const read = (path: string) => readHomeSaid<HomeActivityStreamPage>(path, "Live trades", homeActivityStreamReadSchema, signal);
+  try {
+    return await read(`${LIVE_PAGE}&market_caps=1`);
+  } catch (error) {
+    if (error instanceof PublicError && error.httpStatus === 400) return read(LIVE_PAGE);
+    throw error;
+  }
+}
+
 /**
  * After a trade lands, the server's list is read again, no sooner than this after the last time a trade asked for it: it
  * names the trader and carries any coin the board does not show. Every trade on the board is in the panel before that,
@@ -45,7 +58,7 @@ type LivePage = HomeActivityStreamPage & Readonly<{ saidAtMs: number }>;
 export const liveTradesQuery = () => queryOptions({
   queryKey: queryKeys.home.liveTrades,
   queryFn: async ({ signal }): Promise<LivePage> => {
-    const page = await readHomeSaid<HomeActivityStreamPage>(LIVE_PAGE, "Live trades", homeActivityStreamReadSchema, signal);
+    const page = await readLivePage(signal);
     // Every place that shows a trade goes by the tape's names, so it hears first of an account that went private.
     learnListed(page.events.map(({ activity_id, actor }) => ({ id: activity_id, named: actor.type === "account" })), page.saidAtMs, Date.now());
     return page;
