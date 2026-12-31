@@ -76,8 +76,8 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  * with Trending's own rule (`promotedOrder`), in a column nobody filtered or
  * sorted, until each row's `promoted_until_ms`. A filtered read has none.
  *
- * `clock_ms` and `as_of` are those of the oldest of the three reads behind
- * the columns. Each column is built from its own read, so a newer column can
+ * `clock_ms` and `as_of` are those of the oldest of the reads behind
+ * the columns. New and Bonding are built from one, Graduated from another, so a newer column can
  * hold activity after `clock_ms`; the stamp is not a common cutoff.
  *
  * Public and the same for every caller: a 200 is cached
