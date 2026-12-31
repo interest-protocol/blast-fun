@@ -242,13 +242,21 @@ test("a position and a profit nobody has confirmed for six minutes go", async (t
   await act(async () => { t.mock.timers.tick(5 * 60_000); });
   await act(() => client.refetchQueries());
   await act(async () => { t.mock.timers.tick(61_000); });
-  assert.match(text(rowsOf(container)[0]), /Their position now.*Still holds/, "said again a minute ago");
+  assert.match(text(rowsOf(container)[0]), /Their position now/, "said again a minute ago");
+  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds/, "the list said it six minutes ago, and a sale since would not reach it");
   assert.doesNotMatch(text(rowsOf(container)[1]), /Added/, "the list said it six minutes ago");
   // Then neither does.
   routes.holdings = refused("internal", 500);
   await act(async () => { t.mock.timers.tick(5 * 60_000); });
-  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds|Their position now/);
+  assert.doesNotMatch(text(rowsOf(container)[0]), /Their position now/);
   assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+});
+
+test("coins gone since the list was read are not still held", async (t) => {
+  const holdings = { [THESES[0]!.thesis_id]: { balance_atoms: "0", profit_usd: "812.50", profit_bps: 7_800 } };
+  const { container } = await tab(t, { holdings: { body: { holdings } } });
+  await waitFor(() => /No longer holds/.test(text(rowsOf(container)[0])), "the newer answer");
+  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds|Their position now/);
 });
 
 test("a server from before that request leaves the theses as they are", async (t) => {

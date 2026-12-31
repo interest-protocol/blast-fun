@@ -102,8 +102,8 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
 /**
  * The theses with what each author has in the coin and made on it. No list carries that: it is asked for one viewer at a
  * time, and again as often as a coin's own list, because an author can stop sharing it at any moment. So it stands as
- * long as a name does after the server last said it (`useSure`), and so does what the list said of the position,
- * `listedAtMs`, unless this answer still has the thesis.
+ * long as a name does after the server last said it (`useSure`). What the list said of the position stands as long after
+ * its own answer, `listedAtMs`: a fresh holding says nothing of the words, and "still holds" must not outlive a sale.
  */
 export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0): readonly HeldThesis[] | undefined {
   const viewer = useSocialViewer();
@@ -124,8 +124,9 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
   const listed = sure(listedAtMs);
   const held = data && sure(data.atMs) ? data.holdings : undefined;
   return useMemo(() => theses?.map((card) => {
-    const holding = held?.[card.thesis_id];
-    return { ...card, holding, position: listed || holding ? card.position : null };
+    // Without a position on the list the author shares none, whatever an earlier answer said.
+    const holding = card.position ? held?.[card.thesis_id] : undefined;
+    return { ...card, holding, position: listed ? card.position : null };
   }), [held, listed, theses]);
 }
 
