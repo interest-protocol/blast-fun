@@ -118,6 +118,11 @@ test("sees a control too small for a finger, and counts the room around it", asy
   assert.deepEqual(await smallTargets(page), ["Copy", "Max"].map((name) => `a control is too small for a finger: button "${name}"`));
 });
 
+test("a control under a dock is not measured by the gaps beside the dock", async () => {
+  const dock = (cover: string) => `<style>button{border:0;padding:0;position:absolute;top:100px;left:40px;height:18px;width:60px}main{position:relative;height:800px}main::after{content:"";position:fixed;inset:0;z-index:1}</style><main><button>Top 10</button></main>${cover}`;
+  assert.deepEqual(await smallTargets(await open(dock('<nav style="position:fixed;z-index:2;top:112px;left:0;width:100%;height:60px"></nav>'))), []);
+});
+
 const IMG = '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="width:48px;height:48px;display:block">';
 /** A page as Home is built: tabs, a board on the page's own color and three lanes in it. */
 const board = (inset: number) => `<main><nav style="display:flex;gap:16px;margin-bottom:16px"><a href="#a">Launches</a><a href="#b">Trending</a></nav>

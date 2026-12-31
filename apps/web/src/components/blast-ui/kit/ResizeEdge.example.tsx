@@ -1,9 +1,6 @@
 import type { KitExample } from "./catalog/example.ts";
-import { ResizeEdge } from "./ResizeEdge.tsx";
+import { StillEdge } from "./ResizeEdge.example.client.tsx";
 import styles from "./ResizeEdge.example.module.css";
-
-const limits = { min: 8, max: 20, start: 12 };
-const still = () => {};
 
 const examples: KitExample[] = [
   {
@@ -12,8 +9,8 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 140,
     render: () => <div className={styles.panel}>
-      <ResizeEdge label="Resize the width" edge="start" size={null} limits={limits} panel={() => null} onDrag={still} onSize={still} />
-      <ResizeEdge label="Resize the height" edge="bottom" size={null} limits={limits} panel={() => null} onDrag={still} onSize={still} />
+      <StillEdge label="Resize the width" edge="start" />
+      <StillEdge label="Resize the height" edge="bottom" />
     </div>,
   },
 ];

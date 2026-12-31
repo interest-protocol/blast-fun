@@ -63,6 +63,15 @@ test("without the server's answer Following lists nobody's trades, and asks agai
   await waitFor(() => page.querySelectorAll("ol li").length === 1, "the server's own answer");
 });
 
+test("somebody who follows too many wallets is told so, not to try again", async t => {
+  const units = { symbol: "PICO", decimals: 0, quote: { symbol: "SUI", decimals: 9 } };
+  const { page, settle } = await draw(t, <Following><FoundTrades headOf={() => "3:1:0:0"} units={units} explorer={null} sample={[]} /></Following>, url =>
+    url.pathname.includes("/me/following/") ? Response.json({ error: { code: "following_too_many", message: "" } }, { status: 422 }) : Response.json({ trades: [trade], next_before: null }));
+  await settle();
+  await waitFor(() => /You follow too many wallets to list them here/.test(page.textContent!), "why there is no list");
+  assert.deepEqual([...page.querySelectorAll("button")].map(button => button.textContent), ["Clear filters"]);
+});
+
 test("a trade is by somebody followed only where it came with their name", async t => {
   const row = { id: "a", timestampMs: 1, side: "buy", usd: "5", atoms: "1", decimals: 0 } as const;
   function Kept() {

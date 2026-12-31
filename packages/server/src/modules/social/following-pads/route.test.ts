@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { PAD_COIN_WALLETS_MAX } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts";
@@ -31,7 +32,7 @@ function world({ trading = true, follows = [FRIEND], visible = true, answer = ()
     }),
   });
   const get = (list: keyof typeof routes, query = "", launch = LAUNCH) =>
-    (routes[list] as unknown as (request: Request) => Promise<Response>)(new Request(`https://blast.fun/api/social/me/following/pads/coins/${launch}/${list}${query}`));
+    (routes[list] as unknown as (request: Request) => Promise<Response>)(new Request(`https://blast.fun/api/social/me/${list === "mine" ? `pads/coins/${launch}/trades` : `following/pads/coins/${launch}/${list}`}${query}`));
   return { get, sent };
 }
 
@@ -55,10 +56,27 @@ test("a trade from before its wallet was linked is left out, and the page keeps 
   assert.deepEqual(await (await get("trades")).json(), { pads_checkpoint: 7, next_before: "9-1-2", trades: [trade(FRIEND, 1_001)] });
 });
 
+test("the viewer's own list is every trade of their linked wallets, also from before they linked them", async () => {
+  const trade = { trader: FRIEND, timestamp_ms: 1, action: "buy" };
+  const { get, sent } = world({ answer: () => Response.json({ next_before: null, trades: [trade] }) });
+  assert.deepEqual(await (await get("mine", "?side=sell")).json(), { next_before: null, trades: [trade] });
+  assert.deepEqual(sent, [{ path: "/v1/pads/trades", body: { wallets: [FRIEND], launch_ids: [LAUNCH], side: "sell" } }]);
+  await assert.rejects(get("mine", `?trader=${OTHER}`), failsWith("invalid_parameter"));
+});
+
 test("someone who follows nobody gets the empty list blast-infra answers", async () => {
   const { get, sent } = world({ follows: [], answer: () => Response.json({ total: 0, holders: [] }) });
   assert.deepEqual(await (await get("holders")).json(), { total: 0, holders: [] });
   assert.deepEqual(sent[0]!.body, { wallets: [] });
+});
+
+// Fails if the list is quietly cut to the wallets one read takes.
+test("someone who follows more wallets than one read takes is told, and nothing is read", async () => {
+  const follows = Array.from({ length: PAD_COIN_WALLETS_MAX + 1 }, (_, i) => "0x" + i.toString(16).padStart(64, "0"));
+  const { get, sent } = world({ follows });
+  for (const list of ["trades", "holders", "traders"] as const) await assert.rejects(get(list), failsWith("following_too_many"));
+  assert.equal(sent.length, 0);
+  await world({ follows: follows.slice(1) }).get("holders");
 });
 
 // Fails if "this coin isn't here" can pass for "there is no such list": the page hides the choice on the second.

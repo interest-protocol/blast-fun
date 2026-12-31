@@ -22,6 +22,8 @@ const LISTS = {
   /** Text in a name or symbol, a whole coin type or launch id, or the address a coin type starts with. The best match comes first. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
+  /** The wallet that launched the coins, on every pad unless `pad` names one. */
+  creator: z.string().regex(SUI_OBJECT_ID_PATTERN),
   /** The launchpads whose coins count before they graduate, `blast,suipump`. Graduated coins always do; without it, all do. */
   ungraduated: z.string().regex(/^[a-z0-9]{1,32}(,[a-z0-9]{1,32}){0,9}$/),
   /** What a wallet holds, in one read, between commas. A type that no launchpad launched is missing from the answer. No launchpad's coin has type arguments, so those are refused. */
@@ -29,8 +31,6 @@ const LISTS = {
     const types = text.split(",");
     return types.length <= PAD_COIN_TYPES_MAX && types.every((type) => COIN_TYPE.test(type)) && encodeURIComponent(text).length <= PAD_COIN_TYPES_BYTES;
   }),
-  /** The wallet that launched the coins, on every pad unless `pad` names one. */
-  creator: z.string().regex(SUI_OBJECT_ID_PATTERN),
   limit: z.string().regex(/^([1-9][0-9]?|100)$/),
   offset: z.string().regex(/^(0|[1-9][0-9]{0,5})$/),
   /** `next_cursor` of the page before, only with `sort=graduation`: coins overtake each other there, and an offset would leave some out. */

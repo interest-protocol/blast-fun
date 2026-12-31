@@ -68,9 +68,8 @@ const FIRST_PARTY_ROUTES = [
   { name: "market", path: "/api/v1/market/coins/:coinType/trades", params: { coinType: PARTNER_COIN_SEGMENT }, prefix: "/api/launchpad", bucket: "launchpad_market_trades" },
   // Verified distributions are separate from linked ownership.
   { name: "market", path: "/api/v1/market/coins/:coinType/distributions", params: { coinType: PARTNER_COIN_SEGMENT }, prefix: "/api/launchpad", bucket: "launchpad_market_distributions" },
-  // Every launchpad's coins in one shape, for the iPhone app only.
-  { name: "market", path: "/api/v1/market/pads/home", prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
   // Every launchpad's coins in one shape, for the iPhone app and the coin page's table; not a partner read yet.
+  { name: "market", path: "/api/v1/market/pads/home", prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
   { name: "market", path: "/api/v1/market/pads/coins", prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
   { name: "market", path: "/api/v1/market/pads/coins/:launchId", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_coin" },
   { name: "market", path: "/api/v1/market/pads/coins/:launchId/candles", params: { launchId: SUI_OBJECT_ID_SOURCE }, prefix: "/api/launchpad", bucket: "launchpad_market_candles" },

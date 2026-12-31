@@ -9,6 +9,7 @@ import type { MarketCapSupply } from "#web/components/blast-ui/blocks/coin/holde
 import { MARKET_ROUTE_PREFIX } from "#web/components/launchpad/blast-infra-browser.ts";
 import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { callSocialApi, type SocialResponseBody, type TokenSource } from "#web/components/social/social-api.ts";
+import { followedFailure } from "#web/components/launchpad/activity/following-lists.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { httpError } from "#web/lib/query/client.ts";
 import { noSuchRead } from "#web/lib/unknown-route.ts";
@@ -19,7 +20,7 @@ export type HolderPnl = "all" | "profit" | "loss";
 /** What a holder did over the last seven days: bought more than it sold, sold more, or neither. */
 export type HolderTrend = "any" | "buying" | "selling" | "holding";
 export type HolderFilter = Readonly<{ pnl: HolderPnl; trend: HolderTrend; /** Only wallets that bought in the coin's first minute. */ snipers?: boolean }>;
-export type TraderPeriod = "24h" | "7d" | "30d" | "all";
+export type TraderPeriod = "24h" | "7d" | "all";
 export type PeopleSorting = Readonly<{ by: PeopleSort; order: SortOrder }>;
 
 const HOLDER_SORTS: Readonly<Partial<Record<PeopleSort, string>>> = {
@@ -79,7 +80,7 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
 /** The same lists with only the people the viewer follows, by the viewer's own read. Everybody's list never stands in for it. */
 async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
   const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
-  if (answer.status !== "ok") throw new Error("Could not load");
+  if (answer.status !== "ok") throw followedFailure(answer);
   return answer.body;
 }
 export const readFollowedHolders = (path: string, signal: AbortSignal, getAccessToken: TokenSource) => readFollowed(path, padHoldersSchema, signal, getAccessToken);
@@ -108,11 +109,14 @@ function lastAction({ last_action: action, history_known: known, balance }: PadH
   return action === "sell_all" && balance !== "0" ? "sell_part" : action;
 }
 
-/** Every figure over a wallet's whole history is left out when a part of it is not known. */
+/**
+ * Every figure over a wallet's whole history is left out when a part of it is not known. Each row says what the wallet did,
+ * its last trade at least, so it names only somebody who had the wallet all along.
+ */
 function fromPad(row: PadHolder | PadTrader, units: Units) {
   const known = row.history_known;
   return {
-    key: row.address, wallet: row.address, profile: null, tags: walletTags(row.labels), service: row.service,
+    key: row.address, wallet: row.address, profile: null, namedFrom: "launch" as const, tags: walletTags(row.labels), service: row.service,
     amount: amountText(row.balance, units),
     profitUsd: known ? row.profit_usd : null, profitBps: known && row.profit_bps !== null ? Number(row.profit_bps) : null,
     partial: !known, boughtUsd: known ? row.bought_usd : null, soldUsd: known ? row.sold_usd : null, buyCapUsd: known ? row.avg_buy_market_cap_usd : null,
@@ -170,11 +174,11 @@ function actorOf(actor: HomeHolderPosition["actor"], wallet: string | null) {
 /** Held for something, though it rounds to no cents. */
 const heldUsd = (usd: string | null, balance: string) => usd !== null && Number(usd) === 0 && balance !== "0" ? "0.001" : usd;
 
-/** A holder of a coin nobody launched here, whose holders Blast's own server counts. */
+/** A holder of a coin nobody launched here, whose holders Blast's own server counts. It names whom it may; a wallet without a name stays one. */
 export function countedHolderRow(row: HomeHolderPosition, rank: number, supply: MarketCapSupply | null | undefined, units: Units): PersonRow {
   const profit = row.basis_complete ? row.pnl_usd : null;
   return {
-    ...UNKNOWN_PERSON, ...actorOf(row.actor, row.holder_wallet ?? null), rank, service: row.service ?? null, amount: amountText(row.balance, units),
+    ...UNKNOWN_PERSON, ...actorOf(row.actor, row.holder_wallet ?? null), namedFrom: "listed", rank, service: row.service ?? null, amount: amountText(row.balance, units),
     valueUsd: heldUsd(row.value_usd, row.balance), shareBps: row.share_bps, profitUsd: profit,
     profitBps: profit !== null && row.pnl_multiple !== null ? Math.round((Number(row.pnl_multiple) - 1) * 10_000) : null,
     received: row.bought_usd != null && row.first_buy_ms === null, boughtUsd: row.bought_usd ?? null,
@@ -184,11 +188,11 @@ export function countedHolderRow(row: HomeHolderPosition, rank: number, supply: 
 
 type RankedTrader = NonNullable<NonNullable<HomeHoldersPage["insights"]>["public_traders"]>[number];
 
-/** The older all-time ranking: it knows what is still held only in dollars. */
+/** The older all-time ranking: it knows what is still held only in dollars, and names whom it may. A wallet without a name traded before it was linked or shared. */
 export function rankedTraderRow(row: RankedTrader, rank: number): PersonRow {
   const bought = Number(row.bought_usd);
   return {
-    ...UNKNOWN_PERSON, ...actorOf(row.actor, null), rank, valueUsd: row.holding_usd, profitUsd: row.pnl_usd,
+    ...UNKNOWN_PERSON, ...actorOf(row.actor, null), namedFrom: "never", rank, valueUsd: row.holding_usd, profitUsd: row.pnl_usd,
     profitBps: bought > 0 ? Math.round(Number(row.pnl_usd) / bought * 10_000) : null, boughtUsd: row.bought_usd, soldUsd: row.sold_usd,
   };
 }

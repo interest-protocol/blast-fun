@@ -5,6 +5,7 @@ import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { TooManyFollowed } from "./following-lists.ts";
 import { useInspection } from "./trade-view.ts";
 import { EVERY_TRADE, factsOf, joinTrades, padTradesKnown, readTradePage, subscribePadTrades, TradesNotKept, withNewest, type PadTradeRow, type TradePage, type TradeSearch } from "./pad-trades.ts";
 import type { TradeFacts } from "./trade-did.ts";
@@ -54,7 +55,7 @@ export function useTradePages(launchId: string | null | undefined, { sources, as
     // list, nor public ones for the people followed: only the server knows from when each lets their trades be theirs.
     placeholderData: (previous, query) => (query?.queryKey.at(-1) === queryKey.at(-1) ? previous : undefined) ?? (following ? undefined : client.getQueryData<Held>(keyOf(EVERY_TRADE))),
     refetchInterval: ({ state: { data, error, dataUpdatedAt, errorUpdatedAt } }) => {
-      if (error) return error instanceof TradesNotKept ? false : spreadMs(FAILED_MS, errorUpdatedAt);
+      if (error) return error instanceof TradesNotKept || error instanceof TooManyFollowed ? false : spreadMs(FAILED_MS, errorUpdatedAt);
       return data && (data.head !== head || data.reads < READS) ? spreadMs(READ_MS, dataUpdatedAt) : false;
     },
   }, client);
@@ -77,11 +78,12 @@ export const TRADES_PAGE = 100;
 /** How many pages back the facts go for a reader who scrolls on. */
 const FACTS_PAGES = 30;
 
-type ListedTrade = Readonly<{ position: string; digest: string | null; side: "buy" | "sell"; wallet: string | null; atoms: string | null }>;
+/** `wallet` is null where the list names a person instead. */
+type ListedTrade = Readonly<{ digest: string | null; side: "buy" | "sell"; wallet: string | null; atoms: string | null }>;
 
-/** What makes two rows the same swap where their places differ: all of it, or it is not said. */
-const swapKey = (digest: string | null, side: string, wallet: string | null, atoms: string | null) =>
-  digest && wallet && atoms ? [digest, side, wallet.toLowerCase(), atoms].join() : null;
+/** Whether a row is the listed trade. Its place does not say: another list can put the same trade one event apart, where this one has the next. */
+const isTrade = ({ side, coin_amount: atoms, trader }: PadTradeRow, listed: ListedTrade) =>
+  side === listed.side && atoms === listed.atoms && (listed.wallet === null || trader?.toLowerCase() === listed.wallet.toLowerCase());
 
 /**
  * What the listed trades were to the wallets that made them. `oldest`: the last trade in view, as far back as anybody
@@ -96,16 +98,11 @@ export function useTradeFacts(launchId: string | null | undefined, enabled: bool
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (behind) load?.(); }, [behind, next]);
   return useMemo(() => {
-    const byPosition = new Map<string, PadTradeRow>(), bySwap = new Map<string, PadTradeRow | null>();
-    for (const row of rows ?? []) {
-      byPosition.set(row.position, row);
-      // Another list can place the same trade one event apart. A transaction with two such trades cannot say which is meant.
-      const swap = swapKey(row.digest, row.side, row.trader, row.coin_amount);
-      if (swap) bySwap.set(swap, bySwap.has(swap) ? null : row);
-    }
-    return ({ position, digest, side, wallet, atoms }: ListedTrade): TradeFacts | null => {
-      const row = byPosition.get(position) ?? bySwap.get(swapKey(digest, side, wallet, atoms) ?? "");
-      return row ? factsOf(row, decimals) : null;
+    const byDigest = Map.groupBy(rows ?? [], row => row.digest);
+    return (listed: ListedTrade): TradeFacts | null => {
+      const [row, twin] = (listed.digest && byDigest.get(listed.digest) || NO_ROWS).filter(row => isTrade(row, listed));
+      // A transaction with two such trades cannot say which is meant.
+      return row && !twin ? factsOf(row, decimals) : null;
     };
   }, [rows, decimals]);
 }

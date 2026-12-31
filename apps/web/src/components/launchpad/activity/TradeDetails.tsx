@@ -10,7 +10,9 @@ import { FactRows } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { wholeAmount, wholeFee, type TradeAmount } from "./trade-amount.ts";
 import { TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
-import { didShown, namedByTrade } from "./trade-did.ts";
+import { didShown } from "./trade-did.ts";
+import { useStillTheirs } from "./trader-names.ts";
+import { whoShows } from "./who-shows.ts";
 import { useTransactionUrl, type TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection } from "./trade-view.ts";
 import { momentText } from "./trade-filter-words.ts";
@@ -35,11 +37,13 @@ export function TradeDetails({ trade, close }: Readonly<{ trade: TradeRowFacts |
 const tradeLink = (page: string, position: string) => window.location.origin + page + "?activity=" + encodeURIComponent(position);
 const feesOf = (coins: TradeAmount, paid: TradeAmount | null) => [wholeFee(coins), paid && wholeFee(paid)].filter(Boolean).join(" and ");
 
-function Facts({ trade: { side, value, usd, at, coins, paid, did, profile, wallet, digest, explorer, gross, position } }: Readonly<{ trade: TradeRowFacts }>) {
+function Facts({ trade: { side, value, usd, at, coins, paid, did, profile, wallet, digest, explorer, gross, position, timestampMs } }: Readonly<{ trade: TradeRowFacts }>) {
   const { hides, owns } = useOwnAmounts(), hidden = hides(wallet);
   const { worth } = useContext(TradeColumns), sold = side === "sell";
   const page = useInspection()?.page, transaction = useTransactionUrl(digest, explorer);
-  const shown = didShown(did, { hidden, named: namedByTrade(profile, owns(wallet)) });
+  // The row it was opened from may have lost its name since, or its owner stopped showing what they hold.
+  const maker = useStillTheirs({ wallet, timestampMs }, profile);
+  const shown = didShown(did, { hidden, ...whoShows(maker, owns(wallet)) });
   const amount = (label: string, amount: TradeAmount) => hidden ? HIDDEN_AMOUNT : <Whole label={label} value={wholeAmount(amount)} />;
   const known = [
     { label: "What they did", value: [shown.word, shown.note].filter(Boolean).join(" ") },

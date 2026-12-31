@@ -121,6 +121,8 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
 }
 /* --- Two lines --- */
 @container coin-list (width < 44rem) {
+  /* Room over the first name for how the stream is doing. */
+  .table[data-trader] > .list { margin-block-start: .25rem; }
   .row {
     grid-template: "who value value" auto "did worth age" auto / minmax(0, 1fr) auto auto;
     gap: .25rem .5rem;

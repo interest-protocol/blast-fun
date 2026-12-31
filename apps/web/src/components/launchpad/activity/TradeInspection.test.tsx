@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { TRADER_PROFILES_PATH } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { isTradeUnderDollar } from "./small-trades.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
@@ -47,7 +48,12 @@ function TradeBox() {
 const Chart = () => <output>{JSON.stringify([useContext(ChartMoment)?.position ?? null, useContext(ChartTrader)?.fills.map(fill => fill.id) ?? null, useContext(ChartMoment)?.request ?? null])}</output>;
 
 async function page(t: TestContext, { box = false }: { box?: boolean } = {}) {
-  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "https://blast.test");
+    if (url.pathname !== TRADER_PROFILES_PATH) return new Response(null, { status: 404 });
+    const asked = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
+    return Response.json(Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, { callsign: names.get(address)!, avatarUrl: null }])));
+  });
   const container = dom.document.createElement("div");
   // Where the page's windows open.
   container.dataset.blastUi = "";
@@ -142,7 +148,7 @@ test("finding someone shows every size of their trades and nobody else's", async
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, text);
     field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
-  await type("@nov");
+  await type("nov");
   await waitFor(() => ids().length === 3, "only the trader looked for");
   assert.deepEqual(ids(), ["5", "3", "1"]);
   await press(button("Clear the search"));
@@ -159,7 +165,7 @@ test("a trader opens in the trade box's place, keeps the typed amount, and close
   assert.equal(open(), "Trader nova");
   assert.equal(who(0).getAttribute("aria-expanded"), "true");
   assert.equal([...container.querySelectorAll("[data-pin] section button")].some(node => /^(Buy|Sell)$/.test(node.textContent ?? "")), false, "no Buy or Sell button in it");
-  assert.deepEqual(chart()[1], ["3", "1"], "the chart gets this trader's trades");
+  await waitFor(() => chart()[1]?.join() === "3,1", "the chart to get this trader's trades");
   await press(button("Back to trade"));
   assert.equal(open(), null);
   assert.equal(dom.document.activeElement, who(0), "focus returns to the name that opened it");

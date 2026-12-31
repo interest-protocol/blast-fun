@@ -89,17 +89,6 @@
   "coin-name-demo-nogas": [
     "1440px, a pressed choice moves: button \"Rules\""
   ],
-  "coin-pool-partial": [
-    "a control is too small for a finger: a.name \"0x1111…1111\""
-  ],
-  "coin-pool-swaps": [
-    "a control is too small for a finger: a.name \"0x1111…1111\"",
-    "a control is too small for a finger: a.name \"0x35c3…a6e3\"",
-    "a control is too small for a finger: a.name \"0xe1ea…1fec\""
-  ],
-  "coin-pool-traders": [
-    "a control is too small for a finger: a.name \"0x1111…1111\""
-  ],
   "coin-price-row": [
     "a control is too small for a finger: button.explained \"Top 10. Share of supply held by the ten largest \""
   ],
@@ -768,12 +757,6 @@
   ],
   "wallet-phone-deposit": [
     "a control is too small for a finger: button.ws-lk \"Bridge\""
-  ],
-  "wallet-phone-full": [
-    "320px, words lie over words: span.wl-sym \"oooo\" and button.k-btn \"Deposit\"",
-    "320px, words lie over words: span.wl-val \"$0.57\" and button.k-btn \"Bridge\"",
-    "390px, words lie over words: span.wl-sym \"oooo\" and button.k-btn \"Deposit\"",
-    "390px, words lie over words: span.wl-val \"$0.57\" and button.k-btn \"Bridge\""
   ],
   "wallet-withdraw-address": [
     "1440px, a pressed choice moves: tab \"Bridge\""

@@ -1329,7 +1329,7 @@ function TradingSale(props: TradingProps) {
   const link = useSaleLink(sale, details.metadata);
   return <CoinLink value={link}><div className={coinStyles.page} data-coin-page="" data-keep-top-bar={supported ? undefined : ""} data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
-    <TradeInspection key={sale.presale_id} launch={sale.presale_id} coin={sale.sale_token} dev={creator}><CoinPositionProvider>
+    <TradeInspection key={sale.presale_id} launch={sale.presale_id} launchedMs={sale.opened_ms ?? sale.start_ms} coin={sale.sale_token} dev={creator}><CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
       <div className={coinStyles.market} data-under-table="">
         <SaleTradeFeed key={sale.presale_id} sale={sale}>

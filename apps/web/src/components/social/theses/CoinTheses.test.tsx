@@ -3,6 +3,8 @@ import test, { type TestContext } from "node:test";
 
 import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, thesisCard, thesisEligibility, thesisFeed } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 installTestDom();
@@ -13,6 +15,7 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { usePoolActivity } = await import("#web/components/social/bonding/PoolActivity.tsx");
+const { useActivityCounts } = await import("#web/components/social/bonding/activity-counts.ts");
 const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
 const { ThesisPages } = await import("./ThesisPages.tsx");
 
@@ -22,7 +25,7 @@ type Routes = { theses?: Reply; following?: Reply; eligibility?: Reply; turn?: R
 
 const HOUR = 3_600_000;
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
-const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", {} as never, null).posts;
+const Theses = ({ coinType }: Readonly<{ coinType: string }>) => usePoolActivity(coinType, "MANIFEST", {} as never, null).posts;
 
 function routeOf({ pathname, searchParams }: URL, method = "GET"): keyof Routes | undefined {
   switch (pathname) {
@@ -35,8 +38,13 @@ function routeOf({ pathname, searchParams }: URL, method = "GET"): keyof Routes 
   }
 }
 
+/** The number on the Theses tab. */
+function Counted({ coinType }: Readonly<{ coinType: string }>) {
+  return <output>{useActivityCounts(coinType, { coin: coinType }).posts}</output>;
+}
+
 /** The Theses tab over the app's own query client and these answers; a holder who may post unless a test says otherwise. */
-async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false } = {}) {
+async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false, counted = false, coinType = LISTED_COIN } = {}) {
   const routes: Routes = { theses: { body: thesisFeed() }, following: { body: thesisFeed([]) }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, turn: { body: { next_at_ms: null } }, ...given };
   const requests: string[] = [];
   const bodies: unknown[] = [];
@@ -62,7 +70,8 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   });
   const render = (signingOut = false) => act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
-      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses />}
+      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses coinType={coinType} />}
+      {counted && <Counted coinType={coinType} />}
     </SocialViewerProvider>)));
   await render();
   /** What was asked of the public list ("feed=top"), or whose coin of the viewer's own. */
@@ -213,6 +222,28 @@ test("a visitor is offered no Following, and a coin nobody wrote about no filter
   assert.equal(filter(quiet.container), "");
 });
 
+// This fails if a coin whose holders nobody counts (SUI) reads as broken: its holders are a 404, its theses an empty list.
+test("only a coin known to have no counted holders reads a 404 as no theses yet", async (t) => {
+  const missing: Routes = { theses: { body: thesisFeed([]) }, holders: refused("not_found", 404) };
+  for (const coinType of [SUI_COIN_TYPE, listedType("BROOK")]) {
+    const { container, count } = await tab(t, missing, { counted: true, coinType });
+    await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
+    await waitFor(() => text(container.querySelector("output")) === "0", "the tab's number");
+    assert.equal(count("holders"), 1, "the first answer is final");
+    assert.equal(container.querySelector("[role=alert]"), null);
+  }
+  const failures: [Routes, string][] = [
+    [{ ...missing, holders: { status: 503, body: null } }, SUI_COIN_TYPE],
+    [missing, listedType("BELL")],
+    [missing, `0x${"5a".repeat(32)}::sold::SOLD`],
+  ];
+  for (const [routes, coinType] of failures) {
+    const { container } = await tab(t, routes, { counted: true, coinType });
+    await waitFor(() => /Theses did not load/.test(text(container.querySelector("[role=alert]"))), `the failure of ${coinType}`);
+    assert.equal(text(container.querySelector("output")), "", "no number for what did not load");
+  }
+});
+
 /** Theses written on a launch before its coin had the box. */
 const LAUNCH: Reply = { body: { launchId: FIXTURE_LAUNCH_ALPHA, theses: {
   state: "available", data: { items: FIXTURE_ALPHA_THESES.theses, nextCursor: null },
@@ -270,4 +301,20 @@ test("a live price that redraws the list before its next page is read leaves the
   assert.ok(document.activeElement === more);
   await draw(false);
   assert.ok(document.activeElement === container.querySelector("article"));
+});
+
+// Fails if a holder's name stands on beside what they hold and made while the holders cannot be read again.
+test("an older thesis keeps its words and loses its name once the holders could not be read for six minutes", async (t) => {
+  const { container, routes } = await tab(t, { theses: { body: thesisFeed([]) }, holders: { body: HOLDERS } });
+  const kaito = () => /Kaito/.test(text(container));
+  await waitFor(kaito, "who wrote it");
+  const kept = [...container.querySelectorAll("li")].find(row => /Kaito/.test(row.textContent!))!;
+  assert.match(kept.textContent!, /\$\d/);
+  routes.holders = refused("unavailable", 503);
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await waitFor(() => !kaito(), "the name to go");
+  assert.match(text(container), /Unknown holder.*Volume keeps coming back/);
+  assert.doesNotMatch(kept.textContent!, /\$\d/, "nor what they hold");
+  assert.doesNotMatch(kept.innerHTML, /kaito/i);
 });

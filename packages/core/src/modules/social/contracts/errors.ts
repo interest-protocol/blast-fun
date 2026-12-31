@@ -25,6 +25,8 @@ export const SOCIAL_ERRORS = {
   invalid_reaction: { status: 422, retryAfter: false },
   cannot_follow_self: { status: 422, retryAfter: false },
   follow_limit: { status: 422, retryAfter: false },
+  // One coin's lists read at most `PAD_WALLETS_MAX` wallets at once: over it, a part would pass for the whole.
+  following_too_many: { status: 422, retryAfter: false },
   watchlist_limit: { status: 422, retryAfter: false },
   invalid_callsign: { status: 422, retryAfter: false },
   invalid_display_name: { status: 422, retryAfter: false },
@@ -184,6 +186,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   invalid_reaction: "That reaction is not available.",
   cannot_follow_self: "You cannot follow yourself.",
   follow_limit: "You follow the most accounts and presales allowed. Unfollow one first.",
+  following_too_many: "You follow too many wallets to list them here.",
   watchlist_limit: "You follow as many coins as you can. Unfollow one first.",
   invalid_callsign: "Use 3 to 20 lowercase letters, digits or underscores, starting and ending with a letter or digit.",
   invalid_display_name: "Use a display name of 1 to 32 characters.",

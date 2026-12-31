@@ -14,10 +14,13 @@ import { VestedWallets } from "#web/components/blast-ui/blocks/coin/vested-walle
 import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
-import { useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
-import { findsTrader } from "#web/components/launchpad/activity/inspection.ts";
+import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
+import { partOfAddress, useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
+import { findsTrader, goesBy } from "#web/components/launchpad/activity/inspection.ts";
+import { NAME_MS, useSure } from "#web/components/launchpad/activity/name-age.ts";
+import { together, useLaunchNames, useNamesNow, useNamesThroughout } from "#web/components/launchpad/activity/trader-names.ts";
+import { whoShows } from "#web/components/launchpad/activity/who-shows.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
-import { usePersonProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
@@ -29,7 +32,7 @@ import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, passes, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
+import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, passes, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, UNKNOWN_PERSON, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
 import { currentAccountRows } from "./holder-pages.ts";
 import { useSuiNames } from "./use-sui-names.ts";
 
@@ -79,8 +82,9 @@ function useListViewer(following: boolean): string | null {
   return following ? `${sessionIdentity ?? ""}:${followed}` : null;
 }
 
-/** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's. */
-const keptFor = (viewer: string | null) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) => query?.queryKey.at(-1) === viewer ? previous : undefined;
+/** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's, nor one period's figures for another's. */
+const keptFor = (viewer: string | null, period?: TraderPeriod) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) =>
+  query?.queryKey.at(-1) === viewer && (!period || query.queryKey.at(-2) === period) ? previous : undefined;
 
 export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
@@ -111,7 +115,7 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
     return ends.length ? Math.min(...ends) : null;
   }, read.dataUpdatedAt);
   const rows = counted.length
-    ? currentAccountRows(counted, now).map((row, i) => countedHolderRow(row, i + 1, supply, { symbol, decimals: counted[0]!.data.decimals }))
+    ? currentAccountRows(counted, now).map((row, i) => ({ ...countedHolderRow(row, i + 1, supply, { symbol, decimals: counted[0]!.data.decimals }), namedMs: Math.min(...counted.map(page => page.dataUpdatedAt)) }))
     : once(pages?.flatMap(page => page.rows) ?? []);
   return {
     ...listState(read), rows, total: pages?.at(-1)?.total ?? null,
@@ -136,20 +140,20 @@ export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>,
       const { coin_type, insights } = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
       // Too many trades to rank, or no time to: that is not a coin without traders.
       if (coin_type !== coinType || !insights?.public_traders) throw new Error("Traders unavailable");
-      return { rows: insights.public_traders.map((row, i) => rankedTraderRow(row, i + 1)), next: null, total: null, at: Date.now(), ranked: true };
+      return { rows: insights.public_traders.map((row, i) => ({ ...rankedTraderRow(row, i + 1), namedMs: Date.now() })), next: null, total: null, at: Date.now(), ranked: true };
     },
     getNextPageParam: last => last.next,
-    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer), refetchInterval: peoplePoll(listening, seen),
+    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer, period), refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const ranked = pages?.[0]?.ranked === true;
   return { ...listState(read), rows: once(pages?.flatMap(page => page.rows) ?? []), total: pages?.at(-1)?.total ?? null, sortable: ranked ? NONE : TRADER_SORTABLE, whole: !ranked };
 }
 
-function listState(read: Pick<ReturnType<typeof useInfiniteQuery>, "isPending" | "isError" | "isPlaceholderData" | "isFetchingNextPage" | "isFetchNextPageError" | "hasNextPage" | "isRefetching"> & Readonly<{ fetchNextPage: (options: { cancelRefetch: boolean }) => unknown; refetch: () => unknown }>) {
+function listState(read: Pick<ReturnType<typeof useInfiniteQuery>, "isPending" | "isError" | "error" | "isPlaceholderData" | "isFetchingNextPage" | "isFetchNextPageError" | "hasNextPage" | "isRefetching"> & Readonly<{ fetchNextPage: (options: { cancelRefetch: boolean }) => unknown; refetch: () => unknown }>) {
   const load = () => void read.fetchNextPage({ cancelRefetch: false });
   return {
-    pending: read.isPending, failed: read.isError, changing: read.isPlaceholderData, loadingMore: read.isFetchingNextPage, moreFailed: read.isFetchNextPageError,
+    pending: read.isPending, failed: read.isError, reason: read.error instanceof TooManyFollowed ? read.error.message : null, changing: read.isPlaceholderData, loadingMore: read.isFetchingNextPage, moreFailed: read.isFetchNextPageError,
     more: read.hasNextPage && !read.isError && !read.isPlaceholderData ? load : undefined,
     retry: read.isFetchNextPageError ? load : () => void read.refetch(),
   };
@@ -183,9 +187,9 @@ const FILL = 25, FILL_BUDGET = 500;
 
 type List = ReturnType<typeof listState> & Readonly<{ rows: readonly PersonRow[]; whole: boolean }>;
 
-/** The wallets looked for, each with its own read: they are found wherever they stand in the list, where the list's own filter keeps them. */
+/** The wallets looked for, each with its own read, as often as the list's: they are found wherever they stand in it, where its own filter keeps them. */
 function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, decimals }: PeopleCoin, sorting: PeopleSorting, period: TraderPeriod, wallets: readonly string[], filter: HolderFilter | undefined) {
-  const units = { symbol, decimals };
+  const units = { symbol, decimals }, poll = marketPoll(useLiveListening());
   const reads = useQueries({ queries: wallets.map(address => ({
     queryKey: [...queryKeys.home.all, "coin-people", coinType, "named", kind, launchId, address, ...(kind === "traders" ? [sorting, period] : [])],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -196,7 +200,7 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
       const page = await readTraders(tradersPath(launchId!, sorting, period, 0, 1, address), signal);
       return page?.wallet && page.wallet.rank !== null ? { row: padTraderRow(page.wallet, units) } : null;
     },
-    enabled: launchId !== null, staleTime: 15_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
+    enabled: launchId !== null, staleTime: 15_000, gcTime: 60_000, retry: false, refetchInterval: poll,
   })) }, useAppQueryClient());
   return {
     rows: reads.flatMap(({ data }) => data && (!data.holder || !filter || passes(data.holder, filter)) ? [data.row] : []), pending: reads.some(read => read.isPending),
@@ -204,19 +208,35 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
   };
 }
 
+/** The name a wallet may stand under beside what it holds or made: only of somebody who shows that now. */
+function nameIn({ nameOf }: Pick<ReturnType<typeof useNamesThroughout>, "nameOf">, wallet: string) {
+  const { profile, figures } = whoShows(nameOf(wallet));
+  return figures ? profile : null;
+}
+
 /**
  * A name finds only the wallets that may be shown holding something under it. The wallet's own page says so, by the rule
- * for a portfolio; the search itself knows everybody who trades in the open. An address or a `.sui` name names nobody here.
+ * for a portfolio; the search itself knows everybody who trades in the open. The row tells what the wallet did in the coin
+ * too, so it must have been theirs all along. An address or a `.sui` name names nobody here.
  */
-function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>) {
+function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>, find: string) {
   const { owns } = useOwnAmounts();
   const asked = byName ? wallets.filter(wallet => !owns(wallet)) : [];
-  const reads = useQueries({ queries: asked.map(wallet => ({ ...walletPageQuery(wallet), refetchInterval: false as const, refetchOnWindowFocus: false })) }, useAppQueryClient());
+  const reads = useQueries({ queries: asked.map(wallet => ({ ...walletPageQuery(wallet), refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(NAME_MS, query), refetchOnWindowFocus: false })) }, useAppQueryClient());
   const shown = new Set(reads.flatMap(({ data }) => data?.callsign ? [data.address] : []));
+  const launch = useLaunchNames(asked);
+  const named = (wallet: string) => shown.has(wallet) && goesBy(nameIn(launch, wallet)?.callsign, find);
   return {
-    wallets: byName ? wallets.filter(wallet => owns(wallet) || shown.has(wallet)) : wallets,
-    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }),
+    wallets: byName ? wallets.filter(wallet => owns(wallet) || named(wallet)) : wallets,
+    ...together([launch, { pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }) }]),
   };
+}
+
+/** Of the rows a name's wallets have, those whose last trade is still under it, and the viewer's own: the name may have been taken back since it was looked up. */
+function useStillNamed(rows: readonly PersonRow[], byName: boolean, find: string) {
+  const { owns } = useOwnAmounts();
+  const names = useNamesThroughout((byName ? rows : []).flatMap(({ wallet, actionMs }) => wallet && !owns(wallet) ? [{ wallet, lastMs: actionMs }] : []));
+  return { ...names, rows: byName ? rows.filter(({ wallet }) => wallet && (owns(wallet) || goesBy(nameIn(names, wallet)?.callsign, find))) : rows };
 }
 
 /** While too few of a list's rows are picked, each page that lands asks for the next, up to a budget. `further` gives it another. */
@@ -229,18 +249,14 @@ function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean) {
 }
 
 /** The server looks a name or a whole address up; anything else is found in the list itself. */
-const looksUp = (find: string, who: Who, { wallets, pending, nobody, failed }: ReturnType<typeof useFoundWallets>) =>
+function looksUp(find: string, who: Who, { wallets, byName, pending, nobody, failed }: ReturnType<typeof useFoundWallets>): boolean {
+  // `cafe` is somebody's name and may be part of an address, so the list is gone through as well.
+  if (byName && partOfAddress(find)) return false;
   // The people followed are one short list, which is searched itself.
-  find !== "" && who !== "following" && (wallets.length > 0 || pending || nobody || failed);
+  return find !== "" && who !== "following" && (wallets.length > 0 || pending || nobody || failed);
+}
 
 const hasWallet = (wallets: ReadonlySet<string>, wallet: string | null) => wallet !== null && wallets.has(wallet);
-
-type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
-/** Reads that answer only together: a press reads the first one that failed again. */
-const together = (reads: readonly Read[]): Read => ({
-  pending: reads.some(read => read.pending), failed: reads.some(read => read.failed),
-  retry: () => reads.find(read => read.failed)?.retry(),
-});
 
 /**
  * `list` narrowed to whom the viewer asked for. Names and whole addresses are looked up; Smart Money and part of an
@@ -251,40 +267,47 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   // A server that can only list everybody offers no choice, so one kept from before narrows nothing.
   const { who, find } = list.whole ? narrowing : EVERYBODY;
   const found = useFoundWallets(find);
-  const shown = useShownByName(found);
+  const shown = useShownByName(found, find);
   const named = useNamed(kind, coin, sorting, period, shown.wallets, filter);
+  const still = useStillNamed(named.rows, found.byName, find);
   const looks = looksUp(find, who, found);
   // Snipers are the server's own answer. So are the people followed, but a list read before an unfollow still has them.
-  const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(shown.wallets);
-  const rows = (looks ? named.rows : list.rows).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
+  const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(found.byName ? still.rows.map(row => row.wallet!) : shown.wallets);
+  // Whom of those followed a list may show is the server's to say, so a search only picks from its rows.
+  const rows = once(looks ? still.rows : who === "following" ? list.rows : [...still.rows, ...list.rows]).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
   const { fill, further } = useFill(list, picks && rows.length < FILL);
-  if (looks) return { ...list, rows, ...together([found, shown, named]), changing: false, loadingMore: false, moreFailed: false, more: undefined };
+  if (looks) return { ...list, rows, ...together([found, shown, named, still]), changing: false, loadingMore: false, moreFailed: false, more: undefined };
   if (!picks) return { ...list, rows };
   return { ...list, rows, more: further, pending: list.pending || (!rows.length && (fill || list.loadingMore)) };
 }
 
 /**
- * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about. A row of recent
- * swaps stays an address: they may be from before its wallet was linked to who has it now.
+ * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about, each by the rule
+ * for what it tells (`namedFrom`). A name that the row came with stands as long as any other, and what the row tells goes
+ * with it where that was all it said of who it is about: such a row has no wallet.
  */
 export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<string> | null): readonly PersonRow[] {
   const viewer = useContext(SocialAccountContext);
   const audience = useInspection()?.audience;
   const vested = useContext(VestedWallets);
-  const asked = useMemo(() => rows.flatMap(row => row.wallet && !row.profile && !row.service && !row.recent && visible?.has(row.key) ? [row.wallet] : []), [rows, visible]);
-  const { profiles, nameless } = usePersonProfiles(asked);
-  const suiNames = useSuiNames(nameless);
+  const [now, launch, listed] = useMemo(() => {
+    const asked = rows.filter(row => row.wallet && !row.profile && !row.service && visible?.has(row.key)), of = (from: PersonRow["namedFrom"]) => asked.flatMap(row => row.wallet && row.namedFrom === from ? [{ wallet: row.wallet, lastMs: row.actionMs, firstMs: row.firstMs }] : []);
+    return [of(undefined).map(({ wallet }) => wallet), of("launch"), of("listed").map(({ wallet }) => wallet)];
+  }, [rows, visible]);
+  const today = useNamesNow(now), all = useNamesThroughout(launch);
+  const suiNames = useSuiNames([...listed, ...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...launch.flatMap(({ wallet }) => all.settled(wallet) && !nameIn(all, wallet) ? [wallet] : [])]);
   const own = ownKeys(viewer), account = viewer?.account;
+  const sure = useSure(rows.flatMap(row => row.profile && row.namedMs ? [row.namedMs] : []));
   return rows.map(row => {
-    const { wallet } = row;
-    const mine = wallet !== null && !row.recent && account?.wallets.some(({ address }) => address === wallet);
-    const profile = row.profile ?? (wallet && !row.recent && profiles.get(wallet)) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
+    const { wallet, namedFrom } = row;
+    const mine = row.key === account?.callsign || (wallet !== null && namedFrom !== "never" && account?.wallets.some(({ address }) => address === wallet));
+    const profile = (sure(row.namedMs ?? 0) ? row.profile : null) ?? (wallet && (namedFrom === undefined ? nameIn(today, wallet) : namedFrom === "launch" && nameIn(all, wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
     const tags = new Set<WalletConcept>(row.tags);
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");
     if (wallet && vested.has(wallet)) tags.add("vested");
-    return { ...row, profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
+    return { ...row, ...(row.profile && !profile && !wallet && UNKNOWN_PERSON), profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
   });
 }
 

@@ -3,6 +3,8 @@ import test, { type TestContext } from "node:test";
 import { row as vesting } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+import { installLiveSocket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
+
 const dom = installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -19,7 +21,8 @@ const { holdingOf, withNewest } = await import("./wallet-in-coin.ts");
 const { onlineManager } = await import("@tanstack/react-query");
 
 const coin = "0x" + "1".repeat(64) + "::pico::PICO", me = "0x" + "2".repeat(64);
-const figures = { realized_usd: "0.00", unrealized_usd: "10.00", total_usd: "10.00" };
+/** It bought 150 at $0.40 each and sold 50 of them for $30. */
+const figures = { realized_usd: "10.00", unrealized_usd: "10.00", total_usd: "20.00" };
 const wallet = (pnl: object = {}) => ({
   address: me, callsign: null,
   pnl: { scope: "indexed_sale_coins", period: "since_launch", totals: figures, history_complete: true, wallet_sync: { status: "ready", checkpoint: "1", as_of_ms: 1 },
@@ -74,7 +77,7 @@ async function open(t: TestContext, signedIn: boolean, answer: (path: string, pa
 
 test("the You tab says what the viewer holds and made, their orders, and their own trades", async t => {
   const { page, figure } = await open(t, true);
-  assert.deepEqual(["You hold", "Profit", "Bought", "Sold"].map(figure), ["$50", "+$10 (+16.6%)", "$60", "$30"]);
+  assert.deepEqual(["You hold", "Profit", "Bought", "Sold"].map(figure), ["$50", "+$20 (+33.3%)", "$60", "$30"]);
   assert.equal(figure("Average buy MC"), "$400");
   assert.equal(page.querySelectorAll("[data-orders]").length, 1);
   assert.equal(page.querySelector("section h3")?.textContent, "Your trades2");
@@ -99,9 +102,9 @@ test("a visitor is asked to sign in, and nothing is read for them", async t => {
 test("the holding is worth the page's own price, and the profit moves with it", () => {
   const live = (usd: string) => { const { value, profit, tone } = holdingOf(wallet() as never, coin, traded, { usd, atoms: "1000" }); return { value, profit, tone }; };
   assert.equal(holdingOf(wallet() as never, coin, traded).exact, "100 PICO", "every digit, to copy");
-  assert.deepEqual(live("500"), { value: "$50", profit: "+$10 (+16.6%)", tone: "up" });
-  assert.deepEqual(live("800"), { value: "$80", profit: "+$40 (+66.6%)", tone: "up" });
-  assert.deepEqual(live("300"), { value: "$30", profit: "−$10 (−16.6%)", tone: "down" });
+  assert.deepEqual(live("500"), { value: "$50", profit: "+$20 (+33.3%)", tone: "up" });
+  assert.deepEqual(live("800"), { value: "$80", profit: "+$50 (+83.3%)", tone: "up" });
+  assert.deepEqual(live("200"), { value: "$20", profit: "−$10 (−16.6%)", tone: "down" });
   assert.equal(holdingOf(wallet({ tracked_balance: "90" }) as never, coin, traded, { usd: "800", atoms: "1000" }).profit, null, "a balance the index has not caught up with has no profit yet");
 });
 
@@ -109,16 +112,32 @@ test("the holding is worth the page's own price, and the profit moves with it", 
 test("a coin the wallet's page leaves out is never zero, though what was made on it stands once the index saw it sold", () => {
   const without = (pnl: object) => holdingOf({ ...wallet(pnl), coins: [] } as never, coin, traded);
   assert.deepEqual(without({}), { value: null, exact: null, profit: null, tone: undefined });
-  assert.deepEqual(without({ tracked_balance: "0" }), { value: null, exact: null, profit: "+$10 (+16.6%)", tone: "up" });
+  assert.deepEqual(without({ tracked_balance: "0" }), { value: null, exact: null, profit: "+$20 (+33.3%)", tone: "up" });
+});
+
+// Fails if the share counts only what the trades cost: coins bought in a presale are in the profit, and in no trade.
+test("the profit's share counts what a presale took too", () => {
+  const presale = { basis_usd: "140.00", tracked_balance: "350", realized_usd: "10.00", unrealized_usd: "35.00", total_usd: "45.00" };
+  const page = { ...wallet(presale), pnl: { ...wallet(presale).pnl, wallet_sync: { status: "ready", checkpoint: "1", as_of_ms: 1 } }, coins: [{ ...wallet().coins[0], balance: "350", value_usd: "175.00" }] };
+  assert.equal(holdingOf(page as never, coin, traded).profit, "+$45 (+28.1%)", "$20 for the coins sold and $140 for those held");
+});
+
+// Fails if the profit is moved by the change of a worth that another read gave, at another price than the profit's own.
+test("the profit at the page's price is worked out from what the coins cost, not from two prices of the server's", () => {
+  const page = { ...wallet(), coins: [{ ...wallet().coins[0], value_usd: "45.00" }] };
+  assert.equal(holdingOf(page as never, coin, traded, { usd: "500", atoms: "1000" }).profit, "+$20 (+33.3%)");
 });
 
 test("the newest trades join the ones already read, and a gap starts the list again", () => {
   const page = (ids: string[], next: string | null) => ({ ...history, next, trades: ids.map(id => fill(id, "trade_buy", "1", "1.00")) }) as never;
-  const read = (held: ReturnType<typeof withNewest> | null, ids: string[], next: string | null) => withNewest(held, page(ids, next));
+  const count = (length: number) => [total("trade_buy", String(length), "1.00", length)];
+  const read = (held: ReturnType<typeof withNewest> | null, ids: string[], next: string | null, all = 5) => withNewest(held, { ...page(ids, next) as object, summary: count(all) } as never);
   const told = ({ fills, next }: ReturnType<typeof withNewest>) => [fills.map(({ id }) => id).join(""), next];
   const held = { ...read(null, ["d", "c", "b", "a"], null) };
   assert.deepEqual(told(read(held, ["e", "d"], "coin_2")), ["edcba", null]);
-  assert.deepEqual(told(read(held, ["e", "c"], "coin_2")), ["ecba", null], "a trade the newest page no longer has is gone");
+  assert.deepEqual(told(read(held, ["e", "c"], "coin_2", 4)), ["ecba", null], "a trade the newest page no longer has is gone");
+  assert.deepEqual(told(read(held, ["d", "c"], null, 2)), ["dc", null], "nothing follows the newest page, so the older trades are gone too");
+  assert.deepEqual(told(read(held, ["d", "c"], "coin_2", 3)), ["dc", "coin_2"], "the server counts fewer than are held, so they are read again");
   assert.deepEqual(told(read(held, ["g", "f"], "coin_3")), ["gf", "coin_3"]);
   assert.deepEqual(told(read(read(null, [], null), ["a"], null)), ["a", null]);
 });
@@ -136,6 +155,28 @@ test("the trades are read again with the wallet, one page of them, so a full sal
   assert.deepEqual(["You hold", "Sold"].map(figure), ["—", "$120"]);
   assert.equal(page.querySelectorAll("ol li").length, 3);
   assert.equal(asked.filter(path => path.endsWith("/trades")).length, 1);
+});
+
+// Fails if an open wallet is asked about each minute, which adds up its whole history each time, or misses a trade of theirs.
+test("a wallet is read again when they trade, and else no more often than a name is confirmed", async t => {
+  t.after(installLiveSocket().restore);
+  const { tabMarketStream } = await import("../market-stream-hub.ts"), heard: { trade: (trade: object) => void }[] = [];
+  t.mock.method(tabMarketStream()!, "observe", (_coin: string, listener: { trade: (trade: object) => void }) => { heard.push(listener); return () => {}; });
+  let traded = false;
+  const { client, asked, page } = await open(t, true, (path: string) => traded && path.endsWith("/trades")
+    ? { ...history, trades: [{ ...fill("c", "trade_buy", "1", "1.00"), timestamp_ms: "2000" }, ...history.trades] } : null);
+  const [query] = client.getQueryCache().findAll({ queryKey: ["coin-wallet"] });
+  const every = query!.observers[0]!.options.refetchInterval as (asking: typeof query) => number | false;
+  // Coins also come and go without a trade. The first round is spread over a whole one (`pollInterval`).
+  query!.state.dataUpdateCount = 2;
+  assert.ok(Number(every(query)) >= 280_000);
+  const reads = () => asked.filter(path => path.endsWith("/trades")).length, before = reads(), now = Date.now();
+  t.mock.method(Date, "now", () => now + 60_000);
+  traded = true;
+  for (const listener of heard) listener.trade({ trade: { trader: "0x" + "9".repeat(64), timestampMs: 2_000 } });
+  for (const listener of [...heard, ...heard]) listener.trade({ trade: { trader: me, timestampMs: 2_000 } });
+  await waitFor(() => page.querySelectorAll('section[aria-label="Your trades"] li').length === 3, "their trade");
+  assert.equal(reads(), before + 1);
 });
 
 test("a failed page of trades waits for a press, and is the only one read again", async t => {

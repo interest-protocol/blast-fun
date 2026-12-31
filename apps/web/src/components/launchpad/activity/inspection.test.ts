@@ -19,9 +19,11 @@ test("inspection includes small buys and matches the entire address", () => {
 
 test("a trader is found by name, by either end of the wallet, and by the short form a row shows", () => {
   const wallet = "0x615d" + "0".repeat(56) + "fffb";
-  for (const words of ["nova", "@Nova", "0x615D", "fffb", "0x615d…fffb", "0x615d...fffb", wallet]) assert.ok(findsTrader(words, wallet, "nova_trades"), words);
+  for (const words of ["nova", "@Nova_Trades", "0x615D", "fffb", "0x615d…fffb", "0x615d...fffb", wallet]) assert.ok(findsTrader(words, wallet, "nova_trades"), words);
   for (const words of ["mika", "0x615e", "0x615d…aaaa"]) assert.ok(!findsTrader(words, wallet, "nova_trades"), words);
+  for (const words of ["@Nova", "@trades"]) assert.ok(!findsTrader(words, wallet, "nova_trades"), "after an @ it is a whole name");
   assert.ok(!findsTrader("0x615d", null, null));
+  assert.ok(!findsTrader("@fffb", wallet, null), "after an @ it is a name, not a part of an address");
 });
 
 test("each choice of whose trades keeps only theirs", () => {

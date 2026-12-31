@@ -443,7 +443,8 @@
    * header, which is what 1440x900 has and 1366x650 does not.
    */
   @media (max-height: 47.999rem) {
-    .pinZone { position: static; max-height: none; overflow: visible; }
+    /* An open trader stays pinned even here: pressed far down the table, it would open above the screen. */
+    .pinZone:not([data-panel]) { position: static; max-height: none; overflow: visible; }
   }
   /*
    * Each card keeps its own height. Without this the column shares the cap between them and shrinks
@@ -1733,7 +1734,12 @@ button.headerChecks { cursor: pointer; }
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 /* Three figures share a phone's row, so each name keeps to one line. */
-@media (max-width: 760px) { .stats .labelRule { display: none; } }
+@media (max-width: 760px) {
+  .stats .labelRule { display: none; }
+  /* Its explanation opens with a tap, so a finger needs more than the word's own height. */
+  .stats .explained { position: relative; }
+  .stats .explained::after { content: ""; position: absolute; inset: -.875rem -.25rem; }
+}
 
 /* Two-part figures break only between parts. Every part starts with room for a dot, and the row is pulled
    back by that room, so the dot of a part that starts a line falls outside the figure's clipped edge. */

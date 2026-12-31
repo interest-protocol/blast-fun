@@ -6,7 +6,8 @@ const nova = { callsign: "nova", avatarUrl: null };
 
 const examples: KitExample[] = [
   { id: "coin-person", title: "A named trader with tags", frame: "both", render: () => <PersonCell wallet={wallet} profile={nova} tags={["deployer", "smart-money"]} /> },
-  { id: "coin-person-wallet", title: "A wallet nobody named, and one with a .sui name", frame: "both", render: () => <><PersonCell wallet={wallet} profile={null} /><PersonCell wallet={wallet} profile={null} name="luna.sui" /></> },
+  { id: "coin-person-wallet", title: "A wallet nobody named", frame: "both", render: () => <PersonCell wallet={wallet} profile={null} /> },
+  { id: "coin-person-sui-name", title: "A wallet with a .sui name", frame: "both", render: () => <PersonCell wallet={wallet} profile={null} name="luna.sui" /> },
   { id: "coin-person-pending", title: "On the way", frame: "both", render: () => <PersonSkeleton /> },
 ];
 

@@ -9,3 +9,6 @@ export const FOLLOWING_PAD_PATHS = {
   holders: "/api/social/me/following/pads/coins/:launch_id/holders",
   traders: "/api/social/me/following/pads/coins/:launch_id/traders",
 } as const satisfies Record<PadAmong, string>;
+
+/** The same coin's trades of every wallet the caller linked, in one list, newest first. */
+export const MY_PAD_TRADES_PATH = "/api/social/me/pads/coins/:launch_id/trades";

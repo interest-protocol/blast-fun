@@ -35,6 +35,7 @@ export const SOCIAL_APP_HANDLERS = {
   "social.following.trades": (request, { client }) => followingPadRoutes().trades(request, client),
   "social.following.holders": (request, { client }) => followingPadRoutes().holders(request, client),
   "social.following.traders": (request, { client }) => followingPadRoutes().traders(request, client),
+  "social.me.coin-trades": (request, { client }) => followingPadRoutes().mine(request, client),
   "social.known-buys": (request, { client }) => knownBuysRoute()(request, client),
   "social.deletion.read": (request, { client }) => accountDeletionRoutes().read(request, client),
   "social.deletion.start": (request, { client }) => accountDeletionRoutes().start(request, client),

@@ -23,13 +23,13 @@ const COLUMNS: Readonly<Record<PeopleKind, readonly Column[]>> = {
   holders: [
     { key: "value", label: "Value" },
     { key: "share", label: "Supply", title: "Share of the coin’s supply" },
-    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held", fact: "profit" },
+    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held, before trading app fees", fact: "profit" },
     { key: "buy", label: "Avg buy MC", title: "The coin’s market cap at their average buy", fact: "buy" },
     { key: "held", label: "Held for", title: "How long they have held without selling out", fact: "held" },
     { key: "lately", label: "Lately", title: "Their last trade", start: true, fact: "lately" },
   ],
   traders: [
-    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held" },
+    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held, before trading app fees" },
     { key: "bought", label: "Bought", title: "What they paid, and the coin’s market cap at their average buy" },
     { key: "sold", label: "Sold", title: "What they got back, and the coin’s market cap at their average sell" },
     { key: "now", label: "Now", title: "How much of what they bought they still hold", start: true },
@@ -123,7 +123,7 @@ function OwnerRows({ shareBps, others, defaultOpen, ...line }: NonNullable<Perso
 function Row({ as: Tag, kind, row, columns, now, pinned = false, member = false, group, id, hidden: folded, observe }: RowProps) {
   const { amountsHidden } = useShellPrefs();
   const hidden = amountsHidden && row.own === true;
-  return <Tag ref={observe} id={id} hidden={folded} className={styles.row} data-stat={row.key} data-own={pinned || undefined} data-member={member || undefined}>
+  return <Tag ref={observe} id={id} hidden={folded} className={styles.row} data-stat={row.wallet ?? `place-${row.rank}`} data-own={pinned || undefined} data-member={member || undefined}>
     <span className={styles.rank}><span className="sr-only">{row.rank === null ? "Not ranked" : "Place "}</span>{row.rank?.toLocaleString("en-US") ?? <span aria-hidden="true">—</span>}</span>
     <span className={styles.who}><PersonCell whole wallet={row.wallet} profile={row.profile} name={pinned ? "You" : row.name} tags={row.tags} tagged={row.tagged} /><ServiceTag service={row.service} />{group}</span>
     {columns.map(({ key, label, start }) => <span key={key} className={clsx(styles[key], !start && styles.end)}>

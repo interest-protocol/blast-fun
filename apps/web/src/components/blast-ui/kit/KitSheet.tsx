@@ -226,6 +226,7 @@ export function KitMenuSheetPopup({ className, children, ...popup }: Readonly<{
           {...popup}
           className={clsx("k-glass-thick k-sheet menu", styles.menuSheet, className)}
           data-kit=""
+          data-toast-clear=""
           onClickCapture={holdHeight}
           onKeyDownCapture={pressMenuOnce}
           ref={setSheet}

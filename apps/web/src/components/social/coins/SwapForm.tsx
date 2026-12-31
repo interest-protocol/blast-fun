@@ -115,12 +115,13 @@ function waitWords(sessionPending: boolean | undefined, balancePending: boolean)
 }
 const offeredNow = (quote: SocialTradeQuote) => isOffered(quote, Date.now());
 
-const SIDE_WORDS = { buy: "Buy", sell: "Sell", trade: "Swap" } as const;
 const SWAP_FAILED = "Swap failed on Sui. No swap was made.";
 const BLAST_CANT_PAY = "Blast can’t pay the network fee right now. Nothing was sent.";
 const PRICE_CHANGED_LINE = "The price changed before sending. Nothing was sent.";
 /** Another trade of the coin ended or went out while this one waited for its price. */
 export const PRESS_AGAIN = "Not sent, press again.";
+/** A trader opened over a coin page's ticket while a press waited for its price: a price is agreed to in sight of it. */
+const coveredLine = (word: TradeWord) => { const name = word[0]!.toUpperCase() + word.slice(1); return `${name} not sent. Press ${name} again to send it.`; };
 /** A press whose sealed quote could not be asked (busy, offline): nothing is asked again until the next press. */
 export const SEAL_FAILED_LINE = "The price could not be confirmed. Nothing was sent. Press to try again.";
 
@@ -245,11 +246,14 @@ const typedKey = (key: string | null, { typed }: TradeAmount) => key === null ? 
 /** What a press is about; null while the form is closed. The trades that may still go through are part of it. */
 const pressTerms = (active: boolean, form: string | null, last: LastTrade | null) => active ? JSON.stringify([form, last]) : null;
 
+/** The form a press was made on. */
+function formOf({ terms }: Press): string | null {
+  const parts: unknown = JSON.parse(terms);
+  return Array.isArray(parts) && typeof parts[0] === "string" ? parts[0] : null;
+}
+
 /** Whether a press is about this amount, these coins and this wallet, whatever other trades there were. */
 const pressedOn = (form: string | null, { terms }: Press) => form !== null && terms.startsWith(JSON.stringify([form]).slice(0, -1));
-
-/** The trade a dropped press was about, as `form` names it. */
-const pressForm = ({ terms }: Press): string | null => (JSON.parse(terms) as [string | null, unknown])[0];
 
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
 function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading }: Readonly<{
@@ -499,6 +503,7 @@ export function useSwapFormControls({
   const place = { coin, address: trading.walletAddress ?? null };
   const lastTrade = useLastTrade(trading, coin, active);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const toast = useToast();
   const balance = useSwapInputBalance(trading, selectedCoin, field, active);
   const { inCoin, balanceKnown, usesExactBalance, balanceStatus, atoms, retryBalance, refreshBalance } = balance;
   const { read: outRead, line: outLine } = useSwapSideBalance(trading, outCoin, active);
@@ -507,16 +512,13 @@ export function useSwapFormControls({
   const { request, key } = swapRequest({ active, inCoin, outCoin, atoms, walletAddress: trading.walletAddress, slippageBps });
   const form = typedKey(key, field);
   const terms = pressTerms(active, form, lastTrade);
-  const toast = useToast();
   const { shown: shownPress, seal, busy, step, sends } = usePress(terms, (lost) => {
     // Another trade ended or went out meanwhile. A change the trader made themselves needs no word.
     if (pressedOn(form, lost)) setFailure({ key: form, message: PRESS_AGAIN });
-    // Only a coin page's ticket stays mounted under a trader that opens over it: it says so there, and in a toast. A closed sheet has nowhere to.
+    // Only a coin page's ticket stays under what covers it. A closed sheet has nowhere to say it.
     if (active || !persistent) return;
-    const word = SIDE_WORDS[tradeAction(inCoin, outCoin, focus)];
-    const message = `${word} not sent. Press ${word} again to send it.`;
-    setFailure({ key: pressForm(lost), message });
-    toast(message);
+    setFailure({ key: formOf(lost), message: coveredLine(word) });
+    toast(coveredLine(word));
   });
   const locked = successful || busy || lastTrade?.now === "checking";
   const { estimate, sealed, live } = useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading });

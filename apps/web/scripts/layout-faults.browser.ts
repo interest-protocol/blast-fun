@@ -276,12 +276,15 @@ const FINGER = { down: 40, across: 32 };
  */
 function reach(control: Element, box: DOMRect, across: 0 | 1): number {
   const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const hitAt = (step: number) => document.elementFromPoint(x + step * across, y + step * (1 - across));
   const lands = (step: number) => {
-    const hit = document.elementFromPoint(x + step * across, y + step * (1 - across));
+    const hit = hitAt(step);
     return !hit || control.contains(hit) || inLayerOver(hit, control, box);
   };
-  // Something stands on its middle: `coveredControl` says so when that is a fault.
-  if (!lands(0)) return Infinity;
+  // Something stands on its middle: a dock, or what `coveredControl` calls a fault. Round it there is no control to measure,
+  // only gaps between docks, whose backdrop can belong to the page itself.
+  const middle = hitAt(0);
+  if (middle && !control.contains(middle)) return Infinity;
   let size = 1;
   for (const way of [-1, 1]) for (let step = 1; step <= 22 && lands(way * step); step++) size++;
   return size;

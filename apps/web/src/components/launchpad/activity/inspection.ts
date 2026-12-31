@@ -31,13 +31,20 @@ export function normalized(filters: Filters): Filters {
   return (Object.keys(filters) as (keyof Filters)[]).every(key => filters[key] === CLEAR[key]) ? CLEAR : filters;
 }
 
-/** `nova`, `@nova`, `0x615d`, `fffb` and a pasted `0x615d…fffb` all find their trader. */
+/** What was typed, as a name on Blast is written. */
+export const typedName = (find: string) => find.trim().toLowerCase().replace(/^@/, "");
+/** After an `@` it is one whole name: neither a part of a longer one nor of an address. */
+export const wholeName = (find: string) => find.trim().startsWith("@");
+/** Whether somebody's name is one that a search for it finds. */
+export const goesBy = (callsign: string | null | undefined, find: string) =>
+  callsign != null && (wholeName(find) ? callsign.toLowerCase() === typedName(find) : callsign.toLowerCase().includes(typedName(find)));
+
+/** `nov`, `@nova`, `0x615d`, `fffb` and a pasted `0x615d…fffb` all find their trader. */
 export function findsTrader(find: string, address: string | null, callsign?: string | null): boolean {
-  const words = find.trim().toLowerCase().replace(/^@/, "");
-  if (!words) return true;
-  if (callsign?.toLowerCase().includes(words)) return true;
+  const words = typedName(find);
+  if (!words || goesBy(callsign, find)) return true;
   const wallet = address?.toLowerCase();
-  if (!wallet) return false;
+  if (!wallet || wholeName(find)) return false;
   const [start, end] = words.split(/…|\.\.\./);
   if (end !== undefined) return wallet.startsWith(start!) && wallet.endsWith(end);
   return wallet.startsWith(words) || wallet.endsWith(words);

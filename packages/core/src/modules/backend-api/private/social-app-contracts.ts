@@ -15,7 +15,7 @@ import {
   COIN_MESSAGES_UNREAD_PATH,
 } from "../../social/contracts/coin-messages.ts";
 import { ACCOUNT_DELETION_PATH } from "../../social/contracts/account-deletion.ts";
-import { FOLLOWING_PAD_PATHS } from "../../social/contracts/following-pads.ts";
+import { FOLLOWING_PAD_PATHS, MY_PAD_TRADES_PATH } from "../../social/contracts/following-pads.ts";
 import { KNOWN_BUYS_PATH } from "../../social/contracts/known-buys.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
 
@@ -49,6 +49,7 @@ export const SOCIAL_APP_PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object
   { id: "social.following.trades", method: "GET", path: FOLLOWING_PAD_PATHS.trades, maxBodyBytes: 0 },
   { id: "social.following.holders", method: "GET", path: FOLLOWING_PAD_PATHS.holders, maxBodyBytes: 0 },
   { id: "social.following.traders", method: "GET", path: FOLLOWING_PAD_PATHS.traders, maxBodyBytes: 0 },
+  { id: "social.me.coin-trades", method: "GET", path: MY_PAD_TRADES_PATH, maxBodyBytes: 0 },
   { id: "social.known-buys", method: "GET", path: KNOWN_BUYS_PATH, maxBodyBytes: 0 },
   { id: "social.deletion.read", method: "GET", path: ACCOUNT_DELETION_PATH, maxBodyBytes: 0 },
   { id: "social.deletion.start", method: "POST", path: ACCOUNT_DELETION_PATH, maxBodyBytes: 256 },

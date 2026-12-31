@@ -26,6 +26,6 @@ export function recentTraders(swaps: readonly ActivityRow[], units: ActivityUnit
     .sort((a, b) => compareExact(b.volume, a.volume))
     .map(({ wallet, bought, sold, volume, trades }, i) => ({
       ...UNKNOWN_PERSON, key: wallet, wallet, rank: i + 1, profile: null, tags: [],
-      boughtUsd: exactText(bought), soldUsd: exactText(sold), recent: { volumeUsd: exactText(volume), trades },
+      boughtUsd: exactText(bought), soldUsd: exactText(sold), namedFrom: "never", recent: { volumeUsd: exactText(volume), trades },
     }));
 }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
@@ -15,7 +15,8 @@ import { batched } from "#web/lib/batched.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { NAME_MS } from "./name-age.ts";
+import { NAME_MS, useSure } from "./name-age.ts";
+import type { Who } from "./who-shows.ts";
 import { recentTrades } from "./recent-trades";
 import { listDisplay, type ListState } from "./activity-model";
 
@@ -27,7 +28,7 @@ export async function loadTraderProfiles(traders: readonly TraderProfileRequest[
   return (await loadTradeDetails(traders, signal, request)).profiles;
 }
 
-function traderQueryKey(trader: TraderProfileRequest) {
+export function traderQueryKey(trader: TraderProfileRequest) {
   return [TRADER_PROFILES_QUERY, "trade", traderProfileKey(trader)];
 }
 
@@ -64,7 +65,7 @@ const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly Tr
   return (trader) => oneAnswer(trader, answers);
 });
 
-const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+export const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
   if (refusesMany) return loadFaceInFours;
   try {
     const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
@@ -108,16 +109,59 @@ function namelessWallets(client: QueryClient): ReadonlySet<string> {
   return wallets;
 }
 
+/** The query key prefix of the names in `trader-names.ts`. */
+export const TRADER_NAMES_QUERY = "trader-names";
+
+/** The server's clock and the viewer's may differ by this much. */
+export const CLOCKS_MS = 60_000;
+
+/** The names one cached answer gives, by wallet and time: a map of them, or the one its own key asks about, which for the name a wallet has now is when it was read. */
+function namesIn({ queryKey: [kind, what, wallet], state: { data, dataUpdatedAt } }: Query): readonly (readonly [string, TraderProfile | null])[] {
+  if (kind !== TRADER_NAMES_QUERY && what !== "person") return Object.entries((data ?? {}) as TraderProfiles);
+  return [[kind === TRADER_NAMES_QUERY ? String(what) : `${String(wallet)}:${dataUpdatedAt - CLOCKS_MS}`, (data ?? null) as TraderProfile | null]];
+}
+
 /**
- * An answer of nobody says a trader took their name back, also for the earlier trades it was given for: those answers go,
- * or a chart opened later would name them again.
+ * Ends the names one cached answer gives a wallet's trades until `at`, and with `later` those after it too, where they
+ * are not the one it had then. Up to a time it was nobody's they are nobody's. Whose any other is now has to be asked,
+ * and is not known until that is answered: no answer in a map of them, and one without a time for a single name.
+ */
+function takeBack(client: QueryClient, query: Query, wallet: string, at: number, profile: TraderProfile | null, later: boolean) {
+  const names = namesIn(query), until = later ? Infinity : at;
+  // Its own answer is on the way.
+  if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) return;
+  if (!query.getObserversCount()) { client.getQueryCache().remove(query); return; }
+  const nobody = profile === null && names.every(([ask]) => Number(ask.slice(wallet.length)) <= at);
+  if (query.queryKey[1] === "trade") client.setQueryData(query.queryKey, nobody ? Object.fromEntries(names.map(([ask]) => [ask, null])) : {});
+  else client.setQueryData(query.queryKey, null, nobody ? undefined : { updatedAt: 0 });
+  if (!nobody || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+}
+
+/** Takes what lets a person's name stand beside what they hold off one cached answer, whichever wallet of theirs it is about. It stays as old as it was. */
+function stopSharing(client: QueryClient, query: Query, callsign: string) {
+  const names = namesIn(query), shares = ([, named]: (typeof names)[number]) => named?.callsign === callsign && named.sharesPortfolio === true;
+  if (!names.some(shares)) return;
+  const kept = names.map(entry => [entry[0], shares(entry) ? { ...entry[1]!, sharesPortfolio: false } : entry[1]] as const);
+  client.setQueryData(query.queryKey, query.queryKey[1] === "trade" ? Object.fromEntries(kept) : kept[0]![1], { updatedAt: query.state.dataUpdatedAt });
+}
+
+/**
+ * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
+ * trades were given: those answers go, or change where they are on screen. Whether they show their portfolio is a fact of
+ * today and of all their wallets, whatever was asked about: once an answer says they don't, none says they do. An answer that takes back the name
+ * it gave before says that the wallet was linked again since, or shared again: from when is not known, so the names of its
+ * later trades go too, until each is asked again.
  */
 export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
+  const cache = client.getQueryCache();
+  const known = [[TRADER_PROFILES_QUERY, "trade"], [TRADER_PROFILES_QUERY, "person"], [TRADER_NAMES_QUERY]].flatMap(queryKey => cache.findAll({ queryKey }));
   for (const [key, profile] of Object.entries(answers)) {
-    if (profile) continue;
-    const split = key.lastIndexOf(":"), wallet = key.slice(0, split), until = Number(key.slice(split + 1));
-    client.removeQueries({ queryKey: [TRADER_PROFILES_QUERY, "trade"], type: "inactive", predicate: ({ state }) =>
-      Object.entries((state.data ?? {}) as TraderProfiles).some(([known, named]) => named && known.startsWith(`${wallet}:`) && Number(known.slice(wallet.length + 1)) <= until) });
+    const split = key.lastIndexOf(":"), wallet = key.slice(0, split + 1), until = Number(key.slice(split + 1));
+    const changed = known.some(query => namesIn(query).some(([ask, named]) => ask === key && named && named.callsign !== profile?.callsign));
+    for (const query of known) {
+      if (profile?.sharesPortfolio === false) stopSharing(client, query, profile.callsign);
+      takeBack(client, query, wallet, until, profile, changed);
+    }
   }
 }
 
@@ -177,11 +221,18 @@ function useMayAsk(trade: TradeOfTrader, seen: boolean): boolean {
 export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null | undefined {
   const trader = traderOf(row);
   const mayAsk = useMayAsk(row, seen);
+  const client = useAppQueryClient();
   const { data } = useQuery({
-    queryKey: traderQueryKey(trader), queryFn: () => loadTraderOfTrade(row),
+    queryKey: traderQueryKey(trader),
+    queryFn: async () => {
+      const answer = await loadTraderOfTrade(row);
+      dropTakenBack(client, answer);
+      return answer;
+    },
     enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
-  }, useAppQueryClient());
-  return data && (data[traderProfileKey(trader)] ?? null);
+  }, client);
+  // One taken back has no answer until the next.
+  return data?.[traderProfileKey(trader)];
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */
@@ -245,6 +296,17 @@ function useSellReturns(rows: readonly ActivityRow[], confirmed: ReadonlySet<str
   return sellReturns;
 }
 
+/**
+ * One answer's names as they stand now: each by its trade's own answer, which the next one about that wallet changes or
+ * ends wherever it was asked (`dropTakenBack`), and not known once that is too old (`useSure`), nobody's no less.
+ */
+function useStanding(client: QueryClient, profiles: TraderProfiles): TraderProfiles {
+  const keys = Object.keys(profiles);
+  const reads = useQueries({ queries: keys.map(key => ({ queryKey: [TRADER_PROFILES_QUERY, "trade", key], queryFn: skipToken as typeof skipToken | (() => Promise<TraderProfiles>) })) }, client);
+  const sure = useSure(reads.map(read => read.dataUpdatedAt));
+  return Object.fromEntries(keys.flatMap((key, i) => { const { data, dataUpdatedAt } = reads[i]!, who: Who = sure(dataUpdatedAt) ? data?.[key] : undefined; return who === undefined ? [] : [[key, who]]; }));
+}
+
 /** Keep a failed confirmed answer empty, including for cursors the tape still remembers. */
 function useProfileBatch(launchId: string, active: boolean, traders: readonly TraderProfileRequest[]): Batch {
   const client = useAppQueryClient();
@@ -254,8 +316,8 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
     queryFn: async ({ signal }) => {
       const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
       // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
-      for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
       dropTakenBack(client, details.profiles);
+      for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
       return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
     },
     enabled: active && traders.length > 0,
@@ -264,7 +326,8 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
     staleTime: 0,
     refetchInterval: (query) => pollInterval(profilesPollMs(listening, traders, query.state.status === "error" ? undefined : query.state.data?.profiles), query),
   }, client);
-  return active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+  const answer = active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+  return { ...answer, profiles: useStanding(client, answer.profiles) };
 }
 
 /** Revalidate public profiles on the existing poll. Keep the last good answer while the next one is pending. */
@@ -286,30 +349,4 @@ export function useTraderProfiles(launchId: string, activity: ListState<Activity
     profiles: Object.fromEntries(Object.entries(data.profiles).filter(([key]) => eligible.has(key))),
     sellReturns,
   };
-}
-
-/** A name changes rarely, and one taken back must not stay: a list of people asks again this often, for the rows in view. */
-const PERSON_MS = 300_000;
-
-/**
- * The names of a list's people as they are now, for the wallets in view, all in one read: only those who show what they
- * hold. `nameless`: the wallets that were answered and have none, which may still have a `.sui` name.
- */
-export function usePersonProfiles(wallets: readonly string[]): Readonly<{ profiles: ReadonlyMap<string, TraderProfile>; nameless: readonly string[] }> {
-  const reads = useQueries({ queries: wallets.map((address) => ({
-    queryKey: [TRADER_PROFILES_QUERY, "person", address],
-    queryFn: async () => {
-      const trader = { address, timestampMs: Date.now() };
-      return (await loadFace(trader))[traderProfileKey(trader)] ?? null;
-    },
-    staleTime: PERSON_MS, gcTime: PERSON_MS, retry: false, refetchOnWindowFocus: false,
-    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(PERSON_MS, query),
-  })) }, useAppQueryClient());
-  const profiles = new Map<string, TraderProfile>(), nameless: string[] = [];
-  wallets.forEach((wallet, i) => {
-    const read = reads[i], profile = read?.data;
-    if (profile?.sharesPortfolio) profiles.set(wallet, profile);
-    else if (read && !read.isPending) nameless.push(wallet);
-  });
-  return { profiles, nameless };
 }

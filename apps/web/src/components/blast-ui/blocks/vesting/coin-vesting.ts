@@ -4,7 +4,7 @@ import { numberDecimal } from "#web/lib/market-format.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, duration, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { releaseDate } from "#web/lib/vesting/discovery.ts";
-import { isSoon, lockedAt, nextRelease } from "#web/lib/vesting/locked-curve.ts";
+import { isSoon, lockedAt, nextRelease, type NextRelease } from "#web/lib/vesting/locked-curve.ts";
 import { scheduleBounds, unlockDate } from "#web/lib/vesting/schedule-display.ts";
 import { dollars, supplyText } from "../coin/people.ts";
 
@@ -21,11 +21,20 @@ export function wordsFor({ symbol, priceUsd, marketCapUsd }: VestedCoin) {
 }
 export type Words = ReturnType<typeof wordsFor>;
 
-/** "on 12 Jan", or how long until it once that is under a day. */
+/** How long until a moment that is under a day away. */
 const soon = (at: number, nowMs: number) => isSoon(at, nowMs) ? duration(BigInt(at - nowMs), false) : null;
-const onDate = (at: number, nowMs: number) => soon(at, nowMs) ?? "on " + releaseDate(BigInt(at), BigInt(nowMs));
-/** The same after "Unlocks": how long until it, or the date alone. */
-export const onDay = (at: number, nowMs: number) => soon(at, nowMs) ?? releaseDate(BigInt(at), BigInt(nowMs));
+const onDay = (at: number, nowMs: number) => releaseDate(BigInt(at), BigInt(nowMs));
+/** When an amount comes free, after the amount. */
+function whenFreed({ at, daily }: NextRelease, nowMs: number): string {
+  if (at === null) return "a day";
+  if (daily) return "a day from " + onDay(at, nowMs);
+  return soon(at, nowMs) ?? "on " + onDay(at, nowMs);
+}
+/** The same as a figure's label. */
+export function unlocksWhen({ at, daily }: NextRelease, nowMs: number): string {
+  if (at === null) return "Unlocks each day";
+  return daily ? "Unlocks daily from " + onDay(at, nowMs) : "Unlocks " + (soon(at, nowMs) ?? onDay(at, nowMs));
+}
 
 export type Shared = Readonly<{ nowMs: number; words: Words; wallet: string | null; /** Whether a schedule's amounts are the reader's own and hidden. */ hides: (row: DirectoryRow) => boolean }>;
 
@@ -49,7 +58,7 @@ export function figuresOf(row: DirectoryRow, { nowMs, words: { say, share }, hid
   const ends = endsOn(row), unlocked = amounts && total ? Number(amounts.vested * 100n / total) + "%" : NONE;
   if (!amounts) return { ends, unlocked, claimable: null, locked: NONE, share: NONE, next: null };
   const locked = lockedAt(one, nowMs), next = row.coin_decimals !== null && amounts.unvested > 0n ? nextRelease(one, nowMs) : null;
-  const when = next && (next.at === null ? "a day" : onDate(next.at, nowMs));
+  const when = next && whenFreed(next, nowMs);
   if (hides(row)) return { ends, unlocked: HIDDEN_AMOUNT, claimable: HIDDEN_AMOUNT, locked: HIDDEN_AMOUNT, share: NONE, next: when ? { amount: HIDDEN_AMOUNT, when } : null };
   const claimable = claimableOf(row, amounts.releasable, say);
   if (row.coin_decimals === null) return { ends, unlocked, claimable, locked: compactVestingAmount(amounts.unvested, null), share: NONE, next: null };

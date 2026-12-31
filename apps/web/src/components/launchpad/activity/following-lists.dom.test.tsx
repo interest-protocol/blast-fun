@@ -30,15 +30,16 @@ function Follows({ who, children }: Readonly<{ who: readonly string[]; children:
 const refusal = (status: number, code: string) => Response.json({ error: { code, message: "" } }, { status });
 const page = (list: List) => Response.json({ [list]: [], total: 0, next_offset: null, next_before: null });
 
-async function open(t: TestContext, list: List, answer: () => Response, who: readonly string[] = ["maya"]) {
+async function open(t: TestContext, list: List, answer: () => Response, who: readonly string[] = ["maya"], /** What a wallet holds or made, whoever asks. */ about: object | null = null) {
   askAgain();
-  const asked: string[] = [];
+  const asked: string[] = [], looked: string[] = [], lookedUp = () => looked.push(list);
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
     if (url.pathname.includes("/me/following/pads/")) {
       asked.push(url.pathname.split("/").at(-1) + url.search);
       return answer();
     }
+    if (about && (url.pathname.includes("/wallets/") || url.searchParams.has("wallet"))) { lookedUp(); return Response.json({ wallet: about, traders: [], total: 1, next_offset: null }); }
     return url.pathname.endsWith("/" + list) ? page(list) : Response.json({}, { status: 404 });
   });
   const place = dom.document.createElement("div"), client = createTestQueryClient(), root = createRoot(place);
@@ -52,7 +53,7 @@ async function open(t: TestContext, list: List, answer: () => Response, who: rea
   };
   await show(LAUNCH);
   return {
-    asked, show, client, offered: () => [...place.querySelectorAll("button")].some(button => button.textContent === "Following"),
+    asked, looked, place, show, client, offered: () => [...place.querySelectorAll("button")].some(button => button.textContent === "Following"),
     text: () => place.textContent!, press: (name: string) => act(async () => {
       [...place.querySelectorAll("button")].find(button => button.textContent === name)!.click();
       await settleQueries(client);
@@ -71,6 +72,7 @@ for (const list of Object.keys(LISTS) as List[]) {
       ["no such route on the website's own server", () => new Response(null, { status: 404 }), false],
       ["a question an older blast-infra doesn't know", () => refusal(400, "invalid_parameter"), false],
       ["no such coin", () => refusal(404, "coin_not_found"), true],
+      ["more people than it looks through", () => refusal(422, "following_too_many"), true],
       ["a server that is down", () => refusal(503, "service_unavailable"), true],
     ] as const) await t.test(what, async t => {
       const { offered, asked } = await open(t, list, answer);
@@ -106,6 +108,35 @@ for (const list of ["holders", "traders"] as const) {
     down = false;
     await press("Retry");
     await waitFor(() => /Nobody you follow/.test(text()), "the server's own answer");
+  });
+}
+
+for (const list of ["holders", "traders"] as const) {
+  test(`${list}: somebody who follows too many wallets is told so, not to try again`, async t => {
+    const { press, text } = await open(t, list, () => refusal(422, "following_too_many"));
+    await press("Following");
+    await waitFor(() => /You follow too many wallets to list them here/.test(text()), "why there is no list");
+    assert.doesNotMatch(text(), /Retry|unavailable|could not load/);
+  });
+}
+
+const friend = "0x" + "7".repeat(64);
+for (const list of ["holders", "traders"] as const) {
+  // Fails if looking for a wallet brings back what the server left out of the viewer's list, as they keep it to themselves.
+  test(`${list}: a search among those followed finds nobody the server left out`, async t => {
+    const { press, text, looked, place, client } = await open(t, list, () => page(list), ["maya", friend],
+      { address: friend, rank: 1, balance: "1000000", value_usd: "999", share_bps: "10", profit_usd: "5", profit_bps: "100" });
+    await press("Following");
+    await act(async () => place.querySelector<HTMLElement>('button[aria-label^="Find a wallet"]')!.click());
+    await act(async () => {
+      const field = place.querySelector<HTMLInputElement>('input[type="search"]')!;
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, friend);
+      field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await waitFor(() => looked.length > 0, "the wallet to be looked up");
+    await act(async () => settleQueries(client));
+    assert.equal(place.querySelectorAll("ol li").length, 0);
+    assert.match(text(), /Nobody found/);
   });
 }
 

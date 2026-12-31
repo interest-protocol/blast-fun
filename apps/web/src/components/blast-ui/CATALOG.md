@@ -1964,7 +1964,8 @@ Who a row is about: face, tags and name, the same three in every tab of a coin's
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-person` | A named trader with tags | both |
-| `coin-person-wallet` | A wallet nobody named, and one with a .sui name | both |
+| `coin-person-wallet` | A wallet nobody named | both |
+| `coin-person-sui-name` | A wallet with a .sui name | both |
 | `coin-person-pending` | On the way | both |
 
 ### PhoneChangesRow
