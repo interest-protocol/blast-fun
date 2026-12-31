@@ -365,7 +365,10 @@ function PositionsNotice({ list, unlisted, wallet }: Pick<ReturnType<typeof useP
 }
 
 function PositionsLane(props: ListLaneProps) {
-  const { list, empty, unlisted } = usePositionsColumn({ ...props.feed, portfolio: props.portfolio });
+  const { list: held, empty, unlisted } = usePositionsColumn({ ...props.feed, portfolio: props.portfolio });
+  // Nothing to show and a wallet that did not load again: that is no empty wallet.
+  const unread = props.portfolio.holdingsMessage !== undefined && held.rows.length === 0;
+  const list = unread ? { ...held, failed: true, retry: props.portfolio.retryHoldings } : held;
   return <ListLane {...props} empty={<HomeEmpty title={empty ? "No positions in this wallet" : "Your coins have no market here"} />} holdings={props.portfolio} lane="positions" list={list}
     notice={<PositionsNotice list={list} unlisted={unlisted} wallet={props.portfolio} />} owner={props.portfolio.positionOwner} />;
 }
@@ -412,18 +415,26 @@ function ColumnListLane({ drawn, lane, ...props }: ListLaneProps & Readonly<{ dr
 
 /** What the name of the column at `at` can do. `onPicked` hears which column stands there then: the list that took its place, or its neighbour once it is gone. */
 function pickOf({ columns, pickColumn, removeColumn, ownColumns, resetColumns }: HomeController, at: number, onPicked: (column: LaunchColumn) => void): ColumnPick {
+  const column = columns[at]!;
   return {
     onPick: (next) => { pickColumn(at, next); onPicked(next); },
-    onLeft: at > 0 ? () => pickColumn(at, columns[at - 1]!) : undefined,
-    onRight: at < columns.length - 1 ? () => pickColumn(at, columns[at + 1]!) : undefined,
-    onRemove: columns.length > 1 ? () => { removeColumn(columns[at]!); onPicked(columns[at + 1] ?? columns[at - 1]!); } : undefined,
-    onReset: ownColumns ? resetColumns : undefined,
+    onLeft: at > 0 ? () => { pickColumn(at, columns[at - 1]!); onPicked(column); } : undefined,
+    onRight: at < columns.length - 1 ? () => { pickColumn(at, columns[at + 1]!); onPicked(column); } : undefined,
+    onRemove: columns.length > 1 ? () => { removeColumn(column); onPicked(columns[at + 1] ?? columns[at - 1]!); } : undefined,
+    onReset: ownColumns ? () => { resetColumns(); onPicked(isStage(column) ? column : "new"); } : undefined,
   };
 }
 
 /** The grid shows every stage behind its own switch, whatever the columns are. */
 const choicesOnBoard = (choices: HomeController["choices"], columns: readonly LaunchColumn[], view: string) => view === "grid" ? choices :
   Object.fromEntries(APP_HOME_COLUMNS.map((stage) => [stage, columns.includes(stage) ? choices[stage] : NO_CHOICE])) as HomeController["choices"];
+
+/** Scrolls the row of columns, and never the page, as far as `lane` needs to be seen whole. */
+function bringAcross(lane: HTMLElement) {
+  const row = lane.parentElement!;
+  const [seen, wanted] = [row.getBoundingClientRect(), lane.getBoundingClientRect()];
+  row.scrollLeft += Math.min(0, wanted.left - seen.left) + Math.max(0, wanted.right - seen.right);
+}
 
 /** The column to show where one fits: the one last opened here, else the stage kept from the last visit. */
 const columnToShow = (opened: LaunchColumn | null, kept: AppHomeColumn, columns: readonly LaunchColumn[]) =>
@@ -452,9 +463,12 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
   const [opened, setOpened] = useState<LaunchColumn | null>(null);
   const open = columnToShow(opened, lane, columns);
   const lanePanel = useRef<HTMLDivElement>(null);
-  // The name that was pressed leaves with its column, and the keyboard's place with it.
+  // The name that was pressed leaves with its column, and the keyboard's place with it. A column that was moved can stand outside the row.
   useLayoutEffect(() => {
-    if (opened && document.activeElement === document.body) lanePanel.current?.querySelector<HTMLElement>(`[data-scrolls="${opened}"] h3 button`)?.focus({ preventScroll: true });
+    const picked = opened && lanePanel.current?.querySelector<HTMLElement>(`[data-scrolls="${opened}"]`);
+    if (!picked) return;
+    bringAcross(picked);
+    if (document.activeElement === document.body) picked.querySelector<HTMLElement>("h3 button")?.focus({ preventScroll: true });
   }, [columns, opened]);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   // A stage that is not on the board keeps its filters for when it comes back, and reads nothing for them.

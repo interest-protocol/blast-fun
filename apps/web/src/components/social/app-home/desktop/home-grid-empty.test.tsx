@@ -221,9 +221,9 @@ test("Positions starts again with another wallet, and says when the wallet did n
   for (const coin of [cat!, dog!]) client.setQueryData(followedFiguresQuery([coin.coin_type], "24h").queryKey,
     { coins: [coin], missing: [], as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } } as never);
   let asked = 0;
-  const show = (owner: string, coin: typeof CAT, holdingsMessage?: string) => act(async () => root.render(
+  const show = (owner: string, coin: typeof CAT | null, holdingsMessage?: string) => act(async () => root.render(
     <QueryProvider client={client}><SocialViewerProvider callsign="me" getAccessToken={async () => null} signedIn><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
-      <DesktopGrid nowMs={Date.now()} portfolio={{ positions: new Set([coin.coin_type]), positionOwner: owner, positionPresales: new Map(), heldOf: () => ({ usd: 1, worth: "$1", gain: null }), holdingsMessage, retryHoldings: () => { asked += 1; } }}
+      <DesktopGrid nowMs={Date.now()} portfolio={{ positions: new Set(coin ? [coin.coin_type] : []), positionOwner: owner, positionPresales: new Map(), heldOf: () => ({ usd: 1, worth: "$1", gain: null }), holdingsMessage, retryHoldings: () => { asked += 1; } }}
         prefs={{ ...APP_HOME_DEFAULT_PREFS, columns: ["positions"] }} view="list" /></PresetPrefsProvider></SocialViewerProvider></QueryProvider>));
   await show("0xa", cat!);
   const row = await waitFor(() => page.querySelector("[data-list-row]"), "the first wallet's coin");
@@ -239,6 +239,14 @@ test("Positions starts again with another wallet, and says when the wallet did n
   await show("0xb", dog!);
   await waitFor(() => /DOG/.test(page.innerHTML), "the second wallet's coin");
   assert.doesNotMatch(page.innerHTML, /CAT/, "the pointed-at coin of the first wallet is not held");
+
+  await show("0xb", null);
+  assert.match(page.innerHTML, /No positions in this wallet/);
+  await show("0xb", null, "Portfolio unavailable.");
+  assert.doesNotMatch(page.innerHTML, /No positions in this wallet/, "a wallet that did not answer is no empty one");
+  assert.match(page.querySelector("[role=alert]")!.textContent!, /Positions did not load/);
+  await act(async () => [...page.querySelectorAll("button")].find((button) => button.textContent === "Retry")!.click());
+  assert.equal(asked, 2);
 });
 
 test("a column the page does not draw reads nothing until it is drawn, and neither do the filters of a stage that is not on the board", async (t) => {
