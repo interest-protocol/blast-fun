@@ -269,7 +269,9 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     const shown: ShownTrade = { side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, ...(atoms === null ? {} : { pays: { coin: pill.coin, atoms } }), iconUrl: buy.action.coin.icon_url };
     const show = showTrade(shown);
     const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
-    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
+    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show,
+      openForm: () => { if (isCurrentViewer() && !run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href); },
+    };
     dispatch({ type: "start", key: coin.key });
     if (!kit?.signedIn) return onSettled(job, { kind: "fallback" });
     warmThesisTurn();

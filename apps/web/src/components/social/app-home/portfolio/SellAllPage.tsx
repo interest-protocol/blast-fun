@@ -40,7 +40,7 @@ function SellAllUnavailable({ onBack }: SellAllPanelProps) {
 }
 
 /** Sell all: every coin you hold into SUI or USDC, in the desktop drawer or the phone's sheet. `source` is null while the coins are read. */
-export function SellAllPage({ source, live, phone = false, onBack }: Readonly<{ source: SellAllSource | null; live: boolean; phone?: boolean; onBack: () => void }>) {
+export function SellAllPage({ source, live, phone = false, onBack, onOpenCoin }: Readonly<{ source: SellAllSource | null; live: boolean; phone?: boolean }> & Pick<SellAllPanelProps, "onBack" | "onOpenCoin">) {
   const { manySale } = usePortfolioSales();
   const [choice, setChoice] = useState<QuickPay | null>(null);
   // A sale outlives the page: opened again, it shows the sale still on its way.
@@ -53,7 +53,7 @@ export function SellAllPage({ source, live, phone = false, onBack }: Readonly<{ 
         <SellAllPayout disabled={source === null || running !== null} onChange={(coin) => setChoice(coin === "SUI" ? "sui" : "usdc")} value={quickPayCoin(payout).symbol} />
       </SellAllHead>
       <Suspense fallback={wait}>
-        {source === null ? wait : <SellAllPanel key={source.owner} live={live} onBack={onBack} payout={payout} phone={phone} running={running} source={source} />}
+        {source === null ? wait : <SellAllPanel key={source.owner} live={live} onBack={onBack} onOpenCoin={onOpenCoin} payout={payout} phone={phone} running={running} source={source} />}
       </Suspense>
     </>
   );

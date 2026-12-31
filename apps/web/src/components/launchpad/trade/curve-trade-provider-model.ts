@@ -6,6 +6,7 @@ import { track } from "@vercel/analytics";
 import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/launchpad-telemetry/client.ts";
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
+import { boundsOf } from "#web/components/social/trade/sent-trade-check.ts";
 import { ANSWER_MS, followTrade, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import { SIGNING_MS, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
 import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
@@ -106,7 +107,7 @@ export function createCurveTradeControllers({
       onSigned: (signed) => {
         const { digest, review } = signed;
         const { address } = review.signer;
-        const trade = { digest, side: direction, sponsored: review.sponsorReservationId !== undefined };
+        const trade = { digest, side: direction, sponsored: review.sponsorReservationId !== undefined, ...boundsOf(review.transactionBytes) };
         const pool = coinType?.();
         sent = { digest, places: [launchId, ...(pool ? [pool] : [])].map((coin) => ({ coin, address })) };
         keepOpenTrade(sent.places[0]!, trade);

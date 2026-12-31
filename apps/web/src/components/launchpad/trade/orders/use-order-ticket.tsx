@@ -79,7 +79,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
 import { defaultPayCoin } from "#web/components/social/coins/pay-route.ts";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
-import { checkingLast, lastMayLand, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { boundsOf, readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
+import { checkingLast, lastMayLand } from "#web/components/social/trade/trade-settlement.ts";
 import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
 import { inStep, NotSent, SIGNING_MS } from "#web/components/social/trade/trade-turns.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
@@ -405,7 +406,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
       beforeSend: checkOpen,
       sent(bytes, send) {
         const places = [market.coinType, ...(launchId ? [launchId] : [])].map((coin) => ({ coin, address }));
-        return sendOpenTrade(places, { digest: TransactionDataBuilder.getDigestFromBytes(bytes), side }, send);
+        return sendOpenTrade(places, { digest: TransactionDataBuilder.getDigestFromBytes(bytes), side, ...boundsOf(bytes) }, send);
       },
     };
   };
@@ -549,7 +550,7 @@ function useOrderQuestion({ mode, side, market, typed, form, pay, phase, submit 
   const address = useActiveWallet().wallet?.address ?? null;
   const last = useOpenTrade({
     coin: market.coinType, wallet: { address }, here: true,
-    look: (owner) => lookForOpenTrades({ coin: market.coinType, address: owner }, (digest) => readTradeSettlement(createMainnetClient(), digest), captureViewer(), () => {}),
+    look: (owner) => lookForOpenTrades({ coin: market.coinType, address: owner }, (trade) => readOpenTrade(createMainnetClient(), trade), captureViewer(), () => {}),
     onOver: () => {
       if (address) void refreshOrders(address);
       void invalidateAfter(queries, { kind: "balances" });
