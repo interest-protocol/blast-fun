@@ -65,12 +65,19 @@ export function followedAsks(trades: readonly PersonTrade[], followed: Followed,
   return newestFollowed(trades, followed).flatMap(([key, ask]) => names.has(key) ? [] : ask);
 }
 
-/** Those of them the server gave a name, to be asked again in time (`dueAgain`). */
+/**
+ * What to ask again in time (`dueAgain`) to keep the names on all these trades: one question for each followed wallet, about
+ * its earliest trade of those that wait longest. The answer confirms the name at the later ones (`rememberNames`).
+ */
 export function followedNamed(trades: readonly PersonTrade[], followed: Followed, names: TradeNames): Parameters<typeof dueAgain>[0] {
-  return newestFollowed(trades, followed).flatMap(([key, ask]) => {
-    const name = names.get(key);
-    return name?.profile ? { ask, readMs: name.readMs } : [];
-  });
+  const oldest = new Map<string, Parameters<typeof dueAgain>[0][number]>();
+  for (const { address, anonymous, timestampMs } of trades) {
+    if (address === null || anonymous || !followed.has(address.toLowerCase())) continue;
+    const name = names.get(tradeNameKey(address, timestampMs)), known = oldest.get(address);
+    if (!name?.profile || (known && (known.readMs < name.readMs || (known.readMs === name.readMs && known.ask.timestampMs <= timestampMs)))) continue;
+    oldest.set(address, { ask: { address, timestampMs }, readMs: name.readMs });
+  }
+  return [...oldest.values()];
 }
 
 /** Asks who made them. The answers land beside the trade list's and the faces', where the chart reads them all. */

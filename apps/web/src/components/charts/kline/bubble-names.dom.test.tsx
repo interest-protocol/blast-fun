@@ -10,6 +10,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PeopleBubbles } = await import("./PeopleBubbles.tsx");
 const { barPeople } = await import("./people-bubbles.ts");
+const { TRADER_PROFILES_QUERY } = await import("#web/components/launchpad/activity/trader-profiles.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
 const NOW = Date.UTC(2026, 11, 31), wallet = `0x${"a".repeat(64)}`;
@@ -66,7 +67,16 @@ test("a bubble's name is asked for again while it shows, goes when the server ta
   await wait(70);
   assert.equal(named(), true, "and back with the next answer");
 
+  const list = [TRADER_PROFILES_QUERY, "a list"];
+  client.setQueryDefaults(list, { gcTime: Infinity });
+  client.setQueryData(list, { [`${wallet}:${people[0]!.trades[0]!.timestampMs}`]: { callsign: "maya", avatarUrl: null } });
   server.name = null;
   await wait(300);
   assert.equal(named(), false, "the trader took the name back");
+
+  // Another list still has its older answer with the name, and asks again: a read that starts or fails is no answer.
+  server.down = true;
+  await act(async () => { await client.fetchQuery({ queryKey: list, queryFn: () => Promise.reject(new Error("down")) }).catch(() => {}); });
+  await wait(2);
+  assert.equal(named(), false, "an old answer does not bring the name back");
 });

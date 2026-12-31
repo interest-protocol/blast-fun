@@ -95,7 +95,7 @@ async function loadCreatorTrades(coin: string, signal: AbortSignal) {
 const creatorSignals = (on: boolean, history: Readonly<{ signals?: DevEvents }> | null | undefined) => on ? history?.signals ?? NO_EVENTS : NO_EVENTS;
 
 function useCreatorHistory(coin: string | null) {
-  const { data, isLoading, isStale, refetch } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isStale, refetch } = useQuery({
     queryKey: [...queryKeys.home.all, "creator-trades", coin],
     enabled: !!coin,
     queryFn: ({ signal }) => loadCreatorTrades(coin!, signal),
@@ -106,7 +106,9 @@ function useCreatorHistory(coin: string | null) {
     retry: false,
   }, useAppQueryClient());
   useRereadAfterGap(coin, isStale, refetch);
-  return { history: data, reading: isLoading };
+  // These trades bring the dev's name along: it ends like every other name, and their wallet stays.
+  const sure = useSure([dataUpdatedAt])(dataUpdatedAt);
+  return { history: data, reading: isLoading, sure };
 }
 
 /** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing once no earlier trade is on its way (`waiting`). */
@@ -140,8 +142,8 @@ function useDevLayer(launched: boolean) {
   const coin = useContext(ChartCoin);
   const showDev = useContext(ShowDevTrades);
   const asked = showDev && launched ? coin : null;
-  const { history, reading } = useCreatorHistory(asked);
-  return { showDev, dev: !!asked, history, reading, signals: creatorSignals(!!asked, history) };
+  const { history, reading, sure } = useCreatorHistory(asked);
+  return { showDev, dev: !!asked, history, sure, reading, signals: creatorSignals(!!asked, history) };
 }
 
 /** Whether the layer a trade belongs to is on: the viewer's own first, then people they follow, the dev, and everyone. */
@@ -157,7 +159,7 @@ function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Re
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const deployer = useLaunchWallet();
-  const { showDev, dev, history, signals, reading: readingCreator } = useDevLayer(coinTrades === null && !!deployer);
+  const { showDev, dev, history, sure, signals, reading: readingCreator } = useDevLayer(coinTrades === null && !!deployer);
   const followed = useFollowedTraders(useContext(ShowFollowedTrades));
   const following = followed.size > 0;
   const min = useContext(MinTrade).value;
@@ -173,11 +175,11 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const held = useFirstMarksWait([waiting, readingCreator, readingOwn, asking]);
   const sized = useMemo(() => {
     if (!any) return null;
-    const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
+    const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept, sure);
     const layers = merged.filter(trade => layerShown(trade, isOwnTrade(trade, own, callsign), isFollowed(trade), { own: showOwn, dev: showDev, all: enabled }));
     const marks = filterPersonTrades(layers, min, own, callsign);
     return { ...marks, shown: withTrader(marks.shown, open) };
-  }, [any, open, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
+  }, [any, open, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, sure, kept, min, own, callsign]);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
   const { hidden, unsized } = sized ?? NOT_SIZED;
   return { people, signals, hidden, unsized, sinceMs: enabled || following ? sinceMs : null, held, hasMarkers: people.length > 0 || signals.length > 0 };
@@ -227,9 +229,9 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
     if (allVenues && person.address !== null) return null;
     return bubbleProfile(person, seen, ownProfile);
   }, [allVenues, ownProfile, seen]);
-  const askNames = useFaceNames(bubbles, seen, !allVenues);
-  // Whoever leads a mark shows a face, so those come first.
-  useNamesAgain(!allVenues, () => namedFaces([...bubbles.map(({ people }) => people[0]!), ...bubbles.flatMap(({ people }) => people)], known));
+  const { askNames, listed } = useFaceNames(bubbles, seen, !allVenues);
+  // Whoever leads a mark shows a face. The others in it are seen in its open card only.
+  useNamesAgain(!allVenues, () => namedFaces([...bubbles.map(({ people }) => people[0]!), ...listed()], known));
   return <div ref={layer} className={styles.layer} data-held={held || undefined}>
     {/* Each dev event's pin sits on its candle's column at the foot of the plot; the list is the legend over the floor's left. */}
     {pins.map(pin => <span key={pin.x} className={styles.devPin} aria-hidden="true"
@@ -251,7 +253,8 @@ function useTraderAnswers<Known>(enabled: boolean, nothing: Known, remember: (kn
     const read = (queries: readonly Query[]) => setKnown((held) => remember(held, queries.map(({ state }) => state).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt)));
     read(cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }));
     return cache.subscribe((event) => {
-      if (event.type === "updated" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
+      // Only an answer says anything new: a read that starts or fails still carries the one before, which a later answer may have taken back.
+      if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
     });
   }, [client, enabled, remember]);
   return known;
@@ -277,7 +280,10 @@ function useNamesAgain(enabled: boolean, shown: () => Parameters<typeof dueAgain
 /** The view must stand this long before its faces are asked for: a pan, a zoom or a burst of trades asks for nothing. */
 const STILL_MS = 300;
 
-/** Asks who the faces in view are, once the view stands still, and returns the ask for the traders in a card that stays open. */
+/**
+ * Asks who the faces in view are, once the view stands still. `askNames` asks for the traders in a card that stays open, and
+ * for nobody once it closed; `listed` are those traders.
+ */
 function useFaceNames(bubbles: readonly Bubble[], seen: ReadonlyMap<string, SeenProfile>, enabled: boolean) {
   const client = useAppQueryClient();
   const latest = useRef({ bubbles, seen });
@@ -293,9 +299,13 @@ function useFaceNames(bubbles: readonly Bubble[], seen: ReadonlyMap<string, Seen
     }, STILL_MS);
     return () => clearTimeout(timer);
   }, [client, view]);
-  return useCallback((people: readonly Person[]) => {
+  const card = useRef<readonly Person[]>(NO_PEOPLE);
+  const askNames = useCallback((people: readonly Person[]) => {
+    card.current = people;
     if (enabled) askTraderNames(client, unnamedFaces(people, latest.current.seen).slice(0, TRADER_PROFILES_LIMIT));
   }, [client, enabled]);
+  const listed = useCallback(() => card.current, []);
+  return { askNames, listed };
 }
 
 /**
@@ -481,7 +491,10 @@ function useCardRows(current: readonly Person[], askNames: (people: readonly Per
   useEffect(() => {
     if (!rows) return;
     const timer = setTimeout(() => askNames(rows), STILL_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      askNames(NO_PEOPLE);
+    };
   }, [rows, askNames]);
   return [rows, setRows] as const;
 }

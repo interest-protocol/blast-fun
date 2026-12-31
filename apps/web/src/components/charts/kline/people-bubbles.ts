@@ -75,8 +75,9 @@ export function retainCreatorTrades(previous: readonly PersonTrade[], trades: re
 }
 
 /** Match events by their full cursor. The public history owns naming and execution
- * dollars for covered events, including unknown dollars. Preserve live labels. */
-export function includeCreatorTrades(activity: readonly PersonTrade[], history: readonly HomeChartTrade[] | undefined, launcher: string | null, retained: readonly PersonTrade[] = []): readonly PersonTrade[] {
+ * dollars for covered events, including unknown dollars. Preserve live labels.
+ * `sure`: it was read lately enough for the names in it to stand. */
+export function includeCreatorTrades(activity: readonly PersonTrade[], history: readonly HomeChartTrade[] | undefined, launcher: string | null, retained: readonly PersonTrade[] = [], sure = true): readonly PersonTrade[] {
   if (!launcher) return activity;
   const merged = new Map([...retained, ...activity].map(trade => [trade.id, trade]));
   for (const trade of history ?? []) {
@@ -85,9 +86,9 @@ export function includeCreatorTrades(activity: readonly PersonTrade[], history: 
     if (actor.type === "address" && actor.address !== launcher) continue;
     const live = merged.get(id);
     if (live && !live.labels.includes("deployer")) continue;
-    const identity = actor.type === "account"
+    const identity = actor.type === "account" && sure
       ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
-      : { address: actor.address, anonymous: true as const };
+      : { address: launcher, anonymous: true as const };
     merged.set(id, { ...identity, id, timestampMs: trade.timestamp_ms, side: trade.side, labels: live?.labels ?? ["deployer"],
       usd: trade.usd === null ? null : servedUsd(trade.usd, trade.quote_atoms), quote: BigInt(trade.quote_atoms), meme: BigInt(trade.coin_atoms) });
   }
@@ -706,14 +707,16 @@ export const tradeNameKey = (address: string, timestampMs: number) => `${address
 
 /**
  * Folds the same answers into what is known per trade: a name says nothing about another trade, since a wallet can be
- * unlinked and linked again between two. An answer of nobody takes the name off the wallet's earlier trades too.
+ * unlinked and linked again between two. An answer of nobody takes the name off the wallet's earlier trades too, and one
+ * that gives a name confirms it at the later trades that have it: a link or a sharing since then would have a later start.
  * `answers` come oldest first. Returns `names` itself when nothing changed.
  */
 export function rememberNames(names: TradeNames, answers: readonly NameAnswer[]): TradeNames {
   const next = new Map(names);
   for (const { address, sinceMs, profile, readMs } of answers.flatMap(namedTimes)) {
     const key = tradeNameKey(address, sinceMs), known = next.get(key);
-    if (!profile) takeBack(next, address, sinceMs);
+    if (profile) confirmLater(next, address, sinceMs, profile, readMs);
+    else takeBack(next, address, sinceMs);
     next.set(key, known && sameProfile(known.profile, profile) && (!profile || known.readMs === readMs) ? known : { profile, readMs });
   }
   return next.size === names.size && [...next].every(([key, name]) => names.get(key) === name) ? names : next;
@@ -724,6 +727,13 @@ const sameProfile = (one: TraderProfile | null, other: TraderProfile | null) =>
 
 function takeBack(names: Map<string, Readonly<{ profile: TraderProfile | null; readMs: number }>>, address: string, untilMs: number) {
   for (const [key, { profile, readMs }] of names) if (profile && key.startsWith(`${address}:`) && Number(key.slice(address.length + 1)) <= untilMs) names.set(key, { profile: null, readMs });
+}
+
+function confirmLater(names: Map<string, Readonly<{ profile: TraderProfile | null; readMs: number }>>, address: string, sinceMs: number, said: TraderProfile, readMs: number) {
+  for (const [key, { profile, readMs: before }] of names) {
+    if (before >= readMs || profile?.callsign !== said.callsign || !key.startsWith(`${address}:`) || Number(key.slice(address.length + 1)) <= sinceMs) continue;
+    names.set(key, { profile: said, readMs });
+  }
 }
 
 /** One answer's wallets, each with the time asked about and who the naming rule says it was then. */

@@ -43,9 +43,19 @@ test("the newest trades by followed wallets are asked about, one read's worth, a
   assert.deepEqual(followedAsks(many, followed, names([29, maya], [28, maya])).length, 18, "answers start no further reads");
 });
 
-test("the names a followed wallet's newest trades have are asked for again, and nobody's are not", () => {
+test("one question keeps the names on all of a followed wallet's trades, and nobody's are not asked about", () => {
   const trades = [trade(FRIEND, 300), trade(STRANGER, 250), trade(FRIEND, 200), trade(FRIEND, 100)];
-  assert.deepEqual(followedNamed(trades, followed, names([300, maya], [200, null])), [{ ask: { address: FRIEND, timestampMs: 300 }, readMs: READ }]);
+  assert.deepEqual(followedNamed(trades, followed, names([300, maya], [200, maya], [100, null])), [{ ask: { address: FRIEND, timestampMs: 200 }, readMs: READ }]);
+  const many = Array.from({ length: 60 }, (_, at) => trade(FRIEND, at + 1)), held = names(...many.map(({ timestampMs }) => [timestampMs, maya] as const));
+  const again = rememberNames(held, [{ data: { [`${FRIEND}:1`]: { ...maya } }, dataUpdatedAt: READ + 9 }]);
+  assert.deepEqual([...new Set([...again.values()].map(({ readMs }) => readMs))], [READ + 9], "also on the trades past one read's worth");
+});
+
+// Fails if a name confirmed at one trade renews an earlier one, or another person's, or puts one on a trade that had none.
+test("an answer confirms a name at later trades only, and only the same one", () => {
+  const other = { callsign: "nova", avatarUrl: null };
+  const known = rememberNames(names([100, maya], [200, maya], [300, null], [400, other], [500, maya]), [{ data: { [`${FRIEND}:200`]: maya }, dataUpdatedAt: READ + 9 }]);
+  assert.deepEqual([...known.values()].map(({ profile, readMs }) => [profile?.callsign, readMs - READ]), [[undefined, 0], [undefined, 0], [undefined, 0], ["nova", 0], ["maya", 9]].map((row, at) => at === 1 ? ["maya", 9] : row));
 });
 
 test("a mark is a followed trader's only by a trade that is theirs, and its face is still the biggest trader's", () => {
