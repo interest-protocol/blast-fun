@@ -21,9 +21,12 @@ export type LiveWindow = Readonly<{
   sells: number | null;
   trades: number | null;
   volumeUsd: string | null;
-  /** What wallets paid in and took out, in dollars of the quote coin's price now. */
+  /** What wallets paid in and took out, in dollars: of the quote coin's price at the message, or with `ownRates` of each trade's own time. */
   boughtUsd: string | null;
   soldUsd: string | null;
+  ownRates: boolean;
+  /** How many of the trades have no price, which the dollars leave out. */
+  unpriced: number;
   /** The move over the window in basis points. */
   changeBps: number | null;
 }>;
@@ -119,8 +122,10 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     sells: window?.sells ?? null,
     trades: window?.trades ?? null,
     volumeUsd: window?.volume_usd ?? null,
-    boughtUsd: inUsd(window?.buy_quote),
-    soldUsd: inUsd(window?.sell_quote),
+    boughtUsd: window?.buy_usd ?? inUsd(window?.buy_quote),
+    soldUsd: window?.sell_usd ?? inUsd(window?.sell_quote),
+    ownRates: window?.buy_usd != null || window?.sell_usd != null,
+    unpriced: window?.unpriced ?? 0,
     changeBps: bpsOrNull(window?.change_bps),
   });
   const windows = frame.windows ?? null;

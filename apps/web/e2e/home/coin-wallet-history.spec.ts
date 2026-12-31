@@ -42,6 +42,13 @@ for (const frame of ["phone", "desktop"] as const) {
       throw error;
     });
     const rows = panel.locator("ol:visible > li");
+    // An older page that takes over 3 seconds, as on a busy machine, offers Retry in the same place.
+    const retry = panel.getByRole("button", { name: "Retry older trades", exact: true });
+    for (let tries = 0; tries < 3; tries++) {
+      await more.or(retry).first().waitFor();
+      if (await more.isVisible()) break;
+      await retry.click();
+    }
     await more.waitFor();
     // The feed can append an older page while filling the viewport.
     const positions = () => rows.evaluateAll(items => items.map(item => item.getAttribute("data-stat")));

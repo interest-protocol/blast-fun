@@ -12,7 +12,7 @@ import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 const path = `/coin/${encodeURIComponent(COINS.AUG!.coinType)}?range=live&interval=1s`;
 const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0")}`;
 
-async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full" } = {}) {
+async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true } = {}) {
   const home = await openHome(t, { frame, path: "/", reducedMotion });
   const { page } = home;
   await page.evaluate((mode) => localStorage.setItem("blast.animations", JSON.stringify(mode)), animations);
@@ -39,7 +39,7 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
   for (let tries = 0; tries < 40 && !fenced.size; tries++) await page.waitForTimeout(250);
   assert.ok(fenced.size, "the page follows the coin's pool");
   await page.waitForTimeout(500);
-  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1) });
+  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1), counted });
   await page.locator("[data-side][data-tier]").first().waitFor({ timeout: 5_000 });
   assert.ok((await floats(page)).length, "a trade stands beside the candle");
   assert.ok(traded.size && [...traded].every((pool) => fenced.has(pool)), "of the pool it follows");
@@ -108,6 +108,22 @@ for (const frame of ["phone", "desktop"] as const) {
     await move("flat");
     assert.equal(sockets(), lines, "all of it on the line the page has");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "nothing reaches past the window");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: a trade the server has not counted yet adds nothing to the buys and sells, and moves nothing`, async (t) => {
+    const { page } = await openLive(t, frame, { counted: false });
+    const block = page.locator("[data-coin-flow]:visible").first();
+    const [text, box] = [await block.innerText(), await block.boundingBox()];
+    assert.match(text.replaceAll(/\s+/g, " "), /^5m \u2014 1h \u2014 6h \u2014 24h \u2014 Buys \u2014 Sells \u2014$/, "no count, and none made up from the trade");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
+    await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+    await page.waitForTimeout(400);
+    assert.equal(await block.innerText(), text);
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-coin-flow]")].some((flow) => /Buys 1\$.*Sells 2/.test(flow.textContent!)));
+    assert.deepEqual(await block.boundingBox(), box, "the server's count fills the places that were held");
   });
 }
 

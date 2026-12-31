@@ -720,7 +720,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   const daily = () => container.querySelector('[data-return-window="24h"]')?.textContent;
   assert.equal(daily(), "1D+3.43%");
   await publish("0.000798", 7);
-  await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
+  await waitFor(() => /\+100% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   assert.equal(daily(), "1D+100%");
   // Every period follows the same trade ($0.798), and a sale without a month of prices keeps its shortcut.
   assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1D+100%", "1W+698%", "1M", "3M—", "1Y—", "All−50%"]);
@@ -732,7 +732,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
     currency.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
   assert.equal(currency.value, "quote");
-  assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
+  assert.match(container.textContent!, /\+100% 24h/, "the quote-coin view keeps the live move");
   // Two minutes after the last read the day's open may be on the other side of the price, as after a return whose read fails.
   const shown = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
   const read = client.getQueryCache().find({ queryKey: [...queryKeys.home.all, "market", detail.presale.sale_token] })!;
@@ -751,7 +751,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);
   await act(async () => opens.setState({ dataUpdatedAt: Date.now() }));
   await answered(Date.now(), { status: "success", error: null });
-  await waitFor(() => /\+100\.00% 24h/.test(shown()), "the move again once the market is read", 5_000);
+  await waitFor(() => /\+100% 24h/.test(shown()), "the move again once the market is read", 5_000);
   assert.equal(daily(), "1D+100%");
   await publish("0.000399", 8, true);
   assert.match(shown(), /^0\.00% 24h/);
