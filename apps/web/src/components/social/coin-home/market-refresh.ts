@@ -2,6 +2,7 @@ import { PublicError, withoutDiagnostic } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { homeCoinKey } from "./home-model";
 
 export function retryMarketRead(attempt: number, error: Error): boolean {
@@ -98,6 +99,25 @@ export function marketValuesCheckpoint(page: unknown, coin: HomeCoin): number | 
 export function frameLeadsMove(page: unknown, coin: HomeCoin, checkpoint: number): boolean {
   const kept = "retainedMarketAsOf" in coin ? coin.live_inputs?.price_checkpoint ?? -1 : -1;
   return checkpoint > (valuesPageCheckpoint(page, coin) ?? -1) && checkpoint >= kept;
+}
+
+type DatedRead = Readonly<{ as_of: Readonly<{ checkpoint: number; timestamp_ms: number; lag_ms: number }>; clock_ms: number }>;
+
+/** `next`, or the read already here when `next` is of an earlier checkpoint. That one stays as old as it is, although the query now counts it as just answered. */
+export function newestRead<Read extends DatedRead>(old: unknown, next: Read): Read {
+  const held = old as Read | undefined;
+  const newest = newestAnswer(held, next, (read) => read.as_of.checkpoint)!;
+  return newest === next ? next : { ...newest, as_of: { ...newest.as_of, lag_ms: Math.max(newest.as_of.lag_ms, next.clock_ms - newest.as_of.timestamp_ms) } };
+}
+
+/** The coin page's read by that rule. A coin's day of DEX trades has its own checkpoint, which can go back while the page's does not, and a page can come without it. */
+export function newestCoinPage<Page extends DatedRead & Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: Page): Page {
+  const page = newestRead(old, next);
+  const dayIn = (read: Page | undefined, coin: HomeCoin) => read?.coins.find((one) => homeCoinKey(one) === homeCoinKey(coin))?.dex_swaps;
+  return { ...page, coins: page.coins.map((coin) => {
+    const day = newestAnswer(dayIn(old as Page | undefined, coin), dayIn(next, coin), (count) => count.market_checkpoint);
+    return day ? { ...coin, dex_swaps: day } : coin;
+  }) };
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */

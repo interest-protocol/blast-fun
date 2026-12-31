@@ -417,7 +417,7 @@ function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs, hour,
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={price.coinType === null ? returns["24h"] : changeBps} dayPeriod={dayPeriod} />
     </>}
-    flow={price.units?.coinType && <ListedFlow coinType={price.units.coinType} major={major} streamed={streamed} />}
+    flow={price.units?.coinType && <ListedFlow coinType={price.units.coinType} quote={price.units.quoteSymbol} major={major} streamed={streamed} />}
     returns={returns} />;
 }
 
@@ -1089,7 +1089,7 @@ function PoolChips({ coinType, launchedMs, links, ...where }: Readonly<{
 }
 
 /** A launch's moves and trades by window. Its own component, so a trade draws this block and not the page. Once it has graduated, others can open pools for it that Blast does not follow. */
-function LaunchFlow({ graduated, ...known }: Readonly<{ graduated: boolean; stats: LiveCoinStats | null; waiting: boolean }>) {
+function LaunchFlow({ graduated, ...known }: Readonly<{ graduated: boolean; quote: string; stats: LiveCoinStats | null; waiting: boolean }>) {
   return <CoinFlow tracked={graduated} model={useCoinFlow({ ...known, kind: "launch" })} />;
 }
 
@@ -1113,7 +1113,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal coin={{ key: coinType ?? view.identity.symbol, coinType: coinType ?? undefined, iconUrl: view.identity.iconUrl, symbol: view.identity.symbol }} identity={identity} meta={meta} price={price} foot={foot}
     recentCoins={<RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
-    flow={<LaunchFlow graduated={graduated} stats={streamed} waiting={joining} />}
+    flow={<LaunchFlow graduated={graduated} quote={view.identity.quoteSymbol} stats={streamed} waiting={joining} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1669,9 +1669,9 @@ function ListedHeaderFacts({ read, coinType, ...listed }: ListedMarket & Readonl
 }
 
 /** A listed coin's trades by window: its message's windows once it has them, and until then the DEXes' day. SUI has no such day. */
-function ListedFlow({ coinType, major, streamed }: Readonly<{ coinType: string; major: boolean; streamed: LiveCoinStats | null }>) {
+function ListedFlow({ coinType, quote, major, streamed }: Readonly<{ coinType: string; quote: string; major: boolean; streamed: LiveCoinStats | null }>) {
   const { coin, firstLoading } = useHomeCoin(major ? null : coinType, streamed);
-  return <CoinFlow tracked model={useCoinFlow({ stats: streamed, kind: major ? "other" : "listed", day: coin?.dex_swaps, waiting: firstLoading })} />;
+  return <CoinFlow tracked model={useCoinFlow({ stats: streamed, quote, kind: major ? "other" : "listed", day: coin?.dex_swaps, waiting: firstLoading })} />;
 }
 
 function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {

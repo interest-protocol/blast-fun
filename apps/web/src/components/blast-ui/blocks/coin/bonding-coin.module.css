@@ -1595,13 +1595,6 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .headerPrice .headerFacts:not(:has([data-market-fact="Holders"])) > [data-market-fact="Supply"] { grid-column: 6; }
   .page[data-coin-page] .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) { white-space: nowrap; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade="headline"] > [data-solid-activity] { white-space: nowrap; }
-  /* Beside the trade panel the header leaves the day's move to the block over it, where that has one. A coin's first hours have none there, so their move stays. */
-  @media (width >= 80rem) {
-    /* Those coins have no move there yet, so the price keeps the room for it. */
-    .page[data-coin-page]:not([data-legacy-coin], [data-graduated-presale]) .layout:not([data-no-trade]) .headerPrice .marketPrice { --lead: minmax(0, 1.5fr) minmax(0, 1.4fr); }
-    .page[data-coin-page]:has([data-day-move]) { --header-move: none; }
-    .page[data-coin-page] .layout:not([data-no-trade]) .headerPrice .capPrice .priceChange:not(:has([data-short-period])) { display: var(--header-move, inline); }
-  }
 }
 /* An upright tablet: seven large figures and a day's move share about 600px, so they take a phone's sizes. */
 @media (761px <= width <= 920px) {

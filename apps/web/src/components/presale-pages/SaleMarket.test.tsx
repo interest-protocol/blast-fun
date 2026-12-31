@@ -248,7 +248,7 @@ test("Coin board: FDV is between the chart and trades, and the price card gets t
   assert.deepEqual([...html.matchAll(/<dt>([^<]+)<\/dt><dd>/g)].map((match) => match[1]), ["FDV", "Holders", "Volume 24h"]);
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$412\.7M/);
   assert.match(html, /Copy full FDV in USD: \$412700000\.00/);
-  assert.deepEqual(extras!.move, { usd: "0.0137", bps: 342 });
+  assert.deepEqual(extras!.move, { bps: 342 });
   // A read without a FDV or a dollar move leaves both out; a pending read holds the tile's place.
   const bare = fixtureCoinMarket({ fdv_usd: null });
   const none = renderToStaticMarkup(view(fixtureMarket(), { market: { ...bare, windows: { ...bare.windows, "24h": { ...bare.windows["24h"], change_usd: null } } }, chart }));

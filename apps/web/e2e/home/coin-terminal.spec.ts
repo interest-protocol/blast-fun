@@ -154,6 +154,11 @@ test("phone daily move stands under the market cap, clear of the price", async t
   assert.ok(Math.max(figure.x + figure.width, change.x + change.width) <= unit.x, "both clear the price beside them");
 });
 
+/** Home lists no such coin, so nothing counts its trades: once that is known, a desktop still has the block over the ticket. */
+async function blockHeld(page: Page, listedDesktop: boolean) {
+  if (listedDesktop) await page.locator("[data-coin-flow]:visible").filter({ hasText: /Buys \u2014/ }).waitFor({ timeout: 30_000 });
+}
+
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
   const pool = coinPath === poolPath;
   test((pool ? "pool " : "") + frame + " hard refresh keeps the plot and both trade targets still through hydration", async t => {
@@ -239,6 +244,8 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     if (docked) await page.locator('[data-check-verdict="pending"]').waitFor({ state: "hidden", timeout: 30_000 });
     assert.deepEqual(early, placeholders, "both trade targets replace their placeholders in place");
     assert.deepEqual(await targets(), early, "risk and wallet reads keep both targets in place");
+    await blockHeld(page, pool && !docked);
+    assert.deepEqual(await targets(), early, "the block over the ticket keeps both targets in place");
     const settled = await box(plot);
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);

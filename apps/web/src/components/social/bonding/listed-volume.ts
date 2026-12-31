@@ -4,6 +4,7 @@ import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-l
 import { sumUsd } from "#web/components/launchpad/chart/chart-live-model.ts";
 import { indexedPoolPolling, readIndexedPool } from "#web/components/social/coins/indexed-pool-query.ts";
 import { useServingClock } from "#web/components/social/prices/day-open.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 type PoolPage = Readonly<{
@@ -34,6 +35,8 @@ export function listedPoolDay(pages: readonly (PoolPage | null)[]) {
   return buys + sells ? { to, usd, partial, buys, sells } : null;
 }
 
+type PoolDay = ReturnType<typeof listedPoolDay>;
+
 async function poolDayPage(pool: VenuePoolKey, signal: AbortSignal): Promise<PoolPage | null> {
   // 288 completed buckets plus the open one and a spare when the two reads straddle a close.
   const read = await readIndexedPool("Pool volume unavailable", signal, market =>
@@ -49,7 +52,8 @@ export function useListedPoolDay(pools: readonly VenuePoolKey[], enabled: boolea
   const { data } = useQuery({
     queryKey: ["listed-pool-day", ...keys],
     enabled,
-    queryFn: async ({ signal }) => listedPoolDay(await Promise.all(keys.map(pool => poolDayPage(pool, signal)))),
+    queryFn: async ({ client, queryKey, signal }) => newestAnswer(client.getQueryData<PoolDay>(queryKey),
+      listedPoolDay(await Promise.all(keys.map(pool => poolDayPage(pool, signal)))), day => day.to),
     ...indexedPoolPolling(4 * 60_000),
   }, useAppQueryClient());
   return enabled && data && now !== null && now - data.to <= POOL_DAY_MAX_AGE ? data : null;
