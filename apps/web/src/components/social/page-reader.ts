@@ -23,8 +23,8 @@ export function setPageReader(client: QueryClient, identity: string | null | und
   if (changed) for (const tell of onChange) tell(client);
 }
 
-/** Runs `forget` when another reader, or nobody, takes this one's place. */
-export const whenReaderChanges = (forget: (client: QueryClient) => void) => { onChange.add(forget); };
+/** Runs `forget` when another reader, or nobody, takes this one's place, until what it returns is called. */
+export const whenReaderChanges = (forget: (client: QueryClient) => void) => { onChange.add(forget); return () => { onChange.delete(forget); }; };
 
 /** The reader's own token source, once it is known who they are. Ends with `signal`. */
 export async function pageReader(signal: AbortSignal): Promise<AccessTokenSource> {
