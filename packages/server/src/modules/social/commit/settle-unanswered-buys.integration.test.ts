@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
+import { PostgresPresaleOutcomeStore } from "@blast/server/modules/presale/outcomes/repository.ts";
 import { PAYMENT_SETTLES_WITHIN_MS, readUnansweredBuys } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -68,6 +69,59 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
     await pass(later(3 * 86_400_000), [], true);
     assert.equal(await state(never), "expired");
     assert.equal(recorded.length, 3);
+  } finally {
+    await pool.end();
+    await database.drop();
+  }
+});
+
+test("regression: a buy that landed and could not be recorded is recorded again until it holds, and once", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "record-unrecorded-buys-test");
+  const landedAt = new Date("2026-12-23T12:00:00.000Z");
+  const later = (ms: number) => new Date(landedAt.getTime() + ms);
+  const day = 86_400_000;
+  const executed = (digest: string, { intent = "commit", status = "success", at = landedAt }: Readonly<{ intent?: string; status?: string; at?: Date }> = {}) => pool.query(
+    `INSERT INTO presale_sponsor_reservations
+       (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at, completed_at, effects_status, gas_used)
+     VALUES ('did:privy:unrecorded', $1, $2, $3, 1000, $4, $4, $6, '\\x00'::bytea, $5, $4, $4, $7, 1)`,
+    [BUYER, SALE, intent, at, digest, status === "success" ? "executed" : "failed_execution", status],
+  );
+  const store = new PostgresPresaleOutcomeStore(pool);
+  let holds = false;
+  const asked: string[] = [];
+  const pass = (now: Date) => settleUnansweredBuys({
+    pool, clock: () => now, ask: async () => assert.fail("their end is known"),
+    record: async ({ presaleId, txDigest, privyDid }) => {
+      asked.push(txDigest);
+      if (!holds) return { status: "unavailable", reason: "storage-unavailable" };
+      const outcome = { presaleId, senderWallet: BUYER, privyDid, sessionVisitorId: null, completion: { txDigest, eventSeq: 0, checkpoint: "41", completedAt: landedAt.toISOString() } };
+      return { status: (await store.recordOutcome(outcome as unknown as Parameters<typeof store.recordOutcome>[0])).result };
+    },
+  });
+  const [lost, old, claim, failed] = ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL", "5vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3"];
+  const recorded = async () => (await pool.query("SELECT tx_digest, privy_did FROM presale_outcomes")).rows;
+  try {
+    await executed(lost);
+    await executed(old, { at: later(-7 * day) });
+    await executed(claim, { intent: "claim" });
+    await executed(failed, { status: "failure" });
+    await pass(later(30_000));
+    assert.deepEqual(asked, [], "the request that sent it may still be recording it");
+    await pass(later(120_000));
+    await pass(later(6 * day));
+    assert.deepEqual([asked, await recorded()], [[lost, lost], []], "only that one, for as long as it fails");
+    holds = true;
+    // Two servers can find it in the same minute.
+    await Promise.all([pass(later(6 * day)), pass(later(6 * day))]);
+    assert.deepEqual(await recorded(), [{ tx_digest: lost, privy_did: "did:privy:unrecorded" }]);
+    asked.length = 0;
+    await pass(later(6 * day));
+    assert.deepEqual(asked, [], "and nobody asks again");
+    const { rows } = await pool.query("SELECT indexdef FROM pg_indexes WHERE indexname = 'presale_sponsor_reservations_executed_buys'");
+    assert.equal(rows.length, 1, "the pass reads by its own index");
   } finally {
     await pool.end();
     await database.drop();

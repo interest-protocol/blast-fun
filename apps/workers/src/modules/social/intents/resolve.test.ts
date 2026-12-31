@@ -120,10 +120,10 @@ test("T-026-AC-4 (AC-101): one digest gives at most one attribution and one stat
   assert.match(INTENT_STATEMENTS.apply, /resolved_at = now\(\)/);
 });
 
-test("T-026-AC-6 (AC-099): expiry deletes pending intents 24 h old, and sweeps at most every 10 minutes", () => {
+test("T-026-AC-6 (AC-099): expiry deletes pending intents once they can no longer land, and sweeps at most every 10 minutes", () => {
   assert.match(INTENT_STATEMENTS.expire, /DELETE FROM social_intents WHERE status = 'pending'/);
   // The cutoff compares against the column, so the partial index range-scans it.
   assert.match(INTENT_STATEMENTS.expire, /registered_at < to_timestamp\(\$1::numeric \/ 1000\)/);
-  assert.equal(INTENT_EXPIRY_MS, 86_400_000);
+  assert.equal(INTENT_EXPIRY_MS, 60 * 3_600_000);
   assert.equal(INTENT_EXPIRY_EVERY_MS, 600_000);
 });

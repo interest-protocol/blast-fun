@@ -419,7 +419,23 @@ test("T-026-AC-6 (AC-169): an intent resolves in the pass after its activity row
     assert.equal((await attributions()).length, 1);
   }));
 
-test("T-026-AC-6 (AC-099, AC-130): a 25-hour-old pending intent is deleted, and no worker line carries a why", { skip }, (context) =>
+test("regression: a commit is never called expired while the indexer is behind the time it can land in", { skip }, () =>
+  withDatabase(async ({ admin, intent, statuses, worker }) => {
+    // Its day was up by the clock on the wall, final for good, while the chain read had not come to it yet.
+    const sent = "InBehind".padEnd(44, "1");
+    await intent({ digest: sent, account: A.nova, registeredMs: NOW - 61 * HOUR });
+    await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline IN ('market', 'presale')", [NOW - 2 * HOUR]);
+    let now = NOW;
+    const running = worker(() => now);
+    await pass(running);
+    assert.deepEqual((await statuses()).map(({ status }) => status), ["pending"]);
+    await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline IN ('market', 'presale')", [NOW]);
+    now += 11 * MINUTE;
+    await pass(running);
+    assert.deepEqual(await statuses(), []);
+  }));
+
+test("T-026-AC-6 (AC-099, AC-130): a pending intent is deleted once its transaction can no longer land, and no worker line carries a why", { skip }, (context) =>
   withDatabase(async ({ admin, intent, lines, statuses, story, worker }) => {
     const secret = "secret-why-text-4b2e";
     const consoleLines: string[] = [];
@@ -432,10 +448,10 @@ test("T-026-AC-6 (AC-099, AC-130): a 25-hour-old pending intent is deleted, and 
     const fresh = activity({ digest: "InFresh".padEnd(44, "1"), actor: W.nova });
     // The stale one's transaction never appeared: nothing can resolve it.
     await seedChainRead(admin, { activity: [fresh] });
-    await intent({ digest: stale.digest, account: A.nova, why: `${secret} stale`, registeredMs: NOW - 25 * HOUR });
+    await intent({ digest: stale.digest, account: A.nova, why: `${secret} stale`, registeredMs: NOW - 61 * HOUR });
     await intent({ digest: fresh.digest, account: A.nova, source: story.ids.kaiWhyCommit, why: `${secret} fresh` });
-    // A pending intent registered 23 hours ago is kept: the window is 24.
-    await intent({ digest: "InKept".padEnd(44, "1"), account: A.nova, why: `${secret} kept`, registeredMs: NOW - 23 * HOUR });
+    // A day later its commit can still land: the window is 60 hours.
+    await intent({ digest: "InKept".padEnd(44, "1"), account: A.nova, why: `${secret} kept`, registeredMs: NOW - 59 * HOUR });
 
     assert.deepEqual(await pass(worker(() => NOW)), { resolved: 1, rejected: 0, late: 0 });
     assert.deepEqual(
@@ -502,8 +518,8 @@ test("R3-27 (migration 0085): the worker settles each logged commit from the cha
     }
     await intent({ digest: late.digest, account: A.nova, registeredMs: NOW - 5 * MINUTE + 31_000 });
     await logCommit(late.digest, A.nova, NOW - 5 * MINUTE + 31_000);
-    await intent({ digest: lost, account: A.nova, registeredMs: NOW - 25 * HOUR });
-    await logCommit(lost, A.nova, NOW - 25 * HOUR);
+    await intent({ digest: lost, account: A.nova, registeredMs: NOW - 61 * HOUR });
+    await logCommit(lost, A.nova, NOW - 61 * HOUR);
     await admin.query(
       "UPDATE social_transactions SET state = 'failed', failure_code = 'rejected', settled_at_ms = $2 WHERE digest = $1",
       [settled.digest, NOW - 4 * MINUTE],
@@ -523,7 +539,7 @@ test("R3-27 (migration 0085): the worker settles each logged commit from the cha
     assert.equal(rows.get(late.digest)?.settled_at_ms, String(NOW - 5 * MINUTE + 31_000));
     // Another wallet's transaction is not this account's.
     assert.deepEqual(rows.get(theirs.digest), { digest: theirs.digest, state: "failed", failure_code: "mismatch", settled_at_ms: String(theirs.timestamp_ms) });
-    // Never seen in 24 hours: expired, and its intent is gone.
+    // Never seen while it could land: expired, and its intent is gone.
     assert.equal(rows.get(lost)?.state, "failed");
     assert.equal(rows.get(lost)?.failure_code, "expired");
     // A row already settled stays as it was; no row is ever invented.

@@ -132,8 +132,8 @@ const ATTRIBUTION_SQL = `INSERT INTO social_attributions
 const APPLY_SQL = "UPDATE social_intents SET status = $2, resolved_at = now() WHERE tx_digest = $1 AND status = 'pending'";
 
 /**
- * Still pending 24 hours after it was registered: deleted, so nothing resolves
- * it by accident later (AC-099).
+ * Still pending once its transaction can no longer land (`INTENT_EXPIRY_MS`):
+ * deleted, so nothing resolves it by accident later (AC-099).
  *
  * The cutoff is compared against the column, not against a derived epoch, so
  * `social_intents_pending_idx` range-scans it: the sweep then costs what it
@@ -143,8 +143,8 @@ const EXPIRE_SQL = "DELETE FROM social_intents WHERE status = 'pending' AND regi
 
 /**
  * Before they go, the expiring commits' rows in the transaction log (R3-27)
- * are settled `failed` / `expired`: the transaction never appeared on chain in
- * 24 hours (a refused signature after registration, or an abort, which emits
+ * are settled `failed` / `expired`: the transaction never appeared on chain
+ * while it could land (a refused signature after registration, or an abort, which emits
  * no event). The same pending slice as `EXPIRE_SQL` by the same index, then
  * one lookup each by the log's `(account_id, idempotency_key)` key; a row
  * already settled, or none at all, is left alone.
@@ -350,12 +350,14 @@ export const INTENT_EXPIRY_EVERY_MS = 10 * 60_000;
 
 async function expiryStep(
   tx: ModuleTransaction<"social">,
-  nowMs: number,
+  { nowMs, indexedMs }: Readonly<{ nowMs: number; indexedMs: number }>,
   lastRun: Readonly<{ at: number }> | null,
 ): Promise<Readonly<{ report: SocialWorkerStepReport; at: number }>> {
   if (lastRun !== null && nowMs - lastRun.at < INTENT_EXPIRY_EVERY_MS) return { report: {}, at: lastRun.at };
-  await tx.write("social_transactions", EXPIRE_LOG_SQL, [nowMs - INTENT_EXPIRY_MS, nowMs]);
-  await tx.write("social_intents", EXPIRE_SQL, [nowMs - INTENT_EXPIRY_MS]);
+  // An indexer that is behind may not have shown the transaction yet.
+  const cutoff = Math.min(nowMs, indexedMs) - INTENT_EXPIRY_MS;
+  await tx.write("social_transactions", EXPIRE_LOG_SQL, [cutoff, nowMs]);
+  await tx.write("social_intents", EXPIRE_SQL, [cutoff]);
   return { report: {}, at: nowMs };
 }
 
@@ -373,11 +375,10 @@ export function intentSteps(
     },
     {
       name: "intent-expiry",
-      // No chain data: expiry is 24 hours of wall clock since the registration.
-      pipeline: null,
-      async run(tx, _bounds, context) {
+      pipeline: "presale" as const,
+      async run(tx, bounds, context) {
         const cursor = await readStepCursor<Readonly<{ at: number }>>(tx, "intent-expiry");
-        const { report, at } = await expiryStep(tx, context.now(), cursor);
+        const { report, at } = await expiryStep(tx, { nowMs: context.now(), indexedMs: bounds!.timestampMs }, cursor);
         if (cursor === null || at !== cursor.at) await writeStepCursor(tx, "intent-expiry", { at });
         return report;
       },
