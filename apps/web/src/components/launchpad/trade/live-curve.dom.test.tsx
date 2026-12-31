@@ -173,6 +173,29 @@ test("only the side on screen counts, and a finished trade on the other side doe
   assert.notEqual(page.text(), before);
 });
 
+test("a trade told just before that first look is looked for again when the node is behind", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  wait();
+  await page.told();
+  const reads = page.reads.n;
+  await page.type("");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await page.type("1");
+  await page.told();
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
+  buyBySomeoneElse(page);
+  const before = page.text();
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 2, "the answer had no change in it, so that trade gets one more look");
+  assert.notEqual(page.text(), before);
+});
+
 test("a closed panel stops the read it left out, and reads again when it opens", async (t) => {
   const page = await mount(t);
   await page.type("1");

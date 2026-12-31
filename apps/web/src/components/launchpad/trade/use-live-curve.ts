@@ -42,6 +42,7 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
     if (!shown || !live || coin === null) return;
     let reading: AbortController | null = null;
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let catchUp: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     let missed: FreshnessHint | undefined;
     let repeated: FreshnessHint | undefined;
@@ -53,6 +54,8 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
         missed = hint ?? missed;
         return;
       }
+      // The gate keeps this trade for the same moment, and knows which one to look for.
+      if (hint) clearTimeout(catchUp);
       if (!gate.admit(hint)) return;
       const read = new AbortController();
       timeout = setTimeout(() => read.abort(), READ_TIMEOUT_MS);
@@ -69,7 +72,7 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
     }
     // A trade may have been missed while nothing was priced: the first look is as soon as the gap allows.
     const wait = readAt + NEW_POSTS_MIN_GAP_MS - Date.now();
-    const catchUp = wait > 0 ? setTimeout(look, wait) : undefined;
+    catchUp = wait > 0 ? setTimeout(look, wait) : undefined;
     if (wait <= 0) look();
     const off = liveFreshness("curve-quote", NEW_POSTS_POLL_MS, (hint) => hint.cause !== "hint" || coinKey(hint.trade?.coinType) === coin).subscribe(look);
     return () => {
