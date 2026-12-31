@@ -1423,7 +1423,7 @@ How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked windo
 | `coin-flow-day` | A listed coin with a count of its day alone | both |
 | `coin-flow-day-priced` | A launch's day in dollars, some of it without a price, until its windows are sent | both |
 | `coin-flow-day-quiet` | A listed coin nobody traded today keeps its block | both |
-| `coin-flow-unpriced` | A trade without a price: the bar weighs trades, and says so | both |
+| `coin-flow-unpriced` | A day with a trade without a price has no net and no bar | both |
 | `coin-flow-dated` | A quiet coin: yesterday's count says its day, and the windows it has outlived are dashes | both |
 | `coin-flow-quote` | A coin priced in another coin than SUI | both |
 | `coin-flow-large` | The largest moves and figures | both |

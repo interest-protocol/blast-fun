@@ -2,7 +2,7 @@
 export const FLOW_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type FlowWindow = (typeof FLOW_WINDOWS)[number];
 
-/** Dollars on each side, as they are written. Null on a side with a trade nobody priced: a sum of the others is not that side. */
+/** Dollars on each side, as they are written, or null. Without a `net` some of the trades have no price, and are not in them. */
 export type FlowDollars = Readonly<{
   boughtText: string | null; soldText: string | null;
   /** Both sides against each other, as they size the bar, and bought less sold with its own sign: "Net +$4.1K". Null unless both are known. */
@@ -16,13 +16,11 @@ export type FlowDollars = Readonly<{
 export type FlowReading = Readonly<{
   /** The price's move, in basis points. Absent where the window stands alone, without its button. */
   move?: number | null;
-  /** Null beside `dollars` where only the wallets on each side are counted. */
+  /** Null beside `dollars` where only those are known. */
   trades: Readonly<{ buys: number; sells: number }> | null | undefined;
   dollars?: FlowDollars | null;
   /** How many of the trades nobody priced: a side with one of them has no dollars. */
   unpriced?: number;
-  /** The dollars are of the trades that have a price, and others do not. */
-  partial?: boolean;
   /** When the server counted, "09:05", or "30 Dec" once that is not today. The figures always come with it, and it stays when they have outlived the window. */
   asOf?: string;
 }>;

@@ -137,6 +137,7 @@ test("a launch nobody traded in a day shows no buys and sells from its own read,
     return { state: () => "live", ready: () => true, stop: () => {} };
   });
   const container = document.createElement("div");
+  container.dataset.blastUi = "";
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
@@ -151,7 +152,7 @@ test("a launch nobody traded in a day shows no buys and sells from its own read,
     <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
   </LiveScreen></QueryProvider></AppRouterContext>));
   const spoken = () => container.querySelector("[data-coin-flow] [aria-label^='Last']")?.getAttribute("aria-label") ?? "";
-  await waitFor(() => /as of \d\d:\d\d: 0 buys, \$0, 0 sells, \$0, Net \$0$/.test(spoken()), "the zeros of its own read");
+  await waitFor(() => /as of \d\d:\d\d: bought \$0, sold \$0, Net \$0$/.test(spoken()), "the zeros of its own read");
   const checkpoint = provenance.checkpoint! + 1;
   const window = { buys: 1, sells: 0, trades: 1, volume_usd: "12.5", buy_usd: "12.5", sell_usd: "0", unpriced: 0, buyers: 1, sellers: 0, change_bps: null };
   await act(async () => {
@@ -160,7 +161,12 @@ test("a launch nobody traded in a day shows no buys and sells from its own read,
         lifecycle: "live", windows: { "5m": window, "1h": window, "6h": window, "24h": window } });
     }
   });
-  await waitFor(() => /: 1 buys, \$12\.50, 0 sells, \$0, Net \+\$12\.50$/.test(spoken()), "the first trade's own message");
+  await waitFor(() => /: bought \$12\.50, sold \$0, Net \+\$12\.50$/.test(spoken()), "the first trade's own message");
+  const line = container.querySelector<HTMLElement>("[data-coin-flow] [aria-label^='Last']")!;
+  await act(async () => line.click());
+  await waitFor(() => /Dollars bought and sold over the 24 hours up to/.test(document.body.textContent ?? ""), "the day's note", 5_000);
+  assert.match(document.body.textContent!, /The bar compares dollars bought with dollars sold\.Net \+\$12\.50/);
+  assert.doesNotMatch(document.body.textContent!, /wallets? bought/, "no count that Home's day lacks");
 });
 
 test("a listed coin's first answer decides the block's place for the next page, and a page without one decides nothing", async (t) => {

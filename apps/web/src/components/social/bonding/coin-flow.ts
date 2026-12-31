@@ -69,7 +69,7 @@ function pricedSide(amounts: HomeCoin["activity"]["bought"]) {
 }
 
 /**
- * Home's own day of a coin: the dollars and the traders on each side, of the trades that have a price. It is what Blast knows
+ * Home's own day of a coin: the dollars on each side, of the trades that have a price. It is what Blast knows
  * until the stream has a whole day, so nobody waits for a trade to see it. Without a price on every trade it has no net:
  * the trades left out could turn its sign. Neither has one so small that rounding could: Home rounds each coin paid with to
  * a cent, up to half a cent off. Null without a dollar on either side.
@@ -81,10 +81,10 @@ function pricedDay(activity: HomeCoin["activity"] | null | undefined, now: numbe
   const whole = bought.whole && sold.whole;
   const sure = Math.round(Math.abs(bought.usd - sold.usd) * 100) * 2 >= activity.bought.length + activity.sold.length;
   return {
-    trades: null, partial: !whole, asOf: countedAt(activity.to_ms, now),
+    trades: null, asOf: countedAt(activity.to_ms, now),
     dollars: {
       boughtText: bought.text, soldText: sold.text, net: whole ? { bought: bought.usd, sold: sold.usd, text: sure ? netText(bought.usd, sold.usd) : "" } : null,
-      buyers: activity.buyers, sellers: activity.sellers, pricedIn: null,
+      buyers: null, sellers: null, pricedIn: null,
     },
   };
 }
@@ -122,24 +122,14 @@ function newestWindows({ stats, quiet }: Pick<Known, "stats" | "quiet">): Counte
   return quiet ? quietWindows(quiet) : null;
 }
 
-/** Whether Home's day, which sends cents, and an answer's have the same dollars on both sides: up to half a cent off for each coin paid with. */
-function sameDollars({ dollars }: FlowReading, day: FlowDollars | null, amounts: number): boolean {
-  const [home, sent] = [dollars?.net, day?.net];
-  if (!home || !sent) return false;
-  return [home.bought - sent.bought, home.sold - sent.sold].every((off) => Math.round(Math.abs(off) * 200) <= amounts);
-}
-
 /**
  * Whether Home's day stands in place of an answer's. The later of the two does: trades leave a day without a new one coming.
- * Where they say the same, the answer stays, since it counts the trades as well. An older one of Home stands only for a day
- * that the answer has no dollars for; a server that prices each trade by itself then says which side is short.
+ * An older one of Home stands only for a day that the answer has no net for.
  */
-function homeLeads(home: FlowReading, { bought, sold, to_ms: to }: HomeCoin["activity"], { windows, asOfMs }: Counted, now: number): boolean {
+function homeLeads({ to_ms: to }: HomeCoin["activity"], { windows, asOfMs }: Counted, now: number): boolean {
   const day = windows["24h"];
   if (day.buys === null || day.sells === null || now - asOfMs > WINDOW_MS["24h"]) return true;
-  const dollars = dollarsOf(day, false, "");
-  if (to > asOfMs) return !sameDollars(home, dollars, bought.length + sold.length);
-  return day.buys + day.sells > 0 && !dollars?.net && (!home.partial || !day.ownRates);
+  return to > asOfMs || (day.buys + day.sells > 0 && !dollarsOf(day, false, "")?.net);
 }
 
 type Known = Readonly<{
@@ -165,7 +155,7 @@ export function flowOf({ stats, quote, activity, day, onCurve = false, quiet, wa
   const home = now === null ? null : pricedDay(activity, now);
   if (counted && now !== null) {
     const sent = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, onCurve, now, quote)])) as Record<FlowWindow, FlowReading>;
-    if (!home || !homeLeads(home, activity!, counted, now)) return sent;
+    if (!home || !homeLeads(activity!, counted, now)) return sent;
     // Each window says its own time. Those of an answer from before the newest trade are out of date. The day keeps the message's move, for a page that has none of its own.
     if ((activity!.latest_ms ?? 0) <= counted.asOfMs && SHORTER.some((window) => sent[window].trades)) return { ...sent, "24h": { ...home, move: sent["24h"].move } };
   }

@@ -179,8 +179,8 @@ const activityOf = (over: object = {}) => ({
   scope: "pool", window: "24h", from_ms: NOW - 24 * HOUR, to_ms: NOW - MINUTE, participants: 14, events: 33, buyers: 11, sellers: 6, backers: 0, claimers: 0,
   bought: [paid("127.29")], sold: [paid("210.66")], committed: [], latest_ms: NOW - HOUR, preview: [], ...over,
 }) as unknown as NonNullable<Parameters<typeof flowOf>[0]["activity"]>;
-const HOME_DAY = { "24h": { trades: null, partial: false, asOf: clock(NOW - MINUTE), dollars: {
-  boughtText: "$127.29", soldText: "$210.66", net: { bought: 127.29, sold: 210.66, text: "Net \u2212$83.37" }, buyers: 11, sellers: 6, pricedIn: null,
+const HOME_DAY = { "24h": { trades: null, asOf: clock(NOW - MINUTE), dollars: {
+  boughtText: "$127.29", soldText: "$210.66", net: { bought: 127.29, sold: 210.66, text: "Net \u2212$83.37" }, buyers: null, sellers: null, pricedIn: null,
 } } };
 
 // Reviewed at 51ab8b09c: the page lost the day's dollars that blast.fun shows, until a trade brought the first message.
@@ -201,8 +201,7 @@ test("the day is of the later answer, and the shorter windows are the message's"
   assert.deepEqual(flow({ activity, stats: message(empty, { timestamp_ms: NOW - HOUR }) }), besides(message(empty, { timestamp_ms: NOW - HOUR })), "an empty day from before the trades");
   assert.equal(flow({ activity, stats: message(empty) })["24h"]!.trades?.buys, 0, "a newer empty day stands");
   const short = activityOf({ sold: [paid("142.36"), paid(null)] });
-  assert.deepEqual(Object.keys(flow({ activity: short, stats: message({ ...LISTED, sell_usd: null, unpriced: 1 }) })), [...FLOW_WINDOWS], "where Home lacks a price too, the server that says which side is short");
-  assert.equal(flow({ activity: short, stats: message(undollared, { lifecycle: "migrated" }) })["24h"]!.partial, true, "not one without dollars");
+  for (const sent of [{ ...LISTED, sell_usd: null, unpriced: 1 }, undollared]) assert.equal(flow({ activity: short, stats: message(sent) })["24h"]!.dollars!.soldText, "$142.36", "also where Home lacks a price too: the day stays of one count");
   assert.deepEqual(flow({ activity: activityOf({ to_ms: NOW }), stats: message(LAUNCH, { timestamp_ms: NOW - 25 * HOUR }) })["24h"]!.asOf, clock(NOW), "nor behind a message that is over");
   // Reviewed at 61fb0238f: $10 bought and $15 sold went back to an older message's $10 and $1, a net of +$9.
   const traded = activityOf({ latest_ms: NOW - HOUR + 1 });
@@ -214,8 +213,6 @@ test("the day is of the later answer, and the shorter windows are the message's"
   assert.deepEqual([rolled["24h"]!.dollars!.net!.text, rolled["24h"]!.asOf], ["Net \u2212$5", clock(NOW - MINUTE)]);
   assert.deepEqual({ ...rolled, "24h": undefined }, { ...flow({ stats: noon }), "24h": undefined }, "the other windows stay, with their own time");
   assert.deepEqual(later("10.00", "15.00", NOW - 6 * MINUTE), flow({ stats: noon }), "an earlier read of Home");
-  assert.deepEqual(later("30.00"), flow({ stats: noon }), "the same dollars: the message counts the trades too");
-  assert.equal(later("30.02")["24h"]!.trades, null, "a cent and more is another day");
   assert.deepEqual(flow({ activity: traded, quiet: { checkpoint: 1, atMs: NOW - HOUR } }), HOME_DAY, "traded after the launch's own empty day");
   assert.equal(flow({ activity, quiet: { checkpoint: 1, atMs: NOW } })["24h"]!.trades?.buys, 0);
 });
@@ -227,8 +224,8 @@ test("Home's day has a net only with a price on every trade, and is not used wit
     // An amount without dollars is not priced, whatever it says of itself.
     [{ sold: [paid("142.36"), paid(null, true)] }, ["$127.29", "$142.36"]],
   ] as const) {
-    const { partial, dollars } = flow({ activity: activityOf(over) })["24h"]!;
-    assert.deepEqual([partial, dollars!.net, dollars!.boughtText, dollars!.soldText], [true, null, ...texts]);
+    const { dollars } = flow({ activity: activityOf(over) })["24h"]!;
+    assert.deepEqual([dollars!.net, dollars!.boughtText, dollars!.soldText], [null, ...texts]);
   }
   // Reviewed at 61fb0238f: two coins paid with, $1.0149 each, against $1.0051 and $1.0151, which Home sends in cents: "Net −$0.01" was +$0.01.
   const net = (bought: string[], sold: string[]) => flow({ activity: activityOf({ bought: bought.map((usd) => paid(usd)), sold: sold.map((usd) => paid(usd)) }) })["24h"]!.dollars!.net!;

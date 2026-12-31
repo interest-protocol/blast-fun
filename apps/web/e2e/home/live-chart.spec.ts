@@ -117,13 +117,14 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openLive(t, frame, { counted: false });
     const block = page.locator("[data-coin-flow]:visible").first();
     const [text, box] = [await block.innerText(), await block.boundingBox()];
-    assert.match(text.replaceAll(/\s+/g, " "), /^Last 24 hours as of \S+ Buyers \d+ \$\S+ Net \S+ Sellers \d+ \$\S+$/, "Home's day, and nothing made up from the trade");
+    assert.match(text.replaceAll(/\s+/g, " "), /^Last 24 hours as of \S+ Bought \$\S+ Net \S+ Sold \$\S+$/, "Home's day, and nothing made up from the trade");
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
     await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
     await page.waitForTimeout(400);
     assert.equal(await block.innerText(), text);
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
-    await page.waitForFunction(() => [...document.querySelectorAll("[data-coin-flow]")].some((flow) => /Buys 1\$.*Sells 2/.test(flow.textContent!)));
+    await block.getByRole("group", { name: "Window" }).waitFor();
+    assert.match((await block.innerText()).replaceAll(/\s+/g, " "), / Bought \$\S+ Net \S+ as of \S+ Sold \$\S+$/, "the day keeps its names when the server's count comes");
     assert.deepEqual(await block.boundingBox(), box, "the server's count fills the places that were held");
   });
 }
@@ -137,7 +138,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const below = page.locator(frame === "phone" ? '[aria-label="Market overview"]' : '[aria-label="Trade direction"]').first();
     await Promise.all([block, below].map((one) => one.waitFor({ timeout: 30_000 })));
     const place = await below.boundingBox();
-    await page.waitForFunction(() => /Buyers \d/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""), null, { timeout: 30_000 });
+    await page.waitForFunction(() => /Bought\$/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""), null, { timeout: 30_000 });
     assert.deepEqual(await below.boundingBox(), place);
   });
 

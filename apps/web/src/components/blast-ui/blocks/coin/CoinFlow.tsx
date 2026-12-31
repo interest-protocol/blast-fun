@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -21,41 +21,54 @@ function Move({ move }: Pick<FlowReading, "move">) {
   return <span className={styles.move} data-direction={move === null ? undefined : priceDirection(move)}>{move === null ? NO_VALUE : shortChange(move)}</span>;
 }
 
-/** Buys' share of the window: of its dollars when both sides have them, of its trades otherwise. Null with nothing to weigh. */
-function buyShare({ dollars, trades }: FlowReading): number | null {
+/** Dollars that some trades are missing from: nobody knows how far. */
+const isShort = ({ dollars }: FlowReading) => Boolean(dollars && !dollars.net);
+
+/** Buys' share of the window: of its dollars when both sides have them, of its trades otherwise. Null with nothing to weigh. The day is about its dollars, so with some of them missing it has no bar. */
+function buyShare(window: FlowWindow, reading: FlowReading): number | null {
+  const { dollars, trades } = reading;
+  if (window === "24h" && isShort(reading)) return null;
   const [buy, sell] = dollars?.net ? [dollars.net.bought, dollars.net.sold] : [trades?.buys ?? 0, trades?.sells ?? 0];
   return buy + sell > 0 ? (buy / (buy + sell)) * 100 : null;
 }
 
-/** The two sides mirror each other: each label at its own edge with its trades, and their dollars under them. A dash is the side that lacks them beside one that does not. */
-function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string | null; side: "up" | "down" }>) {
-  return <span className={styles.side} data-side={side}>
-    <span>{label} {trades === undefined ? <SkeletonText>000</SkeletonText> : <b>{trades === null ? NO_VALUE : count(trades)}</b>}</span>
-    <span>{dollars === null ? NO_VALUE : dollars}</span>
-  </span>;
+/** The two sides mirror each other: each name at its own edge, and its figure under it. */
+function Side({ children, under, side }: Readonly<{ children: ReactNode; under: ReactNode; side: "up" | "down" }>) {
+  return <span className={styles.side} data-side={side}><span>{children}</span><span>{under}</span></span>;
 }
 
-const PARTIAL = "Some trades have no price";
+/** How many trades a side has. A dash beside dollars is the side that lacks them. */
+const tradesOf = (trades: number | null | undefined) => trades === undefined ? <SkeletonText>000</SkeletonText> : <b>{trades === null ? NO_VALUE : count(trades)}</b>;
+const dollarText = (dollars: string | null | undefined) => dollars === null ? NO_VALUE : dollars;
 
-/** The two sides as they are counted: by trades, or by wallets where an answer has the dollars and only those. */
-function sidesOf({ trades, dollars }: FlowReading) {
-  const byWallet = trades === null && Boolean(dollars);
-  return {
-    up: byWallet ? { label: "Buyers", count: dollars!.buyers } : { label: "Buys", count: trades && trades.buys },
-    down: byWallet ? { label: "Sellers", count: dollars!.sellers } : { label: "Sells", count: trades && trades.sells },
-  };
+/** What a side of the day comes to: its dollars, or its trades where the whole day has none. */
+function dayAmount(trades: number | null | undefined, dollars: string | null | undefined) {
+  if (dollars !== undefined) return <b>{dollarText(dollars)}</b>;
+  return trades === undefined ? <SkeletonText>$00.0K</SkeletonText> : <b>{trades === null ? NO_VALUE : tradeCount(trades, count)}</b>;
+}
+const tradeCount = (trades: number, written: (trades: number) => string = qty) => `${written(trades)} ${trades === 1 ? "trade" : "trades"}`;
+
+/**
+ * One side of the picked window. The day comes from Home's count and from the coin's own message in turn, whichever is
+ * later, and only the dollars are in both. So its names never change, and it says no count that the next answer may lack.
+ */
+function sideOf(window: FlowWindow, { trades, dollars }: FlowReading, side: "up" | "down") {
+  const [name, dayName, traded, amount] = side === "up"
+    ? ["Buys", "Bought", trades && trades.buys, dollars?.boughtText] as const
+    : ["Sells", "Sold", trades && trades.sells, dollars?.soldText] as const;
+  if (window === "24h") return <Side side={side} under={dayAmount(traded, amount)}>{dayName}</Side>;
+  return <Side side={side} under={dollarText(amount)}>{name} {tradesOf(traded)}</Side>;
 }
 
 const countedTo = (tracked: boolean) => `the time Blast counted to${tracked ? ", in the pools Blast tracks" : ""}`;
 
-/** The same for a day known in dollars and traders alone, as Home counts them. */
-function walletNote(window: FlowWindow, { partial, asOf }: FlowReading, { net }: FlowDollars, tracked: boolean): readonly string[] {
+/** The day in dollars, the same for each answer it can come from. */
+function dayNote(reading: FlowReading, dollars: FlowDollars, tracked: boolean): readonly string[] {
   return [
-    `Dollars bought and sold over the ${WINDOW_WORDS[window]} up to ${asOf}, ${countedTo(tracked)}.`,
-    partial ? `${PARTIAL}, so their dollars are left out and no net is shown.` : "",
-    net?.text ?? "",
-    "Wallets linked to one account count as one buyer or seller. Trades under a cent add dollars, not buyers or sellers.",
-  ].filter(Boolean);
+    `Dollars bought and sold over the ${WINDOW_WORDS["24h"]} up to ${reading.asOf}, ${countedTo(tracked)}.`,
+    isShort(reading) ? "Some trades have no price, so their dollars are left out and no net is shown." : "The bar compares dollars bought with dollars sold.",
+    ...dollarFacts({ ...dollars, buyers: null, sellers: null }, reading.asOf),
+  ];
 }
 
 const missingNote = (window: FlowWindow, asOf: string | undefined): readonly string[] =>
@@ -65,9 +78,10 @@ const missingNote = (window: FlowWindow, asOf: string | undefined): readonly str
 function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): readonly string[] {
   const { trades, dollars, unpriced, asOf } = reading;
   if (trades === undefined) return ["Reading buys and sells."];
-  if (!trades) return dollars ? walletNote(window, reading, dollars, tracked) : missingNote(window, asOf);
+  if (!trades && !dollars) return missingNote(window, asOf);
   const over = `Buys and sells over the ${WINDOW_WORDS[window]} up to ${asOf}, ${countedTo(tracked)}.`;
-  if (!trades.buys && !trades.sells) return [over, "There were none."];
+  if (trades?.buys === 0 && trades.sells === 0) return [over, "There were none."];
+  if (window === "24h" && dollars) return dayNote(reading, dollars, tracked);
   return [
     over,
     dollars?.net ? "The bar compares dollars bought with dollars sold."
@@ -78,9 +92,9 @@ function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): r
 
 const wallets = (count: number, did: string) => `${qty(count)} ${count === 1 ? "wallet" : "wallets"} ${did}`;
 
-/** When it was counted. Dollars all at one price say which, with that time. */
-function counted({ asOf }: FlowReading, dollars: FlowDollars | null | undefined) {
-  return asOf && (dollars?.pricedIn ? `at the ${asOf} ${dollars.pricedIn} price` : `as of ${asOf}`);
+/** When it was counted. Dollars all at one price say which, with that time; the day leaves that to its note. */
+function counted(window: FlowWindow, { asOf, dollars }: FlowReading) {
+  return asOf && (window !== "24h" && dollars?.pricedIn ? `at the ${asOf} ${dollars.pricedIn} price` : `as of ${asOf}`);
 }
 
 /** What stands behind the dollars: their net, the price they use, and the wallets on each side. */
@@ -104,19 +118,20 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 
 const spokenDollars = (text: string | null | undefined) => text === null ? "dollars not known" : text;
 
-const people = (count: number | null, one: string) => `${qty(count ?? 0)} ${one}${count === 1 ? "" : "s"}`;
-
-const spokenWallets = ({ partial }: FlowReading, { buyers, sellers, boughtText, soldText, net }: FlowDollars) =>
-  [people(buyers, "buyer"), spokenDollars(boughtText), people(sellers, "seller"), spokenDollars(soldText), net?.text, partial && "some trades have no price"].filter(Boolean).join(", ");
+/** Both sides of the day in words. */
+const spokenDay = ({ boughtText, soldText, net }: FlowDollars) =>
+  [`bought ${spokenDollars(boughtText)}`, `sold ${spokenDollars(soldText)}`, net ? net.text : "some trades have no price"].filter(Boolean).join(", ");
 
 /** The line as it is read out. */
 function spoken(window: FlowWindow, reading: FlowReading): string {
   const { trades, dollars } = reading;
-  const time = reading.asOf && `as of ${reading.asOf}${dollars?.pricedIn ? `, in dollars ${counted(reading, dollars)}` : ""}`;
-  if (!trades && dollars) return `Last ${WINDOW_WORDS[window]}, ${time}: ${spokenWallets(reading, dollars)}`;
+  const isDay = window === "24h";
+  const time = reading.asOf && `as of ${reading.asOf}${!isDay && dollars?.pricedIn ? `, in dollars ${counted(window, reading)}` : ""}`;
+  const last = `Last ${WINDOW_WORDS[window]}${time ? `, ${time}` : ""}: `;
+  if (isDay && dollars) return last + spokenDay(dollars);
   if (!trades) return trades === undefined ? "Reading buys and sells" : `Buys and sells not known${time ? `, ${time}` : ""}`;
-  const sides = [`${qty(trades.buys)} buys`, spokenDollars(dollars?.boughtText), `${qty(trades.sells)} sells`, spokenDollars(dollars?.soldText), dollars?.net ? dollars.net.text : buyShare(reading) !== null && "by trades"];
-  return `Last ${WINDOW_WORDS[window]}${time ? `, ${time}` : ""}: ${sides.filter(Boolean).join(", ")}`;
+  const sides = [`${qty(trades.buys)} buys`, spokenDollars(dollars?.boughtText), `${qty(trades.sells)} sells`, spokenDollars(dollars?.soldText), dollars?.net ? dollars.net.text : buyShare(window, reading) !== null && "by trades"];
+  return last + sides.filter(Boolean).join(", ");
 }
 
 /**
@@ -134,9 +149,8 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const reading = picked && model[picked];
   if (!reading) return null;
   const { dollars } = reading;
-  const { up, down } = sidesOf(reading);
-  const time = counted(reading, dollars);
-  const share = buyShare(reading);
+  const time = counted(picked, reading);
+  const share = buyShare(picked, reading);
   const note = flowNote(picked, reading, tracked);
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
     {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window">
@@ -144,12 +158,12 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
     </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>
-        <Side label={up.label} side="up" trades={up.count} dollars={dollars?.boughtText} />
+        {sideOf(picked, reading, "up")}
         <span className={styles.middle}>
-          <span>{dollars?.net ? dollars.net.text : share !== null ? "By trades" : reading.partial && "Some unpriced"}</span>
+          <span>{dollars?.net ? dollars.net.text : share !== null ? "By trades" : isShort(reading) && "Some unpriced"}</span>
           <span>{windows.length > 1 && time}</span>
         </span>
-        <Side label={down.label} side="down" trades={down.count} dollars={dollars?.soldText} />
+        {sideOf(picked, reading, "down")}
         <Bar share={share} />
       </KitPopoverTrigger>
       <KitPopoverNote side="bottom" label={note[0]!}>
