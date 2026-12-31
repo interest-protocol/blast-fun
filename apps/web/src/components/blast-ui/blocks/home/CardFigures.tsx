@@ -61,13 +61,14 @@ export function CardHeadline({ marketCap, thinCap, change, period, before, tick,
   /** Why the market cap is marked: almost no money is behind it. */
   thinCap?: string;
   change: Change | null;
-  period: string | undefined;
+  /** What the change covers; null for a gain, which has no window. */
+  period: string | undefined | null;
   before: Readonly<{ marketCap?: string; change?: string }>;
   tick: number;
   /** The explained dash for a coin with no market cap read yet. */
   missing: Readonly<{ note: string }>;
-  /** The explained dash (or "New") for a change with no reading. */
-  missingChange: Readonly<{ text?: string; note: string }>;
+  /** The explained dash (or "New") for a change with no reading; null leaves its place empty. */
+  missingChange: Readonly<{ text?: string; note: string }> | null;
   /** The dash opens its reason on a press: only where the headline sits outside the card's link. */
   explain?: boolean;
   className?: string;
@@ -89,9 +90,9 @@ export function CardHeadline({ marketCap, thinCap, change, period, before, tick,
             text={change.text}
             tick={tick}
           />
-          <span className={styles.window}>{shortPeriod(period)}</span>
+          {period === null ? null : <span className={styles.window}>{shortPeriod(period)}</span>}
         </span>
-      ) : <NoFigure className={clsx(styles.missing, styles.change)} explain={explain} {...missingChange} />}
+      ) : missingChange && <NoFigure className={clsx(styles.missing, styles.change)} explain={explain} {...missingChange} />}
       <TradeRise over pop={pop} />
     </span>
   );

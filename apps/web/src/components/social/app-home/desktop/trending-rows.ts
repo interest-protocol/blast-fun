@@ -2,8 +2,9 @@
  * Trending's table rows from the Home read and its live figures.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { holdersText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
-import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { moveFigure, showsGain, spokenGain, type DesktopCoin, type QuickBuySetting, type TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
@@ -51,6 +52,12 @@ export function followedFigure(row: AppHomeCoin, figures: LiveFigures, sort: str
   }
   if (sort === "newest") return row.launched_ms ?? null;
   return rankFigure(row, figures, sort, window, nowMs);
+}
+
+/** The viewer's gain in the change column's place. */
+function gainChange(coin: DesktopCoin): TrendingChange {
+  const gain = moveFigure(coin);
+  return gain ? { ...gain, say: spokenGain(coin)! } : { text: "", dir: "flat", say: "", note: coin.held?.worth === HIDDEN_AMOUNT ? "Hidden" : "What you paid for this isn\u2019t known" };
 }
 
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {
@@ -132,7 +139,7 @@ export function trendingRow(input: TrendingRowInput): DesktopTrendingRow {
     sub: coin.age ? `${coin.symbol} · ${coin.age}` : coin.symbol,
     blast: row.launch_id !== null || row.presale_id !== null,
     price: price ? { text: price, say: priceParts(price).plain } : null,
-    c1,
+    c1: showsGain(coin) ? gainChange(coin) : c1,
     c2: trendingChange(row, other, OTHER_WINDOW[timeframe], nowMs),
     ...chartOf(input, c1, dayChange),
     volume: figures.volume.text,

@@ -117,7 +117,7 @@ const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<
 const showsPositions = ({ tab, view, columns }: HomeController, own: Readonly<{ positions: boolean }>) =>
   tab === "trending" ? own.positions : tab === "launches" && view === "list" && columns.includes("positions");
 
-/** A tab's lists, with Your coins and Live, or Traders to follow, beside them while there is room and the reader has not hidden them. */
+/** A tab's lists, with Live, or Traders to follow, beside them while there is room and the reader has it open. */
 function Beside({ tab, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ tab: DesktopHomeTab; children: ReactNode }>) {
   const Side = tab === "posts" ? ThesesSide : DesktopSide;
   const display = useContext(HomeDisplay);
@@ -277,7 +277,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} signIn={signIn} tab={tab}>
+            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} home={home} signIn={signIn} tab={tab}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.

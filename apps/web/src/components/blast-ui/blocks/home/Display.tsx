@@ -27,12 +27,12 @@ export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   return display && <Collapse className={styles.topPanel} open={display.top} keepMounted={false}><div>{children}</div></Collapse>;
 }
 
-/** Shows or hides the panels at Home's right side. It is on the page only while there is room for them. */
+/** Shows or hides the panel at Home's right side. It is on the page only while there is room for it. */
 export function SideToggle() {
   const display = use(HomeDisplay);
   if (!display) return null;
   const { side, setSide } = display;
-  return <IconButton aria-expanded={side} aria-label="Side panels" className={styles.sideToggle} onClick={() => setSide(!side)} square tone="matte">
+  return <IconButton aria-expanded={side} aria-label="Side panel" className={styles.sideToggle} onClick={() => setSide(!side)} square tone="matte">
     <PanelRightIcon paneClassName={side ? styles.pane : undefined} />
   </IconButton>;
 }

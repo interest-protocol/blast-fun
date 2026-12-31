@@ -2577,19 +2577,18 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
-### SidePanels
+### SidePanel
 
-[blocks/home/desktop/SidePanels.tsx](blocks/home/desktop/SidePanels.tsx) · examples [blocks/home/desktop/SidePanels.example.tsx](blocks/home/desktop/SidePanels.example.tsx) · `/dev/ui#blocks/home/desktop/SidePanels`
+[blocks/home/desktop/SidePanel.tsx](blocks/home/desktop/SidePanel.tsx) · examples [blocks/home/desktop/SidePanel.example.tsx](blocks/home/desktop/SidePanel.example.tsx) · `/dev/ui#blocks/home/desktop/SidePanel`
 
-Home's right side on a wide screen: what you hold and what it made you, above the trades of everyone as they land, or above the traders to follow.
+Home's right side on a wide screen: everyone's trades as they land, or the traders to follow.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `side-panels` | Your coins above Live | desktop |
-| `side-panels-visitor` | Signed out: Live takes the whole side | desktop |
-| `side-panels-loading` | Loading | desktop |
-| `side-panels-empty` | No coins yet, and nobody you follow traded | desktop |
-| `side-panels-traders` | Your coins above the week's best traders | desktop |
+| `side-panel` | Live: everyone's trades as they land | desktop |
+| `side-panel-loading` | Loading | desktop |
+| `side-panel-empty` | Nobody you follow traded | desktop |
+| `side-panel-traders` | The Theses tab: the week's best traders | desktop |
 
 ### TableColumns
 

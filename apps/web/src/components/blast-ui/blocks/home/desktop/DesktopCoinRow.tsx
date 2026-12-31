@@ -26,7 +26,7 @@ import { CoinMeta } from "../CoinMeta.tsx";
 import { useBefore } from "../use-before.ts";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { RowLinks } from "./RowLinks.tsx";
-import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { leadFigure, moveFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
@@ -140,20 +140,21 @@ function CoinRow({ holderId, pop, buyMode, coin, before, lane, firstBuy }: RowPr
 
 /**
  * The row's end column: a presale with no market yet shows its raise against the target, any other
- * coin its live market cap and change.
+ * coin its live market cap and change, or among the viewer's positions what theirs is worth and made them.
  */
 function RowFigures({ coin, before, pop }: Readonly<{ coin: DesktopCoin; before: Before; pop?: TradePop | null }>) {
   if (coin.presale && !coin.marketCap) return <SaleRaiseFigures pop={pop} presale={coin.presale} />;
   const lead = leadFigure(coin);
+  const move = moveFigure(coin);
   return (
-    <span className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
+    <span className="num lr-end" data-cap={lead?.text} data-change={Boolean(move)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
       {lead ? <span className={clsx("lr-mc", styles.cap, coin.standout?.marketCap && standout.emphasis)}>
         {coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}
         <span aria-hidden="true"><RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span>
         <TradeRise pop={pop} />
       </span> : <TradeRise pop={pop} />}
-      {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null}
+      {move ? <Delta before={before.change} className={clsx(coin.standout?.change && move.dir === "up" && standout.emphasis)} digits dir={move.dir} flash hidden period={move.period} text={move.text} tick={before.tick} /> : null}
     </span>
   );
 }

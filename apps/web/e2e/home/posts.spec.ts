@@ -9,10 +9,12 @@ import type { Locator } from "playwright-core";
 
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { aggregatorDown, alive, eventually, openHome, tickUntil, waitForDesktopToolbar, type Frame, type HomeOptions } from "../lib/home.ts";
 import { stub, STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
+const SIDE_OPEN = { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: true })) };
 
 /** One finger on the glass, as the page hears it: it lands on a line, or lifts from it. */
 const touch = (line: Locator, type: "touchstart" | "touchend") => line.evaluate((node, type) => {
@@ -206,16 +208,14 @@ test("phone: coins that arrive after the feed move nothing under a finger", asyn
   assert.deepEqual(await feed(), before);
 });
 
-test("desktop: Your coins stand above the week's best traders, each with a Follow button", async (t) => {
-  const { page, panel } = await openTheses(t, "desktop", { signedIn: true });
-  const coins = page.getByRole("region", { name: "Your coins" });
+test("desktop: the week's best traders stand beside the feed, each with a Follow button", async (t) => {
+  const { page, panel } = await openTheses(t, "desktop", { signedIn: true, cookies: SIDE_OPEN });
   const traders = page.getByRole("region", { name: "Traders to follow" });
-  await coins.waitFor();
+  await traders.waitFor();
   assert.equal(await page.getByRole("region", { name: "Live trades" }).count(), 0, "the feed has the trades");
   assert.match(await words(traders), /Mika \+\$1\.2K.*Rho \+\$812/);
-  const [mine, theirs, feed] = await Promise.all([coins.boundingBox(), traders.boundingBox(), panel.locator(".hp-list").first().boundingBox()]);
-  assert.ok(mine!.y + mine!.height <= theirs!.y);
-  assert.ok(Math.abs(mine!.y - feed!.y) <= 1, "the side starts where the feed does");
+  const [side, feed] = await Promise.all([traders.boundingBox(), panel.locator(".hp-list").first().boundingBox()]);
+  assert.ok(Math.abs(side!.y - feed!.y) <= 1, "the side starts where the feed does");
 
   const follow = traders.getByRole("listitem").filter({ hasText: "Dizzy" }).getByRole("button");
   const asked = page.waitForRequest((request) => request.method() !== "GET" && /follow/.test(request.url()));
@@ -225,7 +225,7 @@ test("desktop: Your coins stand above the week's best traders, each with a Follo
 });
 
 test("desktop: a server without the week's traders leaves no empty card", async (t) => {
-  const home = await openHome(t, { frame: "desktop", autoTicker: false });
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, cookies: SIDE_OPEN });
   await home.page.route(/\/api\/social\/home\/traders\/week/, (route) => route.fulfill({ status: 403, json: { error: { code: "read_forbidden", message: "no" } } }));
   await home.row("MOON").waitFor();
   await waitForDesktopToolbar(home.page);

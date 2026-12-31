@@ -55,7 +55,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickBuy, QuickPay } from "../app-home-model";
-import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
+import { cashCoinOf, balanceFigures, heldFigures, portfolioCoinOf, type Held } from "../desktop/desktop-home-model";
 import type { RowBuy } from "../phone-home-model";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
@@ -149,6 +149,8 @@ export type Portfolio = Readonly<{
     /** What a sale can still take, in base units: the balance less the sales on their way. */
     left?: string;
   };
+  /** What the viewer has of a coin, for its row in their positions. */
+  heldOf: (coinType: string) => Held;
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
@@ -451,6 +453,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     phone,
     sellAll,
     quickSell,
+    heldOf: (coinType) => heldFigures(listed(coinType) ?? held(coinType), hidden),
     open,
     setOpen,
     toggle: () => setOpen(!open),

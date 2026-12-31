@@ -18,7 +18,7 @@ const NO_ROWS: readonly AppHomeCoin[] = [];
 
 /** The filters for your own coins, each on its own. */
 export type OwnFilters = Readonly<{ positions: boolean; following: boolean }>;
-export type Holdings = Pick<Portfolio, "positions" | "positionOwner" | "positionPresales">;
+export type Holdings = Pick<Portfolio, "positions" | "positionOwner" | "positionPresales" | "heldOf">;
 
 /** Every coin in this wallet, read by id. `empty`: the wallet was read and holds none. `unlisted`: how many of them the market cannot show. */
 export function useHeldRows({ positions, positionOwner, positionPresales }: Holdings, window: HomeV1Window, active = true) {
