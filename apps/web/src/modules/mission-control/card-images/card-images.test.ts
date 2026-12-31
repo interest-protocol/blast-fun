@@ -620,9 +620,33 @@ test("the blob store writes private, unsuffixed, long-cached objects and reads t
   assert.equal(puts[0]!.pathname, pathname);
   assert.deepEqual(await store.read(pathname), Buffer.from("png-bytes"));
   assert.equal(gets.at(-1)?.options.access, "private");
+  assert.equal(gets.at(-1)?.options.useCache, true);
   assert.equal(gets.at(-1)?.options.token, "vercel_blob_rw_fake_not_a_token");
   getStatus = 304;
   await assert.rejects(store.read(pathname), /304/);
+});
+
+test("an uncached blob store passes its CDN by on every read, and stores for the shortest time Blob takes", async () => {
+  const seen: Array<Parameters<BlobGet>[1] | Parameters<BlobPut>[2]> = [];
+  const store = new VercelBlobCardImageStore({
+    access: "private",
+    cached: false,
+    async get(_pathname, options) {
+      seen.push(options);
+      return null;
+    },
+    async put(pathname, _body, options) {
+      seen.push(options);
+      return { url: `https://store.private.blob.vercel-storage.com/${pathname}` };
+    },
+    token: "vercel_blob_rw_fake_not_a_token",
+  });
+  await store.write("pnl-cards/a.png", Buffer.from("png-bytes"));
+  await store.read("pnl-cards/a.png");
+  assert.deepEqual(
+    seen.map((options) => ("contentType" in options ? options.cacheControlMaxAge : "useCache" in options && options.useCache)),
+    [60, false],
+  );
 });
 
 test("blob SDK failures log a safe code instead of the bare class name", () => {

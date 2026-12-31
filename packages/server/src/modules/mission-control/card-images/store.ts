@@ -67,6 +67,8 @@ export function classifyBlobError(error: unknown): Error & { code: string } {
 }
 
 const ONE_YEAR_SECONDS = 31_536_000;
+/** The shortest time Vercel Blob takes. */
+const SHORTEST_CACHE_SECONDS = 60;
 const BLOB_READ_TIMEOUT_MS = 5_000;
 const BLOB_WRITE_TIMEOUT_MS = 10_000;
 
@@ -75,21 +77,27 @@ const BLOB_WRITE_TIMEOUT_MS = 10_000;
  * default) and read back server-side with the store token; blob URLs stay in
  * the catalog and are never sent to clients. Renders are deterministic for a
  * pathname, so overwriting is allowed: it is how a lost catalog row heals.
+ *
+ * With `cached: false` no read takes or leaves a copy in Blob's CDN, also of an
+ * object stored for a year before.
  */
 export class VercelBlobCardImageStore implements CardImageStore {
   readonly kind = "vercel-blob";
   readonly #access: BlobAccessType;
+  readonly #cached: boolean;
   readonly #get: BlobGet;
   readonly #put: BlobPut;
   readonly #token: string;
 
   constructor(input: Readonly<{
     access: BlobAccessType;
+    cached?: boolean;
     get: BlobGet;
     put: BlobPut;
     token: string;
   }>) {
     this.#access = input.access;
+    this.#cached = input.cached ?? true;
     this.#get = input.get;
     this.#put = input.put;
     this.#token = input.token;
@@ -100,6 +108,7 @@ export class VercelBlobCardImageStore implements CardImageStore {
       abortSignal: AbortSignal.timeout(BLOB_READ_TIMEOUT_MS),
       access: this.#access,
       token: this.#token,
+      useCache: this.#cached,
     }).catch((error: unknown) => {
       throw classifyBlobError(error);
     });
@@ -120,7 +129,7 @@ export class VercelBlobCardImageStore implements CardImageStore {
       access: this.#access,
       addRandomSuffix: false,
       allowOverwrite: true,
-      cacheControlMaxAge: ONE_YEAR_SECONDS,
+      cacheControlMaxAge: this.#cached ? ONE_YEAR_SECONDS : SHORTEST_CACHE_SECONDS,
       contentType: "image/png",
       token: this.#token,
     }).catch((error: unknown) => {
@@ -175,9 +184,12 @@ export class FilesystemCardImageStore implements CardImageStore {
  * Vercel Blob when a blob token is set, a directory when one is set, otherwise
  * null: renders then live only in each instance's memory cache.
  */
-export function cardImageStore(settings: CardImageStoreSettings): CardImageStore | null {
+export function cardImageStore(
+  settings: CardImageStoreSettings,
+  { cached = true }: Readonly<{ cached?: boolean }> = {},
+): CardImageStore | null {
   if (settings.blobToken) {
-    return new VercelBlobCardImageStore({ access: settings.access, get, put, token: settings.blobToken });
+    return new VercelBlobCardImageStore({ access: settings.access, cached, get, put, token: settings.blobToken });
   }
   if (settings.directory) return new FilesystemCardImageStore(settings.directory);
   return null;

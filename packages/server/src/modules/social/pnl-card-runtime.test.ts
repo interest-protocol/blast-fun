@@ -53,6 +53,7 @@ test("PnL page transfers existence only, preserving absent and unavailable disti
     Buffer.from("private pixels"),
   );
   const response = await route(id);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(parsePnlCardPage(await response.text(), id), {
     id,
     exists: true,
