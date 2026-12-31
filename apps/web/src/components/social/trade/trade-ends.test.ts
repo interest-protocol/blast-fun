@@ -4,10 +4,12 @@ import test, { type TestContext } from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
+import { RpcError } from "@mysten/sui/grpc";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
+import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { SOCIAL_TRADES_PATH, type SocialTrade, type SocialTradeQuote } from "@blast/core/modules/social/contracts/trades.ts";
-import { dropOpenTrade, keepOpenTrade, leftOpen, lastMoment, refuseRepeat, sendOpenTrade, type SentAnswer } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, refuseRepeat, sendOpenTrade, type SentAnswer } from "#web/components/launchpad/trade/open-trade.ts";
 
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { sentTradeCheck } from "./sent-trade-check.ts";
@@ -29,9 +31,13 @@ const COINS = { in: { symbol: "KSTL", decimals: 9 }, out: { symbol: "USDC", deci
 
 const quote: SocialTradeQuote = fixtureTradeQuote({ in_coin: KSTL, out_coin: FIXTURE_USDC, side: "sell", amount_in: "47619047619047" }, { signedIn: true, nowMs: NOW, wallet: fixtureWallet() });
 
+/** Blast's gas is good for the epoch it was asked in and the next one. */
+const LAST_EPOCH = "1345";
+const RUNS_UNTIL = { ValidDuring: { minEpoch: "1344", maxEpoch: LAST_EPOCH, minTimestamp: null, maxTimestamp: null, chain: OTHER_DIGEST, nonce: 7 } };
+
 function trade(payer: "blast" | "wallet"): SocialTrade & Readonly<{ digest: string }> {
   const bytes = bcs.TransactionData.serialize({ V1: {
-    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: ME, expiration: { None: true },
+    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: ME, expiration: payer === "blast" ? RUNS_UNTIL : { None: true },
     gasData: { payment: [], owner: payer === "blast" ? SPONSOR : ME, price: 750n, budget: 2_000_000n },
   } }).toBytes();
   return {
@@ -178,8 +184,23 @@ for (const [what, record, form, world] of ROWS) test(`${what}: the record ${reco
   assert.equal(result.status, form, JSON.stringify(result));
   assert.deepEqual(sentTrades(ME).map(({ digest }) => digest), record === "stays" ? [built.digest] : []);
   assert.deepEqual(leftOpen(PLACE).map(({ digest }) => digest), record === "stays" ? [built.digest] : [], "the coin's forms know what the wallet's record knows");
+  const [lastEpoch, inForms] = built.network_fee!.payer === "blast" ? [LAST_EPOCH, undefined] : [null, null];
+  if (record === "stays") assert.deepEqual([sentTrades(ME)[0]!.lastEpoch, leftOpen(PLACE)[0]!.lastEpoch], [lastEpoch, inForms], "how long it can still run is kept with it, and once when Blast pays");
   assert.equal(sends > 0, record !== "never made" && world.sends !== 0, "whether it was sent at all");
   if (sends > 0) assert.ok(took <= 20_000, `the form heard of it after ${took} ms`);
+});
+
+test("a repeat answered with another transaction's bytes takes nothing from them, and keeps what the first press wrote", async (t) => {
+  afterwards(t);
+  // Astra, 2026-12-31: another one's last epoch and coins were kept as this one's, and could close it while it could still run.
+  const world: World = { replay: true, sends: 0, sign: never, settle: () => refusal(429, "rate_limited"), create: () => ({ status: 200, body: { ...trade("blast"), transaction_bytes: trade("wallet").transaction_bytes } }) };
+  const first = await press(t, world);
+  assert.equal(first.result.status, "pending");
+  assert.deepEqual([sentTrades(ME)[0]!.digest, sentTrades(ME)[0]!.objects, sentTrades(ME)[0]!.lastEpoch], [first.built.digest, [], undefined]);
+  t.mock.timers.reset();
+  const known: SentTrade = { digest: first.built.digest, sentAt: NOW, sponsored: true, lastEpoch: LAST_EPOCH, objects: SENT.objects, coins: SENT.coins };
+  await press(t, { ...world, before: () => { sentTrades(ME).forEach((sent) => clearSentTrade(ME, sent)); saveSentTrade(ME, known); leaveOpenTrade(known.digest); }});
+  assert.deepEqual(sentTrades(ME).map(({ digest, objects, lastEpoch }) => ({ digest, objects, lastEpoch })), [{ digest: known.digest, objects: known.objects, lastEpoch: LAST_EPOCH }]);
 });
 
 test("another sell of the coin is open: it is not sent, and only the first one's record is there", async (t) => {
@@ -207,45 +228,96 @@ test("a signature that comes after the form was told that nothing was sent goes 
 });
 
 /** One look on Sui for a trade whose record stayed, `after` its press. */
-const SENT: SentTrade = { digest: trade("blast").digest, sentAt: NOW, sponsored: true, objects: [{ id: normalizeSuiAddress("0xc0"), version: "7" }], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
-const shown = (digest: string, success: boolean, checkpoint: string | null = "100") => async () => ({ $kind: "Transaction", Transaction: { checkpoint, effects: { status: { success }, transactionDigest: digest, changedObjects: [] } } });
-const unknown = async () => { throw new TransactionError("notFound", SENT.digest); };
-const tooLate = lastMoment(NOW, true) - NOW + 1_000;
+const SENT: SentTrade = { digest: trade("blast").digest, sentAt: NOW, sponsored: true, lastEpoch: LAST_EPOCH, objects: [{ id: normalizeSuiAddress("0xc0"), version: "7" }], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
+const shown = (digest: string, success: boolean, checkpoint: string | null = "100") => async () => ({ [success ? "Transaction" : "FailedTransaction"]: { digest, checkpoint, effects: { status: { success }, transactionDigest: digest, changedObjects: [] } } });
+const unknownIn = (meta: Record<string, string>, digest = SENT.digest) => async () => { throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
+/** What a node of Blast's chain says beside its answer. */
+const MAINNET = { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier };
+const unknown = unknownIn({ ...MAINNET, "x-sui-epoch": LAST_EPOCH });
+const epochOver = unknownIn({ ...MAINNET, "x-sui-epoch": "1346", "x-sui-timestamp-ms": String(NOW + 2 * 24 * 60 * 60_000) });
+const daysOn = (days: number) => unknownIn({ ...MAINNET, "x-sui-epoch": "1350", "x-sui-timestamp-ms": String(NOW + days * 24 * 60 * 60_000 + 1) });
+const DAY = 24 * 60 * 60_000;
 
 /** The coins of the trade as another transaction used them up, and what Sui answers when asked about that one. */
-type UsedUp = Readonly<{ digest?: string; checkpoint?: string | null; version?: string }>;
+type UsedUp = Readonly<{ digest?: string; outer?: string; checkpoint?: string | null | undefined; version?: string; success?: boolean }>;
 
-const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: string, after: number, read: () => Promise<unknown>, usedUp?: UsedUp])[] = [
+const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: string, after: number, read: () => Promise<unknown>, usedUp?: UsedUp | null, kept?: Partial<SentTrade>])[] = [
   ["Sui confirms it", "goes", "confirmed", 5_000, shown(SENT.digest, true)],
   ["Sui says that it failed", "goes", "failed", 5_000, shown(SENT.digest, false)],
   ["no checkpoint holds it yet", "stays", "pending", 5_000, shown(SENT.digest, true, null)],
   ["an answer about another transaction", "stays", "pending", 5_000, shown(OTHER_DIGEST, true)],
-  ["the look gets no answer, however late", "stays", "pending", tooLate, lost],
-  ["Sui does not know it, and it could still go through", "stays", "pending", 5_000, unknown],
-  ["Sui does not know it after the last moment it could go through", "goes", "gone", tooLate, unknown],
+  ["the look gets no answer, however late", "stays", "pending", 9 * DAY, lost],
+  // Astra, 2026-12-31: fifteen minutes were enough to forget a trade that could still go through.
+  ["a day later Sui does not know it, in its last epoch", "stays", "pending", DAY, unknown],
+  ["a node past its last epoch does not know it", "goes", "gone", 15 * 60_000 + 1, epochOver],
+  // Astra, 2026-12-31: a node said a later epoch and a time before the trade was sent, and a second buy went out.
+  ["seconds later a node past its last epoch does not know it", "stays", "pending", 5_000, epochOver],
+  ["seconds later a node contradicts itself: a later epoch, at a time before it was sent", "stays", "pending", 5_000, unknownIn({ ...MAINNET, "x-sui-epoch": "1346", "x-sui-timestamp-ms": String(NOW - 60_000) })],
+  ["a day later a node past its last epoch does not know one the wallet pays for", "stays", "pending", DAY, epochOver, null, { sponsored: false }],
+  ["two days later a node past its last epoch does not know one the wallet pays for", "goes", "gone", 2 * DAY + 1, epochOver, null, { sponsored: false }],
+  ["a node past its last epoch does not know another transaction", "stays", "pending", 9 * DAY, unknownIn({ ...MAINNET, "x-sui-epoch": "1346" }, OTHER_DIGEST)],
+  ["a node that does not say its epoch does not know it", "stays", "pending", 9 * DAY, unknownIn(MAINNET)],
+  // Astra, 2026-12-31: a node of another chain, in a later epoch, was believed.
+  ["a node of another chain, in a later epoch, does not know it", "stays", "pending", 9 * DAY, unknownIn({ "x-sui-chain-id": "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD", "x-sui-epoch": "1346" })],
+  ["a node that does not say its chain, in a later epoch, does not know it", "stays", "pending", 9 * DAY, unknownIn({ "x-sui-epoch": "1346" })],
+  ["a node that names an epoch years ahead does not know it", "stays", "pending", 9 * DAY, unknownIn({ ...MAINNET, "x-sui-epoch": "99999999999" })],
+  ["it has no last epoch, and Sui does not know it", "stays", "pending", 9 * DAY, epochOver, null, { lastEpoch: null }],
+  ["it has no last epoch, and another transaction used up its coins", "goes", "failed", 5_000, epochOver, {}, { lastEpoch: null }],
+  ["an older page kept it without its last epoch, and the node is two days on", "stays", "pending", 9 * DAY, daysOn(2), null, { lastEpoch: undefined }],
+  ["an older page kept it without its last epoch, and the node does not say its time", "stays", "pending", 9 * DAY, unknown, null, { lastEpoch: undefined }],
+  ["an older page kept it without its last epoch, and the node is three days on", "goes", "gone", 3 * DAY + 1, daysOn(3), null, { lastEpoch: undefined }],
+  ["an older page kept it without its last epoch, the node is three days on, and this device is not", "stays", "pending", DAY, daysOn(3), null, { lastEpoch: undefined }],
+  // Astra, 2026-12-31: with a device clock days slow, a fresh trade was days old at once.
+  ["an older page kept it without its last epoch, on a device four days slow", "stays", "pending", 5_000, daysOn(4), null, { lastEpoch: undefined }],
+  // Astra, 2026-12-31: one that was written down and never sent, because the page went away in between, stayed open for good.
+  ...[null, undefined].flatMap((lastEpoch) => ([
+    ["the node is two days on", "goes", "gone", 2 * DAY + 1, daysOn(2)],
+    ["the node is not", "stays", "pending", 2 * DAY + 1, daysOn(1)],
+    ["this device is not", "stays", "pending", 2 * DAY, daysOn(2)],
+    ["a node of another chain is", "stays", "pending", 2 * DAY + 1, unknownIn({ "x-sui-chain-id": "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD", "x-sui-timestamp-ms": String(NOW + 9 * DAY) })],
+    ["the look gets no answer", "stays", "pending", 2 * DAY + 1, lost],
+  ] as const).map(([what, record, now, after, read]) => [`the wallet pays, its last epoch is ${lastEpoch === null ? "none" : "not known"}, and ${what}`, record, now, after, read, null, { lastEpoch, sponsored: false }] as const)),
   ["Sui does not know it, and another transaction used up its coins", "goes", "failed", 5_000, unknown, {}],
   // Astra, 2026-12-31: the answer about the later transaction was this very trade's, which had landed.
   ["its coins moved on, and the answer about that is this trade's own", "stays", "pending", 5_000, unknown, { digest: SENT.digest }],
   ["its coins moved on, and the answer about that is a third transaction's", "stays", "pending", 5_000, unknown, { digest: "third" }],
   ["its coins moved on in a transaction no checkpoint holds yet", "stays", "pending", 5_000, unknown, { checkpoint: null }],
+  ["its coins moved on in a transaction that does not say its checkpoint", "stays", "pending", 5_000, unknown, { checkpoint: undefined }],
+  ["its coins moved on, and the answer about that names this trade", "stays", "pending", 5_000, unknown, { outer: SENT.digest }],
+  ["its coins moved on, and the answer about that contradicts itself", "stays", "pending", 5_000, unknown, { success: false }],
+  ["Sui answers with another transaction around its effects", "stays", "pending", 5_000, async () => ({ Transaction: { ...(await shown(SENT.digest, true)()).Transaction, digest: OTHER_DIGEST } })],
   ["its coins moved on after it, at a later version", "stays", "pending", 5_000, unknown, { version: "8" }],
   ["the clock was set back since", "stays", "pending", -3_600_000, unknown],
-  // Known and accepted: the time it can still run is counted on this device.
-  ["the clock was set forward 16 minutes since, and Sui does not know it", "goes", "gone", 16 * 60_000, unknown],
 ];
 
-for (const [what, record, now, after, read, usedUp] of LOOKS) test(`looked for later, ${what}: the record ${record}`, async (t) => {
+for (const [what, record, now, after, read, usedUp, kept] of LOOKS) test(`looked for later, ${what}: the record ${record}`, async (t) => {
   afterwards(t);
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  saveSentTrade(ME, SENT);
+  const sent = { ...SENT, ...kept };
+  saveSentTrade(ME, sent);
   t.mock.timers.setTime(NOW + after);
   const client = { core: {
     getTransaction: async ({ digest }: { digest: string }) => digest === SENT.digest ? read()
-      : { $kind: "Transaction", Transaction: { checkpoint: usedUp?.checkpoint === undefined ? "101" : usedUp.checkpoint, effects: { transactionDigest: usedUp?.digest ?? digest, changedObjects: [{ objectId: SENT.objects[0]!.id, inputVersion: usedUp?.version ?? "7" }] } } },
+      : { $kind: "Transaction", Transaction: { digest: usedUp?.outer ?? digest, checkpoint: usedUp && "checkpoint" in usedUp ? usedUp.checkpoint : "101", effects: { status: { success: usedUp?.success ?? true }, transactionDigest: usedUp?.digest ?? digest, changedObjects: [{ objectId: SENT.objects[0]!.id, inputVersion: usedUp?.version ?? "7" }] } } },
     getObject: async () => ({ object: { version: usedUp ? "8" : "7", previousTransaction: OTHER_DIGEST } }),
   } } as unknown as ClientWithCoreApi;
-  assert.equal(await sentTradeCheck(client, ME, SENT, () => {})(), now);
+  assert.equal(await sentTradeCheck(client, ME, sent, () => {})(), now);
   assert.equal(sentTrades(ME).length, record === "stays" ? 1 : 0);
+});
+
+// Astra, 2026-12-31: asked a moment before the fifteen minutes were over and answered a moment after, one answer that contradicts itself freed Quick Buy.
+test("a node asked before a trade's last moment does not end it, however late it answers", async (t) => {
+  afterwards(t);
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  saveSentTrade(ME, SENT);
+  const client = { core: {
+    getTransaction: async () => { t.mock.timers.setTime(Date.now() + 2); return epochOver(); },
+    getObject: async () => ({ object: { version: "7", previousTransaction: OTHER_DIGEST } }),
+  } } as unknown as ClientWithCoreApi;
+  const look = () => sentTradeCheck(client, ME, SENT, () => {})();
+  t.mock.timers.setTime(NOW + 15 * 60_000 - 1);
+  assert.deepEqual([await look(), sentTrades(ME).length], ["pending", 1]);
+  assert.deepEqual([await look(), sentTrades(ME).length], ["gone", 0]);
 });
 
 /** Limit and DCA, and the swap before one, are sent to Sui by the page (`sendOpenTrade`). */

@@ -36,9 +36,34 @@ export function removeBrowserStorage(scope: StorageScope, key: string): void {
   }
 }
 
-/** Lists kept in this browser, by key. While it refuses to store one, this page still knows it. */
-export function browserLists<Item>(isItem: (kept: unknown) => kept is Item): Readonly<{ keys(prefix: string): readonly string[]; read(key: string): readonly Item[]; write(key: string, items: readonly Item[]): void }> {
+const ROOM_KEY = "blast:room";
+/** Whether the browser denies its storage altogether: it holds nothing, and takes nothing. One that is only full holds something. */
+export function browserKeepsNothing(): boolean {
+  try {
+    if ((browserStorage("local")?.length ?? 0) > 0) return false;
+  } catch {
+    return true;
+  }
+  const takes = writeBrowserStorage("local", ROOM_KEY, "0");
+  removeBrowserStorage("local", ROOM_KEY);
+  return !takes;
+}
+
+/** Whether so many more characters fit. */
+export function browserHasRoom(characters: number): boolean {
+  const fits = writeBrowserStorage("local", ROOM_KEY, "0".repeat(Math.max(0, characters - ROOM_KEY.length)));
+  removeBrowserStorage("local", ROOM_KEY);
+  return fits;
+}
+
+/**
+ * Lists kept in this browser, by key. While it refuses to store one, this page still knows it. `smaller`: an item
+ * without the parts it can do without. A list that does not fit is kept with those; what other lists hold stays as it is.
+ * `write` says whether the browser has the list now. `growth`: how many more characters the storage holds with it.
+ */
+export function browserLists<Item>(isItem: (kept: unknown) => kept is Item, smaller?: (item: Item) => Item): Readonly<{ keys(prefix: string): readonly string[]; read(key: string): readonly Item[]; growth(key: string, items: readonly Item[]): number; write(key: string, items: readonly Item[]): boolean }> {
   const refused = new Map<string, readonly Item[]>();
+  const store = (key: string, items: readonly Item[]) => writeBrowserStorage("local", key, JSON.stringify(items));
   return {
     keys(prefix) {
       const stored = () => {
@@ -60,10 +85,15 @@ export function browserLists<Item>(isItem: (kept: unknown) => kept is Item): Rea
         return [];
       }
     },
+    growth(key, items) {
+      const stored = readBrowserStorage("local", key);
+      return JSON.stringify(items).length + (stored === null ? key.length : -stored.length);
+    },
     write(key, items) {
       refused.delete(key);
       if (items.length === 0) removeBrowserStorage("local", key);
-      else if (!writeBrowserStorage("local", key, JSON.stringify(items))) refused.set(key, items);
+      else if (!store(key, items) && !(smaller && store(key, items.map(smaller)))) refused.set(key, items);
+      return !refused.has(key);
     },
   };
 }

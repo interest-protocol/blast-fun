@@ -1,6 +1,6 @@
 "use client";
 
-import { lookForOpenTrades } from "#web/components/launchpad/trade/open-trade.ts";
+import { lookForOpenTrades, type OpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { accountSwitchPending, accountSwitchSignal } from "../account-selection.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
@@ -28,10 +28,10 @@ import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { useWarmThesisTurn } from "../theses/use-theses.ts";
 import { useCaptureActiveWallet } from "../use-active-wallet.ts";
-import { loadResume, loadSigning, loadTrade } from "./load-trade";
+import { loadLook, loadResume, loadSigning, loadTrade } from "./load-trade";
 import { anySentTrade } from "./sent-trades";
 import type { TradeSendDependencies } from "./trade-send";
-import { followTrade, readTradeSettlement } from "./trade-settlement";
+import { followTrade } from "./trade-settlement";
 
 /** The browser's route estimate, loaded at the first estimate. */
 const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate").then(({ findBrowserRoute: find }) => find(request));
@@ -209,7 +209,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         return outcome;
       },
       look(place) {
-        const settlement = (digest: string) => loadSigning().then(([, { SuiGrpcClient }]) => readTradeSettlement(chain(SuiGrpcClient), digest));
+        const settlement = (trade: OpenTrade) => loadLook().then(([{ readOpenTrade }, { SuiGrpcClient }]) => readOpenTrade(chain(SuiGrpcClient), trade));
         // The press, or `resume-sent.ts` after a reload, says how it ended.
         lookForOpenTrades(place, settlement, captureViewer(), () => {});
       },

@@ -26,6 +26,8 @@ const router = { bfcacheId: "test", push() {}, replace() {}, refresh() {}, back(
 // The signed-in wallet comes from the sign-in provider, which a test does not have.
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    // Sell all has tests of its own: here only what the header gives it counts.
+    if (specifier === "./app-home/portfolio/SellAllPage.tsx") return { shortCircuit: true, url: "data:text/javascript,export const SellAllPage = (props) => { globalThis.sellAllGiven = props; return null; }" };
     if (specifier !== "../use-trading-portfolio" || !context.parentURL?.endsWith("/use-portfolio.tsx")) return next(specifier, context);
     const stub = `const held = { accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: ${JSON.stringify(READY_PORTFOLIO)}, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} };
       export const useHomeWalletPortfolio = () => held;
@@ -33,6 +35,7 @@ const hooks = registerHooks({
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
   },
 });
+const { openWallet } = await import("./app-home/wallet");
 const { useShellMoney } = await import("./ShellDesktopHeader.tsx");
 hooks.deregister();
 
@@ -46,7 +49,9 @@ function CoinPage() {
 test("the trader's own Portfolio key opens the drawer outside Home, never while typing", async (t) => {
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
   const client = createTestQueryClient();
+  // The Blast UI root, where the drawer portals.
   const container = document.body.appendChild(document.createElement("div"));
+  container.dataset.blastUi = "";
   const root = createRoot(container);
   t.after(async () => {
     await act(async () => { root.unmount(); saveDesktopPrefs({ keys: DEFAULT_HOTKEYS }); });
@@ -70,4 +75,9 @@ test("the trader's own Portfolio key opens the drawer outside Home, never while 
   assert.equal(opened(), false, "a key the trader gave away opens nothing");
   await press("j");
   assert.equal(opened(), true);
+  // Astra, 2026-12-31: a link from Sell all to the coin's own page left the drawer over it.
+  await act(async () => openWallet("sell-all", "drawer"));
+  const { onOpenCoin } = (globalThis as unknown as { sellAllGiven: { onOpenCoin?: (href: string | null) => void } }).sellAllGiven;
+  await act(async () => onOpenCoin?.(null));
+  assert.equal(opened(), false);
 });

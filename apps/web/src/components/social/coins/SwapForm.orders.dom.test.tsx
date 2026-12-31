@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { bcs } from "@mysten/sui/bcs";
 import { GrpcCoreClient } from "@mysten/sui/grpc";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
@@ -65,6 +66,11 @@ const ME = `0x${"7".repeat(64)}`;
 const OTHER = `0x${"8".repeat(64)}`;
 const PLACE = { coin: coin.coinType, address: ME };
 type Sending = Readonly<{ transaction: Uint8Array }>;
+/** A transaction as the wallet gets it, without a last epoch; `price` tells one from another. */
+const builtBytes = (price = 1) => bcs.TransactionData.serialize({ V1: {
+  kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: ME, expiration: { None: true },
+  gasData: { payment: [], owner: ME, price: BigInt(price), budget: 5_000_000n },
+} }).toBytes();
 /** A node answers about the transaction it was sent. */
 const digestOf = (bytes: Uint8Array) => TransactionDataBuilder.getDigestFromBytes(bytes);
 
@@ -569,7 +575,7 @@ test("a wallet switched while Aftermath builds the order is not asked to sign it
     connect(OTHER);
     return Response.json({ txKind: kind });
   });
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   const { type, press, text } = await openTicket(t, { tab: "DCA", side: "sell", signers });
   await type("amount", "5000");
   await press("[data-trade]");
@@ -1003,7 +1009,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   });
   t.mock.method(Transaction.prototype, "build", async function (this: Transaction) {
     this.setGasBudget(5_000_000);
-    return new Uint8Array([signed.length + 1]);
+    return builtBytes(signed.length + 1);
   });
   const balanceChanges = [{ coinType: sui.coinType, address, amount: "-10005000000" }, { coinType: usd.coinType, address, amount: "39000000" }];
   t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => ({ $kind: "Transaction", Transaction: { balanceChanges } }));
@@ -1150,7 +1156,7 @@ async function limitKind() {
 async function pressedAt(t: test.TestContext, tab: "Limit" | "DCA", cap: number | null, set?: (ticket: Awaited<ReturnType<typeof openTicket>>) => Promise<void>, side: "buy" | "sell" = "sell") {
   const kind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
   const { signed, signers, chainAt } = orderDesk(t, async () => Response.json({ txKind: kind }));
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async ({ transaction }: Sending) => ({ $kind: "Transaction", Transaction: { digest: digestOf(transaction) } }));
   const ticket = await openTicket(t, { tab, side, signers });
   await ticket.type("amount", side === "sell" ? "5000" : "20");
@@ -1174,7 +1180,7 @@ for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] 
 test("a price that moves while the order is built stops it before the wallet is asked", async (t) => {
   const kind = await limitKind();
   const { signed, signers } = orderDesk(t, async () => { onChain = 1_280_000; return Response.json({ txKind: kind }); });
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
   await ticket.type("amount", "5000");
   await ticket.press("[data-trade]");
@@ -1187,7 +1193,7 @@ test("a price that moves while the order is built stops it before the wallet is 
 test("after a stop the ticket works from Sui's price, so the next press goes through while the page still says the old one", async (t) => {
   const kind = await limitKind();
   const { asked, signed, signers, chainAt } = orderDesk(t, async () => Response.json({ txKind: kind }));
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async ({ transaction }: Sending) => ({ $kind: "Transaction", Transaction: { digest: digestOf(transaction) } }));
   const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
   await ticket.type("amount", "5000");
@@ -1245,7 +1251,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
   const toasts: string[] = [];
   const replies = [await dcaKind(friend), await dcaKind(`0x${"7".repeat(64)}`)];
   const { asked, signed, signers, address } = orderDesk(t, async () => Response.json({ txKind: replies.shift() }));
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   let sent = 0;
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async ({ transaction }: Sending) => {
     sent += 1;
@@ -1435,7 +1441,7 @@ for (const [what, sent, records, says, { whileOpen, swap, order }] of TWO_STEPS)
 for (const [what, breaks] of [["its toast", (title: string) => title === "Limit buy placed"], ["every toast", () => true]] as const) test(`an order that went through never says that nothing was sent, though ${what} breaks`, async (t) => {
   const kind = await limitKind();
   const { signed, signers } = orderDesk(t, async () => Response.json({ txKind: kind }));
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async ({ transaction }: Sending) => ({ $kind: "Transaction", Transaction: { digest: digestOf(transaction) } }));
   const toasts: string[] = [];
   toasts.push = (...titles) => { if (titles.some(breaks)) throw new Error("no toast"); return titles.length; };
@@ -1505,11 +1511,11 @@ test("an order whose answer was lost is kept past its ticket, so the next form o
   let landed = false;
   t.mock.method(GrpcCoreClient.prototype, "getTransaction", async ({ digest }: { digest: string }) => {
     if (!landed) throw new TypeError("Failed to fetch");
-    return { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
+    return { $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
   });
   const kind = await limitKind();
   const { signed, signers } = orderDesk(t, async () => Response.json({ txKind: kind }));
-  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(Transaction.prototype, "build", async () => builtBytes());
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => { throw new Error("network"); });
   const ticket = await openTicket(t, { tab: "Limit", side: "buy", signers });
   await ticket.type("amount", "20");
@@ -1518,7 +1524,7 @@ test("an order whose answer was lost is kept past its ticket, so the next form o
   assert.equal(signed.length, 1);
   assert.match(ticket.text('[role="alert"]') ?? "", /may have been placed/);
   assert.equal(ticket.text("[data-trade]"), "Checking your last buy");
-  assert.deepEqual(leftOpen(PLACE).map(({ side }) => side), ["buy"]);
+  assert.deepEqual(leftOpen(PLACE).map(({ side, lastEpoch }) => [side, lastEpoch]), [["buy", null]], "and that no time ends it");
   landed = true;
   await act(async () => { await waitFor(() => leftOpen(PLACE).length === 0, "Sui says it landed", 8_000); });
   assert.notEqual(ticket.text("[data-trade]"), "Checking your last buy");

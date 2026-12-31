@@ -1,11 +1,12 @@
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinMarks, coreCoin, type CoinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
+import type { KeptReason } from "../../trade/sell-all-send.ts";
 import type { QuickPay } from "../app-home-model";
 import { balanceDollars } from "../desktop/desktop-home-model";
 import { heldUsd, type SellPlan } from "./portfolio-model.ts";
@@ -80,6 +81,8 @@ export type SellAllRow = Readonly<{
   note?: string;
   /** Nobody can say what the sale loses, so only the trader ticks it. */
   unknown?: true;
+  /** Its page, where its own form asks before a second sale: one press for many coins can't. */
+  href?: string;
 }>;
 
 /** Kinds of catalog coins an exit from memes sells. A coin outside the catalog is one too. */
@@ -95,15 +98,16 @@ export const DUST_USD = 0.1;
 /** The part of the button's figure that dust may be worth and still go unsaid. */
 const DUST_UNSAID = 0.05;
 
-export const REASON_WORDS: Readonly<Record<TradeBatchReason, string>> = {
+export const REASON_WORDS: Readonly<Record<KeptReason, string>> = {
   no_market: "No market",
   price_moved: "Price moved",
   insufficient_balance: "Balance changed",
   cannot_trade: "Can’t be sold",
   try_again: "Try again",
+  open_sale: "Sale still open",
 };
 /** Nothing on this page can change these. */
-const FINAL_REASONS: ReadonlySet<TradeBatchReason> = new Set(["no_market", "cannot_trade"]);
+const FINAL_REASONS: ReadonlySet<KeptReason> = new Set(["no_market", "cannot_trade"]);
 
 const CASH: ReadonlySet<string | null> = new Set([coinKey(SUI_COIN_TYPE), coinKey(USDC_COIN_TYPE)]);
 
@@ -146,7 +150,7 @@ type SellAllTick = Readonly<{
   /** What the trader set. */
   pick?: boolean;
   /** Why the last sale kept it. */
-  refused?: TradeBatchReason;
+  refused?: KeptReason;
   /** It was put in the list of coins to sell when the prices came. */
   sold?: true;
 }>;
@@ -162,6 +166,11 @@ function losesTooMuch(coin: SellAllCoin, estimate: Extract<SellAllEstimate, { st
   return Math.max(impactBps ?? 0, now ?? 0) > SELL_ALL_MAX_IMPACT_BPS;
 }
 
+function whyKept({ coinType }: SellAllCoin, refused: KeptReason | undefined, kind: string | null): Pick<SellAllRow, "note" | "href"> {
+  if (refused) return { note: REASON_WORDS[refused], ...(refused === "open_sale" ? { href: coinPagePath(coinType) } : {}) };
+  return kind ? { note: kind } : {};
+}
+
 export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }: SellAllTick): SellAllRow {
   const stays = (note: string): SellAllRow => ({ coin, picked: null, estimate, note });
   if (refused && FINAL_REASONS.has(refused)) return stays(REASON_WORDS[refused]);
@@ -172,8 +181,8 @@ export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }:
   const unknown = coin.usd === null || (estimate?.share === null && !isDust(coin));
   const risky = unknown || losesTooMuch(coin, estimate);
   const picked = pick ?? ((sold ?? kind === null) && !risky && !refused);
-  const note = picked ? undefined : refused ? REASON_WORDS[refused] : kind ?? (unknown ? "Value unknown" : null);
-  return { coin, picked, estimate, ...(note ? { note } : {}), ...(unknown && kind === null && !refused ? { unknown } : {}) };
+  const why = picked ? {} : whyKept(coin, refused, kind ?? (unknown ? "Value unknown" : null));
+  return { coin, picked, estimate, ...why, ...(unknown && kind === null && !refused ? { unknown } : {}) };
 }
 
 /** The coins to sell and the ones that stay, by coin type. */

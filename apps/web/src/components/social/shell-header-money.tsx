@@ -32,7 +32,7 @@ import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./ap
 const slippageText = (bps: number) => String(bps / 100);
 
 /** The portfolio drawer's pages: the open one, and its panel: Sell all, or the wallet's from a host of their own. */
-function useDrawerPages(open: boolean, sellAll: SellAllSource | null) {
+function useDrawerPages(open: boolean, sellAll: SellAllSource | null, setOpen: (open: boolean) => void) {
   const wallet = useWallet();
   // Only Home keeps a wallet host mounted, so elsewhere nothing has asked for the pages' code yet.
   useEffect(() => {
@@ -47,7 +47,7 @@ function useDrawerPages(open: boolean, sellAll: SellAllSource | null) {
     // `live` goes false the moment Back is pressed, so a counting Undo stands down there and not
     // when the slide ends; the panel stays drawn for its way out.
     pageBody: (live: boolean, back: () => void) => page === "sell-all"
-      ? <SellAllPage live={open && live} onBack={back} source={sellAll} />
+      ? <SellAllPage live={open && live} onBack={back} onOpenCoin={() => setOpen(false)} source={sellAll} />
       : <WalletHost active={open && live} frame="desktop" place="drawer" />,
   };
 }
@@ -102,7 +102,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: R
   const loading = switching || accountState === "loading" || accountState === "guest-pending" || (signedIn && state.status === "loading");
   const served = useServedPill(portfolio, loading, amountsHidden);
   const payBalances = usePayBalanceText(signedIn, balances);
-  const pages = useDrawerPages(!loading && desktop?.open === true, portfolio.sellAll);
+  const pages = useDrawerPages(!loading && desktop?.open === true, portfolio.sellAll, portfolio.setOpen);
   const [quick, setQuick] = usePresetPrefs();
   const profile = useContext(ProfileAnchor);
   const [preset, setPreset] = useState<{ open: boolean; triggerId?: string }>({ open: false });

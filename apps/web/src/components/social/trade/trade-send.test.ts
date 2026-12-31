@@ -338,6 +338,7 @@ test("a retired wallet returns its confirmed result without updating the new ses
     ...h.deps,
     api: { ...h.deps.api, signal: retired.signal },
     flow: async () => ({
+      ...await h.deps.flow(),
       async runTrade(deps, request) {
         const flow = await h.deps.flow();
         const receipt = await flow.runTrade(deps, request);
@@ -422,7 +423,7 @@ test("a trade still on its way is looked for until it settles, with nothing on s
   client.core.getTransaction = (async ({ digest, signal }: { digest: string; signal: AbortSignal }) => {
     looks += 1;
     if (looks === 1) await new Promise((_, reject) => signal.addEventListener("abort", () => { cutOff = true; reject(signal.reason); }));
-    return { $kind: "Transaction", Transaction: { checkpoint: looks === 2 ? null : "100", effects: { status: { success: true }, transactionDigest: digest } } };
+    return { $kind: "Transaction", Transaction: { digest, checkpoint: looks === 2 ? null : "100", effects: { status: { success: true }, transactionDigest: digest } } };
   }) as unknown as typeof client.core.getTransaction;
   const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
   await sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_BUY });
@@ -455,7 +456,7 @@ for (const failure_code of ["expired", "price_moved"] as const) test(`a swap rep
   const client = h.deps.client();
   let success = false;
   client.core.getTransaction = (async ({ digest }: { digest: string }) => (
-    { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } }
+    { [success ? "Transaction" : "FailedTransaction"]: { digest, checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } }
   )) as unknown as typeof client.core.getTransaction;
   const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
   const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_SELL });
@@ -486,7 +487,7 @@ test("the pending-sale check only accepts checkpointed effects for the original 
   let checkpoint: string | null = "100";
   client.core.getTransaction = (async ({ digest }: { digest: string }) => {
     assert.equal(digest, pending.digest);
-    return { $kind: "FailedTransaction", FailedTransaction: { checkpoint, effects: { status: { success: false }, transactionDigest: effectDigest } } };
+    return { $kind: "FailedTransaction", FailedTransaction: { digest, checkpoint, effects: { status: { success: false }, transactionDigest: effectDigest } } };
   }) as typeof client.core.getTransaction;
   let recheck!: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0];
   const result = await sendTrade({ ...h.deps, client: () => client, follow: (check) => { recheck = check; } }, { quote, coins: COINS_SELL });
