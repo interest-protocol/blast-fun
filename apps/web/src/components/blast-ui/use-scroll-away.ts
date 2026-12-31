@@ -61,19 +61,23 @@ export function useScrollAway(part: keyof typeof PARTS, enabled = true) {
       hand = true;
       rest();
     };
-    const on = (names: readonly (keyof WindowEventMap)[], act: (event: Event) => void) => {
-      for (const name of names) window.addEventListener(name, act, { passive: true, signal: listening.signal });
-    };
-    on(["scroll"], () => {
+    const scroll = () => {
       if (hand) rest();
       if (frame === 0) frame = requestAnimationFrame(update);
-    });
+    };
+    const touch = (event: TouchEvent) => {
+      touching = event.touches.length > 0;
+      take();
+    };
+    const listen = { passive: true, signal: listening.signal } as const;
+    window.addEventListener("scroll", scroll, listen);
     if (byHand) {
-      on(["wheel", "keydown", "pointerdown"], take);
-      on(["touchstart", "touchend", "touchcancel"], (event) => {
-        touching = (event as TouchEvent).touches.length > 0;
-        take();
-      });
+      window.addEventListener("wheel", take, listen);
+      window.addEventListener("keydown", take, listen);
+      window.addEventListener("pointerdown", take, listen);
+      window.addEventListener("touchstart", touch, listen);
+      window.addEventListener("touchend", touch, listen);
+      window.addEventListener("touchcancel", touch, listen);
     }
     return () => {
       listening.abort();
