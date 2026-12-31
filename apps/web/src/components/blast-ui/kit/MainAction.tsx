@@ -62,11 +62,22 @@ type Press = Readonly<{
   run: Act["run"] | null;
   /** The button's words then, without the figures a live quote moves, and its terms. */
   offer: string;
+  /** Where the button stood then. */
+  place: DOMRect;
   at: number;
   down: boolean;
 }>;
 
 const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textContent.replace(/[\d.,]+/g, "")} ${terms}`;
+
+/** A finger's middle may sit this far outside a button it still presses. */
+const EDGE_PX = 8;
+/** What a sheet or dialog is marked with while it leaves, and a part that is put away. */
+const LEAVING = "[data-closing], [data-closed], [data-ending-style], [inert]";
+
+/** Whether a finger or mouse is on `place`. A page that is not drawn has no places to miss. */
+const isOn = ({ left, right, top, bottom, width }: DOMRect, { clientX, clientY }: PointerEvent) =>
+  width === 0 || (clientX >= left - EDGE_PX && clientX <= right + EDGE_PX && clientY >= top - EDGE_PX && clientY <= bottom + EDGE_PX);
 
 /** A second finger never clicks, nor does a mouse's right button. */
 const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
@@ -74,7 +85,7 @@ const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isP
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
- * pressing by itself.
+ * pressing by itself. Lifting off the button, or while its sheet closes, does nothing.
  */
 export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: boolean; terms: string }>) {
   const presses = useRef<readonly Press[]>([]);
@@ -86,7 +97,12 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // One that lifted may still wait for its click, and the next touch can carry the same number.
     keep((press) => press.id !== id || !press.down);
-    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), at: event.nativeEvent.timeStamp, down: true }];
+    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), place: event.currentTarget.getBoundingClientRect(), at: event.nativeEvent.timeStamp, down: true }];
+  }
+  /** The finger or mouse is no longer where it pressed, or the button went from under it: a way out, so its click does nothing. A finger's events stay with the button wherever it goes, and a sheet that is pulled takes the button along. */
+  function voidIfOff(event: PointerEvent<HTMLButtonElement>) {
+    const now = event.currentTarget.getBoundingClientRect();
+    presses.current = presses.current.map((press) => press.id !== event.pointerId || !press.down || (isOn(press.place, event) && isOn(now, event)) ? press : { ...press, kind: null });
   }
   /** The click comes next, within `clickDelay`. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
@@ -122,6 +138,7 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
       if (canClick(event)) begin(event.pointerId, event);
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+      voidIfOff(event);
       if (canClick(event)) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);
     },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) { keep(({ id, down }) => id !== event.pointerId || !down); },
@@ -147,7 +164,7 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
       const offer = offerOf(event.currentTarget, terms);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || isSecondTap(began)) return;
+      if (act === null || isSecondTap(began) || event.currentTarget.closest(LEAVING)) return;
       guardDoubleTap(event);
       if (behind.some((press) => press.kind !== kind || press.offer !== offer)) return;
       // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.

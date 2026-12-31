@@ -277,6 +277,51 @@ test("a press that must go as it began runs what the button did then, or nothing
   assert.deepEqual(view.ran, [], "a click so late that its press is forgotten");
 });
 
+// Astra, 2026-12-31: a finger's events stay with the button it pressed, so its click came after it had slid away.
+test("sliding off the button and lifting is a way out, on every way the button or the finger can move", async (t) => {
+  const view = await mount(t);
+  let top = 600;
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", () => new window.DOMRect(20, top, 350, 48));
+  const at = (y: number, x = 200) => ([type, init]: Sent): Sent => [type, { ...init, clientX: x, clientY: y }];
+  for (const asPressed of [true, false]) for (const id of [1, 2]) {
+    const go = async (name: string, lift: readonly [y: number, x?: number], move = 0, ran: string[] = []) => {
+      top = 600;
+      await view.draw({ asPressed });
+      await view.send(at(620)(down(id)));
+      top += move;
+      await view.send(...up(id).map(at(...lift)));
+      assert.deepEqual(view.ran.splice(0), ran, `${name}, pointer ${id}, as pressed ${asPressed}`);
+      await view.settle(1_000);
+      view.pause();
+    };
+    await go("lifted where it pressed", [625], 0, ["trade"]);
+    await go("a slide along the button", [620, 340], 0, ["trade"]);
+    await go("a finger's middle just past the edge", [653], 0, ["trade"]);
+    await go("up onto the keys", [500]);
+    await go("out to the side", [620, 390]);
+    await go("pulling the sheet down, the button under the finger", [720], 100);
+    await go("the button gone from under a still finger", [620], 100);
+  }
+});
+
+test("a release while the sheet closes sends nothing, whatever pressed", async (t) => {
+  const view = await mount(t);
+  await view.draw({});
+  const sheet = view.button().parentElement!;
+  const presses: Record<string, [Sent[], Sent[]]> = { mouse: [[down()], up()], finger: [[down(2)], up(2)], Space: [[SPACE_DOWN], SPACE_UP], "a screen reader": [[], [["click"]]] };
+  for (const mark of ["data-closing", "data-closed", "data-ending-style", "inert"]) for (const [name, [begins, ends]] of Object.entries(presses)) {
+    await view.send(...begins);
+    sheet.setAttribute(mark, "");
+    await view.send(...ends);
+    assert.deepEqual(view.ran, [], `${name} under ${mark}`);
+    sheet.removeAttribute(mark);
+    await view.settle(1_000);
+    view.pause();
+  }
+  await view.press();
+  assert.deepEqual(view.ran, ["trade"], "open again, it trades");
+});
+
 test("a press on a fix never places the order it uncovers, though another press began meanwhile", async (t) => {
   const view = await mount(t);
   const [lift, click] = up() as [Sent, Sent];
