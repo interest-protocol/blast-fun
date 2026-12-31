@@ -245,7 +245,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
     side: z.xor([z.null(), z.enum(["buy", "sell"])]),
     usd: z.xor([z.null(), usdSchema]),
     at_ms: feedItemDefinitions.millis,
-  }).optional().describe("The coin's newest trade of a cent or more, on its curve or its own DEX pool, whenever it was: which side, its dollars (every part of it in one transaction) and its time. side is null for a swap indexed without one, usd when a part has no price. Absent without a trade on record, when a later one may be missing, and from older servers."),
+  }).optional().describe("The coin's newest trade of a cent or more, whenever it was, from the one source that has them all: its curve, or once graduated its own DEX pools. Which side, its dollars (every part of it in one transaction) and its time. side is null for a swap indexed without one, usd when a part has no price. Absent when it isn't certain, and from older servers."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
   allowlisted: z.boolean().optional().describe("A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers."),

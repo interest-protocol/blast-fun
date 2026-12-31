@@ -152,13 +152,8 @@ const tradedBps = z.string().max(80).regex(/^\d+$/);
  * `sell_quote` in quote atoms. Quote is not USD: in USD an amount is amount × `quote_usd.price` ×
  * 10^(`quote_usd.expo` − `quote_decimals`).
  */
-/**
- * blast-infra#451: how many of the trades have no dollar price. While it is not 0, `volume_usd` is no total: null, or the
- * priced trades alone from an earlier server. Absent from an older server, which is unknown and not 0.
- */
-const unpriced = count.optional().catch(undefined);
 /** A `minutes` or `slices` entry's sums; each may be missing. */
-const bucketSums = z.object({ volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count, net_quote_flow: decimal, unpriced }).partial().shape;
+const bucketSums = z.object({ volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count, net_quote_flow: decimal }).partial().shape;
 const bucketStart = z.number().int().nonnegative();
 /** At most 6 minutes or 7 slices are sent; the bound leaves room without letting a bad list grow. */
 const MAX_BUCKETS = 32;
@@ -166,8 +161,6 @@ const coinStatsFlowSchema = z.object({
   volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count,
   net_quote_flow: decimal, buyers: count, sellers: count, buy_quote: decimal, sell_quote: decimal,
   change_bps: signedAtomicSchema.max(80).nullable(),
-  /** blast-infra#451: each side in dollars of each trade's own time, null when one of the side's trades has no price. Absent from an older server. */
-  buy_usd: decimal.optional().catch(undefined), sell_usd: decimal.optional().catch(undefined), unpriced,
   /**
    * blast-infra#323, `5m` only: each minute with a trade in the window, oldest first. Each drops once the clock
    * passes its `minute_ms + 300000`; the rest sum to the window. A list that does not parse drops alone.
@@ -232,17 +225,6 @@ export const coinStatsFrameSchema = z.object({
   health: coinStatsHealthSchema.optional().catch(undefined),
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
-
-/**
- * The coin's move over a day in basis points: the day window's own, null included, because its counts and dollars are of
- * the same period. The market comparison starts up to five minutes earlier and can even have the other sign, so it only
- * stands in for a frame that says nothing of the window's. `undefined`: the frame says nothing of either.
- */
-export function frameDayChange(frame: Pick<CoinStatsFrame, "windows" | "market">): string | null | undefined {
-  const day = frame.windows?.["24h"];
-  if (day === null) return null;
-  return day?.change_bps === undefined ? frame.market?.change_24h_bps : day.change_bps;
-}
 export const displayPriceSnapshotSchema = z.object({
   prices: z.array(z.unknown()).max(MARKET_STREAM_BUDGET.maxPriceCoins),
   provenance: z.unknown(),

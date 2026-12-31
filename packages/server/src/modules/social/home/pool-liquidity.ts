@@ -78,8 +78,9 @@ const onCurve = (row: FactsRow) => row.curve_lifecycle === "live" || row.curve_l
  * What buyers have paid into a curve and not taken out, in dollars at the quote's price in the same read. Its virtual
  * reserve only sets the price: nobody can sell into it.
  */
-export function curveLiquidityOf(facts: FactsRow | undefined) {
-  const usd = facts ? usdOfSides([[facts.quote_reserve, facts.quote_price_usd, facts.quote_decimals]]) : null;
+export function curveLiquidityOf(facts: FactsRow | undefined, endMs: number) {
+  const quote = facts && observedHomePrice(facts.quote_price_usd, facts.quote_price_as_of_ms ?? null, endMs);
+  const usd = quote ? usdOfSides([[facts.quote_reserve, quote.price, facts.quote_decimals]]) : null;
   return usd === null ? undefined : { usd };
 }
 
@@ -111,7 +112,7 @@ export async function readCoinLiquidity(
   return (coin: HomeCoin) => {
     const row = reserves?.get(coin.coin_type);
     if (curves.has(coin.coin_type)) {
-      const curve = curveLiquidityOf(curves.get(coin.coin_type));
+      const curve = curveLiquidityOf(curves.get(coin.coin_type), endMs);
       return curve ? { ...coin, curve_liquidity: curve } : coin;
     }
     const poolKey = keys.get(coin.coin_type) ?? null;

@@ -113,7 +113,7 @@ function projectionsOf(coins: readonly DexCoin[], bounds: SwapBounds) {
   };
 }
 
-/** The coins whose swaps are kept up to `checkpoint`, each with the time they are kept from. Null when no coin has a projection. */
+/** The coins whose swaps are kept up to `checkpoint`, each with the time they are kept from without a gap. Null when no coin has a projection. */
 export function swapCoverage(coins: readonly DexCoin[], bounds: SwapBounds, { checkpoint, firstParam }: Readonly<{ checkpoint: string; firstParam: number }>) {
   const { native, tracked, perCoin } = projectionsOf(coins, bounds);
   const views: readonly (readonly [types: readonly string[], view: string, match: string])[] = [
@@ -124,7 +124,7 @@ export function swapCoverage(coins: readonly DexCoin[], bounds: SwapBounds, { ch
   if (!kept.length) return null;
   return {
     values: kept.map(([types]) => types),
-    sql: `SELECT coin_type, min(started_at_ms) AS started_at_ms FROM (${kept.map(([, view, match], n) => `
+    sql: `SELECT coin_type, max(started_at_ms) AS started_at_ms FROM (${kept.map(([, view, match], n) => `
       SELECT asked.coin_type, coverage.started_at_ms FROM unnest($${firstParam + n}::text[]) asked(coin_type)
       JOIN chain_read_v1.${view} coverage ON ${match} WHERE coverage.checkpoint >= ${checkpoint}::bigint`).join(" UNION ALL ")}
     ) kept GROUP BY coin_type`,

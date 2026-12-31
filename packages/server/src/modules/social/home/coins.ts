@@ -48,7 +48,7 @@ import { readPriceHistories } from "@blast/server/modules/social/prices/history.
 import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
-import { createSemaphore, SemaphoreTimeoutError } from "@blast/server/lib/concurrency.ts";
+import { createSemaphore, SemaphoreTimeoutError, type Semaphore } from "@blast/server/lib/concurrency.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
 import { discoverPastLineOf, readPastLines } from "./past-lines.ts";
@@ -194,6 +194,8 @@ export type FactsRow = Readonly<{
   holders_at_start: string | null;
   /** USD per whole quote coin now, to value a sale's raise or a curve's target. */
   quote_price_usd: string | null;
+  /** When that price was observed; absent from rows cached before it was read. */
+  quote_price_as_of_ms?: string | null;
   /** A sale's tokens still held in vesting, in atoms; outside its market cap. */
   escrowed: string | null;
   /** A Blast curve coin's curve lifecycle (`LAUNCH_LIFECYCLES`); null for any other coin. */
@@ -273,7 +275,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     trim_scale(open_24h.usd_price)::text AS price_24h_usd, open_24h.as_of_ms::text AS open_24h_as_of_ms,
     CASE WHEN open_24h.as_of_ms > ${cutoff} THEN open_24h.as_of_ms::text END AS change_24h_from_ms,
     h.holders::text AS holders, h.timestamp_ms::text AS holders_as_of_ms, h0.holders::text AS holders_at_start,
-    trim_scale(qp.usd_price)::text AS quote_price_usd,
+    trim_scale(qp.usd_price)::text AS quote_price_usd, qp.as_of_ms::text AS quote_price_as_of_ms,
     CASE WHEN p.presale_id IS NOT NULL THEN (${outstandingSaleTokensSql("p.presale_id")}) END AS escrowed,
     lp.lifecycle AS curve_lifecycle, trunc(lp.quote_reserve)::text AS quote_reserve, trunc(lp.graduation_target)::text AS graduation_target,
     CASE WHEN lp.lifecycle = 'migrated' OR (p.presale_id IS NOT NULL AND p.lifecycle = 'migrated') THEN coalesce((
@@ -1266,7 +1268,28 @@ function asksHourSwaps(context: HomeReadContext, window: HomeSpan["window"]): bo
   return window === "24h" && Boolean(context.includeDexSwaps && context.includeDexHour && context.includeDexVolume);
 }
 
-/** Optional: a failed or slow read gives `undefined`, which drops its field (the figure then says nothing), never the page. */
+type BoundedSource = Readonly<{ source: string; step: string; slot: Semaphore }>;
+
+/**
+ * An optional read on a connection of its own: a failed or slow one gives `undefined`, which drops its field (the figure
+ * then says nothing), never the page. Past the budget one that still waits never starts, and the database cancels one that runs.
+ */
+export function optionalBoundedRead<Value>(
+  { source, step: name, slot }: BoundedSource, boundedRead: BoundedRead, step: ReadSteps, read: (db: ReadableDatabase) => Promise<Value>,
+): Promise<Value | undefined> {
+  const inTurn = async (lapsed: AbortSignal) => {
+    const release = await slot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
+      throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed(`${source}: waited out its budget behind another read`) : error;
+    });
+    try {
+      return await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, read, lapsed);
+    } finally {
+      release();
+    }
+  };
+  return withinBudget(source, (lapsed) => optionalSource(source, () => step(name, () => inTurn(lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined);
+}
+
 async function shortVolumes(
   { boundedRead }: Pick<HomeReadContext, "boundedRead">,
   coins: Parameters<typeof readDexVolumes>[1],
@@ -1276,18 +1299,7 @@ async function shortVolumes(
   step: ReadSteps,
 ): Promise<ReadonlyMap<string, HomeDexRead> | undefined> {
   if (!boundedRead || !hasDexVolumeRead(coins, window, bounds, kinds)) return undefined;
-  const { source, step: name, slot } = SHORT_VOLUMES[window];
-  const read = async (lapsed: AbortSignal) => {
-    const release = await slot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
-      throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed(`${source}: waited out its budget behind another read`) : error;
-    });
-    try {
-      return await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (db) => readDexVolumes(db, coins, window, bounds, kinds), lapsed);
-    } finally {
-      release();
-    }
-  };
-  return withinBudget(source, (lapsed) => optionalSource(source, () => step(name, () => read(lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined);
+  return optionalBoundedRead(SHORT_VOLUMES[window], boundedRead, step, (db) => readDexVolumes(db, coins, window, bounds, kinds));
 }
 
 /**

@@ -5,7 +5,7 @@ import { listedType } from "../../../../test/fixtures/modules/social/listed-coin
 import { createQuoteOf } from "./create.ts";
 import {
   homeLaneCoinSchema, homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
-  homeLaneLaunchId, homeLanesOf, homeLaneNeedsWhole, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat, mergeHomeLaneStream, shownHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
+  homeLaneLaunchId, homeLanesOf, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes-wire.ts";
 import type { AppHome, AppHomeCoin } from "./app-home.ts";
 
@@ -93,7 +93,7 @@ test("a coin_stats frame becomes cents, and a missing window stays out", () => {
   assert.equal(lane.m, "1234.56");
   assert.equal(lane.c, -15);
   assert.deepEqual(lane.w, { "1h": ["99.99", 7] });
-  const padded = (value: string) => homeLaneStatOf({ ...frameOf(), lifecycle: "live", market: { market_cap_usd: value, change_24h_bps: null } } as Parameters<typeof homeLaneStatOf>[0]).m;
+  const padded = (value: string) => homeLaneStatOf({ ...frameOf(), market: { market_cap_usd: value, change_24h_bps: null } } as Parameters<typeof homeLaneStatOf>[0]).m;
   assert.deepEqual(["0012.345", "0", "0.5", "7", "-1", "1e3", "1.", "x"].map(padded), ["12.34", "0", "0.5", "7", null, null, null, null]);
   assert.equal(homeLaneLaunchId(coins[0]!), coins[0]!.pool!.slice("blast_curve:".length));
 });
@@ -108,37 +108,13 @@ test("an older stat never replaces a newer one, and a curve never goes back", ()
   assert.equal(next.l, "migration_ready");
 });
 
-test("a newer stat keeps the windows it lacks and a ready curve keeps a full ring; what it no longer knows needs the coin whole", () => {
+test("a newer stat merges each window field, and a ready curve keeps a full ring", () => {
   const current = { ...stat(1), l: "migration_ready" as const, p: 10_000 };
   const next = mergeHomeLaneStat(current, { ...stat(1), k: current.k + 1, l: null, p: 9_800, w: { "1h": ["5.00", null], "5m": [null, 9] } });
-  assert.deepEqual([next.w["1h"], next.w["5m"], next.w["24h"]], [["5.00", current.w["1h"]![1]], [current.w["5m"]![0], 9], current.w["24h"]], "as open tabs merge");
+  assert.deepEqual(next.w["1h"], ["5.00", current.w["1h"]![1]]);
+  assert.deepEqual(next.w["5m"], [current.w["5m"]![0], 9]);
+  assert.deepEqual(next.w["24h"], current.w["24h"]);
   assert.equal(next.p, 10_000);
-  const newer = { ...current, k: current.k + 1 };
-  assert.equal(homeLaneNeedsWhole(current, newer), false);
-  assert.equal(homeLaneNeedsWhole({ ...current, m: null }, newer), false, "a figure that is known again merges");
-  for (const gone of [{ m: null }, { c: null }, { w: { ...current.w, "1h": [null, 7] as [null, number] } }, { k: current.k - 1 }]) {
-    assert.ok(homeLaneNeedsWhole(current, { ...newer, ...gone }), JSON.stringify(gone));
-  }
-});
-
-test("a frame's null is unknown now, a field it leaves out keeps the last known, and no trades is zero", () => {
-  const known = { ...stat(1), c: 900 };
-  const read = { stat: known, priced: true };
-  const merged = (over: object) => {
-    const frame = { ...frameOf(), checkpoint: known.k + 1, timestamp_ms: known.t + 1, ...over } as Parameters<typeof homeLaneStatOf>[0];
-    return shownHomeLaneStat(read, mergeHomeLaneStream(undefined, homeLaneStatOf(frame), read));
-  };
-  const market = { market_cap_usd: "9.00", change_24h_bps: "5000" };
-  const unknown = merged({ market, windows: { "5m": { trades: 2, volume_usd: null, change_bps: null }, "6h": null, "24h": { trades: 9, volume_usd: null, change_bps: null } } });
-  assert.deepEqual([unknown.w["5m"], unknown.w["6h"], unknown.w["24h"], unknown.c], [[null, null], [null, null], [null, null], null]);
-  assert.deepEqual(unknown.w["1h"], known.w["1h"], "a window the frame lacks stays");
-  const own = merged({ market, windows: { "24h": { trades: 9, volume_usd: "8.00", change_bps: "-2500" } } });
-  assert.deepEqual([own.w["24h"], own.c], [["8.00", -2_500], -2_500], "the day window's own move, not the market's with the other sign");
-  const omitted = merged({ windows: { "24h": { trades: 9 } } });
-  assert.deepEqual([omitted.w["24h"], omitted.c, omitted.m], [known.w["24h"], known.c, known.m]);
-  assert.deepEqual(merged({ windows: { "1h": { trades: 0, volume_usd: null, change_bps: "0" } } }).w["1h"], ["0", 0]);
-  assert.deepEqual([merged({ market, windows: null }).c, merged({ market, windows: null }).w], [5_000, known.w], "a server without windows for the coin: the market's move");
-  assert.deepEqual([merged({ market: null, lifecycle: "live" }).m, merged({ market: null, lifecycle: "live" }).c], [null, null]);
 });
 
 test("a lifecycle frame moves a curve to the stage it reports, never past it or back", () => {

@@ -85,7 +85,7 @@ export async function readAppHomeMetrics(
   const curves = new Map(coins.filter(isFillingCurve).map((row) => [row.coin_type, row]));
   return (coin: AppHomeCoin) => {
     const row = observations?.get(coin.coin_type);
-    const curve = curveLiquidityOf(curves.get(coin.coin_type));
+    const curve = curveLiquidityOf(curves.get(coin.coin_type), marketClockMs);
     const pool = (row && liquidityOf(coin, row, marketClockMs)) ?? trackedLiquidityOf(tracked?.[coin.coin_type], coin.pool_key);
     const recent = volumes?.get(coin.coin_type);
     return {

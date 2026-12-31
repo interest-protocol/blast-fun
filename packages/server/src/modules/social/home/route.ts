@@ -277,6 +277,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], options: AppHomeOptions = {},
   ): readonly [string, ReadLoad<AppHome>] => {
     const { filters } = options;
+    const live = { ...options, boundedRead: dependencies.boundedRead };
     const build = async <T>(
       readAt: (ms: number) => void, background: boolean, assemble: (db: AppHomeDatabases, context: HomeReadContext, bases: AppHomeBases) => Promise<T>,
     ): Promise<T> => {
@@ -312,9 +313,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       ? (readAt) => filteredBoard(JSON.stringify(board), filters, (take, batchReadAt) => {
         // A filter can join after the bases were read: its board is as old as the build, not as its own request.
         batchReadAt(now());
-        return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), options));
+        return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), live));
       }, readAt)
-      : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, options));
+      : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, live));
     return [key, sharedLoad(dependencies.shared, `app.home:v6:${key}`, load, now)];
   };
   return Object.freeze({

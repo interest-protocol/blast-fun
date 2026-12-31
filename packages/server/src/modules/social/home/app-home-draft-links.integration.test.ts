@@ -24,8 +24,8 @@ test("a published launch's links read the same from the drafts on the primary an
   await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
     VALUES (gen_random_uuid(), $1, 1, '{"site":"https://coin.example","x_handle":"coinx","telegram":"coinchat"}', $2, $3, now())`,
   [account, coinType("b"), objectId("d")]);
-  const coins = [{ coin_type: coinType("b"), launch_id: objectId("d"), presale_id: null, curve_lifecycle: "live", venue: "blast_curve", pool_id: null, graduated_ms: null, tracked_pool_only: false }];
-  const read = { kinds: [], bounds: { marketCheckpoint: 0 } };
+  const coins = [{ coin_type: coinType("b"), launch_id: objectId("d"), presale_id: null }];
+  const read = { kinds: [], marketCheckpoint: 0 };
   const expected = { x: "https://x.com/coinx", telegram: "https://t.me/coinchat", website: "https://coin.example/" };
   const replicaDb = autocommitReader(replica, "social");
   const noPrimary: ReadableDatabase = { read: () => Promise.reject(new Error("the primary is not read")) };

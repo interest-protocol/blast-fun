@@ -4037,6 +4037,10 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     assert.deepEqual(counts("ORBIT"), { ...at, holders: 41, holders_at_start: 42, valid_until_ms: now + 4 * MINUTE });
     const money = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.curve_liquidity;
     assert.deepEqual([money("T45"), money("LOW0"), money("ORBIT")], [{ usd: "3600.00" }, { usd: "800.00" }, undefined], "a filling curve brings the money in it, a graduated coin its pool's");
+    const last = (rows: AppHome, symbol: string) => Object.values(rows.columns).flat().find((coin) => coin.symbol === symbol);
+    assert.equal(last(withHistory, "T45")?.last_trade?.at_ms, last(withHistory, "T45")?.last_trade_ms, "the trade behind the row's own time");
+    const hidden = appHomeSchema.parse(await ok<AppHome>(await appHome("?window=24h", { trades: false }), "app-home"));
+    assert.ok(Object.values(hidden.columns).flat().every((coin) => coin.last_trade === undefined), "with trading hidden no row tells of a trade");
     const observed = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.holder_observation;
     assert.deepEqual(observed("LOW0"), { ...at, holders: 1 });
     assert.deepEqual(observed("LOW1"), { ...at, holders: null });
