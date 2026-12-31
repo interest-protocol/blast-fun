@@ -1,4 +1,5 @@
 import type { MarketEventSource } from "#web/components/launchpad/market-stream-hub.ts";
+import { browserConnectivity } from "./connectivity.ts";
 
 export const LIVE_TICKET_PATH = "/api/launchpad/market/ticket";
 export const LIVE_PROTOCOL = "blast-live.v1";
@@ -303,18 +304,6 @@ export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promi
   }
   return { url: body.url, ticket: body.ticket };
 }
-
-export const browserConnectivity = {
-  online: () => window.navigator.onLine !== false,
-  subscribe(listener: () => void): () => void {
-    window.addEventListener("online", listener);
-    window.addEventListener("offline", listener);
-    return () => {
-      window.removeEventListener("online", listener);
-      window.removeEventListener("offline", listener);
-    };
-  },
-};
 
 let tabState: LiveSourceState | null = null;
 let firstTicket: (() => Promise<LiveGrant | null>) | undefined;

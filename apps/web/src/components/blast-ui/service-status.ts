@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { browserConnectivity } from "#web/lib/live-stream/connectivity.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { HEALTH_POLL_MS, HEALTH_STALE_MS, serviceHealthSchema, type ServiceHealth } from "@blast/core/modules/service-health/contracts.ts";
@@ -46,6 +47,7 @@ export function useHealthRead(enabled = true) {
       const response = await fetch("/api/social/health", {
         cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       });
+      browserConnectivity.answered();
       if (!response.ok) throw new HealthReadError(response.status);
       const body: unknown = await response.json();
       const readMs = Math.max(0, Math.round(performance.now() - started));
