@@ -334,7 +334,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (check && check.key !== key) return check;
     const onPage = pressOnPage(press, wallet.signer);
     const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
-    if (!check) attempt.current = current;
     const earlier = isEarlier(current, check);
     const rememberDigest = (digest: string | null, reservation?: SendReservation) => recordDigest(attempt, current, digest, reservation);
     const releaseAttempt = (ended: WithdrawResult) => {
@@ -342,6 +341,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       if (attempt.current && isSameSend(attempt.current, current)) attempt.current = null;
     };
     const answer = await sendOnce(current, async () => {
+      // Not a press that sends nothing: the next one would go on with the first one's request, which has ended by then.
+      if (!check) attempt.current = current;
       if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
       if (client.current === null) client.current = mainnet();
       return runWithdraw(

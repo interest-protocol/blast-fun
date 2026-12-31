@@ -12,6 +12,8 @@ const signals: AbortSignal[] = [];
 const early = { on: false };
 /** The digest the next send gets. */
 const sent = { digest: DIGEST };
+/** Gives the newest send that hung before it had a digest its digest now. */
+const publish: { last: (() => void) | null } = { last: null };
 /** Takes the newest send's digest away again, as a refusal does before its answer. */
 const refuse: { last: (() => void) | null } = { last: null };
 
@@ -20,6 +22,7 @@ Object.assign(globalThis, {
   neverSentWithdraw: async (deps: WithdrawDependencies, { requestId }: WithdrawRequest): Promise<WithdrawResult> => {
     signals.push(deps.press!);
     presses.push({ requestId, knownDigest: deps.knownDigest });
+    publish.last = () => deps.onDigest?.(sent.digest, { id: "reservation", sendByMs: 1 });
     if (!deps.knownDigest && !early.on) {
       deps.onDigest?.(sent.digest, { id: "reservation", sendByMs: 1 });
       refuse.last = () => deps.onDigest?.(null);
@@ -30,4 +33,4 @@ Object.assign(globalThis, {
 const url = `data:text/javascript,${encodeURIComponent("export const runWithdraw = (...input) => globalThis.neverSentWithdraw(...input);")}`;
 registerHooks({ resolve: (specifier, context, next) => /\/withdraw-flow(\.ts)?$/.test(specifier) ? { shortCircuit: true, url } : next(specifier, context) });
 
-export { answers, DIGEST, early, presses, refuse, sent, signals };
+export { answers, DIGEST, early, presses, publish, refuse, sent, signals };
