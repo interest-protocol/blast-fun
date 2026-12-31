@@ -4,6 +4,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { isHomeV1Window, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { invalidCursor } from "./codec.ts";
+import { toUsd } from "@blast/core/modules/social/items/decimal.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
@@ -150,6 +151,7 @@ type StreamRow = EventRow &
     sale_symbol: string;
     sale_name: string;
     sale_icon_url: string | null;
+    market_cap_usd: string | null;
   }>;
 
 /** A time/index range and keyset+limit+1, with visibility applied before the limit.
@@ -188,7 +190,7 @@ async function readPage(
     ORDER BY ${ROW_ORDER("a")} LIMIT ${size}::int
   )`,
     `SELECT p.*,p.binding AS presale_id,p.timestamp_ms::text AS timestamp_ms,p.checkpoint::text AS checkpoint,
-    p.quote_amount::text AS quote_amount,p.coin_amount::text AS coin_amount,p.quote_refund::text AS quote_refund,p.usd_value::text AS usd_value,
+    p.quote_amount::text AS quote_amount,p.coin_amount::text AS coin_amount,p.quote_refund::text AS quote_refund,p.usd_value::text AS usd_value,p.market_cap_usd::text AS market_cap_usd,
     n.account_id,i.callsign,i.display_name,i.avatar_url,i.x_handle,i.verified,
     EXISTS (SELECT 1 FROM social_whys w WHERE w.entry_id='a:'||p.activity_id AND w.state='active') AS has_why
   FROM stream_page p LEFT JOIN LATERAL ${walletNamingSql("p.actor")} n ON n.named_from_ms <= p.timestamp_ms
@@ -273,6 +275,7 @@ function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEve
         ...coinLabel({ coinType: row.sale_coin, symbol: row.sale_symbol, name: row.sale_name }),
         icon_url: row.sale_icon_url,
       },
+      ...(row.market_cap_usd !== null && { market_cap_usd: toUsd(row.market_cap_usd) }),
     };
   });
 }
