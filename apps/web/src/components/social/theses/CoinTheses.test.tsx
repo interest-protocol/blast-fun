@@ -3,6 +3,8 @@ import test, { type TestContext } from "node:test";
 
 import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, thesisCard, thesisEligibility, thesisFeed } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 installTestDom();
@@ -23,7 +25,7 @@ type Routes = { theses?: Reply; eligibility?: Reply; turn?: Reply; holders?: Rep
 const HOUR = 3_600_000;
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
 const trades = { rankable: [], recent: {}, unavailable: false, pending: true, retry() {} } as never;
-const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", { trades, units: {} as never }).posts;
+const Theses = ({ coinType }: Readonly<{ coinType: string }>) => usePoolActivity(coinType, "MANIFEST", { trades, units: {} as never }).posts;
 
 function routeOf({ pathname, searchParams }: URL): keyof Routes | undefined {
   switch (pathname) {
@@ -37,7 +39,7 @@ function routeOf({ pathname, searchParams }: URL): keyof Routes | undefined {
 }
 
 /** The Theses tab over the app's own query client and these answers; a holder who may post unless a test says otherwise. */
-async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false } = {}) {
+async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false, coinType = LISTED_COIN } = {}) {
   const routes: Routes = { theses: { body: thesisFeed() }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, turn: { body: { next_at_ms: null } }, ...given };
   const requests: string[] = [];
   const bodies: unknown[] = [];
@@ -61,7 +63,7 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   });
   const render = (signingOut = false) => act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
-      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses />}
+      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses coinType={coinType} />}
     </SocialViewerProvider>)));
   await render();
   return { container, client, routes, bodies, signOut: () => render(true), count: (route: string) => requests.filter((entry) => entry === route).length };
@@ -184,13 +186,23 @@ test("no theses at all is one sentence under the box", async (t) => {
 });
 
 // This fails if a coin whose holders nobody counts (SUI) reads as broken: its holders are a 404, its theses an empty list.
-test("a coin without counted holders has no theses yet, and an outage of its holders still says so", async (t) => {
-  const { container, count } = await tab(t, { theses: { body: thesisFeed([]) }, holders: refused("not_found", 404) });
-  await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
-  assert.equal(count("holders"), 1, "the first answer is final");
-  assert.equal(container.querySelector("[role=alert]"), null);
-  const down = await tab(t, { theses: { body: thesisFeed([]) }, holders: { status: 503, body: null } });
-  await waitFor(() => /Theses did not load/.test(text(down.container.querySelector("[role=alert]"))), "the failure");
+test("only a coin known to have no counted holders reads a 404 as no theses yet", async (t) => {
+  const missing: Routes = { theses: { body: thesisFeed([]) }, holders: refused("not_found", 404) };
+  for (const coinType of [SUI_COIN_TYPE, listedType("BROOK")]) {
+    const { container, count } = await tab(t, missing, { coinType });
+    await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
+    assert.equal(count("holders"), 1, "the first answer is final");
+    assert.equal(container.querySelector("[role=alert]"), null);
+  }
+  const failures: [Routes, string][] = [
+    [{ ...missing, holders: { status: 503, body: null } }, SUI_COIN_TYPE],
+    [missing, listedType("BELL")],
+    [missing, `0x${"5a".repeat(32)}::sold::SOLD`],
+  ];
+  for (const [routes, coinType] of failures) {
+    const { container } = await tab(t, routes, { coinType });
+    await waitFor(() => /Theses did not load/.test(text(container.querySelector("[role=alert]"))), `the failure of ${coinType}`);
+  }
 });
 
 /** Theses written on a launch before its coin had the box. */

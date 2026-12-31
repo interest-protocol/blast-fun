@@ -3,6 +3,7 @@
 import { useContext, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
+import { coreCoin, countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { fetchHomeThread } from "../coin-home/home-client.ts";
@@ -75,13 +76,16 @@ function IndexedTheses({ coinType, symbol, dev }: Readonly<{ coinType: string; s
     older={(under) => <HolderThesesView coinType={coinType} read={read} after={under?.after} empty={under && "No theses yet"} />} />;
 }
 
+/** A listed coin whose holders nobody counts (SUI and other majors) has none to read. Any other coin's missing holders are a failure. */
+const holdersNotCounted = (coinType: string, error: unknown) =>
+  error instanceof WorkspaceDataUnavailable && coreCoin(coinType) !== undefined && !countsHolders(coinType);
+
 function useHolderTheses(coinType: string) {
   return useQuery({
     queryKey: [...queryKeys.home.all, "holder-theses", coinType],
     queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { why: true, limit: HOME_HOLDERS_MAX }),
     staleTime: 30_000,
-    // A coin whose holders nobody counts has its answer at once.
-    retry: (failures, error) => !(error instanceof WorkspaceDataUnavailable) && shouldRetry(failures, error),
+    retry: (failures, error) => !holdersNotCounted(coinType, error) && shouldRetry(failures, error),
   }, useAppQueryClient());
 }
 
@@ -102,8 +106,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   const none = <EmptyState title={empty ?? "No holder theses yet"} />;
   if (read.data?.coin_type !== coinType) {
     if (after) return null;
-    // Nobody counts this coin's holders (SUI and other majors), so none of them wrote one. That is no failure.
-    if (read.error instanceof WorkspaceDataUnavailable) return none;
+    if (holdersNotCounted(coinType, read.error)) return none;
     return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   }
   const posts = holderPosts(read.data.holders)
