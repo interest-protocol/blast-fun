@@ -121,15 +121,20 @@ function namesIn({ queryKey: [kind, what, wallet], state: { data, dataUpdatedAt 
   return [[kind === TRADER_NAMES_QUERY ? String(what) : `${String(wallet)}:${dataUpdatedAt - CLOCKS_MS}`, (data ?? null) as TraderProfile | null]];
 }
 
-/** Ends the names one cached answer gives a wallet's trades until then, where they are not the one it has at that time. `asksAgain`: whose they are now has to be asked. */
-function takeBack(client: QueryClient, query: Query, wallet: string, until: number, profile: TraderProfile | null, asksAgain: boolean) {
-  const names = namesIn(query);
+/**
+ * Ends the names one cached answer gives a wallet's trades until `at`, and with `later` those after it too, where they
+ * are not the one it had then. Up to a time it was nobody's they are nobody's. Whose any other is now has to be asked,
+ * and is not known until that is answered: no answer in a map of them, and one without a time for a single name.
+ */
+function takeBack(client: QueryClient, query: Query, wallet: string, at: number, profile: TraderProfile | null, later: boolean) {
+  const names = namesIn(query), until = later ? Infinity : at;
   // Its own answer is on the way.
   if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) return;
   if (!query.getObserversCount()) { client.getQueryCache().remove(query); return; }
-  const byTrade = query.queryKey[1] === "trade";
-  client.setQueryData(query.queryKey, byTrade ? Object.fromEntries(names.map(([ask]) => [ask, null])) : null);
-  if (asksAgain || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  const nobody = profile === null && names.every(([ask]) => Number(ask.slice(wallet.length)) <= at);
+  if (query.queryKey[1] === "trade") client.setQueryData(query.queryKey, nobody ? Object.fromEntries(names.map(([ask]) => [ask, null])) : {});
+  else client.setQueryData(query.queryKey, null, nobody ? undefined : { updatedAt: 0 });
+  if (!nobody || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
 }
 
 /** Takes what lets a person's name stand beside what they hold off one cached answer, which stays as old as it was. */
@@ -142,10 +147,10 @@ function stopSharing(client: QueryClient, query: Query, wallet: string, callsign
 
 /**
  * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
- * trades were given: those answers go, or change to nobody where they are on screen. A new name is asked for again, and so
- * is the one it has now. Whether they show their portfolio is a fact of today, whatever moment was asked about: once an
- * answer no longer says so, none does. An answer that takes back the name it gave before says that the wallet was linked
- * again since, or shared again: from when is not known, so the names of its later trades go too, until each is asked again.
+ * trades were given: those answers go, or change where they are on screen. Whether they show their portfolio is a fact of
+ * today, whatever moment was asked about: once an answer no longer says so, none does. An answer that takes back the name
+ * it gave before says that the wallet was linked again since, or shared again: from when is not known, so the names of its
+ * later trades go too, until each is asked again.
  */
 export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
   const cache = client.getQueryCache();
@@ -155,7 +160,7 @@ export function dropTakenBack(client: QueryClient, answers: TraderProfiles): voi
     const changed = known.some(query => namesIn(query).some(([ask, named]) => ask === key && named && named.callsign !== profile?.callsign));
     for (const query of known) {
       if (profile && !profile.sharesPortfolio) stopSharing(client, query, wallet, profile.callsign);
-      takeBack(client, query, wallet, changed ? Infinity : until, profile, changed || profile !== null);
+      takeBack(client, query, wallet, until, profile, changed);
     }
   }
 }
@@ -226,7 +231,8 @@ export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfi
     },
     enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
   }, client);
-  return data && (data[traderProfileKey(trader)] ?? null);
+  // One taken back has no answer until the next.
+  return data?.[traderProfileKey(trader)];
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */

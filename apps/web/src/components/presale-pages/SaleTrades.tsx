@@ -393,7 +393,7 @@ function useSaleFacts(rows: readonly SaleTradeEvent[], decimals: number | null) 
   const searching = useSearchesTrades(true), requested = useContext(TradeListRequested);
   const head = rows[0]?.position ?? null;
   const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, null, decimals);
-  return { searching, factsOf: (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row), wallet: saleWallet(row), atoms: row.event.tokens ?? null }) };
+  return { searching, factsOf: (row: SaleTradeEvent) => factsAt({ digest: row.event.digest, side: saleTradeSide(row), wallet: saleWallet(row), atoms: row.event.tokens ?? null }) };
 }
 
 /** Whom the viewer follows, by the names the sale's feed gives them. */

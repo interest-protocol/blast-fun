@@ -542,7 +542,7 @@ function useRowFacts(rows: readonly ActivityRow[], seen: ReadonlySet<string> | n
   const searching = useSearchesTrades() && requested;
   const head = rows[0]?.position ?? null;
   const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, seen ? rows.findLast(row => seen.has(row.position))?.position ?? null : null, decimals);
-  return { requested, searching, factsOf: (row: ActivityRow) => factsAt({ position: row.position, digest: row.digest, side: tradeSide(row), wallet: row.actor ?? null, atoms: row.amounts.meme?.toString() ?? null }) };
+  return { requested, searching, factsOf: (row: ActivityRow) => factsAt({ digest: row.digest, side: tradeSide(row), wallet: row.actor ?? null, atoms: row.amounts.meme?.toString() ?? null }) };
 }
 
 export const TradeList = memo(function TradeList({ rows, availableRows, history, units, explorer, profileSource, next, entering, leaving, slide, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
@@ -639,12 +639,12 @@ function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer
   };
 }
 
-/** The chart puts its own name beside these, so it gets what a sale made only once that may stand beside whoever made it. */
+/** The chart puts its own name beside these, so it gets what a sale made only once that may stand beside whoever made it, and never what the viewer hides. */
 function useTellableReturns(rows: readonly ActivityRow[], profiles: TraderProfiles, returns: TraderProfilesWithReturns["sellReturns"]) {
-  const { owns } = useOwnAmounts();
+  const { owns, hides } = useOwnAmounts();
   return Object.fromEntries(rows.flatMap(({ actor, timestampMs, position }) => {
     const profile = profiles[traderProfileKey({ address: actor ?? "", timestampMs })], made = returns[position];
-    return made && whoShows(profile, owns(actor)).figures ? [[position, made]] : [];
+    return made && !hides(actor) && whoShows(profile, owns(actor)).figures ? [[position, made]] : [];
   }));
 }
 

@@ -666,6 +666,7 @@ test("recent trades show only a matched curve sell’s return, including two fil
   const { createRoot } = await import("react-dom/client");
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
   const container = document.createElement("div");
+  container.dataset.blastUi = "";
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => {
@@ -677,13 +678,17 @@ test("recent trades show only a matched curve sell’s return, including two fil
   function ChartReturns() {
     return <output>{Object.keys(useWalletSellReturns()).length}</output>;
   }
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+  t.after(() => act(async () => setShellPref("amountsHidden", false)));
+  let wallets: readonly { address: string }[] = [];
   const show = async (activity: ListState<ActivityRow>, confirmedActivity = activity) => {
     const view = activityView({ compact: true, activity, confirmedActivity });
     await act(async () => root.render(withQueryClient(client,
-      <WalletTradesProvider deployer={null}>
+      <SocialAccountContext value={{ account: { callsign: "me", wallets } } as never}><WalletTradesProvider deployer={null}>
         <ChartReturns />
         <CoinTradingActivity coin defaultTab="holders" holders="Holders" trades={view} />
-      </WalletTradesProvider>)));
+      </WalletTradesProvider></SocialAccountContext>)));
   };
   await show(shown);
   await act(async () => settleQueries(client));
@@ -706,6 +711,15 @@ test("recent trades show only a matched curve sell’s return, including two fil
     assert.equal(container.querySelector("output")?.textContent, String(told));
     assert.equal(badges().length, told);
   }
+  // Nor does it get what the viewer hides, and it has that back once they show it.
+  wallets = [{ address: sell.actor! }];
+  await show(shown);
+  for (const [hides, told] of [[true, 0], [false, 2]] as const) {
+    await act(async () => setShellPref("amountsHidden", hides));
+    assert.equal(container.querySelector("output")?.textContent, String(told));
+  }
+  wallets = [];
+  await show(shown);
   // A name that nobody confirmed for six minutes is not nobody's: what it made goes with it.
   maker = { callsign: "nova", avatarUrl: null, sharesPortfolio: false };
   await act(async () => { await client.refetchQueries({ queryKey: ["trader-profiles"] }); await settleQueries(client); });

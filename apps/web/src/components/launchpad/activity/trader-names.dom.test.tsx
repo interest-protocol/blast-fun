@@ -87,7 +87,7 @@ async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof
   const client = createTestQueryClient(), root = createRoot(page);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); askTradesAgain(); });
   await act(async () => root.render(withQueryClient(client, around(<TradeInspection coin={coin} launch={launch} launchedMs={LAUNCHED} dev={null}>{node}</TradeInspection>))));
-  await act(async () => settleQueries(client));
+  if (!server.wait) await act(async () => settleQueries(client));
   return { page, client, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => page.querySelectorAll("ol li").length };
 }
 
@@ -96,6 +96,23 @@ test("a wallet opened by its address shows every trade, and never whose it is no
   await waitFor(() => rows() === 2, "both trades");
   assert.match(text(), /Bought/);
   assert.doesNotMatch(text(), /nova/);
+});
+
+// Fails if a wallet opened by its address says what it holds or made before anybody has said whose it is, or where nobody can.
+test("a wallet opened by its address tells no more than its trades until the server says whose it is", async t => {
+  let say = () => {}, marks: ChartTraderMarks | null = null;
+  const wait = new Promise<void>(resolve => { say = resolve; }), figures = /\$120|\$80|12,401/;
+  const { client, text } = await open(t, <Opened name="0x2222…2222" tell={next => { marks = next ?? marks; }} />, { wait, down: true });
+  const told = () => JSON.stringify([text(), marks?.averageBuyUsd]);
+  await waitFor(() => /0x2222/.test(text()) && client.getQueryState(["social", "wallet", wallet])?.status !== "pending", "the panel, before the answer");
+  assert.doesNotMatch(told(), figures);
+  await act(async () => { say(); server.wait = null; await settleQueries(client); });
+  await waitFor(() => /Try again/.test(text()), "a way to ask again");
+  assert.doesNotMatch(told(), figures);
+  assert.equal(marks!.averageBuyUsd, null);
+  server.down = false;
+  await again(client, ([kind, what]) => kind === "trader-profiles" && what === "person");
+  await waitFor(() => /\$120.*Profit .*\$80/.test(text()) && marks?.averageBuyUsd === "0.5", "what the wallet holds and made");
 });
 
 test("under a name, only the trades the server says are theirs, and no figures from before", async t => {

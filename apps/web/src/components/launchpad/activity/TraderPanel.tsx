@@ -44,18 +44,22 @@ const NO_ROWS: readonly TradeRowFacts[] = [];
 type Tells = "all" | "since" | "page";
 const tellsOf = (shares: boolean, allAlong: boolean): Tells => shares ? allAlong ? "all" : "since" : "page";
 
-/** The name a wallet was opened under, unless it is the viewer's own; `lost` once the server gives the wallet another or none, cannot be asked, or has not said for too long. */
+/**
+ * The name a wallet was opened under, if any; `lost` once the server gives the wallet another or none, cannot be asked, or
+ * has not said for too long. One opened by its address is asked about too: as in a row, it tells no more than its trades
+ * until the server has answered. The viewer's own is not asked about.
+ */
 function useGivenName({ address, name }: OpenTrader) {
   const mine = useOwnAmounts().owns(address), given = isSocialCallsign(name) ? name : null, named = given !== null && !mine;
-  const today = useNamesNow(named ? [address] : []), who = today.whoOf(address), lost = named && !today.pending && who?.callsign !== given;
-  return { callsign: lost ? null : given, lost, asks: named && !lost, pending: today.pending, shares: !!who && whoShows(who).figures, /** Nobody can say whose it is: the read of that. */ unsaid: lost && who === undefined ? today : null };
+  const today = useNamesNow(mine ? [] : [address]), who = today.whoOf(address), lost = named && !today.pending && who?.callsign !== given;
+  return { callsign: lost ? null : given, lost, asks: named && !lost, pending: today.pending, shares: !!who && whoShows(who).figures, /** Nobody can say whose it is: the read of that. */ unsaid: !mine && !today.pending && who === undefined ? today : null };
 }
 
 /** The name the wallet was opened under, if any, and what may be told under it. Once the wallet is no longer theirs, the panel is about its address. */
 function useOpenName({ address, name }: OpenTrader) {
   const { callsign, lost, asks, pending, shares, unsaid } = useGivenName({ address, name });
   const now = useWalletName(address), launch = useLaunchNames(asks ? [address] : []), first = launch.nameOf(address), allAlong = first?.callsign === callsign ? first : null;
-  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(shares && now.callsign === callsign, allAlong !== null) : unsaid ? "page" : "all", asking: asks && (pending || now.pending || launch.pending),
+  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(shares && now.callsign === callsign, allAlong !== null) : unsaid ? "page" : "all", asking: pending || (asks && (now.pending || launch.pending)),
     /** Whether they show their portfolio is not known: the read of it. */ unread: asks && now.failed ? now : unsaid } as const;
 }
 
@@ -69,10 +73,10 @@ function useTraderIdentity(trader: OpenTrader) {
   // Under a name each carries its answer, so a trade opened from here tells no more than it does in Trades.
   const onPage = asks ? rows.map(row => ({ ...row, profile: names.nameOf(row) })).filter(({ profile }) => profile?.callsign === callsign)
     // Opened as an address it is about the address, whoever has it, unless nobody could say who that is.
-    : rows.map(row => ({ ...row, profile: open.tells === "all" ? null : undefined }));
+    : rows.map(row => ({ ...row, profile: open.tells === "all" && !open.asking ? null : undefined }));
   const face = allAlong ?? (asks ? onPage : rows).find(row => row.profile)?.profile;
   // Why they carry a tag may say what they held, or be from before the wallet was theirs.
-  const earned = !hidden && open.tells === "all";
+  const earned = !hidden && open.tells === "all" && !open.asking;
   return { ...open, avatarUrl: (callsign && face?.avatarUrl) || null, tags, tagged: earned ? own?.tagged : tagSentence(tags), onPage, names };
 }
 
@@ -227,9 +231,9 @@ function ToldTrades({ told: { name, names, coin, wallet, history, unread, rows, 
 /** Everything about one trader in this coin: what they hold and made, their averages, and their own trades. */
 export function TraderBody({ trader }: Readonly<{ trader: OpenTrader }>) {
   const { address } = trader;
-  const told = useToldTrades(trader), { name, callsign, tagged, coin, since, wallet, history, unsaid, rows, supply, reading } = told;
-  const bought = since || unsaid ? undefined : wallet.trades?.totals?.find(total => total.kind === "trade_buy");
-  useTraderMarks(address, name, rows, averageUsd(bought)?.price ?? null, wallet.hidden);
+  const told = useToldTrades(trader), { name, callsign, tagged, coin, since, wallet, history, unsaid, rows, supply, reading, asking } = told;
+  const bought = since || unsaid || asking ? undefined : wallet.trades?.totals?.find(total => total.kind === "trade_buy");
+  useTraderMarks(address, name, asking ? NO_ROWS : rows, averageUsd(bought)?.price ?? null, wallet.hidden);
   return <ChartMarketCapSupply value={supply}><div className={styles.body}>
     <Identity address={address} callsign={callsign} tagged={tagged} />
     {coin && !(unsaid && history.failed) && <Position coin={coin} since={since} callsign={callsign} wallet={{ ...wallet, pending: reading || unsaid }} supply={supply} />}

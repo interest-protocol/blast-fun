@@ -116,7 +116,7 @@ export function useStillTheirs({ wallet, timestampMs }: NamedTrade, profile: Who
   }, client);
   const sure = useSure([dataUpdatedAt]);
   if (!asks) return profile;
-  return data && !sure(dataUpdatedAt) ? undefined : data;
+  return sure(dataUpdatedAt) ? data : undefined;
 }
 
 /** Who made the trade of a row in view. */
