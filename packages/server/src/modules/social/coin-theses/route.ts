@@ -40,7 +40,7 @@ import type { HoldersReadContext } from "@blast/server/modules/social/home/holde
 import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { cachedResponse } from "@blast/server/modules/social/home/route.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -74,13 +74,16 @@ export type SocialCoinThesesDependencies = Readonly<{
   cache?: ReadCache<CoinThesesPage>;
   /** The cards' process cache, as long as the list's. */
   feedCache?: ReadCache<ThesisFeed>;
-  /** Authors' profit on one Blast coin, for the coin's own list. */
+  /** Authors' profit on one Blast coin (`createThesisProfits`). */
   profits?: PadReader["profits"];
   now?: () => number;
   createId?: () => string;
   /** Rows per wallet the traded probe reads (tests lower it). */
   rowsPerWallet?: number;
 }>;
+
+/** Ours: a card can do without its profit, so a slow read leaves it out and never holds the page. */
+const PROFITS_BUDGET_MS = 1_500;
 
 const cursorSchema = z.string().regex(COIN_THESES_CURSOR_PATTERN);
 const feedSchema = z.enum(THESIS_FEEDS);
@@ -245,17 +248,18 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     });
     // Without it the cards show no position, never none at all.
     const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(db, asked, hiddenKinds), new Map<string, PositionEvidence>());
-    // Profit is said only where the page is about the one coin, and only of the wallets a position is shown of.
-    const about = query.coin ? coins.get(query.coin) : undefined;
-    const profits = about && !hiddenKinds.includes("trade_sell") && asked.length > 0
-      ? await optionalSource("thesis_profits", async () => await dependencies.profits?.(about, [...new Set(asked.flatMap((ask) => ask.wallets))]) ?? null, null)
-      : null;
+    // One read per coin, and only of the wallets a position is shown of.
+    const profits = new Map(await Promise.all((hiddenKinds.includes("trade_sell") ? [] : [...Map.groupBy(asked, (ask) => ask.coin_type)]).map(async ([type, asks]) => {
+      const coin = coins.get(type);
+      const read = async () => (coin && await dependencies.profits?.(coin, [...new Set(asks.flatMap((ask) => ask.wallets))])) ?? null;
+      return [type, await optionalWithinBudget("thesis_profits", read, PROFITS_BUDGET_MS, null)] as const;
+    })));
     const theses = page.flatMap((row) => {
       const [coin, stamp, seen] = [coins.get(row.coin_type), stamps.get(row.thesis_id), evidence.get(row.thesis_id)];
       const position = stamp && seen ? thesisPositionOf(stamp, seen) : null;
       const card = coin && cardOf(row, coin, position);
       if (!card) return [];
-      return about ? { ...card, holding: thesisHoldingOf(position, seen, shared.get(row.account_id) ?? [], profits) } : card;
+      return { ...card, holding: thesisHoldingOf(position, seen, shared.get(row.account_id) ?? [], profits.get(row.coin_type) ?? null) };
     });
     const last = page.at(-1);
     return {

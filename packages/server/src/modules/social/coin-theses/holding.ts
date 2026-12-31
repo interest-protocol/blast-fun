@@ -1,6 +1,8 @@
 import { exactDecimal, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import type { ThesisCard, ThesisHolding } from "@blast/core/modules/social/contracts/coin-theses.ts";
-import type { PadProfit } from "../pads/read.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import type { PadProfit, PadReader } from "../pads/read.ts";
 import type { PositionEvidence } from "./position.ts";
 
 /** Dollars, gains and losses together, in millionths. Null when any is not known. */
@@ -32,4 +34,24 @@ export function thesisHoldingOf(position: ThesisCard["position"], evidence: Posi
     profit_usd: profit === null ? null : dollars(profit),
     profit_bps: profit !== null && bought ? Math.round(Number(profit) / Number(bought) * 10_000) : null,
   };
+}
+
+/**
+ * Ours: every feed names much the same authors, so what they made on a coin is read once a minute for all of them,
+ * and a page over many coins reads a few at a time.
+ */
+export const THESIS_PROFITS_TTL_MS = 60_000;
+const PROFITS_AT_ONCE = 6;
+
+export function createThesisProfits(read: PadReader["profits"], now = Date.now): PadReader["profits"] {
+  const cache = createReadCache<ReadonlyMap<string, PadProfit> | null>(THESIS_PROFITS_TTL_MS, 1_024, now, { ms: THESIS_PROFITS_TTL_MS, label: "social.thesis-profits" });
+  const slots = createSemaphore(PROFITS_AT_ONCE);
+  return (coin, wallets) => cache.read(JSON.stringify([coin.coin_type, [...wallets].sort()]), async () => {
+    const release = await slots.acquire(THESIS_PROFITS_TTL_MS);
+    try {
+      return await read(coin, wallets);
+    } finally {
+      release();
+    }
+  });
 }

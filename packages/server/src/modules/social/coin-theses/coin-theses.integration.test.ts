@@ -608,12 +608,13 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     assert.deepEqual(posted.map((thesis) => [thesis.author.callsign, thesis.posted.price_usd, thesis.position]), [
       ["maya", "0.5", { state: "holds" }], ["nova", "0.5", { state: "holds" }], ["kai", "0.5", { state: "holds" }], ["leo", "0.5", null]]);
 
-    // One coin's list says what each author has and made; a private one's wallet is not even asked about.
+    // Each list says what each author has and made, one read a coin; a private one's wallet is not even asked about.
     const holding = { balance_atoms: "1000", profit_usd: "5.00", profit_bps: 5_000 };
-    assert.deepEqual(Object.fromEntries((await feed({ coin: COIN })).theses.map((thesis) => [thesis.author.callsign, thesis.holding])), { maya: holding, nova: holding, kai: holding, leo: null });
-    assert.deepEqual(profitsAsked, [[W.maya, W.nova, W.kai].sort()]);
-    assert.ok((await feed({})).theses.every((thesis) => thesis.holding === undefined), "a list over every coin asks for none");
-    assert.equal(profitsAsked.length, 1);
+    for (const [index, query] of [{ coin: COIN }, {}].entries()) {
+      assert.deepEqual(Object.fromEntries((await feed(query)).theses.map((thesis) => [thesis.author.callsign, thesis.holding])), { maya: holding, nova: holding, kai: holding, leo: null });
+      assert.deepEqual(profitsAsked[index], [W.maya, W.nova, W.kai].sort());
+    }
+    assert.equal(profitsAsked.length, 2);
 
     await priceAt(admin, "2");
     for (const wallet of Object.values(W)) await hold(wallet, "0");

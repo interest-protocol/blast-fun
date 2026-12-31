@@ -183,8 +183,7 @@ export const thesisPositionSchema = z.object({
 export type ThesisPosition = Readonly<z.infer<typeof thesisPositionSchema>>;
 
 /**
- * What the author has in the coin now, on one coin's list only and only beside a `position`: a private one says nothing
- * here either. The browser values the balance at its live price. The profit is over all their trades of the coin, sold
+ * What the author has in the coin now, only beside a `position`: a private one says nothing here either. The browser values the balance at its live price. The profit is over all their trades of the coin, sold
  * and still held together; null while any of it is unknown.
  */
 export const thesisHoldingSchema = z.object({
