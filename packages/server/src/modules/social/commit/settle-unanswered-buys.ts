@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 
 import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transaction.ts";
-import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
+import { autocommitRead, autocommitWrite } from "@blast/core/modules/database/transaction.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import type { PresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
@@ -56,11 +56,33 @@ async function readUnrecorded(pool: Pool, now: Date): Promise<readonly Pick<Unan
 }
 
 /**
+ * A buy is in its account's history before the wallet signs it. One the trader declined was never handed to the gas
+ * pool, so it has no sponsor signature and can never run: its row closes a minute after its reservation has run out,
+ * and doesn't wait for the chain as an answer that got lost does.
+ */
+async function closeUnsent(pool: Pool, now: Date): Promise<number> {
+  const { rowCount } = await autocommitWrite(
+    pool,
+    "social",
+    "social_transactions",
+    `UPDATE social_transactions t
+        SET state = 'failed', failure_code = 'expired', settled_at_ms = GREATEST($2::bigint, t.created_at_ms)
+       FROM social_intents i JOIN presale_sponsor_reservations r ON r.digest = i.tx_digest
+      WHERE i.status = 'pending' AND i.action = 'commit'
+        AND r.intent = 'commit' AND r.state IN ('reserved', 'expired') AND r.submitted_at IS NULL AND r.expires_at <= $1
+        AND t.account_id = i.account_id AND t.idempotency_key = 'commit:' || i.tx_digest AND t.state = 'submitted'`,
+    [new Date(now.getTime() - SENT_BEFORE_MS), now.getTime()],
+  );
+  return rowCount ?? 0;
+}
+
+/**
  * One pass, every minute on each API server: asks Sui about each presale buy that was sent and never got its answer
  * (the tab closed, the node was slow) and writes what it says. So the buy counts for its account without the buyer
  * coming back, also when it lands late; the buyer does not wait for that (`PAYMENT_SETTLES_WITHIN_MS`). Every write is
  * guarded by the row's state and the outcome is recorded once per event, so two servers settling one buy change it once.
  * A buy that landed and whose recording failed, here or in the request that sent it, is recorded again until it holds.
+ * One that was never sent leaves the account's history as failed.
  */
 export async function settleUnansweredBuys(
   { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
@@ -70,6 +92,8 @@ export async function settleUnansweredBuys(
   const store = new PostgresSponsorExecutions(pool);
   const landed = (buy: Pick<UnansweredBuy, "presaleId" | "accountKey" | "digest">) =>
     record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
+  const unsent = await closeUnsent(pool, clock());
+  if (unsent > 0) recordPresaleMetric("presale.sponsor_execute", { outcome: "unsent", intent: "commit", count: unsent });
   for (const buy of await readUnanswered(pool, clock())) {
     const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
     if (outcome === "paid") await landed(buy);

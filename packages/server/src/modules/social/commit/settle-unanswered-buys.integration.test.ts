@@ -127,3 +127,40 @@ test("regression: a buy that landed and could not be recorded is recorded again 
     await database.drop();
   }
 });
+
+test("regression: a buy the wallet declined leaves the history within minutes, and one that was sent stays open", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "unsent-buys-test");
+  const pressedAt = new Date("2026-12-23T12:00:00.000Z");
+  const later = (ms: number) => new Date(pressedAt.getTime() + ms);
+  const account = "00000000-0000-4000-8000-0000000000a1";
+  const [declined, sent, unreserved] = ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL"];
+  const pass = (now: Date) => settleUnansweredBuys({ pool, clock: () => now, ask: async () => "unknown", record: async () => assert.fail("nothing landed") });
+  const history = async () => Object.fromEntries((await pool.query("SELECT digest, state, failure_code FROM social_transactions")).rows.map((row) => [row.digest, row.failure_code ?? row.state]));
+  try {
+    await pool.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, 'did:privy:unsent', 'unsent_buyer')", [account]);
+    for (const [index, digest] of [declined, sent, unreserved].entries()) {
+      await pool.query("INSERT INTO social_intents (tx_digest, account_id, action, presale_id, registered_at) VALUES ($1, $2, 'commit', $3, $4)", [digest, account, SALE, pressedAt]);
+      await pool.query(
+        `INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, presale_id, idempotency_key, created_at_ms)
+         VALUES (gen_random_uuid(), $1, 'commit', 'submitted', $2, $3, 'commit:' || $2, $4)`, [account, digest, SALE, pressedAt.getTime()]);
+      if (index < 2) {
+        await pool.query(
+          `INSERT INTO presale_sponsor_reservations
+             (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at)
+           VALUES ('did:privy:unsent', $1, $2, 'commit', 1000, $3, $3, $4, '\\x00'::bytea, $5, $6)`,
+          [BUYER, SALE, later(120_000), digest === sent ? "unconfirmed" : "reserved", digest, digest === sent ? pressedAt : null],
+        );
+      }
+    }
+    await pass(later(170_000));
+    assert.deepEqual(await history(), { [declined]: "submitted", [sent]: "submitted", [unreserved]: "submitted" }, "another server's clock may still let it go");
+    await pass(later(180_000));
+    assert.deepEqual(await history(), { [declined]: "expired", [sent]: "submitted", [unreserved]: "submitted" });
+  } finally {
+    await pool.end();
+    await database.drop();
+  }
+});
