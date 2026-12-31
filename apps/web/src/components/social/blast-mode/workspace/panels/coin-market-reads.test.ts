@@ -111,6 +111,23 @@ test("the holders read carries the row count and the thesis fields it was asked 
   assert.equal(plain.searchParams.get("why"), null);
 });
 
+test("an open page keeps its holders when a newer server says more about each of them", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const holder = {
+    actor: { type: "address", address: `0x${"c".repeat(64)}`, short: "0xcccc…cccc" }, balance: "7", share_bps: 70, value_usd: null,
+    average_entry_usd: null, why: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null,
+    service: { kind: "burn", name: "Burned" },
+  };
+  const page = (more: object) => ({
+    coin_type: coinType, presale_id: null, decimals: 9, price_usd: null, price_as_of_ms: null,
+    holders: [{ ...holder, actor: { ...holder.actor, ...more }, service: { ...holder.service, ...more }, ...more }],
+    as_of: { ...as_of, ...more }, ...more,
+  });
+  globalThis.fetch = async () => Response.json(page({ added_later: "x" }));
+  assert.deepEqual(await fetchCoinHolders(coinType, new AbortController().signal), page({}));
+});
+
 test("creator marks use a shared window, allow the chain cutoff and refuse legacy or misrouted pages", async (t) => {
   const signal = new AbortController().signal;
   const now = 1_800_000_000_000;

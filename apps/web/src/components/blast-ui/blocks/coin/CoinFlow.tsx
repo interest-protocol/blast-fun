@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+
+import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
+import { MetricButton } from "../../kit/MetricButton.tsx";
+import { SkeletonText } from "../../Skeleton.tsx";
+import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "./flow-windows.ts";
+import { priceDirection, shortChange } from "./price-change.ts";
+import styles from "./CoinFlow.module.css";
+
+/** Five digits and more would push the two sides into each other. */
+const count = (trades: number) => trades < 10_000 ? qty(trades) : shortQty(trades);
+
+const WINDOW_WORDS: Readonly<Record<FlowWindow, string>> = { "5m": "5 minutes", "1h": "hour", "6h": "6 hours", "24h": "24 hours" };
+
+function Move({ move }: Pick<FlowReading, "move">) {
+  if (move === undefined) return <SkeletonText>+0.0%</SkeletonText>;
+  return <span className={styles.move} data-direction={move === null ? undefined : priceDirection(move)}>{move === null ? NO_VALUE : shortChange(move)}</span>;
+}
+
+/** The dollars that weigh the bar: only with a price on every trade. $100 bought and $1 sold is not 99% buying when another sell has none. */
+const weighedDollars = ({ dollars, unpriced }: FlowReading) => dollars && !unpriced ? dollars : null;
+
+/** Buys' share of the window: of its dollars when every trade has them, of its trades otherwise. Null with nothing to weigh. */
+function buyShare(reading: FlowReading): number | null {
+  const dollars = weighedDollars(reading);
+  const [buy, sell] = dollars ? [dollars.bought, dollars.sold] : [reading.trades?.buys ?? 0, reading.trades?.sells ?? 0];
+  return buy + sell > 0 ? (buy / (buy + sell)) * 100 : null;
+}
+
+/** The two sides mirror each other: each label at its own edge with its trades, and their dollars under them. */
+function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string; side: "up" | "down" }>) {
+  return <span className={styles.side} data-side={side}>
+    <span>{label} {trades === undefined ? <SkeletonText>000</SkeletonText> : <b>{trades === null ? NO_VALUE : count(trades)}</b>}</span>
+    <span>{dollars}</span>
+  </span>;
+}
+
+/** What the line counts and how the bar weighs it, in a sentence each. */
+function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): readonly string[] {
+  const { trades, dollars, unpriced, asOf } = reading;
+  if (trades === undefined) return ["Reading buys and sells."];
+  if (!trades) return [`Blast has no count of the last ${WINDOW_WORDS[window]} right now, so buys and sells are not shown.${asOf ? ` It last counted at ${asOf}.` : ""}`];
+  const over = `Buys and sells over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to${tracked ? ", in the pools Blast tracks" : ""}.`;
+  if (!trades.buys && !trades.sells) return [over, "There were none."];
+  return [
+    over,
+    weighedDollars(reading) ? "The bar compares dollars bought with dollars sold."
+      : `${unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade has" : "trades have"} no price` : "The dollars on each side are not known"}, so the bar compares the number of trades.`,
+    ...dollars ? dollarFacts(dollars, Boolean(unpriced), asOf) : [],
+  ];
+}
+
+const wallets = (count: number, did: string) => `${qty(count)} ${count === 1 ? "wallet" : "wallets"} ${did}`;
+
+/** When it was counted. Dollars all at one price say which, with that time. */
+function counted({ asOf }: FlowReading, dollars: FlowDollars | null | undefined) {
+  return asOf && (dollars?.pricedIn ? `at the ${asOf} ${dollars.pricedIn} price` : `as of ${asOf}`);
+}
+
+/** What stands behind the dollars: their net or, when some trades have none, what the others come to; the price they use, and the wallets on each side. */
+function dollarFacts({ netText, boughtText, soldText, buyers, sellers, pricedIn }: FlowDollars, some: boolean, asOf = ""): readonly string[] {
+  return [
+    some ? `The other trades: ${boughtText} bought, ${soldText} sold` : netText,
+    pricedIn ? `Every trade is in dollars at the ${asOf} ${pricedIn} price, not at the price when it was made.` : "",
+    [buyers !== null && wallets(buyers, "bought"), sellers !== null && wallets(sellers, "sold")].filter(Boolean).join(", "),
+  ].filter(Boolean);
+}
+
+/** Two rects on a 100-unit box, not a styled span: the server's CSP drops a style attribute, and a rect's width arrives with the first paint. */
+function Bar({ share }: Readonly<{ share: number | null }>) {
+  return <svg className={styles.bar} viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" data-flow-bar="">
+    {share !== null && <>
+      <rect className={styles.buy} x="0" y="0" width={share} height="1" />
+      <rect className={styles.sell} x={share} y="0" width={100 - share} height="1" />
+    </>}
+  </svg>;
+}
+
+/** The line as it is read out. */
+function spoken(window: FlowWindow, reading: FlowReading): string {
+  const { trades } = reading;
+  const dollars = weighedDollars(reading);
+  const time = reading.asOf && `as of ${reading.asOf}${dollars?.pricedIn ? `, in dollars ${counted(reading, dollars)}` : ""}`;
+  if (!trades) return trades === undefined ? "Reading buys and sells" : `Buys and sells not known${time ? `, ${time}` : ""}`;
+  const sides = [`${qty(trades.buys)} buys`, dollars?.boughtText, `${qty(trades.sells)} sells`, dollars?.soldText, dollars ? dollars.netText : buyShare(reading) !== null && "by trades"];
+  return `Last ${WINDOW_WORDS[window]}${time ? `, ${time}` : ""}: ${sides.filter(Boolean).join(", ")}`;
+}
+
+/**
+ * How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells. Every
+ * figure keeps its place while it is read and shows a dash when it is not known, so nothing around the block moves. A coin
+ * with a count of its day alone has the day's name where the buttons stand, at their height. One nobody counts has no block.
+ * `tracked`: the coin can trade in pools Blast does not follow, so the counts are of the ones it does.
+ */
+export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowModel; tracked?: boolean }>) {
+  const [chosen, pick] = useState<FlowWindow>("24h");
+  const windows = FLOW_WINDOWS.filter((window) => model[window]);
+  const picked = model[chosen] ? chosen : windows.at(-1);
+  const reading = picked && model[picked];
+  if (!reading) return null;
+  const { trades } = reading;
+  const dollars = weighedDollars(reading);
+  const time = counted(reading, dollars);
+  const share = buyShare(reading);
+  const note = flowNote(picked, reading, tracked);
+  return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
+    {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window">
+      {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window]!.move} /></MetricButton>)}
+    </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
+    <KitPopover>
+      <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>
+        <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
+        <span className={styles.middle}>
+          <span>{dollars ? dollars.netText : share !== null && "By trades"}</span>
+          <span>{windows.length > 1 && time}</span>
+        </span>
+        <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
+        <Bar share={share} />
+      </KitPopoverTrigger>
+      <KitPopoverNote side="bottom" label={note[0]!}>
+        <div className={styles.note}>{note.map((line) => <p key={line}>{line}</p>)}</div>
+      </KitPopoverNote>
+    </KitPopover>
+  </section>;
+}
+
+const WAITING: FlowReading = { trades: undefined };
+const NOTHING_YET: CoinFlowModel = { "5m": WAITING, "1h": WAITING, "6h": WAITING, "24h": WAITING };
+
+/** The block's own place while the page wakes: nothing in it can be pressed or read out. */
+export function CoinFlowSkeleton() {
+  return <div aria-hidden="true" inert><CoinFlow model={NOTHING_YET} /></div>;
+}

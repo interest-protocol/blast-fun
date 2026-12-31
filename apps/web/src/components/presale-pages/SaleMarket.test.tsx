@@ -70,7 +70,7 @@ test("tablet presales retain volume and holders below the compact header", async
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); });
   await act(async () => root.render(view(fixtureMarket(), {
-    header: { identity: null, metadata: null },
+    header: { coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } },
     chart: (_: MarketExtras, content: { overview: React.ReactNode }) => content.overview,
   })));
   assert.match(container.textContent!, /24h volume/);
@@ -249,7 +249,7 @@ test("Coin board: FDV is between the chart and trades, and the price card gets t
   assert.deepEqual([...html.matchAll(/<dt>([^<]+)<\/dt><dd>/g)].map((match) => match[1]), ["FDV", "Holders", "Volume 24h"]);
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$412\.7M/);
   assert.match(html, /Copy full FDV in USD: \$412700000\.00/);
-  assert.deepEqual(extras!.move, { usd: "0.0137", bps: 342 });
+  assert.deepEqual(extras!.move, { bps: 342 });
   // A read without a FDV or a dollar move leaves both out; a pending read holds the tile's place.
   const bare = fixtureCoinMarket({ fdv_usd: null });
   const none = renderToStaticMarkup(view(fixtureMarket(), { market: { ...bare, windows: { ...bare.windows, "24h": { ...bare.windows["24h"], change_usd: null } } }, chart }));
@@ -507,14 +507,14 @@ for (const sameSize of [true, false]) test(`on the coin page a pending market ke
     container.remove();
   });
   const { presale, terms } = fixtureDetail("kstl");
-  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ identity: null, metadata: null } as never} />)));
+  await act(async () => root.render(withQueryClient(client, <SaleMarket sale={{ ...presale, venue: "cetus", launched_ms: coin.launched_ms }} terms={terms} nowMs={nowMs} header={{ coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } } as never} />)));
   await waitFor(() => container.querySelector("[inert] [data-kline-plot]"), "the press's candles", 3_000);
   assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
   assert.ok(requests.includes("/api/social/home/market"), "the market is still on its way");
   assert.ok(container.querySelector("[data-cap-label]"), "the header holds the market cap's place, which sets a phone's plot height");
   assert.ok(container.querySelector("[data-cap-price]"), "the presale price keeps its own column");
   assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent),
-    ["24h volume", "Holders", "USD high"], "all three facts keep their places while the pool loads");
+    ["24h volume", "Liquidity", "Holders", "ATH", "Supply"], "all five facts keep their places while the pool loads");
   assert.ok(!requests.some((path) => path.endsWith("/candles")), "the picture reads nothing");
   assert.ok(container.querySelector("[inert] [data-kline-plot]"));
   await act(async () => { market.resolve(Response.json(fixtureCoinMarket({ quote: coin.quote, pool: { id: poolKey.slice("cetus:".length), venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: now } }))); });
@@ -731,7 +731,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   const daily = () => rangeMove(container);
   assert.equal(daily(), "1D+3.43%");
   await publish("0.000798", 7);
-  await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
+  await waitFor(() => /\+100% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   assert.equal(daily(), "1D+100%");
   // Every period follows the same trade ($0.798), and a sale without a month of prices keeps its shortcut.
   assert.deepEqual(rangeMoves(container), ["1D+100%", "1W+698%", "1M", "3M—", "1Y—", "All−50%"]);
@@ -743,7 +743,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
     currency.dispatchEvent(new window.Event("change", { bubbles: true }));
   });
   assert.equal(currency.value, "quote");
-  assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
+  assert.match(container.textContent!, /\+100% 24h/, "the quote-coin view keeps the live move");
   // Two minutes after the last read the day's open may be on the other side of the price, as after a return whose read fails.
   const shown = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
   const read = client.getQueryCache().find({ queryKey: [...queryKeys.home.all, "market", detail.presale.sale_token] })!;
@@ -762,7 +762,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);
   await act(async () => opens.setState({ dataUpdatedAt: Date.now() }));
   await answered(Date.now(), { status: "success", error: null });
-  await waitFor(() => /\+100\.00% 24h/.test(shown()), "the move again once the market is read", 5_000);
+  await waitFor(() => /\+100% 24h/.test(shown()), "the move again once the market is read", 5_000);
   assert.equal(daily(), "1D+100%");
   await publish("0.000399", 8, true);
   assert.match(shown(), /^0\.00% 24h/);

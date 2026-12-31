@@ -15,9 +15,10 @@ if (process.env.NODE_TEST_CONTEXT) {
   const { timeoutManager } = await import("@tanstack/react-query");
   timeoutManager.setTimeoutProvider({
     setTimeout: (callback, delay) => setTimeout(callback, delay).unref(),
-    clearTimeout,
+    // Looked up at each call, like the two above, so that mocked timers can also be cleared.
+    clearTimeout: (id) => clearTimeout(id),
     setInterval: (callback, delay) => setInterval(callback, delay).unref(),
-    clearInterval,
+    clearInterval: (id) => clearInterval(id),
   });
 }
 

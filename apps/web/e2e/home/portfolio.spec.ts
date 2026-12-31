@@ -1087,7 +1087,9 @@ test("phone: a holding opens its own coin and Back restores the wallet at that r
     await dock.getByRole("button", { name: "Sell", exact: true }).waitFor();
     if (via === "keyboard") {
       const entry = await page.evaluate(() => window.history.length);
-      await page.locator("header .mp").tap();
+      // A phone's coin page has no top bar: its wallet opens from the profile menu, in the bottom bar.
+      await page.getByRole("button", { name: /^Your profile/ }).tap();
+      await page.getByRole("menuitem", { name: /^Portfolio/ }).tap();
       await snow.tap();
       await sheet.waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => window.history.length), entry, "already on this coin");

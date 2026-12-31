@@ -147,6 +147,19 @@ test("history: counted while it reads, a gap said in words, quiet when fresh and
   assert.equal(linkedCheckState({ links: null, updatedAt: null, pending: true, failed: false, retrying: true, retry: () => undefined }), "failed", "asking again never brings the skeleton back");
 });
 
+test("a failed refresh keeps a group it found, and takes back that there is none", () => {
+  const read = { updatedAt: 1, pending: false, failed: true, retry: () => undefined };
+  const whole = { watched: 12, complete: 12, partial: 0, pending: 0, asOfMs: 1 };
+  const clean = { ...linksFixture([], 12), balanceHistory: "full" as const, history: whole };
+  assert.deepEqual([linkedCheckState({ ...read, failed: false, links: clean }), bundleFact({ ...read, failed: false, links: clean })?.state], ["ok", "ok"]);
+  assert.deepEqual([linkedCheckState({ ...read, links: clean }), bundleFact({ ...read, links: clean })], ["failed", null]);
+  assert.deepEqual([linkedCheckState({ ...read, failed: false, expired: true, links: clean }), bundleFact({ ...read, failed: false, expired: true, links: clean })], ["failed", null], "too old to say so");
+  const found = linksFixture([[0, 1]], 12);
+  const grouped = { ...found, balanceHistory: "full" as const, history: whole, links: found.links.map(row => ({ ...row, count: 2 })) };
+  assert.equal(bundleFact({ ...read, links: grouped })?.state, bundleFact({ ...read, failed: false, links: grouped })?.state);
+  assert.notEqual(linkedCheckState({ ...read, expired: true, links: grouped }), "failed");
+});
+
 test("no verdict rules out a Bundle while any holder's history is unread, even one nobody watches yet", () => {
   const read = { updatedAt: null, pending: false, failed: false, retry: () => undefined };
   // The live reader's own shapes: `watched` leaves out the wallets still waiting.

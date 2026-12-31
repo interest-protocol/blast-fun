@@ -30,6 +30,8 @@ const examples: KitExample[] = [
     render: () => <><BackBar href="/competitions" label="Competitions" /><div><PageHeader title="Competition" /></div></> },
   { id: "return-centred", title: "Centred under a card, as on the sign-in page: the whole word shows", frame: "both",
     render: () => <div className={styles.centred}><div><PageBack parent={{ href: "/", label: "Home" }} fixedParent /></div></div> },
+  { id: "return-arrow", title: "The arrow alone, at the start of a phone's coin header", frame: "phone",
+    render: () => <PageBack arrow parent={{ href: "/", label: "Home" }} fixedParent /> },
   { id: "return-button", title: "Inside a drawer, a sheet or a panel: named, arrow only, off", frame: "both",
     render: () => <><div><BackButton label="Map" /></div><div><BackButton /></div><div><BackButton disabled /></div></> },
 ];

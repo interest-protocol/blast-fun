@@ -3,33 +3,27 @@ import { HeaderFacts } from "./HeaderFacts.tsx";
 
 const examples: KitExample[] = [
   {
-    id: "header-facts-graduated", title: "Every figure: volume, holders and the high", frame: "both",
+    id: "header-facts-graduated", title: "Every figure", frame: "both",
     render: () => <HeaderFacts facts={[
-      { label: "24h volume", value: "$184K" }, { label: "Holders", value: "1,284" }, { label: "USD high", value: "$212K" },
+      { label: "24h volume", value: "$184K" }, { label: "Liquidity", value: "$61.2K" }, { label: "Holders", value: "1,284" }, { label: "ATH", value: "$212K" }, { label: "Supply", value: "1B" },
     ]} />,
   },
   {
-    id: "header-facts-bonding", title: "On the curve", frame: "both",
+    id: "header-facts-missing", title: "A figure its read did not bring: a dash holds the place", frame: "both",
     render: () => <HeaderFacts facts={[
-      { label: "24h volume", value: "$9.4K" }, { label: "Holders", value: "86" }, { label: "USD high", value: "$31.7K" },
+      { label: "24h volume", value: "$27.9K" }, { label: "Liquidity", value: "$24.8K" }, { label: "Holders", value: undefined }, { label: "ATH", value: "$6.39M" }, { label: "Supply", value: "999.9M" },
     ]} />,
   },
   {
-    id: "header-facts-no-high", title: "A listed coin: its chart starts late, so no high", frame: "both",
+    id: "header-facts-uncounted", title: "A coin whose holders nobody counts has no place for them", frame: "both",
     render: () => <HeaderFacts facts={[
-      { label: "24h volume", value: "$443K" }, { label: "Holders", value: "3,263" }, { label: "USD high", value: null },
-    ]} />,
-  },
-  {
-    id: "header-facts-missing", title: "No figure for the volume: its place and label stay", frame: "both",
-    render: () => <HeaderFacts facts={[
-      { label: "24h volume", value: undefined }, { label: "Holders", value: "3,234" }, { label: "USD high", value: "$212K" },
+      { label: "24h volume", value: "$27.9K" }, { label: "Liquidity", value: "$24.8K" }, { label: "Holders", value: null }, { label: "ATH", value: "$6.39M" }, { label: "Supply", value: "999.9M" },
     ]} />,
   },
   {
     id: "header-facts-waiting", title: "Figures still arriving", frame: "both",
     render: () => <HeaderFacts waiting facts={[
-      { label: "24h volume", value: "$184K" }, { label: "Holders", value: undefined }, { label: "USD high", value: undefined },
+      { label: "24h volume", value: "$184K" }, { label: "Liquidity", value: undefined }, { label: "Holders", value: undefined }, { label: "ATH", value: undefined }, { label: "Supply", value: undefined },
     ]} />,
   },
 ];

@@ -6,6 +6,7 @@ import postcss from "postcss";
 
 const read = (path: string) => postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const css = read("./bonding-coin.module.css");
+const mediaOf = (rule: postcss.Rule) => (rule.parent as postcss.AtRule).params;
 
 /** On 2026-12-22 the last trade shared the tablet's one line with the figures and broke a letter per line, 252px tall. */
 test("no width forces the last trade and the position onto the figures' line", () => {
@@ -64,10 +65,10 @@ test("a dev's late profile has its room from the start, with and without its nam
     kept.push(`${(rule.parent as postcss.AtRule).params} ${prop}: ${value}`);
   }));
   // An empty picture where only the label shows; the byline's widest where the name shows too.
-  assert.deepEqual(kept, ["coin-actions (width < 32rem) inline-size: 2rem", "coin-actions (width >= 32rem) inline-size: 11rem"]);
+  assert.deepEqual(kept, ["coin-actions (width < 26rem) inline-size: 1.5rem", "coin-actions (width >= 26rem) inline-size: 11rem"]);
   const picture: string[] = [];
   css.walkRules(/\.headerMetadata \.creator > a$/, (rule) => rule.walkDecls("--s", ({ value }) => { picture.push(value); }));
-  assert.deepEqual(picture, ["2rem"], "the picture's button is as wide as the room kept for it");
+  assert.deepEqual(picture, ["1.5rem"], "the picture's button is as wide as the room kept for it");
 });
 
 /** On 2026-12-23 the row's tabs grew while the row drawn before them did not: the amounts dropped 12px when the card came. */
@@ -81,68 +82,74 @@ test("the order-type row is one thumb high, drawn or not", () => {
   assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], "2.75rem");
 });
 
-/** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */
-test("every coin's desktop figures stand in the same five places, sized without their figures", () => {
+/** A figure's place in the header, by the media it is in: `[label, grid-area or its column and rows]`. */
+const placesIn = (media: string) => {
   const places: string[] = [];
-  const columns: string[] = [];
   css.walkRules(/\.headerPrice/, (rule) => {
-    const parent = rule.parent as postcss.AtRule;
-    if (parent.type !== "atrule" || parent.params !== "(min-width: 761px)") return;
-    rule.walkDecls("grid-area", ({ value }) => { if (value.startsWith("1 / ")) places.push(`${/([\w-]+|\[data-market-fact=".*"\])$/.exec(rule.selector)![1]} ${value}`); });
-    if (/\.marketPrice$/.test(rule.selector)) rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+    if (mediaOf(rule) !== media) return;
+    const label = rule.selector.includes(":not(:has(") ? undefined : /(quoteLabel|marketPrice > \.capPrice|\[data-market-fact="[^"]*"\])$/.exec(rule.selector)?.[1];
+    if (label) rule.walkDecls("grid-area", ({ value }) => { places.push(`${label.replace(/.*"(.*)".*/, "$1").replace(/.*\./, "")} ${value}`); });
   });
-  assert.deepEqual(places, ["quote 1 / 1", "capPrice 1 / 2", '[data-market-fact="24h volume"] 1 / 3', '[data-market-fact="Holders"] 1 / 4', '[data-market-fact="USD high"] 1 / 5']);
-  // A tablet groups the last three under the first two, beside the name.
-  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
-    if ((rule.parent as postcss.AtRule).params === "(761px <= width <= 1024px)") rule.walkDecls(/^(display|grid-template-columns)$/, ({ value }) => { columns.push(value); });
-  });
-  assert.equal(columns.length, 2);
+  return places;
+};
+
+/** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */
+test("every coin's figures stand in the same seven places, sized without their figures", () => {
+  assert.deepEqual(placesIn("(min-width: 761px)"), ["quoteLabel 1 / 1", "capPrice 1 / 2 / 3", "24h volume 1 / 3 / 3", "Liquidity 1 / 4 / 3", "Holders 1 / 5 / 3", "ATH 1 / 6 / 3", "Supply 1 / 7 / 3"]);
+  const columns: string[] = [];
+  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => rule.walkDecls(/^(grid-template-columns|--lead)$/, ({ value }) => { columns.push(value); }));
+  assert.ok(columns.length >= 3, "a phone's, a wider screen's and the lead's");
   for (const value of columns) assert.doesNotMatch(value, /auto|content|flex/, "a figure that lands late moves nothing");
 });
 
-/** A phone's line of facts is reserved with the header, so the chart stands still, and each figure keeps a full press area. */
-test("on a phone the header's facts hold one reserved line and full press areas", () => {
-  const found: string[] = [];
-  css.walkRules((rule) => {
-    const params = (rule.parent as postcss.AtRule).params;
-    if (params !== "(max-width: 760px)" && params !== "(width < 23.4375rem)") return;
-    if (!/header-facts|headerFacts/.test(rule.selector)) return;
-    rule.walkDecls(/^(--phone-facts-height|block-size|inset|display)$/, ({ prop, value }) => { found.push(`${params} ${prop}: ${value}`); });
-  });
-  assert.deepEqual(found, [
-    "(max-width: 760px) --phone-facts-height: 1.5rem",
-    "(max-width: 760px) block-size: 1.25rem",
-    "(max-width: 760px) block-size: 1.25rem",
-    // 1.25rem and .75rem on each side: 44px.
-    "(max-width: 760px) inset: -.75rem -.5rem -.75rem -3.5rem",
-    // The kit's own size for a finger's area is taken back, or that inset would be shifted.
-    "(max-width: 760px) block-size: auto",
-
+/** Jose, 2026-12-30: nobody counts the holders of an old listed coin, so its header has no place for them rather than a dash for good. */
+test("a coin whose holders nobody counts closes the gap, and the supply keeps the edge", () => {
+  const without: string[] = [];
+  css.walkRules(/:not\(:has\(\[data-market-fact="Holders"\]\)\)/, (rule) => rule.walkDecls(/^(--figures|--supply-column|grid-column)$/, ({ prop, value }) => {
+    without.push(`${mediaOf(rule)} ${/"(\w+)"\]$/.exec(rule.selector)?.[1] ?? "row"} ${prop}: ${value}`);
+  }));
+  assert.deepEqual(without, [
+    "(min-width: 761px) row --figures: 4", "(min-width: 761px) ATH grid-column: 5", "(min-width: 761px) Supply grid-column: 6",
+    "(max-width: 760px) row --supply-column: 3", "(max-width: 760px) and (max-device-height: 43.75rem), (max-width: 359px) row --supply-column: 7",
   ]);
 });
 
-/** The price once ended 46px short of the edge on a coin with no move: the move now comes before it. */
-test("on a phone the price ends on the edge with or without a move", () => {
-  const columns: string[] = [];
-  css.walkRules(/^\.page\[data-coin-page\] \.terminalHeader$/, (rule) => {
-    if ((rule.parent as postcss.AtRule).params !== "(max-width: 760px)") return;
-    rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+/** A phone's figures are reserved with the header, so the chart stands still, and each one that opens something keeps a full press area. */
+test("on a phone the header's figures hold their reserved lines and full press areas", () => {
+  const found: string[] = [];
+  css.walkRules((rule) => {
+    if (mediaOf(rule) !== "(max-width: 760px)" || !/header-facts|headerFacts/.test(rule.selector)) return;
+    rule.walkDecls(/^(--phone-facts-height|block-size|inset)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
   });
-  assert.deepEqual(columns, ["minmax(0, 1fr) auto"]);
-  const orders: string[] = [];
-  css.walkRules(/\.headerPrice \.capPrice \.priceChange$/, (rule) => rule.walkDecls("order", ({ value }) => { orders.push(`${(rule.parent as postcss.AtRule).params} ${value}`); }));
-  assert.deepEqual(orders, ["(max-width: 760px) -1"]);
+  assert.deepEqual(found, [
+    // Two pairs of lines (4rem), the gap between them (.25rem) and the padding under them (.25rem).
+    "--phone-facts-height: 4.5rem",
+    "block-size: 1rem",
+    // Its label above and the gap below, clear of the chips: 1rem + 1rem + .75rem is 44px.
+    "inset: -1rem -.5rem -.75rem",
+  ]);
+});
+
+/** On 2026-12-30 the chips took 44px in a 28px line, so a press on "Market cap" or under Follow could open the risk instead. */
+test("under a finger each row of the header is as tall as its controls", () => {
+  const found: string[] = [];
+  css.walkRules(/\[data-coin-page\] \.(headerChips|terminalHeader)$/, (rule) => {
+    if (!/pointer: coarse|^\(max-width: 760px\)$/.test(mediaOf(rule))) return;
+    rule.walkDecls(/^(block-size|margin-block|grid-template-rows)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
+  });
+  assert.deepEqual(found, ["block-size: 2.75rem", "grid-template-rows: 2.75rem 2.75rem auto"]);
+});
+
+/** On 2026-12-30 the hidden words of a copy button at the end of the line made a 320px phone's page 443px wide. */
+test("the header's scrolling line holds its hidden words too", () => {
+  const positions: string[] = [];
+  css.walkRules(".headerChips", (rule) => rule.walkDecls(/^(position|overflow-x)$/, ({ value }) => { positions.push(value); }));
+  assert.deepEqual(positions, ["relative", "auto"]);
 });
 
 /** Jose, 2026-12-26: a late price turns the status icon yellow and puts no word beside the figures. */
 test("a late price changes nothing beside the figures", () => {
   assert.doesNotMatch(css.toString(), /data-delayed|Delayed/);
-});
-
-test("the narrowest phone drops only the period a tile names too", () => {
-  const dropped: string[] = [];
-  css.walkRules(/\.priceChange > span/, (rule) => rule.walkDecls("clip-path", () => { dropped.push(rule.selector.split(" ").at(-1)!); }));
-  assert.deepEqual(dropped, ["span:not([data-short-period])"]);
 });
 
 /** On 2026-12-24 an open presale's name stood 75px further in and 18px lower than a coin's, and jumped when it became one. */
@@ -162,17 +169,14 @@ test("a presale's picture and name stand where a coin's do", () => {
   assert.match(value(css, ".page[data-coin-page] .marketChart", "padding", wide), /^0 1rem /);
   assert.equal(value(sale, ":global([data-blast-ui]) .sale-page", "padding-inline", "not all and (max-width: 760px)"), "1rem");
   // From the top: the same padding, one row of recent coins, the same gap under it.
-  assert.match(value(css, header, "padding", wide), /^\.125rem 0 /);
+  assert.match(value(css, header, "padding", wide), /^0 0 /);
   assert.equal(value(css, `${header} > [data-recent-coins]:not(:empty)`, "margin-block-end", wide), ".5rem");
-  assert.equal(value(sale, ":global([data-blast-ui]) .sale-top", "padding-block", ""), ".125rem .5rem");
-  // One size of picture and name.
-  assert.equal(value(css, `${header} .heroMark > span`, "width", wide), value(css, ".presaleHead .identity .heroMark > span", "inline-size", ""));
-  assert.equal(value(css, `${header} .identity h1`, "font-size", wide), value(css, ".presaleHead .identity h1", "font-size", ""));
-  for (const width of [760, 410, 360]) {
-    const phone = `(max-width: ${width}px)`;
-    assert.equal(value(css, `${header} .heroMark > span`, "width", phone), value(css, ".presaleHead .identity .heroMark > span", "inline-size", phone), phone);
-    assert.equal(value(css, `${header} .identity h1`, "font-size", phone), value(css, ".presaleHead .identity h1", "font-size", phone), phone);
-  }
+  assert.equal(value(sale, ":global([data-blast-ui]) .sale-top", "padding-block", ""), "0 .5rem");
+  // One size of picture and name, at every width.
+  assert.equal(value(css, `${header} .heroMark > span`, "width", ""), value(css, ".presaleHead .identity .heroMark > span", "inline-size", ""));
+  assert.equal(value(css, `${header} .identity h1`, "font-size", ""), value(css, ".presaleHead .identity h1", "font-size", ""));
+  const phone = "(max-width: 760px)";
+  assert.equal(value(css, `${header} .identity h1`, "font-size", phone), value(css, ".presaleHead .identity h1", "font-size", phone));
   // A long name is cut, never a second line: the page arrives at the height its loading frame held.
   const wider = "not all and (max-width: 760px)";
   assert.equal(value(css, ".presaleTitle", "flex-wrap", wider), "nowrap");
@@ -180,13 +184,16 @@ test("a presale's picture and name stand where a coin's do", () => {
   assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
 });
 
-const mediaOf = (rule: postcss.Rule) => (rule.parent as postcss.AtRule).params;
-
 /** On 2026-12-25 the 24h move beside the price made the header 1px taller, "Delayed" 4px, and the chart under it moved. */
 test("the price's line has one height, whatever stands beside the price", () => {
   const lines: string[] = [];
-  css.walkRules(/\.capPrice:not\(:empty\)$/, (rule) => rule.walkDecls(/^(grid-template|block-size)$/, ({ prop, value }) => { lines.push(`${mediaOf(rule)} ${prop}: ${value}`); }));
-  assert.deepEqual(lines, ["(min-width: 761px) grid-template: 1rem 1.5rem / auto 1fr", "(max-width: 760px) block-size: 1.25rem"]);
+  css.walkRules(/\.capPrice:not\(:empty\)/, (rule) => rule.walkDecls(/^(grid-template|block-size)$/, ({ prop, value }) => { lines.push(`${mediaOf(rule)} ${prop}: ${value}`); }));
+  assert.deepEqual(lines, ["(min-width: 761px) grid-template: 1rem 1.5rem / auto minmax(0, 1fr)"]);
+  // A phone sets the move under the market cap, in a line that is always there.
+  const phone: string[] = [];
+  css.walkRules(/\.headerPrice \.priceChange$/, (rule) => rule.walkDecls("grid-area", ({ value }) => { phone.push(`${mediaOf(rule)} ${value}`); }));
+  // A short phone has one row, with the move after the market cap.
+  assert.deepEqual(phone, ["(max-width: 760px) 5 / 1", "(max-width: 760px) and (max-device-height: 43.75rem), (max-width: 359px) 2 / 2"]);
 });
 
 /** The server's page sizes a tablet's plot before anything is measured: 1rem too much below it, and the plot grew 15px on waking. */
@@ -195,9 +202,9 @@ test("a tablet's plot leaves room for what stands around it, and no more", () =>
   css.walkRules(".marketChart", (rule) => {
     if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
   });
-  // The header 3.25rem plus 2.75rem for the facts, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  // The header 8.5rem (its two rows, the figures and their padding), the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
   assert.equal(estimates.length, 1);
-  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 2.75 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+  assert.match(estimates[0]!, new RegExp(` - ${8.5 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
 });
 
 test("the header keeps every market fact at phone and tablet widths without repeating it below", () => {
@@ -251,4 +258,13 @@ test("the cap explanation covers the visible phone label even when its text is a
     rule.walkDecls("min-inline-size", ({ value }) => { targets.push(value); });
   });
   assert.ok(targets.includes("2.75rem"));
+});
+
+test("a short phone's swiped figures hold what they place off screen, so the page never grows sideways", () => {
+  let held = false;
+  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
+    const declared = new Map(rule.nodes.flatMap((node) => node.type === "decl" ? [[node.prop, node.value] as const] : []));
+    if (declared.get("overflow") === "auto hidden") held = declared.get("position") === "relative";
+  });
+  assert.ok(held);
 });
