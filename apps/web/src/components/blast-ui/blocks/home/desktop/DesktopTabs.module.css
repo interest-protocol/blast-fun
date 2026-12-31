@@ -105,10 +105,10 @@
 [data-blast-ui] .toolbar .actions > [aria-expanded] { order:2; }
 
 /* The column layouts stand beside the view switch: the tabs give them their room, so the row stays one row. */
-@media (min-width: 1000px) {
+@media (min-width: 1001px) {
   [data-blast-ui] .toolbar.toolbar[data-personal]:has(.actions > :global(.hm-view) ~ :global(.hm-view)) .tabs { flex-basis: 25%; min-width: 12.5rem; }
 }
-@media (min-width: 1000px) and (max-width: 1099px) {
+@media (min-width: 1001px) and (max-width: 1099px) {
   [data-blast-ui] .toolbar.toolbar[data-personal]:has(.actions > :global(.hm-view) ~ :global(.hm-view)) .tabs { flex-basis: 12.5rem; }
 }
 @media (min-width: 1220px) and (max-width: 1279px) {

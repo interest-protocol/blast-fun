@@ -56,7 +56,7 @@ export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hol
 const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", top10: "Top 10 holders' share", dev: "Dev share" };
 
 /** Top 10 keeps its column in a narrow list, where Net and Dev step aside. */
-const statColumn = (name: ListStat) => clsx("tr-st", name !== "top10" && styles.sideStat, name !== "net" && styles.shareStat);
+const statColumn = (name: ListStat) => clsx("tr-st", name !== "top10" && styles.sideStat);
 
 /** A move over one window. `note` is set only when there is no move to show, and says why. */
 /** Its `period` is drawn under the move: the column has no room beside it. */
