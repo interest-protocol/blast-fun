@@ -1,6 +1,6 @@
 "use client";
 
-import { infiniteQueryOptions, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
 
 import { GC_MS, PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -10,8 +10,8 @@ import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 import { feedFirstPage, fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
 
 /**
- * A keyset feed as one TanStack infinite query (OA-38): Home's For You and a
- * profile's Theses and Activity, keyed by endpoint (`queryKeys.feed.list`).
+ * A keyset feed as one TanStack infinite query (OA-38): the For You feed Home's
+ * search looks in and a profile's Theses and Activity, keyed by endpoint (`queryKeys.feed.list`).
  * The read sends no access token and the route answers every caller alike, so
  * the key names no viewer.
  *
@@ -19,7 +19,7 @@ import { feedFirstPage, fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client"
  * first page), so every row the list shows is in this one cache entry.
  *
  * Keep the reading session across short route and tab changes:
- * - Home's `staleTime: "static"`: nothing refetches it behind the reader (no mount,
+ * - For You's `staleTime: "static"`: nothing refetches it behind the reader (no mount,
  *   reconnect or invalidation refetch, which would read every page again and
  *   move the list under them). Only the reader's own asks read: the next page
  *   and "Try again".
@@ -50,12 +50,6 @@ export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
     // Pages are kept as answered: sharing structure with the previous data would deep-compare every page.
     structuralSharing: false,
   });
-}
-
-/** Restart at newest, replacing an older cursor request the reader may still have in flight. */
-export function restartFeed<T>(client: QueryClient, key: QueryKey, refetch: (options: { cancelRefetch: true }) => Promise<T>): Promise<T> {
-  client.setQueryData<FeedPages>(key, (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
-  return refetch({ cancelRefetch: true });
 }
 
 /** The rows a feed shows, in order: its pages' items, an entry already shown not shown twice (a rank can move between reads). */

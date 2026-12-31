@@ -25,8 +25,7 @@ export function TradedThesis({ card, coin, frame, grid, nowMs, market, buyCoin }
     <ThesisRow card={card} coin={{ frame, href }} dev={coin?.row.creator?.callsign === card.author.callsign} figures={now?.usd} nowMs={nowMs}
       press={grid ? { open, onOpen: () => setOpen(!open), frame } : undefined}
       buy={now && coin ? (
-        <PostBuy frame={frame} handlers={{ onBuy: (_id, dialog = false) => buyCoin(coin, href, dialog) }}
-          post={{ id: card.thesis_id, coin: card.coin, quickBuy: now.live.buy, ...(sell?.held ? { quickSell: sell } : {}) }} />
+        <PostBuy frame={frame} name={card.coin.name} onBuy={(dialog) => buyCoin(coin, href, dialog)} quickBuy={now.live.buy} quickSell={sell?.held ? sell : undefined} />
       ) : null} />
   );
 }

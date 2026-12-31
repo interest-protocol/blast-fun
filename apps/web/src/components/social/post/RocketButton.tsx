@@ -14,7 +14,7 @@ import styles from "./RocketButton.module.css";
 import { rocketCount, rocketLabel } from "./post-model";
 
 /** The one reaction (OA-5). */
-export const ROCKET = "rocket";
+const ROCKET = "rocket";
 
 const countText = (count: number) => (count > 0 ? count.toLocaleString("en-US") : "");
 

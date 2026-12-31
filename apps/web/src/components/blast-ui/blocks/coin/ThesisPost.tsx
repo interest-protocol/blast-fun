@@ -22,12 +22,9 @@ export type ThesisAction = Readonly<{
   badgeTone?: "up" | "down";
 }>;
 
-/** Opens the thesis in place, or a window about it (Home): the action and words become the row's press target. */
+/** Opens the thesis in place: the action and words become the row's press target. */
 export type ThesisOpen = Readonly<{
-  /** Whether it is open in place. */
-  open?: boolean;
-  /** It opens a window instead. */
-  window?: boolean;
+  open: boolean;
   onOpen: () => void;
   /** Home's two frames press with their own board surfaces. */
   frame: "desktop" | "phone";
@@ -163,8 +160,7 @@ function ThesisWords({ action, body, press }: Readonly<{ action?: ThesisAction |
   );
   if (!press) return <div className={styles.words}>{words}</div>;
   return (
-    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.window ? undefined : press.open}
-      aria-haspopup={press.window ? "dialog" : undefined} onClick={press.onOpen}>
+    <BoardAction surface={press.frame === "desktop" ? "postOpen" : "phonePostOpen"} className={styles.words} aria-expanded={press.open} onClick={press.onOpen}>
       {words}
     </BoardAction>
   );

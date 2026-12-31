@@ -1,0 +1,12 @@
+/* Flat lines on the feed's surface, parted by the theses' own hairline. */
+.run { min-width: 0; box-shadow: inset 0 -1px 0 var(--hair); }
+.rows { margin: 0; padding: 0; list-style: none; }
+.row { container-type: inline-size; }
+.row:not(:last-child) { box-shadow: inset 0 -1px 0 var(--hair); }
+
+/* A trade line's own columns: the words start where the names do, the chevron ends where the buttons do. */
+.fold { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: .75rem; padding: .25rem var(--feed-gutter, 1rem); }
+.more { grid-column: 2; inline-size: calc(100% + 1rem); max-inline-size: none; margin-inline: -.5rem; color: var(--muted); }
+
+/* The theses' own card. */
+.card { border-radius: var(--rd-l); overflow: clip; background: var(--card-ground); box-shadow: inset 0 0 0 .0625rem var(--hair); }

@@ -193,6 +193,8 @@ export const queryKeys = {
      */
     home: {
       all: [ROOT, "me", "home"] as const,
+      /** `GET /api/social/home/traders/week`: what the traders share with this viewer. */
+      weekTraders: (scope: string) => [ROOT, "me", "home", scope, "week-traders"] as const,
       following: (scope: string, window: string, page: number, limit: number) => [ROOT, "me", "home", scope, "following", window, page, limit] as const,
       /** The same source read page after page into one list (the app Home's Following filter on Trending). */
       followingPages: (scope: string, window: string, limit: number) => [ROOT, "me", "home", scope, "following-pages", window, limit] as const,

@@ -8,7 +8,7 @@ import { ago, agoText, shortAddress } from "@blast/core/lib/format.ts";
 import { hasSlur } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeActivityStreamEvent, HomeAmount, HomeFollowingResponse } from "@blast/core/modules/social/contracts/home.ts";
-import type { SideTrade } from "#web/components/blast-ui/blocks/home/desktop/SidePanels.tsx";
+import type { TradeLineModel } from "#web/components/blast-ui/blocks/home/TradeLine.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { isTestQuoteType } from "#web/lib/test-launches.ts";
@@ -126,7 +126,8 @@ export function boardTrades(rows: readonly AppHomeCoin[]): readonly LiveTrade[] 
     const last = row.last_trade;
     if (!last?.side || !listed(row, row.quote.type)) return [];
     return [{
-      id: `${LAST}${statKey(row.coin_type)}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
+      // With its time and side: the coin's next trade is news, and never takes this one's place under a reader.
+      id: `${LAST}${statKey(row.coin_type)}|${last.at_ms}|${last.side}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
       fills: new Map([["last", { usd: last.usd === null ? null : Number(last.usd), quote: null }]]),
     }];
   });
@@ -300,7 +301,7 @@ export function nameLapses(trades: readonly LiveTrade[], nowMs: number): Readonl
  * Named by the server's answer for this trade alone while it stands, then by the tape's, and by nobody while the device's
  * "Show trader names" is off or either answer says nobody. Who a followed wallet is today says nothing about a trade made before they shared it.
  */
-export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): SideTrade["who"] {
+export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): TradeLineModel["who"] {
   if (trade.account && !names.naming) return null;
   const read = trade.account && namedAtMs < lapseOf(trade.account) ? trade.account : undefined;
   const nobody = trade.nobody || (trade.position !== undefined && names.nobody?.has(trade.position));
@@ -338,10 +339,10 @@ export function worthOf({ fills }: Pick<LiveTrade, "fills">): string | null {
 }
 
 /**
- * A row as the panel draws it. `namedAtMs`: when a name last lapsed, on this device's clock like the reads; `nowMs` is the server's.
+ * A trade as its line says it. `namedAtMs`: when a name last lapsed, on this device's clock like the reads; `nowMs` is the server's.
  * `hides`: the viewer hides their amounts, and this trade is or may be theirs.
  */
-export function sideTrade(trade: LiveTrade, names: TapeNames, { nowMs, namedAtMs }: Readonly<{ nowMs: number; namedAtMs: number }>, hides: (who: string | null) => boolean): SideTrade {
+export function tradeLine(trade: LiveTrade, names: TapeNames, { nowMs, namedAtMs }: Readonly<{ nowMs: number; namedAtMs: number }>, hides: (who: string | null) => boolean): TradeLineModel {
   const who = whoOf(trade, names, namedAtMs);
   const amount = hides(trade.account?.callsign ?? trade.wallet ?? null) ? null : worthOf(trade);
   const cap = trade.capUsd === null ? null : readableUsdWhole(numberDecimal(trade.capUsd));

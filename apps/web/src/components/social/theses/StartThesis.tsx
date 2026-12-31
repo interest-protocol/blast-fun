@@ -1,15 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
 
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
+import { localTime } from "@blast/core/web/format.ts";
+import { personName } from "@blast/core/lib/format.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { PostFrame } from "#web/components/blast-ui/blocks/home/posts/PostParts.tsx";
+import { WriteThesis } from "#web/components/blast-ui/blocks/home/posts/WriteThesis.tsx";
 import { HeldCoinList } from "#web/components/blast-ui/blocks/home/wallet/HeldCoinList.tsx";
-import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
 import type { ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -21,8 +22,8 @@ import { useHomeWalletIdentity } from "../app-home/use-trading-portfolio.ts";
 import { heldCoinNote, heldCoinRow, heldCoins, type HeldCoin } from "../app-home/wallet/wallet-model.ts";
 import { homeCoinKey } from "../coin-home/home-model.ts";
 import { portfolioQuery } from "../queries.ts";
-import { useSocialViewer } from "../SignInGate.tsx";
-import styles from "./AddThesis.module.css";
+import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
+import { SocialAccountContext } from "../use-social-account.ts";
 import { openThesisPicker } from "./thesis-window.ts";
 import { useThesisTurn, useViewerScope } from "./use-theses.ts";
 
@@ -32,24 +33,24 @@ const signedOut = async () => null;
 function useHoldings() {
   const { getAccessToken = signedOut } = useSocialViewer();
   const { address } = useHomeWalletIdentity();
-  return useQuery({ ...portfolioQuery(getAccessToken, undefined, false, address), enabled: false }, useAppQueryClient()).data ?? null;
+  return useQuery({ ...portfolioQuery(getAccessToken, undefined, false, address), enabled: false }, useAppQueryClient());
 }
 
 /**
- * "Add thesis" on Home's Theses tab: the window a buy opens, starting with the coins the viewer holds. It shows while
- * they may post and hold a coin with a price. Whether Blast lists that coin is only asked on the press, so who holds
- * nothing but unlisted coins can meet the empty list. Its room in the row is always kept: what they hold is known after
- * the page is, and nothing may move then.
+ * The line over Home's Theses feed: the window a buy opens, starting with the coins the viewer holds. A visitor signs in
+ * first. Whether Blast lists those coins is only asked on the press, so who holds none of them meets a list that says so.
  */
-export function AddThesis() {
+export function StartThesis({ frame, grid }: Readonly<{ frame: PostFrame; grid?: boolean }>) {
   const viewer = useViewerScope();
-  const holds = useHoldings()?.coins?.some((coin) => coin.value_usd !== null) ?? false;
-  const mayPost = useThesisTurn(holds)?.open === true;
-  return (
-    <KitButton className={clsx(controls.action, styles.add)} disabled={!holds || !mayPost} icon={<PencilIcon />} onClick={() => openThesisPicker(viewer, ThesisCoins)}>
-      <span className={styles.words}>Add thesis</span>
-    </KitButton>
-  );
+  const { signedIn } = useSocialViewer();
+  const account = useContext(SocialAccountContext)?.account;
+  const signIn = useOpenSignIn();
+  const holds = useHoldings().data?.coins?.some((coin) => coin.value_usd !== null) ?? false;
+  const turn = useThesisTurn(holds);
+  return <WriteThesis frame={frame} grid={grid}
+    face={signedIn && account ? { name: personName(account), src: account.avatar_url ?? null, toneKey: account.callsign } : null}
+    opensAt={turn && !turn.open ? localTime(turn.nextAtMs) : null}
+    onWrite={() => signedIn ? openThesisPicker(viewer, ThesisCoins) : signIn()} />;
 }
 
 const marketKey = (coin: PortfolioCoin) => homeCoinKey({ coin_type: coin.coin_type, presale_id: coin.presale_id ?? null });
@@ -70,20 +71,22 @@ function heldCoin(coin: PortfolioCoin): HeldCoin | null {
 function ThesisCoins({ onPick }: Readonly<{ onPick: (coin: ToastCoin) => void }>) {
   const { amountsHidden } = useShellPrefs();
   const [query, setQuery] = useState("");
-  const holdings = useHoldings();
+  const held = useHoldings();
+  const holdings = held.data ?? null;
   const prices = usePortfolioPrices(holdings);
   const all = holdings?.coins;
   const market = useCoinReads(useMemo(() => new Set(all?.map(marketKey)), [all]), HOME_DEFAULT_WINDOW, true);
   const open = new Set(market.coins.filter((coin) => coin.lifecycle === "migrated").map(homeCoinKey));
   const coins = (all ?? []).filter((coin) => open.has(marketKey(coin))).flatMap((coin) => heldCoin(liveCoin(coin, priceOf(prices, coin))) ?? []);
-  const rows = market.loading ? null : heldCoins(coins, query);
-  const failed = coins.length === 0 && market.retries.length > 0;
+  const rows = market.loading || (!holdings && !held.isError) ? null : heldCoins(coins, query);
+  const failed = coins.length === 0 && (held.isError || market.retries.length > 0);
 
   function pick(key: string) {
     const coin = coins.find((held) => held.key === key);
     if (coin) onPick(coin);
   }
   function readAgain() {
+    if (held.isError) void held.refetch();
     for (const retry of market.retries) void retry();
   }
 

@@ -172,6 +172,8 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     /** The Theses tab's order. */
     theses: prefs.theses ?? "top",
     setTheses: (theses: ThesisOrder) => update((now) => ({ ...now, theses })),
+    thesesOnly: prefs.thesesOnly === true,
+    toggleThesesOnly: () => update((now) => ({ ...now, thesesOnly: now.thesesOnly ? undefined : true })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
     setQuick: (next: QuickBuy) => setPreset((now) => withPresetQuick(now, next)),

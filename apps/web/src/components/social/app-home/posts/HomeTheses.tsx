@@ -3,21 +3,16 @@
 import { useMemo, useState } from "react";
 
 import { hasSlur } from "@blast/core/modules/social/create/coin-text-policy.ts";
-import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import { PostRows, PostSurface, ThesesLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFrame.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
-import { ThesisPages } from "../../theses/ThesisPages.tsx";
-import { TradedThesis, type ThesisMarket, type ThesisPlace } from "../../theses/TradedThesis.tsx";
 import { useThesisFeed, type ThesisOrder, type ThesesRead } from "../../theses/use-theses.ts";
-import type { BoardCoin } from "./posts-model.ts";
 
-/** The theses shown first and with each press of Show more: the trades under them stay a scroll away. */
+/** The theses shown first and with each press of Show more. */
 const STEP = 12;
 
 /** Home's theses in the picked order, a step at a time; the next page is read once the steps reach its end. */
@@ -34,7 +29,7 @@ export function useHomeTheses(order: ThesisOrder) {
   return {
     order, rows, read,
     guest: guest && !sessionPending,
-    /** The list has said what it has to say, so what stands under it can come. */
+    /** The list has said what it has to say. */
     ready: guest ? !sessionPending : theses !== undefined || hasFailed(read),
     pages: {
       hasNextPage: loaded > count || read.hasNextPage,
@@ -48,30 +43,8 @@ export function useHomeTheses(order: ThesisOrder) {
   };
 }
 
-type Theses = ReturnType<typeof useHomeTheses>;
-
-/** People's theses on Home: the words, what the coin did since, and its one-tap buy. */
-export function HomeTheses({ theses, coinOf, ...place }: ThesisPlace & ThesisMarket & Readonly<{ theses: Theses; coinOf: (card: ThesisCard) => BoardCoin | undefined }>) {
-  const { frame, grid = false } = place;
-  const { rows, ready, guest, order, read, pages } = theses;
-  if (!ready) return <ThesesLoading frame={frame} grid={grid} />;
-  if (guest) return <GuestFollowing />;
-  // A page of nothing but coins Home hides can have more behind it.
-  if (!rows.length && !pages.hasNextPage) return <NoTheses order={order} read={read} />;
-  return (
-    <ThesisPages read={pages}>
-      {rows.length ? (
-        <PostSurface frame={frame} grid={grid}>
-          <PostRows grid={grid}>
-            {rows.map((card) => <TradedThesis card={card} coin={coinOf(card)} key={card.thesis_id} {...place} />)}
-          </PostRows>
-        </PostSurface>
-      ) : null}
-    </ThesisPages>
-  );
-}
-
-function NoTheses({ order, read }: Readonly<{ order: ThesisOrder; read: ThesesRead }>) {
+/** Said in place of a feed with nothing in it. */
+export function NoTheses({ order, read }: Readonly<{ order: ThesisOrder; read: ThesesRead }>) {
   const run = useShellActions();
   if (hasFailed(read)) {
     return <EmptyState role="alert" title="Theses did not load"
@@ -82,7 +55,7 @@ function NoTheses({ order, read }: Readonly<{ order: ThesisOrder; read: ThesesRe
     action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>} />;
 }
 
-function GuestFollowing() {
+export function GuestFollowing() {
   const signIn = useOpenSignIn();
   return <HomeEmpty title="See theses from people you follow" action={<KitButton onClick={signIn} size="lg" variant="primary">Sign in</KitButton>} />;
 }

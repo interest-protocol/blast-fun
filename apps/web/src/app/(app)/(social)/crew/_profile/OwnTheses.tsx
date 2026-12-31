@@ -11,7 +11,7 @@ import { ProfileTheses } from "./ProfileTheses.tsx";
 export function OwnTheses({ callsign, nowMs }: Readonly<{ callsign: string; nowMs: number }>) {
   return <>
     <ProfileTheses callsign={callsign} />
-    <LatestTrades level={2} />
+    <LatestTrades />
     <ProfileActivity value={{ callsign, own: true }}>
       <FeedList empty={<EmptyActivity title="No trades yet" />} endpoint={socialProfileItemsPath(callsign)} heading="Your trades" initial={null} nowMs={nowMs} />
     </ProfileActivity>
