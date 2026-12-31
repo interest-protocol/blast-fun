@@ -1,6 +1,9 @@
 import type { Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress, fromBase64, toHex } from "@mysten/sui/utils";
 
+import { STEP_MS } from "#web/components/social/trade/trade-turns.ts";
+
+import type { SentAnswer } from "../open-trade.ts";
 import { AFTERMATH_ORIGIN } from "./aftermath-origin.ts";
 
 /**
@@ -29,6 +32,14 @@ export const SWAP_SLIPPAGE_BPS = 100;
 
 export type Credential = Readonly<{ bytes: string; signature: string }>;
 export type OrderFee = Readonly<{ feeBps: number; feeRecipient: string }>;
+export type OrderSteps = Readonly<{
+  /** The last thing before the wallet is asked: throws when the order would no longer be placed. */
+  checkPrice: () => Promise<void>;
+  /** The last thing before signed bytes go out: throws when nothing may be sent any more. */
+  beforeSend: () => Promise<void>;
+  /** Sends signed bytes, and keeps them for the coin's forms until the answer is in. */
+  sent: <Answer extends SentAnswer>(bytes: Uint8Array, send: () => Promise<Answer>) => Promise<Answer>;
+}>;
 export type CoinAmount = Readonly<{ coin: string; amount: bigint }>;
 
 export type LimitOrder = Readonly<{
@@ -80,7 +91,7 @@ const decode = (text: string): unknown => JSON.parse(text, (_, item: unknown) =>
 
 /** One call to Aftermath's API, bigints encoded both ways. */
 export async function aftermathPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: encode(body), signal });
+  const response = await fetch(`${API}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: encode(body), signal: signal ?? AbortSignal.timeout(STEP_MS) });
   const text = await response.text();
   if (!response.ok) throw new OrderServiceError(response.status, text.slice(0, 300));
   return decode(text) as T;

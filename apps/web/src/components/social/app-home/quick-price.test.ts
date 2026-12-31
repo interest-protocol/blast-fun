@@ -40,7 +40,7 @@ function setup(t: TestContext, answer: Answer = () => ({}), state: Partial<Trade
   t.mock.method(globalThis, "fetch", async (url: string) => { told.push(url); return Response.json({}); });
   const fixture = createTradeFixtureChain(state);
   const kit: TradeKit = {
-    signedIn: true, signIn: () => undefined, wallet: async () => wallet,
+    signedIn: true, signIn: () => undefined, look() {}, wallet: async () => wallet,
     quote: async (request) => {
       asked.push(request);
       const quote = fixtureTradeQuote({ ...request, amount_in: request.amount_in ?? "1" }, { signedIn: true, nowMs: Date.now(), wallet });

@@ -137,7 +137,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
   const questions = useTradeQuestions({
-    last: session.lastTrade ?? null, side: direction, changed: moved || updated, fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined }),
+    last: session.lastTrade ?? null, side: direction, changed: moved || updated, fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined, beside: undefined }),
     terms: [wallet?.identity, payType, getType, amount, bps?.toString()],
   });
 

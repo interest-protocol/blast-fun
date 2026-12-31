@@ -394,7 +394,7 @@ test("while the last buy on a curve may still go through, the first press asks a
   const { signed, chain } = swap;
   const digest = "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM";
   await act(async () => {
-    keepOpenTrade({ launchId: TRADE_LAUNCH_ID, address: FIRST.signer.address }, { digest, side: "buy", sponsored: true }, Date.now() - 60_000);
+    keepOpenTrade({ coin: TRADE_LAUNCH_ID, address: FIRST.signer.address }, { digest, side: "buy", sponsored: true }, Date.now() - 60_000);
     leaveOpenTrade(digest);
   });
   await swap.enter("2.5");

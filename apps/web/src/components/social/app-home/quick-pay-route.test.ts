@@ -40,7 +40,7 @@ type Answer = (request: SocialTradeQuoteRequest) => Partial<SocialTradeQuote> | 
 function kitWith(held: SocialWallet | null, answer: Answer, asked: SocialTradeQuoteRequest[] = []): TradeKit {
   return {
     signedIn: true,
-    signIn: () => undefined,
+    signIn: () => undefined, look() {},
     wallet: async () => held,
     quote: async (request) => {
       asked.push(request);

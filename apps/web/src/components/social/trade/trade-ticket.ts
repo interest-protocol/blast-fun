@@ -85,7 +85,8 @@ export function typedPreset(typed: string, parse: (text: string) => bigint | nul
   return onlyPick(amountPicks(percents).filter((pick) => parse(figure(pick)) === atoms));
 }
 
-const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;
+/** The coins trades are paid in: not what a trade is about. */
+export const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;
 export function tradeSide(inType: string, outType: string): SocialTradeSide {
   if (isBase(inType) !== isBase(outType)) return isBase(inType) ? "buy" : "sell";
   if (isBase(inType)) return inType === USDC_COIN_TYPE ? "buy" : "sell";
@@ -133,7 +134,6 @@ export function tradeTicketCta(input: Readonly<{
   sessionPending?: boolean;
   balanceKnown?: boolean;
   busy?: boolean;
-  failed?: boolean;
   amount: bigint | null;
   /** What is typed is no amount at all (`typedProblem`). */
   problem?: TradeBlock | null;
@@ -148,7 +148,6 @@ export function tradeTicketCta(input: Readonly<{
   if (!input.signedIn) return SIGN_IN;
   if (input.balanceKnown === false) return off({ reason: "Your wallet could not load", tone: "wrong" });
   if (input.busy) return { ...off(undefined, copy.busyLabel), busy: true };
-  if (input.failed) return off(CANT_TRADE);
   if (input.problem) return off(input.problem);
   if (input.amount === null || input.amount <= 0n) return off({ reason: "Enter an amount", field: "pay" });
   if (input.overBalance) return off(copy.insufficient(false));

@@ -19,13 +19,13 @@ const { createRoot } = await import("react-dom/client");
 // After the test browser is there: a stop signal made before it is not one of its own.
 const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await import("./curve-trade-provider-model");
 const { switchAccountSession } = await import("#web/components/social/account-selection.ts");
-const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("./open-trade");
+const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades, unattended } = await import("./open-trade");
 const { useOpenTrade, useTradeQuestions } = await import("./use-open-trade");
 const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
 
 const signer = fixtureWalletSigner();
-const place = { launchId: TRADE_LAUNCH_ID, address: signer.address };
+const place = { coin: TRADE_LAUNCH_ID, address: signer.address };
 
 /** A 10 SUI buy whose answer got lost, by the controllers a form holds. */
 async function lostBuy(t: TestContext) {
@@ -62,7 +62,7 @@ const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ask, () =>
 async function form(t: TestContext, ask: Ask, ends: string[] = []) {
   let last: LastTrade | null = null;
   function Form() {
-    last = useOpenTrade({ launchId: place.launchId, wallet: place, here: true, look: () => lookOn(ask, ends), onOver() {} });
+    last = useOpenTrade({ coin: place.coin, wallet: place, here: true, look: () => lookOn(ask, ends), onOver() {} });
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -75,7 +75,7 @@ async function form(t: TestContext, ask: Ask, ends: string[] = []) {
 test("after a reload the form knows of the lost buy: it warns, and says so once when the buy lands after all", async (t) => {
   const { fixture, controllers } = await lostBuy(t);
   const before = await form(t, sui(fixture));
-  assert.equal(before.last(), null, "its own form is still on it");
+  assert.deepEqual(before.last(), { side: "buy", now: "checking" }, "the coin's other forms wait with its own");
   await before.close();
   reload(controllers);
   const page = await form(t, sui(fixture));
@@ -103,7 +103,7 @@ for (const back of [false, true]) {
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
     const wait = waiter(t);
     const ends: string[] = [];
-    followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => lookOn(sui(fixture), ends));
+    followPendingTrade(fixture.client, controllers.buy, { digest: state.digest, place }, () => true, () => lookOn(sui(fixture), ends));
     leaveTrades(controllers);
     await wait(40_000);
     const page = back ? await form(t, sui(fixture), ends) : null;
@@ -121,11 +121,11 @@ test("a form waits half a minute for a lost buy, then is free with the amount in
   const state = controllers.buy.getState();
   if (state.phase !== "ambiguous") return assert.fail(state.phase);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => {});
+  followPendingTrade(fixture.client, controllers.buy, { digest: state.digest, place }, () => true, () => {});
   const wait = waiter(t);
   await wait(29_000);
   assert.equal(controllers.buy.getState().phase, "ambiguous");
-  assert.deepEqual(leftOpen(place), []);
+  assert.deepEqual(unattended(place), [], "its own form is on it");
   await wait(2_000);
   assert.deepEqual([controllers.buy.getState().phase, controllers.buy.getState().input.amount], ["editing", "10"]);
   assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [state.digest]);
@@ -264,6 +264,68 @@ test("a one-tap trade is told by its own coin only, and a clock that was set bac
   assert.deepEqual([page.ends, page.last(), leftOpen(place)], [[], null, []]);
 });
 
+/** The curve's buys, through the controllers a form holds: every way one can end, and whether its record stays (the table of `trade-ends.test.ts`). */
+const CURVE_ENDS = [
+  ["Sui confirms it", "goes", "succeeded", {}],
+  ["Sui says that it failed", "goes", "failed", { execution: "abort" }],
+  ["no checkpoint holds it", "stays", "editing", { confirmation: "pending" }],
+  ["the connection is lost and Sui does not show it", "stays", "editing", { execution: "unknown", confirmation: "pending" }],
+  ["the request to send it never answers", "stays", "editing", { never: "send" }],
+  ["the wallet never answers", "never made", "failed", { never: "sign" }],
+  ["its price is never read", "never made", "blocked", { never: "prepare" }],
+] as const;
+
+for (const [what, record, phase, how] of CURVE_ENDS) test(`a curve buy, ${what}: the record ${record}`, async (t) => {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  const { never, ...chain } = how as Readonly<{ never?: string; execution?: "abort"; confirmation?: "pending" }>;
+  const fixture = createTradeFixtureChain(chain);
+  const stuck = () => new Promise<never>(() => {});
+  if (never === "send") t.mock.method(fixture.client.core, "executeTransaction", stuck);
+  if (never === "prepare") t.mock.method(fixture.client.core, "simulateTransaction", stuck);
+  const wallet = never === "sign" ? { ...signer, signTransaction: stuck } : signer;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  let sentAt = 0;
+  let freeAt = 0;
+  const controllers = createCurveTradeControllers({
+    chain: { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" },
+    signers: { kinds: ["wallet"], current: () => wallet, connect: async () => wallet },
+    launchId: TRADE_LAUNCH_ID,
+    commitOutcome: () => { sentAt = Date.now(); },
+    captureReceipt: (_side, _signer, controller) => ({ digest, status }) => {
+      if (status === "pending") followPendingTrade(fixture.client, controller, { digest, place }, () => true, () => {});
+    },
+  });
+  controllers.buy.subscribe(() => { if (["editing", "failed", "blocked", "succeeded"].includes(controllers.buy.getState().phase)) freeAt ||= Date.now(); });
+  controllers.buy.edit({ ...controllers.buy.getState().input, amount: "10" });
+  freeAt = 0;
+  const pressedAt = Date.now();
+  controllers.buy.submit({ confirmInWallet: true });
+  for (let passed = 0; freeAt === 0 && passed < 130; passed += 1) await waiter(t)(1_000);
+  assert.equal(controllers.buy.getState().phase, phase);
+  assert.equal(leftOpen(place).length, record === "stays" ? 1 : 0);
+  assert.equal(sentAt === 0, record === "never made");
+  assert.ok(freeAt - (sentAt || pressedAt) <= (sentAt ? 34_000 : 121_000), `free after ${freeAt - (sentAt || pressedAt)} ms`);
+});
+
+test("a curve buy whose page is left while it is sent holds the coin's next form at once", async (t) => {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  const fixture = createTradeFixtureChain();
+  t.mock.method(fixture.client.core, "executeTransaction", () => new Promise<never>(() => {}));
+  const controllers = createCurveTradeControllers({
+    chain: { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" },
+    signers: { kinds: ["wallet"], current: () => signer, connect: async () => signer }, launchId: TRADE_LAUNCH_ID, commitOutcome: () => {},
+  });
+  controllers.buy.edit({ ...controllers.buy.getState().input, amount: "10" });
+  controllers.buy.submit({ confirmInWallet: true });
+  await waitFor(() => window.localStorage.length > 0, "the record");
+  const page = await form(t, async () => "pending");
+  assert.equal(page.last(), null, "its own form is on it");
+  await act(async () => leaveTrades(controllers));
+  assert.deepEqual(page.last(), { side: "buy", now: "checking" });
+});
+
 type Questions = Parameters<typeof useTradeQuestions>[0];
 const UNSURE = { side: "buy", now: "unsure", digests: ["one"] } as const;
 
@@ -271,6 +333,8 @@ const UNSURE = { side: "buy", now: "unsure", digests: ["one"] } as const;
 async function questions(t: TestContext, first: Partial<Questions> = {}) {
   let trade: Questions = { last: null, side: "buy", terms: ["wallet-1", "market", "SUI", "TOAD", "10", "100"], fee: undefined, forgetFee: () => { forgotten += 1; }, ...first };
   let forgotten = 0;
+  /** The open trades each press was asked about. */
+  const besides: (readonly string[] | undefined)[] = [];
   let form!: ReturnType<typeof useTradeQuestions>;
   function Form() {
     form = useTradeQuestions(trade);
@@ -283,9 +347,10 @@ async function questions(t: TestContext, first: Partial<Questions> = {}) {
   const press = async (minimumOut = 100n) => {
     let agreed!: ReturnType<typeof form.press>;
     await act(async () => { agreed = form.press(minimumOut); });
-    return agreed;
+    besides.push(agreed?.beside);
+    return agreed && { minimumOut: agreed.minimumOut, maxFeeMist: agreed.maxFeeMist };
   };
-  return { change, press, question: () => form.question, forgotten: () => forgotten };
+  return { change, press, besides, question: () => form.question, forgotten: () => forgotten };
 }
 
 /** Everything that makes it another trade, one at a time. */
@@ -346,4 +411,5 @@ test("with the last buy unsure and a network fee to agree to, three presses buy:
   await form.change({ fee: 5n });
   assert.equal(form.question(), "You may buy twice. Confirm buy");
   assert.deepEqual(await form.press(), { minimumOut: 100n, maxFeeMist: 5n });
+  assert.deepEqual(form.besides, [undefined, ["one"], ["one"]], "the yes names the trades it was asked about");
 });

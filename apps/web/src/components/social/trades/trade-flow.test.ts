@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, mock } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
-beforeEach(() => fastTimeouts());
+/** A step may take 15 seconds or longer (`ANSWER_MS`, `STEP_MS`). */
+beforeEach(() => fastTimeouts(undefined, 15_000));
 afterEach(() => mock.restoreAll());
 
 import { bcs } from "@mysten/sui/bcs";

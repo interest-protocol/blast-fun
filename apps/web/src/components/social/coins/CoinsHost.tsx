@@ -380,13 +380,13 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       walletAddress: read.wallet.address,
       maxFeeMist: ask.maxFeeMist,
       idempotencyKey: ask.idempotencyKey,
-      trackPending: inline,
+      asked: ask.asked,
     });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     if (result.status === "pending" && !signal?.aborted) setOpen(false);
     void load(signal);
-    return result.status === "pending" ? { status: result.status, recheck: result.recheck } : { status: result.status };
+    return result;
   };
 
   const requestQuote = useCallback<CoinSheetTrading["requestQuote"]>((body, signal) => requestTradeQuote({ ...api, signal }, body), [api]);
@@ -412,6 +412,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     findRoute: findBrowserRoute,
     listCoins,
     trade: runTradeAsk,
+    look: tradeKit?.look,
   };
 
   const captureViewer = useCaptureViewerScope();

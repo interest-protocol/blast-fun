@@ -45,6 +45,10 @@ for (const direction of ["buy", "sell"] as const) {
     const second = await run();
     assert.equal(second.outcome.status, "ready");
     assert.equal(reservations, 1, "approval must not reserve a second sponsorship");
+    // Astra, 2026-12-31: the same Buy again used the reservation it was sent with, and its "busy" cleared the first one's record.
+    adapter.sending?.();
+    await run();
+    assert.equal(reservations, 2, "one that was sent is never sent with again");
     let sends = 0;
     t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
       sends++;

@@ -343,7 +343,8 @@ export function impactUnavailableText(reason: SocialTradeQuote["price_impact_una
 }
 
 /** The second look a trade asks for, in the button's own words: "Price changed. Confirm buy". `sealed`: the quote is signed for, so nothing on it can still be set. */
-export type Review = Readonly<{ verb: string; priceChanged: boolean; sealed?: boolean }>;
+/** `why`: what got worse, for a button that says the amount too. `repeats`: it asks whether to trade twice. */
+export type Review = Readonly<{ verb: string; priceChanged: boolean; sealed?: boolean; why?: string; repeats?: true }>;
 
 export const HIGH_IMPACT = "High price impact";
 
@@ -496,8 +497,6 @@ export function swapCta(input: Readonly<{
   nowMs: number;
   /** `trading` from the press until the outcome. */
   busy: boolean;
-  /** A trade just failed: the button is off for a moment while the line above says what failed. */
-  failed: boolean;
   /** OA-48: the coin a Buy or Sell opened the trade for (`tradeLabel`); none for a plain swap. */
   focus?: string | null;
   /** The snapshot is the browser's estimate (`tradeTicketCta`). */

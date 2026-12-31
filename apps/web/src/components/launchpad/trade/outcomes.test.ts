@@ -14,6 +14,7 @@ import type { LaunchpadSigner } from "../transaction/signer.ts";
 import type { CurveTradeInput } from "./curve-adapter.ts";
 
 import { createCurveTradeControllers, curveCompletionHandler, watchCurveTrades } from "./curve-trade-provider-model.ts";
+import { dropOpenTrade } from "./open-trade.ts";
 import { tradeLedger, type CurveDiagnostic } from "./diagnostics.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, type TradeFixtureChain, type TradeFixtureState } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 
@@ -181,9 +182,12 @@ test("a completed Sale, a declined or failed Buy, and a completion without a Bou
 
   const lost = rail({ fixture: { execution: "unknown" } });
   const unknown = follow(lost);
-  assert.equal((await trade(lost.controllers.buy, "10")).phase, "ambiguous");
+  const open = await trade(lost.controllers.buy, "10");
+  assert.equal(open.phase, "ambiguous");
   for (let count = 0; count < 50; count += 1) await turn();
   unknown.stop();
+  // The wallet's next buys here are other browsers' own.
+  if (open.phase === "ambiguous") dropOpenTrade({ coin: TRADE_LAUNCH_ID, address: lost.signer.address }, open.digest);
 
   assert.deepEqual(reports, []);
   assert.deepEqual([...decline.page.reads, ...abort.page.reads, ...unknown.page.reads], [], "no completion was handed on");

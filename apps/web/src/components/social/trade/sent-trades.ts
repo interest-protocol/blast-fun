@@ -1,6 +1,7 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, lateOpenTrade, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
+import { browserLists } from "#web/lib/browser-storage.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
 export type SentTrade = Readonly<{
@@ -12,6 +13,8 @@ export type SentTrade = Readonly<{
   coins: readonly Readonly<{ side: "buy" | "sell"; coin: string; symbol: string; amount: string; iconUrl?: string | null; launchId?: string }>[];
   /** One press of Sell all sent it: its coins have one message together. */
   sellAll?: true;
+  /** Other forms it could be repeated in: X sold for Y is a sale of X too. */
+  also?: readonly Readonly<{ side: "buy" | "sell"; coin: string }>[];
   /** The wallet's own objects it uses, at the version it uses them. */
   objects: readonly Readonly<{ id: string; version: string }>[];
 }>;
@@ -20,8 +23,7 @@ const prefix = "blast:sent-trades:";
 /** Signed bytes run in the epoch they were made for or the next one, and an epoch is a day. */
 const KEPT_MS = 3 * 24 * 60 * 60_000;
 
-/** For a browser that blocks storage: this page still knows. */
-const blocked = new Map<string, readonly SentTrade[]>();
+const kept = browserLists(isSentTrade);
 /** The digests this page already follows. */
 const followed = new Set<string>();
 
@@ -32,13 +34,7 @@ function isSentTrade(value: unknown): value is SentTrade {
 }
 
 /** What this wallet sent that nobody saw end. */
-export function sentTrades(wallet: string): readonly SentTrade[] {
-  try {
-    const kept: unknown = JSON.parse(window.localStorage.getItem(prefix + wallet) ?? "[]");
-    if (Array.isArray(kept)) return kept.filter(isSentTrade);
-  } catch { /* Blocked or changed by hand: what this page sent still counts. */ }
-  return blocked.get(wallet) ?? [];
-}
+export const sentTrades = (wallet: string): readonly SentTrade[] => kept.read(prefix + wallet);
 
 /** Whether any wallet has one, before anything is loaded to follow it. */
 export function anySentTrade(): boolean {
@@ -56,26 +52,36 @@ export function adoptSentTrades(wallet: string): readonly SentTrade[] {
   return adopted;
 }
 
-function keep(wallet: string, trades: readonly SentTrade[]): void {
-  try {
-    if (trades.length > 0) window.localStorage.setItem(prefix + wallet, JSON.stringify(trades));
-    else window.localStorage.removeItem(prefix + wallet);
-    blocked.delete(wallet);
-  } catch {
-    blocked.set(wallet, trades);
-  }
+/** Where the forms of a coin look for its trades: its pool's, and its curve's while it is on one. */
+const placesOf = (address: string, { coins, also = [] }: Pick<SentTrade, "coins" | "also">) => [
+  ...coins.flatMap(({ side, coin, launchId }) => [coin, ...(launchId ? [launchId] : [])].map((each) => ({ side, place: { coin: each, address } }))),
+  ...also.map(({ side, coin }) => ({ side, place: { coin, address } })),
+];
+
+/** What each press sent, by its key. Kept apart from what the press answers: whatever breaks on the way back, the trade is known. */
+const pressed = new Map<string, string>();
+export const sentByPress = (key: string): string | undefined => pressed.get(key);
+/** The presses whose form has gone. */
+const left = new Set<string>();
+/** The form of this press has gone: the next form of the coin waits for its trade. */
+export function leavePress(key: string): void {
+  left.add(key);
+  const digest = pressed.get(key);
+  if (digest) lateOpenTrade(digest);
 }
 
 /** Written before it is sent. */
-export function saveSentTrade(wallet: string, sent: SentTrade): void {
-  const { digest, coins, sentAt, sponsored } = sent;
+export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): void {
+  const { digest, sentAt, sponsored } = sent;
+  if (press) pressed.set(press, digest);
   followed.add(digest);
-  keep(wallet, [...sentTrades(wallet), sent]);
-  for (const { launchId, side } of coins) if (launchId) keepOpenTrade({ launchId, address: wallet }, { digest, side, sponsored, tapped: true }, sentAt);
+  kept.write(prefix + wallet, [...sentTrades(wallet), sent]);
+  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, tapped: true }, sentAt);
+  if (press && left.has(press)) lateOpenTrade(digest);
 }
 
 /** Its end is known, or never will be: nobody has to look for it any more, the pages of its coins included. */
-export function clearSentTrade(wallet: string, { digest, coins }: SentTrade): void {
-  keep(wallet, sentTrades(wallet).filter((sent) => sent.digest !== digest));
-  for (const { launchId } of coins) if (launchId) dropOpenTrade({ launchId, address: wallet }, digest);
+export function clearSentTrade(wallet: string, { digest, ...sent }: SentTrade, end?: TradeEnd): void {
+  kept.write(prefix + wallet, sentTrades(wallet).filter((one) => one.digest !== digest));
+  for (const { place } of placesOf(wallet, sent)) dropOpenTrade(place, digest, end);
 }

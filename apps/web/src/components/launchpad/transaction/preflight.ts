@@ -113,6 +113,8 @@ export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   checkSimulation?(simulated: SimulatedTransaction, fresh: Fresh, context: ActionContext<Input>): void;
   /** Optional: when the reviewed quote stops being signable, in ms since the Unix epoch. */
   expiresAtMs?(fresh: Fresh): number | undefined;
+  /** Optional: a signed transaction is about to leave. What was prepared for it is never used again: a later answer about it could not tell the two apart. */
+  sending?(): void;
   completion: CompletionExpectation;
   /** Optional: the completion evidence for this review's transaction; `completion` otherwise. */
   completionFor?(fresh: Fresh, context: ActionContext<Input>): CompletionExpectation;

@@ -1,6 +1,11 @@
 "use client";
-import type { TradeSettlement } from "../trade/trade-kit.ts";
-import { maxFeeText, walletFeeAsk } from "../trade/trade-settlement.ts";
+import type { TradeAsked, TradeKit } from "../trade/trade-kit.ts";
+import { checkingLast, lastMayLand, maxFeeText, repeatQuestion, walletFeeAsk, type TradeWord } from "../trade/trade-settlement.ts";
+import type { Press } from "../trade/trade-press.ts";
+import { usePress } from "../trade/use-trade-press.ts";
+import { leavePress, sentByPress } from "../trade/sent-trades.ts";
+import { endOfTrade, mayRepeat, onOpenTrade, openSide, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
+import { useOpenTrade, type LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { quoteRows, type QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -24,7 +29,7 @@ import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib
 import { isOffered, sealRefusalLine } from "../trades/trade-quote-view";
 
 import clsx from "clsx";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, tradeMaxFee, type SocialTradeQuote, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
@@ -44,12 +49,10 @@ import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { EMPTY_TRADE_AMOUNT, parseAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, typedProblem, BALANCE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
 import { useTicketMarket } from "#web/components/launchpad/trade/orders/order-store.ts";
-import { useTradeQuestions } from "#web/components/launchpad/trade/use-open-trade.ts";
 import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
 import { OrderHost } from "#web/components/launchpad/trade/orders/OrderHost.tsx";
 import { useSwapWalletFunding, useWalletFundingSwitch } from "./WalletFundingSwitch";
@@ -59,20 +62,23 @@ export type TradeAsk = Readonly<{
   quote: SocialTradeQuote;
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
-  /** One per quote the person pressed for; the same again when they accept the fee. */
+  /** One per press that is sent. */
   idempotencyKey: string;
   /** The most the person agreed to pay from the wallet's SUI for the network fee (`tradeMaxFee` of `fee_required`), or null. */
   maxFeeMist: string | null;
+  /** How the form looks for a trade this one could repeat, and the open ones the person was asked about first. */
+  asked?: TradeAsked;
 }>;
 
 /**
  * How a trade ended, for the sheet. `traded` settles on the button before
- * resetting the amounts; `pending` closes with the host's toast; `fee_required` asks the person to
- * pay the fee themselves; `failed` keeps a readable alert until the amount changes.
+ * resetting the amounts; `pending` was sent, or may have been, and the browser keeps it as `digest` until its own result
+ * is known (`open-trade.ts`); `fee_required` asks the person to pay the fee themselves; `failed` keeps a readable alert
+ * until the amount changes. Nothing of `fee_required` or `failed` is on its way.
  */
 export type TradeOutcome =
   | Readonly<{ status: "traded" }>
-  | Readonly<{ status: "pending"; recheck?: () => Promise<TradeSettlement> }>
+  | Readonly<{ status: "pending"; digest: string | null }>
   | TradeFeeRequired
   | Readonly<{ status: "failed"; message: string; code: string | null }>;
 
@@ -93,19 +99,13 @@ export type CoinSheetTrading = Readonly<{
   listCoins: (query: string | null, signal: AbortSignal, cursor?: string | null) => Promise<readonly WalletCoinView[] | import("./coin-model").WalletCoinCatalogPage | null>;
   /** R3-31's trade: build, sign, execute, settle. */
   trade: (ask: TradeAsk) => Promise<TradeOutcome>;
+  /** Looks for the wallet's open trades of a coin (`TradeKit`). */
+  look?: TradeKit["look"];
 }>;
 
 const newKey = () => crypto.randomUUID();
 /** "Successful" holds on the button at least this long (MA-8), so it can be read before the form resets. */
 export const SWAP_SUCCESS_MS = 4_000;
-
-/** What the user pressed Swap on: the least they agreed to get, the most for the network fee, and the warning on screen. */
-type Seal = Readonly<{ key: string | null; press: number; minOut: bigint; maxFeeMist: bigint | undefined; warning: string | null }>;
-/** What the network fee can cost the wallet, asked about for one trade. `agreed`: a press took it, and no other one can. */
-type AskedFee = Readonly<{ key: string | null; mist: string; agreed?: true }>;
-
-/** A sent trade still confirming. */
-const PENDING_LINE = "Waiting for your wallet. Check it before you trade again.";
 
 /** What a button that is off without a reason waits for, read out. */
 function waitWords(sessionPending: boolean | undefined, balancePending: boolean): string {
@@ -114,7 +114,11 @@ function waitWords(sessionPending: boolean | undefined, balancePending: boolean)
 }
 const offeredNow = (quote: SocialTradeQuote) => isOffered(quote, Date.now());
 
+const SWAP_FAILED = "Swap failed on Sui. No swap was made.";
+const BLAST_CANT_PAY = "Blast can’t pay the network fee right now. Nothing was sent.";
 const PRICE_CHANGED_LINE = "The price changed before sending. Nothing was sent.";
+/** Another trade of the coin ended or went out while this one waited for its price. */
+export const PRESS_AGAIN = "Not sent, press again.";
 /** A press whose sealed quote could not be asked (busy, offline): nothing is asked again until the next press. */
 export const SEAL_FAILED_LINE = "The price could not be confirmed. Nothing was sent. Press to try again.";
 
@@ -126,11 +130,9 @@ function activeQuoteRequest(active: boolean, inCoin: WalletCoinView, outCoin: Wa
   return swapQuoteRequest(inCoin, outCoin, atoms);
 }
 
-/** Ends of a trade after which the same amount may be pressed again: not enough coin, a price that moved or lapsed, a wallet that declined or could not sign, or a wait in line that was given up. */
-const NOTHING_SENT: ReadonlySet<string | null> = new Set(["insufficient_balance", "price_moved", "quote_expired", "rejected", "sign_failed", "not_sent"]);
+/** What the last press came to, kept for its amount. Nothing of it is on its way, so the trader may press again. `cancelled`: a no in the wallet or a fee to agree to, a calm status. */
+type Failure = Readonly<{ key: string | null; message: string; cancelled?: boolean }>;
 
-/** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet or a fee to agree to, a calm status. */
-type Failure = Readonly<{ key: string | null; message: string; retry?: boolean; cancelled?: boolean }>;
 function useSheetSwapFunding({ trading, inCoin, outCoin, atoms, enabled, locked, waiting, surface }: Readonly<{
   trading: CoinSheetTrading;
   inCoin: WalletCoinView;
@@ -202,17 +204,18 @@ function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null
 }
 
 /** Quote presentation is derived once, keeping fee consent and failures tied to their amount. */
-function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, maxFeeMist, failure, walletFee, slippageBps }: Readonly<{
+function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, form, press, failure, walletFee, slippageBps }: Readonly<{
   inLine: ShownBalance; outLine: ShownBalance;
   inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean;
-  key: string | null; maxFeeMist: string | null; failure: Failure | null;
+  form: string | null; press: Press | null; failure: Failure | null;
   walletFee: SwapWalletFee; slippageBps?: number;
 }>) {
   const quoteError = quoteDiagnostic(snapshot);
   const panels = swapPanels({ inCoin: inLine.coin, outCoin: outLine.coin, snapshot, hidden, balanceKnown: inLine.known, outBalanceKnown: outLine.known });
   const { quote } = snapshot;
+  const maxFeeMist = press?.maxFeeMist ?? null;
   const effectiveWalletFee = maxFeeMist === null ? walletFee : "wallet";
-  const shownFailure = failure?.key === key ? failure : null;
+  const shownFailure = failure?.key === form ? failure : null;
   const priced = coinQuoteFacts({ inCoin, outCoin, quote, walletFee: effectiveWalletFee, slippageBps: slippageBps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS });
   const facts = maxFeeMist === null || priced.networkHeld ? priced : { ...priced, network: maxFeeText(maxFeeMist) };
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
@@ -223,56 +226,69 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   return { panels, quote, quoteError, shownFailure, facts, rateState, routeError };
 }
 
-/** Hold the estimate while a press requests its sealed quote for the same amount. */
-function useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps }: Readonly<{
-  active: boolean;
-  inCoin: WalletCoinView;
-  outCoin: WalletCoinView;
-  atoms: bigint | null;
-  locked: boolean;
-  trading: CoinSheetTrading;
-  slippageBps?: number;
+/** The quote the form asks for, and its key: the wallet, the coins, the amount and the slippage. */
+function swapRequest({ active, inCoin, outCoin, atoms, walletAddress, slippageBps }: Readonly<{
+  active: boolean; inCoin: WalletCoinView; outCoin: WalletCoinView; atoms: bigint | null; walletAddress: string | null | undefined; slippageBps?: number;
 }>) {
   const asked = activeQuoteRequest(active, inCoin, outCoin, atoms);
   const request = asked && slippageBps !== undefined ? { ...asked, slippage_bps: slippageBps } : asked;
   const question = tradeRequestKey(request);
-  // A press, a fee said yes to and a failure belong to the wallet they came from, not to the next one.
-  const key = question === null ? null : `${trading.walletAddress}:${question}`;
-  const [pressed, setPressed] = useState<Seal | null>(null);
+  // A press and a failure belong to the wallet they came from, not to the next one.
+  return { request, key: question === null ? null : `${walletAddress}:${question}` };
+}
+
+/** The amount as typed: 10 changed to 10.0 is another trade. */
+const typedKey = (key: string | null, { typed }: TradeAmount) => key === null ? null : JSON.stringify([key, typed]);
+
+/** What a press is about; null while the form is closed. The trades that may still go through are part of it. */
+const pressTerms = (active: boolean, form: string | null, last: LastTrade | null) => active ? JSON.stringify([form, last]) : null;
+
+/** Whether a press is about this amount, these coins and this wallet, whatever other trades there were. */
+const pressedOn = (form: string | null, { terms }: Press) => form !== null && terms.startsWith(JSON.stringify([form]).slice(0, -1));
+
+/** Hold the estimate while a press requests its sealed quote for the same amount. */
+function useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading }: Readonly<{
+  active: boolean;
+  inCoin: WalletCoinView;
+  outCoin: WalletCoinView;
+  request: ReturnType<typeof swapRequest>["request"];
+  /** The press whose exact price is asked for. */
+  seal: Press | null;
+  locked: boolean;
+  trading: CoinSheetTrading;
+}>) {
   const serverQuote = tradeQuoteReader(trading.requestQuote);
   const estimate = useTradeQuoteQuery({
     ...estimateReads(trading.findRoute, [inCoin, outCoin], serverQuote),
     request,
-    held: locked || pressed !== null,
+    held: locked || seal !== null,
     active,
     scope: "estimate",
     policy: ESTIMATE_POLICY,
   });
-  const seal = active && pressed !== null && pressed.key === key ? pressed : null;
-  if (pressed !== null && seal === null) setPressed(null);
   // Per mount, so a press never joins a sealed quote cached by an earlier mount of the sheet.
   const [mount] = useState(newKey);
-  const sealed = useTradeQuoteQuery({ read: serverQuote, request: seal === null ? null : request, now: true, held: true, active, scope: `seal:${mount}:${seal?.press ?? 0}` });
+  const sealed = useTradeQuoteQuery({ read: serverQuote, request: seal === null ? null : request, now: true, held: true, active, scope: `seal:${mount}:${seal?.id ?? 0}` });
   // Show the sealed answer until the press ends or the amount changes.
   const live = seal !== null && (sealed.quote !== null || sealed.error !== null) ? sealed : estimate;
-  return { key, estimate, sealed, seal, live, setPressed };
+  return { estimate, sealed, live };
 }
 
 /**
  * The payout warning to show. Once the sealed quote asks about a new one, the press keeps that question:
  * a display price that later changes or goes missing must not answer it for the user.
  */
-function usePayoutWarning(seal: Seal | null, answered: boolean, quote: SocialTradeQuote | null, locked: boolean) {
-  const [kept, setKept] = useState<Readonly<{ press: number; warning: string }> | null>(null);
+function usePayoutWarning(seal: Press | null, answered: boolean, quote: SocialTradeQuote | null, locked: boolean) {
+  const [kept, setKept] = useState<Readonly<{ id: number; warning: string }> | null>(null);
   const live = locked ? null : swapPayoutWarning(quote);
-  const asked = !locked && seal !== null && kept?.press === seal.press ? kept.warning : null;
-  if (seal !== null && answered && asked === null && live !== null && live !== seal.warning) setKept({ press: seal.press, warning: live });
+  const asked = !locked && seal !== null && kept?.id === seal.id ? kept.warning : null;
+  if (seal !== null && answered && asked === null && live !== null && live !== seal.warning) setKept({ id: seal.id, warning: live });
   return { warning: live ?? asked, asked };
 }
 
 /** The second look a press asks for when the sealed quote is worse than the one pressed on, in the button's words. */
-function swapReview(seal: Seal | null, quote: SocialTradeQuote | null, cta: ReturnType<typeof swapCta>, asked: string | null, side: ReturnType<typeof tradeAction>): (Review & Readonly<{ why: string }>) | null {
-  const confirm = `Confirm ${side === "trade" ? "swap" : side}`;
+function swapReview(seal: Press | null, quote: SocialTradeQuote | null, cta: ReturnType<typeof swapCta>, asked: string | null, word: TradeWord): Review | null {
+  const confirm = `Confirm ${word}`;
   if (seal === null || quote?.min_out == null || !cta.enabled || cta.action !== "trade") return null;
   if (BigInt(quote.min_out) < seal.minOut) return { why: "Price changed", verb: `Price changed. ${confirm}`, priceChanged: true, sealed: true };
   if (asked === null) return null;
@@ -338,37 +354,58 @@ function swapButton(cta: ReturnType<typeof swapCta>, title: string, balancePendi
   return review ? { ...cta, label: review.verb } : cta;
 }
 
-type PendingSwap = Extract<TradeOutcome, { status: "pending" }>;
+/** What the form does, in its own words: the coin it buys or sells, and where a trade it could repeat is kept. A plain swap goes by its pair (`tradeSide`). */
+function formTrade(inCoin: WalletCoinView, outCoin: WalletCoinView, focus: string | null) {
+  const action = tradeAction(inCoin, outCoin, focus);
+  const side = action === "trade" ? tradeSide(inCoin.coinType, outCoin.coinType) : action;
+  return { side, coin: (side === "buy" ? outCoin : inCoin).coinType, word: action === "trade" ? "swap" as const : action };
+}
 
-/** Recheck only the submitted digest. A new dock press must never resend an unresolved swap. */
-function usePendingSwap(active: boolean, pending: PendingSwap | null, settled: (outcome: "confirmed" | "failed") => void) {
-  const finish = useEffectEvent(settled);
-  // The shell can find the swap settled first. The balances move then, so an open form asks again and is told.
-  const ownChanges = useWalletBalanceRevision();
+/** An error after the press says nothing about a trade that went out: only its record does. */
+function brokenTrade(error: unknown, key: string, { coin, address }: Readonly<{ coin: string; address: string | null }>): TradeOutcome {
+  const digest = sentByPress(key);
+  if (!digest) return { status: "failed", code: "not_sent", message: publicErrorMessage(error, "This trade could not be sent. Nothing was sent. Try again.", "not_sent") };
+  const end = address === null ? null : endOfTrade({ coin, address }, digest);
+  if (end === "confirmed") return { status: "traded" };
+  return end === "failed" ? { status: "failed", code: "execution_failed", message: SWAP_FAILED } : { status: "pending", digest };
+}
+
+function useLastTrade({ walletAddress, look }: CoinSheetTrading, coin: string, active: boolean) {
+  return useOpenTrade({ coin, wallet: { address: walletAddress ?? null }, here: active, look: (address) => look?.({ coin, address }), onOver() {} });
+}
+
+/** One press answers both: that it may be the second one, and what turned worse. */
+const askedTwice = (ready: boolean, question: string | null, review: Review | null): Review | null =>
+  !ready || question === null ? review : { priceChanged: false, sealed: false, ...review, verb: question, repeats: true };
+
+/** What the form says of a trade that may still go through, and what the button asks before another one. */
+function repeatWords(last: LastTrade | null, side: "buy" | "sell", press: Press | null, action: TradeWord) {
+  const word = (one: "buy" | "sell") => action === "swap" ? action : one;
+  if (last?.now === "checking") return { checking: checkingLast(word(last.side)), notice: null, question: null };
+  if (!last || press?.at === "sending") return { checking: null, notice: null, question: null };
+  return { checking: null, notice: lastMayLand(word(openSide(last, side))), question: mayRepeat(last, side) && press !== null ? repeatQuestion(word(side)) : null };
+}
+
+/** The form's own trade while it waits for its result. `over`: it is known. Once the form is free, the toast says it. */
+function useSentTrade(place: Readonly<{ coin: string; address: string | null }>, last: LastTrade | null, over: (end: TradeEnd) => void) {
+  const [sent, setSent] = useState<Readonly<{ digest: string; coin: string; address: string }> | null>(null);
+  const end = useSyncExternalStore(onOpenTrade, () => sent && endOfTrade(sent, sent.digest), () => null);
+  const free = last?.now === "unsure";
+  if (sent !== null && free) setSent(null);
+  const finish = useEffectEvent((how: TradeEnd) => {
+    setSent(null);
+    over(how);
+  });
   useEffect(() => {
-    const read = pending?.recheck;
-    if (!active || !read) return;
+    if (end === null) return;
     let current = true;
-    let checking = false;
-    async function check() {
-      if (!read || checking || document.visibilityState === "hidden") return;
-      checking = true;
-      const status = await read().catch(() => "pending" as const);
-      checking = false;
-      if (current && status !== "pending") {
-        current = false;
-        finish(status);
-      }
-    }
-    void check();
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      current = false;
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [active, pending, ownChanges]);
+    queueMicrotask(() => { if (current) finish(end); });
+    return () => { current = false; };
+  }, [end]);
+  return (digest: string | null) => {
+    const { coin, address } = place;
+    if (digest !== null && address !== null) setSent({ digest, coin, address });
+  };
 }
 
 function useConfirmedReset(successful: boolean, active: boolean, docked: boolean, clearDraft: () => void) {
@@ -394,24 +431,11 @@ function confirmedSnapshot<Live extends Readonly<{ quote: SocialTradeQuote | nul
   return confirmed === null ? live : { ...live, quote: confirmed, loading: false, error: null };
 }
 
-/** The most the wallet was asked to pay for the network fee, for the one trade on screen (`key`). */
-function useAskedFee(key: string | null) {
-  const [fee, setFee] = useState<AskedFee | null>(null);
-  if (fee?.agreed && fee.key !== key) setFee(null);
-  return {
-    maxFeeMist: fee?.key === key ? fee.mist : null,
-    /** The question no press has answered yet, also one about another trade: `useTradeQuestions` takes that one back. */
-    open: fee === null || fee.agreed ? undefined : BigInt(fee.mist),
-    ask: (mist: string) => setFee({ key, mist }),
-    agree: () => setFee(fee && { ...fee, agreed: true }),
-    forget: () => setFee(null),
-    forgetAgreed: () => setFee((now) => now?.agreed ? null : now),
-  };
-}
-
-/** A failure the same press cannot get past. */
-function isFinal(failure: Failure | null): boolean {
-  return failure !== null && failure.retry !== true;
+/** The line above the button: what is wrong first, then what the last trade may still do. `silent`: the button offers another wallet instead. */
+function formSays(silent: boolean, failure: Failure | null, quoteError: string | null, notice: string | null): Readonly<{ quoteError: string | null; cancelled: boolean }> {
+  if (silent) return { quoteError: null, cancelled: false };
+  if (failure) return { quoteError: failure.message, cancelled: failure.cancelled === true };
+  return quoteError === null ? { quoteError: notice, cancelled: notice !== null } : { quoteError, cancelled: false };
 }
 
 export function useSwapFormControls({
@@ -464,51 +488,59 @@ export function useSwapFormControls({
   walletCoins?: readonly WalletCoinView[];
 }>) {
   const id = useId();
-  const [busy, setBusy] = useState(false);
   const [confirmedQuote, setConfirmedQuote] = useState<SocialTradeQuote | null>(null);
   const successful = confirmedQuote !== null;
-  const [submitted, setSubmitted] = useState<PendingSwap | null>(null);
-  const pending = submitted !== null;
-  const locked = busy || successful || pending;
+  const { coin, side, word } = formTrade(selectedCoin, outCoin, focus);
+  const place = { coin, address: trading.walletAddress ?? null };
+  const lastTrade = useLastTrade(trading, coin, active);
   const [failure, setFailure] = useState<Failure | null>(null);
   const balance = useSwapInputBalance(trading, selectedCoin, field, active);
   const { inCoin, balanceKnown, usesExactBalance, balanceStatus, atoms, retryBalance, refreshBalance } = balance;
   const { read: outRead, line: outLine } = useSwapSideBalance(trading, outCoin, active);
   const inPrice = useSwapSidePrice(inCoin, active);
   const outPrice = useSwapSidePrice(outCoin, active);
-  const { key, estimate, sealed, seal, live, setPressed } = useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps });
-  const networkFee = useAskedFee(key);
-  const { maxFeeMist } = networkFee;
+  const { request, key } = swapRequest({ active, inCoin, outCoin, atoms, walletAddress: trading.walletAddress, slippageBps });
+  const form = typedKey(key, field);
+  const terms = pressTerms(active, form, lastTrade);
+  const { shown: shownPress, seal, busy, step, sends } = usePress(terms, (lost) => {
+    // Another trade ended or went out meanwhile. A change the trader made themselves needs no word.
+    if (pressedOn(form, lost)) setFailure({ key: form, message: PRESS_AGAIN });
+  });
+  const locked = successful || busy || lastTrade?.now === "checking";
+  const { estimate, sealed, live } = useSwapQuotes({ active, inCoin, outCoin, request, seal, locked, trading });
   const { nowMs } = live;
   const snapshot = confirmedSnapshot(live, confirmedQuote);
-  const keys = useRef(new Map<string, string>());
   const inputRef = useRef<HTMLInputElement>(null);
   const scope = useRef<HTMLDivElement>(null);
   const [flips, setFlips] = useState(0);
   const mounted = useRef(true);
+  /** The key of the trade this form waits for. */
+  const sentKey = useRef<string | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (sentKey.current) leavePress(sentKey.current);
     };
   }, []);
 
   useSuccessFocus(successful, active, scope, inputRef);
 
+  /** The trade on screen is another one now: whatever its last press asked, agreed to or came to is over. */
+  const dropPress = () => {
+    setFailure(null);
+    step({ type: "drop" });
+  };
   const clearDraft = () => {
     onField(typedAmount(""));
     onDetail(false);
     setConfirmedQuote(null);
-    networkFee.forget();
-    setFailure(null);
-    keys.current.clear();
+    dropPress();
   };
-  // Finding it settled makes every balance read again (`tradeCheck`), so the form asks for none itself.
-  usePendingSwap(active, submitted, status => {
-    setSubmitted(null);
+  const follow = useSentTrade(place, lastTrade, (end) => {
     clearDraft();
     estimate.invalidate();
-    if (status === "failed") setFailure({ key: null, message: "Swap failed on Sui. No swap was made." });
+    if (end === "failed") setFailure({ key: null, message: SWAP_FAILED });
   });
   useConfirmedReset(successful, active, dock !== undefined, clearDraft);
 
@@ -521,7 +553,7 @@ export function useSwapFormControls({
 
   // Filled as the screen is drawn: a cached quote does not change when a price arrives later.
   const priced = { ...snapshot, quote: quoteWithUsd(snapshot.quote, inPrice, outPrice), shown: quoteWithUsd(snapshot.shown, inPrice, outPrice) };
-  const { panels, quote, quoteError, shownFailure, facts, rateState, routeError } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, maxFeeMist, failure, walletFee, slippageBps });
+  const { panels, quote, quoteError, shownFailure, facts, rateState, routeError } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, form, press: shownPress, failure, walletFee, slippageBps });
   const cta = swapCta({
     signedIn: trading.signedIn,
     sessionPending: trading.sessionPending,
@@ -533,21 +565,17 @@ export function useSwapFormControls({
     snapshot,
     nowMs,
     busy,
-    failed: isFinal(shownFailure),
     focus,
     estimate: live === estimate,
   });
   const balancePending = swapBalancePending(trading, active, balance);
   const { warning, asked } = usePayoutWarning(seal, sealed.quote !== null, quote, locked);
-  const review = swapReview(seal, sealed.quote, cta, asked, tradeAction(inCoin, outCoin, focus));
+  const review = swapReview(seal, sealed.quote, cta, asked, word);
   const waiting = seal !== null && !locked && review === null;
-  // The key names the wallet, the coins, the amount and the slippage.
-  const questions = useTradeQuestions({
-    last: null, side: tradeSide(inCoin.coinType, outCoin.coinType), terms: [key], changed: review !== null,
-    fee: networkFee.open, forgetFee: () => { networkFee.forget(); setFailure(null); },
-  });
+  const last = repeatWords(lastTrade, side, shownPress, word);
+  const secondLook = askedTwice(cta.enabled && !waiting, last.question, review);
   const title = tradeTitle(inCoin, outCoin, focus);
-  const action = swapButton(cta, title, balancePending, review);
+  const action = swapButton(cta, title, balancePending, secondLook);
   const verb = progressVerb(title);
   const funding = useSheetSwapFunding({
     trading, inCoin, outCoin, atoms, enabled: balanceKnown && active, locked, waiting, surface: draftSurface,
@@ -556,93 +584,74 @@ export function useSwapFormControls({
   useDockSide(locked, dock, side => {
     const { direction } = swapDirection(inCoin, outCoin, focus, persistent);
     if (direction === side || !persistent) return;
-    setFailure(null);
-    networkFee.forget();
+    dropPress();
     if (direction) onFlip(flippedField(null, outCoin.decimals));
     else dock?.restore(side);
   });
 
   const flip = () => {
     const out = quote !== null && quote.out_coin === outCoin.coinType && quote.amount_out !== null ? BigInt(quote.amount_out) : null;
-    setFailure(null);
-    networkFee.forget();
+    dropPress();
     onFlip(flippedField(out, outCoin.decimals));
     setFlips((count) => count + 1);
     inputRef.current?.focus({ preventScroll: true });
   };
 
-  const presses = useRef(0);
-  const sentPress = useRef(0);
   const endPress = (message: string) => {
-    networkFee.forget();
-    setFailure({ key, message, retry: true });
-    setPressed(null);
+    step({ type: "drop" });
+    setFailure({ key: form, message });
   };
 
   const press = () => {
-    if (!active || locked || waiting || !cta.enabled) return;
+    if (terms === null || locked || waiting || !cta.enabled) return;
     if (cta.action === "sign-in") {
       trading.onSignIn();
       return;
     }
     if (quote === null || quote.amount_out === null || quote.min_out === null) return;
     if (review !== null && !offeredNow(quote)) return endPress(PRICE_CHANGED_LINE);
-    const agreed = questions.press(BigInt(quote.min_out));
-    if (agreed === null) return;
-    if (review !== null && seal !== null) {
-      void trade(seal, quote);
-      return;
-    }
     setFailure(null);
-    networkFee.agree();
-    presses.current += 1;
-    setPressed({ key, press: presses.current, minOut: agreed.minimumOut!, maxFeeMist: agreed.maxFeeMist, warning });
+    const sending = sends({ type: "press", terms, second: mayRepeat(lastTrade, side), minOut: BigInt(quote.min_out), warning, confirms: review !== null });
+    if (sending) void trade(sending, quote);
   };
 
-  const trade = async (confirmedPress: Seal, quote: SocialTradeQuote) => {
-    if (quote.quote_id === null || sentPress.current === confirmedPress.press) return;
-    sentPress.current = confirmedPress.press;
-    const idempotencyKey = keys.current.get(quote.quote_id) ?? newKey();
-    keys.current.set(quote.quote_id, idempotencyKey);
-    setBusy(true);
-    const outcome = await trading.trade({ quote, inCoin, outCoin, idempotencyKey, maxFeeMist: confirmedPress.maxFeeMist?.toString() ?? null }).catch((error): TradeOutcome => ({ status: "failed", code: "execution_unconfirmed", message: publicErrorMessage(error, "This trade could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed") })).finally(() => {
-      if (mounted.current) {
-        setBusy(false);
-        setPressed(null);
-      }
-    });
+  const trade = async ({ id: sent, maxFeeMist }: Press, quote: SocialTradeQuote) => {
+    const idempotencyKey = newKey();
+    sentKey.current = idempotencyKey;
+    const outcome = await trading.trade({ quote, inCoin, outCoin, idempotencyKey, maxFeeMist, asked: { coin, side, word, beside: lastTrade?.digests ?? [] } })
+      .catch((error): TradeOutcome => brokenTrade(error, idempotencyKey, place));
+    sentKey.current = null;
     if (!mounted.current) return;
+    if (outcome.status === "fee_required" && outcome.payable !== false) {
+      const max = tradeMaxFee(outcome);
+      const asks = step({ type: "fee", id: sent, maxFeeMist: max }).press !== null;
+      // The question is about this price, so it stays on screen: an older estimate would ask about the change again.
+      if (asks) estimate.show(quote);
+      setFailure({ key: form, message: asks ? walletFeeAsk(max) : BLAST_CANT_PAY, cancelled: true });
+      return;
+    }
+    step({ type: "end", id: sent });
+    if (outcome.status === "pending") {
+      follow(outcome.digest);
+      return;
+    }
     if (outcome.status === "traded") {
       // The balances moved: the next estimate is asked afresh.
       estimate.invalidate();
       setConfirmedQuote(quote);
       return;
     }
-    if (outcome.status === "pending" && persistent) {
-      setSubmitted(outcome);
-      return;
-    }
     if (outcome.status === "fee_required") {
-      const max = tradeMaxFee(outcome);
-      // The question is about this price, so it stays on screen: an older estimate would ask about the change again.
-      estimate.show(quote);
-      networkFee.ask(max);
-      setFailure(outcome.payable === false
-        ? { key, message: outcome.message ?? "Add native SUI to pay the network fee." }
-        : { key, message: walletFeeAsk(max), retry: true, cancelled: true });
+      setFailure({ key: form, message: outcome.message ?? "Add native SUI to pay the network fee." });
       return;
     }
-    // The yes to the network fee was for the trade that just ended.
-    networkFee.forget();
-    if (outcome.status !== "failed") return;
-    const retry = NOTHING_SENT.has(outcome.code);
-    setFailure({ key, message: outcome.message, retry, cancelled: outcome.code === "rejected" });
+    setFailure({ key: form, message: outcome.message, cancelled: outcome.code === "rejected" });
     // The quote moved or lapsed: the estimate is asked again, and the next press seals afresh.
     if (outcome.code === "price_moved" || outcome.code === "quote_expired") estimate.refresh({ cancel: true });
   };
 
   const finishPress = useEffectEvent(() => {
-    if (seal === null || locked || sentPress.current === seal.press) return;
+    if (seal === null || locked) return;
     if (sealed.error !== null) {
       endPress(diagnosticMessage(SEAL_FAILED_LINE, sealed.error));
       return;
@@ -662,7 +671,9 @@ export function useSwapFormControls({
       endPress(unsentLine(cta));
       return;
     }
-    if (review === null) void trade(seal, quote);
+    if (review !== null) return;
+    const sending = sends({ type: "send", id: seal.id, terms: seal.terms });
+    if (sending) void trade(sending, quote);
   });
   useEffect(() => {
     if (seal === null || (sealed.quote === null && sealed.error === null)) return;
@@ -674,8 +685,7 @@ export function useSwapFormControls({
   }, [seal, sealed.quote, sealed.error, sealed.nowMs, cta.enabled, cta.action, cta.block?.reason, balanceStatus]);
 
   const changeField = (next: TradeAmount) => {
-    setFailure(null);
-    networkFee.forget();
+    dropPress();
     onField(next);
   };
 
@@ -687,9 +697,9 @@ export function useSwapFormControls({
   };
   // The button already says the coin is short: the price server's own words about that amount add nothing.
   const payShort = isPayShort(action, funding);
-  // What a press sends, but for the live price: the wallet, the coins, the amount and slippage, and a network fee it was asked for.
-  const terms = [key, maxFeeMist, walletFee].join(" ");
-  return { terms, maxFeeMist, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forgetTrade: () => { setPressed(null); questions.forget(); networkFee.forgetAgreed(); }, field, onField: changeField, detail, onDetail, onPick, id, locked, payUnknown, amountLocked: holdsAmount(locked, payUnknown), successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, amountRefused: balance.problem?.tone === "wrong", verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  const said = formSays(funding.canSwitch, shownFailure, payShort ? null : quoteError, last.notice);
+  const maxFeeMist = shownPress?.maxFeeMist ?? null;
+  return { terms: [terms, maxFeeMist, walletFee].join(" "), maxFeeMist, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, field, onField: changeField, detail, onDetail, onPick, id, locked, payUnknown, amountLocked: holdsAmount(locked, payUnknown), busy, successful, checking: last.checking, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review: secondLook, cta: action, payShort, amountRefused: balance.problem?.tone === "wrong", verb, ...said, flip, press, leave: dropPress, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 /** Whether no amount can go in: the form is at work, or the coin it would be of is not known yet. */
@@ -712,9 +722,8 @@ function useUncoveredWarning(scope: RefObject<HTMLDivElement | null>, warning: s
   }, [scope, warning]);
 }
 
-/** A failure is an error; a cancel, or a trade still on its way, is not. */
-function swapMessage({ quoteError, cancelled, pending }: SwapControls): Readonly<{ error: string | null; notice: string | null }> {
-  if (quoteError === null) return { error: null, notice: pending ? PENDING_LINE : null };
+/** A failure is an error; a cancel, or a last trade that may still go through, is not. */
+function swapMessage({ quoteError, cancelled }: SwapControls): Readonly<{ error: string | null; notice: string | null }> {
   return cancelled ? { error: null, notice: quoteError } : { error: quoteError, notice: null };
 }
 
@@ -737,7 +746,7 @@ export function SwapForm(props: SwapFormProps) {
   };
   if (direction !== null) {
     // A coin page's ticket: the same card as every other coin page (CoinTradeCard), side, then order type.
-    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} onOrder={controls.forgetTrade} coin={direction === "sell" ? inCoin : outCoin}
+    return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} coin={direction === "sell" ? inCoin : outCoin} busy={controls.busy} onOrder={controls.leave}
       walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
       <div ref={scope} data-inline-direction={direction} id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
         <TicketForm {...form} amountLocked={amountLocked} side={direction} {...coinPageSides(controls, payLabel, pickPreset)} fees={coinQuoteFees(quote, inCoin, outCoin, props.walletFee, controls.prices, controls.maxFeeMist)} />
@@ -811,8 +820,10 @@ function AmountInput({ id, field, inputRef, invalid, locked, payUnknown, onField
  * page publishes the coin's live cap. Limit and DCA replace the market ticket (`children`) and trade
  * against the pool's quote coin (owner rule 2026-12-17), whatever coin Market pays with.
  */
-function InlineOrders({ id, direction, flip, locked, coin, onOrder, walletCoins, children }: Readonly<{
+function InlineOrders({ id, direction, flip, locked, busy, coin, onOrder, walletCoins, children }: Readonly<{
   id: string; direction: "buy" | "sell"; flip: () => void; locked: boolean; coin: WalletCoinView;
+  /** The market trade is being signed or sent. */
+  busy: boolean;
   /** Limit or DCA took the place of the market trade. */
   onOrder: () => void;
   /** Null while the wallet's balances are read. */
@@ -820,7 +831,12 @@ function InlineOrders({ id, direction, flip, locked, coin, onOrder, walletCoins,
 }>) {
   const quote = useTicketMarket(coin.coinType)?.quote ?? null;
   const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
-  const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); }, onOrder);
+  const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); }, busy);
+  const market = orders.mode === "market";
+  const left = useEffectEvent(onOrder);
+  useEffect(() => {
+    if (!market) left();
+  }, [market]);
   const phone = usePhoneLayout();
   // The order's own pair coin, which outlasts the page's live one while the wallet signs.
   const balances = walletCoins && orders.market && listedBalances(walletCoins, orders.market.quoteType, coin.coinType);
@@ -937,15 +953,15 @@ function swapBlock({ cta, retryBalance, inputRef, scope, onPick }: SwapControls)
   return { reason, tone, goTo: field && goTo[field] };
 }
 
-/** `spends`: a ready buy names what it spends ("Buy $50 of JOEY"), where the amount it brings stands elsewhere. */
 /** `spends`: a phone's ticket, whose button names what leaves the wallet to its last digit, a second look included. */
 function swapAction(controls: SwapControls, spends: "buy" | "sell" | null = null): MainActionProps {
-  const { id, cta, verb, successful, pending, waiting, waitingFor, balancePending, press } = controls;
-  const running = cta.busy || pending || waiting;
-  const spending = spends && cta.action === "trade" && !cta.block ? spendLabel(controls, spends) : null;
+  const { id, cta, review, verb, successful, checking, waiting, waitingFor, balancePending, press } = controls;
+  const running = cta.busy || waiting ? `${verb}…` : undefined;
+  // A question about a second trade is the whole button, as on the curve.
+  const spending = spends && cta.action === "trade" && !cta.block && review?.repeats !== true ? spendLabel(controls, spends) : null;
   return {
-    "aria-describedby": balancePending ? `${id}-balance` : undefined, asPressed: true, terms: controls.terms, onPress: press, verb: spending === null ? cta.label : [controls.review?.why, spending].filter(Boolean).join(". "), buys: cta.action === "trade" && verb === "Buying", block: swapBlock(controls),
-    waiting: !cta.enabled && waitingFor, working: running ? `${verb}…` : undefined, done: successful ? "Successful" : undefined,
+    "aria-describedby": balancePending ? `${id}-balance` : undefined, asPressed: true, terms: controls.terms, onPress: press, verb: spending === null ? cta.label : [review?.why, spending].filter(Boolean).join(". "), buys: cta.action === "trade" && verb === "Buying", block: swapBlock(controls),
+    waiting: !cta.enabled && waitingFor, working: checking ?? running, done: successful ? "Successful" : undefined,
   };
 }
 
