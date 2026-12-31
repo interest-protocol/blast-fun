@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQueries, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
@@ -14,7 +14,7 @@ import { VestedWallets } from "#web/components/blast-ui/blocks/coin/vested-walle
 import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
-import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
+import { TooManyFollowed, useFollowingReader } from "#web/components/launchpad/activity/following-lists.ts";
 import { partOfAddress, useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
 import { findsTrader, goesBy } from "#web/components/launchpad/activity/inspection.ts";
 import { NAME_MS, useSure } from "#web/components/launchpad/activity/name-age.ts";
@@ -29,7 +29,7 @@ import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.t
 import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
-import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, passes, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, UNKNOWN_PERSON, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
@@ -50,39 +50,25 @@ type Page<Row> = Readonly<{ rows: readonly Row[]; next: number | null; total: nu
 type Counted = Page<never> & Readonly<{ counted: HomeHoldersPage }>;
 type HolderPage = Page<PersonRow> & { counted?: undefined } | Counted;
 type AnyPage = Readonly<{ rows: readonly PersonRow[]; at: number; counted?: HomeHoldersPage; ranked?: true }>;
-/** The keys of the rows on screen; null while that is not known. */
-type InView = ReadonlySet<string> | null;
 
-/** Pages one refresh reads at most, and how long a list of several rests between two. A screen shows one or two; a search may show a row of many. */
-const PAGES_AT_ONCE = 3, PAGE_MS = 60_000, REST_MS = 5_000;
+/** How long a list that was read further down rests for each of its pages. */
+const PAGE_MS = 30_000, MINUTE_MS = 60_000;
 
-/** Of a list read further down, the pages to read again: those on screen, the oldest first. The rest wait until they are scrolled to. */
-function pagesDue<P extends AnyPage>(pages: readonly P[], visible: InView): readonly P[] {
-  const shown = pages.filter(({ rows, counted }) => counted || rows.some(({ key }) => visible?.has(key)));
-  return (shown.length ? shown : pages.slice(0, 1)).sort((a, b) => a.at - b.at).slice(0, PAGES_AT_ONCE);
-}
-
-/** The newest answer for the first page; of a longer list each page on screen once a minute, and soon after an older one is scrolled to. */
-function peoplePoll(listening: boolean, visible: InView) {
+/**
+ * The newest answer for the first page. Of a longer list every page is read again, one after another, so all of it is one
+ * ranking: once a minute, less often the longer it is, and always before its figures end (`useSure`). It counts from the
+ * oldest page, so a page that was added, or a while out of sight, puts nothing off.
+ */
+function peoplePoll(listening: boolean, seen: boolean) {
   const poll = marketPoll(listening);
   return (query: Parameters<typeof poll>[0] & Readonly<{ state: Readonly<{ data?: Readonly<{ pages: readonly AnyPage[] }> }> }>) => {
     // A list without a row has none in view, and is the one that waits for its first.
-    const pages = query.state.data?.pages ?? [], first = pages[0];
-    if (visible?.size === 0 && (first?.rows.length || first?.counted?.holders.length)) return false;
+    const { data, error, errorUpdatedAt } = query.state, pages = data?.pages ?? [], first = pages[0];
+    if (!seen && (first?.rows.length || first?.counted?.holders.length)) return false;
     // The older ranking goes through every trade of the coin, and is read once a minute as it was.
-    if (first?.ranked) return pollInterval(PAGE_MS, query);
-    if (pages.length < 2) return poll(query);
-    if (query.state.error) return pollInterval(PAGE_MS, query);
-    const { at } = pagesDue(pages, visible)[0]!;
-    return Math.max(1_000, Math.max(at + spreadMs(PAGE_MS, at), query.state.dataUpdatedAt + REST_MS) - Date.now());
+    const wait = pages.length < 2 && !first?.ranked ? poll(query) : pollInterval(error ? MINUTE_MS : Math.min(NAME_MS, Math.max(MINUTE_MS, pages.length * PAGE_MS)), query);
+    return first ? Math.max(1_000, Math.max(Math.min(...pages.map(({ at }) => at)), errorUpdatedAt) + wait - Date.now()) : wait;
   };
-}
-
-/** Reads one page of a list, or keeps it as it was where a refresh of the whole list comes to one that is not due. */
-function readDue<P extends AnyPage, Param>({ client, queryKey, pageParam }: Readonly<{ client: QueryClient; queryKey: QueryKey; pageParam: unknown }>, visible: InView, offsetOf: (param: Param) => number, read: () => Promise<P>): Promise<P> | P {
-  const held = client.getQueryData<InfiniteData<P, Param>>(queryKey);
-  const at = held?.pageParams.findIndex(param => offsetOf(param) === offsetOf(pageParam as Param)) ?? -1, page = held?.pages[at];
-  return page && held!.pages.length > 1 && !pagesDue(held!.pages, visible).includes(page) ? page : read();
 }
 
 /** Blast's own count, for a coin launched elsewhere, or while blast-infra cannot sort: largest first, 100 at most. */
@@ -99,25 +85,23 @@ function once(rows: readonly PersonRow[]): readonly PersonRow[] {
   return rows.filter(({ key }) => !seen.has(key) && seen.add(key));
 }
 
-/** Whose list it is, at the end of its key: null for everybody's, else the viewer and how many wallets they follow. */
-function useListViewer(following: boolean): string | null {
-  const { sessionIdentity } = useSocialViewer(), followed = useInspection()?.audience.following.size ?? 0;
-  return following ? `${sessionIdentity ?? ""}:${followed}` : null;
-}
+/** Every page's rows, each as old as its page. */
+const rowsOf = (pages: readonly Page<PersonRow>[] = []) => once(pages.flatMap(page => page.rows.map(row => ({ ...row, readMs: page.at }))));
 
 /** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's, nor one period's figures for another's. */
 const keptFor = (viewer: string | null, period?: TraderPeriod) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) =>
   query?.queryKey.at(-1) === viewer && (!period || query.queryKey.at(-2) === period) ? previous : undefined;
 
-export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, visible: InView, following = false) {
+export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
   const listening = useLiveListening();
-  const { getAccessToken } = useSocialViewer(), viewer = useListViewer(following);
+  const { getAccessToken } = useSocialViewer(), reader = useFollowingReader(following);
   const read = useInfiniteQuery({
-    queryKey: [...queryKeys.home.all, "coin-people", coinType, "holders", launchId, sorting, filter, viewer],
+    queryKey: [...queryKeys.home.all, "coin-people", coinType, "holders", launchId, sorting, filter, reader.key],
     initialPageParam: { offset: 0, counted: launchId === null },
-    queryFn: context => readDue<HolderPage, { offset: number; counted: boolean }>(context, visible, param => param.offset, async () => {
-      const { pageParam: { offset, counted }, signal } = context;
+    enabled: !reader.waits,
+    queryFn: async ({ pageParam: { offset, counted }, signal }): Promise<HolderPage> => {
+      if (!reader.known) throw new Error("Holders unavailable");
       if (launchId === null || counted) return countedPage(coinType, offset, signal);
       if (following) {
         const page = await readFollowedHolders(holdersPath(launchId, sorting, filter, offset, PAGE, { following }), signal, getAccessToken!);
@@ -126,10 +110,10 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
       const page = await readHolders(holdersPath(launchId, sorting, filter, offset, PAGE), signal);
       if (!page) return countedPage(coinType, 0, signal);
       return { rows: page.holders.map((row, i) => padHolderRow(row, offset + i + 1, { symbol, decimals })), next: page.next_offset, total: page.total, at: Date.now() };
-    }),
+    },
     getNextPageParam: (last) => last.next === null ? null : { offset: last.next, counted: last.counted !== undefined },
     // Whose wallet an account shows can change between visits: nothing of an earlier one is drawn first.
-    staleTime: 0, gcTime: 0, retry: retryOnce, placeholderData: keptFor(viewer), refetchInterval: peoplePoll(listening, visible),
+    staleTime: 0, gcTime: 0, retry: retryOnce, placeholderData: keptFor(reader.key), refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const counted = pages?.flatMap(page => page.counted ? [{ data: page.counted, dataUpdatedAt: page.at }] : []) ?? [];
@@ -139,8 +123,8 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
     return ends.length ? Math.min(...ends) : null;
   }, read.dataUpdatedAt);
   const rows = counted.length
-    ? currentAccountRows(counted, now).map((row, i) => ({ ...countedHolderRow(row, i + 1, supply, { symbol, decimals: counted[0]!.data.decimals }), namedMs: Math.min(...counted.map(page => page.dataUpdatedAt)) }))
-    : once(pages?.flatMap(page => page.rows) ?? []);
+    ? currentAccountRows(counted, now).map((row, i) => ({ ...countedHolderRow(row, i + 1, supply, { symbol, decimals: counted[0]!.data.decimals }), readMs: Math.min(...counted.map(page => page.dataUpdatedAt)) }))
+    : rowsOf(pages);
   return {
     ...listState(read), rows, total: pages?.at(-1)?.total ?? null,
     sortable: counted.length ? NONE : HOLDER_SORTABLE, whole: launchId !== null && !counted.length,
@@ -149,30 +133,31 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
   };
 }
 
-export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>, sorting: PeopleSorting, period: TraderPeriod, visible: InView, following = false) {
+export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>, sorting: PeopleSorting, period: TraderPeriod, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
   const listening = useLiveListening();
-  const { getAccessToken } = useSocialViewer(), viewer = useListViewer(following);
+  const { getAccessToken } = useSocialViewer(), reader = useFollowingReader(following);
   const units = { symbol, decimals };
   const read = useInfiniteQuery({
-    queryKey: [...queryKeys.home.all, "coin-people", coinType, "traders", launchId, sorting, period, viewer],
+    queryKey: [...queryKeys.home.all, "coin-people", coinType, "traders", launchId, sorting, period, reader.key],
     initialPageParam: 0,
-    queryFn: context => readDue<Page<PersonRow> & Readonly<{ ranked?: true }>, number>(context, visible, offset => offset, async () => {
-      const { pageParam: offset, signal } = context;
+    enabled: !reader.waits,
+    queryFn: async ({ pageParam: offset, signal }): Promise<Page<PersonRow> & Readonly<{ ranked?: true }>> => {
+      if (!reader.known) throw new Error("Traders unavailable");
       const path = tradersPath(launchId, sorting, period, offset, PAGE, undefined, { following });
       const page = following ? await readFollowedTraders(path, signal, getAccessToken!) : await readTraders(path, signal);
       if (page) return { rows: page.traders.map(row => padTraderRow(row, units)), next: page.next_offset, total: page.total, at: Date.now() };
       const { coin_type, insights } = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
       // Too many trades to rank, or no time to: that is not a coin without traders.
       if (coin_type !== coinType || !insights?.public_traders) throw new Error("Traders unavailable");
-      return { rows: insights.public_traders.map((row, i) => ({ ...rankedTraderRow(row, i + 1), namedMs: Date.now() })), next: null, total: null, at: Date.now(), ranked: true };
-    }),
+      return { rows: insights.public_traders.map((row, i) => rankedTraderRow(row, i + 1)), next: null, total: null, at: Date.now(), ranked: true };
+    },
     getNextPageParam: last => last.next,
-    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer, period), refetchInterval: peoplePoll(listening, visible),
+    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(reader.key, period), refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const ranked = pages?.[0]?.ranked === true;
-  return { ...listState(read), rows: once(pages?.flatMap(page => page.rows) ?? []), total: pages?.at(-1)?.total ?? null, sortable: ranked ? NONE : TRADER_SORTABLE, whole: !ranked };
+  return { ...listState(read), rows: rowsOf(pages), total: pages?.at(-1)?.total ?? null, sortable: ranked ? NONE : TRADER_SORTABLE, whole: !ranked };
 }
 
 function listState(read: Pick<ReturnType<typeof useInfiniteQuery>, "isPending" | "isError" | "error" | "isPlaceholderData" | "isFetchingNextPage" | "isFetchNextPageError" | "hasNextPage" | "isRefetching"> & Readonly<{ fetchNextPage: (options: { cancelRefetch: boolean }) => unknown; refetch: () => unknown }>) {
@@ -194,7 +179,7 @@ export function useOwnTrader({ coinType, launchId, symbol, decimals }: PeopleCoi
     queryKey: [...queryKeys.home.all, "coin-people", coinType, "own", launchId, sorting, period, address],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const page = await readTraders(tradersPath(launchId, sorting, period, 0, 1, address), signal);
-      return page?.wallet ? padTraderRow(page.wallet, { symbol, decimals }) : null;
+      return page?.wallet ? { ...padTraderRow(page.wallet, { symbol, decimals }), readMs: Date.now() } : null;
     },
     enabled, staleTime: 15_000, gcTime: 60_000, retry: false, refetchInterval: (query: Parameters<typeof pollInterval>[1]) => enabled && pollInterval(60_000, query),
   })) }, useAppQueryClient());
@@ -220,10 +205,10 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       if (kind === "holders") {
         const holder = (await readHolder(launchId!, address, signal))?.wallet;
-        return holder && holder.balance !== "0" ? { row: padHolderRow(holder, null, units), holder } : null;
+        return holder && holder.balance !== "0" ? { row: { ...padHolderRow(holder, null, units), readMs: Date.now() }, holder } : null;
       }
       const page = await readTraders(tradersPath(launchId!, sorting, period, 0, 1, address), signal);
-      return page?.wallet && page.wallet.rank !== null ? { row: padTraderRow(page.wallet, units) } : null;
+      return page?.wallet && page.wallet.rank !== null ? { row: { ...padTraderRow(page.wallet, units), readMs: Date.now() } } : null;
     },
     enabled: launchId !== null, staleTime: 15_000, gcTime: 60_000, retry: false, refetchInterval: poll,
   })) }, useAppQueryClient());
@@ -307,10 +292,17 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   return { ...list, rows, more: further, pending: list.pending || (!rows.length && (fill || list.loadingMore)) };
 }
 
+/** The row, without its figures or its name once they are `old`. */
+function told(row: PersonRow, old: boolean, profile: PersonRow["profile"]): PersonRow {
+  const gone = old || (row.profile && !profile && !row.wallet);
+  return gone ? { ...row, ...UNKNOWN_PERSON, service: row.service } : row;
+}
+
 /**
  * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about, each by the rule
  * for what it tells (`namedFrom`). A name that the row came with stands as long as any other, and what the row tells goes
- * with it where that was all it said of who it is about: such a row has no wallet.
+ * with it where that was all it said of who it is about: such a row has no wallet. Every other figure ends as it does,
+ * six minutes after the answer it came with.
  */
 export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<string> | null): readonly PersonRow[] {
   const viewer = useContext(SocialAccountContext);
@@ -323,16 +315,16 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
   const today = useNamesNow(now), all = useNamesThroughout(launch);
   const suiNames = useSuiNames([...listed, ...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...launch.flatMap(({ wallet }) => all.settled(wallet) && !nameIn(all, wallet) ? [wallet] : [])]);
   const own = ownKeys(viewer), account = viewer?.account;
-  const sure = useSure(rows.flatMap(row => row.profile && row.namedMs ? [row.namedMs] : []));
+  const sure = useSure(rows.flatMap(row => row.readMs ?? []));
   return rows.map(row => {
-    const { wallet, namedFrom } = row;
+    const { wallet, namedFrom, readMs } = row, old = readMs !== undefined && !sure(readMs);
     const mine = row.key === account?.callsign || (wallet !== null && namedFrom !== "never" && account?.wallets.some(({ address }) => address === wallet));
-    const profile = (sure(row.namedMs ?? 0) ? row.profile : null) ?? (wallet && (namedFrom === undefined ? nameIn(today, wallet) : namedFrom === "launch" && nameIn(all, wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
+    const profile = (old ? null : row.profile) ?? (wallet && (namedFrom === undefined ? nameIn(today, wallet) : namedFrom === "launch" && nameIn(all, wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
     const tags = new Set<WalletConcept>(row.tags);
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");
     if (wallet && vested.has(wallet)) tags.add("vested");
-    return { ...row, ...(row.profile && !profile && !wallet && UNKNOWN_PERSON), profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
+    return { ...told(row, old, profile || null), profile: profile || null, name: profile ? null : wallet && suiNames.get(wallet), tags: inOrder(tags), own: mayBeOwn(own, wallet ?? row.key) };
   });
 }
 

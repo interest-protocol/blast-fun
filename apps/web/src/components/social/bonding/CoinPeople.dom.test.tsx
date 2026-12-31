@@ -297,44 +297,68 @@ for (const [what, List] of [["holders", CoinHolders], ["traders", CoinTraders], 
   await waitFor(() => /nova/.test(text()), "the name to come back");
 });
 
-// Fails if a refresh of a list that was read far down reads all of it, or leaves the part on screen as it was.
-for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) test(`a refresh of a long list of ${key} reads the pages on screen, three at most`, async t => {
-  const PAGES = 5, SIZE = 6, seen = new Set<number>();
-  /** Every row that is watched, told together, as a browser does. */
-  const rowsSeen = new Set<Element>();
-  let tell = () => {};
-  t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {
-    constructor(report: IntersectionObserverCallback) {
-      super(report);
-      tell = () => report([...rowsSeen].map(target => ({ target, isIntersecting: seen.has(Number((target as HTMLElement).dataset.stat?.slice(2))) }) as IntersectionObserverEntry), this);
-    }
-    override observe(target: Element) { rowsSeen.add(target); }
-    override unobserve(target: Element) { rowsSeen.delete(target); }
-  });
-  const pageOf = (offset: number) => Array.from({ length: SIZE }, (_, i) => person(offset + i, { address: "0x" + String(offset + i).padStart(64, "0"), value_usd: String(1_000 + offset + i), rank: offset + i + 1, profit_usd: String(1_000 + offset + i) }));
-  const { client, asked, press, readAgain, rows } = await open(t, <Table coin={coin} />, url => {
+// Fails if a refresh of a list that was read far down joins two rankings, so that whoever moved between its pages is lost.
+for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) test(`a long list of ${key} is read again whole, in one ranking, and less often`, async t => {
+  allInView(t);
+  const PAGES = 5, SIZE = 6;
+  /** From the first to the last. */
+  let ranking = Array.from({ length: PAGES * SIZE }, (_, i) => i);
+  const { client, asked, press, readLists, rows } = await open(t, <Table coin={coin} />, url => {
     const offset = Number(url.searchParams.get("offset") ?? 0);
-    return Response.json({ [key]: pageOf(offset), total: PAGES * SIZE, next_offset: offset + SIZE < PAGES * SIZE ? offset + SIZE : null });
+    return Response.json({ [key]: ranking.slice(offset, offset + SIZE).map((n, i) => person(n, { address: "0x" + String(n).padStart(64, "0"), value_usd: String(1_000 - n), rank: offset + i + 1, profit_usd: String(1_000 - n) })),
+      total: PAGES * SIZE, next_offset: offset + SIZE < PAGES * SIZE ? offset + SIZE : null });
   });
+  const list = () => client.getQueryCache().findAll({ predicate: ({ queryKey }) => queryKey.includes("coin-people") && queryKey.includes(key) })[0]!;
+  const wait = () => (list().observers[0]!.options.refetchInterval as (query: unknown) => number)(list());
+  const start = Date.now();
   for (let page = 1; page < PAGES; page++) {
+    t.mock.method(Date, "now", () => start + page * 10_000);
     if (rows().length < (page + 1) * SIZE) await press("Show more");
     await waitFor(() => rows().length >= (page + 1) * SIZE, "another page");
   }
-  const look = async (...offsets: number[]) => {
-    seen.clear();
-    for (const offset of offsets) seen.add(offset);
-    await act(async () => tell());
-    await act(async () => settleQueries(client));
-  };
-  const read = () => asked.splice(0).map(path => Number(new URLSearchParams(path.split("?")[1]).get("offset") ?? 0));
-  await look(2 * SIZE, 3 * SIZE);
-  read();
-  await readAgain(70_000);
-  assert.deepEqual(read(), [2 * SIZE, 3 * SIZE]);
-  assert.equal(rows().length, PAGES * SIZE, "the rest of the list stays");
-  await look(0, SIZE, 2 * SIZE, 3 * SIZE, 4 * SIZE);
-  await readAgain(0);
-  assert.deepEqual(read(), [0, SIZE, 4 * SIZE], "the oldest first");
+  // 30 seconds for each page, a fifth more at most, from the first of them: a page that was added puts nothing off.
+  assert.ok(wait() >= 110_000 - 1_000 && wait() <= 140_000, String(wait()));
+  asked.length = 0;
+  // The last one takes the first place, and everybody else moves down one.
+  ranking = [ranking.at(-1)!, ...ranking.slice(0, -1)];
+  t.mock.method(Date, "now", () => start + 150_000);
+  await readLists();
+  assert.deepEqual(asked.map(path => Number(new URLSearchParams(path.split("?")[1]).get("offset") ?? 0)), [0, 1, 2, 3, 4].map(page => page * SIZE));
+  assert.deepEqual(rows().map(row => Number(/0x(\d+)/.exec((row as HTMLElement).dataset.stat ?? "")?.[1])), ranking);
+});
+
+// Fails if the list rests while a search of it found nobody: whoever it looks for may be there by now.
+test("a list whose search found nobody is still read again", async t => {
+  t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {
+    readonly report: IntersectionObserverCallback;
+    constructor(report: IntersectionObserverCallback) { super(report); this.report = report; }
+    override observe(target: Element) { queueMicrotask(() => this.report([{ target, isIntersecting: false } as IntersectionObserverEntry], this)); }
+  });
+  const { client, press, type, text } = await open(t, <CoinHolders coin={coin} />, () => Response.json({ holders: [person(1)], total: 1, next_offset: null }));
+  const [list] = client.getQueryCache().findAll({ predicate: ({ queryKey }) => queryKey.includes("coin-people") && queryKey.includes("holders") });
+  const next = () => (list!.observers[0]!.options.refetchInterval as (query: unknown) => number | false)(list);
+  await waitFor(() => next() === false, "a list out of view to rest");
+  await press("Find a wallet");
+  await type("nobody_here", () => /Nobody found for “nobody_here”/.test(text()));
+  assert.ok(Number(next()) > 0);
+});
+
+// Fails if what a wallet without a name holds or made stands for ever where the server no longer answers.
+for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) test(`the figures of the ${key} go six minutes after the last answer, and come back with the next`, async t => {
+  allInView(t);
+  let down = false;
+  const { readAgain, rows, text } = await open(t, <Table coin={coin} />, () => down ? Response.json({}, { status: 503 }) : Response.json({ [key]: [person(1, { rank: 1, history_known: true })], total: 1, next_offset: null }));
+  assert.match(text(), /\$5|\$999/);
+  down = true;
+  await readAgain(300_000);
+  assert.match(text(), /\$5|\$999/);
+  await readAgain(61_000);
+  await waitFor(() => !/\$\d|0\.1%/.test(text()), "the figures to go");
+  assert.equal(rows().length, 1);
+  assert.match(text(), /0x7771/, "the wallet stays");
+  down = false;
+  await readAgain(16_000);
+  await waitFor(() => /\$5|\$999/.test(text()), "the figures to come back");
 });
 
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.

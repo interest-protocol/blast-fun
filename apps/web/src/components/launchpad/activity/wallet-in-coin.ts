@@ -104,18 +104,22 @@ export function useWalletInCoin(address: string, coin: string | null) {
   const read = useQuery({
     queryKey,
     queryFn: async ({ signal }): Promise<Story> => {
-      const held = client.getQueryData<Story>(queryKey);
       const [page, trades] = await Promise.allSettled([
         hidden ? null : client.fetchQuery({ ...walletPageQuery(address), staleTime: 0, networkMode: "always" as const }),
         type ? fetchWalletTrades(address, null, signal, undefined, type) : null,
       ]);
-      const failed = [page, trades].find(part => part.status === "rejected");
+      // Older trades may have come meanwhile.
+      const held = client.getQueryData<Story>(queryKey), failed = [page, trades].find(part => part.status === "rejected");
       if (failed && (held?.whole || (page.status === "rejected" && (trades.status === "rejected" || !type)))) throw failed.reason;
       const newest = trades.status === "fulfilled" ? trades.value : null;
       return { page: page.status === "fulfilled" ? page.value : null, trades: newest && withNewest(held?.trades, newest), whole: !failed, readMs: Date.now() };
     },
     gcTime: 0, staleTime: FRESH_MS, retry: false, networkMode: "always", refetchOnWindowFocus: true, refetchOnReconnect: "always", structuralSharing: false,
-    refetchInterval: query => query.state.error || (query.state.data && !query.state.data.whole) ? pollInterval(REFRESH_MS, query) : pollInterval(NAME_MS, query),
+    // Counted from the last read of what it holds and made: older trades that came since put nothing off.
+    refetchInterval: query => {
+      const { data, error, errorUpdatedAt } = query.state, wait = pollInterval(error || (data && !data.whole) ? REFRESH_MS : NAME_MS, query);
+      return data ? Math.max(1_000, Math.max(data.readMs, errorUpdatedAt) + wait - Date.now()) : wait;
+    },
   }, client);
   const { data, refetch } = read, trades = data?.trades, next = trades?.next ?? null;
   const readMs = data?.readMs ?? 0, old = !useSure([readMs])(readMs) && data !== undefined;

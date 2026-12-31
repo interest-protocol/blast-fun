@@ -244,6 +244,30 @@ test("what the viewer holds and made goes six minutes after the last answer, and
   await waitFor(() => /\$/.test(figure("Sold")!), "the figures to come back");
 });
 
+// Fails if older trades put off the next read of what the wallet holds and made: on a page that works, both would end as dashes.
+test("reading older trades puts nothing off, and none that came during a refresh are lost", async t => {
+  const { page, client, asked } = await open(t, true, (path: string, params) => params.has("before") ? { ...history, trades: [fill("0", "trade_buy", "1", "1.00")], next: "coin_0" }
+    : path.endsWith("/trades") ? { ...history, next: "coin_1" } : null);
+  const [query] = client.getQueryCache().findAll({ queryKey: ["coin-wallet"] }), start = Date.now();
+  const wait = () => (query!.observers[0]!.options.refetchInterval as (asking: typeof query) => number)(query);
+  t.mock.method(Date, "now", () => start + 200_000);
+  let land = () => {};
+  const held = new Promise<void>(resolve => { land = resolve; }), answers = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (!String(input).includes("before=")) await held;
+    return answers(input);
+  });
+  asked.length = 0;
+  let refresh: Promise<unknown> = Promise.resolve();
+  await act(async () => { refresh = client.refetchQueries({ queryKey: ["coin-wallet"] }); });
+  const more = [...page.querySelectorAll("button")].find(node => node.textContent === "Show more");
+  if (more) await act(async () => more.click());
+  await waitFor(() => page.querySelectorAll('section[aria-label="Your trades"] li').length === 3, "an older trade");
+  assert.ok(wait() <= 336_000 - 200_000, "the next read still comes before the figures end");
+  await act(async () => { land(); await refresh; await settleQueries(client); });
+  assert.equal(page.querySelectorAll('section[aria-label="Your trades"] li').length, 3);
+});
+
 test("opened offline, it says so with a way to try again", async t => {
   onlineManager.setOnline(false);
   t.after(() => onlineManager.setOnline(true));

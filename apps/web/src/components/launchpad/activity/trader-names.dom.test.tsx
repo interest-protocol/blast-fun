@@ -488,4 +488,12 @@ test("named trades that keep arriving are asked about together, and keep the nam
   assert.deepEqual(reads, [1, 9]);
   await pass(1);
   assert.match(page.textContent!, /^(nova true){10}$/);
+  // However many trades a second there are, a tab sends no more than this.
+  await act(async () => show(35));
+  await pass(1_000);
+  assert.deepEqual(reads, [1, 9]);
+  await pass(15_000);
+  assert.deepEqual(reads, [1, 9, 20]);
+  await pass(15_000);
+  assert.deepEqual(reads, [1, 9, 20, 5]);
 });

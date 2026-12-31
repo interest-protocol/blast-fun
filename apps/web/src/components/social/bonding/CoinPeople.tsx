@@ -55,12 +55,15 @@ function useKept<View>(list: string, coin: PeopleCoin, usual: View) {
 const ALL_HOLDERS = { sorting: LARGEST, pnl: "all" as HolderPnl, trend: "any" as HolderTrend, narrowing: EVERYBODY };
 const ALL_TRADERS = { sorting: BEST, period: "all" as TraderPeriod, narrowing: EVERYBODY };
 
+/** Whether anybody looks at the list. A search or a choice that finds nobody has no row in view either, and waits for one. */
+const looksOn = (visible: ReadonlySet<string> | null, { who, find }: Narrowing) => visible === null || visible.size > 0 || who !== "all" || find !== "";
+
 /** Everybody who holds the coin, largest first until another order is asked for. */
 export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
   const [{ sorting, pnl, trend, narrowing }, change] = useKept("holders", coin, ALL_HOLDERS);
   const [visible, observe] = useRowsInView(true);
   const supply = useContext(ChartMarketCapSupply), following = useFollowingList("holders", coin.launchId);
-  const everybody = useHolderRows(coin, sorting, { pnl, trend, snipers: narrowing.who === "sniper" }, supply, visible, narrowing.who === "following");
+  const everybody = useHolderRows(coin, sorting, { pnl, trend, snipers: narrowing.who === "sniper" }, supply, looksOn(visible, narrowing), narrowing.who === "following");
   const list = useNarrowed("holders", coin, everybody, narrowing, sorting, { filter: { pnl, trend, snipers: narrowing.who === "sniper" } });
   const linked = narrowing.who === "linked" && !narrowing.find;
   const owners = useOwners(list.rows, visible, coin, linked);
@@ -86,7 +89,7 @@ export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
 export function CoinTraders({ coin }: Readonly<{ coin: PeopleCoin & Readonly<{ launchId: string }> }>) {
   const [{ sorting, period, narrowing }, change] = useKept("traders", coin, ALL_TRADERS);
   const [visible, observe] = useRowsInView(true);
-  const everybody = useTraderRows(coin, sorting, period, visible, narrowing.who === "following");
+  const everybody = useTraderRows(coin, sorting, period, looksOn(visible, narrowing), narrowing.who === "following");
   const list = useNarrowed("traders", coin, everybody, narrowing, sorting, { period });
   const following = useFollowingList("traders", coin.launchId);
   const mine = useOwnTrader(coin, sorting, period, list.whole);

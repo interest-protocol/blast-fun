@@ -8,6 +8,7 @@ const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { CoinHolders, CoinTraders } = await import("#web/components/social/bonding/CoinPeople.tsx");
 const { askAgain } = await import("#web/components/social/bonding/coin-people.ts");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { TradeFilters } = await import("./TradeFilters.tsx");
 const { TradeInspection } = await import("./TradeInspection.tsx");
@@ -47,7 +48,9 @@ async function open(t: TestContext, list: List, answer: () => Response, who: rea
   t.after(async () => { await act(async () => root.unmount()); client.clear(); place.remove(); });
   const show = async (launch: string | null) => {
     await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => "token"}>
-      <TradeInspection key={launch} coin={null} launch={launch} dev={null}><Follows who={who}>{LISTS[list](launch ?? LAUNCH)}</Follows></TradeInspection>
+      <SocialAccountContext value={{ status: "ready", account: { account_id: "one", callsign: "me", wallets: [] } } as never}>
+        <TradeInspection key={launch} coin={null} launch={launch} dev={null}><Follows who={who}>{LISTS[list](launch ?? LAUNCH)}</Follows></TradeInspection>
+      </SocialAccountContext>
     </SocialViewerProvider>)));
     await act(async () => settleQueries(client));
   };

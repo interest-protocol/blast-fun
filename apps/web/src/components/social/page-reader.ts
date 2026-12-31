@@ -7,7 +7,10 @@ import type { AccessTokenSource } from "./social-fetch.ts";
  */
 let source: AccessTokenSource | undefined, known = Promise.resolve(), settle: (() => void) | undefined;
 const onChange = new Set<(client: QueryClient) => void>();
-let last: string | null | undefined, page: QueryClient | undefined, refused = false;
+let last: string | null | undefined, page: QueryClient | undefined, refused = false, turn = 0;
+
+/** Which reader this is: another number once they change or the server refuses them. An answer asked for under an older one is not kept. */
+export const readerTurn = () => turn;
 
 /**
  * `identity`: one account's own, null for a visitor. Undefined is not known: what the last reader was told goes at once,
@@ -22,6 +25,7 @@ export function setPageReader(client: QueryClient, identity: string | null | und
     settle?.();
     settle = undefined;
   }
+  if (last !== identity) turn++;
   const changed = last !== undefined && last !== identity;
   last = identity;
   if (!changed) return;
@@ -33,7 +37,9 @@ export function setPageReader(client: QueryClient, identity: string | null | und
 export function readerAnswered(taken: boolean): void {
   const ended = !taken && !refused;
   refused = !taken;
-  if (ended && page) for (const tell of onChange) tell(page);
+  if (!ended) return;
+  turn++;
+  if (page) for (const tell of onChange) tell(page);
 }
 
 /** Runs `forget` when another reader, or nobody, takes this one's place, or their session is refused. Returns how to stop. */
