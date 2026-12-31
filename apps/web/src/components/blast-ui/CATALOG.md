@@ -2230,6 +2230,7 @@ Independent filters: the coins in this wallet, and the ones you follow or people
 | --- | --- | --- |
 | `launch-filters` | All launches | both |
 | `launch-filters-held` | Positions | both |
+| `launch-filters-worth` | Positions with what they are worth, and while that loads | phone |
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
@@ -2717,7 +2718,7 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-sale-result` | Ticker, a sale with its result | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
-| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
+| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, with its age) | phone |
 | `phone-ticker-none` | Ticker, no trade and no board yet (an empty slot at the pill's height) | phone |
 | `phone-ticker-loading` | Ticker, no trade yet and the Top 10 loading | phone |
 | `phone-ticker-movers` | Ticker, no trade on show: Home’s Top 10, with a paid place | phone |
@@ -2727,6 +2728,18 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-movers-worst` | Worst case: a 32-character ticker, a four-figure move and a move over a shorter time in the Top 10 | phone |
 | `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
+
+### PhoneTopTen
+
+[blocks/home/phone/PhoneTopTen.tsx](blocks/home/phone/PhoneTopTen.tsx) · examples [blocks/home/phone/PhoneTopTen.example.tsx](blocks/home/phone/PhoneTopTen.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTopTen`
+
+Home's Top 10 on a line of its own, under the live line.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-top-ten` | Home's Top 10 line, its name opens Trending | phone |
+| `phone-top-ten-loading` | Top 10 line, loading | phone |
+| `phone-top-ten-start` | Top 10 line, a board with nothing on it | phone |
 
 ### StripLine
 

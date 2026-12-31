@@ -33,7 +33,7 @@ const SPREAD_MS = 5_000;
 /** A report of an older trade is a catch-up. The next read has it in its place. */
 const FRESH_MS = 60_000;
 
-const liveTradesQuery = () => queryOptions({
+export const liveTradesQuery = () => queryOptions({
   queryKey: queryKeys.home.liveTrades,
   queryFn: ({ signal }) => readHomeJson<HomeActivityStreamPage>(LIVE_PAGE, "Live trades", homeActivityStreamReadSchema, signal),
   staleTime: NAMES_EVERY_MS,
@@ -41,7 +41,7 @@ const liveTradesQuery = () => queryOptions({
 
 const noToken = async () => null;
 
-function rowsOf(board: Board | null): readonly AppHomeCoin[] {
+export function rowsOf(board: Board | null): readonly AppHomeCoin[] {
   return board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [];
 }
 

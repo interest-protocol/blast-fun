@@ -147,7 +147,7 @@ export function followedTrades(trades: readonly LiveTrade[], { people, coins }: 
     || keys.has(statKey(coin.coin_type)) || (coin.presale_id !== null && keys.has(statKey(coin.presale_id))));
 }
 
-function whoOf(trade: LiveTrade, names: TapeNames): SideTrade["who"] {
+export function whoOf(trade: LiveTrade, names: TapeNames): SideTrade["who"] {
   const named = trade.account
     ?? (trade.position === undefined ? undefined : names.trades.get(trade.position))
     ?? (trade.wallet === undefined ? undefined : names.people.get(trade.wallet));
@@ -155,13 +155,17 @@ function whoOf(trade: LiveTrade, names: TapeNames): SideTrade["who"] {
   return trade.wallet === undefined ? null : { name: shortAddress(trade.wallet, 4, 4), toneKey: trade.wallet, href: `/wallet/${trade.wallet}` };
 }
 
+/** What the trade was worth in dollars, else what was paid in its own coin. */
+export function worthOf({ usd, native }: Pick<LiveTrade, "usd" | "native">): string | null {
+  return usd !== null && usd > 0 ? readableUsd(numberDecimal(usd)) : native;
+}
+
 const DID = { buy: "bought", sell: "sold", join: "joined with" } as const;
 
 /** A row as the panel draws it. `hides`: the viewer hides their amounts, and this trade is or may be theirs. */
 export function sideTrade(trade: LiveTrade, names: TapeNames, nowMs: number, hides: (who: string | null) => boolean): SideTrade {
   const who = whoOf(trade, names);
-  const amount = hides(trade.account?.callsign ?? trade.wallet ?? null) ? null
-    : trade.usd !== null && trade.usd > 0 ? readableUsd(numberDecimal(trade.usd)) : trade.native;
+  const amount = hides(trade.account?.callsign ?? trade.wallet ?? null) ? null : worthOf(trade);
   const cap = trade.capUsd === null ? null : readableUsdWhole(numberDecimal(trade.capUsd));
   const { coin } = trade;
   return {

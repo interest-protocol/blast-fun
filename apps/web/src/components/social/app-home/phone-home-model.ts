@@ -27,6 +27,10 @@ import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
+import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
+import { whoOf, worthOf, type LiveTrade } from "./live-trades-model";
+import { coinsWorth } from "./portfolio/portfolio-model";
+import type { Portfolio } from "./portfolio/use-portfolio";
 import type { HomeTickerTrade } from "./use-home-board";
 
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean) {
@@ -55,7 +59,7 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
  */
 export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
-  const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
+  const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, usd, venue } = trade;
   const fee = tickerFee(trade);
   const sellReturn = side === "sell" && venue === "blast_curve" && trade.position ? names.returns?.get(trade.position) : undefined;
   // This fill's own answer first: it was read for this trade at this trade's time, so it is the exact
@@ -73,12 +77,33 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     verb: side === "sell" ? "sold" : "bought",
     amount,
     pay,
+    ...(usd != null && Number(usd) > 0 && { worth: readableUsd(usd) }),
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
     ...(sellReturn && { sellReturn }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type, kind: tradedKind(venue) },
   };
+}
+
+const VERB = { buy: "bought", sell: "sold", join: "backed" } as const;
+
+/** The newest trade from before the page opened, for the live line until one lands. */
+export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): PhoneTickerBuy | null {
+  if (!trade) return null;
+  const { atMs, coin, id, side } = trade;
+  const who = whoOf(trade, names);
+  return {
+    id, atMs, big: false, verb: VERB[side], worth: worthOf(trade) ?? undefined, details: utc(atMs),
+    who: { name: who?.name ?? "A trader", avatar: who?.src ?? null, tone: buyerTone(who?.toneKey ?? "a trader") },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref({ ...coin, launch_id: coin.coin_type }) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
+  };
+}
+
+/** What the viewer's coins are worth, for the Positions filter; null while they load, and undefined when they cannot be read. */
+export function positionsWorth({ coins, hidden, holdingsMessage, state }: Pick<Portfolio, "coins" | "hidden" | "holdingsMessage" | "state">): string | null | undefined {
+  if (coins) return hidden ? HIDDEN_AMOUNT : readableUsdWhole(numberDecimal(coinsWorth(coins)));
+  return holdingsMessage || state.status === "unavailable" ? undefined : null;
 }
 
 /** Where a trade landed says where its coin is; an order routed through other markets says neither. */

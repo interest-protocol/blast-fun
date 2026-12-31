@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { chipSort, filterLabel, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, payAtoms, phoneWallet, positionsWorth, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
@@ -271,4 +271,14 @@ test("the ticker shows a return only for the exact curve sell, never another tra
   assert.equal(tickerTrade({ ...fill, position: undefined }, names)?.sellReturn, undefined);
   assert.equal(tickerTrade({ ...fill, side: "buy" }, names)?.sellReturn, undefined);
   assert.equal(tickerTrade({ ...fill, venue: "bluefin" }, names)?.sellReturn, undefined);
+});
+
+test("Positions says what the coins are worth without the dust, holds its room while they load and hides with the balances", () => {
+  type Input = Parameters<typeof positionsWorth>[0];
+  const coins = [{ value_usd: "1200.4" }, { value_usd: "88.6" }, { value_usd: "0.04" }, { value_usd: null }] as unknown as Input["coins"];
+  const wallet = { coins, hidden: false, holdingsMessage: undefined, state: { status: "ready" } } as unknown as Input;
+  assert.equal(positionsWorth(wallet), "$1.3K");
+  assert.equal(positionsWorth({ ...wallet, hidden: true }), "••••");
+  assert.equal(positionsWorth({ ...wallet, coins: null }), null);
+  assert.equal(positionsWorth({ ...wallet, coins: null, holdingsMessage: "Holdings unavailable" }), undefined);
 });

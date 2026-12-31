@@ -4,7 +4,7 @@ import test from "node:test";
 import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
-import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -14,6 +14,7 @@ const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
 const { usePhoneTicker } = await import("./use-phone-ticker.tsx");
+const { liveTradesQuery } = await import("./use-live-trades.ts");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { SocialAccountContext } = await import("../use-social-account.ts");
@@ -218,4 +219,57 @@ test("while balances hide, the strip shows no trade until the viewer's account i
   assert.doesNotMatch(page.textContent, /CAT/);
   await show("ready");
   assert.match(page.textContent, /12.SUI/, "it is another trader's");
+});
+
+test("Home's live line starts with the newest trade by someone else, and keeps the Top 10 under it when a trade lands", async (t) => {
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
+  const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
+  queries.setQueryData(trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey, pageOf([coin("ONE", 300)]));
+  const page = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(page);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    page.remove();
+    queries.clear();
+  });
+  const last = (minutes: number, usd: string) => ({ last_trade: { at_ms: NOW - minutes * 60_000, side: "buy", usd } });
+  const initial = { columns: { new: [coin("OLD", 0, last(9, "7")), coin("QCAT", 0, last(5, "42"))], graduating: [], graduated: [] } } as unknown as NonNullable<Parameters<typeof usePhoneTicker>[0]["home"]>["initial"];
+  const board: { history?: ReturnType<typeof usePhoneTicker>["tradeHistory"] } = {};
+  let opened = 0;
+  const onTopTen = () => { opened += 1; };
+  function Strip() {
+    const { ticker, tradeHistory } = usePhoneTicker({ nowMs: NOW, live: false, home: { initial, onTopTen } });
+    useEffect(() => { board.history = tradeHistory; });
+    return ticker;
+  }
+  const me = `0x${"b".repeat(64)}`;
+  const event = (activity_id: string, minutes: number, actor: object) => ({
+    kind: "trade_buy", activity_id, occurred_at_ms: NOW - minutes * 60_000, actor, tokens: "1", market_cap_usd: null, coin: coin("QCAT", 0),
+    quote: { atoms: "10000000000", usd: "42", quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 },
+  });
+  await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+    <SocialAccountContext value={{ status: "ready", account: { callsign: "me", wallets: [{ address: me }] } } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
+      <Strip />
+    </SocialAccountContext>
+  </AppRouterContext>)));
+  const line = () => page.querySelector("[data-home-live-trade]")!.textContent;
+  const topTen = () => page.querySelector("[data-home-top-ten]")!;
+  assert.match(line(), /A traderboughtQCAT\$425m/);
+  assert.match(topTen().textContent, /ONE/);
+
+  await act(async () => {
+    queries.setQueryData(liveTradesQuery().queryKey, { events: [event("90:1:0:0", 1, { type: "wallet", address: me }), event("89:1:0:0", 2, { type: "account", callsign: "mooncat", avatar_url: null })] } as never);
+  });
+  // The viewer's own newer trade is not news to them.
+  await waitFor(() => /mooncatboughtQCAT/.test(line()), "the trade with its trader");
+  assert.doesNotMatch(page.querySelector(".tk")!.className, /g-|au-/);
+
+  const cat = { presale_id: null, launch_id: null, coin_type: "0xa::c::CAT", symbol: "CAT", name: "CAT", icon_url: null, decimals: 9 };
+  await act(async () => board.history!.setTrade({
+    id: "93:1:0:0", coin: cat, side: "sell", atMs: NOW, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", usd: "36.2", big: false, expiresAt: Date.now() + 60_000,
+  }));
+  assert.match(line(), /soldCAT\$36/);
+  assert.match(topTen().textContent, /ONE/);
+  await act(async () => topTen().querySelector<HTMLButtonElement>("button")!.click());
+  assert.equal(opened, 1);
 });

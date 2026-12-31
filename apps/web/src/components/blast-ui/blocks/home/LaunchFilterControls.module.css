@@ -23,3 +23,6 @@
 [data-phone-home] .filters .chip { min-width:44px; margin-inline-start:-.5rem; padding-inline:.5rem; }
 [data-phone-home] .filters .chip:last-child { margin-inline-end:auto; }
 [data-phone-home] .filters .chip:not([aria-pressed="true"]) { background:none; box-shadow:none; color:var(--muted); }
+/* Room for "$14.2K" from the start, so Following stays where it is when the figure lands. */
+.worth { min-inline-size: 3rem; color: var(--ink); font-weight: 600; text-align: start; }
+.pending { inline-size: 2.5rem; block-size: .75rem; }

@@ -11,7 +11,7 @@ import test from "node:test";
  * 8px whenever the slot went quiet, and the tabs jumped twice on every board. jsdom does no layout,
  * so a rendered test cannot see it; the rule is asserted here instead.
  */
-const CSS = readFileSync(new URL("./PhoneTicker.module.css", import.meta.url), "utf8");
+const CSS = readFileSync(new URL("./PhoneTopTen.module.css", import.meta.url), "utf8");
 const KIT = readFileSync(new URL("../../../kit/kit.css", import.meta.url), "utf8");
 
 /** The declarations of the one rule with this exact selector, minified sheet or not. */

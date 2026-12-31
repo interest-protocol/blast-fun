@@ -127,6 +127,8 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
   return {
     tab: prefs.tab,
     openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
+    /** The whole Top 10: Trending over the day, in its own order and with every coin. */
+    openTopTen: () => update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, myCoins: false })),
     lane: prefs.lane,
     pickLane: (lane: AppHomeColumn) => update((now) => ({ ...now, lane })),
     /** The desktop's Launches columns, and whether the reader changed them. */

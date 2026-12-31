@@ -21,8 +21,9 @@ import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/ho
 import { NEVER_BOUGHT, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { tradeAmount } from "#web/components/blast-ui/blocks/home/phone/trade-amount.ts";
 import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
-import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
+import { gainOver, readableUsd } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
@@ -442,7 +443,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     id: buy.id,
     expiresAt: buy.expiresAt,
     who: { name: buy.who.name, avatar: buy.who.avatar, ...(buy.who.tone && { tone: buy.who.tone }) },
-    amount: tickerAmount(buy.amount, buy.pay),
+    amount: tradeAmount(buy, "standard") ?? "",
     presale: buy.verb === "backed",
     ...(buy.verb === "sold" && { sell: true }),
     ...(buy.details && { details: buy.details }),

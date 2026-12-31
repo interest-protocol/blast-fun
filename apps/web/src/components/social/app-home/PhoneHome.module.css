@@ -5,6 +5,40 @@
   position: relative;
   min-height: 100dvh;
   padding-bottom: calc(var(--shell-phone-nav-height) + 4.5rem);
+
+  /* The header, then the live line and the Top 10 (`PhoneTicker`, `PhoneTopTen`), the tabs and their filters: a stack
+     whose parts each stop at their own place, so any scroll position has the right one on top without a gap. */
+  --home-strip: calc(.25rem + 2 * max(44px, 2.5rem));
+  --home-lead: calc(var(--shell-header-height) + var(--home-strip));
+  --home-bar-top: 0px;
+  --home-strip-top: var(--shell-header-height);
+  --home-tabs-top: var(--home-lead);
+  --home-filters-top: calc(var(--home-lead) + 44px + .5rem);
+}
+
+/* Scrolling down takes everything but the tabs (`useScrollAway`): each part goes the way the page goes and stops out of
+   sight. The keyboard brings them back when it reaches one, and so does a coin that opens under the header. */
+:global(html[data-home-top="away"]:not(:has(#main[data-covered]))) .screen:not(:has(:is(:global([data-shell-topbar]), :global([data-shell-strip]), :global([data-home-filters])) :focus-visible)) {
+  --home-bar-top: calc(-1 * var(--home-lead));
+  --home-strip-top: calc(-1 * var(--home-strip));
+  --home-tabs-top: 0px;
+  --home-filters-top: -12rem;
+  --home-tabs-fade: 1;
+}
+
+.screen.screen.screen > :global([data-shell-topbar]) {
+  top: var(--home-bar-top);
+  transition: top var(--t3) var(--ease-drawer);
+}
+.screen > :global([data-shell-strip]) {
+  position: sticky;
+  top: var(--home-strip-top);
+  z-index: 19;
+  background: var(--bg);
+  transition: top var(--t3) var(--ease-drawer);
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen > :global(:is([data-shell-topbar], [data-shell-strip])) { transition: none; }
 }
 
 /* Launches: the lanes take the height the screen has left, down to the lane pill. */
@@ -22,7 +56,7 @@
   flex: 1 0 auto;
 }
 
-/* Where the tabs row rests: once this line scrolls under the header, the row is stuck. */
+/* The page's first line: once it has left the screen, the list passes under the tabs. */
 .sentinel {
   display: block;
   height: 0;
@@ -76,7 +110,7 @@
 /* The document scrolls behind the sticky header, tabs and fixed navigation. */
 @media (max-width: 760px) {
   :global(html):has(.screen) {
-    scroll-padding-block: 7rem calc(8.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-block: 15.5rem calc(8.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

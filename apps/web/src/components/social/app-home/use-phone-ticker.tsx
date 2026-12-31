@@ -4,10 +4,11 @@ import { useContext } from "react";
 
 import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
-import { PhoneTicker, type PhoneTickerLeader } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { PhoneTopTen, type TopTenLeader } from "#web/components/blast-ui/blocks/home/phone/PhoneTopTen.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHome, AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { useTapeNames } from "../buy-alerts/tape-names";
 import { NEW_POSTS_POLL_MS } from "../home/feed-freshness";
@@ -15,13 +16,14 @@ import { SocialAccountContext } from "../use-social-account";
 import { followingColumn } from "./app-home-following";
 import { liveFigures } from "./app-home-model.ts";
 import { homeCoinView } from "./home-coin-view";
-import { tickerTrade } from "./phone-home-model.ts";
+import { lastTickerTrade, tickerTrade } from "./phone-home-model.ts";
 import { useHomeMarketTicker, useHomeTradeHistory } from "./use-home-board.ts";
 import { useKeptTrade } from "./use-kept-trade";
+import { useLastTrade } from "./use-last-trade.ts";
 import { useTickerHint } from "./use-ticker-hint.ts";
 import { topTenMove, useTopTen } from "./use-top-ten.ts";
 
-function leaderOf(coin: AppHomeCoin, rank: number, nowMs: number): PhoneTickerLeader {
+function leaderOf(coin: AppHomeCoin, rank: number, nowMs: number): TopTenLeader {
   const figures = liveFigures(coin, { window: "24h" });
   const view = homeCoinView(coin, figures, { column: followingColumn(coin), hot: false, nowMs });
   const { key, symbol, name, href, logo } = view;
@@ -35,36 +37,39 @@ function useTradesHeld(): boolean {
   return amountsHidden && own === null;
 }
 
+/** On Home the Top 10 has a line of its own, so the live line always holds a trade. */
+type OnHome = Readonly<{
+  /** The board the page came with: its coins know their last trade. */
+  initial: AppHome | null;
+  onTopTen: () => void;
+}>;
+
 /** The strip under the phone's header on every screen: the newest trade or market event, else Home's Top 10. */
-export function usePhoneTicker({ nowMs, live }: Readonly<{ nowMs: number; live: boolean }>) {
+export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; live: boolean; home?: OnHome }>) {
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
   const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
   useHomeMarketTicker(tradeHistory, live);
   // A trade by any public Blast account carries their callsign on the ticker.
   const tapeNames = useTapeNames();
   const trade = useTradesHeld() ? null : tickerTrade(keptTrade, tapeNames);
+  const last = useLastTrade(home?.initial ?? null, live && !!home && !trade);
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   // Read even while a trade holds the slot: when its timer runs out the Top 10 is there, and Trending's own read
   // of the same page serves both. The socket's volumes are not shown here, so it is not asked for them.
   const { page, shown, promotionClock, hold, release } = useTopTen({ nowMs, live, trading: false, orderOnly: true, refreshMs: NEW_POSTS_POLL_MS });
   const leaders = shown.leaders.map(({ coin, rank }) => leaderOf(coin, rank, nowMs));
-  const ticker = (
-    <PaidTrending nowMs={promotionClock} until={shown.promoted}>
-      <PhoneTicker
-        buy={tradeHistory.latestTrade || !leaders.length ? trade : null}
-        hint={hint}
-        names={tapeNames}
-        fresh={tradeHistory.latestTrade !== null}
-        leaders={leaders}
-        nowMs={nowMs}
-        onHold={(held) => (held ? hold() : release())}
-        onRetry={page.failed ? () => void page.refetch() : undefined}
-        pending={page.loading}
-        retrying={page.waiting || page.pending}
-        startHref={page.data ? LAUNCH_PATH : undefined}
-      />
-    </PaidTrending>
-  );
+  const topTen = {
+    leaders, onHold: (held: boolean) => (held ? hold() : release()),
+    onRetry: page.failed ? () => void page.refetch() : undefined,
+    pending: page.loading, retrying: page.waiting || page.pending, startHref: page.data ? LAUNCH_PATH : undefined,
+  };
+  const line = { hint, names: tapeNames, fresh: tradeHistory.latestTrade !== null, nowMs };
+  const ticker = <PaidTrending nowMs={promotionClock} until={shown.promoted}>
+    {home ? <>
+      <PhoneTicker {...line} buy={trade ?? lastTickerTrade(last, tapeNames)} />
+      <PhoneTopTen {...topTen} onOpen={home.onTopTen} />
+    </> : <PhoneTicker {...line} {...topTen} buy={tradeHistory.latestTrade || !leaders.length ? trade : null} />}
+  </PaidTrending>;
   return { ticker, tradeHistory };
 }

@@ -26,7 +26,7 @@ import { AllocationDonut, type AllocationPortion } from "#web/components/blast-u
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useTabBarAutoHide } from "#web/components/blast-ui/use-tabbar-autohide.ts";
+import { useScrollAway } from "#web/components/blast-ui/use-scroll-away.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -1421,7 +1421,7 @@ export function SaleView({
   // "ago" labels and chart read their own clocks. Opening waits for the server's read.
   const now = useBoundaryClock(sale.phase === "open" ? sale.end_ms : null, nowMs);
   const trading = sale.phase === "trading";
-  useTabBarAutoHide(!trading);
+  useScrollAway("tabbar", !trading);
   const initialTab = useLinkedSaleTab(trading);
   const [tab, setTab] = useState<TabKey>(initialTab);
   const tabBody = useRef<HTMLDivElement>(null);

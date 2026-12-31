@@ -364,6 +364,11 @@ export function smallHolding(coin: PortfolioCoin): boolean {
   return usd !== null && usd < DUST_USD;
 }
 
+/** What the coins add up to, without the ones only in the way. */
+export function coinsWorth(coins: readonly PortfolioCoin[]): number {
+  return coins.reduce((sum, coin) => sum + (smallHolding(coin) ? 0 : heldUsd(coin) ?? 0), 0);
+}
+
 /** What the small coins add up to, for the one line that stands for them: from their exact figures, since each is a cent or two. */
 export function smallTotal(coins: readonly PortfolioCoin[] | null, hidden: boolean): string | undefined {
   const small = coins?.filter(smallHolding) ?? [];

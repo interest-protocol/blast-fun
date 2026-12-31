@@ -111,7 +111,7 @@ export function launchMembership(previous: Membership | null, owner: string | nu
   return { owner, keys: positions };
 }
 
-export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner, positionPresales }: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales">, signIn: () => void) {
+export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner, positionPresales }: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales">, signIn: () => void, worth?: string | null) {
   const { signedOut, onlyHeld, onlyFollowed } = switches;
   const follows = useLaunchFollows(onlyFollowed);
   const [previous, setPrevious] = useState<Membership | null>(null);
@@ -121,7 +121,7 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
   const heldKeys = membership?.keys ?? current;
   const followedKeys = onlyFollowed ? follows.keys : undefined;
   const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
-  const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed}
+  const controls = <LaunchFilterControls held={onlyHeld} followed={onlyFollowed} worth={signedOut ? undefined : worth}
     onHeld={signedOut ? signIn : () => selectFilters(!onlyHeld, onlyFollowed)}
     onFollowed={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)} />;
   // A holdings refresh can briefly return pending. Only a different selection owns a new order.

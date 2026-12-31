@@ -24,6 +24,7 @@ import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/Pho
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
+import { useScrollAway } from "#web/components/blast-ui/use-scroll-away.ts";
 import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
@@ -49,7 +50,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry"
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameWrittenRow } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, rowBuy, rowSell, trendingRows,
+  chipSort, filterLabel, positionsWorth, rowBuy, rowSell, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
 import { FeedLive, useFeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
@@ -104,7 +105,14 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const [board, setBoard] = useState<LaneBoard | null>(null);
   const swap = useSwap({ guestPreview: true });
   const { refresh: traded } = useShellPortfolioContext();
-  const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live });
+  const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live, home: {
+    initial,
+    onTopTen: () => {
+      home.openTopTen();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    },
+  } });
+  useScrollAway("homeTop");
   // Off Launches, Swap reads its own rows while the reader picks a coin.
   const markets = useMemo(() => {
     const lanes = board?.board;
@@ -119,7 +127,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     rowTrades: trading,
     filterPositions: switches.onlyHeld,
   });
-  const personal = useLaunchFilters(switches, portfolio, useOpenSignIn());
+  const personal = useLaunchFilters(switches, portfolio, useOpenSignIn(), positionsWorth(portfolio));
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
   // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
   const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
@@ -167,6 +175,8 @@ type ScreenProps = Readonly<{
   pill?: ReactNode;
   /** The tab's Filters sheet. */
   sheet?: ReactNode;
+  /** The tab's own filters, on the row under the tabs. */
+  filters?: ReactNode;
   tabMotion: TabMotion;
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
@@ -182,7 +192,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps & { personalControls?: ReactNode }) {
+function PhoneScreen({ filters, tabMotion, home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const [stuck, stuckAt] = useStuck();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -213,10 +223,10 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
   usePublishHeaderExtras({ buy: null, prices: priceStatus });
   return <div className={clsx(styles.screen, pill && styles.paged)} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
+    <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
     <PhoneFrame current="home" ticker={ticker} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
       <section className={styles.section} data-home-lists="" ref={section}>
-        <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
-        <PhoneTabs personal={personalControls}
+        <PhoneTabs filters={filters}
           filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
           tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
         />
@@ -227,13 +237,13 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
   </div>;
 }
 
-/** The tabs row is stuck once its resting place (the sentinel just above it) scrolls under the 48 px header. */
+/** The list passes under the tabs once the page's first line has left the top of the screen. */
 function useStuck() {
   const [on, setOn] = useState(false);
   const [node, setNode] = useState<HTMLSpanElement | null>(null);
   useEffect(() => {
     if (!node || typeof IntersectionObserver !== "function") return;
-    const observer = new IntersectionObserver(([entry]) => setOn(entry ? !entry.isIntersecting && entry.boundingClientRect.top < 49 : false), { rootMargin: "-49px 0px 0px 0px" });
+    const observer = new IntersectionObserver(([entry]) => setOn(entry ? !entry.isIntersecting : false));
     observer.observe(node);
     return () => observer.disconnect();
   }, [node]);
@@ -391,7 +401,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     priceStatus={priceStatus}
-    personalControls={personal.controls}
+    filters={personal.controls}
     pill={<SwipePill lane={lane} onLane={pick} ref={moveThumb} />}
     sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet}
@@ -441,16 +451,16 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
+    filters={<TrendingBar
+      following={{ on: following, signedOut, onPress: onFollowing }}
+      myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={onMyCoins} />}
+      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={personal ? FOLLOWING_UNAVAILABLE : undefined} />}
     ticker={ticker}
     sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    <TrendingBar
-      following={{ on: following, signedOut, onPress: onFollowing }}
-      myCoins={<MyCoinsChip on={myCoins} signedOut={signedOut} onPress={onMyCoins} />}
-      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={personal ? FOLLOWING_UNAVAILABLE : undefined} />
     {personal ? <FollowedList key={myCoins ? "mine" : "traders"} {...list} /> : <TrendingList {...list} live={live} />}
   </PhoneScreen>;
 }

@@ -10,7 +10,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { Board } from "../app-home-live.ts";
 import type { LiveFigures } from "../app-home-model.ts";
 import { sideTrade, type LiveTrade } from "../live-trades-model.ts";
-import { heldUsd, smallHolding } from "../portfolio/portfolio-model.ts";
+import { coinsWorth } from "../portfolio/portfolio-model.ts";
 import type { Portfolio } from "../portfolio/use-portfolio.tsx";
 import type { HomeTickerTrade } from "../use-home-board.ts";
 import { useLiveTrades } from "../use-live-trades.ts";
@@ -30,9 +30,8 @@ function yourCoins(portfolio: Portfolio, guest: boolean): SidePanelsProps["coins
   if (guest || state.status === "unavailable" || (holdingsMessage && !coins)) return undefined;
   // Cash is not a coin you picked, and it has no buy of its own (`DesktopPortfolioCoin.buy`).
   const rows = coins && desktop?.coins ? desktop.coins.filter(({ buy, dust }) => buy && !dust) : null;
-  const worth = coins?.reduce((sum, coin) => sum + (smallHolding(coin) ? 0 : heldUsd(coin) ?? 0), 0) ?? 0;
   return {
-    rows: rows && rows.slice(0, COINS_SHOWN).map(sideCoin), total: hidden ? HIDDEN_AMOUNT : cents(worth),
+    rows: rows && rows.slice(0, COINS_SHOWN).map(sideCoin), total: hidden ? HIDDEN_AMOUNT : cents(coinsWorth(coins ?? [])),
     more: Math.max(0, (rows?.length ?? 0) - COINS_SHOWN), onMore: portfolio.toggle,
   };
 }
