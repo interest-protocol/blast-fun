@@ -54,7 +54,8 @@ SELECT o.id, o.name, o.amount_units, o.currency, o.refunded_at, o.refund_note
 ```
 
 Find each payment in the treasury's transactions. If there is none, or it paid less than the
-order cost, leave the order on the list and ask Jose.
+order cost, leave the order on the list and ask Jose. If Jose wants it paid, Jose names the one
+person who sends it; nobody else does.
 
 Record refunds only while every API server knows these steps: not in the middle of a release,
 and not after going back. An older API checks no transaction, and its list shows a closed

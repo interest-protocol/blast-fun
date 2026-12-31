@@ -310,6 +310,16 @@ export async function closeCoinNameForRefund(
   return rows[0] ?? null;
 }
 
+/** Who sends the money of a refund that was opened again. It is due, also when the order was closed as refunded before. */
+export async function renoteCoinNameRefund(orders: CoinNameOrders, id: string, note: string): Promise<RefundedCoinName> {
+  const { rows } = await orders.write<RefundedCoinName>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name SET refund_note = $2, refund_announced = true
+      WHERE id = $1::uuid AND refunded_at IS NOT NULL RETURNING id AS order_id, name, coin_key`, [id, note]);
+  if (!rows[0]) throw new Error("the recorded refund is no name's");
+  return rows[0];
+}
+
 /** What is owed for an order that is closed for its refund, or still open. Null when it is not. */
 export async function readCoinNameRefund(orders: CoinNameOrders, id: string, closed: boolean): Promise<(RefundOwed & Readonly<{ order: RefundedCoinName }>) | null> {
   const { rows } = await orders.read<RefundedCoinName & Pick<OrderRow, "buyer_address" | "amount_units" | "currency"> & Readonly<{ created_at: Date }>>(

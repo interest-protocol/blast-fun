@@ -547,6 +547,21 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.deepEqual([done?.owes_attention, done?.refund_due, done?.refund_digest], [false, false, FOURTH_DIGEST]);
     assert.ok(done?.refunded_at);
 
+    // It was another order's transaction, and this one's money was never sent: one operator opens the refund again and sends it.
+    const claim = (note: string) => post({ action: "refund", promotion_id: lost.promotion_id, note, replaces: done?.refund_record });
+    const claims = await Promise.all([claim("sent by Ana"), claim("sent by Ben")]);
+    assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 409], "only one is told to send the money");
+    const won = claims.findIndex(({ status }) => status === 200);
+    assert.match(await claims[1 - won]!.text(), /REFUND_REOPENED.*Send no money/);
+    const { order: due } = await listed(lost.promotion_id);
+    assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest, due?.refunded_at], [false, true, ["sent by Ana", "sent by Ben"][won], null, null]);
+    const late = await sent(lost.promotion_id, FOURTH_DIGEST);
+    assert.equal(late.status, 409, "a late repeat of the wrong one doesn't settle it");
+    assert.match(await late.text(), /REFUND_REOPENED.*its note in the list says who sends the money/);
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, due!.refund_record!)).status, 200);
+    assert.equal((await claim("sent by Ana")).status, 409, "nor does a late claim open it once more");
+    assert.deepEqual([(await listed(lost.promotion_id)).order?.refund_due, (await listed(lost.promotion_id)).order?.refund_digest], [false, FOURTH_DIGEST]);
+
     assert.equal((await run((orders) => readPromotionOpening(orders, { coinKey: CURVE, buyer: BUYER, now }))).lapsed, 0, "a refund is no hold they walked away from");
     assert.equal(await run((orders) => readOwnLapsedOrder(orders, { coinKey: CURVE, buyer: BUYER })), null, "nothing of theirs is waiting");
     const again = await run((orders) => claimPromotionSpot(orders, { coinKey: CURVE, buyer: BUYER, ...price, spots: 4, shownEndMs: null, now }));

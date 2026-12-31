@@ -9,7 +9,7 @@ import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/soci
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { isReservedCoinName } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
-import { REFUND_MISSING, oneRefundAtATime, recordRefundPayment, refundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
+import { REFUND_MISSING, oneRefundAtATime, recordRefundPayment, refundPayment, reopenRefund } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
 import { isValidTransactionDigest, normalizeSuiAddress } from "@mysten/sui/utils";
 
@@ -20,6 +20,7 @@ import {
   closeCoinNameForRefund,
   readBannedCoinNames,
   readCoinNameRefund,
+  renoteCoinNameRefund,
   revokeCoinName,
   unbanCoinName,
   type CoinNameOrders,
@@ -57,6 +58,8 @@ const actionSchema = z.discriminatedUnion("action", [
     order_id: z.uuidv4(),
     /** Who sends the refund. */
     note: z.string().trim().min(1).max(200),
+    /** The record of a transaction that was another order's: the refund is opened again. */
+    replaces: z.uuidv4().optional(),
   }),
   z.strictObject({ action: z.literal("refund_sent"), order_id: z.uuidv4(), digest: digestSchema, replaces: z.uuidv4().optional() }),
   z.strictObject({
@@ -108,7 +111,7 @@ async function list(pool: Pool): Promise<Response> {
                   o.started_at, o.ends_at, o.revoked_reason, o.assigned_by, r.effects_status AS payment_status,
                   o.refunded_at, o.refund_note, o.refund_announced, f.digest AS refund_digest, f.record_id AS refund_record, o.created_at,
                   ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) AS owed,
-                  (o.refunded_at IS NOT NULL AND f.order_id IS NULL) AS untold
+                  (o.refunded_at IS NOT NULL AND f.digest IS NULL) AS untold
              FROM mission_control_coin_name o
              LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
              LEFT JOIN mission_control_order_refund f ON f.order_id = o.id
@@ -210,6 +213,17 @@ async function closeForRefund(pool: Pool, { action, order_id: id, note }: Action
   return publicJson({ [action]: closed }, { headers: HEADERS });
 }
 
+/** One operator takes on sending the money of an order whose recorded transaction wasn't its own. */
+async function reopen(pool: Pool, { order_id: id, note }: Action<"refund">, replaces: string, now: Date): Promise<Response> {
+  const opened = await withTransaction(pool, async (transaction) => {
+    const record = await reopenRefund(transaction, { id, replaces, now });
+    return typeof record === "string" ? { record, order: await renoteCoinNameRefund(transaction.forModule("launchpad-coin-names"), id, note) } : record;
+  }, { label: "admin.coin_name_refund" });
+  if ("code" in opened) return publicJson({ error: { code: opened.code, message: opened.message } }, { status: opened.status, headers: HEADERS });
+  refundMetric("refund", opened.order, { note, replaces });
+  return publicJson({ refund: { ...opened.order, refund_record: opened.record } }, { headers: HEADERS });
+}
+
 /** With `close` the order is still open, and closes only together with the record. */
 const recordCoinNameRefund = (pool: Pool, request: Parameters<typeof recordRefundPayment>[1], paid: typeof refundPayment, close?: Close) => recordRefundPayment(
   pool, request, (transaction) => readCoinNameRefund(transaction.forModule("launchpad-coin-names"), request.id, close === undefined), paid,
@@ -236,7 +250,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     const owner = parsed.error.issues.find(({ code, path }) => code === "custom" && path[0] === "owner");
-    return invalid(owner?.message ?? "Send a revoke (order id and a note), a refund or a refunded (order id and a note), a refund_sent (order id and the digest, with the refund_record it replaces to correct a mistake), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
+    return invalid(owner?.message ?? "Send a revoke (order id and a note), a refund or a refunded (order id and a note; a refund names the refund_record it replaces when its transaction was another order's), a refund_sent (order id and the digest, with the refund_record it replaces to correct a mistake), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
   }
   const body = parsed.data;
   const now = new Date();
@@ -252,6 +266,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
     recordMetric("admin.coin_name", { action: "revoke", operator: "admin-console", order: revoked.order_id, name: revoked.name, coin: revoked.coin_key, reason: body.reason });
     return publicJson({ revoked }, { headers: HEADERS });
   }
+  if (body.action === "refund" && body.replaces) return reopen(pool, body, body.replaces, now);
   if (body.action === "refund" || body.action === "refunded") return closeForRefund(pool, body, now, paid);
   if (body.action === "refund_sent") return recordRefund(pool, body, now, paid);
   // Stored under the key the coin page reads, so the page shows the name.

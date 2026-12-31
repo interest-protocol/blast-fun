@@ -55,8 +55,14 @@ recorded with which transaction. Record that one first, as the message says. Oth
 payment could be shown for two orders. Of several, the one closed first comes first.
 
 `REFUND_USED` names the order that already has the transaction. If it isn't that order's,
-correct that order with its own transaction, then record this one. If that order's money was
-never sent, send it first: a recorded transaction can be replaced, not taken away.
+correct that order with its own transaction, then record this one. If its own is on yet
+another order, or its money was never sent, open its refund again first: step 1 with
+`"replaces":` its `refund_record`. That frees the transaction, and the answer has the
+`refund_record` that step 3 then replaces.
+
+**Send money for it only after your own step 1 succeeded,** as for a first refund. Of several
+operators only one gets a success, and `refund_note` says who. Then, before you send, look in
+the treasury's transactions whether its money went out already.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
 enough and made after the order, passes too. So copy the id from the refund itself.
