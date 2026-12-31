@@ -405,9 +405,11 @@ const UNKNOWN: Held = { usd: null, worth: "", gain: null };
 
 const SIGN = { up: "+", down: MINUS, flat: "" } as const;
 
-export function heldFigures(coin: PortfolioCoin | null, hidden: boolean): Held {
+/** `expired`: its price is too old to show. What it was worth still orders the row, so no row moves for that alone. */
+export function heldFigures(coin: PortfolioCoin | null, hidden: boolean, expired = false): Held {
   const usd = coin && holdingUsd(coin);
   if (coin === null || usd === null) return UNKNOWN;
+  if (expired) return { ...UNKNOWN, usd };
   if (hidden) return { usd, worth: HIDDEN_AMOUNT, gain: null };
   const gain = coinGain(coin);
   return { usd, worth: gainValue(usd), gain: gain && { dir: gain.dir, text: `${SIGN[gain.dir]}${gain.amount}` } };

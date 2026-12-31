@@ -366,7 +366,7 @@ export function smallHolding(coin: PortfolioCoin): boolean {
 
 /** Whether a listed coin still counts at the price its read came with: no live price has taken over, or cleared it. */
 export function atReadPrice(coin: PortfolioCoin, price: number | null | undefined): boolean {
-  return price === undefined && needsQuote(coin) && heldUsd(coin) !== null && !smallHolding(coin);
+  return price === undefined && needsQuote(coin) && heldUsd(coin) !== null;
 }
 
 /** What the small coins add up to, for the one line that stands for them: from their exact figures, since each is a cent or two. */

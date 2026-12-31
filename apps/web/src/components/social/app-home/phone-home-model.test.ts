@@ -291,12 +291,13 @@ test("the ticker shows a return only for the exact curve sell, never another tra
   assert.equal(tickerTrade({ ...fill, venue: "bluefin" }, names)?.sellReturn, undefined);
 });
 
-test("Positions says what the coins are worth without the dust, holds its room while they load and hides with the balances", () => {
+test("Positions says what every coin in it is worth, holds its room while they load and hides with the balances", () => {
   type Input = Parameters<typeof positionsWorth>[0];
   const coins = [{ value_usd: "1200.4" }, { value_usd: "88.6" }, { value_usd: "0.04" }, { value_usd: null }] as unknown as Input["coins"];
   const wallet = { coins, hidden: false, holdingsCurrent: true, holdingsMessage: undefined, state: { status: "ready", summary: {} } } as unknown as Input;
   assert.equal(positionsWorth(wallet), "$1.3K*", "one coin has no price");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3) }), "$1.3K");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(2, 3) }), "$0.04", "its row says so too");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(3) }), undefined, "nothing priced is unknown, not $0");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), hidden: true }), "••••");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), holdingsCurrent: false }), "$1.3K*", "a balance newer than the coins: they may be sold");

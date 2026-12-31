@@ -32,7 +32,7 @@ const walletAt = (checkpoint: string) => ({
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier !== "../use-trading-portfolio" || !context.parentURL?.endsWith("/use-portfolio.tsx")) return next(specifier, context);
-    const stub = `const held = { accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: ${JSON.stringify(walletAt("9"))}, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} };
+    const stub = `const held = { accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: ${JSON.stringify(walletAt("9"))}, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() { globalThis.askedAgain?.(); } };
       export const useHomeWalletPortfolio = () => held;
       export const homeWallet = (address) => ({ address, label: "me" });`;
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
@@ -56,7 +56,7 @@ function repeatOnMockedTime(t: TestContext) {
 
 const START = 1_800_000_000_000;
 /** Home with rows that trade. `answer` is the server's to each full wallet read; `reads` are the seconds they were asked at. */
-async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio) {
+async function home(t: TestContext, answer: () => Response, older?: SocialPortfolio, filterPositions = false) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: START });
   repeatOnMockedTime(t);
   const reads: number[] = [];
@@ -72,7 +72,7 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
   const quickBuys = createQuickBuys();
   const seen: { portfolio?: Portfolio } = {};
   function Home() {
-    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true, rowTrades: true });
+    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true, rowTrades: true, filterPositions });
     useLayoutEffect(() => { seen.portfolio = portfolio; });
     return null;
   }
@@ -132,6 +132,28 @@ test("a total counted at the read's own prices is starred once they are two minu
   assert.equal(positionsWorth(seen.portfolio!), "$42");
   await pass(4);
   assert.equal(positionsWorth(seen.portfolio!), "$42*", "no live price took over");
+});
+
+test("a row in Positions says no worth and no gain once the price behind them is two minutes old, and stays where it was", async (t) => {
+  const wallet = walletAt("9");
+  const { pass, seen } = await home(t, () => Response.json({
+    ...wallet, coins: [{ ...wallet.coins[0], value_usd: "42.00", basis_usd: "50.00", pnl_usd: "-8.00", basis_complete: true }], prices_as_of_ms: START - 20_000,
+  }));
+  await pass(98);
+  assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 42, worth: "$42.00", gain: { dir: "down", text: "\u2212$8.00" } });
+  await pass(4);
+  assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 42, worth: "", gain: null });
+});
+
+test("Positions on screen reads the wallet again before those prices are too old", async (t) => {
+  const asked: number[] = [];
+  Object.assign(globalThis, { askedAgain: () => asked.push((Date.now() - START) / 1_000) });
+  t.after(() => { Reflect.deleteProperty(globalThis, "askedAgain"); });
+  const wallet = walletAt("9");
+  const answer = () => Response.json({ ...wallet, coins: [{ ...wallet.coins[0], value_usd: "0.04" }], prices_as_of_ms: Date.now() });
+  const { pass } = await home(t, answer, undefined, true);
+  await pass(70);
+  assert.deepEqual(asked, [61], "a minute after the first second's read, and once for it");
 });
 
 test("an answered wallet read behind the summary is asked again every five seconds until it catches up", async (t) => {
