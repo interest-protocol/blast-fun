@@ -178,7 +178,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept, sure);
     const layers = merged.filter(trade => layerShown(trade, isOwnTrade(trade, own, callsign), isFollowed(trade), { own: showOwn, dev: showDev, all: enabled }));
     const marks = filterPersonTrades(layers, min, own, callsign);
-    return { ...marks, shown: withTrader(marks.shown, open) };
+    return { ...marks, shown: withTrader(marks.shown, open, merged) };
   }, [any, open, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, sure, kept, min, own, callsign]);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
   const { hidden, unsized } = sized ?? NOT_SIZED;

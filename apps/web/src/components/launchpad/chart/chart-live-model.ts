@@ -8,6 +8,7 @@ import { CANDLE_INTERVALS, TRADE_PAGE, candleBucketStart, candleIntervalMs, comp
 
 import type { StreamChartPage } from "./chart-client.ts";
 import { tradedAtPrice, type ChartCandle, type ChartRequest } from "./chart-model.ts";
+import { cropPage, higher, joinInterval, lower, sumUsd, tradedRange } from "./join-candles.ts";
 
 /** Source progress expires independently of transport liveness or the age of the last swap. */
 export function chartPriceRemaining(provenance: Provenance, now: number): number {
@@ -75,58 +76,12 @@ export function sameChartMigration(left: MigrationMarker, right: MigrationMarker
   return right !== null && left.cursor === right.cursor && left.timestampMs === right.timestampMs && left.curvePoolKey === right.curvePoolKey && left.venuePoolKey === right.venuePoolKey;
 }
 
-function sumDollars(left: string, right: string): string {
-  const atoms = (value: string) => {
-    const [whole, fraction = ""] = value.split(".");
-    return BigInt(whole + fraction.padEnd(18, "0"));
-  };
-  const sum = (atoms(left) + atoms(right)).toString().padStart(19, "0");
-  const fraction = sum.slice(-18).replace(/0+$/, "");
-  return sum.slice(0, -18) + (fraction ? `.${fraction}` : "");
-}
-
-type Paid = Pick<Candle, "volumeUsd" | "volumeQuote">;
-
-/** The dollars of a candle or a trade. Money that moved for no dollars at all had no rate when it was recorded. */
-const knownUsd = ({ volumeUsd, volumeQuote }: Paid) => volumeUsd !== null && volumeQuote > 0n && !/[1-9]/.test(volumeUsd) ? null : volumeUsd;
-
-/** The dollars of two together: only when both have them, as a part of the sum would draw the price too low. One that took no money needs none. */
-export function sumUsd(left: Paid, right: Paid): string | null {
-  const [earlier, later] = [knownUsd(left), knownUsd(right)];
-  if (earlier === null && left.volumeQuote === 0n) return later;
-  if (later === null && right.volumeQuote === 0n) return earlier;
-  return earlier === null || later === null ? null : sumDollars(earlier, later);
-}
-
 function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): void {
   const at = candles.findIndex((item) => item.bucketStart === candle.bucketStart);
   if (at >= 0) candles[at] = candle;
   else if (!candles.length || candle.bucketStart > candles.at(-1)!.bucketStart) candles.push(candle);
   else if (request.from === undefined || candle.bucketStart >= request.from) throw new ChartBackfillRequired("closed candle is missing from the loaded history");
 }
-
-/** A shorter candle the server closed, inside one joined from several: the joined one reaches as far, and ends where its last part does. */
-function closePart(candles: ChartCandle[], part: Candle, interval: NativeCandleInterval, page: StreamChartPage): void {
-  const bucketStart = candleBucketStart(page.interval, part.bucketStart);
-  const at = candles.findIndex((item) => item.bucketStart === bucketStart);
-  const joined = candles[at];
-  if (!joined) {
-    if (part.trades > 0 && candles.length && bucketStart > candles.at(-1)!.bucketStart) throw new ChartBackfillRequired("closed candle is missing from the loaded history");
-    return;
-  }
-  const high = higher(joined.high, part.high), low = lower(joined.low, part.low);
-  const last = part.bucketStart + candleIntervalMs(interval) === bucketStart + candleIntervalMs(page.interval);
-  const close = last ? part.close : joined.close;
-  if (high === joined.high && low === joined.low && close === joined.close) return;
-  candles[at] = { ...joined, high, low, close, ...(joined.traded && { traded: { high: higher(joined.traded.high, part.high), low: lower(joined.traded.low, part.low) } }) };
-}
-
-const higher = (a: string, b: string) => comparePrices(a, b) > 0 ? a : b;
-const lower = (a: string, b: string) => comparePrices(a, b) < 0 ? a : b;
-
-/** What a candle's trades reached, as far as it says: apart from the open it took from the one before, when it knows that. */
-export const tradedRange = ({ traded, trades, close, high, low }: ChartCandle): Readonly<{ high: string; low: string }> =>
-  traded ?? (trades === 1 ? { high: close, low: close } : { high, low });
 
 /** Whether a candle must say what its trades reached: less than it is drawn over, or as far as its open, when one is known to have paid that price. */
 const tellsMore = (traded: Readonly<{ high: string; low: string }>, { open, high, low }: Pick<Candle, "open" | "high" | "low">, paidOpen: boolean) =>
@@ -298,13 +253,29 @@ function applyLiveTrade(page: StreamChartPage, tape: readonly PoolTrade[], trade
   return { ...page, liveTrades, candles, truncated: page.truncated || liveTrades.length === TRADE_PAGE.max };
 }
 
-/** Writes a trade or a closed candle into `candles`. False for a candle size this chart is not made of. */
-function addFrame(candles: Candle[], frame: Extract<ChartFrame, { type: "trade" | "candle_closed" }>, page: StreamChartPage, request: ChartRequest): boolean {
-  if (frame.type === "trade") addTrade(candles, frame.trade, page.interval, request);
-  else if (frame.interval === page.interval) closeCandle(candles, frame.candle, request);
-  else if (frame.interval === sourceCandleInterval(page.interval)) closePart(candles, frame.candle, frame.interval, page);
-  else return false;
-  return true;
+type CandleFrame = Extract<ChartFrame, { type: "trade" | "candle_closed" }>;
+
+/** `candles` of `interval` with a trade or a closed candle in them. */
+function withFrame<T extends Candle>(held: readonly T[], frame: CandleFrame, interval: CandleInterval, request: ChartRequest): Candle[] {
+  const candles: Candle[] = [...held];
+  if (frame.type === "trade") addTrade(candles, frame.trade, interval, request);
+  else closeCandle(candles, frame.candle, request);
+  for (let index = 1; index < candles.length; index++) {
+    if (candles[index].open !== candles[index - 1].close) throw new ChartBackfillRequired("authoritative close changed the next open");
+  }
+  return candles;
+}
+
+/** The same for a page of joined candles: its parts take the frame, and the one candle they make is made again from them. */
+function applyToParts(page: StreamChartPage, held: readonly Candle[], frame: CandleFrame, request: ChartRequest): StreamChartPage {
+  const bucketStart = candleBucketStart(page.interval, frame.type === "trade" ? frame.trade.timestampMs : frame.candle.bucketStart);
+  const first = page.candles[0];
+  if (frame.type === "candle_closed" && first && bucketStart < first.bucketStart) return page;
+  const parts = withFrame(held, frame, sourceCandleInterval(page.interval), request);
+  const [joined] = joinInterval(parts.filter((part) => candleBucketStart(page.interval, part.bucketStart) === bucketStart), page.interval);
+  if (!joined) return page;
+  const at = page.candles.findIndex((candle) => candle.bucketStart === bucketStart);
+  return trimChartPage({ ...page, parts }, at < 0 ? [...page.candles, joined] : page.candles.with(at, joined), request);
 }
 
 /** Apply ordered, previously unseen frames after the HTTP checkpoint fence. No gap filling. */
@@ -318,15 +289,14 @@ export function applyChartFrame(page: StreamChartPage, frame: ChartFrame, reques
     throw new ChartBackfillRequired("trade crosses the committed migration");
   }
   if (page.liveTrades && frame.type === "trade") return applyLiveTrade(page, page.liveTrades, frame.trade, request);
-  const candles = [...page.candles];
-  if (!addFrame(candles, frame, page, request)) return page;
-  for (let index = 1; index < candles.length; index++) {
-    if (candles[index].open !== candles[index - 1].close) throw new ChartBackfillRequired("authoritative close changed the next open");
-  }
-  return trimChartPage(page, candles, request);
+  const source = sourceCandleInterval(page.interval);
+  if (frame.type === "candle_closed" && frame.interval !== source) return page;
+  if (page.parts) return applyToParts(page, page.parts, frame, request);
+  if (frame.type === "candle_closed" && source !== page.interval) throw new ChartBackfillRequired("the parts of this candle are not held");
+  return trimChartPage(page, withFrame(page.candles, frame, page.interval, request), request);
 }
 
 function trimChartPage(page: StreamChartPage, candles: readonly Candle[], request: ChartRequest): StreamChartPage {
   const kept = candles.filter((candle) => request.from === undefined || candle.bucketStart >= request.from).slice(-(request.limit ?? 2000));
-  return { ...page, candles: kept, ...(request.capped && kept.length < candles.length && { truncated: true }) };
+  return { ...cropPage(page, kept), ...(request.capped && kept.length < candles.length && { truncated: true }) };
 }
