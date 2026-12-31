@@ -283,7 +283,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
       const tabs = await box("[data-coin-table-tabs]");
-      assert.equal(Math.round(tabs.y - before.y - before.height), 20, "reserve one compact feed warning above the dock and its tabs");
+      assert.equal(Math.round(tabs.y - before.y - before.height), 44, "only the candle sizes stand between the plot and the dock with its tabs: a warning is over the plot");
     }
     if (frame === "tablet") {
       const feed = page.locator("[data-plot-status]").first();

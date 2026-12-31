@@ -1436,6 +1436,14 @@ function useDesktopPlotFit(chart: RefObject<HTMLDivElement | null>, plot: RefObj
   }, [chart, plot, phone, stacked]);
 }
 
+/** What a warning takes from the first screen: nothing where it stands over the plot. A phone's plot already leaves one line. */
+function statusRoom(status: Element | null, lineKept: boolean): number {
+  if (!status) return 0;
+  const { position, minBlockSize } = getComputedStyle(status);
+  if (position === "absolute") return 0;
+  return Math.max(0, status.getBoundingClientRect().height - (lineKept ? Number.parseFloat(minBlockSize) || 0 : 0));
+}
+
 function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: RefObject<HTMLDivElement | null>, plot: RefObject<HTMLDivElement | null>) {
   const phone = usePhoneLayout();
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
@@ -1467,9 +1475,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       // A lazy canvas replaces an equal-height placeholder without resizing the stage.
       // Measure the status directly so a warning already present at mount still fits.
       const row = below();
-      const reserved = status && row ? Number.parseFloat(getComputedStyle(status).minBlockSize) || 0 : 0;
-      const after = Math.max(0, (row ?? lastRow).getBoundingClientRect().bottom - plotBounds.bottom)
-        + Math.max(0, (status?.getBoundingClientRect().height ?? 0) - reserved);
+      const after = Math.max(0, (row ?? lastRow).getBoundingClientRect().bottom - plotBounds.bottom) + statusRoom(status, row !== null);
       frame.style.setProperty(property, `${Math.round(before + bar + bottom + after)}px`);
     };
     // A height write inside the observer can resize the observed plot again

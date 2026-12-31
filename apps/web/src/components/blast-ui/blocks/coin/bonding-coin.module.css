@@ -1385,9 +1385,11 @@
   @media (min-width: 761px) and (pointer: fine) {
     .marketChart:has(.terminalHeader [data-recent-coins], .chartActions [data-recent-coins]) { --coin-history-height: 2.5rem; }
   }
+  /* The room of the page's own rows until they land. The server draws a wide chart's row, which is lower than what a phone and a tablet have there. */
   .marketChart:has(.terminalHeader):not(:has(.chartActions)) [data-compact-chart]:not(dialog *) {
-    margin-block-end: calc(3rem + var(--coin-history-height, 0px));
+    margin-block-end: calc(3rem + var(--coin-row-rest, 1.1875rem) + var(--coin-history-height, 0px));
   }
+  @media (max-width: 760px) { .marketChart { --coin-row-rest: .5rem; } }
   .chartActions { position: relative; padding: .25rem .5rem 0; min-inline-size: 0; }
   /* Both panels float over the bottom of the plot. Opening one never resizes the canvas. */
   .marketChart [data-coin-panel]:where(:not(dialog *)) {
