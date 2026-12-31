@@ -2,7 +2,7 @@ import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, toHex } from "@mysten/sui/utils";
 import { z } from "zod";
-import { AFTERMATH_DAO_SWAP_CALL } from "../sponsor/aftermath-dao.ts";
+import { AFTERMATH_DAO_PACKAGES, AFTERMATH_DAO_SWAP_CALL } from "../sponsor/aftermath-dao.ts";
 import { SWAP_CONTEXT, SWAP_OUTPUT } from "../sponsor/cetus-router.ts";
 import type { FrontendFeePolicy } from "./contracts.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -91,8 +91,8 @@ function cetusSuffixDao(
   return preceding;
 }
 
-function isReviewedDaoSwap(ptb: Ptb, dao: MoveCall, policy: FrontendFeePolicy): boolean {
-  if (dao.package !== policy.aftermath_package ||
+function isReviewedDaoSwap(ptb: Ptb, dao: MoveCall): boolean {
+  if (!AFTERMATH_DAO_PACKAGES.some((reviewed) => reviewed === dao.package) ||
       target(dao) !== AFTERMATH_DAO_SWAP_CALL.target ||
       dao.arguments.length !== AFTERMATH_DAO_SWAP_CALL.argumentCount ||
       dao.typeArguments.length !== AFTERMATH_DAO_SWAP_CALL.typeArgumentCount) return false;
@@ -114,7 +114,7 @@ function aftermathOutput(
   if (!call) return;
   const direct = target(call) === AFTERMATH_DAO_SWAP_CALL.target;
   const dao = direct ? call : cetusSuffixDao(ptb, index, call, policy);
-  if (!dao || !isReviewedDaoSwap(ptb, dao, policy)) return;
+  if (!dao || !isReviewedDaoSwap(ptb, dao)) return;
   return direct ? dao.typeArguments[2] : call.typeArguments[0];
 }
 
