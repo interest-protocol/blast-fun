@@ -4,9 +4,11 @@ import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 /**
  * - `none`: the Authorization header is not read;
  * - `optional`: a valid Privy token or wallet session gives the caller, anything else is anonymous;
+ * - `if_sent`: no session is anonymous, but one that was sent and does not check out is refused, for an answer that
+ *   depends on who must not see it;
  * - `account`: a valid Privy token or wallet session is required (`unauthorized` otherwise).
  */
-export type SocialAuthMode = "none" | "optional" | "account";
+export type SocialAuthMode = "none" | "optional" | "if_sent" | "account";
 
 /**
  * - `none`: the Blast Account is not loaded;

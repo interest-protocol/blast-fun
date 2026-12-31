@@ -1,4 +1,4 @@
-import type { CoinThesisEligibility, CoinThesisReason, CoinThesisSharedStamp, CoinThesisStamp, ThesisCard, ThesisFeed } from "@blast/core/web/contracts/coin-theses.ts";
+import type { CoinThesisEligibility, CoinThesisReason, CoinThesisSharedStamp, CoinThesisStamp, ThesisCard, ThesisFeed, ThesisHoldings } from "@blast/core/web/contracts/coin-theses.ts";
 import type { HomeHolderPosition, HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 
 export const LISTED_COIN = `0x${"c4".repeat(32)}::manifest::MANIFEST`;
@@ -36,8 +36,14 @@ export const THESES: readonly ThesisCard[] = [
   thesisCard(4, "reserved", { name: "Reserved", hoursAgo: 26, text: "Not sharing my size on this one.", position: null }),
 ];
 
+/** A list that says nobody's position: a page takes them from the private read. */
 export function thesisFeed(theses: readonly ThesisCard[] = THESES, nextCursor: string | null = null): ThesisFeed {
-  return { theses: [...theses], next_cursor: nextCursor };
+  return { theses: theses.map((card) => ({ ...card, position: null })), next_cursor: nextCursor };
+}
+
+/** What the private read says of those theses. */
+export function thesisHoldings(theses: readonly ThesisCard[] = THESES, holdings: ThesisHoldings["holdings"] = {}): ThesisHoldings {
+  return { positions: Object.fromEntries(theses.flatMap(({ thesis_id, position }) => position ? [[thesis_id, position]] : [])), holdings };
 }
 
 export function thesisEligibility(reason: CoinThesisReason, stamp: CoinThesisStamp | null = reason === "holds" ? thesisStamp(12_400_000) : reason === "traded" ? thesisStamp(0) : null): CoinThesisEligibility {

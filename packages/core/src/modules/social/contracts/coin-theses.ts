@@ -19,6 +19,11 @@ import { socialUuidSchema } from "./primitives.ts";
  *   `THESES_TOP_POOL` of the last 30 days, or of any age on one coin. With `author` and no `coin`, `record`.
  * - `GET /api/social/me/home/theses?coin=&before=`: account required, bucket `social_read`, private: `new` from the
  *   accounts the caller follows, over every coin or one.
+ * - `GET /api/social/home/theses/holdings?theses=<id>,<id>&only=positions`: authentication optional, bucket
+ *   `social_read`, private and never cached: what each author did since the post, has in the coin and made on it
+ *   (`thesisHoldingsSchema`), for at most `THESIS_HOLDINGS_MAX` theses. Each answer asks anew who shares it, and leaves
+ *   out an author who has blocked the reader, so a page shows a position from here and not from a list's `position`,
+ *   which is one answer for everybody. `only=positions` leaves `holdings` empty, for a page that doesn't show them.
  * - `DELETE /api/social/me/home/theses/{thesis_id}`: the author takes the words down (`204`). They are never
  *   edited, and the result stays on the record.
  * - `POST /api/social/home/theses/{thesis_id}/reports { reason? }`: as a why's report (`contracts/whys.ts`).
@@ -50,6 +55,8 @@ import { socialUuidSchema } from "./primitives.ts";
  */
 export const SOCIAL_COIN_THESES_PATH = "/api/social/home/theses";
 export const SOCIAL_COIN_THESES_ROUTE = `GET ${SOCIAL_COIN_THESES_PATH}`;
+export const SOCIAL_THESIS_HOLDINGS_PATH = "/api/social/home/theses/holdings";
+export const SOCIAL_THESIS_HOLDINGS_ROUTE = `GET ${SOCIAL_THESIS_HOLDINGS_PATH}`;
 export const SOCIAL_COIN_THESIS_ELIGIBILITY_PATH = "/api/social/me/home/theses/eligibility";
 export const SOCIAL_COIN_THESIS_ELIGIBILITY_ROUTE = `GET ${SOCIAL_COIN_THESIS_ELIGIBILITY_PATH}`;
 export const SOCIAL_COIN_THESIS_CREATE_PATH = "/api/social/me/home/theses";
@@ -183,9 +190,9 @@ export const thesisPositionSchema = z.object({
 export type ThesisPosition = Readonly<z.infer<typeof thesisPositionSchema>>;
 
 /**
- * What the author has in the coin now, on one coin's list only and only beside a `position`: a private one says nothing
- * here either. The browser values the balance at its live price. The profit is over all their trades of the coin, sold
- * and still held together; null while any of it is unknown.
+ * What the author has in the coin now, only beside a `position`: a private one says nothing here either. The browser
+ * values the balance at its live price. The profit is over all their trades of the coin, sold and still held together;
+ * null while any of it is unknown.
  */
 export const thesisHoldingSchema = z.object({
   balance_atoms: atoms,
@@ -193,6 +200,15 @@ export const thesisHoldingSchema = z.object({
   profit_bps: z.number().int().nullable(),
 });
 export type ThesisHolding = Readonly<z.infer<typeof thesisHoldingSchema>>;
+
+/** The most theses one request asks for: the longest list, Top. */
+export const THESIS_HOLDINGS_MAX = 50;
+/** By thesis id. One that is missing is not shared with this reader. A server without `positions` says them in its lists. */
+export const thesisHoldingsSchema = z.object({
+  positions: z.record(socialUuidSchema, thesisPositionSchema).optional(),
+  holdings: z.record(socialUuidSchema, thesisHoldingSchema),
+});
+export type ThesisHoldings = Readonly<z.infer<typeof thesisHoldingsSchema>>;
 
 /**
  * A thesis as every page shows it. `posted` is the coin's price and market cap at the post, for a private position
@@ -216,7 +232,6 @@ export const thesisCardSchema = z.object({
   posted: z.object({ price_usd: decimal.nullable(), market_cap_usd: decimal.nullable() }),
   likes: millis,
   position: thesisPositionSchema.nullable(),
-  holding: thesisHoldingSchema.nullable().optional(),
 });
 export type ThesisCard = Readonly<z.infer<typeof thesisCardSchema>>;
 
@@ -251,6 +266,8 @@ export function socialThesisFeedPath(feed: ThesisFeedOrder, options: Readonly<{ 
   for (const key of ["coin", "author", "before"] as const) if (options[key]) params.set(key, options[key]);
   return `${SOCIAL_COIN_THESES_PATH}?${params.toString()}`;
 }
+
+export const socialThesisHoldingsPath = (thesisIds: readonly string[], only?: "positions") => `${SOCIAL_THESIS_HOLDINGS_PATH}?${new URLSearchParams({ theses: thesisIds.join(), ...(only && { only }) }).toString()}`;
 
 export function socialThesesFollowingPath({ coin, before }: Readonly<{ coin?: string; before?: string }> = {}): string {
   const params = new URLSearchParams({ ...(coin && { coin }), ...(before && { before }) });
