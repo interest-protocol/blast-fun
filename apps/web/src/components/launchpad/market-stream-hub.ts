@@ -438,6 +438,8 @@ function upstreamStatus(connection: Connection, state: unknown): boolean {
   switch (state) {
     case "recovering":
       connection.upstream = "recovering";
+      // Trades may be missed until the relay is back: a screen that comes now waits for new stats. The others keep what they show.
+      for (const pool of [...connection.pools.values(), ...connection.leaving.values()]) pool.stats = undefined;
       return true;
     case "stale":
       if (connection.upstream === "ok") connection.upstream = "stale";

@@ -1793,6 +1793,35 @@ test("a presale left while its set is in flight keeps its pong; wanted back afte
   assert.equal(s.sources.length, 1);
 });
 
+// This fails if stats from before the relay lost its upstream reach a screen that comes later, or if an open screen is told to clear.
+test("stats from before the relay lost its upstream reach no later screen, and the next ones reach them all", async () => {
+  const s = setup();
+  const [first, late, back]: unknown[][] = [[], [], []];
+  const watch = (pool: string, seen: unknown[]) => s.hub.subscribe({ pools: [pool], expected, listener: { ...watcher().listener, stats: (frame) => seen.push(frame.holders) } });
+  const stats = (pool: string, checkpoint: number) => ({
+    type: "coin_stats", coin: `0x${(pool === CURVE ? "44" : "55").repeat(32)}::meme::MEME`, pool_key: pool, checkpoint, timestamp_ms: NOW + checkpoint,
+    cursor: `${checkpoint}:0:0:0`, provenance: wireProvenance(checkpoint), holders: checkpoint, price: "0.5",
+  });
+  watch(CURVE, first);
+  const left = watch(VENUE, []);
+  await settle();
+  s.source().hello();
+  s.source().fence(10);
+  s.source().fence(10, VENUE);
+  s.source().emit("stats", stats(CURVE, 20));
+  s.source().emit("stats", stats(VENUE, 20));
+  left.stop();
+  await settle();
+  s.source().emit("status", { state: "recovering" });
+  watch(CURVE, late);
+  watch(VENUE, back);
+  await settle();
+  assert.deepEqual([first, late, back], [[20], [], []]);
+  s.source().emit("status", { state: "fresh" });
+  s.source().emit("stats", stats(CURVE, 21));
+  assert.deepEqual([first, late], [[20, 21], [21]]);
+});
+
 // This fails if a pool that comes back from `leaving` replays stats older than the socket already sent.
 test("a pool away in leaving keeps its newest stats, and a screen that brings it back gets those", async () => {
   const s = setup();
