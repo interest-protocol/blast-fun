@@ -106,7 +106,8 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
  *
  * A 401 and a sign-out take them away at once: they were told to somebody who is not here any more.
  *
- * The viewer's own new thesis keeps the position its post was answered with until this read has one for it.
+ * The viewer's own new thesis keeps the position its post was answered with until this read first has one for it. From
+ * then on only this read speaks of it: an answer that leaves it out later brings the first word back to nobody.
  *
  * One exception, while the API is older than the route and refuses it: the list's own word stands, as long after
  * `listedAtMs` and after the last such refusal. It goes with the first release of that API.
@@ -127,11 +128,14 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
     queryKey,
     queryFn: async ({ signal }): Promise<Told> => {
       try {
-        return { answer: await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal), asked: new Set(ids), atMs: Date.now() };
+        const answer = await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal);
+        const posted = client.getQueryData<OwnTheses>(queryKeys.me.ownTheses(scope))?.posted?.card.thesis_id;
+        if (posted && answer?.positions?.[posted]) dropPostedPosition(client, scope);
+        return { answer, asked: new Set(ids), atMs: Date.now() };
       } catch (error) {
         if (error instanceof QueryRefusal && error.httpStatus === 401) {
           client.setQueryData<Told>(queryKey, (told) => told && NOTHING_TOLD);
-          changeOwn(client, scope, (own) => own.posted ? { ...own, posted: { ...own.posted, card: { ...own.posted.card, position: null } } } : own);
+          dropPostedPosition(client, scope);
         }
         throw error;
       }
@@ -167,6 +171,10 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
 function useOwnTheses(scope: string): OwnTheses {
   return useQuery<OwnTheses>({ queryKey: queryKeys.me.ownTheses(scope), queryFn: skipToken }, useAppQueryClient()).data ?? NOTHING_YET;
 }
+
+/** Forgets the position the viewer's new thesis was posted with. */
+const dropPostedPosition = (client: QueryClient, scope: string) =>
+  changeOwn(client, scope, (own) => own.posted?.card.position ? { ...own, posted: { ...own.posted, card: { ...own.posted.card, position: null } } } : own);
 
 const changeOwn = (client: QueryClient, scope: string, change: (own: OwnTheses) => OwnTheses) =>
   client.setQueryData<OwnTheses>(queryKeys.me.ownTheses(scope), (own = NOTHING_YET) => change(own));

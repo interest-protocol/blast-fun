@@ -42,6 +42,9 @@ export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, op
 export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], bags: boolean, signal: AbortSignal): Promise<ThesisHoldings | null> {
   const asked = Array.from({ length: Math.ceil(thesisIds.length / THESIS_HOLDINGS_MAX) }, (_, n) => thesisIds.slice(n * THESIS_HOLDINGS_MAX, (n + 1) * THESIS_HOLDINGS_MAX));
   const results = await Promise.all(asked.map((ids) => callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(ids, bags ? undefined : "positions"), { method: "GET" }, thesisHoldingsSchema)));
+  // A session that ended is the one refusal that takes away what was told, so no other part may speak before it.
+  const ended = results.find((result) => result.status !== "ok" && result.httpStatus === 401);
+  if (ended) unwrapApiResult(ended);
   if (results.every((result) => result.status === "refused" && refusesRoute(result.code))) return null;
   const answers = results.map((result) => unwrapApiResult(result));
   return { positions: Object.assign({}, ...answers.map(({ positions }) => positions)), holdings: Object.assign({}, ...answers.map(({ holdings }) => holdings)) };
