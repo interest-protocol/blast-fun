@@ -11,7 +11,9 @@
 --
 -- `mission_control_order_refund` holds the transactions of both, so one transaction
 -- pays back one order, whichever it is. An order's id is its gas pool
--- reservation's, so no boost and coin name share one.
+-- reservation's, so no boost and coin name share one. `record_id` is new with every
+-- correction, so a late repeat of an older one can't undo it. Emptying the table is
+-- refused while it holds a refund: a reset script from before it would.
 --
 -- Runs before the API that reads it. Lock impact: the rules are checked under an
 -- exclusive lock, on two tables with one row per order; both waits are bounded, and
@@ -30,8 +32,20 @@ ALTER TABLE mission_control_coin_name
 CREATE TABLE mission_control_order_refund (
   order_id UUID PRIMARY KEY,
   digest TEXT NOT NULL UNIQUE CHECK (digest ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+  record_id UUID NOT NULL,
   recorded_at TIMESTAMPTZ NOT NULL
 );
+CREATE FUNCTION mission_control_keep_order_refunds() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.mission_control_order_refund) THEN
+    RAISE EXCEPTION 'the transactions that paid orders back are kept' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION mission_control_keep_order_refunds() FROM PUBLIC;
+CREATE TRIGGER mission_control_order_refund_no_truncate
+  BEFORE TRUNCATE ON mission_control_order_refund
+  FOR EACH STATEMENT EXECUTE FUNCTION mission_control_keep_order_refunds();
 REVOKE ALL ON TABLE mission_control_order_refund FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE ON TABLE mission_control_order_refund TO blast_web;
 GRANT SELECT ON TABLE mission_control_order_refund TO blast_replica;

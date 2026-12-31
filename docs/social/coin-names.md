@@ -37,12 +37,29 @@ whether it went out already.
 The website's own button marks an order refunded in one step, for money that was sent
 before. Until it is pressed, the order can still turn into a name. When its note names a
 whole transaction id, Blast checks and records that one too, and closes the order only if it
-paid the buyer.
+paid the buyer. Without one, the order stays on top of the list with
+`refund_transaction_missing: true` and a note that starts "Transaction missing", until step 3
+is done for it. Meanwhile no other refund to that buyer can be recorded.
+
+**Before the first refund is recorded,** do that for the names closed in earlier releases.
+They are on the same list, or read them with this query, which changes nothing:
+
+```sql
+SELECT o.id, o.name, o.amount_units, o.currency, o.refunded_at, o.refund_note
+  FROM mission_control_coin_name o
+ WHERE o.refunded_at IS NOT NULL AND NOT o.refund_announced
+   AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)
+ ORDER BY o.refunded_at;
+```
+
+Find each payment in the treasury's transactions. If there is none, or it paid less than the
+order cost, leave the order on the list and ask Jose.
 
 Record refunds only while every API server knows these steps: not in the middle of a release,
 and not after going back. An older API checks no transaction, and its list shows a closed
 order as refunded even when its money was never sent, so finish those refunds first. The
-recorded transactions stay in the database.
+recorded transactions stay in the database: `db:reset` keeps them, and one from an older
+checkout fails without changing anything.
 
 Unbanning a name gives it to a buyer who paid in the last seven days and was not refunded.
 Look for one before you unban. A payment nobody can confirm is settled as for

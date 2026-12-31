@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
@@ -30,25 +31,36 @@ export async function refundPayment(digest: string, owed: RefundOwed, lookup: Tr
   return received >= owed.amount ? "paid" : "not_paid";
 }
 
+/** The code for a transaction that can't be told from another refund of the same buyer. */
+export const REFUND_MISSING = "REFUND_MISSING";
 type RefundProblem = Readonly<{ status: 400 | 409 | 503; code: string; message: string }>;
 const problem = (status: RefundProblem["status"], code: string, message: string): RefundProblem => ({ status, code, message: `Nothing changed. ${message}` });
 
 type RefundRequest = Readonly<{
   id: string;
   digest: string;
-  /** The transaction recorded by mistake that this one takes the place of. A late repeat of an older request names another one, or none, and changes nothing. */
+  /** The record (`refund_record`) whose transaction was a mistake. Every correction makes a new record, so a late repeat of an older request names a record that is gone. */
   replaces?: string | undefined;
   now: Date;
 }>;
 
-/** What the transactions recorded so far say to this one: null when it can be recorded, `recorded` when it already is. */
-async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, { id, digest, replaces }: RefundRequest): Promise<RefundProblem | "recorded" | null> {
-  const { rows } = await refunds.read<{ order_id: string; digest: string }>(
-    "SELECT order_id, digest FROM mission_control_order_refund WHERE order_id = $1::uuid OR digest = $2", [id, digest]);
+/** What is known of the order, its transaction and its buyer: null when the transaction can be recorded, `recorded` when it already is. */
+async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, { id, digest, replaces }: RefundRequest, buyer: string): Promise<RefundProblem | "recorded" | null> {
+  const { rows } = await refunds.read<{ order_id: string; digest: string; record_id: string }>(
+    "SELECT order_id, digest, record_id FROM mission_control_order_refund WHERE order_id = $1::uuid OR digest = $2", [id, digest]);
   const own = rows.find((row) => row.order_id === id);
   if (own?.digest === digest) return "recorded";
-  if (own && own.digest !== replaces) return problem(409, "REFUND_RECORDED", `That refund is recorded as ${own.digest}. If that is a mistake, send this one again with it as "replaces".`);
-  if (rows.some((row) => row.order_id !== id)) return problem(400, "REFUND_USED", "That transaction is already recorded for another order's refund.");
+  if (own && own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `That refund is recorded as ${own.digest}. If that is a mistake, send this one again with "replaces": "${own.record_id}".`);
+  if (!own && replaces) return problem(409, "REFUND_NOT_RECORDED", "That refund has no transaction yet, so there is none to replace. Read the list, and check which order you meant.");
+  if (rows.length > (own ? 1 : 0)) return problem(400, "REFUND_USED", "That transaction is already recorded for another order's refund.");
+  // It may be what paid this buyer back for a name whose refund names no transaction.
+  const { rows: missing } = await refunds.read<{ id: string; name: string }>(
+    `SELECT o.id, o.name FROM mission_control_coin_name o
+      WHERE o.buyer_address = $1 AND o.refunded_at IS NOT NULL AND NOT o.refund_announced
+        AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)`, [buyer]);
+  if (missing[0] && !missing.some((order) => order.id === id)) {
+    return problem(409, REFUND_MISSING, `The same buyer was paid back for the name ${missing[0].name}, and that refund has no transaction yet. Record it first, for order ${missing[0].id}.`);
+  }
   return null;
 }
 
@@ -67,12 +79,13 @@ export async function recordRefundPayment<Owed extends RefundOwed>(
   close: (transaction: TransactionContext) => Promise<boolean> = async () => true,
 ): Promise<Readonly<{ problem: RefundProblem }> | Readonly<{ owed: Owed }> | null> {
   const label = { label: "admin.refund_sent" };
-  const order = await withTransaction(pool, async (transaction) => ({
-    owed: await owed(transaction), recorded: await refundRecorded(transaction.forModule("launchpad-refunds"), request),
-  }), label);
-  if (!order.owed) return null;
-  if (order.recorded === "recorded") return { owed: order.owed };
-  if (order.recorded) return { problem: order.recorded };
+  const order = await withTransaction(pool, async (transaction) => {
+    const found = await owed(transaction);
+    return found && { owed: found, known: await refundRecorded(transaction.forModule("launchpad-refunds"), request, found.buyer) };
+  }, label);
+  if (!order) return null;
+  if (order.known === "recorded") return { owed: order.owed };
+  if (order.known) return { problem: order.known };
   switch (await paid(request.digest, order.owed)) {
     case "unknown":
       return { problem: problem(503, "REFUND_UNCONFIRMED", "Sui doesn't show that transaction, or can't be read now. Don't send the money again: check the id, and try once more in a minute.") };
@@ -85,14 +98,14 @@ export async function recordRefundPayment<Owed extends RefundOwed>(
     const refunds = transaction.forModule("launchpad-refunds");
     // One at a time, whichever orders they are for, so what the look finds still holds at the write.
     await refunds.read("SELECT pg_advisory_xact_lock(hashtext('mission_control_order_refund'))");
-    const said = await refundRecorded(refunds, request);
-    if (said !== null) return said;
+    const known = await refundRecorded(refunds, request, order.owed.buyer);
+    if (known !== null) return known;
     if (!await close(transaction)) return "gone";
     await refunds.write(
       "mission_control_order_refund",
-      `INSERT INTO mission_control_order_refund (order_id, digest, recorded_at) VALUES ($1::uuid, $2, $3::timestamptz)
-       ON CONFLICT (order_id) DO UPDATE SET digest = EXCLUDED.digest, recorded_at = EXCLUDED.recorded_at`,
-      [request.id, request.digest, request.now],
+      `INSERT INTO mission_control_order_refund (order_id, digest, record_id, recorded_at) VALUES ($1::uuid, $2, $3::uuid, $4::timestamptz)
+       ON CONFLICT (order_id) DO UPDATE SET digest = EXCLUDED.digest, record_id = EXCLUDED.record_id, recorded_at = EXCLUDED.recorded_at`,
+      [request.id, request.digest, randomUUID(), request.now],
     );
     return null;
   }, label);

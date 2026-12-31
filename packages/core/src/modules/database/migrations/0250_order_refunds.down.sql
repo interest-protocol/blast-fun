@@ -3,6 +3,7 @@
 -- one twice: refuse while there is one. The locks come before the look, so no
 -- refund can start between the two.
 SET LOCAL lock_timeout = '3s';
+SET LOCAL statement_timeout = '3s';
 LOCK TABLE mission_control_promoted_coin, mission_control_coin_name, mission_control_order_refund IN ACCESS EXCLUSIVE MODE;
 DO $$
 BEGIN
@@ -13,5 +14,6 @@ BEGIN
   END IF;
 END $$;
 DROP TABLE mission_control_order_refund;
+DROP FUNCTION mission_control_keep_order_refunds();
 ALTER TABLE mission_control_coin_name DROP COLUMN refund_announced;
 ALTER TABLE mission_control_promoted_coin DROP COLUMN refund_started_at, DROP COLUMN refund_note;

@@ -443,7 +443,7 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
   const sent = (id: string, digest: string, replaces?: string) => post({ action: "refund_sent", promotion_id: id, digest, replaces });
   const listed = async (id: string) => {
     const { orders } = await (await route(new Request("https://blast.test/api/admin/promotions"))).json() as Readonly<{
-      orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; refund_due: boolean; refund_started_at: string | null; refund_note: string | null; refunded_at: string | null; refund_digest: string | null }>>;
+      orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; refund_due: boolean; refund_started_at: string | null; refund_note: string | null; refunded_at: string | null; refund_digest: string | null; refund_record: string | null }>>;
     }>;
     return { place: orders.findIndex((order) => order.promotion_id === id), order: orders.find((order) => order.promotion_id === id) };
   };
@@ -511,6 +511,16 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     }
     assert.deepEqual([asked[0]?.buyer, asked[0]?.coinType, asked[0]?.amount], [BUYER, SUI_COIN_TYPE, PROMOTION_DEFAULT_PRICE_MIST]);
     sui = "paid";
+    assert.equal((await sent(lost.promotion_id, THIRD_DIGEST, crypto.randomUUID())).status, 409, "there is nothing to correct yet");
+    assert.equal((await listed(lost.promotion_id)).order?.refund_due, true, "so it is still owed");
+    // The buyer was paid back for a name, and nobody recorded how: this could be that payment.
+    const { rows: [name] } = await web.query<{ id: string }>(
+      `INSERT INTO mission_control_coin_name (name, coin_key, buyer_address, amount_units, currency, price_version, days, state, refunded_at, refund_note)
+       VALUES ('paidback', $1, $2, 1, 'SUI', 'v', 365, 'expired', now(), 'returned 1 SUI') RETURNING id`, [CURVE, BUYER]);
+    const missing = await sent(lost.promotion_id, THIRD_DIGEST);
+    assert.equal(missing.status, 409);
+    assert.match(await missing.text(), new RegExp(`REFUND_MISSING.*paidback.*${name!.id}`));
+    await web.query("INSERT INTO mission_control_order_refund (order_id, digest, record_id, recorded_at) VALUES ($1::uuid, $2, gen_random_uuid(), now())", [name!.id, DIGEST]);
     assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 200);
     sui = "unknown";
     assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 200, "a lost answer can be asked for again, also while Sui can't be read");
@@ -518,16 +528,21 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.equal((await refund(other)).status, 200);
     assert.equal((await sent(other, THIRD_DIGEST)).status, 400, "one transaction pays back one order");
     assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST)).status, 409, "another one takes its place only when it is named");
-    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, SECOND_DIGEST)).status, 409);
-    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, THIRD_DIGEST)).status, 200, "a wrong transaction can be corrected");
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, crypto.randomUUID())).status, 409);
+    await web.query("UPDATE mission_control_promoted_coin SET created_at = now() WHERE id = $1::uuid", [lost.promotion_id]);
+    const record = async () => (await listed(lost.promotion_id)).order!.refund_record!;
+    const first = await record();
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, first)).status, 200, "a wrong transaction can be corrected");
     assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 409, "and a late repeat of the wrong one doesn't bring it back");
+    assert.equal((await sent(lost.promotion_id, THIRD_DIGEST, await record())).status, 200, "nor is the correction final");
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, first)).status, 409, "and its own late repeat changes nothing");
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, await record())).status, 200);
     // One transaction recorded for two orders at once: Sui has said yes to both before either is written.
     const third = "0c000000-0000-4000-8000-000000000003";
     assert.equal((await refund(third)).status, 200);
     const both = await Promise.all([sent(other, THIRD_DIGEST), sent(third, THIRD_DIGEST)]);
     assert.deepEqual(both.map(({ status }) => status).sort(), [200, 400], "it is free for its own order, and for one only");
-    await assert.rejects(web.query("INSERT INTO mission_control_order_refund VALUES (gen_random_uuid(), $1, now())", [THIRD_DIGEST]), /mission_control_order_refund_digest_key/);
-    await web.query("UPDATE mission_control_promoted_coin SET created_at = now() WHERE id = $1::uuid", [lost.promotion_id]);
+    await assert.rejects(web.query("INSERT INTO mission_control_order_refund VALUES (gen_random_uuid(), $1, gen_random_uuid(), now())", [THIRD_DIGEST]), /mission_control_order_refund_digest_key/);
     const { order: done } = await listed(lost.promotion_id);
     assert.deepEqual([done?.owes_attention, done?.refund_due, done?.refund_digest], [false, false, FOURTH_DIGEST]);
     assert.ok(done?.refunded_at);

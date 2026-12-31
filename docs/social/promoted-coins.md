@@ -44,9 +44,15 @@ to give the order a free spot, and a refund is refused.
 3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
    the refund's transaction, one transaction for each order. Blast looks it up on Sui: it has
    to have succeeded after the order was made, and to have paid the buyer at least what they
-   paid, from another wallet than theirs. This one is safe to repeat. To correct a
-   wrong transaction, send the right one with `"replaces":` the wrong one. If Sui can't be read, nothing changes: try again later,
-   and don't send the money again.
+   paid, from another wallet than theirs. This one is safe to repeat. If Sui
+   can't be read, nothing changes: try again later, and don't send the money again.
+
+To correct a wrong transaction, send the right one with `"replaces":` the `refund_record`
+from the list, or from the refusal you get without it.
+
+`REFUND_MISSING` means that the same buyer was paid back for a coin name before, and nobody
+recorded with which transaction. Record that one first, as the message says. Otherwise one
+payment could be shown for two orders.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
 enough and made after the order, passes too. So copy the id from the refund itself.

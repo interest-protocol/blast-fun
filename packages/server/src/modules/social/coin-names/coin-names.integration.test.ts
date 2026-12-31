@@ -36,6 +36,7 @@ const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
 const THIRD_DIGEST = "7vQ2mD4rKc9XbTn3WfHs6LpYgJ8uZaEe5RkNdMtBxCw1";
 const FOURTH_DIGEST = "3kLm8pQrStUvWxYz2aBcDeFgHiJ4nNoP5qRsTuVw6XyZ";
+const FIFTH_DIGEST = "6Ckm2BrnXxsSjyG5b17kQQRjoECVrts92RKXVGT8XeqS";
 
 /**
  * Coin names over a disposable database, as `blast_web`: first paid wins, one
@@ -400,7 +401,7 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
   }))).status;
   const sent = (id: string, digest: string, replaces?: string) => post("refund_sent", id, { digest, replaces });
   const list = async () => (await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as {
-    orders: { order_id: string; owes_attention: boolean; refund_due: boolean; refunded_at: string | null; refund_note: string | null; refund_digest: string | null }[];
+    orders: { order_id: string; owes_attention: boolean; refund_due: boolean; refunded_at: string | null; refund_note: string | null; refund_digest: string | null; refund_record: string | null; refund_transaction_missing: boolean }[];
   }).orders;
   const listed = async (id: string) => (await list()).find((order) => order.order_id === id);
   try {
@@ -415,8 +416,8 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
          (id, privy_did, sender, presale_id, intent, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
        SELECT id, 'did:privy:coin-names-test', $1, NULL, 'coin_name', '\\x01'::bytea, translate(lpad(substr(name, 5), 43, '9'), '0', 'A'), 1000, now(), now(), 'executed', 'success', 1
          FROM mission_control_coin_name`, [BUYER]);
-    const { rows } = await web.query<{ id: string }>("SELECT id FROM mission_control_coin_name ORDER BY created_at LIMIT 4");
-    const [oldest, second, third, fourth] = rows.map(({ id }) => id) as [string, string, string, string];
+    const { rows } = await web.query<{ id: string }>("SELECT id FROM mission_control_coin_name ORDER BY created_at LIMIT 5");
+    const [oldest, second, third, fourth, fifth] = rows.map(({ id }) => id) as [string, string, string, string, string];
     await web.query("UPDATE presale_sponsor_reservations SET digest = $2 WHERE id = $1::uuid", [oldest, DIGEST]);
 
     assert.equal(await sent(oldest, SECOND_DIGEST), 400, "it was never closed");
@@ -452,33 +453,43 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
 
     assert.equal(await post("refund", second, { note: "Jose" }), 200);
     assert.equal(await sent(second, SECOND_DIGEST), 400, "one transaction pays back one order");
-    // The admin website's button: the money went first, so nothing is due.
+    // The admin website's button: the money went first, so nothing is due, but it stays on top until a transaction shows it.
     assert.equal(await post("refunded", third, { note: "returned 1 SUI" }), 200);
     const before = await listed(third);
-    assert.deepEqual([before?.owes_attention, before?.refund_due, before?.refund_note], [false, false, "returned 1 SUI"]);
+    assert.deepEqual([before?.owes_attention, before?.refund_due, before?.refund_transaction_missing, before?.refund_note], [false, false, true, "Transaction missing: returned 1 SUI"]);
+    const order = await list();
+    assert.equal(order.findIndex(({ owes_attention: owes }) => !owes), 205);
+    assert.deepEqual(order.slice(205).map(({ refund_digest: digest }) => digest), [null, null, SECOND_DIGEST], "after all that are owed, before all others");
+    // Until then no other refund of this buyer can be recorded: one payment could be shown for both.
+    assert.equal(await sent(second, FOURTH_DIGEST), 409);
+    assert.equal(await post("refunded", fourth, { note: `returned 1 SUI, tx ${FOURTH_DIGEST}` }), 200, "the button still closes one, so nobody pays it again");
+    assert.deepEqual([(await listed(fourth))?.refund_transaction_missing, (await listed(fourth))?.refund_digest], [true, null]);
+    assert.equal(await sent(fourth, FOURTH_DIGEST), 200, "one that misses its own can be told first");
+    assert.equal(await sent(second, SECOND_DIGEST), 400);
     // The transaction can still be added, but not one that paid a boost back.
-    await web.query("INSERT INTO mission_control_order_refund VALUES (gen_random_uuid(), $1, now())", [THIRD_DIGEST]);
+    await web.query("INSERT INTO mission_control_order_refund VALUES (gen_random_uuid(), $1, gen_random_uuid(), now())", [THIRD_DIGEST]);
     assert.equal(await sent(third, THIRD_DIGEST), 400, "a boost was paid back with it");
     await web.query("UPDATE mission_control_coin_name SET currency = 'USDC' WHERE id = $1::uuid", [third]);
-    assert.equal(await sent(third, FOURTH_DIGEST), 200);
+    assert.equal(await sent(third, FIFTH_DIGEST), 200);
+    assert.equal((await listed(third))?.refund_note, "returned 1 SUI");
     assert.equal(asked.at(-1)?.coinType, USDC_COIN_TYPE, "an order from before names cost SUI is paid back in USDC");
-    // A wrong transaction can be corrected by naming it, and is free for its own order.
+    // A wrong transaction can be corrected by naming its record, and is free for its own order.
     assert.equal(await sent(third, DIGEST), 409);
-    assert.equal(await sent(third, DIGEST, FOURTH_DIGEST), 200);
+    assert.equal(await sent(third, DIGEST, (await listed(third))!.refund_record!), 200);
 
     // The button's note can name the transaction: it is checked, and the order closes only with it.
-    const returned = (digest: string) => post("refunded", fourth, { note: `returned 1 SUI, https://suivision.xyz/txblock/${digest}` });
+    const returned = (digest: string) => post("refunded", fifth, { note: `returned 1 SUI, https://suivision.xyz/txblock/${digest}` });
     assert.equal(await returned(THIRD_DIGEST), 400, "a boost's");
     for (const [answer, status] of [["not_paid", 400], ["unknown", 503]] as const) {
       sui = answer;
-      assert.equal(await returned(FOURTH_DIGEST), status, answer);
+      assert.equal(await returned(FIFTH_DIGEST), status, answer);
     }
-    assert.deepEqual([(await listed(fourth))?.owes_attention, (await listed(fourth))?.refunded_at], [true, null], "it is still owed");
+    assert.deepEqual([(await listed(fifth))?.owes_attention, (await listed(fifth))?.refunded_at], [true, null], "it is still owed");
     sui = "paid";
-    assert.equal(await returned(FOURTH_DIGEST), 200);
-    const named = await listed(fourth);
-    assert.deepEqual([named?.owes_attention, named?.refund_due, named?.refund_digest], [false, false, FOURTH_DIGEST]);
-    assert.equal(await sent(second, FOURTH_DIGEST), 400, "and it pays back no other order");
+    assert.equal(await returned(FIFTH_DIGEST), 200);
+    const named = await listed(fifth);
+    assert.deepEqual([named?.owes_attention, named?.refund_due, named?.refund_transaction_missing, named?.refund_digest], [false, false, false, FIFTH_DIGEST]);
+    assert.equal(await sent(second, FIFTH_DIGEST), 400, "and it pays back no other order");
   } finally {
     await web.end();
     await database.drop();

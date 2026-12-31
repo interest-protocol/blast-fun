@@ -38,7 +38,7 @@ const pullSchema = z.strictObject({ promotion_id: z.uuidv4(), reason: text });
 /** `note` is for operators: who sends the refund and why. The buyer never sees it. */
 const refundSchema = z.strictObject({ action: z.literal("refund"), promotion_id: z.uuidv4(), note: text });
 const digest = z.string().refine(isValidTransactionDigest);
-const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest, replaces: digest.optional() });
+const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest, replaces: z.uuidv4().optional() });
 const actionSchema = z.union([refundSchema, refundSentSchema, pullSchema]);
 
 function invalid(message: string) {
@@ -57,7 +57,7 @@ async function list(pool: Pool): Promise<Response> {
     id: string; coin_key: string; buyer_address: string; amount_mist: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; pulled_reason: string | null;
     payment_state: string | null; payment_status: string | null; owed: boolean;
-    refund_started_at: Date | null; refund_note: string | null; refunded_at: Date | null; refund_digest: string | null;
+    refund_started_at: Date | null; refund_note: string | null; refunded_at: Date | null; refund_digest: string | null; refund_record: string | null;
   }>(
     // An order whose payment succeeded but never became a day is money we owe
     // somebody, and it does not age out of this list: a hundred newer orders
@@ -72,7 +72,7 @@ async function list(pool: Pool): Promise<Response> {
     // -- which the route would have turned into "promotions are unavailable".
     `SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.state, o.digest,
             o.started_at, o.ends_at, o.pulled_reason,
-            o.refund_started_at, o.refund_note, f.recorded_at AS refunded_at, f.digest AS refund_digest,
+            o.refund_started_at, o.refund_note, f.recorded_at AS refunded_at, f.digest AS refund_digest, f.record_id AS refund_record,
             r.state AS payment_state, r.effects_status AS payment_status,
             ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND f.order_id IS NULL) IS TRUE) AS owed
        FROM mission_control_promoted_coin o
@@ -113,6 +113,8 @@ async function list(pool: Pool): Promise<Response> {
       refund_note: row.refund_note,
       refunded_at: row.refunded_at?.toISOString() ?? null,
       refund_digest: row.refund_digest,
+      /** What a correction names in `replaces`. */
+      refund_record: row.refund_record,
     })),
   }, { headers: HEADERS });
 }
@@ -143,7 +145,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
     return publicJson({ error: { code: "CONTENT_TYPE_INVALID", message: "Expected JSON." } }, { status: 415, headers: HEADERS });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id and a note), or a refund_sent (promotion id and the digest, with the one it replaces to correct a mistake). Each text is 1 to 200 characters.");
+  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id and a note), or a refund_sent (promotion id and the digest, with the refund_record it replaces to correct a mistake). Each text is 1 to 200 characters.");
   const now = new Date();
   const body = parsed.data;
   if ("action" in body) return body.action === "refund" ? startRefund(pool, body, now) : recordRefund(pool, body, now, paid);
