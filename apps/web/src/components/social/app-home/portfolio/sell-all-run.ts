@@ -1,11 +1,10 @@
 import { countWords } from "@blast/core/lib/format.ts";
-import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 
-import type { SaleStop, SellAllEnd, SellAllInput, SellAllStep } from "../../trade/sell-all-send.ts";
+import type { KeptReason, SaleStop, SellAllEnd, SellAllInput, SellAllStep } from "../../trade/sell-all-send.ts";
 import { followTrade } from "../../trade/trade-settlement.ts";
 import type { QuickPay } from "../app-home-model";
 import { claimOwnTrade, dropOwnTrade } from "../own-trades.ts";
@@ -27,7 +26,7 @@ export type SellAllRun = Readonly<{
 export const showSaleStarted = ({ id, coins }: Pick<ManySale, "id" | "coins">) => showManySold({ id, coins: coins.length, status: "pending", digest: null });
 
 /** Why each coin that stayed did, by coin type, and what stopped the sale. */
-export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, TradeBatchReason>; stopped: SaleStop | null }>;
+export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, KeptReason>; stopped: SaleStop | null }>;
 
 /**
  * One press of Sell all, to its receipt. Until then its page says how it goes (`SellAllPanel`). It outlives the page it was pressed on: the shell's queue
@@ -35,7 +34,7 @@ export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, TradeBatchReaso
  */
 export async function runSellAll({ sellAll, queue, source, payout, picks, sameViewer }: SellAllRun): Promise<SellAllResult | null> {
   const { owner, address, readAt, slippageBps } = source;
-  const kept = new Map<string, TradeBatchReason>();
+  const kept = new Map<string, KeptReason>();
   // A coin already being sold on its own stays out of this sale.
   const ours = picks.filter(({ coin }) => {
     if (queue.reserve(saleKey(owner, coin.coinType))) return true;

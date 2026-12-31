@@ -7,6 +7,7 @@ export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: strin
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   balance_unavailable: "Your balance could not be checked. Refresh your wallet and try again.",
   not_sent: "Nothing was sent. Try again.",
+  storage_full: "Your browser’s storage is full. Nothing was sent.",
   account_unavailable: "Your account is unavailable. Try again.",
   account_switch_failed: "Could not switch accounts. Try again.",
   bridge_amount_invalid: "Enter a positive number like 0.01.",

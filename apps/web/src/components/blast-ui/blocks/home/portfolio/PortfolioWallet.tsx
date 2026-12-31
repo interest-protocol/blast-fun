@@ -1,12 +1,10 @@
 "use client";
 
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
-import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import clsx from "clsx";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { ChevronIcon } from "../../../Icons.tsx";
-import { IntentLink } from "../../../NavigationLink.tsx";
 import { positionOf, restorePosition, type Position } from "../../../list-restoration.ts";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../../Skeleton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
@@ -20,6 +18,7 @@ import { RollingTotal } from "../../../RollingFigure.tsx";
 import { verifiedText } from "../../../verified-text.ts";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
 import { BalancesEye } from "./BalancesEye.tsx";
+import { HoldingLink, type OpenHolding } from "./HoldingLink.tsx";
 import { SellAllButton, type SellAllOffer } from "./SellAll.tsx";
 import styles from "./PortfolioWallet.module.css";
 
@@ -64,8 +63,7 @@ export type PortfolioWalletProps = Readonly<{
   /** Nothing is read yet: every line is a stand-in. */
   loading?: boolean;
   balances: readonly PortfolioWalletBalance[];
-  /** No destination when the wallet is already over this coin. */
-  onOpenCoin?: (href: string | null, position?: Position) => void;
+  onOpenCoin?: OpenHolding;
   returnPosition?: Position;
   /** Sell all, over the coins you hold; left out when nothing can be sold. */
   sellAll?: SellAllOffer;
@@ -121,8 +119,12 @@ function WalletMove({ loading, held, outdated, today }: Readonly<{ loading: bool
   return held ? <span aria-hidden="true" className="k-delta">{"\u00a0"}</span> : null;
 }
 
+function placeInList(link: HTMLAnchorElement): Position | undefined {
+  const list = link.parentElement;
+  return list ? positionOf(list, link, list) : undefined;
+}
+
 function BalanceRow({ balance, onOpenCoin }: Readonly<{ balance: PortfolioWalletBalance; onOpenCoin: PortfolioWalletProps["onOpenCoin"] }>) {
-  const link = useRef<HTMLAnchorElement>(null);
   const content = (
     <>
       {balance.pay ? (
@@ -147,25 +149,13 @@ function BalanceRow({ balance, onOpenCoin }: Readonly<{ balance: PortfolioWallet
       </span>
     </>
   );
-  const { href, name, symbol, logo, presaleId, verified, verifiedCommunity } = balance;
+  const { href, name, symbol } = balance;
   if (!href) return <div className={kitSlots.walletBalance}>{content}</div>;
   return (
-    <IntentLink ref={link} className={kitSlots.walletBalance} data-list-row={balance.key} href={href}
-      destinationCoin={{ symbol, name: name ?? symbol, address: balance.key, logo: logo ?? null, presaleId, verified, verifiedCommunity }}
-      onNavigate={(event) => {
-        const destination = presaleId ? presalePath(presaleId) : href;
-        const path = window.location.pathname;
-        if (path === destination || path === href || path === `/coin/${balance.key}`) {
-          event.preventDefault();
-          onOpenCoin?.(null);
-          return;
-        }
-        const list = link.current?.parentElement;
-        onOpenCoin?.(destination, list ? positionOf(list, link.current, list) : undefined);
-      }}>
+    <HoldingLink className={kitSlots.walletBalance} coin={balance} href={href} onOpenCoin={onOpenCoin} place={placeInList}>
       {content}
       {name && name.toLowerCase() !== symbol.toLowerCase() ? <span className="vh">{name}</span> : null}
-    </IntentLink>
+    </HoldingLink>
   );
 }
 

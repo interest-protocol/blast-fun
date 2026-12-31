@@ -3,8 +3,9 @@ import test, { type TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
-import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { defineBlastDeployment, getBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
@@ -21,6 +22,7 @@ const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await i
 const { switchAccountSession } = await import("#web/components/social/account-selection.ts");
 const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades, unattended } = await import("./open-trade");
 const { useOpenTrade, useTradeQuestions } = await import("./use-open-trade");
+const { readOpenTrade } = await import("#web/components/social/trade/sent-trade-check.ts");
 const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
 
@@ -57,7 +59,7 @@ type Ask = (digest: string) => Promise<TradeSettlement>;
 
 const sui = ({ client }: Awaited<ReturnType<typeof lostBuy>>["fixture"]): Ask => (digest) => readTradeSettlement(client, digest);
 
-const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ask, () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
+const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ({ digest }) => ask(digest), () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
 
 async function form(t: TestContext, ask: Ask, ends: string[] = []) {
   let last: LastTrade | null = null;
@@ -85,6 +87,25 @@ test("after a reload the form knows of the lost buy: it warns, and says so once 
   await waitFor(() => page.last() === null, "the landed buy", 5_000);
   assert.deepEqual(page.ends, ["buy confirmed"]);
   assert.deepEqual(leftOpen(place), [], "and nothing is left to look for");
+});
+
+test("a lost curve buy that the wallet paid for is over once another transaction used up its coins, and not before", async (t) => {
+  const { controllers } = await lostBuy(t);
+  reload(controllers);
+  const [kept] = leftOpen(place);
+  assert.equal(kept!.lastEpoch, null, "it has no last epoch, so no time ends it");
+  const [coin] = kept!.objects!;
+  const other = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
+  let version = coin!.version;
+  const core = {
+    getObject: async () => ({ object: { version, previousTransaction: other } }),
+    getTransaction: async ({ digest }: { digest: string }) => digest === kept!.digest ? notFound(digest)
+      : { Transaction: { digest: other, checkpoint: "9", effects: { status: { success: true }, transactionDigest: other, changedObjects: [{ objectId: coin!.id, inputVersion: coin!.version }] } } },
+  };
+  const read = () => readOpenTrade({ core } as unknown as ClientWithCoreApi, kept!);
+  await assert.rejects(read(), { reason: "notFound" });
+  version = "99999";
+  assert.equal(await read(), "failed");
 });
 
 /** Lets the time pass, second by second. */
@@ -207,8 +228,8 @@ function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; sid
 /** Asks a Sui that answers each look with `answer`, through the app's own read. */
 const askSui = (answer: (digest: string) => object): Ask => (digest) =>
   readTradeSettlement({ core: { getTransaction: async () => answer(digest) } } as unknown as ClientWithCoreApi, digest);
-/** How the Sui client says that no such transaction exists. */
-const notFound = (digest: string): never => { throw new TransactionError("notFound", digest); };
+/** How the Sui client says that no such transaction exists, with what the node says of itself. */
+const notFound = (digest: string, meta: Record<string, string> = {}): never => { throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
 
 test("a trade past its time stays open while Sui does not answer or still settles it, and closes without a word once Sui does not know it", async (t) => {
   const wait = open(t, { digest: "past", side: "buy", minutes: 20 });
@@ -220,8 +241,14 @@ test("a trade past its time stays open while Sui does not answer or still settle
   await wait(120_000);
   assert.equal(page.last()?.now, "unsure", "executed, and not in a checkpoint yet");
   assert.equal(leftOpen(place).length, 1);
-  answer = notFound;
+  answer = (digest) => notFound(digest);
   await wait(240_000);
+  assert.equal(page.last()?.now, "unsure", "no time that goes by here ends it");
+  // It was kept without its last epoch, so the node's own time has to be past any that Blast's gas could give it.
+  answer = (digest) => notFound(digest, { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-timestamp-ms": String(Date.now() + 4 * 24 * 60 * 60_000) });
+  await wait(600_000);
+  assert.equal(page.last()?.now, "unsure", "nor does a node days ahead of this device");
+  await wait(4 * 24 * 60 * 60_000);
   assert.equal(page.last(), null);
   assert.deepEqual([leftOpen(place), page.ends], [[], []]);
 });

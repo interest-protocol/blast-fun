@@ -551,6 +551,19 @@ for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while
   assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [ANOTHER]);
 });
 
+test("Quick Buy never goes out beside a buy that may still go through, however old, and says which form can ask", async (t) => {
+  browserStorage(t);
+  const { wallet, world, ends, press, pass } = trader(t, "wallet");
+  // One tap looks up no end; the coin's own form does.
+  keepOpenTrade({ coin: fixtureCoinType("MOON"), address: wallet }, { digest: ANOTHER, side: "buy", sponsored: false, lastEpoch: null }, Date.now() - 9 * 24 * 60 * 60_000);
+  leaveOpenTrade(ANOTHER);
+  for (let turn = 0; turn < 3; turn += 1) {
+    press("MOON");
+    await pass(2_000);
+    assert.deepEqual([ends["buy MOON"], world.sent.length], [[{ kind: "failed", message: "Nothing was sent. Your last buy may still go through. Open the coin to check it.", repeat: true }], 0]);
+  }
+});
+
 test("a signed buy that meets another one ends at once: it never waits, so it can't leave with another wallet or an old price", async (t) => {
   browserStorage(t);
   const { wallet, world, ends, press, pass } = trader(t, "wallet");
@@ -576,7 +589,7 @@ test("a coin whose last buy may still land leaves the others of its click in pea
   await pass(2_000);
   assert.deepEqual([kinds(ends), symbols(world.requests), world.sent.length], [[["failed"], ["ok"]], [["NOVA"]], 1]);
   browserStorage(t);
-  world.sign = async () => another();
+  world.sign = async () => void another();
   press("MOON");
   press("SOL");
   await pass(2_000);
