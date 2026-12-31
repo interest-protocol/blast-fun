@@ -159,6 +159,33 @@ test("desktop: a second tab does not send a withdrawal beside the first one, and
   await root.locator(".ws-stt").filter({ hasText: "Sent" }).waitFor();
 });
 
+test("desktop: a tab that closes before it hears that a withdrawal went through leaves the next one only a look at it", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const second = { ...home, page: await home.page.context().newPage() };
+  await second.page.goto(home.page.url(), { waitUntil: "domcontentloaded" });
+  for (const tab of [home, second]) {
+    await openWallet(tab, "desktop", "Withdraw");
+    await pick(tab.page, "desktop", "sui");
+    await drawer(tab.page).locator("#ws-wd-amt").fill("3");
+    await drawer(tab.page).locator("#ws-wd-to").fill(FRIEND);
+  }
+  const sent = Promise.withResolvers<void>();
+  // Blast sends it, and its answer never reaches the page.
+  await home.page.route("**/api/presale/sponsor/*/execute", async (route) => {
+    await route.fetch();
+    sent.resolve();
+  });
+  await drawer(home.page).locator("#ws-wd-go").click();
+  await home.wallet.approve();
+  await sent.promise;
+  await home.page.close();
+
+  const root = drawer(second.page);
+  await root.locator("#ws-wd-go").click();
+  await root.locator(".ws-stt").filter({ hasText: "Sent" }).waitFor();
+  assert.equal(home.wallet.requests().length, 1, "asked after, not sent again");
+});
+
 test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;

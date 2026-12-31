@@ -2,7 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
+import { browserStorage, readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 
 import type { WithdrawResult } from "./withdraw-flow.ts";
 
@@ -11,6 +11,8 @@ export type SendReservation = Readonly<{ id: string; sendByMs: number }>;
 type Receipt = Readonly<{ requestId: string; digest: string; reservation?: SendReservation }>;
 const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
+/** When this browser first kept each send. */
+const since = new Map<string, number>();
 const unsaved = new Set<string>();
 let broadcasts = 0;
 let pendingReload: (() => void) | null = null;
@@ -38,25 +40,51 @@ const hidden = (key: string) => bytesToHex(sha256(utf8ToBytes(key)));
 const recoveryName = (key: string) => recoveryPrefix + hidden(key);
 const storageName = (key: string) => prefix + hidden(key);
 
-function recoveryValue(key: string): string | undefined {
-  if (typeof document === "undefined" || !document.cookie.includes(recoveryPrefix)) return undefined;
-  const name = recoveryName(key) + "=";
-  return document.cookie.split("; ").find((cookie) => cookie.startsWith(name))?.slice(name.length);
+/** Where a receipt can be: in the recovery cookie, for every tab, or in the tab of a page from before every tab shared it. */
+type Place = "cookie" | "local" | "session";
+type Copy = Readonly<{ place: Place; name: string; receipt: Receipt | null; stamped: boolean }>;
+
+function recoveryCookies(): string[][] {
+  try {
+    return typeof document === "undefined" ? [] : document.cookie.split("; ").filter((cookie) => cookie.startsWith(recoveryPrefix)).map((cookie) => cookie.split("="));
+  } catch {
+    // The usual storage still works when cookies cannot be read.
+    return [];
+  }
 }
 
-/** When it was first kept goes last, where an older page does not look. */
-function receiptText(key: string, { requestId, digest, reservation }: Receipt): string {
-  const [savedRequest, savedDigest, , , savedAt] = savedText(key)?.split(":") ?? [];
-  const since = savedRequest === requestId && savedDigest === digest && savedAt ? savedAt : Date.now();
-  return [requestId, digest, reservation?.sendByMs ?? "", reservation?.id ?? "", since].join(":");
+function readCopy(place: Place, name: string): Copy | null {
+  const text = place === "cookie" ? recoveryCookies().find(([kept]) => kept === name)?.[1] : readBrowserStorage(place, name);
+  if (!text) return null;
+  const [requestId, digest, sendBy, id, savedAt] = text.split(":");
+  if (!requestId || !digest || !isValidTransactionDigest(digest)) return { place, name, receipt: null, stamped: false };
+  const sendByMs = Number(sendBy);
+  const receipt = id && sendByMs > 0 ? { requestId, digest, reservation: { id, sendByMs } } : { requestId, digest };
+  since.set(sendId(receipt), Math.min(keptSince(receipt), Number(savedAt) || Infinity));
+  return { place, name, receipt, stamped: Number(savedAt) > 0 };
 }
+
+function removeCopy({ place, name }: Copy): void {
+  if (place !== "cookie") return removeBrowserStorage(place, name);
+  document.cookie = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Strict`;
+}
+
+/** The browser's copies for `key`. The oldest pages kept one under the key itself. */
+const copiesOf = (key: string): Copy[] =>
+  ([["cookie", recoveryName(key)], ["local", storageName(key)], ["session", storageName(key)], ["session", prefix + key]] as const)
+    .flatMap(([place, name]) => readCopy(place, name) ?? []);
+
+/** When it was first kept goes last, where an older page does not look. */
+const receiptText = (receipt: Receipt): string =>
+  [receipt.requestId, receipt.digest, receipt.reservation?.sendByMs ?? "", receipt.reservation?.id ?? "", keptSince(receipt)].join(":");
 
 function persistReceipts(): boolean {
   try {
     for (const key of unsaved) {
-      const value = receiptText(key, receipts.get(key)!);
-      document.cookie = `${recoveryName(key)}=${value}; Path=/; Secure; SameSite=Strict`;
-      if (recoveryValue(key) !== value) return false;
+      const name = recoveryName(key);
+      const value = receiptText(receipts.get(key)!);
+      document.cookie = `${name}=${value}; Path=/; Secure; SameSite=Strict`;
+      if (!recoveryCookies().some(([kept, text]) => kept === name && text === value)) return false;
     }
     return true;
   } catch {
@@ -85,8 +113,9 @@ export function withdrawalSwitchBlock(): WithdrawalSwitchBlock | null {
 /** Keep the original request and digest for the same withdrawal after an account reload. */
 export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   receipts.set(key, receipt);
+  since.set(sendId(receipt), keptSince(receipt));
   // Every tab has to see it: another one would send the same withdrawal beside this one.
-  if (writeBrowserStorage("local", storageName(key), receiptText(key, receipt))) unsaved.delete(key);
+  if (writeBrowserStorage("local", storageName(key), receiptText(receipt))) unsaved.delete(key);
   else {
     unsaved.add(key);
     // A refresh of the page must not lose it either.
@@ -95,36 +124,47 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   flushPendingReload();
 }
 
-/**
- * The browser's receipt comes first, because another tab may have ended the one this page knows and sent a newer one.
- * What this page knows stays known until the withdrawal ends, also when the trader clears the browser's storage.
- */
-export function readWithdrawReceipt(key: string): Receipt | null {
-  const saved = unsaved.has(key) ? null : savedReceipt(key);
-  if (saved) receipts.set(key, saved);
-  return saved ?? receipts.get(key) ?? null;
-}
-
-/** A forced wallet change may have kept a recovery cookie. Pages from before every tab shared a receipt kept it in their tab, the oldest under the key itself. */
-function savedText(key: string): string | undefined {
-  let recovered: string | undefined;
-  try {
-    recovered = recoveryValue(key);
-  } catch {
-    // The usual storage still works when cookies cannot be read.
-  }
-  return recovered ?? readBrowserStorage("local", storageName(key)) ?? readBrowserStorage("session", storageName(key)) ?? readBrowserStorage("session", prefix + key) ?? undefined;
-}
-
 /** A signed withdrawal can run for two of Sui's days at most. A receipt outlives its tab, and must not hold back an equal withdrawal for ever. */
 const KEPT_MS = 3 * 24 * 60 * 60 * 1000;
+const sendId = ({ requestId, digest }: Sent) => `${requestId}:${digest}`;
+const keptSince = (sent: Sent) => since.get(sendId(sent)) ?? Date.now();
+/** The same for every copy, this page's own included: an open tab and a new one agree. */
+const isOver = (sent: Sent) => Date.now() - keptSince(sent) > KEPT_MS;
 
-function savedReceipt(key: string): Receipt | null {
-  const [requestId, digest, sendBy, id, savedAt] = savedText(key)?.split(":") ?? [];
-  if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
-  if (savedAt && Date.now() - Number(savedAt) > KEPT_MS) return null;
-  const sendByMs = Number(sendBy);
-  return id && sendByMs > 0 ? { requestId, digest, reservation: { id, sendByMs } } : { requestId, digest };
+/**
+ * The newest receipt that still holds, because another tab may have ended the one this page knows and sent another.
+ * What this page knows stays known until the withdrawal ends or is over, also when the trader clears the browser's storage.
+ */
+export function readWithdrawReceipt(key: string): Receipt | null {
+  // One without a time is from an older page.
+  const kept = copiesOf(key).sort((one, other) => Number(other.stamped) - Number(one.stamped)).flatMap(({ receipt }) => receipt ?? []);
+  const own = receipts.get(key);
+  const known = own ? unsaved.has(key) ? [own, ...kept] : [...kept, own] : kept;
+  for (const receipt of known) if (isOver(receipt)) clearWithdrawReceipt(key, receipt);
+  const newest = known.filter((receipt) => !isOver(receipt)).sort((one, other) => keptSince(other) - keptSince(one))[0] ?? null;
+  if (newest) receipts.set(key, newest);
+  return newest;
+}
+
+/** When a viewer leaves: takes away the receipts that are over, and hides whose the others are. Those may still go through, and that wallet must not send them again. */
+export function forgetOldReceipts(): void {
+  const names = (place: "local" | "session") => {
+    try {
+      return Object.keys(browserStorage(place) ?? {}).filter((name) => name.startsWith(prefix));
+    } catch {
+      return [];
+    }
+  };
+  const copies = ([["cookie", recoveryCookies().map(([name]) => name!)], ["local", names("local")], ["session", names("session")]] as const)
+    .flatMap(([place, kept]) => kept.flatMap((name) => readCopy(place, name) ?? []));
+  for (const copy of copies) {
+    if (!copy.receipt || isOver(copy.receipt)) removeCopy(copy);
+    else if (copy.place === "session" && !copy.stamped) {
+      const own = copy.name.slice(prefix.length);
+      const isHidden = /^[0-9a-f]{64}$/.test(own);
+      if (writeBrowserStorage("session", isHidden ? copy.name : storageName(own), receiptText(copy.receipt)) && !isHidden) removeCopy(copy);
+    }
+  }
 }
 
 export type WithdrawAttempt = { key: string; requestId: string; digest: string | null; reservation?: SendReservation };
@@ -139,7 +179,7 @@ export type SentWithdrawal = WithdrawAttempt & { digest: string };
 export function withdrawAttempt(key: string, last: WithdrawAttempt | null): WithdrawAttempt {
   const receipt = readWithdrawReceipt(key);
   if (receipt) return { key, ...receipt };
-  return last?.key === key && endOf(last) === null ? { ...last } : { key, requestId: crypto.randomUUID(), digest: null };
+  return last?.key === key && endOf(last) === null && !isOver(last) ? { ...last } : { key, requestId: crypto.randomUUID(), digest: null };
 }
 
 export const STILL_SENDING = "Your earlier withdrawal is still being sent, so nothing new was sent. If this stays, close other Blast tabs and reload this page.";
@@ -189,7 +229,7 @@ export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string 
     // Known since before it was sent, and kept again, also when the trader cleared the storage or an earlier answer let it go:
     // the next press then asks once more. Not one that was sent for certain, nor over the receipt of an equal one sent since.
     const known = readWithdrawReceipt(attempt.key);
-    if (known ? isSameSend(known, attempt) : endOf(attempt) === null) saveWithdrawReceipt(attempt.key, known ?? { requestId: attempt.requestId, digest, reservation });
+    if (known ? isSameSend(known, attempt) : endOf(attempt) === null && !isOver(attempt)) saveWithdrawReceipt(attempt.key, known ?? { requestId: attempt.requestId, digest, reservation });
     return;
   }
   if (digest === null) {
@@ -206,10 +246,8 @@ type Sent = Pick<WithdrawAttempt, "requestId" | "digest">;
 /** One send. A request that was refused and sent again is another one. */
 export const isSameSend = (one: Sent | null, other: Sent): boolean => one?.requestId === other.requestId && one.digest === other.digest;
 
-/** An equal withdrawal sent since keeps its own receipt. */
-function dropReceipt(attempt: WithdrawAttempt): void {
-  if (isSameSend(readWithdrawReceipt(attempt.key), attempt)) clearWithdrawReceipt(attempt.key);
-}
+/** An equal withdrawal sent since keeps its own receipt, wherever that is. */
+const dropReceipt = (attempt: WithdrawAttempt): void => clearWithdrawReceipt(attempt.key, attempt);
 
 /** `rememberWithdrawDigest` for a window that keeps its `last` attempt: after a refusal that is the new request, also where it held a later look at the refused one. */
 export function recordDigest(last: { current: WithdrawAttempt | null }, attempt: WithdrawAttempt, digest: string | null, reservation?: SendReservation): void {
@@ -223,26 +261,23 @@ const ends = new Map<string, WithdrawResult>();
 
 /** Lets go of a withdrawal that has ended. One that was sent is over for good: `knownEnd` tells whoever still waits for it. */
 export function endWithdrawal(attempt: WithdrawAttempt, result: WithdrawResult): void {
-  if (result.status === "sent") ends.set(`${attempt.requestId}:${attempt.digest}`, result);
+  if (result.status === "sent") ends.set(sendId(attempt), result);
   dropReceipt(attempt);
 }
 
 /** That this send was sent, when this page heard so. */
-export const endOf = ({ requestId, digest }: Sent): WithdrawResult | null => ends.get(`${requestId}:${digest}`) ?? null;
+export const endOf = (sent: Sent): WithdrawResult | null => ends.get(sendId(sent)) ?? null;
 
 /** The same, when an answer that comes late says that nobody knows yet. */
 export const knownEnd = ({ requestId }: WithdrawAttempt, result: WithdrawResult): WithdrawResult | null => result.status === "pending" ? endOf({ requestId, digest: result.digest }) : null;
 
-export function clearWithdrawReceipt(key: string): void {
-  receipts.delete(key);
-  unsaved.delete(key);
-  removeBrowserStorage("local", storageName(key));
-  removeBrowserStorage("session", storageName(key));
-  removeBrowserStorage("session", prefix + key);
-  try {
-    if (recoveryValue(key)) document.cookie = `${recoveryName(key)}=; Max-Age=0; Path=/; Secure; SameSite=Strict`;
-  } catch {
-    // The usual storage has no recovery cookie to clear.
+/** Takes away every copy for `key`, or of this one send alone. */
+export function clearWithdrawReceipt(key: string, sent?: Sent): void {
+  const isIts = (receipt: Receipt | null) => !sent || isSameSend(receipt, sent);
+  for (const copy of copiesOf(key)) if (isIts(copy.receipt)) removeCopy(copy);
+  if (isIts(receipts.get(key) ?? null)) {
+    receipts.delete(key);
+    unsaved.delete(key);
   }
   flushPendingReload();
 }

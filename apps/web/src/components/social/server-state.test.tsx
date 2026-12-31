@@ -576,8 +576,11 @@ test("signing out drops every viewer read and keeps the public ones", async () =
   client.setQueryData(queryKeys.me.connections.counts("kaimoreno", "kaimoreno"), { followers: 2, following: 3 });
   client.setQueryData(queryKeys.me.connections.list("kaimoreno", "kaimoreno", "following", ""), { pages: [{ accounts: [{ callsign: "private_person", private: true }], next_cursor: null }], pageParams: [null] });
   client.setQueryData(queryKeys.presales.detail(OPEN), { presale: { presale_id: OPEN } });
+  const oldReceipt = `blast:pending-withdrawal:${"0".repeat(64)}`;
+  window.localStorage.setItem(oldReceipt, `request:4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi:::1`);
   const page = await mount(client, <SocialViewerProvider callsign="kaimoreno" getAccessToken={token} signedIn><i /></SocialViewerProvider>);
   await act(async () => page.root.render(withQueryClient(client, <SocialViewerProvider signedIn={false}><i /></SocialViewerProvider>)));
+  assert.equal(window.localStorage.getItem(oldReceipt), null, "nor a withdrawal's receipt that is over");
   assert.equal(client.getQueryData(queryKeys.me.wallet()), undefined);
   assert.equal(client.getQueryData(queryKeys.me.notifications.unread()), undefined);
   assert.equal(client.getQueryData(queryKeys.me.connections.counts("kaimoreno", "kaimoreno")), undefined);

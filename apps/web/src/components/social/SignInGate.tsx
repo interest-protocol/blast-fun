@@ -14,6 +14,7 @@ import type { HeaderSignIn } from "#web/components/blast-ui/HeaderSignIn.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
+import { forgetOldReceipts } from "./coins/withdraw-attempt.ts";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
 import { viewerLeft } from "./viewer-left.ts";
@@ -132,6 +133,7 @@ function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionI
     if (before.signedIn !== signedIn || switched || principalChanged) generation.current += 1;
     if (signedOut || switched || principalChanged) {
       viewerLeft();
+      forgetOldReceipts();
       // The first confirmed Privy principal can already have its own account query.
       const keepAccount = !signedOut && !switched && before.sessionIdentity === "" &&
         signedIn && viewerSession({ sessionIdentity }) === "privy";

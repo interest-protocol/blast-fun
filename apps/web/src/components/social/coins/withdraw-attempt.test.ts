@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, sendOnce, withdrawAttempt } from "./withdraw-attempt.ts";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+
+import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, forgetOldReceipts, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, sendOnce, withdrawAttempt } from "./withdraw-attempt.ts";
 
 test("account replacement waits for the send and its memory-only receipt", async () => {
   const submitted = Promise.withResolvers<void>();
@@ -258,6 +261,52 @@ test("a receipt is let go three days after it was first kept, however often it w
   t.mock.timers.tick(day);
   assert.equal((await newTab("third-day")).withdrawAttempt(key, null).digest, DIGEST);
   t.mock.timers.tick(1);
-  assert.equal((await newTab("later")).withdrawAttempt(key, null).digest, null);
-  clearWithdrawReceipt(key);
+  // Astra, 2026-12-31: the tab that sent it was held back for good, while a new one was free.
+  assert.equal(withdrawAttempt(key, attempt).digest, null, "the tab that sent it");
+  assert.equal((await newTab("later")).withdrawAttempt(key, null).digest, null, "and a new one");
+  rememberWithdrawDigest(attempt, DIGEST);
+  assert.deepEqual([readWithdrawReceipt(key), window.localStorage.length], [null, 0], "a late answer does not bring it back");
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 1_798_000_000_000;
+const hidden = (key: string) => bytesToHex(sha256(utf8ToBytes(key)));
+const cookieFor = (key: string, text: string) => { document.cookie = `__Host-blast_withdraw_${hidden(key)}=${text}; Path=/; Secure; SameSite=Strict`; };
+
+// Astra, 2026-12-31: the cookie was read first, whatever its age.
+test("an old recovery cookie neither hides a newer receipt nor takes it along", async (t) => {
+  await browser(t);
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  for (const [name, age] of [["over", 4 * DAY], ["still holds", DAY]] as const) {
+    const key = `viewer|wallet|usdc|6|${name}`;
+    cookieFor(key, `old:${DIGEST}:::${NOW - age}`);
+    const late = { key, requestId: "old", digest: DIGEST };
+    window.localStorage.setItem(`blast:pending-withdrawal:${hidden(key)}`, `new:${newer}:::${NOW - 1}`);
+    assert.equal(withdrawAttempt(key, null).requestId, "new", name);
+    const other = await newTab(`late-${age}`);
+    other.endWithdrawal(late, SENT);
+    assert.equal(document.cookie, "", `${name}: its own copy goes`);
+    assert.equal((await newTab(`after-${age}`)).withdrawAttempt(key, null).requestId, "new", `${name}: the newer one stays`);
+    clearWithdrawReceipt(key);
+  }
+});
+
+test("signing out takes away the receipts that are over, and keeps one that may still go through", async (t) => {
+  await browser(t);
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const [over, open, old] = ["over", "open", "old"].map((name) => `viewer|wallet|usdc|7|${name}`) as [string, string, string];
+  cookieFor(over, `cookie:${DIGEST}:::${NOW - 4 * DAY}`);
+  window.localStorage.setItem(`blast:pending-withdrawal:${hidden(over)}`, `over:${DIGEST}:::${NOW - 4 * DAY}`);
+  window.localStorage.setItem("blast:theme", "dark");
+  rememberWithdrawDigest(withdrawAttempt(open, null), DIGEST);
+  window.sessionStorage.setItem(`blast:pending-withdrawal:${old}`, `oldest:${newer}`);
+  forgetOldReceipts();
+  assert.equal(document.cookie, "");
+  assert.deepEqual(Object.keys(window.localStorage).sort(), [`blast:pending-withdrawal:${hidden(open)}`, "blast:theme"].sort());
+  assert.deepEqual(Object.keys(window.sessionStorage), [`blast:pending-withdrawal:${hidden(old)}`], "no longer names the wallet or the friend");
+  const back = await newTab("signed-in-again");
+  assert.deepEqual([back.withdrawAttempt(open, null).digest, back.withdrawAttempt(old, null).digest], [DIGEST, newer]);
+  t.mock.timers.tick(3 * DAY + 1);
+  back.forgetOldReceipts();
+  assert.deepEqual([Object.keys(window.localStorage), window.sessionStorage.length], [["blast:theme"], 0]);
 });
