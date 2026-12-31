@@ -106,7 +106,7 @@ function Swap({ first, listed, outside, quote, market }: Readonly<{ first: "buy"
   const [side, setSide] = useState(first);
   const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
   const [inCoin, outCoin] = side === "buy" ? [quote, traded] : [traded, quote];
-  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "", inCoin.decimals)} onField={() => undefined}
+  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "")} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
       requestQuote: market?.requestQuote ?? (async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 })),
@@ -809,11 +809,13 @@ for (const [holds, atoms, pays, says] of [["SUI", "140000000000", "SUI", "Place 
   test(`a buy on a pool in SUI by a wallet with USDC and ${holds} opens on ${pays}`, async (t) => {
     const { address, signers } = orderDesk(t, refused);
     suiWallet(t, () => ({ address, usd: "310000000", sui: atoms }), { down: false });
-    const { ticket, type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+    const { ticket, row, type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
     await settle();
     assert.match(ticket.querySelector(PAY_COIN)?.getAttribute("aria-label") ?? "", new RegExp(`^Pay with ${pays}\\b`));
     await type("amount", "10");
     assert.equal(text("[data-trade]"), says);
+    // The swap's part of the fee comes out of what it brings, and the order takes all of that.
+    assert.equal(row("Unused network fee"), pays === "USDC" ? "Goes to your order or wallet" : null);
   });
 }
 
@@ -984,6 +986,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   await view.settle();
   await view.type("amount", "10");
   assert.match(view.ticket.textContent!, new RegExp(`Swap first.*SUI.*${usd.symbol}`), "the swap is named before the press");
+  assert.equal(view.row("Unused network fee"), "Stays in your wallet", "a swap into a dollar coin pays its fee from the wallet's SUI");
   await press(view);
   await view.settle();
   const switchTo = async (next: Funds) => {

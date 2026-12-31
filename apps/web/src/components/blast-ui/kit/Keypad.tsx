@@ -38,13 +38,14 @@ export function Keypad({ form, disabled = false, className }: Readonly<{
   </div>;
 }
 
-/** The key a finger is on, and what types it. */
-type Down = Readonly<{ id: number; type: () => void }>;
+/** The key a finger is on, what types it, and what lets go of it without typing. */
+type Down = Readonly<{ id: number; type: () => void; drop: () => void }>;
 
 /**
  * One key. Two thumbs can be down at once, and the browser only clicks for the first, so a key answers its own
- * finger as it lifts, or as the next finger lands (`downRef`): digits come in the order they were pressed. A click
- * counts where no finger was seen: a keyboard's or a screen reader's.
+ * finger as it lifts, or as the next finger lands (`downRef`): digits come in the order they were pressed. Only a second
+ * finger does that. A first one landing means that the finger before it is gone and its lift was never seen, so that
+ * key is dropped. A click counts where no finger was seen: a keyboard's or a screen reader's.
  */
 function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Readonly<{ label?: string; disabled: boolean; downRef: RefObject<Down | null>; ready: () => boolean; onPress: () => void; onHold?: () => void; children: ReactNode }>) {
   const press = useRef<Readonly<{ id: number; x: number; y: number }> | null>(null);
@@ -62,14 +63,16 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
     answered.current = true;
     onPress();
   }
-  function onPointerDown({ pointerId, button, clientX, clientY }: PointerEvent) {
+  function onPointerDown({ pointerId, isPrimary, button, clientX, clientY }: PointerEvent) {
     if (disabled || button !== 0) return;
     clearTimeout(hold.current);
     answered.current = !ready();
     if (answered.current) return;
-    downRef.current?.type();
+    const before = downRef.current;
+    if (before && (isPrimary || before.id === pointerId)) before.drop();
+    else before?.type();
     press.current = { id: pointerId, x: clientX, y: clientY };
-    downRef.current = { id: pointerId, type: finish };
+    downRef.current = { id: pointerId, type: finish, drop: end };
     if (onHold) hold.current = setTimeout(() => {
       if (press.current === null) return;
       end();
@@ -79,7 +82,11 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
   }
   function onPointerMove({ pointerId, clientX, clientY }: PointerEvent) {
     const began = press.current;
-    if (began?.id !== pointerId || Math.hypot(clientX - began.x, clientY - began.y) < SLIP_PX) return;
+    if (began && Math.hypot(clientX - began.x, clientY - began.y) >= SLIP_PX) leave(pointerId);
+  }
+  /** Off the key with the press still on: a mouse lets go elsewhere, where no key hears it. */
+  function leave(pointerId: number) {
+    if (press.current?.id !== pointerId) return;
     end();
     answered.current = true;
   }
@@ -91,7 +98,7 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
     answered.current = false;
     if (!done) onPress();
   }
-  return <ButtonBase aria-label={label} className={styles.key} disabled={disabled} onClick={onClick} onPointerCancel={end} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
+  return <ButtonBase aria-label={label} className={styles.key} disabled={disabled} onClick={onClick} onPointerCancel={({ pointerId }) => leave(pointerId)} onPointerDown={onPointerDown} onPointerLeave={({ pointerId }) => leave(pointerId)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
     {children}
   </ButtonBase>;
 }

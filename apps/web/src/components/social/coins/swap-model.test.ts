@@ -1,7 +1,7 @@
 import { DEFAULT_PERCENTS } from "#web/components/blast-ui/preset-prefs.ts";
 import { tradedToast } from "../trade/trade-result.ts";
 import { IDLE_TRADE_QUOTE, tradeRequestKey, type TradeQuoteSnapshot } from "#web/components/social/trade/trade-quotes.ts";
-import { CANT_TRADE, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
+import { amountProblem, CANT_TRADE, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -119,44 +119,65 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
   const max = sellPresetAmount("max", SUI);
   assert.deepEqual(max, { typed: "412.38", mode: "all", unit: "token" });
   assert.equal(tokenAmountAtoms(max, SUI), SUI.atoms, "the whole balance's exact atoms");
-  // A balance with more places than the field shows: the field shows six, the trade sells every atom, no dust.
+  // Astra, 2026-12-31: Max said 1.234567 and paid 1.234567891. The field shows every digit the trade sells.
   const dusty = { ...SUI, atoms: 412_380_000_123n };
-  assert.equal(sellPresetAmount("max", dusty).typed, "412.38");
+  assert.equal(sellPresetAmount("max", dusty).typed, "412.380000123");
   assert.equal(tokenAmountAtoms(sellPresetAmount("max", dusty), dusty), 412_380_000_123n);
-  // An exact balance's Max (the coin page, Home's wallet swap) reads the same six places and sells the same atoms.
+  // An exact balance's Max (the coin page, Home's wallet swap) reads and sells the same.
   const nogas = { ...SUI, decimals: 9, atoms: 4_583_904_703_412n };
   const exactMax = exactMaxAmount(nogas);
-  assert.equal(exactMax.typed, "4,583.904703", "never the full 4,583.904703412, which ran past a narrow field");
+  assert.equal(exactMax.typed, "4,583.904703412");
   assert.equal(tokenAmountAtoms(exactMax, nogas), 4_583_904_703_412n);
   assert.equal(selectedSellPreset(exactMax, nogas, DEFAULT_PERCENTS), "max");
   assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, [10, 33, 90]), "33");
   assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, DEFAULT_PERCENTS), null, "a share off the row marks none of its picks");
   // 40% and 60% of three atoms are both one atom: the press on 60% never marks 40%.
   assert.equal(selectedSellPreset(sellPresetAmount("60", { ...nogas, atoms: 3n }), { ...nogas, atoms: 3n }, [40, 60, 90]), null);
-  // Dust below the field's six places keeps every place: a positive balance never reads "0".
+  // A positive balance never reads "0".
   const dust = { ...SUI, decimals: 9, atoms: 5n };
   assert.equal(exactMaxAmount(dust).typed, "0.000000005");
   assert.equal(tokenAmountAtoms(exactMaxAmount(dust), dust), 5n);
   assert.equal(exactMaxAmount({ ...dust, atoms: 0n }).typed, "0");
 // Editing dust keeps it: the last digit changes without the field falling to zero.
-assert.equal(typedAmount("0.000000004", 9).typed, "0.000000004");
-assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
+assert.equal(typedAmount("0.000000004").typed, "0.000000004");
+assert.equal(tokenAmountAtoms(typedAmount("0.000000004"), dust), 4n);
 // Delete the last digit, then type another: the zero prefix survives, so the value stays 4 atoms.
-assert.equal(typedAmount("0.00000000", 9).typed, "0.00000000");
-assert.equal(typedAmount("0.00000000" + "4", 9).typed, "0.000000004");
-assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
-assert.equal(typedAmount("1.1234567", 9).typed, "1.123456");
-// A coin with six places has no finer dust: the cap stays.
-assert.equal(typedAmount("0.0000001", 6).typed, "0.000000");
+assert.equal(typedAmount("0.00000000").typed, "0.00000000");
+assert.equal(typedAmount("0.00000000" + "4").typed, "0.000000004");
+assert.equal(tokenAmountAtoms(typedAmount("0.000000004"), dust), 4n);
   // Typing replaces the mode: the field is what was typed, nothing is re-read from the balance.
-  const typed = typedAmount("412.385", SUI.decimals);
+  const typed = typedAmount("412.385");
   assert.deepEqual(typed, { typed: "412.385", mode: "typed", unit: "token" });
   assert.equal(tokenAmountAtoms(typed, SUI), 412_385_000_000n);
   // Both trade surfaces preserve the selected percentage down to integer atoms.
   assert.deepEqual(sellPresetAmount("25", SUI), { typed: "103.095", mode: "typed", unit: "token" });
   assert.deepEqual(sellPresetAmount("50", USDC), { typed: "430", mode: "typed", unit: "token" });
   assert.equal(tokenAmountAtoms(EMPTY_TRADE_AMOUNT, SUI), null);
-  assert.equal(tokenAmountAtoms(typedAmount("0", SUI.decimals), SUI), 0n);
+  assert.equal(tokenAmountAtoms(typedAmount("0"), SUI), 0n);
+});
+
+// Astra, 2026-12-31: on a coin without decimals 1.5 became 15, 1e-3 gave 13 and -5 gave 5.
+for (const [raw, decimals, shown, reason] of [
+  ["1.5", 0, "1.5", "Use fewer decimals"], ["1.2345678", 6, "1.2345678", "Use fewer decimals"], ["1e-3", 9, "1e-3", "Enter a plain number, like 12.5"],
+  ["-5", 9, "-5", "Enter an amount above zero"], ["-1,000", 9, "-1000", "Enter an amount above zero"], ["12abc", 9, "12abc", "Enter a plain number, like 12.5"],
+  ["$1,500", 9, "$1500", "Enter a plain number, like 12.5"], ["1.2.3", 9, "1.2.3", "Enter a plain number, like 12.5"],
+] as const) {
+  test(`${raw} on a coin with ${decimals} decimals is shown and refused, never read as another amount`, () => {
+    const field = typedAmount(raw);
+    assert.equal(field.typed, shown);
+    assert.equal(tokenAmountAtoms(field, { atoms: 0n, decimals }), null);
+    const { enabled, block } = cta({ atoms: null, problem: amountProblem(field, decimals) });
+    assert.deepEqual([enabled, block], [false, { reason, field: "pay", tone: "wrong" }]);
+  });
+}
+
+test("an amount on its way is no mistake, and reads as the number so far", () => {
+  const read = (raw: string) => { const field = typedAmount(raw); return [field.typed, tokenAmountAtoms(field, { atoms: 0n, decimals: 6 }), amountProblem(field, 6)]; };
+  assert.deepEqual(["", ".", "1.", "007", "1,0005", "0.0", " 12 "].map(read), [
+    ["", null, null], ["0.", 0n, null], ["1.", 1_000_000n, null], ["7", 7_000_000n, null], ["10,005", 10_005_000_000n, null], ["0.0", 0n, null], ["12", 12_000_000n, null],
+  ]);
+  assert.equal(amountProblem(sellPresetAmount("max", SUI), 0), null, "a preset is never typed");
+  assert.equal(tokenAmountAtoms(typedAmount("99999999999999999999"), { atoms: 0n, decimals: 0 }), 99999999999999999999n, "over any balance, which the button says");
 });
 
 test("R3-33-AC-2: the flip swaps the pair and sells what the quote gave, rounded so flipping back does not drift", () => {
@@ -520,8 +541,8 @@ test("quote figures stay authoritative when wallet prices disagree and amounts e
   const after = swapPanels({ ...input, inCoin: { ...input.inCoin, price: 0.001 }, outCoin: { ...input.outCoin, price: 0.002 } });
   assert.equal(before.out.text, after.out.text);
   assert.equal(before.out.text, "123.45");
-  assert.equal(typedAmount("9,007,199,254,740,993", 0).typed, "9,007,199,254,740,993");
-  assert.equal(tokenAmountAtoms(typedAmount("9007199254740993", 0), { atoms: 0n, decimals: 0 }), 9007199254740993n);
+  assert.equal(typedAmount("9,007,199,254,740,993").typed, "9,007,199,254,740,993");
+  assert.equal(tokenAmountAtoms(typedAmount("9007199254740993"), { atoms: 0n, decimals: 0 }), 9007199254740993n);
 });
 
 test("a held coin is verified by the wallet's own read, and by the coin list where that read does not say", () => {
@@ -632,14 +653,23 @@ test("every fee of a swap is in its total: Blast's, the pool's and the network's
   assert.deepEqual(routeFees(quote).map(({ label, usd }) => [label, Number(usd!.toFixed(4))]), [["Blast fee", 3.4343], ["Pool fee", 0.875]]);
   assert.deepEqual(routeFees({ ...quote, fee_bps: null }).at(-1), { label: "Pool fee", said: "pool fee", row: "Set by the pool", usd: null }, "a pool that names no fee is still named");
   assert.deepEqual(routeFees({ ...quote, amount_in_usd: null, amount_out_usd: null }).map(({ usd, said }) => [usd, said]), [[null, "1%"], [null, "0.25%"]]);
-  const wallet = quoteOf({ amount_in_usd: "350", amount_out_usd: "340", blast_fee_bps: 0, fee_bps: 0, network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
+  const wallet = quoteOf({ amount_in_usd: "350", amount_out_usd: "340", blast_fee_bps: 0, fee_bps: 0, fee_amount: "0", network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
   assert.deepEqual(coinQuoteFees(wallet, SUI, USDC, "wallet"), [{ label: "Network fee", said: "0.004\u00a0SUI", usd: 0.014 }]);
   assert.equal(coinQuoteFees(wallet, USDC, SUI, "wallet"), null, "a quote for other coins");
 });
 
+// Astra, 2026-12-31: a 0.004% pool fee is 0 whole hundredths of a percent, so $0.40 on $10,000 was in no row and no total.
+test("a pool fee too small for its rounded share is still in the total", () => {
+  const quote = quoteOf({ amount_in_usd: "10000", amount_out_usd: "10000", blast_fee_bps: 0, fee_bps: 0, fee_amount: "4000000" });
+  assert.deepEqual(routeFees(quote), [{ label: "Pool fee", said: "<0.01%", usd: 0.4 }]);
+  assert.deepEqual(routeFees({ ...quote, amount_in_usd: null }), [{ label: "Pool fee", said: "<0.01%", usd: null }], "named without a price too");
+  assert.equal(routeFees({ ...quote, fee_bps: 1, fee_amount: "14000000" })[0]!.usd, 1.4, "the amount, not its rounded share");
+  assert.deepEqual(routeFees({ ...quote, fee_amount: "0" }), []);
+});
+
 test("a small trade's fees are worked out from the coin's price: dollars written to the cent would make them nothing", () => {
   // 0.001 SUI at $3.50, a third of a cent, which the quote writes as 0.00.
-  const quote = quoteOf({ amount_in: "1000000", amount_in_usd: "0.00", amount_out: "3465", amount_out_usd: "0.00", blast_fee_bps: 100, fee_bps: 25, network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
+  const quote = quoteOf({ amount_in: "1000000", amount_in_usd: "0.00", amount_out: "3465", amount_out_usd: "0.00", blast_fee_bps: 100, fee_bps: 25, fee_amount: "2500", network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "4000000" } });
   const prices = { in: { ...SUI, usdPrice: "3.5" }, out: { ...USDC, usdPrice: "1" } };
   assert.deepEqual(coinQuoteFees(quote, SUI, USDC, "wallet", prices)!.map(({ label, usd }) => [label, Number(usd!.toFixed(8))]), [["Blast fee", 0.000035], ["Pool fee", 0.00000875], ["Network fee", 0.014]]);
   assert.deepEqual(coinQuoteFees(quote, SUI, USDC, "wallet")!.map(({ usd, said }) => [usd, said]), [[null, "1%"], [null, "0.25%"], [null, "0.004\u00a0SUI"]], "without a price each keeps its words, never $0");

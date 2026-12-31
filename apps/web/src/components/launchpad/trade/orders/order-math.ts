@@ -226,8 +226,9 @@ export type OrderFunds = Readonly<{
 
 /**
  * The network fees the ticket names and keeps back, one figure for both: two transactions' for an order that swaps into
- * SUI first, since that swap pays its own out of what it brings. It is kept, not a ceiling: what the network does not
- * take stays in the wallet. The keeper's gas comes on top.
+ * SUI first, since that swap pays its own out of what it brings. It is kept, not a ceiling: what such a swap does not use
+ * goes into the order with the rest of what it brought, and what the order does not use stays in the wallet. The
+ * keeper's gas comes on top.
  */
 export const orderNetworkFee = (market: Pick<OrderMarket, "quoteType">, swapping: boolean) =>
   ORDER_NETWORK_FEE_ATOMS + (swapping && paysSui(market) ? SUI_FEE_RESERVE_ATOMS : 0n);
@@ -534,7 +535,7 @@ function dcaSizeBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds): 
   const [least, expected] = funds.swapping ? [swappedFloor(market, amount, funds), swappedSpend(market, amount, funds)] : [amount, amount];
   // Another quote coin keeps all a swap brings, so without a price there is nothing to judge.
   if (least === null || expected === null) return paysSui(market) ? unpriced(funds) : null;
-  if (funds.swapping && least <= 0n && paysSui(market)) return wrong("amount", `Enter more: ${amountWithSymbol(orderGas(funds.keeper), market.quoteDecimals, market.quoteSymbol)} goes to gas`);
+  if (funds.swapping && least <= 0n && paysSui(market)) return wrong("amount", `Enter more: ${amountWithSymbol(funds.keeper + orderNetworkFee(market, true), market.quoteDecimals, market.quoteSymbol)} goes to gas`);
   if (!dcaFunded(market, draft, least)) return wrong("amount", `Each ${draft.side} is too small`);
   if (!worthTrading(market, draft, amount, funds)) return shortOfTrades(market, draft, funds) ?? wrong("amount", `Each ${draft.side} needs at least ${DCA_TRADE_MIN}`);
   return expected > dcaMost(market, draft) ? wrong("amount", "Enter a smaller amount") : null;

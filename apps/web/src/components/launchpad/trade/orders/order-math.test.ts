@@ -351,7 +351,7 @@ test("a swapped order is judged on the least it brings, and shows what it should
   assert.ok(spend > swapFloor(6_000_000n, usdc, market, 30)! - 100_000_000n && spend < swapEstimate(6_000_000n, usdc, market)!);
   assert.ok(limitReceive(market, "buy", spend, buy.target)! > 0n, "the ticket says what the order gets, never a dash");
   assert.equal(dcaBlock(market, { ...dca, amount: 4_000_000n }, held), null, "$4 in five trades is under a limit order's minimum, and enough here");
-  assert.equal(dcaBlock(market, { ...dca, amount: 40_000n }, held)?.reason, "Enter more: 0.08\u00a0SUI goes to gas");
+  assert.equal(dcaBlock(market, { ...dca, amount: 40_000n }, held)?.reason, "Enter more: 0.1\u00a0SUI goes to gas", "the ticket's own network and fill fees, the swap's included");
 });
 
 test("a coin without a price cannot be swapped into an order that needs one", () => {

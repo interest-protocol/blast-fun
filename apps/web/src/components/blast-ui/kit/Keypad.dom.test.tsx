@@ -18,7 +18,7 @@ async function pad(t: import("node:test").TestContext, disabled = false, still?:
   const field = container.querySelector("input")!;
   const key = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[data-keypad-keys] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name)!;
   const point = (name: string, type: string, at: Partial<PointerEventInit> = {}) => act(async () => {
-    key(name).dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: 20, clientY: 20, ...at }));
+    key(name).dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: (at.pointerId ?? 1) === 1, clientX: 20, clientY: 20, ...at }));
   });
   const click = (name: string, detail = 0) => act(async () => { key(name).dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail })); });
   /** A finger's whole press, with the click a browser sends after it. */
@@ -85,6 +85,38 @@ test("keys pressed over each other type in the order they went down, once each",
   await point("7", "pointerdown", { pointerId: 2 });
   await point("7", "pointerup", { pointerId: 2 });
   assert.equal(field.value, "5017");
+});
+
+// Astra, 2026-12-31: press 1, lose its release, press 2, and the field said 12.
+for (const [name, pointerId] of [["a mouse", 1], ["a new touch", 7]] as const) {
+  test(`a key whose release was never seen is dropped when ${name} presses the next one`, async (t) => {
+    const { field, point } = await pad(t);
+    await point("1", "pointerdown");
+    await point("2", "pointerdown", { pointerId, isPrimary: true });
+    assert.equal(field.value, "50", "the lost key types nothing");
+    await point("2", "pointerup", { pointerId, isPrimary: true });
+    await point("1", "pointerup");
+    assert.equal(field.value, "502");
+  });
+}
+
+test("a lost Delete never clears the amount after the next key", async (t) => {
+  const { field, point } = await pad(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await point("Delete", "pointerdown");
+  await point("2", "pointerdown", { pointerId: 7, isPrimary: true });
+  await point("2", "pointerup", { pointerId: 7, isPrimary: true });
+  await act(async () => t.mock.timers.tick(500));
+  assert.equal(field.value, "502");
+});
+
+test("a mouse that lets go beside its key types nothing, then or later", async (t) => {
+  const { field, key, point } = await pad(t);
+  await point("1", "pointerdown");
+  // React reads a leave from the pointer going out to another element.
+  await act(async () => { key("1").dispatchEvent(new window.PointerEvent("pointerout", { bubbles: true, pointerId: 1, relatedTarget: document.body })); });
+  await point("1", "pointerup");
+  assert.equal(field.value, "50");
 });
 
 test("a keyboard and a screen reader press keys by a click", async (t) => {
