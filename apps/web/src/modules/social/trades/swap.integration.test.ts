@@ -18,7 +18,7 @@ import { rebuildChainRead, type ChainPresaleRow } from "../../../../../../packag
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
-import { collectSwapReceipts, EXPORT_SWAP_RECEIPTS_SQL } from "@blast/server/modules/social/trades/tracking.ts";
+import { collectSwapReceipts, EXPORT_SWAP_RECEIPTS_SQL, type SwapTrackingCursor } from "@blast/server/modules/social/trades/tracking.ts";
 import { recordSwapReceipt } from "@blast/server/modules/social/trades/receipts.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { fixtureChainNode, SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../../../packages/core/test/fixtures/modules/presale/deployment/fixtures.ts";
@@ -143,6 +143,8 @@ type Fixture = Readonly<{
   chain: ReturnType<typeof offlineTradeChain>;
   sponsorCalls: string[];
   executed: Map<string, ExecutedTrade | "lookup_fails">;
+  /** The chain's proof that a trade can't run any more (`neverRuns`), and the trades it was asked about. */
+  node: { proof: boolean | Error; asked: string[] };
   create(body: Readonly<Record<string, unknown>>, as?: "embedded" | "session"): Promise<Response>;
   settle(tradeId: string, as?: "embedded" | "session"): Promise<Response>;
   setNow(ms: number | null): void;
@@ -214,6 +216,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       },
     };
     const executed = new Map<string, ExecutedTrade | "lookup_fails">();
+    const node: Fixture["node"] = { proof: false, asked: [] };
     const routes = createSocialSwapRoutes({
       kit,
       database: () => autocommitReader(webPool, "social"),
@@ -226,6 +229,12 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
           const found = executed.get(digest);
           if (found === "lookup_fails") throw new Error(RAW_CHAIN_ERROR);
           return found ?? null;
+        },
+        async neverRuns({ digest, bytes }) {
+          assert.equal(TransactionDataBuilder.getDigestFromBytes(bytes), digest, "it is asked about the very bytes that were signed");
+          node.asked.push(digest);
+          if (node.proof instanceof Error) throw node.proof;
+          return node.proof;
         },
       }),
       blastWallet: async (caller) => (caller.kind === "privy" ? EMBEDDED : caller.address),
@@ -241,6 +250,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       chain,
       sponsorCalls,
       executed,
+      node,
       create: (body, as = "embedded") =>
         routes.create.POST(new Request(`${ORIGIN}${SOCIAL_TRADES_PATH}`, {
           method: "POST",
@@ -352,6 +362,11 @@ test("an embedded wallet's one-hop trade is built over the quoted pool, sponsore
 
     // Not on chain yet: still built.
     assert.equal((await tradeOf(await settle(built.trade_id), 200)).status, "built");
+    // It went through, but the answer is another wallet's, or shows less than the contract lets through: no end is stored.
+    for (const unclear of [{ ...landed(EMBEDDED, SALE_B, quote.amountOut), sender: SESSION_WALLET }, landed(EMBEDDED, SALE_B, quote.minOut - 1n), landed(EMBEDDED, SUI, quote.amountOut)]) {
+      executed.set(built.digest!, unclear);
+      assert.equal((await tradeOf(await settle(built.trade_id), 200)).status, "built");
+    }
     executed.set(built.digest!, { ...landed(EMBEDDED, SALE_B, quote.amountOut - 7n), timestampMs: 1792400000000, checkpoint: "326274009" });
     const confirmed = await tradeOf(await settle(built.trade_id), 200);
     assert.equal(confirmed.status, "confirmed");
@@ -530,7 +545,7 @@ test("X and Slush swaps stay sponsored after the old daily limit", { skip }, asy
 });
 
 test("the wallet can explicitly cover a fee when the sponsor is unavailable", { skip }, async () => {
-  await withFixture(async ({ admin, create }) => {
+  await withFixture(async ({ admin, create, node, settle, setNow }) => {
     const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });
     const body = requestFor(quoteId, quote);
     const prompt = await create(body);
@@ -548,6 +563,10 @@ test("the wallet can explicitly cover a fee when the sponsor is unavailable", { 
     assert.deepEqual([paid.status, paid.network_fee?.payer, paid.reservation_id], ["built", "wallet", null]);
     const data = bcs.TransactionData.parse(fromBase64(paid.transaction_bytes!)).V1!;
     assert.equal(normalizeSuiAddress(data.gasData.owner!), EMBEDDED);
+    // What the wallet pays for itself has no last epoch, so it stays open.
+    setNow(paid.expires_at_ms! + 30 * 24 * 60 * 60_000);
+    assert.equal((await tradeOf(await settle(paid.trade_id), 200)).status, "built");
+    assert.deepEqual(node.asked, [paid.digest]);
   }, { sponsorUnavailable: true });
 });
 
@@ -558,7 +577,7 @@ test("every failure path is a failed trade with a published code, and no raw cha
   console.info = (...args: unknown[]) => lines.push(args.map(String).join(" "));
   console.error = (...args: unknown[]) => lines.push(args.map(String).join(" "));
   try {
-    await withFixture(async ({ admin, executed, create, settle, setNow }) => {
+    await withFixture(async ({ admin, executed, node, create, settle, setNow }) => {
       const answers: string[] = [];
       const body = async (response: Response) => {
         const text = await response.text();
@@ -579,10 +598,27 @@ test("every failure path is a failed trade with a published code, and no raw cha
 
       // A fullnode that cannot answer settles nothing, even past expiry.
       executed.set(pending.digest!, "lookup_fails");
-      setNow(Date.now() + 10 * 60_000);
+      setNow(pending.expires_at_ms! + 10 * 60_000);
       assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
-      // Once it answers that it has never seen the digest, past the bytes' expiry and grace: expired.
+      assert.deepEqual(node.asked, []);
+      // Nor does one that does not know the digest, however long ago the trade expired: only proof that it never runs does.
       executed.delete(pending.digest!);
+      node.proof = true;
+      setNow(pending.expires_at_ms! + 60_000);
+      assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+      assert.deepEqual(node.asked, [], "a trade that can still be on its way costs one look");
+      // The proof is looked for once in five minutes, however often the trade is asked about and whatever the last look gave.
+      const later = pending.expires_at_ms! + 30 * 24 * 60 * 60_000;
+      for (const [look, proof] of [false, new Error(RAW_CHAIN_ERROR)].entries()) {
+        node.proof = proof;
+        setNow(later + look * 300_001);
+        assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+        node.proof = true;
+        setNow(later + look * 300_001 + 299_000);
+        assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+        assert.equal(node.asked.length, look + 1);
+      }
+      setNow(later + 2 * 300_001);
       const lapsed = await tradeOf(await body(await settle(pending.trade_id)), 200);
       assert.deepEqual([lapsed.status, lapsed.failure_code], ["failed", "expired"]);
       setNow(null);
@@ -740,6 +776,35 @@ test("tracking retires checkpointed failures while retrying delayed swaps and ex
       assert.deepEqual(failureReceipt, { success: false, amount_out: null });
       const exported = await admin.query(EXPORT_SWAP_RECEIPTS_SQL, [timestampMs, timestampMs + 1, 0, "00000000-0000-0000-0000-000000000000"]);
       assert.deepEqual(exported.rows.map((receipt) => receipt.trade_id), [delayed.trade_id]);
+    } finally {
+      await runtime.end();
+    }
+  });
+});
+
+test("tracking reads 100 open trades a page, and the next page goes on past the ones still open", { skip }, async () => {
+  await withFixture(async ({ admin, url, create }) => {
+    const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });
+    await tradeOf(await create(requestFor(quoteId, quote)), 201);
+    const { rows: columns } = await admin.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'social_swap_intents' AND is_generated = 'NEVER'");
+    const own: Record<string, string> = { trade_id: "gen_random_uuid()", idempotency_key: "gen_random_uuid()", digest: "repeat('1', 40) || translate(lpad(n::text, 3, '0'), '0', 'A')", reservation_id: "NULL" };
+    const names = columns.map((column) => column.column_name as string);
+    await admin.query(`INSERT INTO social_swap_intents (${names.join(", ")}) SELECT ${names.map((name) => own[name] ?? `i.${name}`).join(", ")} FROM social_swap_intents i, generate_series(1, 120) n`);
+    const runtime = createPool(urlAs(url, "blast_web"), { max: 1 });
+    try {
+      const seen = new Set<string>();
+      const collect = (after?: SwapTrackingCursor) => collectSwapReceipts({
+        database: autocommitReader(runtime, "social"),
+        transactions: { executed: async (digest) => {
+          seen.add(digest);
+          return null;
+        } },
+        transaction: (operation) => withTransaction(runtime, (tx) => operation(tx.forModule("social"))),
+      }, after);
+      const first = await collect();
+      assert.deepEqual([first.scanned, seen.size], [100, 100]);
+      const second = await collect(first.next!);
+      assert.deepEqual([second.scanned, seen.size, second.next], [21, 121, null]);
     } finally {
       await runtime.end();
     }
