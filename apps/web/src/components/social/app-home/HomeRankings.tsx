@@ -84,7 +84,7 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
   const { page, pending, rows, shown, held, kept, promotionClock, hold, release } = useTopTen({ nowMs, live, trading, orderOnly: trades });
   // Keep the slide for each rank mounted when live updates reorder coins.
   const { strip } = useRankLoop(useReducedMotion() || held, trades);
-  return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
+  return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport} data-layout-cut
     onPointerEnter={hold}
     onPointerLeave={(event) => {
       if (!event.currentTarget.matches(":focus-within")) release();
