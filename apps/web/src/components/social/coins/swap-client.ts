@@ -1,5 +1,5 @@
 import { financialCoinTypeSchema } from "@blast/core/web/contracts/financial-wire.ts";
-import { isRecord } from "../social-api.ts";
+import { isRecord, parseSocialResponse } from "../social-api.ts";
 import { socialTradeCoinSchema, socialTradeCoinPageSchema } from "@blast/core/web/contracts/trades.ts";
 import { PublicError, responseError, responseDiagnostic } from "#web/lib/errors.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -22,11 +22,6 @@ const PRICE = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 
 function isTradeCoin(value: unknown): value is SocialTradeCoin {
   return socialTradeCoinSchema.safeParse(value).success;
-}
-
-/** Whether `value` is the coins route's page (every coin well-formed). */
-export function isTradeCoinPage(value: unknown): value is SocialTradeCoinPage {
-  return socialTradeCoinPageSchema.safeParse(value).success;
 }
 
 /** Public sale metadata supplies a coin even when the wallet does not hold it. */
@@ -62,8 +57,9 @@ export async function fetchTradeCoins(
   }
   if (!response.ok) throw responseError(await response.json().catch(() => null), response);
   const body: unknown = await response.json().catch(() => null);
-  if (!isTradeCoinPage(body)) throw new PublicError("More coins returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
-  return body;
+  const page = parseSocialResponse(socialTradeCoinPageSchema, body);
+  if (!page) throw new PublicError("More coins returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+  return page.data;
 }
 
 /**

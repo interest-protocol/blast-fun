@@ -407,8 +407,10 @@ test("recovery figures parse, and a recovery this client can't read never stops 
   assert.equal((await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, reason: "expired_wallet_fee" } }))?.recovered?.reason, "expired_wallet_fee");
   // A part it can't read drops that part only; a recovery it can't read drops the recovery.
   assert.deepEqual(await recoveryOf({ ...recovery, refund: { ...recovery.refund, fee_mist: "0" } }), { unresolved: 1, recovered: recovery.recovered, refund: undefined });
-  assert.deepEqual(await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, extra: true } }), { unresolved: 1, recovered: undefined, refund: recovery.refund });
-  for (const bad of [{ ...recovery, unresolved: 17 }, { ...recovery, extra: true }, "recovery"]) assert.equal(await recoveryOf(bad), undefined);
+  assert.deepEqual(await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, digest: "?" } }), { unresolved: 1, recovered: undefined, refund: recovery.refund });
+  // A field added later is left out: a refund is never hidden over one.
+  assert.deepEqual(await recoveryOf({ ...recovery, extra: true, refund: { ...recovery.refund, extra: true } }), recovery);
+  for (const bad of [{ ...recovery, unresolved: 17 }, "recovery"]) assert.equal(await recoveryOf(bad), undefined);
 
   const item = { draft_id: id, symbol: "PIP", kind: "coin", coin_type: `${address}::pip::PIP`, launch_id: null, digest, adopted: true, at_ms: 7 };
   const recoveredOf = async (value: unknown) => {

@@ -98,7 +98,6 @@ test("an answer that breaks the contract is a violation, never a guess", () => {
     ["payments plus held differ from accrued", (value) => (value.protocol!.held.quote = "1")],
     ["a number for an amount", (value) => (value.vault.collected.gross.meme = 5)],
     ["a malformed collected protocol share", (value) => (value.vault.collected.protocol.quote = "1.5")],
-    ["an unknown field", (value) => (value.vault.auto_lp.extra = { meme: "0", quote: "0" })],
     ["a missing ledger", (value) => delete value.protocol],
   ];
   for (const [why, change] of broken) {
@@ -106,6 +105,9 @@ test("an answer that breaks the contract is a violation, never a guess", () => {
     change(value);
     assert.throws(() => parseLaunchRewards(COIN_FIXTURE.launchId, value), ContractViolation, why);
   }
+  const newer = body();
+  newer.vault.auto_lp.added_later = { meme: "0", quote: "0" };
+  assert.deepEqual(parseLaunchRewards(COIN_FIXTURE.launchId, newer), parseLaunchRewards(COIN_FIXTURE.launchId, body()), "a field added later is left out");
 });
 
 test("a wallet's launch rewards parse with both ledgers, the decimals to show them, and outstanding across them", () => {
@@ -181,7 +183,7 @@ test("LP-17: a creator-claims page that breaks the contract is a violation, neve
     ["no metadata field", body([Object.fromEntries(Object.entries(pendingCreatorClaimRow()).filter(([key]) => key !== "metadata"))])],
     ["a next cursor of another list", body([pendingCreatorClaimRow()], encodeCursor(creatorClaimsCursor(BY_WALLET), [], POSITION))],
     ["a next cursor past the last row", body([pendingCreatorClaimRow()], encodeCursor(creatorClaimsCursor(BY_ACCOUNT), [], POSITION))],
-    ["an unknown field", { ...body(), extra: true }],
   ];
   for (const [why, value] of broken) assert.throws(() => parseCreatorClaimsPage(BY_ACCOUNT, value), ContractViolation, why);
+  assert.deepEqual(parseCreatorClaimsPage(BY_ACCOUNT, { ...body(), added_later: true }), parseCreatorClaimsPage(BY_ACCOUNT, body()));
 });

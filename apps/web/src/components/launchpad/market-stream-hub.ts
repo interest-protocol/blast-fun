@@ -23,6 +23,7 @@ import { beginMarketHints, hasHintDemand } from "#web/lib/live-stream/market-hin
 import { createLiveTiming, TIMING_SAMPLE_RATE } from "#web/lib/live-stream/live-timing.ts";
 import { browserConnectivity, browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
 import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/modules/live/presale-market-frames.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /**
  * A pool's state on the tab's market stream. Only `live` and `stale` hold a fence (frames keep
@@ -1737,8 +1738,8 @@ export class MarketStreamHub {
     });
     source.addEventListener("home_rank", ({ data }) => {
       if (!reading() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
-      const frame = homeRankSnapshotSchema.safeParse(readObject(data));
-      if (!frame.success) return;
+      const frame = parseSocialResponse(homeRankSnapshotSchema, readObject(data));
+      if (!frame) return;
       const { kind, revision } = frame.data;
       const last = connection.rankRevision;
       if ((last?.kind === kind && revision < last.revision) ||
@@ -1753,8 +1754,8 @@ export class MarketStreamHub {
     // whose next `set` sends each lane whole again.
     source.addEventListener("home_lane", ({ data }) => {
       if (!reading() || !connection.homeLanesSupported || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
-      const frame = homeLaneFrameSchema.safeParse(readObject(data));
-      if (!frame.success || !connection.held.homeLanes?.includes(frame.data.lane)) return;
+      const frame = parseSocialResponse(homeLaneFrameSchema, readObject(data));
+      if (!frame || !connection.held.homeLanes?.includes(frame.data.lane)) return;
       const lane = frame.data.lane;
       const before = connection.laneStates.get(lane) ?? EMPTY_HOME_LANE;
       const next = applyHomeLaneFrame(before, frame.data);

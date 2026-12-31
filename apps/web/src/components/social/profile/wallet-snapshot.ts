@@ -5,6 +5,7 @@ import { walletTradesSchema } from "@blast/core/web/contracts/wallet-trades.ts";
 import { WINDOW_EVENTS, routedHistorySchema } from "@blast/core/web/contracts/routed-trades.ts";
 import { intervalFor } from "./wallet-interval.ts";
 import type { HistoryPage } from "./wallet-trades.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 export type ReceiptSeed = Readonly<{
   direct: z.infer<typeof walletTradesSchema> | null;
@@ -21,7 +22,7 @@ function validCursor(next: string | null, address: string, cut: string, end: num
 }
 
 function routeSeed(value: unknown, address: string, cut: string, end: number): HistoryPage | null {
-  const page = routedHistorySchema.safeParse(value).data;
+  const page = parseSocialResponse(routedHistorySchema, value)?.data;
   if (!page || page.address !== address || String(page.through) !== cut || page.skipped || page.trades.length > WINDOW_EVENTS) return null;
   let previous = page.through;
   let time = end;
@@ -49,18 +50,18 @@ export function freshWalletRead(readAt: number, now: number, sync: WalletInterva
 
 /** Only an exact public month can supply the initial receipt queries. Drop a bad side independently. */
 export function parseWalletSnapshot(raw: unknown, address: string, now: number) {
-  const snapshot = z.strictObject({
+  const snapshot = parseSocialResponse(z.strictObject({
     read_at_ms: z.number().int().positive(),
     month: intervalFor(address, "1m"),
     direct: z.unknown(),
     routes: z.unknown(),
-  }).safeParse(raw).data;
+  }), raw)?.data;
   if (!snapshot) return;
   const { month, read_at_ms } = snapshot;
   const { checkpoint, as_of_ms } = month.pnl.wallet_sync;
   if (!checkpoint || !as_of_ms || month.start_ms !== as_of_ms - 30 * 86_400_000) return;
   if (!freshWalletRead(read_at_ms, now, month.pnl.wallet_sync)) return;
-  const direct = walletTradesSchema.safeParse(snapshot.direct).data;
+  const direct = parseSocialResponse(walletTradesSchema, snapshot.direct)?.data;
   const receipts: ReceiptSeed = {
     direct: direct?.address === address && direct.market_through === checkpoint && direct.receipts_through === checkpoint &&
       validCursor(direct.next, address, checkpoint, as_of_ms) ? direct : null,

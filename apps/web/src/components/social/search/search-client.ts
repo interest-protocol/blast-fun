@@ -4,14 +4,14 @@ import { QueryObserver, queryOptions, type QueryClient, type QueryKey } from "@t
 import { answerInTime } from "#web/lib/answer-in-time.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { normalizeSearchQuery, socialSearchPath, socialSearchResponseSchema, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
-import { normalizeTradeCoinQuery, SOCIAL_TRADE_COINS_MAX_QUERY, socialTradeCoinsPath, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { normalizeTradeCoinQuery, SOCIAL_TRADE_COINS_MAX_QUERY, socialTradeCoinPageSchema, socialTradeCoinsPath, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 
 import { isValidStructTag } from "@mysten/sui/utils";
 
-import { isTradeCoinPage } from "../coins/swap-client";
 import { SEARCH_COINS_ASKED, SEARCH_COINS_LIMIT } from "./search-model";
 import { readSaleCoins } from "../coin-home/home-client.ts";
 import { withoutTestSearchPresales, withoutTestTradeCoins, type ReadSaleCoins } from "#web/lib/test-launches.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /**
  * The search sheet's read: `GET /api/social/search` for the normalized term
@@ -37,10 +37,6 @@ const ANSWER_LIMIT_MS = 10_000;
 const inTime = <Answer>(read: () => Promise<Answer>) => answerInTime(read, ANSWER_LIMIT_MS, "Search took too long to answer.");
 
 export type SearchFetch = typeof globalThis.fetch;
-
-export function isSearchResponse(value: unknown): value is SocialSearchResponse {
-  return socialSearchResponseSchema.safeParse(value).success;
-}
 
 export function createSearchClient(
   fetcher: SearchFetch = (input, init) => globalThis.fetch(input, init),
@@ -151,8 +147,9 @@ export function createSearchClient(
     const response = await fetcher(path, { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);
-    if (!isTradeCoinPage(body)) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
-    return body;
+    const page = parseSocialResponse(socialTradeCoinPageSchema, body);
+    if (!page) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+    return page.data;
   }
 
   /** One read of `term` for the cache: the answer, or a throw (so a failure is not kept). */
@@ -160,8 +157,9 @@ export function createSearchClient(
     const response = await fetcher(socialSearchPath(term), { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);
-    if (!isSearchResponse(body)) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
-    return withoutTestSearchPresales(body, saleCoins);
+    const answer = parseSocialResponse(socialSearchResponseSchema, body);
+    if (!answer) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+    return withoutTestSearchPresales(answer.data, saleCoins);
   }
 }
 

@@ -12,10 +12,7 @@
   "desktop /crew/[callsign]": [
     "it moves while the page loads: div.recControls",
     "it moves while the page loads: div.recText",
-    "it moves while the page loads: div.stats",
-    "it says that something failed: Check your connection and try again.",
-    "it says that something failed: Positions couldn\u2019t load.",
-    "it says that something failed: Try again"
+    "it moves while the page loads: div.stats"
   ],
   "desktop /history": [
     "it moves while the page loads: div.stats"

@@ -33,7 +33,10 @@ export function matchesSchema<Value>(schema: z.ZodType<Value>, value: unknown): 
 
 const objectSchemas = new Map<string, z.ZodObject>();
 
-/** Preserve the contract's field errors while Zod owns the closed object shape. */
+/**
+ * The named keys of a server's object, each present unless optional. A key the server added later is
+ * left out, because blast-infra goes live before its readers. Every caller still checks each value.
+ */
 export function contractObject(value: unknown, field: string, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   contractValue(recordSchema, value, field, "must be an object");
   const cacheKey = JSON.stringify([keys, optional]);
@@ -43,13 +46,11 @@ export function contractObject(value: unknown, field: string, keys: readonly str
     const shape = Object.fromEntries([...new Set([...keys, ...optional])].map((key) => [key,
       optionalKeys.has(key) ? z.unknown().optional() : z.unknown().nonoptional(),
     ]));
-    schema = z.strictObject(shape);
+    schema = z.object(shape);
     objectSchemas.set(cacheKey, schema);
   }
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;
-  const extra = parsed.error.issues.find((issue) => issue.code === "unrecognized_keys");
-  if (extra?.code === "unrecognized_keys") throw new ContractViolation(`${field}.${extra.keys[0]}`, "is not in the contract");
   const missing = parsed.error.issues[0]?.path[0];
   throw new ContractViolation(`${field}.${String(missing)}`, "is required");
 }
