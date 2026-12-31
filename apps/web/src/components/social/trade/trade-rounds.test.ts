@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
-import { keepOpenTrade, leaveOpenTrade, leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
 import { installTransactionDelay } from "#web/components/social/transaction-delay.ts";
 import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
@@ -507,14 +507,17 @@ test("a buy refused while the trader's settings are still read takes no other bu
 });
 
 const ANOTHER = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
-const MAY_LAND = /^Nothing was sent\. Your last (buy|sell) may still go through\. Blast on another device won’t warn you about it\./;
+const MAY_LAND = {
+  buy: /^Nothing was sent\. Your last buy may still go through\. Open the coin to check it\.$/,
+  sell: /^Nothing was sent\. Your last sell may still go through\. Blast on another device won’t warn you about it\./,
+};
 const CURVE = normalizeSuiAddress("0x1a");
 
 /**
  * Quick Buy and a percentage sale while another trade of the coin is open, sent from any form or tab: how often the
  * wallet is asked, what goes out, and how the click ends. The other trade's own record stays whatever they do.
  */
-type Meets = Readonly<{ side?: "buy" | "sell"; open?: "buy" | "sell"; at?: "coin" | "curve"; while?: "before" | "signing" }>;
+type Meets = Readonly<{ side?: "buy" | "sell"; open?: "buy" | "sell"; at?: "coin" | "curve"; while?: "before" | "signing"; /** How long ago the other one was sent. */ ago?: number }>;
 const MEETS: readonly (readonly [what: string, signed: number, sent: number, meets: Meets])[] = [
   ["Quick Buy, a buy of the coin is open", 0, 0, {}],
   ["Quick Buy, an order on its curve is open", 0, 0, { at: "curve" }],
@@ -522,15 +525,20 @@ const MEETS: readonly (readonly [what: string, signed: number, sent: number, mee
   ["Quick Buy, another tab buys the coin while the wallet is open", 1, 0, { while: "signing" }],
   ["a percentage sale, a sell of the coin is open", 0, 0, { side: "sell", open: "sell" }],
   ["a percentage sale, only a buy of the coin is open", 1, 1, { side: "sell", open: "buy" }],
+  ["Quick Buy, a buy of days ago is open", 0, 0, { ago: 4 * 24 * 3_600_000 }],
+  ["a percentage sale, a sell of days ago is open, and nobody looks for its end", 1, 1, { side: "sell", open: "sell", ago: 4 * 24 * 3_600_000 }],
+  ["a percentage sale, a sell of just under two minutes ago is open", 0, 0, { side: "sell", open: "sell", ago: 118_000 }],
+  ["a percentage sale, a sell of just over two minutes ago is open", 1, 1, { side: "sell", open: "sell", ago: 121_000 }],
+  ["a percentage sale, a sell is open and the clock was set back an hour since", 1, 1, { side: "sell", open: "sell", ago: -3_600_000 }],
   ["a percentage sale, another tab sells the coin while the wallet is open", 1, 0, { side: "sell", open: "sell", while: "signing" }],
 ];
 
-for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while: when = "before" }] of MEETS) test(`${what}: ${sent} sent`, async (t) => {
+for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while: when = "before", ago = 40_000 }] of MEETS) test(`${what}: ${sent} sent`, async (t) => {
   browserStorage(t);
   const { wallet, world, ends, press, pass } = trader(t, "wallet");
   const place = { coin: at === "curve" ? CURVE : fixtureCoinType("MOON"), address: wallet };
   const another = () => {
-    keepOpenTrade(place, { digest: ANOTHER, side: open, sponsored: true }, Date.now() - 40_000);
+    keepOpenTrade(place, { digest: ANOTHER, side: open, sponsored: true }, Date.now() - ago);
     leaveOpenTrade(ANOTHER);
   };
   if (when === "before") another();
@@ -539,8 +547,23 @@ for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while
   await pass(2_000);
   const [end] = ends[`${side} MOON`]!;
   assert.deepEqual([world.signed.length, world.sent.length, end?.kind], [signed, sent, sent ? "ok" : "failed"]);
-  if (end?.kind === "failed") assert.match(end.message, MAY_LAND);
+  if (end?.kind === "failed") assert.match(end.message, MAY_LAND[side]);
   assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [ANOTHER]);
+});
+
+test("a signed buy that meets another one ends at once: it never waits, so it can't leave with another wallet or an old price", async (t) => {
+  browserStorage(t);
+  const { wallet, world, ends, press, pass } = trader(t, "wallet");
+  const place = { coin: fixtureCoinType("MOON"), address: wallet };
+  const said: string[] = [];
+  world.sign = async () => {
+    keepOpenTrade(place, { digest: ANOTHER, side: "buy", sponsored: true });
+    // It is over a moment later, which is too late for this one.
+    setTimeout(() => { said.push(...ends["buy MOON"]!.map(({ kind }) => kind)); dropOpenTrade(place, ANOTHER, "confirmed"); }, 1);
+  };
+  press("MOON");
+  await pass(6_000);
+  assert.deepEqual([world.signed.length, world.sent.length, said], [1, 0, ["failed"]]);
 });
 
 test("a coin whose last buy may still land leaves the others of its click in peace, and says who stopped them once signed", async (t) => {
@@ -579,5 +602,5 @@ test("a click made while the coin's last buy is on its way is a second buy on pu
   press("MOON");
   await pass(6_000);
   assert.equal(world.sent.length, 2);
-  assert.match((first()?.[0] as { message?: string }).message ?? "", MAY_LAND);
+  assert.match((first()?.[0] as { message?: string }).message ?? "", MAY_LAND.buy);
 });

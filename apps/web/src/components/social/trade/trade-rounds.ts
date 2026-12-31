@@ -300,14 +300,14 @@ function walletRounds(wallet: string) {
       const from = await batch.batchSigner(deps, wallet);
       asks = from.asks;
       change(round, (out) => ({ ...out, ...signs() }));
-      const single = inside = await withoutRepeats(batch, round, going);
+      const single = inside = withoutRepeats(batch, round, going);
       if (single.length === 0) return [];
       const build = await batch.askForBatch(deps, single.map((press) => press.priced!.ask), from.signer.address);
       inside = sortOut(round, single, build);
       if (build.transaction === null) return [];
       const signed = await batch.signBatch(deps, from.signer, { ...build, transaction: build.transaction }, () => { if (asks) change(round, (out) => ({ ...out, phase: "signing" })); });
       // The wallet can stay open for minutes: another form or tab may have sent the same trade meanwhile.
-      inside = await withoutRepeats(batch, round, inside, true);
+      inside = withoutRepeats(batch, round, inside, true);
       if (inside.length === 0) return [];
       change(round, (out) => ({ ...out, phase: "landing" }));
       for (const press of inside) {
@@ -330,10 +330,10 @@ function walletRounds(wallet: string) {
    * Ends the presses that could trade a second time: a trade of the same coin and side may still go through, sent from
    * any form or tab. Returns the others. `signed`: they are one transaction by now, so one of them stops them all.
    */
-  async function withoutRepeats({ repeatOf }: typeof import("./batch-send.ts"), round: number, presses: readonly Press[], signed = false): Promise<readonly Press[]> {
-    const checked = await Promise.all(presses.map(async (press) => ({
-      press, why: await repeatOf(wallet, press.priced!.ask, press.shown.side, press.beside.flatMap(({ digest }) => digest ?? [])),
-    })));
+  function withoutRepeats({ repeatOf }: typeof import("./batch-send.ts"), round: number, presses: readonly Press[], signed = false): readonly Press[] {
+    const checked = presses.map((press) => ({
+      press, why: repeatOf(wallet, press.priced!.ask, press.shown.side, press.beside.flatMap(({ digest }) => digest ?? [])),
+    }));
     const first = checked.find(({ why }) => why !== null);
     if (!first) return presses;
     const others = signed ? stoppedToo(first.press.shown.symbol) : null;

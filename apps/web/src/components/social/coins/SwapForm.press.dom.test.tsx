@@ -101,6 +101,7 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
     off: () => button().getAttribute("aria-disabled") === "true" || button().disabled,
     amount: () => container.querySelector<HTMLInputElement>("[data-coin-focus]")!,
     text: () => container.textContent!,
+    alert: () => container.querySelector('[role="alert"]')?.textContent ?? "",
     fee: () => row("Network fee")?.textContent ?? "",
     minimum: () => row("You get at least")?.textContent ?? "",
     market: () => container.querySelector("[data-order-mode]") === null,
@@ -524,4 +525,38 @@ test("Sell X for Y asks about the sell of X, in its own word, and Buy Y about th
   assert.deepEqual([asks.length, page.label()], [0, "You may sell twice. Confirm sell"]);
   await page.press();
   assert.deepEqual(asks[0]!.asked, { coin: x.coinType, side: "sell", word: "sell", beside: ["sold-x"] });
+});
+
+test("a press that loses its price to the end of an older trade says so, and the next one trades; an edit needs no word", async (t) => {
+  const asks: TradeAsk[] = [];
+  let answered = Promise.withResolvers<void>();
+  answered.resolve();
+  const page = await openPage(t, { pair: { inCoin: coin, outCoin: usd, focus: coin.key }, quoted: () => answered.promise, trade: async (ask) => { asks.push(ask); return { status: "traded" }; } });
+  keepOpenTrade(place, { digest: "bought", side: "buy", sponsored: false, tapped: true }, Date.now() - 40_000);
+  await act(async () => leaveOpenTrade("bought"));
+  await page.wait(5_000);
+  assert.match(page.text(), /Your last buy may still go through/);
+  const pressed = async () => {
+    answered = Promise.withResolvers();
+    await page.press();
+    assert.equal(page.label(), "Selling…");
+  };
+  await pressed();
+  await act(async () => dropOpenTrade(place, "bought", "confirmed"));
+  answered.resolve();
+  await page.wait(1_000);
+  assert.deepEqual([asks.length, page.off()], [0, false]);
+  assert.equal(page.alert(), "Not sent, press again.");
+  await page.press();
+  assert.equal(asks.length, 1);
+  assert.equal(page.alert(), "");
+  await page.wait(5_000);
+
+  await page.type("20");
+  await pressed();
+  await page.type("30");
+  answered.resolve();
+  await page.wait(1_000);
+  assert.equal(asks.length, 1);
+  assert.equal(page.alert(), "");
 });
