@@ -158,7 +158,7 @@ test("another coin can be withdrawn while one waits to be confirmed, and that on
   const change = host.querySelector<HTMLButtonElement>('[aria-label="SUI. Change coin"]')!;
   assert.equal(change.getAttribute("aria-disabled"), null);
   await act(async () => change.click());
-  assert.deepEqual(told.mock.calls.at(-1)!.arguments, [await pending(), "2 SUI", false], "told as off the form, so its toast stays");
+  assert.deepEqual(told.mock.calls.at(-1)!.arguments, [await pending(), "2 SUI", false, false], "told as off the form, so its toast stays");
   await act(async () => { const list = view(); assert.ok(list.step === "list"); list.onPick("sui"); });
   await act(async () => form().onAmount("1"));
   assert.equal(button().textContent, "Withdraw 1 SUI");

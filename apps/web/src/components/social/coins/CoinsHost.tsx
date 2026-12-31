@@ -17,7 +17,6 @@ import { useCoinPins } from "./coin-pins";
 import { coinView } from "./coin-model";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
@@ -38,7 +37,7 @@ import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
 import { endWithdrawal, isSameSend, knownEnd, recordDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
-import { notSentToastId, withdrawToastId } from "./withdraw-toast";
+import { failedWithdrawal, withdrawalStarts, withdrawToastId } from "./withdraw-toast";
 import { runWithdraw, type WithdrawResult } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -164,17 +163,16 @@ function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, view
 /** Whether this press only asks after an equal withdrawal of an earlier one, of which the trader sees nothing on the form. */
 const isEarlier = (current: WithdrawAttempt, check: SentWithdrawal | undefined) => !check && current.digest !== null;
 
-/** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
-function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, earlier: boolean) {
+/** One toast per withdrawal, by its digest: sent, then confirmed or failed. `asked`: the digest this press or check asked after. */
+function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, { asked, earlier, overtaken }: Readonly<{ asked: string | null; earlier: boolean; overtaken: boolean }>) {
   const amount = exactCoinAmt(ask.coin, ask.atoms);
-  const id = result.digest ? withdrawToastId(result.digest) : notSentToastId();
   if (result.status === "failed") {
-    toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
+    toast(...failedWithdrawal(result, amount, result.neverSent ? asked : null, overtaken));
     return;
   }
   const pending = result.status === "pending";
-  toast(pending ? `Sending ${amount}` : earlier ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
-    id,
+  toast(pending ? `Sending ${amount}` : earlier || overtaken ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
+    id: withdrawToastId(result.digest),
     sub: pending ? diagnosticMessage("Not confirmed yet. Retry checks it and never sends it again.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
     transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
   });
@@ -333,7 +331,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (check && check.key !== key) return check;
     const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
     const earlier = isEarlier(current, check);
-    if (!check) dismissToast(notSentToastId());
+    const overtaken = withdrawalStarts(check !== undefined);
     const rememberDigest = (digest: string | null, reservation?: SendReservation) => recordDigest(attempt, current, digest, reservation);
     const releaseAttempt = (ended: WithdrawResult) => {
       endWithdrawal(current, ended);
@@ -368,7 +366,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const known = knownEnd(current, answer);
     const result = known ?? answer;
     // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
-    const tell = () => { if (known === null && sameViewer()) withdrawToast(toast, ask, result, earlier); };
+    const tell = () => { if (known === null && sameViewer()) withdrawToast(toast, ask, result, { asked: current.digest, earlier, overtaken: overtaken() }); };
     if (result.status === "pending") {
       rememberDigest(result.digest);
       tell();

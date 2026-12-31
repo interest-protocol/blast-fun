@@ -91,6 +91,8 @@ test("the button names each mistake, before what is still missing, and none can 
     [{ amount: "999", to: FRIEND }, ["Not enough SUI", "wrong", "amount"]],
     [{ coin: usdc, amount: "0.001", to: FRIEND }, ["Send at least 0.01 USDC", "wrong", "amount"]],
     [{ amount: "1.0000000001", to: FRIEND }, ["Use fewer decimals", "wrong", "amount"]],
+    [{ coin: usdc, amount: "1.0000001", to: FRIEND }, ["Use fewer decimals", "wrong", "amount"]],
+    [{ coin: coin({ key: "whole", symbol: "WHOLE", decimals: 0, atoms: 5n, amount: 5, price: 1 }), amount: "1.5", to: FRIEND }, ["Use fewer decimals", "wrong", "amount"]],
     [{ amount: "999.0000000001", to: "0x12" }, ["Use fewer decimals", "wrong", "amount"]],
     [{ to: "0x12" }, ["Use a 0x address or name.sui", "wrong", "to"]],
     [{ amount: "999", to: "0x12" }, ["Not enough SUI", "wrong", "amount"]],

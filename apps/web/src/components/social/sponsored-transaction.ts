@@ -230,7 +230,11 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   const refusal = refusedUnsent(answer);
   if (refusal && !repeated) return { status: "refused", refusal };
 
-  // One answer that proves nothing is enough: the call it belongs to may have been submitted.
+  // One answer that proves nothing is enough: the call it belongs to may have been submitted. A refusal after `busy` alone
+  // proves it: the server gives none once the reservation was submitted, and its 410 means that the row is `expired`, which
+  // no process can submit any more (step 3 in packages/server/src/modules/sponsor/execute.ts). Even so the withdrawal
+  // stays unconfirmed. `turnedAway` only keeps back the signed bytes, with which its record would say "submitted" for good,
+  // so that a later check can still ask Sui whether it ever ran.
   const turnedAway = onlyNoRoom && (refusal !== null || hadNoRoom(answer));
   return { status: "executed", executed: "unknown", ...(turnedAway && { turnedAway }), ...(answer.requestId ? { requestId: answer.requestId } : {}) };
 }

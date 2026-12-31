@@ -4,22 +4,21 @@
  */
 export function anyAbort(signals: readonly AbortSignal[], timeoutMs?: number): Readonly<{ signal: AbortSignal; release: () => void }> {
   const controller = new AbortController();
-  const abort = (event: Event) => controller.abort((event.currentTarget as AbortSignal).reason);
-  for (const signal of signals) {
-    if (signal.aborted) {
-      controller.abort(signal.reason);
-      break;
-    }
-    signal.addEventListener("abort", abort, { once: true });
-  }
-  const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
-    controller.abort(new DOMException("Timed out", "TimeoutError"));
-  }, timeoutMs);
-  return {
-    signal: controller.signal,
-    release() {
-      clearTimeout(timer);
-      for (const signal of signals) signal.removeEventListener("abort", abort);
-    },
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const release = () => {
+    clearTimeout(timer);
+    for (const signal of signals) signal.removeEventListener("abort", abort);
   };
+  const end = (reason: unknown) => {
+    release();
+    controller.abort(reason);
+  };
+  const abort = (event: Event) => end((event.currentTarget as AbortSignal).reason);
+  const ended = signals.find((signal) => signal.aborted);
+  if (ended) end(ended.reason);
+  else {
+    for (const signal of signals) signal.addEventListener("abort", abort, { once: true });
+    if (timeoutMs !== undefined) timer = setTimeout(() => end(new DOMException("Timed out", "TimeoutError")), timeoutMs);
+  }
+  return { signal: controller.signal, release };
 }

@@ -526,7 +526,7 @@ for (const [name, answer] of [["answers that it is not confirmed", () => PENDING
 }
 
 test("a late look at a refused withdrawal leaves the one sent after it alone", async (t) => {
-  const { close, fill, press } = await sheetWithdrawal(t);
+  const { close, fill, press, said } = await sheetWithdrawal(t);
   const [first, look] = [Promise.withResolvers<WithdrawResult>(), Promise.withResolvers<WithdrawResult>()];
   answers.push(() => first.promise, () => look.promise);
   const again = async () => { await close(); await fill(); await press(); };
@@ -543,7 +543,9 @@ test("a late look at a refused withdrawal leaves the one sent after it alone", a
   await again();
   await waitFor(() => presses.length === before + 3, "a new one");
   assert.equal(presses[before + 2]!.knownDigest, null);
-  await act(async () => look.resolve({ status: "failed", message: "Not sent", digest: null, neverSent: true }));
+  await act(async () => look.resolve({ status: "failed", message: "Press again to send it.", digest: null, neverSent: true }));
+  assert.match(said(), /Your earlier 1\sSUI was not sent\. Your coins did not move\./);
+  assert.doesNotMatch(said(), /Press again/, "one more press could send another one");
   await again();
   await waitFor(() => presses.length === before + 4, "the next press");
   assert.deepEqual(presses[before + 3], { requestId: presses[before + 2]!.requestId, knownDigest: NEWER }, "it asks after the newer one");

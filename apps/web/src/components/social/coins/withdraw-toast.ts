@@ -9,5 +9,39 @@ export function withdrawToastId(digest: string): string {
   return id;
 }
 
-/** The one of a withdrawal that never left, on every form. It says to press again, so it is over once the next one starts. */
-export const notSentToastId = (): string => withdrawToastId("not-sent");
+let starts = 0;
+
+/**
+ * Every form calls this as a withdrawal starts, or a check of one. A new one takes away what the last one said that sent
+ * nothing. The answer says whether another has started since: then an end that comes late is an earlier one's.
+ */
+export function withdrawalStarts(isCheck: boolean): () => boolean {
+  if (!isCheck) {
+    starts += 1;
+    sonner.dismiss(withdrawToastId("not-sent"));
+  }
+  const mine = starts;
+  return () => starts !== mine;
+}
+
+type NotThrough = Readonly<{ status: "failed" | "pending"; message: string; digest?: string | null; cancelled?: boolean }>;
+
+/**
+ * The toast of a withdrawal that did not go through, on every form. It can outlive its form, so it never says to press again:
+ * by then the button may send another one. `neverSent`: the digest of one that never got there. An `overtaken` one names
+ * itself as an earlier one, and leaves what the newer one said alone.
+ */
+export function failedWithdrawal({ status, message, digest, cancelled }: NotThrough, amount: string, neverSent: string | null, overtaken: boolean) {
+  const about = overtaken ? `Your earlier ${amount}` : amount;
+  // It is no longer on its way.
+  if (neverSent) sonner.dismiss(withdrawToastId(neverSent));
+  const id = digest ?? (overtaken ? neverSent ?? "earlier" : "not-sent");
+  const how = status === "pending" ? "is not confirmed" : "did not go through";
+  const [title, sub] = neverSent ? [`${about} was not sent`, "Your coins did not move."] : overtaken ? [`${about} ${how}`, message] : [message];
+  return [title, {
+    id: withdrawToastId(id),
+    sub,
+    tone: cancelled ? "neutral" as const : "error" as const,
+    transaction: digest ? { digest, status: "confirmed" as const } : undefined,
+  }] as const;
+}

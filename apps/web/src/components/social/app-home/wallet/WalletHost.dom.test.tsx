@@ -206,12 +206,12 @@ async function withdrawal(t: TestContext) {
   await waitFor(wallet.ready, "the page with its wallet");
   // The window focuses its picked tab a frame after it opens, and a focused tab is picked: before that, Deposit would come back.
   await waitFor(() => document.activeElement?.id === "ws-tab-deposit", "the window's first focus");
-  const fill = async () => {
+  const fill = async (amount = "1") => {
     await act(async () => openWallet("withdraw"));
     const row = () => document.querySelector<HTMLButtonElement>('ul[aria-label="Your coins"] button');
     await waitFor(row, "the coin");
     await act(async () => row()!.click());
-    for (const [id, text] of [["ws-wd-amt", "1"], ["ws-wd-to", `0x${"b".repeat(64)}`]] as const) {
+    for (const [id, text] of [["ws-wd-amt", amount], ["ws-wd-to", `0x${"b".repeat(64)}`]] as const) {
       const input = document.getElementById(id) as HTMLInputElement;
       await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
     }
@@ -230,6 +230,7 @@ async function withdrawal(t: TestContext) {
 }
 
 const toasts = () => sonner.getToasts() as ToastT[];
+const toastText = ({ jsx }: ToastT) => renderToString(jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 const pending = (): WithdrawResult => ({ status: "pending", digest: DIGEST, transfer: null });
 const sent = (): WithdrawResult => ({ status: "sent", digest: DIGEST, transfer: null });
 
@@ -275,6 +276,34 @@ test("that an earlier withdrawal was never sent goes as soon as it is sent again
   await close();
 });
 
+// Astra, 2026-12-31: a check that ended late brought "Press again to send it" back while another withdrawal was on its way.
+for (const [how, result, words] of [
+  ["was never sent", { status: "failed", message: "Press again to send it.", digest: null, neverSent: true }, /Your earlier 1 SUI was not sent.*Your coins did not move\./],
+  ["was refused", { status: "failed", message: "Withdrawals are paused.", digest: null }, /Your earlier 1 SUI did not go through.*Withdrawals are paused\./],
+  ["was sent", sent(), /Your earlier 1 SUI was sent/],
+] as const satisfies readonly (readonly [string, WithdrawResult, RegExp])[]) {
+  test(`one that ${how} says so late as an earlier one, beside what the newer one said`, async (t) => {
+    const late = Promise.withResolvers<WithdrawResult>();
+    const next = Promise.withResolvers<WithdrawResult>();
+    answers.push(pending, () => late.promise, () => next.promise);
+    const { button, close, fill, press } = await withdrawal(t);
+    await press();
+    await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
+    await press();
+    await close();
+    await fill("2");
+    await press();
+    await close();
+    await act(async () => next.resolve({ status: "failed", message: "Too many withdrawals for now.", digest: null }));
+    const newer = () => toastText(toasts().find(({ id }) => id === "withdraw:not-sent")!);
+    assert.match(newer(), /Too many withdrawals for now\./);
+    await act(async () => late.resolve(result));
+    const said = await waitFor(() => toasts().find((each) => words.test(toastText(each))), "how the earlier one ended");
+    assert.doesNotMatch(toastText(said), /Press again/);
+    assert.match(newer(), /Too many withdrawals for now\./, "the newer one's words stay");
+  });
+}
+
 test("closing the wallet ends a withdrawal that waits for a signature", async (t) => {
   answers.push(() => new Promise(() => undefined));
   early.on = true;
@@ -301,7 +330,7 @@ for (const [how, result, words] of [
     const before = new Set(toasts().map(({ id }) => id));
     await act(async () => answer.resolve(result));
     const said = await waitFor(() => toasts().find(({ id }) => !before.has(id)), "the message");
-    assert.match(renderToString(said.jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), words);
+    assert.match(toastText(said), words);
     assert.equal(said.duration === Infinity, how !== "was stopped by that", "one the trader stopped goes by itself");
   });
 }
