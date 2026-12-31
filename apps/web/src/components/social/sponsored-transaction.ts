@@ -111,7 +111,7 @@ type SponsorRefusal = Extract<ApiRefusal, { status: "refused" }>;
 /**
  * Submitted, or possibly submitted: `unknown` means it may be on Sui. Only a
  * sponsor answer that executed (`success` or `failure`) carries `digest`.
- * `turnedAway`: every answer to an `unknown` said that nothing was submitted, so nobody may record it as sent.
+ * `turnedAway`: every answer to an `unknown` proved that nothing was submitted, so nobody may record it as sent.
  */
 type Executed = Readonly<{ status: "executed"; executed: "success" | "failure" | "unknown"; requestId?: string; digest?: string; turnedAway?: true }>;
 
@@ -188,10 +188,10 @@ export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
  * is still on its way.
  * An executed answer carries the digest the sponsor ran.
  *
- * A busy 503 (the backend's lane or the gas pool had no room, nothing was
- * submitted) is sent again, twice at most, with the same signature: the
- * server submits one reservation at most once, so a repeat either submits it
- * now or answers what the first call did. Any other answer is final here.
+ * A busy 503 (the backend or its gas pool had no room, or its answer was lost)
+ * is sent again, twice at most, with the same signature: the server submits
+ * one reservation at most once, so a repeat either submits it now or answers
+ * what the first call did. Any other answer is final here.
  *
  * `api.leave` ends it while nothing has gone out: `refused`. After the first call it ends nothing: a send that stopped
  * between its repeats could not be told from one that is on its way.
@@ -199,6 +199,12 @@ export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
 function isBusy(answer: ApiResult<unknown>): boolean {
   return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
 }
+
+/**
+ * The backend had no room and never took the call in. `service_unavailable` proves nothing: the website's own relay
+ * says it too when the backend's answer was lost or late, and by then the transaction may be on its way.
+ */
+const hadNoRoom = (answer: ApiResult<unknown>): boolean => isBusy(answer) && answer.status !== "ok" && answer.code === "busy";
 
 /** The answer, when it says that nothing was submitted and nothing will be. */
 const refusedUnsent = (answer: ApiResult<unknown>): SponsorRefusal | null =>
@@ -209,10 +215,12 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   if (answer.status === "refused" && isUnsent(answer)) return { status: "refused", refusal: answer };
   const onItsWay = { ...api, leave: undefined };
   const repeated = isBusy(answer);
+  let onlyNoRoom = true;
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
     if (!isBusy(answer) || api.signal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
     if (api.signal?.aborted) break;
+    onlyNoRoom &&= hadNoRoom(answer);
     answer = await executeSponsored(onItsWay, reservationId, signature);
   }
   if (answer.status === "ok") {
@@ -222,8 +230,8 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   const refusal = refusedUnsent(answer);
   if (refusal && !repeated) return { status: "refused", refusal };
 
-  // Only a busy answer is asked again, so this one and all before it say the same.
-  const turnedAway = refusal !== null || isBusy(answer);
+  // One answer that proves nothing is enough: the call it belongs to may have been submitted.
+  const turnedAway = onlyNoRoom && (refusal !== null || hadNoRoom(answer));
   return { status: "executed", executed: "unknown", ...(turnedAway && { turnedAway }), ...(answer.requestId ? { requestId: answer.requestId } : {}) };
 }
 

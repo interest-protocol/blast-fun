@@ -669,25 +669,29 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
 });
 
 // Astra, 2026-12-31: the signed bytes of a withdrawal that Blast turned away made its record say sent, so it stayed on "Sending" for good.
+// Astra, 2026-12-31: `service_unavailable` is also what the website's relay says when the backend's answer was lost, so it proves nothing.
 for (const [why, answers, vouched] of [
-  ["Blast is too busy three times", [503, 503, 503], false],
-  ["Blast is too busy, and then the reservation is over", [503, 410], false],
-  ["Blast is too busy, and then the answer is lost", [503, 0], true],
+  ["Blast has no room three times", ["busy", "busy", "busy"], false],
+  ["Blast has no room, and then the reservation is over", ["busy", "reservation_expired"], false],
+  ["Blast has no room, and then the answer is lost", ["busy", "lost"], true],
+  ["Blast has no room, and then its answer is lost behind the website", ["busy", "service_unavailable", "busy"], true],
+  ["Blast's answer is lost behind the website three times", ["service_unavailable", "service_unavailable", "service_unavailable"], true],
+  ["Blast's answer is lost behind the website, and then it has no room", ["service_unavailable", "busy", "busy"], true],
+  ["Blast's answer is lost behind the website, and then the reservation is over", ["service_unavailable", "reservation_expired"], true],
 ] as const) {
   test(`when ${why}, the signed bytes ${vouched ? "go" : "do not go"} to the server with the digest`, async (t) => {
     const key = `viewer|wallet|sui|${why}`;
     t.after(() => clearWithdrawReceipt(key));
     const signed: Uint8Array[] = [];
-    const codes = { 503: "service_unavailable", 410: "reservation_expired" } as const;
     const left = [...answers];
     let status = "pending";
     let digest: string | null = null;
     const api: typeof globalThis.fetch = async (path, init) => {
       const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
       if (String(path).endsWith("/execute")) {
-        const answer = left.shift() ?? 410;
-        if (answer === 0) throw new TypeError("Failed to fetch");
-        return Response.json({ error: { code: codes[answer] } }, { status: answer });
+        const code = left.shift() ?? "reservation_expired";
+        if (code === "lost") throw new TypeError("Failed to fetch");
+        return Response.json({ error: { code } }, { status: code === "reservation_expired" ? 410 : 503 });
       }
       if (String(path).endsWith("/sponsor")) return Response.json(sponsor()(body)[1]);
       // As the server does: the signed bytes vouch for a digest that Sui does not have, and then its record says sent.
