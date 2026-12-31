@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -281,11 +281,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await activity.getByRole("tab", { name: "Trades", selected: true }).waitFor();
     assert.deepEqual((await activity.getByRole("tab").allInnerTexts()).map(name => name.replace(/[\s\d,.KM]+$/, "")), ["Trades", "Top traders", "Holders", "Theses", "Vestings", "Dev", "You"]);
     assert.equal(await activity.locator('[data-activity-panel="holders"] li').count(), 0, "holders wait for the first visit");
-    // A slow machine can outlast the older page's three seconds. The list says so, and one press asks again.
-    const again = panel.getByRole("button", { name: "Retry older trades" });
-    await rows.nth(24).or(again).first().waitFor({ state: "attached", timeout: 30_000 });
-    if (await again.count()) await again.evaluate((button: HTMLElement) => button.click());
-    await rows.nth(24).waitFor({ state: "attached", timeout: 30_000 });
+    await olderTrade(panel, rows.nth(24));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     const chart = page.locator('[class*="marketChart"]').first();
     assert.equal(await chart.evaluate(e => getComputedStyle(e, "::before").backgroundImage), "none");
@@ -323,6 +319,14 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+/** A slow machine can outlast the older page's three seconds. The list says so, and one press asks again. */
+async function olderTrade(panel: Locator, row: Locator) {
+  const again = panel.getByRole("button", { name: "Retry older trades" });
+  await row.or(again).first().waitFor({ state: "attached", timeout: 30_000 });
+  if (await again.count()) await again.evaluate((button: HTMLElement) => button.click());
+  await row.waitFor({ state: "attached", timeout: 30_000 });
+}
+
 // Fails if what waits for the older trades takes room over the newest ones.
 for (const frame of ["phone", "desktop"] as const) test(frame + " the newest trades stay where they are as the older ones arrive", async t => {
   const { page } = await openHome(t, { frame, path });
@@ -343,7 +347,7 @@ for (const frame of ["phone", "desktop"] as const) test(frame + " the newest tra
   const top = () => rows.first().evaluate(row => row.getBoundingClientRect().y - row.closest("[data-activity-panel]")!.getBoundingClientRect().y);
   const before = await top(), loaded = await rows.count();
   release.resolve();
-  await rows.nth(loaded).waitFor({ state: "attached", timeout: 30_000 });
+  await olderTrade(panel, rows.nth(loaded));
   await panel.locator("[data-trade-page]").waitFor({ state: "detached" });
   assert.equal(await top(), before);
 });
