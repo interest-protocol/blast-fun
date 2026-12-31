@@ -34,6 +34,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // The phone trade sheet's keypad, the room its tabs leave for Close, and what stands under its button.
   [/^--ticket-(keys|close)$/, "size"],
+  // How tall the chart's line of candle prices is: one line, or two on the narrowest phones.
+  [/^--readout-prices$/, "size"],
   [/^--sheet-foot$/, "spacing"],
   // Where a window is held: half its usual height over the middle.
   [/^--dialog-top$/, "layout"],
