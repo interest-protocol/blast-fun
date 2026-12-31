@@ -145,7 +145,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     wallets: accounts,
     authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
-    perCoinHour: options.perCoinHour ?? 60,
+    perCoinHour: options.perCoinHour ?? 200,
     rowsPerWallet: options.rowsPerWallet,
   });
   const standard = routes();

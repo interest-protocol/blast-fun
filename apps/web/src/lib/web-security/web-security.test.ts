@@ -371,7 +371,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_workspace_save: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 60 }] },
       social_account_update: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_read: { scope: "ip", version: 1, windows: [{ limit: 600, windowSeconds: 60 }] },
-      social_wallet_sign_in: { scope: "ip", version: 1, windows: [{ limit: 100, windowSeconds: 600 }] },
+      social_wallet_sign_in: { scope: "ip", version: 2, windows: [{ limit: 100, windowSeconds: 600 }] },
       social_wallet_sign_out: { scope: "ip", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       social_notification: { scope: "account", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       social_picture_upload: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 3_600 }] },

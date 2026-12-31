@@ -553,7 +553,9 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
  */
 const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Object.freeze({
   social_account_create: socialPolicy("social_account_create", "account", 5, 3_600),
-  social_account_create_ip: socialPolicy("social_account_create_ip", "ip", 20, 3_600),
+  // Counted under the name servers before policy registry 34 count it by, so old and new
+  // servers share one budget while a release rolls out, and never allow 5 + 20.
+  social_account_create_ip: socialPolicy("social_account_create", "ip", 20, 3_600),
   social_follow: socialPolicy("social_follow", "account", 120, 60),
   social_reaction: socialPolicy("social_reaction", "account", 240, 60),
   social_why: socialPolicy("social_why", "account", 20, 3_600),
@@ -567,8 +569,11 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // challenge and a proof each count; every proof may cost a fullnode call
   // (zkLogin), so the budget is about fifty full sign-ins per ten minutes: people on
   // one office or phone network share it.
-  social_wallet_sign_in: socialPolicy("social_wallet_sign_in", "ip", 100, 600),
-  social_wallet_sign_out: socialPolicy("social_wallet_sign_out", "ip", 20, 600),
+  // Sign-out used to count in this one too. It keeps that counter (version 1),
+  // so old and new servers together never allow more than its 20; signing in
+  // starts a new one (version 2).
+  social_wallet_sign_in: socialPolicy("social_wallet_sign_in", "ip", 100, 600, 2),
+  social_wallet_sign_out: socialPolicy("social_wallet_sign_in", "ip", 20, 600),
   // Notifications (UI-13): reading a page and marking read, per account. A
   // row click marks one read, so the budget is a busy reader's clicks.
   social_notification: socialPolicy("social_notification", "account", 240, 60),
@@ -709,10 +714,11 @@ function socialPolicy(
   subjectScope: RateSubjectScope,
   limit: number,
   windowSeconds: number,
+  version = 1,
 ): RatePolicy {
   return Object.freeze({
     bucket,
-    version: 1,
+    version,
     subjectScope,
     windows: Object.freeze([Object.freeze({ limit, windowSeconds })]),
   });

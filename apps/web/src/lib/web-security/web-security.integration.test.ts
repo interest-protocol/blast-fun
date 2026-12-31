@@ -8,7 +8,7 @@ import {
 } from "@blast/core/modules/database/admin.ts";
 import { AdaptiveChallengeController, PostgresAdaptiveDecisionAuditSink } from "@blast/server/lib/web-security/adaptive-challenge.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
-import { createRatePolicyRegistry, DEFAULT_RATE_POLICIES, PRESALE_RATE_BUCKETS, withRateLimit, type RateBucket, type RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
+import { createRatePolicyRegistry, DEFAULT_RATE_POLICIES, PRESALE_RATE_BUCKETS, withRateLimit, type RateBucket, type RateLimitSubject, type RatePolicy } from "@blast/core/lib/web-security/rate-limits.ts";
 import { WebSecurityError } from "@blast/core/lib/web-security/errors.ts";
 import { SECURITY_FIXTURES } from "../../../test/fixtures/lib/web-security/fixtures.ts";
 
@@ -350,6 +350,48 @@ test(
       assert.deepEqual(counts.rows.map((row) => row.request_count), [100]);
       now = new Date("2026-10-06T00:00:00.000Z");
       assert.equal((await limiter.peek("presale_sponsor_exec", dave)).allowed, true, "a new UTC day has room");
+    } finally {
+      await pool.end();
+    }
+  },
+);
+
+test(
+  "servers before and after the raised limits never allow more together than the new limit",
+  { skip: databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set" },
+  async () => {
+    assert.ok(databaseUrl);
+    const pool = createPool(databaseUrl, { max: 4 });
+    const clock = () => baseTime;
+    const old = (bucket: RateBucket, limit: number, windowSeconds: number): RatePolicy => ({ bucket, version: 1, subjectScope: "ip", windows: [{ limit, windowSeconds }] });
+    const after = new PostgresRateLimitEnforcer({ clock, pool, subjectPepper: pepper });
+    // What a server from before policy registry 34 counts for the same requests.
+    const before = new PostgresRateLimitEnforcer({
+      clock, pool, subjectPepper: pepper,
+      policies: {
+        ...DEFAULT_RATE_POLICIES,
+        social_account_create_ip: old("social_account_create", 5, 3_600),
+        social_wallet_sign_out: old("social_wallet_sign_in", 20, 600),
+      },
+    });
+    const allowed = async (limiter: PostgresRateLimitEnforcer, bucket: RateBucket, subject: RateLimitSubject, tries: number) => {
+      let count = 0;
+      for (let request = 0; request < tries; request += 1) if ((await limiter.consume(bucket, subject)).allowed) count += 1;
+      return count;
+    };
+
+    try {
+      await migrateDatabase(pool);
+      for (const [bucket, oldLimit, newLimit, ip] of [["social_account_create_ip", 5, 20, "203.0.113.21"], ["social_wallet_sign_out", 20, 20, "203.0.113.22"]] as const) {
+        assert.equal(await allowed(before, bucket, { ip }, oldLimit), oldLimit);
+        assert.equal(await allowed(after, bucket, { ip }, newLimit + 5), newLimit - oldLimit, bucket);
+      }
+      // Signing in neither uses up sign-out's count nor is held by it.
+      assert.equal(await allowed(after, "social_wallet_sign_in", { ip: "203.0.113.22" }, 105), 100);
+      assert.equal(await allowed(after, "social_wallet_sign_in", { ip: "203.0.113.23" }, 100), 100);
+      assert.equal(await allowed(after, "social_wallet_sign_out", { ip: "203.0.113.23" }, 25), 20);
+      // Five accounts per sign-in stay five, whatever the network has used.
+      assert.equal(await allowed(after, "social_account_create", { accountId: "did:privy:rollout" }, 10), 5);
     } finally {
       await pool.end();
     }
