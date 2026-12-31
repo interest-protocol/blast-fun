@@ -503,7 +503,7 @@ test("only a fullnode outage or transport failure is reported as unavailable", a
   }
 });
 
-test("launchpad reports a failed multisig with a zkLogin member as an invalid proof", async () => {
+test("a multisig with a zkLogin member is invalid when the node says so, and unavailable when none can", async () => {
   const member = await zkLoginMemberMultisig();
   assert.equal(
     await verifyLaunchpadSignature(SIGNED, member.signature, member.address, async () => false),
@@ -516,7 +516,7 @@ test("launchpad reports a failed multisig with a zkLogin member as an invalid pr
     "40 junk bytes",
   );
   for (const error of [rpcError("UNAVAILABLE"), new TypeError("fetch failed")]) {
-    assert.equal(await verifyLaunchpadSignature(SIGNED, member.signature, member.address, throwing(error)), false);
+    await assert.rejects(verifyLaunchpadSignature(SIGNED, member.signature, member.address, throwing(error)), (thrown) => thrown === error);
   }
 });
 

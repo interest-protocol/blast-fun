@@ -1,11 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 
-import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
-import { needsNode, nodeRefusedInput } from "@blast/server/lib/sui-signature.ts";
+import { nodeRefusedInput } from "@blast/server/lib/sui-nodes.ts";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import type { PrivySession } from "@blast/core/lib/privy-adapter/types.ts";
 import type { RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
@@ -68,15 +67,6 @@ export interface LaunchpadIdentityServiceDependencies {
 const encoder = new TextEncoder();
 
 /**
- * A multisig with a zkLogin member never reports a verifier outage to launchpad
- * callers. For every other signature a throw means the fullnode was asked and
- * could not answer.
- */
-function reportFullnodeOutage(parsed: ReturnType<typeof parseSerializedSignature>): boolean {
-  return parsed.signatureScheme === "ZkLogin" || !needsNode(parsed);
-}
-
-/**
  * Verifies a Wallet Proof signature and says only valid (true) or invalid
  * (false); it throws only when the verifier is unavailable.
  *
@@ -87,7 +77,6 @@ function reportFullnodeOutage(parsed: ReturnType<typeof parseSerializedSignature
  *   One that rejects the input (`INVALID_ARGUMENT`, `FAILED_PRECONDITION`,
  *   `OUT_OF_RANGE`) or answers "not valid" makes it invalid; any other status
  *   or a network failure is an outage and throws.
- * - A multisig with a zkLogin member counts any failure as invalid.
  */
 export async function verifyLaunchpadSignature(
   message: Uint8Array,
@@ -95,17 +84,11 @@ export async function verifyLaunchpadSignature(
   address: string,
   verify: WalletPersonalMessageVerifier = verifySuiPersonalMessage,
 ): Promise<boolean> {
-  let reportOutage: boolean;
-  try {
-    reportOutage = reportFullnodeOutage(parseSerializedSignature(signature));
-  } catch {
-    return false;
-  }
   try {
     return await verify(message, signature, address);
   } catch (error) {
-    if (reportOutage && !nodeRefusedInput(error)) throw error;
-    return false;
+    if (nodeRefusedInput(error)) return false;
+    throw error;
   }
 }
 

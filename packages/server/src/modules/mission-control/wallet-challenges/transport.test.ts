@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
+
+import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import { Secp256k1Keypair } from "@mysten/sui/keypairs/secp256k1";
@@ -123,7 +125,11 @@ test(
     const server = createServer((request, response) => {
       calls++;
       contentType = request.headers["content-type"];
-      response.writeHead(200, { "Content-Type": "application/grpc-web+proto" });
+      response.writeHead(200, {
+        "Content-Type": "application/grpc-web+proto",
+        "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier,
+        "x-sui-timestamp": new Date().toISOString(),
+      });
       response.write(Buffer.from([0, 0, 0, 0, 5, 1]));
       request.once("close", () => {
         closed++;

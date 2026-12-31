@@ -1,15 +1,11 @@
-import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
-import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
-import { createSuiSignatureVerifier, nodeRefusedInput, type SuiSignatureVerifier } from "@blast/server/lib/sui-signature.ts";
+import { askNodes, mainnetNodes, type SuiNodeOptions } from "@blast/server/lib/sui-nodes.ts";
+import { createSuiSignatureVerifier, type SuiSignatureVerifier } from "@blast/server/lib/sui-signature.ts";
 import { z } from "zod";
 import { randomBytes, randomUUID } from "node:crypto";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
-import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type {
   WalletChallengeRateLimiter,
   WalletRateSubject,
@@ -54,40 +50,19 @@ let suiVerifier: WalletPersonalMessageVerifier | undefined;
 
 /**
  * Construction-only transport seam; request data cannot select an RPC
- * endpoint. The process's mainnet node (`RuntimeConfig.suiNodeUrl`) is asked
- * first, and the public one when it cannot answer. The first answer counts:
- * a node that says "not valid" is not asked about again elsewhere.
+ * endpoint. A node that says "not valid" is final (`askNodes`).
  */
-export function createSuiPersonalMessageVerifier(
-  options: Readonly<{
-    /** Stand in for the node clients; the settings below are then unused. */
-    clients?: readonly ClientWithCoreApi[];
-    baseUrls?: readonly string[];
-    fetch?: typeof globalThis.fetch;
-    /** For each node, so that both fit in the 8 seconds a proof may take. */
-    timeoutMs?: number;
-  }> = {},
-): WalletPersonalMessageVerifier {
-  const timeoutMs = options.timeoutMs ?? 4_000;
-  const clients = options.clients ?? [...new Set(options.baseUrls ?? [runtimeConfig().suiNodeUrl, SUI_MAINNET_GRPC_URL])].map((baseUrl) =>
-    new SuiGrpcClient({ network: "mainnet", baseUrl, format: "text", timeout: timeoutMs, fetch: boundedFetch(timeoutMs, options.fetch) }));
-  // Counted by kind, so a wallet the SDK stops reading does not go unseen.
-  const verifiers = clients.map((client) => createSuiSignatureVerifier("personalMessage", () => client, (error, scheme) =>
-    recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "malformed", scheme })));
-  return async (message, signature, address) => {
-    let failure: unknown;
-    for (const [node, verify] of verifiers.entries()) {
-      try {
-        return await verify(message, signature, address);
-      } catch (error) {
-        if (nodeRefusedInput(error)) throw error;
-        // Counted, so that a first node that stays down is seen behind the second.
-        recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "node_failed", node });
-        failure ??= error;
-      }
-    }
-    throw failure;
-  };
+export function createSuiPersonalMessageVerifier(options: Partial<SuiNodeOptions> = {}): WalletPersonalMessageVerifier {
+  // Two nodes fit in the 8 seconds a proof may take.
+  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 4_000 });
+  // Malformed ones are counted by kind, so a wallet the SDK stops reading does not go unseen.
+  return (message, signature, address) =>
+    askNodes(
+      nodes,
+      (node) => createSuiSignatureVerifier("personalMessage", () => node, (error, scheme) =>
+        recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "malformed", scheme }))(message, signature, address),
+      (error, node) => recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "node_failed", node }),
+    );
 }
 
 /** Verifies a Sui personal-message signature (shared with launchpad-identity). */

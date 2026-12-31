@@ -75,6 +75,8 @@ interface Harness {
   verifierFails: boolean;
   /** The keys that may sign for an address on chain; an address not listed has its own. */
   keys: Record<string, string[]>;
+  /** Stands in for the node that knows `keys`. */
+  node?: ReturnType<typeof aliasNode>;
   identity: LaunchpadIdentityService;
   limiter: RateLimitPort;
   csrf: string;
@@ -87,8 +89,6 @@ async function withHarness(
   body: (harness: Harness) => Promise<void>,
   options: {
     limiter?: (web: Pool, clock: () => Date) => RateLimitPort;
-    /** Use the service's own default signature verifier, with no fixture around it. */
-    defaultVerifier?: boolean;
   } = {},
 ): Promise<void> {
   assert.ok(databaseUrl);
@@ -130,14 +130,14 @@ async function withHarness(
     privyMode: "success",
     verifierFails: false,
     keys: { [syntheticSlushSigner.toSuiAddress()]: [syntheticSlushSigner.toSuiAddress(), QUANTUM_KEY.toSuiAddress()] },
-    identity: options.defaultVerifier ? new LaunchpadIdentityService(web, dependencies) : new LaunchpadIdentityService(web, {
+    identity: new LaunchpadIdentityService(web, {
       ...dependencies,
       // The production verifier on a fixture node, with a fixture failure
       // standing in for an unreachable fullnode.
       verifyPersonalMessage: async (message, signature, address) => {
         if (harness.verifierFails) throw new Error("fullnode unreachable");
         return verifyLaunchpadSignature(message, signature, address, createSuiPersonalMessageVerifier({
-          clients: [aliasNode(harness.keys)],
+          clients: [harness.node ?? aliasNode(harness.keys)],
         }));
       },
     }),
@@ -600,60 +600,45 @@ test("the challenge route checks its request before issuing anything", { skip },
   });
 });
 
-test("a multisig with a junk zkLogin member is an invalid proof with the default verifier", { skip }, async () => {
-  const lines: string[] = [];
-  const original = console.info;
-  const saved = process.env.MISSION_CONTROL_METRICS;
-  delete process.env.MISSION_CONTROL_METRICS;
-  console.info = (...args: unknown[]) => {
-    lines.push(args.map(String).join(" "));
-  };
-  try {
-    await withHarness(async (harness) => {
-      // One member, zkLogin, with junk proof inputs. This SDK verifies every
-      // multisig locally and cannot verify a zkLogin member: no fullnode call.
-      const member = toZkLoginPublicIdentifier(1n, "https://accounts.google.com", { legacyAddress: false });
-      const multisig = MultiSigPublicKey.fromPublicKeys({ threshold: 1, publicKeys: [{ publicKey: member, weight: 1 }] });
-      const userSignature = await sign("unused", syntheticSlushSigner);
-      const challenge = await harness.identity.issueChallenge(
-        { action: "social_post", address: multisig.toSuiAddress(), origin: ORIGIN },
-        { ip: "203.0.113.50" },
-      );
-      const zkLogin = getZkLoginSignature({
-        inputs: {
-          addressSeed: "1",
-          headerBase64: "aGVhZGVy",
-          issBase64Details: { indexMod4: 0, value: Buffer.from('"iss":"https://accounts.google.com",').toString("base64url") },
-          proofPoints: { a: ["1", "2", "3"], b: [["1", "2"], ["3", "4"], ["5", "6"]], c: ["1", "2", "3"] },
-        },
-        maxEpoch: 10,
-        userSignature,
-      });
-      const id = launchId(700);
-      const response = await mutate(harness)(proofRequest(harness, id, {
-        address: challenge.address,
-        challengeId: challenge.challengeId,
-        message: challenge.message,
-        signature: multisig.combinePartialSignatures([zkLogin]),
-      }), testClient());
-      assert.equal(response.status, 401);
-      assert.equal(response.headers.get("retry-after"), null);
-      assert.equal(await errorCode(response), "LAUNCHPAD_AUTH_INVALID");
-      assert.equal(await writes(harness, id), 0);
-      assert.equal(await consumed(harness, challenge.challengeId), false);
-    }, { defaultVerifier: true });
-  } finally {
-    console.info = original;
-    if (saved === undefined) delete process.env.MISSION_CONTROL_METRICS;
-    else process.env.MISSION_CONTROL_METRICS = saved;
-  }
-  const metrics = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
-  assert.ok(metrics.some((metric) => metric.metric === "launchpad.mutation" && metric.status === 401));
-  assert.deepEqual(
-    metrics.filter((metric) => metric.metric === "launchpad.identity" || metric.outcome === "error"),
-    [],
-    "no outage metric",
-  );
+test("a multisig with a zkLogin member: no answer from the node is an outage, its refusal an invalid proof", { skip }, async () => {
+  await withHarness(async (harness) => {
+    // One member, zkLogin, with junk proof inputs: only a node can check it.
+    const member = toZkLoginPublicIdentifier(1n, "https://accounts.google.com", { legacyAddress: false });
+    const multisig = MultiSigPublicKey.fromPublicKeys({ threshold: 1, publicKeys: [{ publicKey: member, weight: 1 }] });
+    const userSignature = await sign("unused", syntheticSlushSigner);
+    const challenge = await harness.identity.issueChallenge(
+      { action: "social_post", address: multisig.toSuiAddress(), origin: ORIGIN },
+      { ip: "203.0.113.50" },
+    );
+    const zkLogin = getZkLoginSignature({
+      inputs: {
+        addressSeed: "1",
+        headerBase64: "aGVhZGVy",
+        issBase64Details: { indexMod4: 0, value: Buffer.from('"iss":"https://accounts.google.com",').toString("base64url") },
+        proofPoints: { a: ["1", "2", "3"], b: [["1", "2"], ["3", "4"], ["5", "6"]], c: ["1", "2", "3"] },
+      },
+      maxEpoch: 10,
+      userSignature,
+    });
+    const id = launchId(700);
+    const attempt = () => mutate(harness)(proofRequest(harness, id, {
+      address: challenge.address,
+      challengeId: challenge.challengeId,
+      message: challenge.message,
+      signature: multisig.combinePartialSignatures([zkLogin]),
+    }), testClient());
+    // The fixture node cannot check a multisig: its call fails like an unreachable one.
+    const down = await attempt();
+    assert.equal(down.status, 503);
+    assert.equal(await errorCode(down), "LAUNCHPAD_AUTH_UNAVAILABLE");
+    harness.node = { core: { verifySignature: async () => ({ valid: false }) } } as never;
+    const refused = await attempt();
+    assert.equal(refused.status, 401);
+    assert.equal(refused.headers.get("retry-after"), null);
+    assert.equal(await errorCode(refused), "LAUNCHPAD_AUTH_INVALID");
+    assert.equal(await writes(harness, id), 0);
+    assert.equal(await consumed(harness, challenge.challengeId), false);
+  });
 });
 
 test("logs, metrics, and error bodies never carry proof or session secrets", { skip }, async () => {
