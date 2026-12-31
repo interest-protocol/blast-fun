@@ -47,6 +47,11 @@ export type HomeTradersContext = HomeReadContext & Readonly<{ portfolios: Trader
  */
 export const HOME_TRADER_CANDIDATES_DEFAULT = 100;
 
+/** An account a trader row can show: it shares, and shares its portfolio. */
+const SHOWS_TRADER = "a.portfolio_public AND a.privacy = 'public' AND a.sharing_since IS NOT NULL AND a.deleted_at IS NULL";
+/** `$1` account ids: the ones a trader row can show now. */
+export const SHARES_PORTFOLIO_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a WHERE a.account_id = ANY($1::uuid[]) AND ${SHOWS_TRADER}`;
+
 /**
  * `$1`/`$2` the window `(from, to]`, `$3` the kinds, `$4` the cap. The
  * window's own activity rows (blast-infra's `(timestamp_ms DESC)` index, as
@@ -66,7 +71,7 @@ function traderCandidatesSql(): string {
     JOIN named n ON n.address = r.actor AND n.named_from_ms <= r.latest_ms
     JOIN social_accounts a ON a.account_id = n.account_id
     JOIN social_account_identities i ON i.account_id = a.account_id
-    WHERE a.portfolio_public AND a.privacy = 'public' AND a.sharing_since IS NOT NULL AND i.callsign IS NOT NULL
+    WHERE ${SHOWS_TRADER} AND i.callsign IS NOT NULL
     GROUP BY a.account_id
     ORDER BY max(r.latest_ms) DESC, a.account_id
     LIMIT $4::int`;
@@ -74,6 +79,12 @@ function traderCandidatesSql(): string {
 }
 const TRADER_CANDIDATES_SQL = traderCandidatesSql();
 assertChainReadThroughViews(TRADER_CANDIDATES_SQL);
+
+/** The accounts a trader row can show that were active in the span, the latest first. */
+export async function readTraderCandidates(db: ReadableDatabase, { fromMs, toMs, kinds, limit }: Readonly<{ fromMs: number; toMs: number; kinds: readonly string[]; limit: number }>): Promise<string[]> {
+  const { rows } = await db.read<{ account_id: string }>(TRADER_CANDIDATES_SQL, [fromMs, toMs, [...kinds], limit]);
+  return rows.map((row) => row.account_id);
+}
 
 type TraderRow = GroupedRow & Readonly<{ coins_total: number }>;
 /** The accounts that share a portfolio (opted in, not private). */
@@ -224,6 +235,13 @@ export type PricedTraderAccount = Readonly<{
   portfolio: TraderPortfolioRead;
 }>;
 
+/** Each account's linked wallets. */
+export async function addressesOfAccounts(lister: SocialAccountWalletLister, accountIds: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
+  const listed = await lister.walletsForAccounts?.(accountIds);
+  return new Map(await Promise.all(accountIds.map(async (id) =>
+    [id, (listed?.get(id) ?? await lister.wallets(id)).map(({ address }) => address)] as const)));
+}
+
 /**
  * The profile's accounting (`lifetimePnl`) for a group of accounts: each account's wallets by kind,
  * its indexed ledger and its holdings (the profile's own reads), and the named sales' identities in
@@ -237,10 +255,7 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
   }> = {}): Promise<ReadonlyMap<string, PricedTraderAccount>> {
   const answer = new Map<string, PricedTraderAccount>();
   if (accountIds.length === 0) return answer;
-  const walletsByAccount = lister.walletsForAccounts ? await lister.walletsForAccounts(accountIds) : null;
-  const wallets = new Map(await Promise.all(accountIds.map(async (id) =>
-    [id, walletsByAccount?.get(id) ?? await lister.wallets(id)] as const)));
-  const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
+  const addresses = await addressesOfAccounts(lister, accountIds);
   // Each account's wallet checkpoint bounds both activity and receipts on the replica. The receipts trail it by a few
   // blocks, so a wallet proven unchanged since is read at the receipts' block, as its own profile is.
   const holdings = await readWalletHoldingsBatch(db, addresses);
@@ -317,9 +332,8 @@ async function selectRankedTraders(reads: RankingReads, ranked: RankedTradersPag
  */
 async function selectLiveTraders(db: ReadableDatabase, window: HomeV1Window, span: ReturnType<typeof homeSpan>, context: HomeTradersContext, query: HomeTradersQuery, step: ReadStep): Promise<TradersSelection> {
   // The replica's candidates; the primary still decides who shares a portfolio right now (`readTraderPortfolios`).
-  const accounts = await step("accounts", () => db.read<{ account_id: string }>(TRADER_CANDIDATES_SQL,
-    [span.fromMs, span.toMs, [...visibleKinds(context.hiddenKinds)], context.candidates ?? HOME_TRADER_CANDIDATES_DEFAULT]));
-  const accountIds = accounts.rows.map((row) => row.account_id);
+  const accountIds = await step("accounts", () => readTraderCandidates(db,
+    { ...span, kinds: visibleKinds(context.hiddenKinds), limit: context.candidates ?? HOME_TRADER_CANDIDATES_DEFAULT }));
   const [people, portfolios] = await Promise.all([
     step("people", () => readPeople(context.portfolios.db, accountIds)),
     step("portfolios", () => readTraderPortfolios(db, context.portfolios, accountIds, context.nowMs)),

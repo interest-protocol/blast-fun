@@ -14,6 +14,7 @@ export const SOCIAL_HOME_HANDLERS = {
   "app.home": (request, { client }) => socialHomeRoutes().APP_HOME(request, client),
   "social.home.coins": (request, { client }) => socialHomeRoutes().COINS(request, client),
   "social.home.traders": (request, { client }) => socialHomeRoutes().TRADERS(request, client),
+  "social.home.traders.week": (request, { client }) => socialHomeRoutes().WEEK_TRADERS(request, client),
   "social.home.activity": (request, { client }) => socialHomeRoutes().ACTIVITY(request, client),
   "social.home.discussion": (request, { client }) => socialHomeRoutes().DISCUSSION(request, client),
   "social.home.following": (request, { client }) => socialHomeRoutes().FOLLOWING(request, client),

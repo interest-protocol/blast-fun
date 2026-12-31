@@ -5,7 +5,8 @@ import { installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalo
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
-import { appHomeColumns, paidLaneCoins } from "@blast/server/modules/social/home/app-home-filtered.ts";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { appHomeColumns, paidLaneCoins, readFilteredHomeBoards } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
 const CLOCK = 100_000_000_000;
@@ -33,13 +34,13 @@ const bases = {
     curve("on", 4_400, { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
     curve("short", 4_300, { cap: 4_999.99, volume: 99, launched: CLOCK - 60 * MINUTE - 1 }),
     curve("unknown", 0),
-    curve("bond-on", 7_500, { cap: 5_000, volume: 100, verified: true }),
+    curve("bond-on", 7_500, { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
     curve("bond-short", 7_499, { cap: 4_999.99, volume: 99 }),
     curve("bond-unknown", 5_000),
     curve("ready", 10_000, { cap: 9_000, volume: 100 }),
   ]),
   all: base([
-    graduate("grad-on", { cap: 5_000, volume: 100, verified: true }),
+    graduate("grad-on", { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
     graduate("grad-short", { cap: 4_999.99, volume: 99 }),
     graduate("grad-unknown"),
     graduate("0xe::migrated::SALE", { cap: 6_000, volume: 100, facts: { presale_id: "0xe", curve_lifecycle: null } }),
@@ -56,6 +57,7 @@ const observations = {
     ["grad-on", 25], ["grad-short", 24], ["0xe::migrated::SALE", 90], [listed, 5_000], [outside, 25],
   ]),
   lastTrades: new Map([["grad-on", CLOCK - MINUTE], ["grad-short", CLOCK - MINUTE - 1], [listed, CLOCK], [outside, CLOCK - MINUTE], ["0xe::migrated::SALE", CLOCK]]),
+  liquidity: new Map([["on", 1_000], ["short", 999.99], ["bond-on", 1_000], ["grad-on", 1_000], ["grad-short", 999.99], [listed, 90_000]]),
 };
 const A1 = "0xa1::c::C";
 const A2 = "0xa2::c::C";
@@ -78,6 +80,14 @@ const CASES: readonly (readonly [AppHomeColumn, AppHomeLaneFilter, readonly stri
   ["new", { age_minutes: 60 }, ["on", A1]],
   ["new", { age_minutes: 10 }, [A1]],
   ["new", { age_minutes: 60, min_holders: 25, min_cap: 1, verified: 1 }, ["on"]],
+  ["new", { min_liquidity: 1_000 }, ["on"]],
+  ["new", { max_liquidity: 999.99 }, ["short"]],
+  ["graduating", { min_liquidity: 1 }, ["bond-on"]],
+  ["graduated", { min_liquidity: 1_000 }, ["grad-on", listed]],
+  ["graduated", { min_liquidity: 1, max_liquidity: 1_000 }, ["grad-on", "grad-short"]],
+  ["graduating", { age_minutes: 60 }, ["bond-on", A2, A3]],
+  ["graduated", { age_minutes: 60 }, ["grad-on"]],
+  ["graduated", { age_minutes: 59 }, []],
   ["graduating", { min_cap: 5_000 }, ["ready", "bond-on"]],
   ["graduating", { max_cap: 4_999.99 }, ["bond-short"]],
   ["graduating", { min_holders: 25 }, ["ready", "bond-on"]],
@@ -198,4 +208,22 @@ test("a paid coin under the dust line, one of no column and a fifth one take no 
     sales: { ...base([]), promotions: ["dust", "listed", "gone", ...coins].map((key) => paidUntil(key)) },
   });
   assert.deepEqual(paid.map(({ candidate }) => candidate.coinType), ["one", "two", "three", "four"]);
+});
+
+test("a failed pool read fails Graduated's liquidity filter alone, and a coin that graduated is not valued by its old curve", async () => {
+  const bounds = { clockMs: CLOCK, marketClockMs: CLOCK, marketCheckpoint: 1 } as never;
+  // A thousand dollars paid in.
+  const paid = { quote_reserve: "1000000000", quote_decimals: 6, quote_price_usd: "1", quote_price_as_of_ms: String(CLOCK), price_as_of_ms: null };
+  const pool = { venue: "cetus", pool_id: `0x${"1".repeat(64)}`, price_as_of_ms: null };
+  const read = (over: Readonly<{ rows?: () => Promise<{ rows: never[] }>; tracked?: () => Promise<never>; facts?: Record<string, unknown> }>, board: NonNullable<Parameters<typeof appHomeColumns>[2]>) => readFilteredHomeBoards(
+    { read: over.rows ?? (() => Promise.resolve({ rows: [] })) } as unknown as ReadableDatabase, "24h", { trackedPoolMarket: over.tracked } as never,
+    { ...bases, curves: { ...base([curve("filling", 100, { facts: paid }), curve("moved", 200, { facts: paid })]), bounds }, all: { ...base([graduate("moved", { facts: { ...pool, ...over.facts } })]), bounds } } as never,
+    [{ new: { min_liquidity: 1_000 } }, board],
+  );
+  const down = () => Promise.reject(new Error("pools down"));
+  const [curves, pools] = read({ rows: down }, { graduated: { min_liquidity: 1 } });
+  await assert.rejects(pools!, /pools down/);
+  assert.deepEqual((await curves!).columns.new.map(({ coinType }) => coinType), ["filling"]);
+  const [, tracked] = read({ tracked: down, facts: { tracked_pool_only: true, coin_type: listed } }, { graduated: { min_liquidity: 1 } });
+  await assert.rejects(tracked!, /pools down/, "never as if no pool matched");
 });
