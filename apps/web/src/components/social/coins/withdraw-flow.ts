@@ -1,5 +1,5 @@
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
@@ -21,7 +21,7 @@ import { putTransfer } from "./coins-client";
 import { duringWithdrawalBroadcast, type SendReservation } from "./withdraw-attempt";
 import { USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
 import { gaslessWithdrawal, isShortBalance, withdrawTransaction } from "@blast/core/lib/sui/withdraw-transaction.ts";
-import { missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
+import { epochsEndedUnused, missingTransaction, wasNeverSent } from "@blast/core/lib/sui/sent-transaction.ts";
 
 /**
  * One withdrawal from the Blast wallet (canonical UI §14.2): record it under
@@ -55,7 +55,7 @@ export type WithdrawRequest = Readonly<{
 export type WithdrawDependencies = Readonly<{
   api: SocialApiOptions;
   /** Mainnet, to resolve the wallet's coins while building. */
-  client: ClientWithCoreApi;
+  client: SuiGrpcClient;
   signer: WithdrawSigner;
   /** A digest an earlier attempt of this request already got (never sent twice). */
   knownDigest?: string | null;
@@ -114,24 +114,21 @@ export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok
 const LOOK_MS = 5_000;
 
 /** Whether Sui does not have it, by a node's own "not found" past its time. An unreadable node proves nothing. */
-async function missingOnSui(client: ClientWithCoreApi, digest: string, sendByMs: number): Promise<boolean> {
-  try {
-    await client.core.getTransaction({ digest, signal: AbortSignal.timeout(LOOK_MS) });
-    return false;
-  } catch (error) {
-    const missing = missingTransaction(error);
-    return missing !== null && wasNeverSent(missing, sendByMs);
-  }
+async function missingOnSui(client: SuiGrpcClient, digest: string, { sendByMs, lastEpoch }: SendReservation): Promise<boolean> {
+  const answer: unknown = await client.core.getTransaction({ digest, signal: AbortSignal.timeout(LOOK_MS) }).then(() => null, (error: unknown) => error);
+  const missing = missingTransaction(answer);
+  if (missing === null || !wasNeverSent(missing, sendByMs)) return false;
+  return lastEpoch === undefined || epochsEndedUnused(client, answer, BigInt(lastEpoch), AbortSignal.timeout(LOOK_MS)).catch(() => false);
 }
 
 /**
  * A send that never left the browser (the page closed first) would otherwise look pending for ever.
  * Sui must not have it, no other tab may have sent this request, and its reservation must have ended
  * unused: the gas pool may still hold one that was submitted, and a new withdrawal would pay twice.
- * One without gas has no reservation: past its last epoch the bytes cannot run.
+ * One without gas has no reservation: once Sui is past its last epoch the bytes cannot run.
  */
 async function neverSent({ api, client, knownDigest, reservation }: WithdrawDependencies, request: WithdrawRequest): Promise<boolean> {
-  if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation.sendByMs)) return false;
+  if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation)) return false;
   const look = { ...api, signal: AbortSignal.timeout(LOOK_MS) };
   const [recorded, endedUnused] = await Promise.all([
     putTransfer(look, request.requestId, transferRecord(request)),
@@ -186,14 +183,14 @@ async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest,
     return preparationFailed(error);
   }
 
-  const { bytes, sendByMs } = built;
+  const { bytes, sendByMs, lastEpoch } = built;
   const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") return unsignedResult(signed);
   if (deps.api.signal?.aborted) return cancelled();
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const sent = await duringWithdrawalBroadcast(() => {
-    deps.onDigest?.(digest, sendByMs === null ? undefined : { id: null, sendByMs });
+    deps.onDigest?.(digest, sendByMs === null ? undefined : { id: null, sendByMs, lastEpoch });
     return executeOnFullnode(deps.client, bytes, signed.signature);
   });
   return settleSent(deps, request, sent, digest, bytes);

@@ -77,10 +77,11 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
     client.clear();
     container.remove();
   });
-  const requests: Parameters<Parameters<typeof CoinSheet>[0]["onWithdraw"]>[0][] = [];
-  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (request) => {
+  const sent = { key: "one", requestId: "request", digest: "digest" };
+  const requests: Parameters<Parameters<typeof CoinSheet>[0]["onWithdraw"]>[] = [];
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (...request) => {
     requests.push(request);
-    return requests.length === 1 ? { key: "one", requestId: "request", digest: "digest" } : true;
+    return requests.length === 1 ? sent : true;
   };
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={ACCESS_TOKEN}>
     <CoinSheet first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={{ ...trading, walletAddress: FIXTURE_WALLET_ADDRESS }} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />
@@ -105,7 +106,7 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
   assert.equal(check.disabled, false);
   await act(async () => check.click());
   assert.equal(requests.length, 2);
-  assert.deepEqual(requests[1], requests[0]);
+  assert.deepEqual(requests[1], [requests[0]![0], sent], "it asks after the very request and digest that were sent");
 });
 
 test("a withdrawal uses the current SuiNS destination and ignores a late result for an edited name", async (t) => {

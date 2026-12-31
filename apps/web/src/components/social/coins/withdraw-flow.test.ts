@@ -6,7 +6,7 @@ afterEach(() => mock.restoreAll());
 
 import { bcs } from "@mysten/sui/bcs";
 import { RpcError, SuiGrpcClient } from "@mysten/sui/grpc";
-import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError } from "@mysten/sui/client";
 import { TransactionDataBuilder, Transaction } from "@mysten/sui/transactions";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
@@ -45,7 +45,7 @@ const client = {
       cursor: null,
     }),
   },
-} as unknown as ClientWithCoreApi;
+} as unknown as SuiGrpcClient;
 
 type Call = Readonly<{ method: string; path: string; body: Record<string, unknown> | null }>;
 
@@ -118,7 +118,7 @@ const walletClient = (executeTransaction: (input: Readonly<{ transaction: Uint8A
     getChainIdentifier: async () => ({ chainIdentifier: DIGEST }),
     executeTransaction,
   },
-}) as unknown as ClientWithCoreApi;
+}) as unknown as SuiGrpcClient;
 
 
 test("native USDC withdrawal uses balance::send_funds with no gas payment", () => {
@@ -518,7 +518,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
     return runWithdraw({
       api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed),
-      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getCurrentSystemState: async () => ({ systemState: epoch }), getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
+      client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getCurrentSystemState: async () => ({ systemState: epoch }), getTransaction: () => says.node() }, ledgerService: { getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: epoch === 100n ? 200n : undefined } } }) } } as unknown as SuiGrpcClient,
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
     }, { ...request, coinType, requestId: attempt.requestId });
   };
@@ -528,7 +528,7 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
 const nodeWithout = (meta: Record<string, string>) => async () => {
   throw new TransactionError("notFound", DIGEST, { cause: new RpcError("not found", "NOT_FOUND", meta) });
 };
-const nodeWithoutAt = (ms: number) => nodeWithout({ "x-sui-timestamp-ms": String(ms) });
+const nodeWithoutAt = (ms: number, epoch = 103, keptFrom = 200) => nodeWithout({ "x-sui-timestamp-ms": String(ms), "x-sui-epoch": String(epoch), "x-sui-lowest-available-checkpoint": String(keptFrom) });
 /** The last moment at which the send may still land. */
 const SETTLED_MS = SEND_BY_MS + SEND_SETTLES_WITHIN_MS;
 
@@ -580,11 +580,20 @@ test("a USDC withdrawal that never left can be sent again once its bytes can no 
   epoch.parameters = { epochDurationMs: String(day) };
   assert.equal((await press()).status, "pending");
   const over = SEND_BY_MS + 3 * day;
-  assert.deepEqual(withdrawAttempt(key, null).reservation, { id: null, sendByMs: over });
+  assert.deepEqual(withdrawAttempt(key, null).reservation, { id: null, sendByMs: over, lastEpoch: "101" });
   assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to the server that it was sent");
   says.node = nodeWithoutAt(over);
   assert.equal((await press()).status, "pending", "it may still land");
-  says.node = nodeWithoutAt(over + SEND_SETTLES_WITHIN_MS + 1);
+  const late = over + SEND_SETTLES_WITHIN_MS + 1;
+  for (const [why, node] of [
+    ["an epoch that lasts longer: the node is still in the last one the bytes are good for", nodeWithoutAt(late, 101)],
+    ["a node that forgot the time in which they could run", nodeWithoutAt(late, 103, 201)],
+    ["a node that does not name its epoch", nodeWithout({ "x-sui-timestamp-ms": String(late) })],
+  ] as const) {
+    says.node = node;
+    assert.equal((await press()).status, "pending", why);
+  }
+  says.node = nodeWithoutAt(late, 102);
   const ended = await press();
   assert.equal(ended.status === "failed" && ended.neverSent, true);
   assert.deepEqual([asked, signed.length], [[], 1], "no gas to ask about, and asking never signs");

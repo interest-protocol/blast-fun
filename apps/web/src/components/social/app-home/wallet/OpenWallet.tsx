@@ -1,7 +1,7 @@
 "use client";
 
 import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -197,7 +197,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   const addressProblem = useMissingAddress(read, readsWallet, privy, refreshWallet);
 
   const attempt = useRef<WithdrawAttempt | null>(null);
-  const client = useRef<ClientWithCoreApi | null>(null);
+  const client = useRef<SuiGrpcClient | null>(null);
   useEffect(() => {
     if (active && view === "withdraw") void loadWithdrawal().catch(() => undefined);
   }, [active, view]);

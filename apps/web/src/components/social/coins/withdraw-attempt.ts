@@ -8,8 +8,11 @@ import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#
 
 import type { WithdrawResult } from "./withdraw-flow.ts";
 
-/** The last moment at which one send may start, by the server's or Sui's own time. `id`: the gas reserved for it; null for one that needs no gas. */
-export type SendReservation = Readonly<{ id: string | null; sendByMs: number }>;
+/**
+ * The last moment at which one send may start, by the server's or Sui's own time. `id`: the gas reserved for it.
+ * One that needs no gas has none, and `lastEpoch`: the last Sui epoch its signed bytes are good for.
+ */
+export type SendReservation = Readonly<{ id: string; sendByMs: number; lastEpoch?: undefined } | { id: null; sendByMs: number; lastEpoch: string }>;
 type Receipt = Readonly<{ requestId: string; digest: string; reservation?: SendReservation }>;
 const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
@@ -47,7 +50,7 @@ function recoveryValue(key: string): string | undefined {
 }
 
 function receiptText({ requestId, digest, reservation }: Receipt): string {
-  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id ?? ""] : [])].join(":");
+  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id ?? "", reservation.lastEpoch ?? ""] : [])].join(":");
 }
 
 function persistReceipts(): boolean {
@@ -95,7 +98,9 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
 
 /** What this page knows stays known until the withdrawal ends, also when the trader clears the browser's storage. */
 export function readWithdrawReceipt(key: string): Receipt | null {
-  return receipts.get(key) ?? savedReceipt(key);
+  const known = receipts.get(key) ?? savedReceipt(key);
+  if (known) receipts.set(key, known);
+  return known;
 }
 
 function savedReceipt(key: string): Receipt | null {
@@ -106,10 +111,11 @@ function savedReceipt(key: string): Receipt | null {
   } catch {
     // The usual session-storage path still works when cookies cannot be read.
   }
-  const [requestId, digest, sendBy, id] = saved?.split(":") ?? [];
+  const [requestId, digest, sendBy, id, lastEpoch] = saved?.split(":") ?? [];
   if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
   const sendByMs = Number(sendBy);
-  return sendByMs > 0 ? { requestId, digest, reservation: { id: id || null, sendByMs } } : { requestId, digest };
+  const reservation: SendReservation | null = !(sendByMs > 0) ? null : id ? { id, sendByMs } : lastEpoch ? { id: null, sendByMs, lastEpoch } : null;
+  return { requestId, digest, ...(reservation && { reservation }) };
 }
 
 export type WithdrawAttempt = { key: string; requestId: string; digest: string | null; reservation?: SendReservation };
@@ -148,8 +154,12 @@ export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: (
 
 /** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent, and the next press is another request. */
 export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, reservation = attempt.reservation): void {
-  // Known since before it was sent. A receipt that is gone by now went with its end, so it is not written again.
-  if (digest !== null && digest === attempt.digest) return;
+  if (digest !== null && digest === attempt.digest) {
+    // Known since before it was sent. What the trader cleared from the storage is kept again, for a reload. A receipt that this page let go went with its end.
+    const known = receipts.get(attempt.key);
+    if (known && isSameSend(known, attempt)) saveWithdrawReceipt(attempt.key, known);
+    return;
+  }
   if (digest === null) {
     dropReceipt(attempt);
     Object.assign(attempt, { requestId: crypto.randomUUID(), digest, reservation: undefined });
