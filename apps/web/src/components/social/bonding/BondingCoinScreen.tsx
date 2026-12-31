@@ -30,7 +30,6 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { changeBps as changeSince } from "@blast/core/modules/social/prices/change.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
-import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { dayOpenServes, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { CurveSplitVisit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
@@ -199,7 +198,7 @@ function coinView(page: CoinPage, tick: Pick<NonNullable<ReturnType<typeof useCo
   const progress = tick?.progress ?? (curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)));
   const counted = page.coin.provenance;
   const holders: HolderRead = { holders: coin?.stats.holders ?? null, checkpoint: counted?.checkpoint, atMs: counted?.timestampMs };
-  return { identity, curve, coin, holders, quiet: quietDay(page.coin), fresh, quoteMark, amount, bondAmount, bondText, lifecycle, venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
+  return { identity, curve, coin, holders, quiet: quietDay(page.coin), fresh, quoteMark, amount, bondAmount, bondText, lifecycle, onCurve: lifecycle !== "migrated", venue, inputs, economics, progress, pool, memeDecimals, quoteDecimals };
 
 }
 type View = ReturnType<typeof coinView>;
@@ -892,7 +891,9 @@ function useMarketFigures(page: CoinPage, snapshot: View, poolKey: string | null
   });
   const lifecycle = stats?.lifecycle && stats.checkpoint >= (repair?.checkpoint ?? 0) ? stats.lifecycle : repair?.lifecycle ?? null;
   const figures = repair && repair.lifecycle !== "migrated" ? repair : tick;
-  const view = !graduated && figures ? coinView(page, figures) : snapshot;
+  const current = !graduated && figures ? coinView(page, figures) : snapshot;
+  // The one place that says a curve is over, whichever answer says so first: every figure of the curve asks the view.
+  const view = { ...current, onCurve: current.onCurve && lifecycle !== "migrated" };
   return { tick, lastTrade, receivedAt, liveOn, live, stats, graduated, lifecycle, view };
 }
 
@@ -942,7 +943,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
   const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.late ? null : currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
-  const graduation = curveGraduation(graduated, lifecycle, view);
+  const graduation = curveGraduation(lifecycle, view);
   const inHeader = Boolean(chart);
   return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
@@ -963,8 +964,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
 }
 
 /** Only a curve still raising has a graduation ahead of it. */
-function curveGraduation(graduated: boolean, lifecycle: string | null, view: View): Graduation | null {
-  const price = graduated || lifecycle === "migration_ready" ? null : graduationPrice(view.economics?.inputs);
+function curveGraduation(lifecycle: string | null, view: View): Graduation | null {
+  const price = !view.onCurve || lifecycle === "migration_ready" ? null : graduationPrice(view.economics?.inputs);
   if (price === null) return null;
   // The bonding bar's own target, so the line and the bar name one number.
   const target = view.inputs?.graduationTarget;
@@ -1085,9 +1086,9 @@ function PoolChips({ coinType, launchedMs, links, ...where }: Readonly<{
 }
 
 /** A launch's moves and trades by window. Its own component, so a trade draws this block and not the page. Once it has graduated, others can open pools for it that Blast does not follow. */
-function LaunchFlow({ coinType, graduated, joining, ...known }: Readonly<{ coinType: string | null; graduated: boolean; quote: string; stats: LiveCoinStats | null; quiet: QuietDay | null; joining: boolean }>) {
+function LaunchFlow({ coinType, joining, ...known }: Readonly<{ coinType: string | null; onCurve: boolean; quote: string; stats: LiveCoinStats | null; quiet: QuietDay | null; joining: boolean }>) {
   const { coin, firstLoading } = useHomeCoin(coinType, known.stats);
-  return <CoinFlow tracked={graduated} model={useCoinFlow({ ...known, activity: coin?.activity, waiting: joining || firstLoading })} />;
+  return <CoinFlow tracked={!known.onCurve} model={useCoinFlow({ ...known, activity: coin?.activity, waiting: joining || firstLoading })} />;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
@@ -1110,7 +1111,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
   if (!chart) return <>{price}{overview}{activity}</>;
   return <CoinTerminal coin={{ key: coinType ?? view.identity.symbol, coinType: coinType ?? undefined, iconUrl: view.identity.iconUrl, symbol: view.identity.symbol }} identity={identity} meta={meta} price={price} foot={foot}
     recentCoins={<RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} />}
-    flow={<LaunchFlow coinType={view.identity.coinType} graduated={graduated} quote={view.identity.quoteSymbol} stats={streamed} quiet={view.quiet} joining={joining} />}
+    flow={<LaunchFlow coinType={view.identity.coinType} onCurve={view.onCurve} quote={view.identity.quoteSymbol} stats={streamed} quiet={view.quiet} joining={joining} />}
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
@@ -1159,11 +1160,6 @@ function leadingStats(page: unknown, coin: HomeCoin | null, streamed: LiveCoinSt
     priceStats: coin ? statsAfterRead(streamed, marketValuesCheckpoint(page, coin)) : streamed,
     /** Says the move, rather than Home (`frameLeadsMove`). */
     moveStats: !streamed || !coin || frameLeadsMove(page, coin, streamed.checkpoint) ? streamed : null,
-    /**
-     * Says the header's move. The day window's own leads for the two minutes it serves there, a newer Home read included: Home
-     * measures from another opening, and would turn the figure over on each read, beside a block that keeps the window's.
-     */
-    windowStats: streamed && streamed.windows["24h"].changeBps !== null ? streamed : null,
     /** The page that Home's values came with. */
     checkpoint: coin && valuesPageCheckpoint(page, coin),
     /** Of the price in them, which can be read after that page. */
@@ -1196,15 +1192,6 @@ function legacyChartSupply(
 }
 
 /**
- * Without a pool yet, the money buyers have paid into the curve: what a seller can sell into, as Trending shows it.
- * None is left once the coin graduates, whatever an older read says.
- */
-function curveMoney(coin: HomeCoin | null, streamed: LiveCoinStats | null, stats: LiveCoinStats | null): string | null {
-  if (streamed?.lifecycle === "migrated") return null;
-  return stats?.curveUsd ?? coin?.curve_liquidity?.usd ?? null;
-}
-
-/**
  * Home's read of one coin (the 24h volume, holder count and FDV every list shows), with the streamed stats once
  * they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
@@ -1220,7 +1207,6 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     fdvPending,
     fdvTiming: homeFdvTiming(source, discovery),
     ...rowFigures(coin, stats),
-    curveUsd: curveMoney(coin, streamed, stats),
     volume: volume ? <VolumeText volume={volume} /> : firstLoading ? pending : undefined,
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
@@ -1249,23 +1235,16 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
   return launchedMs ?? (kept?.coinType === coinType ? kept.at : null);
 }
 
-type HomeMove = Readonly<{ bps: number | null | undefined; atPrice: boolean }>;
-
 /**
- * Home's move measured again at a price of `asOf`, from the day's open: undefined once that open no longer serves
- * (`dayOpenServes`), or for a price from after a young coin's first day. A price older than Home's is measured too: beside it,
- * Home's own move could have the wrong sign. `atPrice` says that this is not Home's own.
+ * The move from the exact price Home's day opened at to a dollar price of `asOf`. Null where that cannot be measured, without
+ * such a price or for a price from before the day: Home's own move stands then. Undefined for a price the day no longer
+ * serves (`dayOpenServes`), or from after a young coin's first one.
  */
-function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, serves: (priceAsOf: number) => boolean): HomeMove {
+function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, readTo: number, serves: (priceAsOf: number) => boolean): number | null | undefined {
+  const dayMs = HOME_WINDOW_MS["24h"];
   const open = coin.live_inputs?.open_24h_usd;
-  const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: usdPrice, as_of_ms: Math.max(asOf, coin.price_as_of_ms ?? 0) });
-  // The same row back: the coin is not priced yet.
-  if (repriced === coin || coin.change_24h_bps === null && open == null) return { bps: coin.change_24h_bps, atPrice: false };
-  // An answer without its open: what its own price and move say of it.
-  if (open == null) return { bps: Number(coin.price_usd) > 0 ? Math.round((10_000 + coin.change_24h_bps!) * (Number(usdPrice) / Number(coin.price_usd)) - 10_000) : null, atPrice: true };
-  const from = coin.change_24h_from_ms;
-  const measured = serves(asOf) && (from == null || asOf < from + HOME_WINDOW_MS["24h"]);
-  return { bps: measured ? changeSince(usdPrice, open) : undefined, atPrice: measured };
+  if (open == null || coin.change_24h_bps === null || asOf < (coin.change_24h_from_ms ?? readTo - dayMs)) return null;
+  return serves(asOf) && asOf < (coin.change_24h_from_ms ?? asOf) + dayMs ? changeSince(usdPrice, open) : undefined;
 }
 
 /** Whether Home's last answer still measures a move for this page, and for a price of `priceAsOf` (`dayOpenServes`). */
@@ -1281,45 +1260,39 @@ function dollarPrice(units: PriceUnits | null, rate: string | null | undefined, 
 }
 
 /**
- * The 24h move Home shows for this coin at a price, and whether the stream says it. The stream's move wins while it is
- * newer than Home's read and still serves (`streamedMove`). A young or quiet coin's stream has no trade a day back to
- * measure from, so Home's move stands, revalued at the live price against Home's day open. That open is good for a
- * minute and read once a minute, so waiting for the next one would leave the old move beside a new price: it serves a
- * little longer (`dayOpenServes`). Undefined while it is still being read (the slot is held); null when there is none,
- * or Home cannot be read, or no longer prices the coin, and what it last said no longer holds. `tile`: for the 1D tile, where
- * either serves as long as the tiles' own read and is compared with it (`leadingDay`). There a price from before Home's
- * leaves Home's own move, and only one the tiles measure at too makes a move newer than its answer.
+ * The 24h move beside a price: measured from Home's exact opening price where it can be (`changeSinceDayOpen`), so that it
+ * fits the price on screen, else the server's own, the stream's while it is newer than Home's. Home's opening price is good
+ * for a minute and read once a minute, so it serves a little longer (`dayOpenServes`). Undefined while it is still being
+ * read (the slot is held); null when there is none, or Home cannot be read, or no longer prices the coin, and what it last
+ * said no longer holds. `tile`: for the 1D tile, where either serves as long as the tiles' own read and is compared with it
+ * (`leadingDay`). By then Home's opening price is minutes old, so the stream's newer day leads it. A price from before Home's
+ * is not measured there, and only one the tiles measure at too makes a move newer than its answer.
  */
 function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, streamJoining: boolean, tile = false) {
   const forMs = tile ? TILE_OPENS_MS : undefined;
-  const { coin, stats, checkpoint, priceCheckpoint, isLoading, failed, readAt, asOf: homeAsOf, ...lead } = useHomeCoin(coinType, streamed);
-  // The tile keeps a move past those two minutes, so there the newer answer leads.
-  const moveStats = (!tile && lead.windowStats) || lead.moveStats;
+  const { coin, stats, moveStats, checkpoint, priceCheckpoint, isLoading, failed, readAt, asOf: homeAsOf } = useHomeCoin(coinType, streamed);
   const currency = useCoinPriceCurrency();
   const now = useServingClock(coin !== null || streamed !== null);
   const serves = homeServes(coin, readAt, now, forMs);
-  const fromStream = (price: ChartPriceUpdate | null) => streamedMove(moveStats, moveStats?.changeBps, price, currency, now, forMs);
-  const fromHome = (price: ChartPriceUpdate | null): HomeMove => {
-    // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
-    if (!coin) return { bps: isLoading || (streamJoining && !stats) ? undefined : null, atPrice: false };
-    const none = { bps: failed || "retainedMarketAsOf" in coin ? null : undefined, atPrice: false };
-    if (!serves()) return none;
+  const measure = (price: ChartPriceUpdate | null) => {
     const asOf = price?.provenance.timestampMs;
     const usd = price && asOf != null ? dollarPrice(units, currency?.rate, price.price) : null;
-    if (usd === null || asOf == null) return { bps: coin.change_24h_bps, atPrice: false };
-    const change = changeSinceDayOpen(coin, usd, asOf, serves);
-    return change.bps === undefined ? none : change;
+    return coin && homeAsOf !== undefined && usd !== null && serves() ? changeSinceDayOpen(coin, usd, asOf!, homeAsOf, serves) : null;
   };
+  // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
+  const waiting = coin ? !failed && !("retainedMarketAsOf" in coin) : isLoading || (streamJoining && !stats);
   return (price: KnownChartPrice | null) => {
-    const ofStream = fromStream(price);
-    const { bps, atPrice } = ofStream === null ? fromHome(tile && price && !priceCoversHeader(price, priceCheckpoint) ? null : price) : { bps: ofStream, atPrice: false };
+    const sent = streamedMove(moveStats, moveStats?.changeBps, price, now, forMs);
+    const measured = measure(tile && (sent !== null || price && !priceCoversHeader(price, priceCheckpoint)) ? null : price);
+    const ofStream = measured == null ? sent : null;
+    const own = measured === null && coin && serves() ? coin.change_24h_bps : waiting ? undefined : null;
     const answer = checkpoint ?? -1;
     const confirmed = liveUsdPrice(units, currency, price)?.close ?? null;
     return {
-      bps,
+      bps: measured ?? ofStream ?? own,
       /** What that move covers, "24h" or less. The stream only sends full days. */
       period: shortPeriod(coin && homeAsOf !== undefined && ofStream === null ? movePeriod(coin, "24h", homeAsOf) : undefined),
-      ...(ofStream !== null && moveStats ? frameMeasuredWith(moveStats, confirmed) : { answer, price: (atPrice ? confirmed?.provenance.checkpoint : null) ?? priceCheckpoint ?? answer }),
+      ...(ofStream !== null && moveStats ? frameMeasuredWith(moveStats, confirmed) : { answer, price: (measured != null ? confirmed?.provenance.checkpoint : null) ?? priceCheckpoint ?? answer }),
     };
   };
 }
@@ -1349,6 +1322,8 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
     /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
     recordedHigh: coin?.recorded_high,
     liquidityUsd: coin?.pool_liquidity?.usd ?? null,
+    /** Without a pool yet, the money buyers have paid into the curve: what a seller can sell into, as Trending shows it. */
+    curveUsd: stats?.curveUsd ?? coin?.curve_liquidity?.usd ?? null,
     /**
      * Wallets that bought in the window, not buys: ten buys by one wallet is one buyer.
      *
@@ -1402,7 +1377,7 @@ function marketFacts(
   market: ReturnType<typeof useHomeCoinMarket>,
   /** Undefined while Home's read is on its way, so the cell waits; null when nobody counts them. */
   holders: number | null | undefined,
-  pool: Readonly<{ exists: boolean; dayVolume: DayVolume | null; untracked?: boolean }>,
+  pool: Readonly<{ exists: boolean; onCurve?: boolean; dayVolume: DayVolume | null; untracked?: boolean }>,
   fdvUsd: string | null,
 ): readonly MarketFact[] {
   const fdv = fdvUsd === null ? null : readableUsd(fdvUsd);
@@ -1416,7 +1391,7 @@ function marketFacts(
   // the two lands the cell still holds its place.
   // Untracked pools have no launch metrics to wait for. Speculative cells add a whole row on phones.
   const waiting = market.launchPending && !pool.untracked ? market.figurePending : undefined;
-  const depth = market.liquidityUsd ?? (pool.exists ? null : market.curveUsd);
+  const depth = market.liquidityUsd ?? (pool.onCurve ? market.curveUsd : null);
   const liquidity = depth === null ? waiting ?? (pool.exists ? undefined : null) : readableUsd(depth);
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
@@ -1426,8 +1401,9 @@ function marketFacts(
 }
 
 /** What the page's own read can say about the coin's pool, for the cells Home has not answered yet. */
-function poolFacts(view: View): Readonly<{ exists: boolean; dayVolume: DayVolume | null }> {
-  return { exists: view.pool !== null && view.pool !== undefined, dayVolume: ownDayVolume(view.coin?.stats.day) };
+function poolFacts(view: View) {
+  const exists = view.pool !== null && view.pool !== undefined;
+  return { exists, onCurve: view.onCurve && !exists, dayVolume: ownDayVolume(view.coin?.stats.day) };
 }
 
 type DayVolume = Pick<MarketVolume, "text" | "label" | "partial">;

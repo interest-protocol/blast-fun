@@ -4,7 +4,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, socialPricesPath, socialPricesResponseSchema, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/web/contracts/prices.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
-import { useCoinPriceCurrency, type CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
+import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { priceCoversHeader, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -101,7 +101,6 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   stats: LiveCoinStats | null; live: LiveUsd | null; launchedMs?: number | null;
 }>): CoinReturns {
   const openedAt = useCoinOpenedAt();
-  const currency = useCoinPriceCurrency();
   const { data, serves, now: clock, reading } = useOpens(coinType, enabled, live);
   const first = useFirstPrice(coinType, decimals);
   const lastOpens = data?.price?.opens;
@@ -109,7 +108,7 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   const now = priceNow(data, !serves, live);
   const move = (open: string | null | undefined) => changeBps(now, open ?? null);
   const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
-  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, currency, clock, TILE_OPENS_MS);
+  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, clock, TILE_OPENS_MS);
   // An answer can come without its opening prices (their read gave up): the price a day before it came with the price itself.
   const dayOpen = lastOpens ? lastOpens["24h"] : data?.price?.price_24h_usd;
   // One that ended says no day, but still stands before the older ones it stood before.

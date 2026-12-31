@@ -12,13 +12,13 @@ const frame = { checkpoint: 100, price: "2", poolKey: "bluefin:0x1" } as LiveCoi
 const shown = (checkpoint: number | null, price: string, cursor: string | null = null, poolKey = frame.poolKey) =>
   ({ provenance: { checkpoint }, price, cursor, poolKey }) as unknown as ChartPriceUpdate;
 
-// This fails if a frame counts as measured at a price that did not change its move.
+// This fails if a frame counts as measured at any price but its own.
 for (const [name, price, measured] of [
   ["no price", null, { answer: 100, price: 100 }],
   ["an older price", shown(99, "3"), { answer: 100, price: 100 }],
   ["a price without a checkpoint", shown(null, "3"), { answer: 100, price: 100 }],
-  ["a newer price", shown(120, "3"), { answer: 100, price: 120 }],
-  ["a trade at the same price", shown(120, "2", "120:0:0:0"), { answer: 100, price: 120 }],
+  ["a newer price", shown(120, "3"), { answer: 100, price: 100 }],
+  ["a trade at the same price", shown(120, "2", "120:0:0:0"), { answer: 100, price: 100 }],
   ["the same price read again", shown(120, "2"), { answer: 100, price: 100, seen: 120 }],
   ["the same price of another pool", shown(120, "2", "120:0:0:0", "bluefin:0x2"), { answer: 100, price: 100 }],
 ] as const) test(`a frame's move beside ${name}`, () => assert.deepEqual(frameMeasuredWith(frame, price), measured));

@@ -1308,7 +1308,9 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
   // The feed has no daily volume, pool depth, 3M or 1Y open. Nobody counted its trades: that block has no place until a coin page's did (`useCoinFlow`).
-  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|[15]m|[16]h|24h|Buys |Sells |.)—/g), ["24h volume—", "Liquidity—", "3M—", "1Y—", "5m—", "1h—", "6h—", "24h—", "Buys —", "Sells —"]);
+  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|[15]m|[16]h|24h|Buys |Sells |.)—/g), ["24h volume—", "Liquidity—", "3M—", "1Y—", "5m—", "Buys —", "Sells —"]);
+  // Reviewed at blast-infra 418fd16: a header said +50% over a block of buys and sells that said −25%. The block says the page's.
+  assert.deepEqual([...container.querySelectorAll('[data-coin-flow] [aria-label="Window"] button')].map((tab) => tab.textContent), ["5m—", "1h0.00%", "6h+25.00%", `24h${change()?.textContent?.split(" ")[0]}`]);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });

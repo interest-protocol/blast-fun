@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { MetricButton } from "../../kit/MetricButton.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
+import { CoinPageRanges } from "./coin-returns.ts";
 import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "./flow-windows.ts";
 import { priceDirection, shortChange } from "./price-change.ts";
 import styles from "./CoinFlow.module.css";
@@ -45,10 +46,12 @@ function sidesOf({ trades, dollars }: FlowReading) {
   };
 }
 
+const countedTo = (tracked: boolean) => `the time Blast counted to${tracked ? ", in the pools Blast tracks" : ""}`;
+
 /** The same for a day known in dollars and traders alone, as Home counts them. */
-function walletNote(window: FlowWindow, { partial, asOf }: FlowReading, { net }: FlowDollars): readonly string[] {
+function walletNote(window: FlowWindow, { partial, asOf }: FlowReading, { net }: FlowDollars, tracked: boolean): readonly string[] {
   return [
-    `Dollars bought and sold over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to.`,
+    `Dollars bought and sold over the ${WINDOW_WORDS[window]} up to ${asOf}, ${countedTo(tracked)}.`,
     partial ? `${PARTIAL}, so their dollars are left out and no net is shown.` : "",
     net?.text ?? "",
     "Wallets linked to one account count as one buyer or seller. Trades under a cent add dollars, not buyers or sellers.",
@@ -62,8 +65,8 @@ const missingNote = (window: FlowWindow, asOf: string | undefined): readonly str
 function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): readonly string[] {
   const { trades, dollars, unpriced, asOf } = reading;
   if (trades === undefined) return ["Reading buys and sells."];
-  if (!trades) return dollars ? walletNote(window, reading, dollars) : missingNote(window, asOf);
-  const over = `Buys and sells over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to${tracked ? ", in the pools Blast tracks" : ""}.`;
+  if (!trades) return dollars ? walletNote(window, reading, dollars, tracked) : missingNote(window, asOf);
+  const over = `Buys and sells over the ${WINDOW_WORDS[window]} up to ${asOf}, ${countedTo(tracked)}.`;
   if (!trades.buys && !trades.sells) return [over, "There were none."];
   return [
     over,
@@ -120,10 +123,12 @@ function spoken(window: FlowWindow, reading: FlowReading): string {
  * How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells. Every
  * figure keeps its place while it is read and shows a dash when it is not known, so nothing around the block moves. A coin
  * with a count of its day alone has the day's name where the buttons stand, at their height. One nobody counts has no block.
+ * A move is the page's own for that period where it has one (`CoinPageRanges`), so the header, the tiles and the block say one figure.
  * `tracked`: the coin can trade in pools Blast does not follow, so the counts are of the ones it does.
  */
 export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowModel; tracked?: boolean }>) {
   const [chosen, pick] = useState<FlowWindow>("24h");
+  const page = useContext(CoinPageRanges);
   const windows = FLOW_WINDOWS.filter((window) => model[window]);
   const picked = model[chosen] ? chosen : windows.at(-1);
   const reading = picked && model[picked];
@@ -135,7 +140,7 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const note = flowNote(picked, reading, tracked);
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
     {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window">
-      {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window]!.move} /></MetricButton>)}
+      {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={(window === "5m" ? undefined : page?.[window]) ?? model[window]!.move} /></MetricButton>)}
     </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>

@@ -1,5 +1,5 @@
 import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { repeatsFrame, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 
 /** What a move was measured with, in checkpoints. */
 export type MeasuredWith = Readonly<{
@@ -13,13 +13,12 @@ export type MeasuredWith = Readonly<{
 /** A full day's move, and what it was measured with. */
 export type DayMove = MeasuredWith & Readonly<{ bps: number | null | undefined }>;
 
-/** What a stream frame's move for the pool's price `shown` was measured with (`streamedMove`). */
+/** What a stream frame's own move was measured with (`streamedMove`): its own price, which a later read of the pool (`shown`) can find again. A trade at the same price has a cursor, and is new. */
 export function frameMeasuredWith(stats: LiveCoinStats, shown: ChartPriceUpdate | null): MeasuredWith {
   const answer = stats.checkpoint;
   const at = shown?.provenance.checkpoint ?? -1;
-  if (!shown || at <= answer) return { answer, price: answer };
-  if (!repeatsFrame(stats, shown)) return { answer, price: at };
-  return shown.poolKey === stats.poolKey ? { answer, price: answer, seen: at } : { answer, price: answer };
+  const again = at > answer && shown!.cursor === null && shown!.poolKey === stats.poolKey && shown!.price === stats.price;
+  return { answer, price: answer, ...(again && { seen: at }) };
 }
 
 /**

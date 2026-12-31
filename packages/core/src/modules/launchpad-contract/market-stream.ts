@@ -233,16 +233,6 @@ export const coinStatsFrameSchema = z.object({
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
 
-/**
- * The coin's move over a day in basis points: the day window's own, null included, because its counts and dollars are of
- * the same period. The market comparison starts up to five minutes earlier and can even have the other sign, so it only
- * stands in for a frame that says nothing of the window's. `undefined`: the frame says nothing of either.
- */
-export function frameDayChange(frame: Pick<CoinStatsFrame, "windows" | "market">): string | null | undefined {
-  const day = frame.windows?.["24h"];
-  if (day === null) return null;
-  return day?.change_bps === undefined ? frame.market?.change_24h_bps : day.change_bps;
-}
 export const displayPriceSnapshotSchema = z.object({
   prices: z.array(z.unknown()).max(MARKET_STREAM_BUDGET.maxPriceCoins),
   provenance: z.unknown(),

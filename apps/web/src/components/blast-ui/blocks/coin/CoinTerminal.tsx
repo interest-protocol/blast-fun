@@ -115,7 +115,7 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
         </div>
         {historyBelow && history}
       </div>}
-      {flow && <CoinFlowPlacement underChart={flowUnderChart}>{flow}</CoinFlowPlacement>}
+      {flow && <CoinPageRanges value={returns}><CoinFlowPlacement underChart={flowUnderChart}>{flow}</CoinFlowPlacement></CoinPageRanges>}
       {overview}
     </ChartCard>
     {activity}

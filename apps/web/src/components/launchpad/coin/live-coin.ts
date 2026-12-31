@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { frameDayChange, type CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import { exactAtoms } from "@blast/core/lib/exact-amount.ts";
@@ -63,9 +63,6 @@ export type LiveHealth = Readonly<{
   curveBps: number | null;
 }>;
 
-/** Dollars per whole quote coin, and when that was published, where it is known. */
-export type QuoteRate = Readonly<{ rate: string | null; rateAsOf?: number | null }>;
-
 /** A coin's numbers from its latest `coin_stats` frame; each is null when the frame leaves it out. */
 export type LiveCoinStats = Readonly<{
   poolKey: string;
@@ -74,8 +71,6 @@ export type LiveCoinStats = Readonly<{
   asOfMs: number;
   /** The pool's price that the moves are of, in the text its trades carry. */
   price: string | null;
-  /** The quote coin's dollars that the frame counted with, and when they were published: its moves are of the price in dollars. */
-  quoteUsd: QuoteRate | null;
   lifecycle: string | null;
   holders: number | null;
   /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
@@ -88,7 +83,7 @@ export type LiveCoinStats = Readonly<{
   marketCapUsd: string | null;
   /** How far the curve has filled, in basis points; null once there is no curve. */
   progressBps: number | null;
-  /** The money buyers have paid into a filling curve, in dollars; null off a curve, or without its quote coin's rate. */
+  /** The money buyers have paid into the curve, in dollars; null without its quote coin's rate. The page says whether the coin is still on it. */
   curveUsd: string | null;
   health: LiveHealth;
   /** The windows the app reads. The frame also carries 1m and 6h; nothing here asks for them yet. */
@@ -100,7 +95,7 @@ export type LiveCoinStats = Readonly<{
   volumeUsd: string | null;
   /** False when `volumeUsd` is a partial sum (an unpriced trade, or coverage short of the window): its label says it is a priced subtotal. */
   volumeComplete: boolean;
-  /** The day's move in basis points: the day window's own, so the header and the block of buys and sells say one figure (`frameDayChange`). */
+  /** The market cap's move over 24 hours, in basis points. */
   changeBps: number | null;
 }>;
 
@@ -139,13 +134,11 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   const windows = frame.windows ?? null;
   const health = frame.health ?? null;
   const holderRead = frameHolders(frame);
-  const quoteUsd = quoteValueUsd({ n: 1n, scale: 0 }, frame.quote_usd);
   return {
     poolKey: frame.pool_key,
     checkpoint: frame.checkpoint,
     asOfMs: frame.timestamp_ms,
     price: frame.price ?? null,
-    quoteUsd: quoteUsd ? { rate: quoteUsd, rateAsOf: Number(frame.quote_usd?.publish_time) * 1_000 } : null,
     lifecycle: frame.lifecycle ?? null,
     holders: holderRead?.holders ?? null,
     holdersUnavailable: frame.holders_unavailable === true,
@@ -154,7 +147,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     fdvUsd: frame.market?.fdv_usd ?? null,
     marketCapUsd: frame.market?.market_cap_usd ?? null,
     progressBps: frame.progress_bps ?? null,
-    curveUsd: frame.lifecycle === "migrated" ? null : inUsd(frame.liquidity_quote),
+    curveUsd: inUsd(frame.liquidity_quote),
     health: {
       top10Bps: health?.top10_bps ?? null,
       top25Bps: health?.top25_bps ?? null,
@@ -170,7 +163,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     windows: { "5m": windowOf(windows?.["5m"]), "1h": windowOf(windows?.["1h"]), "6h": windowOf(windows?.["6h"]), "24h": windowOf(windows?.["24h"]) },
     volumeUsd: frame.volume_24h?.usd ?? null,
     volumeComplete: frame.volume_24h?.usd_complete !== false,
-    changeBps: bpsOrNull(frameDayChange(frame)),
+    changeBps: bpsOrNull(frame.market?.change_24h_bps),
   };
 }
 
@@ -186,33 +179,14 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
-/** How far a price is from the frame's: null where that cannot be told. */
-function priceRatio(then: string | null | undefined, now: string | null | undefined): number | null {
-  if (then && then === now) return 1;
-  return Number(then) > 0 && now ? Number(now) / Number(then) : null;
-}
-
-/** Whether a price adds nothing to the frame's: none, an older one, or the same one read again. The same price can be a trade of its own, or only read again: candles name no trade. */
-export function repeatsFrame(stats: LiveCoinStats, shown: ChartPriceUpdate | null): boolean {
-  return !shown || (shown.provenance.checkpoint ?? -1) <= stats.checkpoint || (shown.price === stats.price && (shown.cursor === null || shown.poolKey !== stats.poolKey));
-}
-
 /**
- * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. The page writes that price in
- * dollars at its own rate (`quote`), so where either differs from the frame's the move is measured again from the same
- * open: beside a price that fell with SUI alone, the frame's own could have the wrong sign. Without `quote` the page has
- * no dollars, and the pool's price alone counts. Null once the stats are `forMs` old, since the open has rolled on, and
- * where the two cannot be compared: another pool's price, or a frame without its own price or rate.
+ * The stream's move over a period (`changeBps`, of `stats`) as the server says it: a frame does not carry the price the
+ * period opened at, and one worked out from the rounded move can have the wrong sign. Null once the stats are `forMs` old,
+ * since the period has rolled on, and beside another pool's price.
  */
-export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, quote: QuoteRate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
-  if (!stats || changeBps == null) return null;
-  const shownAsOf = shown?.provenance.timestampMs ?? 0;
-  if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= forMs) return null;
-  if (!shown) return changeBps;
-  if (shown.poolKey !== stats.poolKey) return null;
-  const price = priceRatio(stats.price, shown.price);
-  const rate = quote?.rate ? priceRatio(stats.quoteUsd?.rate, quote.rate) : 1;
-  return price === null || rate === null ? null : Math.round((10_000 + changeBps) * price * rate - 10_000);
+export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
+  if (!stats || changeBps == null || (shown && shown.poolKey !== stats.poolKey)) return null;
+  return Math.max(now ?? 0, shown?.provenance.timestampMs ?? 0) - stats.asOfMs < forMs ? changeBps : null;
 }
 
 export type LiveCoin = Readonly<{

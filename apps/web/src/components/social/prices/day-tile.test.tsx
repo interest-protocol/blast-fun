@@ -294,12 +294,13 @@ for (const [name, venue] of COINS) {
     assert.equal(day(), "+100%", "another pool's price does not move the frame");
   });
 
-  test(`${name}'s frame at a newer trade gives way to a newer opening price only`, async (t) => {
+  // This fails if a frame's own move counts as measured at a trade that the frame does not know.
+  test(`${name}'s frame before a newer trade gives way to the tiles, which measure that trade`, async (t) => {
     const { page, tiles, chart, frame, aged, day } = await mount(t, venue());
     await page(1, { open: "1", price: "1" });
     await tiles(4, "0.4", "0.532");
     await aged(PAST_HEADER);
-    for (const [checkpoint, figure] of [[2, "+50%"], [5, "+100%"]] as const) {
+    for (const [checkpoint, figure] of [[2, "+50%"], [5, "+50%"], [7, "0.00%"]] as const) {
       await frame(checkpoint, 0, "0.399");
       await chart(7, "0.798");
       assert.equal(day(), figure, `a frame of ${checkpoint}`);
