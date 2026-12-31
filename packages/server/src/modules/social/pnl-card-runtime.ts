@@ -27,7 +27,8 @@ export function createPnlCardImageRoute(
           headers: {
             "Content-Type": "image/png",
             "Content-Length": String(bytes.byteLength),
-            "Cache-Control": "public, max-age=31536000, immutable",
+            // A person's name and profit: no shared cache keeps a copy we could not take back.
+            "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
           },
         });
