@@ -192,9 +192,9 @@ test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wall
   assert.doesNotMatch(sheet([]), /class="k-btn[^"]* start"/);
 });
 
-test("OA-24: the link sheet's monogram is the gate's `.wmono`: 24px, radius 7, chip on ink-2, 12px bold", () => {
+test("OA-24: the link sheet's monogram is the gate's `.wmono`: 24px, the small corner, chip on ink-2, 12px bold", () => {
   const css = readFileSync(new URL("./LinkWalletSheet.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(css, /\.mono \{ flex: none; width: 24px; height: 24px; border-radius: var\(--r-inner\); background: var\(--chip\); color: var\(--ink-2\); display: grid; place-items: center; font-size: 12px; font-weight: 700; \}/);
+  assert.match(css, /\.mono \{ flex: none; width: 24px; height: 24px; border-radius: var\(--rd-s\); background: var\(--chip\); color: var\(--ink-2\); display: grid; place-items: center; font-size: 12px; font-weight: 700; \}/);
   assert.doesNotMatch(css, /\.mark\b/, "no coin-mark box is left");
 });
 
@@ -220,4 +220,17 @@ test("failed account settings never invent notification or privacy switch values
   // is a failure here instead of passing a floor.
   assert.equal((html.match(/Unavailable/g) ?? []).length, 8);
   assert.match(html, /Copy full Blast wallet address/);
+});
+
+test("a switch's words turn it too, and never point at one that is not there", () => {
+  const names = (html: string) => [...html.matchAll(/<label class="text" for="([^"]+)"><b>([^<]+)<\/b>/g)].map((match) => ({ id: match[1]!, name: match[2]! }));
+  const html = view();
+  const words = names(html);
+  assert.ok(words.length > 5);
+  for (const { id, name } of words) {
+    const control = html.match(new RegExp(`<button(?=[^>]*id="${id}")[^>]*>`))?.[0] ?? "";
+    assert.match(control, /role="switch"/, name);
+    assert.ok(control.includes(`aria-label="${name}"`), name);
+  }
+  assert.ok(!names(view({ mode: "error", settings: null })).some(({ name }) => name === "Transaction delay"));
 });

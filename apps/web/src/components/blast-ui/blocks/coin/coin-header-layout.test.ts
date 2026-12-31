@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import postcss from "postcss";
 
 const read = (path: string) => postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -99,6 +100,28 @@ test("every coin's desktop figures stand in the same five places, sized without 
   for (const value of columns) assert.doesNotMatch(value, /auto|content|flex/, "a figure that lands late moves nothing");
 });
 
+/** A phone's line of facts is reserved with the header, so the chart stands still, and each figure keeps a full press area. */
+test("on a phone the header's facts hold one reserved line and full press areas", () => {
+  const found: string[] = [];
+  css.walkRules((rule) => {
+    const params = (rule.parent as postcss.AtRule).params;
+    if (params !== "(max-width: 760px)" && params !== "(width < 23.4375rem)") return;
+    if (!/header-facts|headerFacts/.test(rule.selector)) return;
+    rule.walkDecls(/^(--phone-facts-height|block-size|inset|display)$/, ({ prop, value }) => { found.push(`${params} ${prop}: ${value}`); });
+  });
+  assert.deepEqual(found, [
+    "(max-width: 760px) --phone-facts-height: 1.5rem",
+    "(max-width: 760px) block-size: 1.25rem",
+    "(max-width: 760px) block-size: 1.25rem",
+    // 1.25rem and .75rem on each side: 44px.
+    "(max-width: 760px) inset: -.75rem -.5rem -.75rem -3.5rem",
+    // The kit's own size for a finger's area is taken back, or that inset would be shifted.
+    "(max-width: 760px) block-size: auto",
+    // Under the narrowest iPhone the high goes: the chart draws it too.
+    "(width < 23.4375rem) display: none",
+  ]);
+});
+
 /** The price once ended 46px short of the edge on a coin with no move: the move now comes before it. */
 test("on a phone the price ends on the edge with or without a move", () => {
   const columns: string[] = [];
@@ -156,4 +179,64 @@ test("a presale's picture and name stand where a coin's do", () => {
   assert.equal(value(css, ".presaleTitle", "flex-wrap", wider), "nowrap");
   assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", wider), "nowrap");
   assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
+});
+
+const mediaOf = (rule: postcss.Rule) => (rule.parent as postcss.AtRule).params;
+
+/** On 2026-12-25 the 24h move beside the price made the header 1px taller, "Delayed" 4px, and the chart under it moved. */
+test("the price's line has one height, whatever stands beside the price", () => {
+  const lines: string[] = [];
+  css.walkRules(/\.capPrice:not\(:empty\)$/, (rule) => rule.walkDecls(/^(grid-template|block-size)$/, ({ prop, value }) => { lines.push(`${mediaOf(rule)} ${prop}: ${value}`); }));
+  assert.deepEqual(lines, ["(min-width: 761px) grid-template: 1rem 1.5rem / auto 1fr", "(max-width: 760px) block-size: 1.25rem"]);
+});
+
+/** The server's page sizes a tablet's plot before anything is measured: 1rem too much below it, and the plot grew 15px on waking. */
+test("a tablet's plot leaves room for what stands around it, and no more", () => {
+  const estimates: string[] = [];
+  css.walkRules(".marketChart", (rule) => {
+    if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
+  });
+  // The header 3.25rem, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  assert.equal(estimates.length, 1);
+  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+});
+
+/** Only a stylesheet knows the width on the first frame, so it is what hides the figures the header shows. */
+test("the row under the chart hides the header's figures everywhere but on a tablet", () => {
+  const hidden: string[] = [];
+  css.walkRules(/\[data-in-header\]$/, (rule) => rule.walkDecls("display", ({ value }) => { hidden.push(`${mediaOf(rule)} ${value}`); }));
+  assert.deepEqual(hidden, ["(width > 1024px), (max-width: 760px) none"]);
+});
+
+/** On 2026-12-25 the Risk card outgrew its place by 20px while a check was on its way, and pushed Holders and Trades down and back. */
+test("on a phone the Risk card and the place kept for it have one height, with room for its usual checks", () => {
+  const heights: string[] = [];
+  css.walkRules((rule) => {
+    if (!rule.selectors.includes(".market .phoneChecksPreview") || rule.selectors.length !== 2) return;
+    assert.equal(rule.selectors[1], ".page[data-coin-page] .market .checks");
+    rule.walkDecls("min-block-size", ({ value }) => { heights.push(`${mediaOf(rule)} ${value}`); });
+  });
+  assert.deepEqual(heights, ["(max-width: 760px) 19.5rem", "(width < 23rem) 21rem"]);
+});
+
+/** Without a chart history the DEX moves up beside the price. The header's figures stand hidden in the row, and left a 32px empty card. */
+test("a coin without a chart history has no figures' card when nothing but its DEX is left to show", () => {
+  const shown = (width: "header" | "tablet", ...cells: string[]): boolean => {
+    const facts = cells.map((cell) => `<div data-market-fact="${cell.replace("*", "")}"${cell.endsWith("*") ? " data-in-header" : ""}></div>`).join("");
+    const card = JSDOM.fragment(`<div class="marketChart"><i data-empty-history></i><i class="emptyVenue"></i><section class="marketStats"><dl class="stats">${facts}</dl></section></div>`).querySelector("section")!;
+    let hidden = false;
+    css.walkDecls("display", ({ value, parent }) => {
+      const rule = parent as postcss.Rule;
+      const media = rule.parent?.type === "atrule" ? mediaOf(rule) : null;
+      if (value !== "none" || (media !== null && !(media === "(width > 1024px), (max-width: 760px)" && width === "header"))) return;
+      hidden ||= rule.selectors.some((selector) => selector.includes(".marketStats") && card.matches(selector));
+    });
+    return !hidden;
+  };
+  assert.equal(shown("header", "DEX"), false);
+  assert.equal(shown("tablet", "DEX"), false);
+  for (const inHeader of [["Holders*"], ["24h volume*"], ["24h volume*", "Holders*"]]) assert.equal(shown("header", ...inHeader, "DEX"), false, inHeader.join());
+  assert.equal(shown("header", "Holders*", "FDV", "DEX"), true);
+  assert.equal(shown("header", "Holders*", "FDV"), true);
+  assert.equal(shown("tablet", "Holders*", "DEX"), true, "a tablet's row shows them");
 });

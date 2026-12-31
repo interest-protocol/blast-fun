@@ -5,7 +5,7 @@ import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui
 
 import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { payoutCheckFailed } from "@blast/core/modules/social/trades/payout-check.ts";
-import { lastMoment, leaveOpenTrade, lookAtTrade } from "#web/components/launchpad/trade/open-trade.ts";
+import { couldRepeat, leaveOpenTrade, repeatRefused, type OpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
@@ -15,10 +15,10 @@ import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
 import { TRADE_BYTES_CHANGED, TRADE_BYTES_UNEXPECTED, TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
+import { LOOK_MS, neverRuns, ownObjects, sentTradeCheck } from "./sent-trade-check.ts";
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
-import { readTradeSettlement } from "./trade-settlement.ts";
 import { inTime, STEP_MS } from "./trade-turns.ts";
 
 /**
@@ -97,6 +97,23 @@ export async function askForBatch(deps: BatchDependencies, asks: readonly BatchA
     });
   if (!asAsked) throw stopped(TRADE_BYTES_UNEXPECTED, "invalid_response");
   return body;
+}
+
+/** One tap can't ask, and nobody looks for an old order's end from here: so that selling never gets stuck, a sale minds only what went out this recently. */
+const SALE_MINDS_MS = 2 * 60_000;
+/** The coin's own form looks up how the last buy ended, and can ask before another one. */
+const BUY_REFUSED = "Nothing was sent. Your last buy may still go through. Open the coin to check it.";
+
+/**
+ * Why this trade may not go out: another one of its coin and side may still go through, whichever form sent it. Null
+ * when none may. It answers at once: after the signature, a wait would let the wallet or the price change unseen.
+ * `beside`: the open trades it was pressed next to, knowingly.
+ */
+export function repeatOf(wallet: string, { trade }: BatchAsk, side: "buy" | "sell", beside: readonly string[]): string | null {
+  const places = [trade.coin_type, ...("launch_id" in trade && trade.launch_id ? [trade.launch_id] : [])];
+  // A clock that was set back since must not hold a sale longer.
+  const minds = ({ atMs }: OpenTrade) => side === "buy" || Math.abs(Date.now() - atMs) < SALE_MINDS_MS;
+  return places.some((coin) => couldRepeat({ coin, address: wallet }, side, beside).some(minds)) ? (side === "buy" ? BUY_REFUSED : repeatRefused(side)) : null;
 }
 
 type BatchTransaction = NonNullable<TradeBatchBuild["transaction"]>;
@@ -198,65 +215,17 @@ function failedCoin({ bytes, trades }: SignedBatch, error: SuiClientTypes.Execut
   return trades.find((trade) => trade.commands_after <= after)?.coin_type ?? null;
 }
 
-/** How long the wallet's next trades wait for one that Sui does not show. */
+/** How long the wallet's next trades wait for one that Sui does not show. After each look, it is checked whether it can still run at all. */
 const LANDING_MS = 45_000;
-/** After each of these, it is checked whether the transaction can still run at all, for as long at most. */
-const LOOK_MS = 8_000;
 
 /** The sent transaction once Sui ran it; `never` when it can no longer run; null while nobody can say. */
 async function landing(client: ClientWithCoreApi, sent: SentTrade): Promise<Landed | "never" | null> {
   const until = Date.now() + LANDING_MS;
   while (Date.now() < until) {
     const result = await client.core.waitForTransaction({ digest: sent.digest, timeout: LOOK_MS, include: { effects: true, balanceChanges: true, events: true } }).catch(() => null);
-    if (result) return result.Transaction ?? result.FailedTransaction;
+    const shown = result?.Transaction ?? result?.FailedTransaction;
+    if (shown?.digest === sent.digest) return shown;
     if (await neverRuns(client, sent)) return "never";
   }
   return null;
-}
-
-/** The objects only this transaction may use at this version: the wallet's coins, and the coins that pay the gas. */
-export function ownObjects(bytes: Uint8Array): SentTrade["objects"] {
-  const data = bcs.TransactionData.parse(bytes).V1;
-  const inputs = data?.kind.ProgrammableTransaction?.inputs.flatMap((input) => input.Object?.ImmOrOwnedObject ?? []) ?? [];
-  return [...inputs, ...(data?.gasData.payment ?? [])].map(({ objectId, version }) => ({ id: objectId, version: String(version) }));
-}
-
-/**
- * Whether a transaction that Sui does not show can never run: another one used up a coin object it holds, at the same
- * version. Sui runs one transaction per object version, so this is proof; a lost answer or a slow node is not.
- */
-async function neverRuns(client: ClientWithCoreApi, { digest, objects }: SentTrade): Promise<boolean> {
-  const signal = AbortSignal.timeout(LOOK_MS);
-  for (const { id, version } of objects) {
-    try {
-      const { object } = await client.core.getObject({ objectId: id, include: { previousTransaction: true }, signal });
-      const user = object.previousTransaction;
-      if (object.version === version || !user || user === digest) continue;
-      const result = await client.core.getTransaction({ digest: user, include: { effects: true }, signal });
-      const { effects } = result.Transaction ?? result.FailedTransaction;
-      if (effects.changedObjects.some((change) => normalizeSuiAddress(change.objectId) === normalizeSuiAddress(id) && change.inputVersion === version)) return true;
-    } catch { /* This object says nothing; another may. */ }
-  }
-  return false;
-}
-
-/**
- * Finds out how a sent batch ended, one look at a time whoever asks, and then forgets it. One that Sui no longer knows
- * is `gone`, not failed: a node may have dropped it, and only `neverRuns` is proof that nothing was traded.
- */
-export function sentTradeCheck(client: ClientWithCoreApi, wallet: string, sent: SentTrade, settled: () => void): () => Promise<TradeLook> {
-  const untilMs = lastMoment(sent.sentAt, sent.sponsored);
-  let look: Promise<TradeLook> | null = null;
-  const read = async (): Promise<TradeLook> => {
-    const shown = await lookAtTrade(() => readTradeSettlement(client, sent.digest), untilMs).catch(() => "pending" as const);
-    const open = shown === "pending" || shown === "gone";
-    const now = open && await neverRuns(client, sent) ? "failed" : shown;
-    if (now === "pending") look = null;
-    else {
-      clearSentTrade(wallet, sent);
-      settled();
-    }
-    return now;
-  };
-  return () => look ??= read();
 }

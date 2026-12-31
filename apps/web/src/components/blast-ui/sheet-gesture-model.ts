@@ -23,7 +23,7 @@
  * moves, its 35 % close line and its CSS snap.
  */
 
-import { EASE_DRAWER, EASE_OUT } from "./motion-tokens";
+import { EASE_DRAWER, EASE_OUT, T1, T2 } from "./motion-tokens";
 
 /** Travel before a press becomes a drag. */
 export const SHEET_SLOP_PX = 8;
@@ -58,14 +58,14 @@ export const SHEET_EASE_RISE = EASE_DRAWER;
  * a physical curve, not a motion token.
  */
 export const SHEET_EASE_FLING = "cubic-bezier(.25,.75,.5,1)";
-export const SHEET_SCRIM_IN_MS = 180;
-export const SHEET_RISE_MS = 200;
-export const SHEET_POP_MS = 200;
-export const SHEET_CLOSE_MS = 160;
+export const SHEET_SCRIM_IN_MS = T2;
+export const SHEET_RISE_MS = T2;
+export const SHEET_POP_MS = T2;
+export const SHEET_CLOSE_MS = T1;
 export const SHEET_FLING_MIN_MS = 140;
 export const SHEET_FLING_MAX_MS = 360;
 /** Reduced motion: the scrim and the sheet fade in and out where they stand. */
-export const SHEET_FADE_MS = 160;
+export const SHEET_FADE_MS = T1;
 
 /** One sample of the gesture: when (ms, the events' `timeStamp`) and where the sheet was drawn (px below rest). */
 export type DragSample = readonly [timeMs: number, offset: number];
@@ -158,7 +158,7 @@ export function scrimOpacity(offset: number, height: number): number {
   return Math.max(SHEET_SCRIM_MIN, 1 - Math.max(0, offset) / height);
 }
 
-/** The exit's timing: at the finger's speed after a fling, else the standard 220 ms close. */
+/** The exit's timing: at the finger's speed after a fling, else the standard close. */
 export function exitTiming(fling: number, height: number, from: number, phone: boolean): Readonly<{ durationMs: number; easing: string }> {
   if (phone && fling > 0) {
     return {

@@ -32,6 +32,7 @@ import pageTabs from "#web/components/blast-ui/PageTabs.example.tsx";
 import pendingPanel from "#web/components/blast-ui/PendingPanel.example.tsx";
 import progressBar from "#web/components/blast-ui/ProgressBar.example.tsx";
 import qrCode from "#web/components/blast-ui/QrCode.example.tsx";
+import rollingFigure from "#web/components/blast-ui/RollingFigure.example.tsx";
 import routeFeedback from "#web/components/blast-ui/RouteFeedback.example.tsx";
 import serviceStatus from "#web/components/blast-ui/ServiceStatus.example.tsx";
 import sheet from "#web/components/blast-ui/Sheet.example.tsx";
@@ -74,6 +75,7 @@ import kitQuickBuy from "#web/components/blast-ui/kit/QuickBuy.example.tsx";
 import kitRangeSlider from "#web/components/blast-ui/kit/RangeSlider.example.tsx";
 import kitRetryButton from "#web/components/blast-ui/kit/RetryButton.example.tsx";
 import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
+import kitSelectMenu from "#web/components/blast-ui/kit/SelectMenu.example.tsx";
 import kitSortButton from "#web/components/blast-ui/kit/SortButton.example.tsx";
 import kitSparkline from "#web/components/blast-ui/kit/Sparkline.example.tsx";
 import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
@@ -100,7 +102,9 @@ import blocksCoinCardActions from "#web/components/blast-ui/blocks/coin/CardActi
 import blocksCoinChartDrawMenu from "#web/components/blast-ui/blocks/coin/ChartDrawMenu.example.tsx";
 import blocksCoinChartIndicatorsMenu from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.example.tsx";
 import blocksCoinChartLegend from "#web/components/blast-ui/blocks/coin/ChartLegend.example.tsx";
+import blocksCoinChartPictureMenu from "#web/components/blast-ui/blocks/coin/ChartPictureMenu.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
+import blocksCoinChartStyleMenu from "#web/components/blast-ui/blocks/coin/ChartStyleMenu.example.tsx";
 import blocksCoinCheckVerdict from "#web/components/blast-ui/blocks/coin/CheckVerdict.example.tsx";
 import blocksCoinCoinAge from "#web/components/blast-ui/blocks/coin/CoinAge.example.tsx";
 import blocksCoinCoinDetailTabs from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.example.tsx";
@@ -225,6 +229,7 @@ import blocksLaunchLaunchPair from "#web/components/blast-ui/blocks/launch/Launc
 import blocksLaunchLaunchUnit from "#web/components/blast-ui/blocks/launch/LaunchUnit.example.tsx";
 import blocksLeaderboardFace from "#web/components/blast-ui/blocks/leaderboard/Face.example.tsx";
 import blocksLeaderboardLeaderboard from "#web/components/blast-ui/blocks/leaderboard/Leaderboard.example.tsx";
+import blocksLeaderboardOwnPlace from "#web/components/blast-ui/blocks/leaderboard/OwnPlace.example.tsx";
 import blocksLeaderboardTradeCard from "#web/components/blast-ui/blocks/leaderboard/TradeCard.example.tsx";
 import blocksLeaderboardTradeCardButton from "#web/components/blast-ui/blocks/leaderboard/TradeCardButton.example.tsx";
 import blocksLeaderboardArt from "#web/components/blast-ui/blocks/leaderboard/art.example.tsx";
@@ -299,6 +304,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(pendingPanel, { component: "PendingPanel", path: "src/components/blast-ui/PendingPanel.tsx", layer: 2 }),
   ...withSource(progressBar, { component: "ProgressBar", path: "src/components/blast-ui/ProgressBar.tsx", layer: 2 }),
   ...withSource(qrCode, { component: "QrCode", path: "src/components/blast-ui/QrCode.tsx", layer: 2 }),
+  ...withSource(rollingFigure, { component: "RollingFigure", path: "src/components/blast-ui/RollingFigure.tsx", layer: 2 }),
   ...withSource(routeFeedback, { component: "RouteFeedback", path: "src/components/blast-ui/RouteFeedback.tsx", layer: 2 }),
   ...withSource(serviceStatus, { component: "ServiceStatus", path: "src/components/blast-ui/ServiceStatus.tsx", layer: 2 }),
   ...withSource(sheet, { component: "Sheet", path: "src/components/blast-ui/Sheet.tsx", layer: 2 }),
@@ -341,6 +347,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitRangeSlider, { component: "RangeSlider", path: "src/components/blast-ui/kit/RangeSlider.tsx", layer: 2 }),
   ...withSource(kitRetryButton, { component: "RetryButton", path: "src/components/blast-ui/kit/RetryButton.tsx", layer: 2 }),
   ...withSource(kitSeg, { component: "Seg", path: "src/components/blast-ui/kit/Seg.tsx", layer: 2 }),
+  ...withSource(kitSelectMenu, { component: "SelectMenu", path: "src/components/blast-ui/kit/SelectMenu.tsx", layer: 2 }),
   ...withSource(kitSortButton, { component: "SortButton", path: "src/components/blast-ui/kit/SortButton.tsx", layer: 2 }),
   ...withSource(kitSparkline, { component: "Sparkline", path: "src/components/blast-ui/kit/Sparkline.tsx", layer: 2 }),
   ...withSource(kitSpinner, { component: "Spinner", path: "src/components/blast-ui/kit/Spinner.tsx", layer: 2 }),
@@ -367,7 +374,9 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinChartDrawMenu, { component: "ChartDrawMenu", path: "src/components/blast-ui/blocks/coin/ChartDrawMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartIndicatorsMenu, { component: "ChartIndicatorsMenu", path: "src/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartLegend, { component: "ChartLegend", path: "src/components/blast-ui/blocks/coin/ChartLegend.tsx", layer: 3 }),
+  ...withSource(blocksCoinChartPictureMenu, { component: "ChartPictureMenu", path: "src/components/blast-ui/blocks/coin/ChartPictureMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),
+  ...withSource(blocksCoinChartStyleMenu, { component: "ChartStyleMenu", path: "src/components/blast-ui/blocks/coin/ChartStyleMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinCheckVerdict, { component: "CheckVerdict", path: "src/components/blast-ui/blocks/coin/CheckVerdict.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinAge, { component: "CoinAge", path: "src/components/blast-ui/blocks/coin/CoinAge.tsx", layer: 3 }),
   ...withSource(blocksCoinCoinDetailTabs, { component: "CoinDetailTabs", path: "src/components/blast-ui/blocks/coin/CoinDetailTabs.tsx", layer: 3 }),
@@ -492,6 +501,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLaunchLaunchUnit, { component: "LaunchUnit", path: "src/components/blast-ui/blocks/launch/LaunchUnit.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardFace, { component: "Face", path: "src/components/blast-ui/blocks/leaderboard/Face.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardLeaderboard, { component: "Leaderboard", path: "src/components/blast-ui/blocks/leaderboard/Leaderboard.tsx", layer: 3 }),
+  ...withSource(blocksLeaderboardOwnPlace, { component: "OwnPlace", path: "src/components/blast-ui/blocks/leaderboard/OwnPlace.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTradeCard, { component: "TradeCard", path: "src/components/blast-ui/blocks/leaderboard/TradeCard.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTradeCardButton, { component: "TradeCardButton", path: "src/components/blast-ui/blocks/leaderboard/TradeCardButton.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardArt, { component: "art", path: "src/components/blast-ui/blocks/leaderboard/art.tsx", layer: 3 }),

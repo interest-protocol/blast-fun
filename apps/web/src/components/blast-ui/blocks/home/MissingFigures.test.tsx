@@ -365,7 +365,7 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
  * thing worth giving up. What the row leaves out it leaves out for a reader too, so a glance and a
  * screen reader get the same row; the desktop row, which has the width, still draws all of it.
  */
-test("a busy coin never grows the phone row: one line, its best figure first, the rest taking turns", async (t) => {
+test("a busy coin never grows the phone row: one line, volume first, holders in turn", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -392,19 +392,17 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   }
   assert.ok(seen.includes("31m"), `the age stays on the row, got "${seen}"`);
 
-  // One figure fits after the age, so the row shows the figure that is most worth knowing about this
-  // coin and the rest take turns in that slot. Holders are arriving fast here, which beats an
-  // ordinary volume, so the holder count leads: this is the figure the old fixed order always cut.
-  assert.equal((drawn.querySelector('[data-part="turn"]')?.textContent ?? "").trim(), "10", `the holder count leads, got "${seen}"`);
+  // One figure fits after the age. Holders are arriving fast here, and volume still leads, because
+  // every row in the list shows the same figure at the same time (Jose, 2026-12-28).
+  assert.match((drawn.querySelector('[data-part="turn"]')?.textContent ?? "").trim(), /^Vol /, `volume leads on every row, got "${seen}"`);
 
   // Every figure that shares the slot stays mounted and one is shown, so the slot is always as wide
   // as its widest figure. That is what keeps the links from blinking and sliding on the clock: the
   // first attempt let the figure shrink instead, and spent the row's width on link glyphs.
   const sharing = [...meta.querySelectorAll('[data-part="turn"] > span > *')];
-  assert.equal(sharing.length, 4, "volume, holders, the trade count and liquidity share the slot");
+  assert.equal(sharing.length, 2, "volume and holders share the slot");
   const inSlot = sharing.map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim());
-  assert.ok(inSlot.some((text) => text.includes("27 trades")), `the narrow line takes the pair as one count, got ${JSON.stringify(inSlot)}`);
-  assert.ok(!inSlot.some((text) => text.includes("buys")), `and never the pair itself, got ${JSON.stringify(inSlot)}`);
+  assert.ok(!inSlot.some((text) => /buys|trades|Liq/.test(text)), `and nothing else does, got ${JSON.stringify(inSlot)}`);
   assert.deepEqual(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "exactly one of them is shown");
 
   // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
@@ -915,7 +913,7 @@ test("a held phone row keeps its age and one shared figure slot as Sell appears"
   assert.deepEqual(pending.slice(0, 2), ["age", "turn"]);
   const meta = line();
   const sharing = [...meta.querySelector('[data-part="turn"] > *')!.children];
-  assert.ok(sharing.length >= 3, `every figure shares the one slot, got ${sharing.length}`);
+  assert.equal(sharing.length, 2, "volume and holders share the one slot");
   assert.equal(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "and one of them shows");
   // A narrow line still includes the age in the spoken label.
   const spoken = (container.querySelector(".k-row-main")?.parentElement?.textContent ?? "").replace(/\s+/g, " ");

@@ -2,11 +2,11 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { lockedSchedules } from "#web/lib/vesting/discovery.ts";
-import { developerRole, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { developerRole, ownSchedule, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { CoinMark } from "../../CoinMark.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
@@ -37,8 +37,9 @@ export function VestingCarouselPending() {
   </SkeletonRegion>;
 }
 
-export function VestingCarousel({ rows, now }: Readonly<{
-  rows: readonly DirectoryRow[]; now: bigint;
+export function VestingCarousel({ rows, now, wallet = null, hidden = false }: Readonly<{
+  rows: readonly DirectoryRow[]; now: bigint; wallet?: string | null;
+  /** The reader hides their amounts: the schedules of their own wallet show none. */ hidden?: boolean;
 }>) {
   const coins = useMemo(() => lockedSchedules(rows, now), [rows, now]);
   const ref = useRef<HTMLDivElement>(null);
@@ -76,9 +77,10 @@ export function VestingCarousel({ rows, now }: Readonly<{
       {coins.map(({ row: coin, locked, path }) => {
         const symbol = coinDisplayAlias(coin.coin_type)?.symbol ?? coin.coin_symbol ?? coin.coin_type.split("::").at(-1);
         const role = developerRole(coin);
-        const amount = compactVestingAmount(locked, coin.coin_decimals);
+        const masked = hidden && ownSchedule(coin, wallet);
+        const amount = masked ? HIDDEN_AMOUNT : compactVestingAmount(locked, coin.coin_decimals);
         return <IntentLink key={coin.schedule_id} className={styles.tile} title={coin.coin_type}
-          aria-label={`${amount} ${symbol} locked · ${role ? role + " · " : ""}Schedule ${shortAddress(coin.schedule_id, 6, 4)}`}
+          aria-label={`${masked ? "Hidden amount of" : amount} ${symbol} locked · ${role ? role + " · " : ""}Schedule ${shortAddress(coin.schedule_id, 6, 4)}`}
           href={vestingPath(coin.schedule_id)}>
           <span className={styles.name}>
             <CoinMark coin={{ key: coin.coin_type, symbol, iconUrl: coin.coin_icon_url }} size={32} />

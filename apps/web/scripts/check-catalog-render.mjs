@@ -14,7 +14,7 @@ import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
-import { choicesThatMove, layoutFaults, motionThatStays } from './layout-faults.ts';
+import { choicesThatMove, layoutFaults, motionThatStays, smallTargets, strangeFocusRings } from './layout-faults.ts';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
@@ -117,7 +117,7 @@ async function checkLaunchOverview(page) {
       const unit = row.querySelector('dd .sr-only');
       if (unit && unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
       const size = parseFloat(getComputedStyle(values[0]).fontSize);
-      if (Math.round(size) !== (innerWidth < 768 ? 20 : 24)) return 'Figure size differs from Launch';
+      if (Math.round(size) !== 16) return 'Figure size differs from Launch';
       if (values.some(value => value.scrollWidth > value.clientWidth)) return 'Amount exceeds its column';
       const amounts = values[2].querySelectorAll(':scope > span[title]');
       const line = parseFloat(getComputedStyle(values[2]).lineHeight);
@@ -419,21 +419,31 @@ function freshFaults(id, faults) {
 }
 
 /** What any screen can get wrong, at each width the frame is for. */
-async function checkFaults(page, id, widths) {
-  const fresh = freshFaults(id, await faultsAt(page, widths));
+async function checkFaults(page, thumb, id, widths) {
+  const all = async () => [...await faultsAt(page, widths), ...widths.includes(WIDTHS.phone[0]) ? await missedByThumb(thumb, id) : []];
+  const fresh = freshFaults(id, await all());
   if (!fresh.length) return;
   // A screen still on its way in can look cut or covered for a moment: a fault counts when a second look finds it too.
   await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
   await hydrated(page);
-  const again = new Set(await faultsAt(page, widths));
+  const again = new Set(await all());
   const both = fresh.filter(fault => again.has(fault));
   if (both.length) throw new Error(both.join('; '));
 }
 
+async function missedByThumb(thumb, id) {
+  await thumb.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+  await hydrated(thumb);
+  return smallTargets(thumb);
+}
+
 async function faultsAt(page, widths) {
   const faults = new Set();
-  // A frame has no page margin, so a control's wider press area would count as sideways scroll.
-  await page.evaluate(() => { document.body.style.paddingInline = '1rem'; });
+  // A frame has no page margin, so a control's wider press area would count as sideways scroll. A coin page gets the site's own.
+  await page.evaluate(() => {
+    const coin = document.querySelector('[data-coin-page]');
+    (coin?.parentElement ?? document.body).style.paddingInline = coin ? 'var(--page-gutter)' : '1rem';
+  });
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));
@@ -443,6 +453,7 @@ async function faultsAt(page, widths) {
   for (const fault of await choicesThatMove(page)) faults.add(widths[0] + 'px, ' + fault);
   for (const fault of await motionThatStays(page)) faults.add(fault);
   await page.emulateMedia({ reducedMotion: null });
+  for (const fault of await strangeFocusRings(page)) faults.add(fault);
   return [...faults];
 }
 
@@ -482,6 +493,8 @@ async function worker() {
     if (new URL(location.href).searchParams.get('motion') === 'Off') localStorage.setItem('blast.animations', '"Off"');
     else localStorage.removeItem('blast.animations');
   });
+  const thumb = await browser.newPage({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: WIDTHS.phone[0], height: 900 } });
+  await thumb.route('**/*', localOnly);
   const target = page.locator('[data-kit] > *, [role=dialog]').first();
   /** Opens a frame and answers what is wrong with it, or nothing. */
   async function opened(id, width) {
@@ -493,6 +506,8 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
+      // A frame that failed on the server is a whole, quiet page: the app's own error page.
+      if (!id.startsWith('page-error') && await page.locator('.err-code', { hasText: 'page_unavailable' }).count()) throw new Error('The frame fails on the server');
       await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
       return '';
@@ -512,9 +527,9 @@ async function worker() {
     try {
       await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
       await hydrated(page);
-      await checkFaults(page, id, widths);
+      await checkFaults(page, thumb, id, widths);
     } catch (error) {
-      errors.push(id + ' ' + error.message.slice(0, 400));
+      errors.push(id + ' ' + error.message.slice(0, 4000));
     }
   }
 }

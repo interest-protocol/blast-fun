@@ -5,6 +5,7 @@ import { account, board, clockMs, heldCoin, miraResults } from "./example-board.
 import {
   STALE_PNL_MS,
   accountPlayer,
+  boardPnl,
   compactPnl,
   leaderOf,
   money,
@@ -50,6 +51,13 @@ test("a zero is never signed", () => {
   assert.equal(money("-0.00"), "$0.00");
   assert.equal(compactPnl("-0.00"), "$0.00");
   assert.equal(money("-0.01"), "−$0.01");
+});
+
+test("the board rounds to whole dollars and keeps the cents of less than one", () => {
+  const read = ["938.18", "-90.00", "999.60", "1100.4", "0.45", "0", "-0.00"].map((value) => boardPnl(value));
+  assert.deepEqual(read, ["+$938", "−$90", "+$1K", "+$1.1K", "+$0.45", "$0.00", "$0.00"]);
+  assert.equal(boardPnl("12.70", false), "$13");
+  assert.equal(boardPnl(null), "—");
 });
 
 test("an account keeps only a fresh, public figure", () => {

@@ -14,7 +14,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
-import { eventually, openHome, stub } from "../lib/home.ts";
+import { eventually, openHome, passDoubleTap, stub, VIEWER } from "../lib/home.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -349,7 +349,7 @@ test("phone: every lane's word sits in the middle of its thumb, and every contro
     ["blast", "dark", "no-preference"], ["bitcoin", "light", "no-preference"], ["ethereum", "light", "more"],
   ] as const) {
     await page.emulateMedia({ contrast });
-    const [rest, chosen] = await page.evaluate(async ([palette, theme]) => {
+    const [rest, chosen, words] = await page.evaluate(async ([palette, theme]) => {
       const root = document.querySelector<HTMLElement>("[data-blast-ui][data-applied-palette]")!;
       root.dataset.appliedPalette = palette;
       root.dataset.theme = theme;
@@ -357,12 +357,14 @@ test("phone: every lane's word sits in the middle of its thumb, and every contro
       await Promise.allSettled(fades.map((animation) => animation.finished));
       const fill = (selector: string) => getComputedStyle(document.querySelector(`[data-phone-home] ${selector}`)!).backgroundColor;
       return [
-        [".m-sub", "[data-shell-tabbar]", '[aria-label="View"]', '[aria-label="Filter launches"] button'].map(fill),
+        [".m-sub", "[data-shell-tabbar]", '[aria-label="View"]'].map(fill),
         [".mn-lthumb", '[data-shell-tabbar] [aria-current="page"]', '[aria-label="View"] > .k-thumb'].map(fill),
+        ['[aria-label="Filter launches"] [aria-label="Positions"]', '[aria-label="Filter launches"] [aria-label="Following"]'].map(fill),
       ];
     }, [palette, theme]);
     assert.equal(new Set(rest).size, 1, `${palette}: ${rest!.join(", ")}`);
     assert.equal(new Set(chosen).size, 1, `${palette} chosen: ${chosen!.join(", ")}`);
+    assert.deepEqual(words, ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"], `${palette}: a filter that is off is plain words`);
   }
   for (const name of ["Show as list", "Show as grid"]) {
     const target = (await page.getByRole("radio", { name }).boundingBox())!;
@@ -707,7 +709,8 @@ test("phone: the wallet pill opens the wallet and reprices after holdings load",
 
   await home.live({ scope: "home_lanes" });
   await stub.tick({ symbol: "MOON", cap: 18_800 });
-  await wallet.locator(".wl-v").filter({ hasText: "$581.32" }).waitFor();
+  // The turning digits are a picture in a shadow root; the total is the text a screen reader gets.
+  await home.page.waitForFunction(() => document.querySelector("#wl-sheet .wl-v")?.textContent === "$581.32");
   await home.page.keyboard.press("Escape");
   await wallet.waitFor({ state: "hidden" });
   await profile.click();
@@ -827,6 +830,8 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await profile.tap();
   const item = page.getByRole("menuitem", { name: /^Service status:/ });
   await item.locator('[data-tone="healthy"]').waitFor();
+  // Status opens under the finger that tapped Profile.
+  await passDoubleTap(page);
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
@@ -873,9 +878,10 @@ test("phone: guests can check a price delay in Profile and see it recover in the
   await profile.click();
   const item = page.getByRole("menuitem", { name: /^Service status:/ });
   await item.locator('[data-tone="degraded"]').waitFor();
+  await passDoubleTap(page);
   await item.click();
   const sheet = page.getByRole("dialog", { name: "Service status" });
-  await sheet.getByText(/Prices may be delayed/).waitFor();
+  await sheet.getByText(/Prices may be delayed/).waitFor().catch(async (error: Error) => { throw new Error(`${error.message}\nThe window says: ${await sheet.innerText()}`); });
   await stub.laneMode("full");
   await sheet.getByText("Live", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
@@ -925,6 +931,42 @@ test("phone: Profile opens the public leaderboard and columns stay aligned as th
     await page.setViewportSize({ width, height: 844 });
     await assertLeaderboardLayout(page);
   }
+});
+
+test("phone: every button of the tab bar stands in the middle of it", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  const bar = page.locator("[data-shell-tabbar]").filter({ visible: true });
+  await bar.waitFor();
+  const off = await bar.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [...node.querySelectorAll<HTMLElement>(":scope > a, :scope > button, [aria-label='Profile menu']")].map(one => {
+      const { top, height } = one.getBoundingClientRect();
+      return [Math.round(height), Math.round(top + height / 2 - box.top - box.height / 2)];
+    });
+  });
+  assert.deepEqual(off, Array.from({ length: 5 }, () => [44, 0]));
+});
+
+test("phone: the leaderboard's leader stands on the podium, then in the bar once it scrolls away", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  const { account, board } = await import("../../src/components/blast-ui/blocks/leaderboard/example-board.ts");
+  const traders = Array.from({ length: 30 }, (_, i) => account(i + 1, i ? `trader_${i}` : VIEWER.callsign, `${900 - i * 20}.00`, { holdings_total: 1 }));
+  await page.route("**/api/social/home/traders**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const [page_, limit] = [Number(query.get("page")), Number(query.get("limit"))];
+    return route.fulfill({ json: { ...board, page: page_, limit, total: 30, global_total: 30, traders: traders.slice((page_ - 1) * limit, page_ * limit) } });
+  });
+  await page.goto("/leaderboard");
+  await page.getByText("#1 You").waitFor({ timeout: 60_000 });
+  const bar = page.locator('section[aria-label="Your place"]');
+  await bar.waitFor({ state: "hidden" });
+  await page.evaluate(() => scrollBy(0, 900));
+  await bar.getByText("$20 ahead of #2").waitFor();
+  const [box, tabs] = [await bar.boundingBox(), await page.locator("[data-shell-tabbar]").boundingBox()];
+  assert.ok(box && tabs && box.y + box.height <= tabs.y, "the bar stands clear of the tab bar");
+  await bar.getByRole("button").tap();
+  await bar.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => scrollY < 200), true, "a tap goes back to the podium");
 });
 
 test("coin trading stays reachable as the tablet rail stacks", async (t) => {

@@ -1,7 +1,10 @@
-# Automatic production web release
+# Production web release
 
-The user timer `blast-web-release.timer` on our OVH server follows `main`. For each new
-commit it has Vercel build that exact commit, checks the partner API on the staged site,
+**The timer is off, so a merge to `main` publishes nothing** (Jose, 2026-12-30). Each web release
+is started by hand, on Jose's word. Do not turn the timer on without his word.
+
+When it is on, the user timer `blast-web-release.timer` on our OVH server follows `main`. For each
+new commit the runner has Vercel build that exact commit, checks the partner API on the staged site,
 promotes it, checks the live site and reports **Production partner API (Render)** on GitHub.
 A failed release is recorded on its commit and later merges still release.
 
@@ -26,7 +29,7 @@ off: the runner refuses to promote otherwise.
    guard against two promotions at once.
 2. Promote. `runs/<sha>/promotion.json` names the deployment that was live before.
 3. Set `main.cursor` to the newest commit the timer must not release, because it releases
-   every commit after it. Then start the timer again.
+   every commit after it. Do this with the timer off too, so the record matches the live site.
 
 ## Set up a new host
 
@@ -41,4 +44,4 @@ off: the runner refuses to promote otherwise.
    ```
 
 3. Create `main.git` there as a bare clone, and write the live commit into `main.cursor`.
-4. `systemctl --user enable --now blast-web-release.timer`
+4. Only on Jose's word: `systemctl --user enable --now blast-web-release.timer`

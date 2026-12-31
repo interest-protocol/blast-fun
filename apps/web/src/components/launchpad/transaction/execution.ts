@@ -1,5 +1,6 @@
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import { sendSponsored } from "#web/components/social/sponsored-transaction.ts";
+import { inStep, inTime, NotSent } from "#web/components/social/trade/trade-turns.ts";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -22,6 +23,9 @@ export type SubmissionResult =
   | Readonly<{ status: "submitted"; digest: string }>
   | Readonly<{ status: "unknown"; digest: string; message: string }>;
 
+/** How long each part of an action may take, for one that must not hold its form for long. A sent one is then looked for on Sui. */
+export type ActionLimits = Readonly<{ prepareMs: number; signMs: number; sendMs: number; /** From its signature until its form is free again. */ knownMs: number }>;
+
 const RECONCILE_TIMEOUT_MS = 30_000;
 const accountChanged: SubmissionResult = {
   status: "signature-failed",
@@ -39,6 +43,7 @@ export async function signAndSubmitOnce({
   signer,
   review,
   onSigned,
+  limits,
 }: Readonly<{
   canSubmit?: () => boolean;
   client: ClientWithCoreApi;
@@ -51,12 +56,13 @@ export async function signAndSubmitOnce({
    * awaited; if it throws or rejects, nothing is submitted.
    */
   onSigned?: (digest: string) => void | Promise<void>;
+  limits?: ActionLimits;
 }>): Promise<SubmissionResult> {
   if (canSubmit?.() === false) return accountChanged;
   const bytes = review.transactionBytes;
   let signature: string;
   try {
-    const signed = await signer.signTransaction(bytes);
+    const signed = await inStep(() => signer.signTransaction(bytes), limits?.signMs ?? Infinity);
     if (signed.bytes !== toBase64(bytes)) {
       return {
         status: "signature-failed",
@@ -72,6 +78,7 @@ export async function signAndSubmitOnce({
   try {
     await onSigned?.(digest);
   } catch (error) {
+    if (error instanceof NotSent) return { status: "signature-failed", message: error.message };
     return {
       status: "signature-failed",
       message: diagnosticMessage("The signed transaction could not be recorded, so it was not submitted.", { ...(error instanceof PublicError ? error : {}), code: "transaction_record_failed" }),
@@ -79,7 +86,7 @@ export async function signAndSubmitOnce({
   }
   if (canSubmit?.() === false) return accountChanged;
   try {
-    const refused = await submitReviewed(client, signer, review, signature, digest);
+    const refused = await inTime(() => submitReviewed(client, signer, review, signature, digest), limits?.sendMs ?? Infinity, () => new Error("no answer"));
     if (refused) return refused;
   } catch (error) {
     return {
@@ -92,6 +99,7 @@ export async function signAndSubmitOnce({
 }
 
 function signatureFailure(kind: LaunchpadSigner["kind"], error: unknown): SubmissionResult {
+  if (error instanceof NotSent) return { status: "signature-failed", message: error.message };
   if (isWalletRejection(error)) return { status: "rejected" };
   reportWalletSigningFailure(kind, error);
   return {

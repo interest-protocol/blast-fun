@@ -21,14 +21,13 @@
 }
 .summary > div:nth-child(2) { text-align: center; }
 .summary > div:last-child { text-align: end; }
-.summary > div:not(:first-child) > dt::before { content: "\2192\20" / ""; }
-/* What a trader looks at first: the largest text after the page's title. */
+/* What follows from the form, so no larger than the name and the ticker typed into it. */
 .summary dd {
   margin: 0;
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
   font-weight: 650;
-  letter-spacing: -.025em;
+  letter-spacing: -.01em;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
@@ -47,7 +46,6 @@
 }
 @container (max-width: 32rem) {
   .summary { font-size: .75rem; }
-  .summary dd { font-size: 1.25rem; line-height: 1.75rem; }
 }
 @container (max-width: 18rem) {
   .summary { column-gap: .25rem; }

@@ -79,7 +79,7 @@ test("several wallets open together, each with what it made; choosing one turns 
   const [a, b] = [wallet("a"), wallet("b")];
   const { host, client, linked, reads, settle, press, record, drawn } = await visit(t, { [a]: "80.00", [b]: "-250.00" });
   const wallets = () => host.querySelector('[aria-label="Wallets"]')?.textContent ?? "";
-  assert.match(wallets(), /2 wallets.*0xaaaa….*\+\$80.*0xbbbb….*−\$250/);
+  assert.match(wallets(), /0xaaaa….*\+\$80.*0xbbbb….*−\$250/);
   assert.match(record(), /−\$170\.00/, "all of them together first");
   await press(/^0xaaaa/);
   assert.match(record(), /\+\$80\.00/);
@@ -124,7 +124,7 @@ test("a total read while the wallet list failed is counted again once the list a
 test("more wallets than fit stay one press away, with search", async (t) => {
   const many = Object.fromEntries([..."123456789"].map(digit => [wallet(digit), digit + ".00"]));
   const { host, press, reads } = await visit(t, many);
-  assert.match(host.querySelector('[aria-label="Wallets"]')!.textContent!, /9 wallets.*6 more/);
+  assert.match(host.querySelector('[aria-label="Wallets"]')!.textContent!, /6 more/);
   assert.equal(new Set(reads.filter(url => /\/wallets\/0x[0-9a-f]+$/.test(url.pathname)).map(url => url.pathname)).size, 3, "the rest read only when the list opens");
   await press(/6 more/);
   const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "the wallet list");

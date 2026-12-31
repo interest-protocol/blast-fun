@@ -182,7 +182,8 @@ function recordAside({ waiting, value, slice, failed }: ReturnType<typeof record
   if (slice) return <RecordChart daily={slice.daily_usd} start={slice.start_ms} />;
   const best = byResult(value?.assets ?? []).filter(asset => pnlFigure(asset.total_usd).tone === "up").slice(0, claim ? 2 : 3);
   // "No trades yet" needs a record read to its end. A missing total proves nothing.
-  const none = value?.wallet_sync.status === "ready" && value.totals.total_usd !== null && !value.assets.length;
+  // A result above or below zero came from trades, whatever the coins say.
+  const none = value?.wallet_sync.status === "ready" && value.totals.total_usd !== null && Number(value.totals.total_usd) === 0 && !value.assets.length;
   if (!best.length && !claim && !none) return null;
   return <RecordBest claim={claim} trades={best.map(asset => ({
     key: asset.coin_type, symbol: asset.symbol, tone: "up" as const,

@@ -11,6 +11,7 @@ import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigur
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
+import { RollingFigure } from "#web/components/blast-ui/RollingFigure.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
@@ -77,14 +78,16 @@ export function CoinPriceFigure({ price, tradeId, quoteSymbol, quoteMark }: Read
 }>) {
   const formatted = readablePrice(price);
   return <LiveFigureCue tradeId={tradeId} value={price}>
-    {quoteSymbol ? <span className={styles.amount}>{formatted}{quoteMark ?? <span>{quoteSymbol}</span>}</span> : `$${formatted}`}
+    {quoteSymbol
+      ? <span className={styles.amount}><RollingFigure amount={Number(price)} cause={tradeId} text={formatted} />{quoteMark ?? <span>{quoteSymbol}</span>}</span>
+      : <RollingFigure amount={Number(price)} cause={tradeId} text={`$${formatted}`} />}
   </LiveFigureCue>;
 }
 
 /** A market cap in USD, short ($84.2K), cued when the shown figure moves. */
 export function CoinCapFigure({ cap, tradeId }: Readonly<{ cap: string; tradeId: string | null }>) {
   const label = readableUsd(cap);
-  return <LiveFigureCue tradeId={tradeId} value={label}>{label}</LiveFigureCue>;
+  return <LiveFigureCue tradeId={tradeId} value={label}><RollingFigure amount={Number(cap)} cause={tradeId} text={label} /></LiveFigureCue>;
 }
 
 /** The last confirmed price, kept while the live price waits for a newer checkpoint. */

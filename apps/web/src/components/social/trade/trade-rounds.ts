@@ -104,7 +104,7 @@ export type RoundPress = Readonly<{
   ended: (end: PressEnd) => void;
 }>;
 
-type Press = RoundPress & { readonly id: number; readonly at: number; priced?: PricedPress; expiry?: ReturnType<typeof setTimeout>; waits?: boolean; over?: true };
+type Press = RoundPress & { readonly id: number; readonly at: number; priced?: PricedPress; expiry?: ReturnType<typeof setTimeout>; waits?: boolean; over?: true; /** What it was sent as. */ digest?: string; /** The same trades that were on their way when it was pressed: it was meant to go next to them. */ readonly beside: readonly Press[] };
 
 const WHY = {
   no_market: "No market for this trade yet.",
@@ -118,6 +118,7 @@ const ROUND_SLOW = "The trades before it took too long.";
 const TAKEN_OUT = "You took it out.";
 const BUYS_CANCELED = "Waiting buys canceled";
 const BUY_TAKEN_OUT: PressEnd = { kind: "cancelled", message: BUYS_CANCELED, together: true };
+const stoppedToo = (symbol: string) => `An earlier ${symbol} trade may still go through and stopped this one too. Nothing was sent. Try again.`;
 const NOT_STARTED = "Nothing was sent. Try again.";
 
 const failed = (message: string): PressEnd => ({ kind: "failed", message });
@@ -151,6 +152,8 @@ function walletRounds(wallet: string) {
   let asks = true;
   /** This tab holds the wallet's turn, or stands in line for it. */
   let leaving = false;
+  /** The presses of the round on its way. */
+  let out: readonly Press[] = [];
   let closing: ReturnType<typeof setTimeout> | undefined;
   let clearing: ReturnType<typeof setTimeout> | undefined;
 
@@ -251,7 +254,9 @@ function walletRounds(wallet: string) {
     clearTimeout(clearing);
     show({ out: { id: round, phase: "building", ...signs(), coins: going.map((press) => coinOf(press, "buying")) } });
     // Only the Blast wallet signs a second time: it asks nobody.
+    out = going;
     for (let again = false; going.length > 0; again = true) going = await attempt(round, going, again);
+    out = [];
     settle(round);
   }
 
@@ -295,12 +300,20 @@ function walletRounds(wallet: string) {
       const from = await batch.batchSigner(deps, wallet);
       asks = from.asks;
       change(round, (out) => ({ ...out, ...signs() }));
-      const build = await batch.askForBatch(deps, going.map((press) => press.priced!.ask), from.signer.address);
-      inside = sortOut(round, going, build);
+      const single = inside = withoutRepeats(batch, round, going);
+      if (single.length === 0) return [];
+      const build = await batch.askForBatch(deps, single.map((press) => press.priced!.ask), from.signer.address);
+      inside = sortOut(round, single, build);
       if (build.transaction === null) return [];
       const signed = await batch.signBatch(deps, from.signer, { ...build, transaction: build.transaction }, () => { if (asks) change(round, (out) => ({ ...out, phase: "signing" })); });
+      // The wallet can stay open for minutes: another form or tab may have sent the same trade meanwhile.
+      inside = withoutRepeats(batch, round, inside, true);
+      if (inside.length === 0) return [];
       change(round, (out) => ({ ...out, phase: "landing" }));
-      for (const { priced } of inside) priced!.signed?.(signed.digest);
+      for (const press of inside) {
+        press.digest = signed.digest;
+        press.priced!.signed?.(signed.digest);
+      }
       sent = true;
       const result = await batch.sendBatch(deps, signed, wallet, inside.map(sentCoin));
       if (result.status === "failed" && !asks && !again) return inside;
@@ -311,6 +324,25 @@ function walletRounds(wallet: string) {
       finishStopped(round, inside, stopped, sent);
     }
     return [];
+  }
+
+  /**
+   * Ends the presses that could trade a second time: a trade of the same coin and side may still go through, sent from
+   * any form or tab. Returns the others. `signed`: they are one transaction by now, so one of them stops them all.
+   */
+  function withoutRepeats({ repeatOf }: typeof import("./batch-send.ts"), round: number, presses: readonly Press[], signed = false): readonly Press[] {
+    const checked = presses.map((press) => ({
+      press, why: repeatOf(wallet, press.priced!.ask, press.shown.side, press.beside.flatMap(({ digest }) => digest ?? [])),
+    }));
+    const first = checked.find(({ why }) => why !== null);
+    if (!first) return presses;
+    const others = signed ? stoppedToo(first.press.shown.symbol) : null;
+    return checked.flatMap(({ press, why }) => {
+      const message = why ?? others;
+      if (message === null) return press;
+      finish(round, press, failed(message));
+      return [];
+    });
   }
 
   /** Ends what the server left out, keeps what waits for the next transaction, and returns the trades in this one. */
@@ -353,7 +385,8 @@ function walletRounds(wallet: string) {
 
   return {
     press(input: RoundPress) {
-      const press: Press = { ...input, id: ++ids, at: Date.now() };
+      const { side, coin } = input.shown;
+      const press: Press = { ...input, id: ++ids, at: Date.now(), beside: [...out, ...waiting].filter(({ shown }) => shown.side === side && shown.coin === coin) };
       if (waiting.length === 0) void knowWallet(input.kit).catch(() => undefined);
       gather([press]);
       void pressPrice(input.price, PRICE_WITHIN_MS).then((answer) => {

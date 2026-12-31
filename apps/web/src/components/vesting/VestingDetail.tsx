@@ -9,10 +9,10 @@ import { vestingEligibilitySchema } from "@blast/core/modules/vesting/responses.
 import { VestingCapabilityUnavailable, retryVestingRead } from "./read-availability";
 
 import { VestingSubmissionPendingError, VestingReviewRequiredError } from "./vesting-errors";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
@@ -46,10 +46,11 @@ import { RiskBadge } from "#web/components/blast-ui/blocks/vesting/VestingList.t
 import { ExternalIcon, LockIcon, ScheduleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { duration, timeline } from "#web/lib/vesting/directory.ts";
+import { duration, ownSchedule, timeline } from "#web/lib/vesting/directory.ts";
 import { oneTimeRelease, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { OneTimeRelease } from "#web/components/blast-ui/blocks/vesting/OneTimeRelease.tsx";
+import { AmountsMasked } from "./amounts-masked";
 import { Identifier, TokenAmount, ExactDate } from "./DetailValues";
 import {
   releaseAfter,
@@ -270,6 +271,7 @@ function LiveAmount({ view, part, label, compact }: Readonly<{
 export function VestingDetail(props: Readonly<{ initial: Detail }>) {
   const view = useDetailView(props);
   const { schedule, symbol, wallet } = view;
+  const masked = useShellPrefs().amountsHidden && ownSchedule(schedule, wallet.wallet ?? null);
   const scheduleUrl = explorerObjectUrl(view.explorer, schedule.schedule_id);
   return (
     <div className={clsx(styles.page, detailStyles.page)}>
@@ -301,7 +303,7 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
           <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
         </div>
       </header>
-      <ScheduleOverview view={view} />
+      <AmountsMasked value={masked}><ScheduleOverview view={view} /></AmountsMasked>
       <ActionReview view={view} />
       {wallet.node}
     </div>
@@ -374,7 +376,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
     return (
       <section className={detailStyles.overview}>
         <div className={clsx(detailStyles.overviewTop, detailStyles.single)}>
-          <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} />
+          <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} hidden={use(AmountsMasked)} />
           <div className={clsx("card", fade.surface, fade.solid, styles.panel, detailStyles.claimPane)}>
             <VestingActions phone={false} view={view} />
           </div>

@@ -1,9 +1,12 @@
 "use client";
 
+import { use } from "react";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
+import { AmountsMasked } from "./amounts-masked";
 import {
   compactAmount,
   exactAmount,
@@ -26,6 +29,7 @@ export function TokenAmount({
   label: string;
   compact?: boolean | "gain";
 }>) {
+  if (use(AmountsMasked)) return <span className={styles.token}><span>{HIDDEN_AMOUNT}</span><span className={styles.symbol}>{symbol}</span></span>;
   const exact = exactAmount(value, decimals);
   const short =
     compact === "gain" ? "+" + compactVestingAmount(value, decimals)

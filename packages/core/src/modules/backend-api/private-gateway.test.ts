@@ -169,13 +169,13 @@ test("private proof cannot cross public/operator namespaces, route methods, purp
 test("closed route contracts preserve sign-in proof boundary and reject oversized or ambiguous transport", () => {
   for (const size of [12287, 12288]) {
     const bytes = new Uint8Array(size);
-    assert.ok(
-      signed(request("/api/social/sign-in/session", "POST", bytes), bytes),
-    );
+    for (const path of ["/api/social/sign-in/session", "/api/social/me/wallets"]) {
+      assert.ok(signed(request(path, "POST", bytes), bytes), path);
+    }
   }
   for (const [path, size] of [
     ["/api/social/sign-in/session", 12289],
-    ["/api/social/me/wallets", 4097],
+    ["/api/social/me/wallets", 12289],
   ] as const) {
     const bytes = new Uint8Array(size);
     assert.throws(() => signed(request(path, "POST", bytes), bytes));

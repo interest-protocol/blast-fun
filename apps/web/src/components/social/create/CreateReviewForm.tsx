@@ -111,7 +111,7 @@ export function CreateReviewForm({ state, issues, onPublish }: Props) {
         sub={draft.symbol ? <><Ticker symbol={draft.symbol} /> · Presale on Blast</> : "Presale on Blast"} />
       <div className={parts.caps}><PresaleMarketCaps draft={draft} fees={fees} /></div>
       <TransactionForm aria-label="Publish presale" action={action} details={finePrint(funds, amountsHidden)} facts={presaleTerms(shownPresaleFee(state))} locked={false}
-        dock={(end) => <div className={cx("cr-sticky-action")}>{end}</div>}
+        dock={(end) => <div className={cx("cr-sticky-action")} data-toast-clear="">{end}</div>}
         settings={<ReviewGroups groups={groups} />} />
     </div>
   );

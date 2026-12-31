@@ -10,12 +10,14 @@ import { VestingCarousel, VestingCarouselPending } from "#web/components/blast-u
 import { VestingFilters, type LockFilter, type VestingTab } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { MyVestings } from "#web/components/vesting/MyVestings.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
-import { matchesScope, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
+import { useUnlocksShown } from "#web/components/vesting/unlocks-shown.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/vesting/VestingHub.module.css";
@@ -53,6 +55,7 @@ function useFilters() {
 
 function Explore({ query }: Readonly<{ query: string }>) {
   const wallet = useActiveWallet().wallet?.address ?? null;
+  const hidden = useShellPrefs().amountsHidden;
   const router = useRouter();
   const params = useSearchParams();
   const { tab, lock, dev, filterBy } = useFilters();
@@ -75,30 +78,31 @@ function Explore({ query }: Readonly<{ query: string }>) {
     router.push(next.size ? "/vesting?" + next : "/vesting", { scroll: false });
   }
   const failed = read.isError && !read.isFetchNextPageError;
+  useUnlocksShown(read.isPending ? null : failed ? [] : visible.filter(row => payable(row, wallet, now)).map(row => row.schedule_id));
   return <>
     {!query && read.isPending && <VestingCarouselPending />}
-    {!query && !failed && <VestingCarousel rows={rows} now={now} />}
+    {!query && !failed && <VestingCarousel hidden={hidden} rows={rows} now={now} wallet={wallet} />}
     <VestingFilters query={query} tab={tab} lock={lock} dev={dev} counts={counts} more={read.hasNextPage}
       onSearch={search} onTab={value => filterBy(value, lock, dev)} onLock={value => filterBy(tab, value, dev)}
       onDev={value => filterBy(tab, lock, value)} />
     <div className={clsx("card", fade.surface, styles.results)}>
-      <Results read={read} query={query} visible={visible} now={now} wallet={wallet}
+      <Results read={read} query={query} visible={visible} now={now} wallet={wallet} hidden={hidden}
         reset={() => filterBy("All", "All", false)} />
       {read.hasNextPage && !failed && <More read={read} visible={visible.length} />}
     </div>
   </>;
 }
 
-function Results({ read, query, visible, now, wallet, reset }: Readonly<{
+function Results({ read, query, visible, now, wallet, hidden, reset }: Readonly<{
   read: ReturnType<typeof useDirectory>; query: string; visible: readonly DirectoryRow[];
-  now: bigint; wallet: string | null; reset: () => void;
+  now: bigint; wallet: string | null; hidden: boolean; reset: () => void;
 }>) {
   const identities = useVestingNames(visible);
   if (read.isError && !read.isFetchNextPageError) {
     if (read.error.message === "Invalid search") return <EmptyState title="Check your search">Use a ticker, full coin type or complete Sui address.</EmptyState>;
     return <ClaimsLoadError title="Vestings unavailable" retry={() => void read.refetch()} />;
   }
-  if (read.isPending || visible.length) return <VestingList rows={read.data && visible} now={now} wallet={wallet} explore {...identities} />;
+  if (read.isPending || visible.length) return <VestingList rows={read.data && visible} now={now} wallet={wallet} hidden={hidden} explore {...identities} />;
   if (!read.data?.pages[0]?.schedules.length) return <EmptyState title={query ? "No matching Blast schedules" : "No vestings yet"} />;
   return <EmptyState title={read.hasNextPage ? "No matches loaded" : "No matches"}
     action={<KitButton onClick={reset}>Reset filters</KitButton>} />;

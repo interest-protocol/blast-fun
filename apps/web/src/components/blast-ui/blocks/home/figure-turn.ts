@@ -13,18 +13,17 @@ import { useReducedMotion } from "../../use-shell-prefs";
  * (HEAT-6, Jose 2026-12-10):
  *
  * - **One clock.** Every row turns on this module's single timer, so the lane changes as one board
- *   rather than as a field of independent blinks. Two coins whose rankings differ still show
- *   different figures at the same instant — ranking per coin and scanning a column are not both
- *   possible in one slot, and the ranking is what puts the useful figure on screen — but the turns
- *   themselves never drift apart.
+ *   rather than as a field of independent blinks. Which figure is up
+ *   depends on the turn alone (`figureOnTurn`), so every row shows the same measure at the same time
+ *   and the list can be compared (Jose, 2026-12-28).
  * - **It stops when the data does.** The caller passes `paused`, which the row takes from the live
  *   feed's own health. Movement must never outlive the data behind it.
  * - **Reduced motion gets none of it.** The shared `useReducedMotion` is reactive, so turning the
  *   setting on mid-session stops the clock and turning it off starts it, and the row simply keeps
- *   the top of its ranking while it is still.
+ *   its volume while it is still.
  *
  * The timer runs only while something is subscribed, so a page with no rotating rows costs nothing,
- * and the count restarts from the leader once the last one goes.
+ * and the count restarts from volume once the last one goes.
  */
 
 /** Long enough to finish reading a figure you were not already looking at; short enough to feel live. */
@@ -53,13 +52,13 @@ function subscribe(listener: () => void): () => void {
     listeners.delete(listener);
     if (listeners.size > 0) return;
     stop();
-    // Nothing is rotating any more, so the next lane to open starts on its leaders rather than
+    // Nothing is rotating any more, so the next lane to open starts on volume rather than
     // wherever a lane the reader has already left happened to leave the count.
     turn = 0;
   };
 }
 
-/** A still row subscribes to nothing, so it simply holds whatever the ranking put first. */
+/** A still row subscribes to nothing, so it simply holds on volume. */
 function holdStill(): () => void {
   return () => {};
 }

@@ -3,7 +3,7 @@ import { useContext } from "react";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
-import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { CopyButton } from "../../../CopyButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
@@ -29,19 +29,20 @@ export type WalletDepositProps = Readonly<{
 
 /**
  * The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with
- * the SUI mark in the middle, the address with its copy button, and the way to Bridge.
+ * the SUI mark in the middle, the whole address, the button that copies it, and the way to Bridge.
  */
 export function WalletDeposit({ address, qr, problem = null, onBridge }: WalletDepositProps) {
   return (
     <>
       <DepositQr problem={problem} qr={qr} />
-      <div className="ws-addr">
+      <div className={clsx("ws-addr", styles.box)}>
         <span className="ws-al">
           <span className="ws-k">Your Sui address</span>
           <span className={clsx("num ws-av", styles.address)}>{address ?? (problem ? <span aria-hidden="true" className={styles.blank}>{ADDRESS_SHAPE}</span> : <SkeletonText>{ADDRESS_SHAPE}</SkeletonText>)}</span>
         </span>
-        <CopyControl aria-label="Copy your Sui address" disabled={address === null} value={address ?? ""} variant="button" />
       </div>
+      <CopyButton className={styles.copy} label="Copy address" done="Address copied" disabled={address === null} failureMessage="Couldn’t copy the address." size="lg" variant="primary"
+        onCopy={async () => { if (address === null) return false; await navigator.clipboard.writeText(address); return true; }}>Copy address</CopyButton>
       <p className="ws-note">
         Any coin, Sui network only.{useContext(WalletTabs).includes("bridge") && <> Other chain? <BoardAction surface="walletLink" className={styles.bridge} disabled={address === null} onClick={onBridge}>Bridge</BoardAction></>}
       </p>

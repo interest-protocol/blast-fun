@@ -21,11 +21,6 @@ function Total({ total, pending }: Pick<WalletLine, "total" | "pending">) {
   return total === null ? null : <span className={styles.total} data-tone={tone ?? undefined}>{text}</span>;
 }
 
-/** One wallet in the frame several stand in. */
-function One({ children }: Readonly<{ children: ReactNode }>) {
-  return <section aria-label="Wallet" className={styles.wallets}><div className={styles.lines}><div className={styles.line}>{children}</div></div></section>;
-}
-
 /** Every wallet, with search: the same list as everything else on the page. */
 function Picker({ addresses, row, open, onClose }: Readonly<{
   addresses: readonly string[]; row: (address: string) => ReactNode; open: boolean; onClose: () => void;
@@ -42,15 +37,34 @@ function Picker({ addresses, row, open, onClose }: Readonly<{
 }
 
 /**
- * The wallets behind a profile, in the open, each with what it made. One wallet is one address to
- * copy. With several, a press shows the whole page for that wallet, and any number fits the picker.
+ * The wallets behind a profile, on the line of its counts: one is an address to copy, several are
+ * counted here and listed by `ProfileWallets`. The line is there from the start, so the menu and the
+ * buttons under it stay where they loaded.
  */
-export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = false, pending = false, retry, row }: Readonly<{
+export function ProfileWalletLine({ addresses, pending = false, retry }: Readonly<{
   addresses: readonly string[];
-  /** The wallets are still being read: one line holds their place. */
+  /** The wallets are still being read: the line holds their place. */
   pending?: boolean;
   /** They could not be read: the same line says so and tries again. */
   retry?: () => void;
+}>) {
+  const [address, ...others] = addresses;
+  if (!address && !pending && !retry) return null;
+  return <div aria-label="Wallet" className={styles.one} role="group">
+    <WalletIcon />
+    {others.length ? <span>{addresses.length} wallets</span>
+      : address ? <><span title={address}>{shortAddress(address)}</span><CopyControl aria-label="Copy the full address" size="row" value={address} /></>
+      : pending ? <SkeletonText>0x0000…0000</SkeletonText>
+      : <><span>Wallets could not load</span><KitButton onClick={retry} size="xs" variant="text">Try again</KitButton></>}
+  </div>;
+}
+
+/**
+ * Several wallets, in the open, each with what it made. A press shows the whole page for that
+ * wallet, and any number fits the picker. One wallet has nothing to choose.
+ */
+export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = false, row }: Readonly<{
+  addresses: readonly string[];
   /** The first few, and the chosen one, with their results. */
   lead: readonly WalletLine[];
   selected: string;
@@ -60,18 +74,12 @@ export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = f
   row: (address: string, choose: () => void) => ReactNode;
 }>) {
   const [open, setOpen] = useState(false);
-  if (!addresses.length && pending) return <One><SkeletonText>0x0000…0000</SkeletonText></One>;
-  if (!addresses.length) return retry ? <One><span>Wallets could not load</span><KitButton className={styles.retry} onClick={retry} size="xs" variant="text">Try again</KitButton></One> : null;
-  if (addresses.length === 1) return <One>
-    <WalletIcon /><span title={addresses[0]}>{shortAddress(addresses[0]!)}</span>
-    <CopyControl aria-label="Copy the full address" className={styles.copy} size="row" value={addresses[0]!} />
-  </One>;
+  if (addresses.length < 2) return null;
   const choose = (address: string) => { onSelect(address); setOpen(false); };
   const more = addresses.length - lead.length;
   // The phone's one row of chips keeps the chosen wallet in view, or the first.
   const kept = selected || lead[0]?.address;
   return <section aria-label="Wallets" className={styles.wallets}>
-    <h2>{addresses.length} wallets</h2>
     <div className={styles.lines}>
       <div className={styles.line} data-on={!selected || undefined}>
         <BoardAction aria-pressed={!selected} className={styles.pick} onClick={() => onSelect("")} surface="plain">All<span className={styles.full}> wallets</span></BoardAction>

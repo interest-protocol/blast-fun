@@ -102,8 +102,6 @@
 /* Keep a delayed feed's recovery action clear of both volume and the time scale. */
 .plotFrame { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; }
 .plotStage { position: relative; min-inline-size: 0; }
-.plotNotices { display: grid; gap: inherit; }
-.plotNotices:empty { display: none; }
 .alertSlot:not(:empty) { padding-block-start: .25rem; }
 /* Keep one line for a reconnecting feed as the skeleton gives way to the plot. Longer warnings can still wrap. */
 :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status],
@@ -112,6 +110,14 @@
   display: block;
   min-block-size: var(--phone-status-height, 1.5rem);
 }
+/* What the plot shows, in words, over the row kept above: it takes no height, so no range moves the page. Where no row
+   is kept (full screen, a sale) or a warning has it, the words are only for a screen reader. */
+.rowNote { position: absolute; inset-block-end: 0; inset-inline: 0; overflow: hidden; clip-path: inset(50%); text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.rowNote > .note { display: inline; color: var(--muted); font-size: .75rem; line-height: var(--phone-status-height, 1.5rem); }
+:global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .rowNote { clip-path: none; }
+:global([data-coin-page]) .plotStage .alertSlot:not(:empty) ~ .rowNote { clip-path: inset(50%); }
+/* Two capped pools would not fit a phone's line: in sight is the newer one's start, both are read out. */
+.rowNote > .note:not(:last-child) { position: absolute; clip-path: inset(50%); }
 .alertCard {
   display: flex;
   flex-wrap: wrap;
@@ -412,17 +418,17 @@
   :global([data-coin-page]) .compactTools[data-range-tools]:has(.intervalPicker[data-every]) { flex-wrap: nowrap; }
   .compactTools[data-range-tools] .intervalSelect { display: none; }
   /*
-   * Every control stays in sight, never scrolled off the row's end. Under about 810 px of chart, Overlays shows its icon
-   * only (its name stays for screen readers); under about 740 px, the seven intervals fold into one menu.
+   * Every control stays in sight, never scrolled off the row's end. Under about 920 px of chart, Overlays shows its icon
+   * only (its name stays for screen readers); under about 860 px, the seven intervals fold into one menu.
    */
-  @container (width < 51rem) {
+  @container (width < 57.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-ui-disclosure] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
   /* "Overlays off" is a word longer. */
-  @container (width < 53rem) {
+  @container (width < 59.5rem) {
     .compactTools[data-range-tools]:not([data-phone-tools]) .phoneTraders[data-overlays-off] [data-ui-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  @container (width < 46.5rem) {
+  @container (width < 54rem) {
     .compactTools[data-range-tools] .intervalPicker[data-every] { display: none; }
     /* A fixed width: the open list names why an interval is off, and the closed menu must not grow with it. */
     .compactTools[data-range-tools] .intervalSelect { display: inline-flex; inline-size: 5.5rem; }

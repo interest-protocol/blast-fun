@@ -23,6 +23,11 @@ export function developerRole(row: DirectoryRow) {
   return receives ? "Dev receives" : null;
 }
 
+/** A schedule the wallet pays or is paid by: its amounts are the reader's own. */
+export function ownSchedule(row: Pick<DirectoryRow, "beneficiary" | "creator">, wallet: string | null) {
+  return wallet !== null && (row.beneficiary === wallet || row.creator === wallet);
+}
+
 export function payable(row: DirectoryRow, wallet: string | null, now: bigint) {
   return !!wallet && row.beneficiary === wallet && row.status === "active" &&
     (directoryAmounts(row, now)?.releasable ?? 0n) > 0n;

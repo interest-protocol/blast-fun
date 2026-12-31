@@ -111,13 +111,13 @@ test("OA-24 backers: ten rows, then \"Show 15 more\" (quiet, small) before the t
   // Ten rows or fewer: no button.
   const few = renderToStaticMarkup(signedIn(<SaleView detail={{ ...mrdn, backers: { ...mrdn.backers, top: mrdn.backers.top.slice(0, 10) } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.doesNotMatch(few, /bk-more|Show \d+ more/);
-  assert.match(css, /:global\(\[data-blast-ui\]\) \.bk-more \{ margin-top: 10px; \}/);
+  assert.match(css, /:global\(\[data-blast-ui\]\) \.bk-more \{ margin-top: 12px; \}/);
 });
 
 test("OA-24 layout: section titles wrap a long caption under a one-line title", () => {
   assert.match(css, /:global\(\[data-blast-ui\]\) \.sec-title \{ flex-wrap: wrap; row-gap: 4px; \}\s*:global\(\[data-blast-ui\]\) \.sec-title h3 \{ white-space: nowrap; \}/);
-  // The Raise title's overlays keep their own 10px row gap on phones (a more specific rule).
-  assert.match(css, /\.sec-title:has\(> \.overlays\) \{ flex-wrap: wrap; row-gap: 10px; \}/);
+  // The Raise title's overlays keep their own 8px row gap on phones (a more specific rule).
+  assert.match(css, /\.sec-title:has\(> \.overlays\) \{ flex-wrap: wrap; row-gap: 8px; \}/);
 });
 
 test("layout (#586): the Momentum card uses two columns when narrow", () => {

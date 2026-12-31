@@ -1,7 +1,7 @@
 /*
  * The app's base sheet sits in one cascade layer, so every unlayered sheet (blast-ui.css, kit.css, CSS modules)
  * beats it whatever order Next emits the CSS chunks in. Without the layer, equal-specificity pairs such as
- * `button { min-height: 2.8rem }` here and `:where([data-blast-ui]) button { min-height: 0 }` in blast-ui.css were
+ * `button { min-height: 2.75rem }` here and `:where([data-blast-ui]) button { min-height: 0 }` in blast-ui.css were
  * settled by chunk order, and an unrelated import in the root layout (#381) flipped it: every kit button on Home grew
  * to 45px. `global-css-cascade.test.ts` keeps this file layered.
  */
@@ -28,7 +28,7 @@
   /* Older Firefox cannot scope the sticky phone header offset to the active Profile. */
   @supports not selector(:has(*)) {
     @media (max-width: 760px) {
-      html[data-social-home] { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 3.75rem); }
+      html[data-social-home] { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
     }
   }
 
@@ -79,8 +79,8 @@
 
   /* Zero specificity as well (#406): even inside this layer, the Blast UI reset and every component rule win. */
   :where(button) {
-    min-width: 2.8rem;
-    min-height: 2.8rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     padding: 0;
     border: 0;
     background: transparent;

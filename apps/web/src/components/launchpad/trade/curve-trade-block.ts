@@ -3,6 +3,7 @@ import { NO_PRICE, NOT_TRADING } from "#web/components/social/trade/trade-ticket
 
 import type { ActionState, PreflightBlock } from "../transaction/action-machine";
 import { amountBlock, type AmountRefusal } from "./amount";
+import { askedMaxFee } from "./curve-quote-rows";
 
 /** Where a press on a reason leads. */
 type Paths = Readonly<{
@@ -67,7 +68,8 @@ const notEnough = (unit: string | null) => (unit === null ? "Not enough balance"
 
 /** The same for a trade already started, which the last check refused. */
 export function stepBlock<Input>(state: ActionState<Input>, unit: string | null, actions: Readonly<{ cancel: () => void }>, paths: Paths): ActionBlock | null {
-  if (state.phase !== "blocked") return null;
+  // The next press pays the fee from the wallet.
+  if (state.phase !== "blocked" || askedMaxFee(state) !== undefined) return null;
   const after = (then: () => void) => () => {
     actions.cancel();
     then();

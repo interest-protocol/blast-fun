@@ -16,7 +16,7 @@
   pointer-events: none;
   box-shadow: 0 0 0 0.625rem color-mix(in srgb, var(--pink) 22%, transparent), 0 0.25rem 1.875rem color-mix(in srgb, var(--pink) 40%, transparent);
   opacity: calc(.3 + var(--feel-level, 0) * .175);
-  transition: opacity 0.22s cubic-bezier(0.34, 1.4, 0.64, 1);
+  transition: opacity var(--t2) cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 /* The glow is the button's own size: it takes back the wider ::after the kit lays over a button for a finger. */
 :global([data-blast-ui]) .charging.charging::after { inset: 0; width: auto; height: auto; transform: none; }

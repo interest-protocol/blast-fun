@@ -57,7 +57,7 @@
     transition: opacity var(--t2) var(--ease-std);
   }
   .backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
-  .backdrop[data-ending-style] { pointer-events: none; transition-duration: 100ms; }
+  .backdrop[data-ending-style] { pointer-events: none; transition-duration: var(--t1); }
   /* A menu opened inside a sheet: the sheet's scrim already dims the page, so this one only catches the press. */
   .backdrop[data-over-sheet] { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .positioner:not([data-anchored]) {

@@ -313,11 +313,11 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
     if (stage === "retry") expectedPools.push("curve");
     assert.deepEqual(pools, expectedPools);
     assert.equal(container.querySelector('[data-return-window="1h"]')?.getAttribute("aria-pressed"), "true");
-    assert.match(container.textContent!, stage === "firstSwap" ? /Includes earlier candles/ : /Last candle · 3h ago/);
+    assert.match(plot.getAttribute("aria-label")!, /Includes earlier candles/, "a screen reader still hears what the range holds");
+    assert.doesNotMatch(container.textContent!, /earlier candles|Last candle/);
     assert.doesNotMatch(container.textContent!, /Quiet in this range|Show all trades/);
     await act(async () => plot.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
     await waitFor(() => container.querySelector("[data-kline-readout]"), "inspect old volume");
-    assert.doesNotMatch(container.textContent!, /Last candle/);
   });
 }
 

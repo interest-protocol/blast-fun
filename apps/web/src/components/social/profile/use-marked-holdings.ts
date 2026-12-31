@@ -35,9 +35,11 @@ export function useWalletHoldings(page: SocialWalletPage | undefined, hidden = f
   const prices = usePortfolioPrices(held);
   const live = (held?.coins ?? NO_COINS).map(coin => liveCoin(coin, priceOf(prices, coin)));
   const values = live.flatMap(coin => holdingUsd(coin) ?? []);
+  // A coin without a price is left out of the sum, so the sum is not the whole.
+  const about = values.length < live.length ? "≈ " : "";
   return {
     live, coins: live.map(coin => position(coin, hidden)),
-    worth: hidden || !held?.coins || (live.length > 0 && !values.length) ? null : worthDollars(values.reduce((total, value) => total + value, 0)),
+    worth: hidden || !held?.coins || (live.length > 0 && !values.length) ? null : about + worthDollars(values.reduce((total, value) => total + value, 0)),
   };
 }
 

@@ -28,7 +28,7 @@
 [data-blast-ui] .go { inline-size: .875rem; block-size: .875rem; margin-inline: .125rem -.125rem; color: var(--muted); }
 
 /* The whole card is the press; its sign answers the pointer and the keyboard. */
-.count { transition: background-color .15s ease-out; }
+.count { transition: background-color var(--t1) ease-out; }
 button:focus-visible .count { background: var(--board-tint-14); }
 @media (hover: hover) and (pointer: fine) {
   button:hover .count { background: var(--board-tint-14); }
