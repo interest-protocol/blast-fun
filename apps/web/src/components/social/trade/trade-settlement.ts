@@ -1,4 +1,4 @@
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
 
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
@@ -34,12 +34,24 @@ export function formNotice(notice: Readonly<{ message: string; unresolved?: true
 /** How long one look may take: one that hangs must not hold up the next. */
 const LOOK_MS = 10_000;
 
-/** Only checkpointed effects for the submitted digest establish whether its changes reverted. */
+type Asked = SuiClientTypes.TransactionResult<{ effects: true }>;
+
+/**
+ * The effects of the transaction that was asked for, once a checkpoint holds it. Null when the answer is about another
+ * one, or contradicts itself: it proves nothing then.
+ */
+export function settledEffects(result: Asked, digest: string): SuiClientTypes.TransactionEffects | null {
+  const transaction = result.Transaction ?? result.FailedTransaction;
+  const effects = transaction?.effects;
+  if (!effects || transaction.digest !== digest || effects.transactionDigest !== digest || transaction.checkpoint == null) return null;
+  return effects.status.success === (result.Transaction !== undefined) ? effects : null;
+}
+
 export async function readTradeSettlement(client: ClientWithCoreApi, digest: string): Promise<TradeSettlement> {
   const result = await client.core.getTransaction({ digest, include: { effects: true }, signal: AbortSignal.timeout(LOOK_MS) });
-  const transaction = result.Transaction ?? result.FailedTransaction;
-  if (!transaction?.effects || transaction.checkpoint == null || transaction.effects.transactionDigest !== digest) return "pending";
-  return transaction.effects.status.success ? "confirmed" : "failed";
+  const effects = settledEffects(result, digest);
+  if (effects === null) return "pending";
+  return effects.status.success ? "confirmed" : "failed";
 }
 
 /** The first wait between looks at a sent trade. Each one is twice the last, up to `FOLLOW_MAX_MS`. */

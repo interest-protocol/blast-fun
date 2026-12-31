@@ -2,9 +2,11 @@ import type { MockTimers, TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
+import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { TRADE_BATCH_PATH, type TradeBatchBuild, type TradeBatchRequest } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import type { BatchAsk, BatchDependencies } from "#web/components/social/trade/batch-send.ts";
@@ -77,6 +79,10 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     execute: (digest: string): Response | Promise<Response> => json({ digest, effects: { status: "success" } }),
     /** How Sui ran a sent transaction; null while it does not show it. */
     outcome: (() => RAN_WELL) as (digest: string) => Ran | null,
+    /** The time the node has reached. */
+    nodeMs: () => Date.now(),
+    /** The epoch it is in. */
+    epoch: 1,
     /** What the wallet's balances did in a transaction that ran. */
     changes: [] as SuiClientTypes.BalanceChange[],
     /** The coin object as Sui has it now, and who used it last. */
@@ -137,7 +143,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
         await world.look("transaction", signal);
         const status = digest === world.coin.usedBy ? RAN_WELL : world.outcome(digest);
         if (status) return shown(digest, status);
-        throw new TransactionError("notFound", digest);
+        throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-epoch": String(world.epoch), "x-sui-timestamp-ms": String(world.nodeMs()) }) });
       },
       async getObject({ signal }: { signal?: AbortSignal }) {
         await world.look("object", signal);
@@ -177,11 +183,12 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
 const quoteOf = ({ trade }: BatchAsk) => trade.kind === "sale" ? trade.coin_type : trade.quote_id ?? "";
 
 /** The browser's storage, as another page left it. */
-export function browserStorage(t: TestContext, left: Record<string, string> = {}) {
+export function browserStorage(t: TestContext, left: Record<string, string> = {}, full: (key: string, value: string) => boolean = () => false) {
   const kept: Record<string, string> = { ...left };
   Object.defineProperties(kept, {
+    length: { get: () => Object.keys(kept).length },
     getItem: { value: (key: string) => kept[key] ?? null },
-    setItem: { value: (key: string, value: string) => { kept[key] = value; } },
+    setItem: { value: (key: string, value: string) => { if (full(key, value)) throw new Error("QuotaExceededError"); kept[key] = value; } },
     removeItem: { value: (key: string) => { delete kept[key]; } },
   });
   const before = globalThis.window;

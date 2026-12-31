@@ -5,7 +5,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 
-import { BATCH_COIN, batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { BATCH_COIN, batchAsk, batchBytes, batchWorld, browserStorage, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk } from "./batch-send.ts";
 import { sentTradeCheck } from "./sent-trade-check.ts";
@@ -201,6 +201,18 @@ test("a round the sponsor turned away was never sent, so it may be tried again",
   assert.equal(await why(sendBatch(world.deps, await signed(world), WALLET, COINS)), "unused");
 });
 
+test("several coins go only once the browser has all their records, and one coin always goes", async (t) => {
+  let full = false;
+  const kept = browserStorage(t, { "blast:theme": "dark" }, () => full);
+  const world = worldOf();
+  const batch = await signed(world);
+  full = true;
+  const stopped = await stop(sendBatch(world.deps, batch, WALLET, COINS));
+  assert.match(stopped.message, /storage is full.*Nothing was sent\. Trade the coins one at a time\. Code: storage_full\./);
+  assert.deepEqual([stopped.why, world.sent, { ...kept }], ["failed", [], { "blast:theme": "dark" }], "it is not tried again by itself");
+  assert.equal((await sendBatch(world.deps, batch, WALLET, COINS.slice(0, 1))).status, "landed");
+});
+
 test("a lost answer is no proof: the round stays open until Sui shows it", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const world = worldOf();
@@ -219,7 +231,7 @@ test("a lost answer is no proof: the round stays open until Sui shows it", async
   assert.equal(world.moved, 2, "once when the wait ended, once when it settled");
 });
 
-test("a lost round is let go only when its time is over and Sui says it does not know it", async (t) => {
+test("a lost round is let go only when a node past its last moment says it does not know it", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const world = worldOf();
   world.outcome = () => null;
@@ -227,14 +239,19 @@ test("a lost round is let go only when its time is over and Sui says it does not
   const sent = { digest: "C".repeat(43), sentAt: Date.now(), sponsored: true, coins: COINS, objects: [] };
   const checkOf = (trade: Parameters<typeof sentTradeCheck>[2]) => sentTradeCheck(world.deps.client(), WALLET, trade, world.deps.moved);
   const check = checkOf(sent);
-  t.mock.timers.tick(15 * 60_000);
-  assert.equal(await check(), "pending", "it may still land");
-  t.mock.timers.tick(1);
+  const days = (count: number) => () => sent.sentAt + count * 24 * 60 * 60_000;
+  t.mock.timers.tick(9 * 24 * 60 * 60_000);
+  world.nodeMs = days(3);
+  assert.equal(await check(), "pending", "it may still land, however late it is here");
+  world.nodeMs = days(3.1);
   world.look = async () => { throw new Error("offline"); };
   assert.equal(await check(), "pending", "a look without an answer proves nothing");
   world.look = async () => undefined;
   assert.deepEqual([await check(), await check(), world.moved], ["gone", "gone", 1]);
-  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas may land for longer");
+  world.nodeMs = days(2);
+  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas has two days");
+  world.nodeMs = days(2.1);
+  assert.equal(await checkOf({ ...sent, sponsored: false })(), "gone");
   world.coin = { version: "8", usedBy: "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA" };
   assert.equal(await checkOf({ ...sent, objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] })(), "failed", "its coin went elsewhere, which is proof");
 });

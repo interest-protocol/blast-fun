@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+
 import type { TradeRouteAnswer, TradeRouteRequest } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
-import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { batchWorld, RAN_WELL } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
+import { installTransactionDelay, type DelayedTransaction } from "../../transaction-delay.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
 import type { ManySale } from "./use-portfolio-sales.tsx";
@@ -25,7 +28,12 @@ const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { priceQuery } = await import("../../prices/price-client.ts");
 const { useQuoteUsdState } = await import("../../prices/use-quote-usd.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
+const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
 const { toast } = await import("sonner");
+
+/** The list as its page shows it: it hears of its own sale. */
+const OnPage = (props: Omit<Parameters<typeof SellAllPanel>[0], "running">) => <SellAllPanel {...props} running={usePortfolioSales().manySale} />;
+const { saveSentTrade } = await import("../../trade/sent-trades.ts");
 
 // The query code was loaded before the test's page, and sets no repeat on a server.
 environmentManager.setIsServer(() => false);
@@ -75,11 +83,12 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
       if (left <= 0) return;
     }
   };
-  const show = async (part: "button" | "list" | "none", running: ManySale | null = null) => {
+  const show = async (part: "button" | "list" | "page" | "none", running: ManySale | null = null) => {
     await act(async () => root.render(
       <QueryProvider client={client}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><FeedOverlaysProvider value={{ tradeKit: kit }}>
         {part === "button" ? <SellAllFigure source={source} /> : null}
         {part === "list" ? <SellAllPanel live onBack={() => undefined} payout={payout} phone={false} running={running} source={source} /> : null}
+        {part === "page" ? <OnPage live onBack={() => undefined} payout={payout} phone={false} source={source} /> : null}
       </FeedOverlaysProvider></ShellPortfolioProvider></QueryProvider>,
     ));
     await pass(5_000);
@@ -608,7 +617,7 @@ test("200 coins of dust: the button asks for none, the list once each, and again
 test("a sale under way: its page says how many are sold, and a message takes over once the page is left", async (t) => {
   const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
   t.after(() => toast.dismiss());
-  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1, walletPays: false } };
+  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1, walletPays: false, kept: new Map() } };
   const messages = () => toast.getToasts().map(({ id }) => id).filter((id) => id === running.id);
   await show("list", running);
   assert.match(container.textContent ?? "", /Sold 1 of 2…/);
@@ -623,4 +632,60 @@ test("a sale under way: its page says how many are sold, and a message takes ove
   await show("list");
   await show("none");
   assert.deepEqual(messages(), [], "the sale has ended");
+});
+
+// Astra, 2026-12-31: the wallet asked to sign the sale of one coin while the page still promised the minimum of two.
+test("while the wallet asks, the page promises what the coins that go bring, without the ones that stay", async (t) => {
+  const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const promised = () => container.textContent!.match(/At least([\d.]+) USDC/)?.[1];
+  await show("list");
+  assert.equal(promised(), "77.2");
+  const types = [coin(1).coinType, coin(2).coinType] as const;
+  await show("list", { id: "sell-all:2", owner: `account:${WALLET}`, payout: "usdc", coins: types, step: { phase: "signing", sale: 1, more: false, asks: true, sold: 0, walletPays: false, kept: new Map([[types[0], "open_sale"]]) } });
+  assert.match(container.textContent!, /Sale still open/);
+  assert.match(container.textContent!, /Confirm in your wallet/);
+  assert.equal(promised(), "38.6");
+});
+
+// Astra, 2026-12-31: with the three-second delay on, the page promised the minimum of both coins until it was too late to stop.
+test("the page promises what the coins that go bring before the trader's own delay counts down", async (t) => {
+  const { container, world, pass, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const counting: DelayedTransaction[] = [];
+  t.after(installTransactionDelay(true, (request) => { if (request) counting.push(request); }, () => assert.fail("the delay is on"), new AbortController().signal));
+  saveSentTrade(normalizeSuiAddress(WALLET), { digest: "7".repeat(44), sentAt: Date.now(), sponsored: true, coins: [{ side: "sell", coin: coin(1).coinType, symbol: "C1", amount: "100%" }], objects: [] });
+  world.outcome = (digest) => digest === "7".repeat(44) ? null : RAN_WELL;
+  await show("page");
+  const promised = () => container.textContent!.match(/At least([\d.]+) USDC/)?.[1];
+  assert.equal(promised(), "77.2");
+  await act(async () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("Sell 2 coins"))!.click());
+  await pass(1_000);
+  assert.deepEqual([counting.map(({ action }) => action), world.signed, promised()], [["Sell all"], [], "38.6"]);
+  assert.match(container.textContent!, /Sale still open/);
+  await act(async () => counting[0]!.proceed());
+  await pass(5_000);
+  assert.equal(world.sent.length, 1);
+});
+
+// Fails if a Sell all that meets a sale still open stops as a whole, or leaves a coin out without a way to its own form.
+test("a coin whose last sale may still go through stays, says so and leads to its page, and the others are sold", async (t) => {
+  const { container, world, pass, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const wallet = normalizeSuiAddress(WALLET);
+  saveSentTrade(wallet, { digest: "8".repeat(44), sentAt: Date.now(), sponsored: true, coins: [{ side: "sell", coin: coin(1).coinType, symbol: "C1", amount: "100%" }], objects: [] });
+  world.outcome = (digest) => digest === "8".repeat(44) ? null : RAN_WELL;
+  await show("list");
+  const links = () => [...container.querySelectorAll("a")].map((link) => [link.getAttribute("href"), link.textContent]);
+  assert.deepEqual(links(), []);
+  const button = (words: string) => [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes(words))!;
+  await act(async () => button("Sell 2 coins").click());
+  await pass(5_000);
+  assert.deepEqual([world.requests, world.sent.length], [[[normalizeStructTag(coin(2).coinType)]], 1]);
+  assert.deepEqual(links(), [["/coin/0xa1%3A%3Acoin%3A%3AC1", "39 USDCSale still open. Open C1"]]);
+  // It can be ticked again: the trader need not close the list once that sale is over.
+  const box = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')].find(({ textContent }) => textContent?.includes("C1"))!;
+  assert.equal(box().getAttribute("aria-checked"), "false");
+  await act(async () => box().click());
+  assert.deepEqual([box().getAttribute("aria-checked"), links()], ["true", []]);
 });

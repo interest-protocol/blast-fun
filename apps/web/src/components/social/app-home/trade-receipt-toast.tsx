@@ -7,6 +7,7 @@ import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import type { ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
@@ -45,12 +46,12 @@ export function alreadyTrading(side: Side, symbol: string): void {
 /** Why a trade that reached Sui and failed there was not made. */
 export const FAILED_ON_SUI = "It failed on Sui. You can try again.";
 
-/** A one-tap trade that sent nothing, in its own toast. A no in the wallet is calm, and nobody can say yet whether an unsure one was made. */
-export function showNotTraded({ id, side, symbol, end, onShown }: Readonly<{ id: string; side: Side; symbol: string; end: Extract<PressEnd, { kind: "failed" | "cancelled" }>; onShown: () => void }>): void {
+/** A one-tap trade that sent nothing, in its own toast. A no in the wallet is calm, and nobody can say yet whether an unsure one was made. `action`: what the trader can still do. */
+export function showNotTraded({ id, side, symbol, end, action, onShown }: Readonly<{ id: string; side: Side; symbol: string; end: Extract<PressEnd, { kind: "failed" | "cancelled" }>; action?: ToastOptions["action"]; onShown: () => void }>): void {
   const failed = end.kind === "failed";
   const unsure = failed && end.unsure;
   if (failed && !unsure) playFeel({ kind: "error" });
-  showToast(unsure ? `${symbol}: ${end.message}` : notTraded(side, symbol, end.message), { tone: failed ? "error" : "neutral", id, onShown });
+  showToast(unsure ? `${symbol}: ${end.message}` : notTraded(side, symbol, end.message), { tone: failed ? "error" : "neutral", id, action, onShown });
 }
 
 /** What a buy cost, unless the trader hides their amounts. */
