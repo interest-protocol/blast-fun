@@ -1,6 +1,5 @@
 "use client";
 
-import { CoinsIcon, PeopleIcon } from "../../Icons.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { useState } from "react";
@@ -46,27 +45,19 @@ export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
 }
 
 /**
- * Who launched it: the ball, the @handle (or the short wallet) and, with `followers`, the follower
- * count in words. A wallet byline is `CopyAddress`: the glyph and the short wallet are one copy
+ * Who launched it: the ball and the @handle (or the short wallet). A wallet byline is `CopyAddress`: the glyph and the short wallet are one copy
  * button with shared hover, focus and feedback, and the exact wallet is what is copied.
  */
-export function CreatorLine({ creator, followers = false, className }: Readonly<{ creator: CoinCreator; followers?: boolean; className?: string }>) {
+export function CreatorLine({ creator, className }: Readonly<{ creator: CoinCreator; className?: string }>) {
   const wallet = creator.named === false ? creator.address : undefined;
   return (
     <span className={clsx(styles.line, className)}>
       <CreatorBall creator={creator} />
       {wallet ? <CopyAddress className={clsx(styles.wallet, uiSlots.number)} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
         : <span aria-hidden="true" className={styles.name}>{creator.madeFor ? `for ${creator.name}` : creator.name}</span>}
-      {followers && creator.followers ? <span aria-hidden="true" className={styles.fact}><PeopleIcon size={12} strokeWidth={2.2} />{creator.followers}</span> : null}
       <span className="vh">{creator.say ?? `by ${creator.name}`}</span>
     </span>
   );
-}
-
-/** The creator's earlier launches in words, with the coins: "4 launches · 1 graduated". */
-export function CreatorLaunches({ creator, className }: Readonly<{ creator: CoinCreator; className?: string }>) {
-  if (!creator.launches) return null;
-  return <span aria-hidden="true" className={clsx(styles.fact, className)}><CoinsIcon size={12} strokeWidth={2.2} />{creator.launches}</span>;
 }
 
 /** The creator line's same-size stand-in while the read that carries it is on the way. */

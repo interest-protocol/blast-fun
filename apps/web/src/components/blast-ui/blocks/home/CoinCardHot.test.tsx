@@ -61,12 +61,12 @@ test("a hot phone card shows the flame and speaks it beside the name", async () 
   const hot = await draw(<PhoneCoinCard coin={phoneBase} onQuickBuy={() => {}} quickBuy={null} />);
   assert.equal(hot.container.querySelectorAll(".lg-hot").length, 1, "the pill is drawn");
   assert.ok(hot.container.querySelector(".lg-img")?.getAttribute("aria-hidden"), "it rides the picture, which is hidden whole");
-  assert.match(hot.container.querySelector(".lg-nm")?.textContent ?? "", /hot/, "so a word beside the name carries it");
+  assert.match(hot.container.querySelector(".lg-card > .vh")?.textContent ?? "", /, hot,/, "so the link's own words carry it");
   await hot.done();
 
   const cold = await draw(<PhoneCoinCard coin={{ ...phoneBase, hot: false }} onQuickBuy={() => {}} quickBuy={null} />);
   assert.equal(cold.container.querySelectorAll(".lg-hot").length, 0, "no pill when the coin is not hot");
-  assert.doesNotMatch(cold.container.querySelector(".lg-nm")?.textContent ?? "", /hot/, "and nothing says hot");
+  assert.doesNotMatch(cold.container.querySelector(".lg-card > .vh")?.textContent ?? "", /hot/, "and nothing says hot");
   await cold.done();
 });
 
@@ -131,11 +131,11 @@ test("the phone grid keeps the coin and market summary together when more detail
   try {
     const link = container.querySelector("a.lg-card");
     assert.ok(link);
-    assert.ok(container.querySelector("a.coinPostQuantumLink[data-artwork]"));
+    assert.ok(container.querySelector("a.coinPostQuantumLink"));
     assert.ok(link.textContent?.includes(phoneBase.name));
-    assert.match(link.textContent ?? "", /2m old, market cap \$9\.4K,.*24 hours/);
-    assert.match(link.textContent ?? "", /\$9\.4K.*1\.8%/);
-    assert.doesNotMatch(container.textContent ?? "", /420 dollars|9 trades|9 transactions|Deployer sold|8 dollars|50 holders|@tidewatch/);
+    assert.match(link.textContent ?? "", /50 holders, 2m old, market cap \$9\.4K,.*24 hours.*420 dollars/);
+    assert.match(container.textContent ?? "", /\$9\.4K.*1\.8%.*50.*Vol \$420/);
+    assert.doesNotMatch(container.textContent ?? "", /9 trades|9 transactions|Deployer sold|8 dollars|@tidewatch/, "the coin page has the rest");
   } finally {
     await done();
   }
@@ -148,7 +148,7 @@ test("the phone card Quick Buy shows the configured amount and payment currency"
       quickBuy={{ amount: "2.5", coin: currency, enough: true, signs: true }} />);
 
     try {
-      const buy = container.querySelector<HTMLButtonElement>("button.lg-qb");
+      const buy = container.querySelector<HTMLButtonElement>("button.m-qb");
       assert.ok(buy);
       assert.equal(buy.textContent?.trim(), "Buy 2.5");
       assert.equal(buy.querySelector("img")?.getAttribute("src"), `/blast-ui/coins/${currency.toLowerCase()}.svg`);
@@ -167,10 +167,10 @@ test("a pending phone card purchase shows its status and ignores repeat presses"
   const { container, done } = await draw(<PhoneCoinCard coin={phoneBase} busy onQuickBuy={() => { buys++; }}
     quickBuy={{ amount: "2.5", coin: "SUI", enough: true, signs: true }} />);
   try {
-    const buy = container.querySelector<HTMLButtonElement>("button.lg-qb");
+    const buy = container.querySelector<HTMLButtonElement>("button.m-qb");
     assert.ok(buy);
     assert.equal(buy.getAttribute("aria-busy"), "true");
-    assert.ok(buy.querySelector('[role="status"][aria-label="Buying"]'));
+    assert.ok(buy.querySelector(".k-spin, .spin, [data-spinner]"), buy.outerHTML);
     assert.equal(buy.getAttribute("aria-label"), `Quick buy 2.5 SUI of ${phoneBase.name}`);
     await act(async () => buy.click());
     assert.equal(buys, 0);
@@ -179,7 +179,7 @@ test("a pending phone card purchase shows its status and ignores repeat presses"
   }
 });
 
-test("only the traded coin flashes across Home rows and cards", async () => {
+test("a trade's size rises beside its own coin's price on Home's rows and cards", async () => {
   const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
   const pop = { id: 1, side: "buy", usd: "12" } as const;
   const props = { pop, onQuickBuy: () => {}, quickBuy: null };
@@ -191,8 +191,12 @@ test("only the traded coin flashes across Home rows and cards", async () => {
     <DesktopCoinCard coin={base} {...props} pop={null} />
   </>);
   try {
-    assert.equal(view.container.querySelectorAll('[data-home-trade-flash="buy"][aria-hidden="true"]').length, 4);
-    assert.equal(view.container.lastElementChild?.querySelector("[data-home-trade-flash]"), null);
+    const rises = [...view.container.querySelectorAll('[data-trade-rise][data-side="buy"][aria-hidden="true"]')];
+    assert.deepEqual(rises.map((rise) => rise.textContent), Array(4).fill("+$12"));
+    // On a row it hangs from the price itself; on a card it shares the price's line.
+    assert.equal(rises.filter((rise) => rise.closest(".lr-mc")).length, 2);
+    assert.equal(rises.filter((rise) => rise.parentElement?.querySelector("b")).length, 2);
+    assert.equal(view.container.lastElementChild?.querySelector("[data-trade-rise]"), null);
   } finally {
     await view.done();
   }

@@ -668,6 +668,7 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-collapsed` | Collapsed | both |
 | `disclosure-field` | Pick a coin in a form | both |
 | `disclosure-field-invalid` | No coin picked yet | both |
+| `disclosure-heading` | A heading that picks its list | both |
 | `disclosure-native` | Opens a details element | both |
 
 ### Field
@@ -2436,7 +2437,7 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid: the square picture (the whole logo, its price line over a dark fade, HOT top left and the ⚡ quick buy top right), the name with its age, `TICKER ⧉ links`, who launched it, the live market cap with its change pill, then the variant's stats under a hairline.
+A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, and one line for who holds it and how much traded, the same line as on a row.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2531,12 +2532,12 @@ Desktop Home's Hotkeys: every key Home answers to, each one changeable in place 
 
 [blocks/home/desktop/DesktopLane.tsx](blocks/home/desktop/DesktopLane.tsx) · examples [blocks/home/desktop/DesktopLane.example.tsx](blocks/home/desktop/DesktopLane.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopLane`
 
-One desktop Home lane: the stage heading with its Filters button, then the rows.
+One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-lane-new` | New lane (board) | desktop |
-| `desktop-lane-graduating` | Graduating lane, a coin just landed (title glows) | desktop |
+| `desktop-lane-graduating` | Graduating lane | desktop |
 | `desktop-lane-graduated` | Graduated lane, more loading | desktop |
 | `desktop-lane-empty` | Empty lane | desktop |
 | `desktop-lane-graduating-empty` | Empty Graduating lane | desktop |
@@ -2547,7 +2548,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
 | `desktop-lane-worst-one` | Worst case: a lane holding one row, with nothing read yet | desktop |
 | `desktop-lane-worst-many` | Worst case: 400 rows in one lane, unpaginated | desktop |
-| `desktop-lane-worst-title` | Worst case: a lane whose title is far longer than the board's | desktop |
+| `desktop-lane-pick` | New lane, its name puts another list here | desktop |
 
 ### DesktopPortfolio
 
@@ -2617,6 +2618,19 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
+### SidePanels
+
+[blocks/home/desktop/SidePanels.tsx](blocks/home/desktop/SidePanels.tsx) · examples [blocks/home/desktop/SidePanels.example.tsx](blocks/home/desktop/SidePanels.example.tsx) · `/dev/ui#blocks/home/desktop/SidePanels`
+
+Home's right side on a wide screen: what you hold and what it made you, above the trades of everyone as they land.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `side-panels` | Your coins above Live | desktop |
+| `side-panels-visitor` | Signed out: Live takes the whole side | desktop |
+| `side-panels-loading` | Loading | desktop |
+| `side-panels-empty` | No coins yet, and nobody you follow traded | desktop |
+
 ### LanePill
 
 [blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`
@@ -2627,13 +2641,12 @@ Launches' floating lane switch above the tab bar: New, Bonding, Graduated on gla
 | --- | --- | --- |
 | `lane-pill` | Lane pill over Launches, New chosen, as on the board | phone |
 | `lane-pill-graduated-fresh` | Graduated chosen, unseen coins on New (dot) | phone |
-| `lane-pill-arrivals` | Coins landing on New: its label glows on each | phone |
 
 ### PhoneCoinCard
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-Launches' picture grid is a discovery surface: square artwork, name and age, market cap and change, and bonding progress while a curve is filling.
+A coin in the phone grid, small enough for four on a screen: a wide crop of its picture with its price line, the bonding bar while its curve fills, its ticker with copy and age, the market cap with its change, and one line for who holds it and how much traded, the same line as on a row.
 
 | Example | Title | Frame |
 | --- | --- | --- |

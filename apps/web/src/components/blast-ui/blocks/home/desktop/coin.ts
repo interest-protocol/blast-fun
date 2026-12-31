@@ -144,12 +144,10 @@ function greenBuy(usd: string | number): boolean {
   return value !== null && atLeastPow10(value, 2);
 }
 
-/** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
+/** A trade's size as it rises: a sell's keeps one size, a buy of $100 or more is larger, and $1K and up shorten to K. */
 export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge"; text: string }> {
   const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : greenBuy(pop.usd) ? "big" : "small";
   const amount = pop.usd === null ? pop.quote : readableUsd(String(pop.usd));
-  // Once a return sits beside the proceeds, a minus on the proceeds looks like a loss.
-  if (pop.side === "sell" && pop.sellPosition) return { tier, text: amount || "Sell" };
   const text = amount ? `${pop.side === "sell" ? "−" : "+"}${amount}` : pop.side === "buy" ? "Buy" : "Sell";
   return { tier, text };
 }

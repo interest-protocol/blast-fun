@@ -373,8 +373,6 @@ export function creatorView(creator: AppHomeCoin["creator"], madeFor?: AppHomeCo
     avatar: creator.avatar_url,
     address: creator.address,
     named: handle !== null,
-    ...(followers ? { followers } : {}),
-    ...(launches ? { launches } : {}),
     say: said.join(", "),
   };
 }
@@ -393,8 +391,6 @@ function madeForView(madeFor: NonNullable<AppHomeCoin["made_for"]>): CoinCreator
     avatar: null,
     named: true,
     madeFor: true,
-    ...(followers ? { followers } : {}),
-    ...(launches ? { launches } : {}),
     say: said.join(", "),
   };
 }

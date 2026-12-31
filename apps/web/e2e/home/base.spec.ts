@@ -12,6 +12,10 @@ import type { ElementHandle, Locator, Page } from "playwright-core";
 import { alive, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
+
+/** An open Top 10 puts Trending in the server's first answer; closed, the browser reads it once Trending opens. */
+const TOP_CLOSED = { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ top: false })) };
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
@@ -327,7 +331,7 @@ test("phone: Back from a followed coin restores Following and focus on that coin
 });
 
 test("phone: Trending explains missing figures and leaves the chart clear on a narrow screen", async (t) => {
-  const { page } = await openHome(t, { frame: "phone" });
+  const { page } = await openHome(t, { frame: "phone", cookies: TOP_CLOSED });
   await page.setViewportSize({ width: 320, height: 640 });
   await page.route((url) => url.pathname === "/api/social/home", async (route) => {
     const url = new URL(route.request().url());
@@ -887,7 +891,7 @@ for (const frame of FRAMES) {
   });
 
   test(`${frame}: Trending requires a confirmed list, then reports worker lag only in Service status`, async (t) => {
-    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true });
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true, cookies: TOP_CLOSED });
     const { page } = home;
     const matchesTrending = (url: URL) => url.pathname === "/api/social/home";
     let recover = false;
@@ -1119,8 +1123,7 @@ for (const frame of FRAMES) {
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
     const line = ticker.locator(".tk-in").first();
     const animation = await line.getAttribute("class");
-    // Phone rows show the cue inline. Desktop draws a bubble over the coin.
-    const pop = trending.locator(frame === "phone" ? ".k-row-sub [data-side][data-tier]" : ".hm-pop");
+    const pop = trending.locator("[data-trade-rise]");
     await pop.waitFor();
     await pop.waitFor({ state: "detached" });
 
@@ -1213,7 +1216,7 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
     const [moonPop] = await popOn(home.page, "MOON");
     assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
-    assert.match(moonPop?.animation ?? "", /trade-in/, "the amount animates into the detail line");
+    assert.match(moonPop?.animation ?? "", /rise/, "the amount rises beside the price");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>

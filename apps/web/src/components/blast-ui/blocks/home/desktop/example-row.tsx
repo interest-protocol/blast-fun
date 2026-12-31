@@ -44,13 +44,14 @@ export function TabsRowExample(start: TabsRowStart) {
   const [open, setOpen] = useState(start.orderOpen ?? false);
   const [focus, setFocus] = useState(false);
   const [top, setTop] = useState(false);
+  const [side, setSide] = useState(true);
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
   const filters = useTabsRowFilters(start, tab, view);
   const trending = tab === "trending";
   const changed = order.some((id, n) => id !== DESKTOP_TAB_ORDER[n]);
   return (
-    <HomeDisplay value={{ open, setOpen, top, setTop, focus, setFocus }}>
+    <HomeDisplay value={{ open, setOpen, top, setTop, side, setSide, focus, setFocus }}>
     <div className={styles.row}>
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         launchFilters={tab === "launches" && <LaunchFiltersExample held={start.held} />}
@@ -87,7 +88,7 @@ function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: Deskt
   const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
   if (tab === "posts" || (tab === "launches" && view === "list")) return null;
   if (tab === "launches") {
-    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
+    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
   }
   const reset = () => {
     setRanges({});

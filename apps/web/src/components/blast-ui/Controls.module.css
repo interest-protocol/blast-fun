@@ -60,6 +60,10 @@
 .button[data-ui-disclosure][data-ui-variant="field"][data-ui-size="lg"] { --control-height:3.5rem; --control-coarse-height:3.5rem; --control-radius:var(--rd-m); }
 .button[data-ui-disclosure][data-ui-variant="field"]:disabled { background:var(--track); }
 .button[data-ui-disclosure][data-ui-variant="field"][aria-expanded="true"] { box-shadow:inset 0 0 0 0.125rem var(--control-focus); }
+/* A heading's own words: the inset is a wider target around them, so the text stays where a plain heading's is. */
+.button[data-ui-disclosure][data-ui-variant="heading"]:not([data-ui-icon]) { --control-pad-start:0.5rem; --control-pad-end:0.5rem; --control-gap:0.25rem; --control-chevron:0.875rem; margin:-0.25rem -0.5rem; background:transparent; box-shadow:none; color:inherit; font:inherit; letter-spacing:inherit; }
+.button[data-ui-variant="heading"] > .disclosureLabel { white-space:nowrap; }
+.button[data-ui-variant="heading"] > .disclosureIcon { color:var(--muted); }
 /* A plain disclosure (`chevron={false}`, Home's Filters) keeps the label side's inset at both ends; at 36 its glyph is 15px (Main board: 84px wide). */
 .button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size] { --control-pad-end:var(--control-pad-start); }
 .button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size="chip"] { --control-icon:0.9375rem; }
@@ -183,6 +187,7 @@ label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
 @media (hover:hover) and (pointer:fine) {
   .button:not(:disabled,[aria-disabled="true"]):hover { background:var(--control-hover,var(--hair-2)); }
   .button[data-ui-variant="ghost"]:not(:disabled,[aria-disabled="true"]):hover { color:var(--ink); }
+  .button[data-ui-variant="heading"]:hover > .disclosureIcon { color:var(--ink); }
   .button[data-ui-variant="picker"]:not(:disabled,[aria-disabled="true"]):hover { background:var(--hair-2); }
   .button[data-ui-disclosure][data-ui-variant="field"]:not(:disabled,[aria-disabled="true"],[aria-invalid="true"],[aria-expanded="true"]):hover { background:var(--control-field); box-shadow:var(--control-field-edge-hover); }
   .input:where(:not(:disabled,[aria-invalid="true"],:focus-visible)):hover,

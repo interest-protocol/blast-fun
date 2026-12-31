@@ -4,7 +4,6 @@ import clsx from "clsx";
 import { idleCode } from "../idle-code.ts";
 import { useContext, useEffect, useId, useState, type MouseEventHandler, type ReactNode } from "react";
 
-import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
@@ -23,10 +22,10 @@ export type QuickBuyTip = HoverTipWords;
 export type QuickBuyProps = Readonly<{
   /**
    * `phone`: the phone row's button (`m-qb`), pinned to the row's right edge inside an `m-qbw`
-   * wrapper. `phone-card`: the chip on a card's picture. `phone-post`: stays beside the share
+   * wrapper. `phone-post`: stays beside the share
    * action. `desktop`: the bolt first. Every form writes the same words on one line.
    */
-  form: "phone-card" | "phone" | "phone-post" | "desktop";
+  form: "phone" | "phone-post" | "desktop";
   /**
    * The exact amount one tap spends ("0.01"). The button writes it short ("Buy 1.2K"), and below 1 only the coin
    * ("Buy with" and its mark). Omit for the Posts tab's "Buy" button (`hp-qb`).
@@ -61,12 +60,11 @@ const AMOUNT_BUTTON_VARIANTS = {
   desktop: "",
   phone: "m-qb",
   "phone-post": "hp-qb",
-  "phone-card": "lg-qb",
 } satisfies Record<QuickBuyProps["form"], string>;
 
 /**
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
- * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
+ * `:active` scale.
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, routed = false, signs = false, presale = false, tip, belowQuote, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
@@ -89,10 +87,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       title={title}
       type="button"
     >
-      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} routed={routed} busy={busy} presale={presale} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} routed={routed} form={form} presale={presale} />
-        <Spinner />
-      </>}
+      <QuickBuyContent amount={amount} coin={coin} routed={routed} form={form} presale={presale} />
+      <Spinner />
     </ActionButton>
   );
   // Another coin may pay for it, which only the tip says, so that one never waits.
@@ -118,7 +114,7 @@ function pressLook({ signs, busy, disabled, waiting }: Pick<QuickBuyProps, "sign
 
 function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) {
   const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
-  return form === "phone-card" ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button);
+  return clsx(kitSlots.quickBuy, variant, styles.button);
 }
 
 /** The tip only repeats a button that names its amount, so there it stays out of the way of a pointer going down the list. */
@@ -150,12 +146,6 @@ function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBu
   const described = wait ? undefined : now ?? shown.hint;
   const hint = described ? <span hidden id={hintId}>{described}</span> : null;
   return { shown, hint, description: wait?.id ?? (hint ? hintId : undefined) };
-}
-
-function CardAmount({ amount, coin, routed, busy, presale }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "busy" | "presale">) {
-  return <span><LoadingIndicator label={presale ? "Opening presale" : "Buying"} loading={busy}>
-    {presale ? "Join" : <BuyWords amount={amount} coin={coin} routed={routed} />}
-  </LoadingIndicator></span>;
 }
 
 function QuickBuyContent({ amount, coin, routed, form, presale }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "form" | "presale">) {

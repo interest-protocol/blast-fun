@@ -162,6 +162,12 @@ export const PanelRightIcon = ({ paneClassName, ...p }: IconProps & { paneClassN
     <path d="M15 4v16" />
   </LineIcon>
 );
+/** "chevrons-right": sends the panels beside a list off its right edge. */
+export const HideRightIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="m6 6 6 6-6 6M12 6l6 6-6 6" />
+  </LineIcon>
+);
 export const EyeIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />

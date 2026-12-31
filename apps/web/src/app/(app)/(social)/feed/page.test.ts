@@ -94,6 +94,8 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       return board.type(board.props);
     };
     const SEED_BUDGET_MS = 1_000;
+    // The Top 10 strip starts open, so a reader without a saved choice also reads it. Closed, only the board is read.
+    state.cookie = saved({ top: false });
     const first = await Home({});
     assert.equal(opened.size, 0, "Launches skips the server imports for Trending and Posts");
     const newest = "/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1";
@@ -135,7 +137,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);
     state.mode = "missing";
 
-    state.cookie = saved({ window: "5m", view: "grid" });
+    state.cookie = saved({ window: "5m", view: "grid", top: false });
     const grid = await Home({});
     assert.deepEqual(state.requests.splice(0), [newest], "a saved window does not change the board read");
     assert.equal((screen(grid).initialPrefs as { view: string }).view, "grid");
@@ -143,7 +145,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
     // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
     const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true, promoted: true }));
-    state.cookie = saved({ top: true, tape: true });
+    state.cookie = "";
     const inline = screen(await Home({ searchParams: Promise.resolve({ nojs: "1" }) }));
     assert.equal(inline.topSeed, undefined);
     const topTen = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 10, presales: true, communityOnly: true, hideZeroTrades: true, dailyGainers: true, promoted: true }));

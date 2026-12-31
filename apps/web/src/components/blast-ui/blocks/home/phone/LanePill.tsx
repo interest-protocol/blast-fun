@@ -24,15 +24,13 @@ export type LanePillProps = Readonly<{
   position?: number | null;
   /** New has coins the user has not seen: the dot on New while another lane is shown. */
   fresh?: boolean;
-  /** Counts coins landing on top of New; each new count makes the New label glow once. */
-  arrival?: number;
 }>;
 
 /**
  * Launches' floating lane switch above the tab bar: New, Bonding, Graduated on glass, with a
  * thumb under the chosen lane that slides with the card while the user swipes.
  */
-export function LanePill({ lane, onLane, position = null, fresh = false, arrival = 0 }: LanePillProps) {
+export function LanePill({ lane, onLane, position = null, fresh = false }: LanePillProps) {
   const bar = useRef<HTMLDivElement>(null);
   const index = LANES.findIndex((one) => one.lane === lane);
 
@@ -58,10 +56,9 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
         <span aria-hidden="true" className={clsx("mn-lthumb", styles.thumb)} />
         {LANES.map((one, n) => {
           const dot = n === 0 && fresh && lane !== "new";
-          const glow = n === 0 && arrival ? (arrival % 2 ? "ln-glw-a" : "ln-glw-b") : undefined;
           return (
-            <Radio.Root {...touchPress} aria-label={one.name} className={styles.lane} data-lane={one.id} data-n={n} key={one.lane} nativeButton render={<Chip />} value={one.lane}>
-              <span className={glow} key={glow ? arrival : "name"}>{one.name}</span>
+            <Radio.Root {...touchPress} aria-label={one.name} className={styles.lane} data-lane={one.id} data-lane-sign={one.lane} data-n={n} key={one.lane} nativeButton render={<Chip />} value={one.lane}>
+              <span>{one.name}</span>
               {dot ? (
                 <>
                   <span aria-hidden="true" className="tdot" />

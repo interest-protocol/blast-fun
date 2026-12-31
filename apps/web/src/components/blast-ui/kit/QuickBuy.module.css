@@ -19,8 +19,8 @@
 }
 
 /* As wide as the longest words ("Buy 99.9M", 5.2em), the mark and the desktop's bolt, so no preset changes the button's size or line. */
-.in:where(:has(> .words)),
-.card .words { min-inline-size: calc(5.2em + 1.125rem); }
+/* A row that shares its width sets `--quick-buy-min` to 0 and gives Buy its share. */
+.in:where(:has(> .words)) { min-inline-size: var(--quick-buy-min, calc(5.2em + 1.125rem)); }
 .in:where([data-form="desktop"]:has(> .words)) { min-inline-size: calc(5.2em + 2.25rem); }
 
 .mark {
@@ -48,46 +48,4 @@
 
 :global([data-blast-ui]) .button[data-unavailable="true"] .glyph {
   color: inherit;
-}
-
-:global([data-blast-ui]) .card[data-unavailable="true"] > span .words {
-  color: var(--on-art-muted);
-}
-
-:global([data-blast-ui]) .card[data-unavailable="true"]:active > span {
-  transform: none;
-  opacity: 1;
-}
-
-:global([data-blast-ui]) .card.card {
-  position: static;
-  width: auto;
-  min-width: 2rem;
-  max-width: 100%;
-  height: auto;
-  min-height: 2rem;
-}
-
-:global([data-blast-ui]) .card.card > span {
-  width: auto;
-  min-width: 2rem;
-  max-width: 100%;
-  height: auto;
-  min-height: 2rem;
-  padding: .25rem;
-  /* The chip sits on artwork, not the page surface. Keep light ink on dark glass in both themes. */
-  background: var(--art-glass);
-  color: var(--on-art);
-}
-
-.card .words {
-  font-size: .75rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (hover: none) {
-  :global([data-blast-ui]) .card.card { min-width: 2.75rem; min-height: 2.75rem; }
-  :global([data-blast-ui]) .card.card > span { min-height: 2.25rem; }
 }

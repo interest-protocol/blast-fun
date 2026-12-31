@@ -2,7 +2,7 @@
 
 import { PaidMark, useTrendingPosition } from "../PaidMark.tsx";
 
-import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
+import { TradeRise } from "../TradeRise.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -270,13 +270,12 @@ const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, time
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
-      <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} usual={trendPeriod(timeframe)} />
       <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
         say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}
-        mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
+        pop={row.pop} mark={coin.thinCap ? <CautionMark href={coin.href} say={coin.thinCap} /> : null}>
         {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
         {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
       </Figure>
@@ -348,7 +347,6 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: RowData;
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
         <RowBuyModeWords />
       </span>
-      <TradeBubble pop={pop} className={styles.pop} />
     </span>
   );
 }
@@ -462,16 +460,16 @@ function missingReason(text: string | null | undefined, reason: string | undefin
   return text ? undefined : reason;
 }
 
-function Figure({ text, say, className, note, pending, notable, mark, children }: Readonly<{ text: string | null | undefined; mark?: ReactNode; say?: string; className?: string; note?: string; pending?: boolean; notable?: boolean; children?: ReactNode }>): ReactNode {
+function Figure({ text, say, className, note, pending, notable, mark, pop, children }: Readonly<{ text: string | null | undefined; mark?: ReactNode; pop?: TradePop | null; say?: string; className?: string; note?: string; pending?: boolean; notable?: boolean; children?: ReactNode }>): ReactNode {
   return (
     // An empty cell carries its reason itself: the note inside it has no area for a pointer to rest on.
     <span className={clsx("tr-n", className, text && notable && standout.emphasis)} role="cell" title={text ? undefined : note}>
       {text ? (
         <>
-          <span className={mark ? styles.marked : undefined}>{mark}<span aria-hidden="true" title={say}><LiveRollText text={text} /></span></span>
+          <span className={mark ? styles.marked : undefined}>{mark}<span aria-hidden="true" title={say}><LiveRollText text={text} /></span><TradeRise pop={pop} /></span>
           <span className="vh">{say ?? text}</span>
         </>
-      ) : pending || note ? <NoFigure note={note ?? "Loading"} pending={pending} /> : null}
+      ) : <>{pending || note ? <NoFigure note={note ?? "Loading"} pending={pending} /> : null}<TradeRise pop={pop} /></>}
       {children}
     </span>
   );

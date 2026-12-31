@@ -13,9 +13,16 @@
  * so their edges stay together at every width. */
 .gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding-block: 0 6rem; }
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
-.page[data-launches] .gut { container: launches / inline-size; }
+.page[data-launches] .body { container: launches / inline-size; }
 .lists { padding-top: 8px; }
-.body { margin-top: 1rem; min-width: 0; }
+.beside { margin-top: 1rem; }
+.body { min-width: 0; }
+/* The side column (`DesktopSide`) needs the width in `use-side-room.ts`. Under it, or once hidden, the lists have it all. */
+.side { display: none; }
+@media (width >= 82rem) {
+  .beside[data-side] { display: grid; grid-template-columns: minmax(0, 1fr) 15.5rem; column-gap: .5rem; }
+  .side { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); display: block; min-width: 0; }
+}
 
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 0 0 .5rem; border-radius: var(--rd-board); background:var(--home-board-base, var(--card)); }
 .lane { display: flex; flex-direction: column; min-width: 0; }

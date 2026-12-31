@@ -35,15 +35,10 @@ function useTapOnMount(frame: HTMLElement | null, selector: string, when: boolea
   }, [when, frame, selector]);
 }
 
-/** A sample coin lands on top of New this often while `arrivals` is on. */
-const ARRIVAL_MS = 2400;
-
 export type LaunchesScreenStart = Readonly<{
   lane?: number;
   /** New has unseen coins: its dot shows while another lane is chosen. */
   fresh?: boolean;
-  /** Sample coins keep landing on New, so its label glows on each. */
-  arrivals?: boolean;
   menuOpen?: boolean;
   /** The wallet holds less than the quick-buy amount. */
   low?: boolean;
@@ -60,28 +55,22 @@ export type LaunchesScreenStart = Readonly<{
   profile?: ReactNode;
 }>;
 
-export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy, profile }: LaunchesScreenStart) {
+export function LaunchesScreenExample({ lane = 0, fresh = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy, profile }: LaunchesScreenStart) {
   const [page, setPage] = useState(lane);
   const [position, setPosition] = useState<number | null>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [arrival, setArrival] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [chosen, setChosen] = useState(choices);
   const [qb, setQb] = useState(quickBuy !== undefined);
   useTapOnMount(frame, ".m-pf", menuOpen);
   useTapOnMount(frame, ".hm-flt", filtersOpen);
-  useEffect(() => {
-    if (!arrivals) return;
-    const timer = setInterval(() => setArrival((n) => n + 1), ARRIVAL_MS);
-    return () => clearInterval(timer);
-  }, [arrivals]);
 
   const over = (
     <>
       {bare ? null : (
-        <LanePill arrival={arrival} fresh={fresh} lane={LANES[page]!} onLane={(next) => setPage(LANES.indexOf(next))} position={position} />
+        <LanePill fresh={fresh} lane={LANES[page]!} onLane={(next) => setPage(LANES.indexOf(next))} position={position} />
       )}
       <PhoneTabBar
         current={current}

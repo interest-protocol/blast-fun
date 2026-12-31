@@ -69,7 +69,7 @@ function phoneCards(places: Places, on: boolean) {
   const coins = [BOARD_NEW[0]!, BOARD_NEW[4]!, BOARD_GRADUATED[0]!, BOARD_GRADUATED[1]!]
     .map((coin, at) => ({ ...coin, key: `card-${at}`, address: `0x${at + 1}`, activity: BUSY_ACTIVITY, holders: 310, hot: at % 2 === 0, verified: true, spark }));
   return <Boosts keys={coins.map(({ key }) => key)} on={on} places={places}><div data-phone-home=""><PhoneListCard heading="Launches" view="grid" pages={[{ key: "new", label: "New",
-    rows: coins.map((coin, at) => <PhoneCoinCard coin={coin} expanded key={coin.key} onQuickBuy={noop} quickBuy={buy} quickSell={at % 2 ? { held: true, onSell: noop } : undefined} />) }]} /></div></Boosts>;
+    rows: coins.map((coin, at) => <PhoneCoinCard coin={coin} key={coin.key} onQuickBuy={noop} quickBuy={buy} quickSell={at % 2 ? { held: true, onSell: noop } : undefined} />) }]} /></div></Boosts>;
 }
 
 function cards(places: Places, on: boolean) {
@@ -89,7 +89,7 @@ function lanes(places: Places, on: boolean) {
   const coins = [NEW_LANE[0]!, NEW_LANE[1]!, EDGE_COINS[2]!, GRADUATING_LANE[0]!, GRADUATED_LANE[0]!].flatMap((coin) => [false, true].map((held) =>
     ({ held, coin: { ...coin, key: `${coin.key}-${held}`, address: `0x${coin.key}`, verified: true, spark, holders: 18_412, activity: held ? HEAVY_ACTIVITY : BUSY_ACTIVITY } })));
   return <Boosts keys={coins.map(({ coin }) => coin.key)} on={on} places={places}><div className={density.history} data-density="standard"><div data-desktop-home="" style={{ display: "flex", gap: 16 }}>
-    {[320, 420].map((width) => <div key={width} style={{ flex: "none", width }}><DesktopLane empty="" filter={{}} lane="new" onFilterChange={noop} title="New">
+    {[320, 420].map((width) => <div key={width} style={{ flex: "none", width }}><DesktopLane empty="" lane="new">
       {coins.map(({ coin, held }) => <DesktopCoinRow coin={coin} key={coin.key} lane={coin.kind === "bonding" ? "new" : coin.kind === "graduated" ? "graduated" : "graduating"} onQuickBuy={noop}
         quickBuy={QUICK_BUY_2_SUI} quickSell={held ? { held: true, onSell: noop } : undefined} />)}
     </DesktopLane></div>)}

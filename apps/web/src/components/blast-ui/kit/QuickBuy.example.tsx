@@ -66,7 +66,6 @@ const examples: KitExample[] = [
       <>
         <div className={styles.row}>{AMOUNTS.map((buy) => <QuickBuy form="desktop" key={buy.amount} {...buy} />)}</div>
         <div className={styles.row}>{AMOUNTS.map((buy) => <QuickBuy form="phone-post" key={buy.amount} {...buy} />)}</div>
-        <div className={styles.row}>{AMOUNTS.map((buy) => <QuickBuy form="phone-card" key={buy.amount} {...buy} />)}</div>
       </>
     ),
   },
