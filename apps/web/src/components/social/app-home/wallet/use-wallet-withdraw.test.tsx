@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
 import { installTestDom, isOff, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { WalletWithdrawInput, WithdrawalPreference } from "./use-wallet-withdraw.ts";
 import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
@@ -34,7 +36,8 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   const told = t.mock.fn<WalletWithdrawInput["onResult"]>();
   let view!: WalletWithdrawView;
   const sui: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
-    atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
+    atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }, { key: "usdc", coinType: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6,
+    atoms: 25_000_000n, amount: 25, price: 1, value: 25, iconUrl: null, round: true, presale: null }];
   function Form({ active, preference, own, coins }: Pick<WalletWithdrawInput, "active" | "preference" | "own" | "coins">) {
     view = useWalletWithdraw({ preference, own, coins, active, fee: "sponsored", send, onResult: told, onDone: () => undefined });
     return <WalletWithdraw view={view} />;
@@ -158,11 +161,13 @@ test("another coin can be withdrawn while one waits to be confirmed, and that on
   const change = host.querySelector<HTMLButtonElement>('[aria-label="SUI. Change coin"]')!;
   assert.equal(change.getAttribute("aria-disabled"), null);
   await act(async () => change.click());
-  assert.deepEqual(told.mock.calls.at(-1)!.arguments, [await pending(), "2 SUI", false, false], "told as off the form, so its toast stays");
-  await act(async () => { const list = view(); assert.ok(list.step === "list"); list.onPick("sui"); });
+  assert.deepEqual(told.mock.calls.at(-1)!.arguments, [await pending(), "2 SUI", false, null], "told as off the form, so its toast stays");
+  await act(async () => { const list = view(); assert.ok(list.step === "list"); list.onPick("usdc"); });
   await act(async () => form().onAmount("1"));
-  assert.equal(button().textContent, "Withdraw 1 SUI");
-  assert.equal(send.mock.callCount(), 1);
+  assert.equal(button().textContent, "Withdraw 1 USDC");
+  await press();
+  assert.deepEqual(send.mock.calls.map(({ arguments: [coin, atoms, , , check] }) => [coin.symbol, atoms, check]), [["SUI", 2_000_000_000n, undefined], ["USDC", 1_000_000n, undefined]]);
+  assert.deepEqual(told.mock.calls.at(-1)!.arguments, [{ status: "sent", digest: "receipt" }, "1 USDC", true, null]);
 });
 
 test("a send that lands after another wallet was chosen leaves that wallet's form alone", async (t) => {

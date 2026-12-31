@@ -164,16 +164,16 @@ function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, view
 const isEarlier = (current: WithdrawAttempt, check: SentWithdrawal | undefined) => !check && current.digest !== null;
 
 /** One toast per withdrawal, by its digest: sent, then confirmed or failed. `asked`: the digest this press or check asked after. */
-function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, { asked, earlier, overtaken }: Readonly<{ asked: string | null; earlier: boolean; overtaken: boolean }>) {
+function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, { asked, earlier, overtaken }: Readonly<{ asked: string | null; earlier: boolean; overtaken: number | null }>) {
   const amount = exactCoinAmt(ask.coin, ask.atoms);
   if (result.status === "failed") {
     toast(...failedWithdrawal(result, amount, result.neverSent ? asked : null, overtaken));
     return;
   }
   const pending = result.status === "pending";
-  toast(pending ? `Sending ${amount}` : earlier || overtaken ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
+  toast(pending ? `Sending ${amount}` : earlier || overtaken !== null ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
     id: withdrawToastId(result.digest),
-    sub: pending ? diagnosticMessage("Not confirmed yet. Retry checks it and never sends it again.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
+    sub: pending ? diagnosticMessage("Not confirmed yet. Open it to see if it landed.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
     transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
   });
 }

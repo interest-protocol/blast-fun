@@ -56,8 +56,8 @@ export type WalletWithdrawInput = Readonly<{
   own: string;
   /** Builds, signs and sends one withdrawal (the V1 flow), unless `press` ends before it goes out. With `check` it never sends: it asks after that one. */
   send: (coin: WalletCoinView, atoms: bigint, recipient: string, press: AbortSignal, check?: SentAttempt) => Promise<WithdrawSendResult>;
-  /** How a send or a check ended, for the toast. `seen`: the form is on screen and says it too. `overtaken`: another withdrawal has started since. */
-  onResult: (result: WithdrawSendResult, amountText: string, seen: boolean, overtaken: boolean) => void;
+  /** How a send or a check ended, for the toast. `seen`: the form is on screen and says it too. `overtaken`: its number once another withdrawal has started since. */
+  onResult: (result: WithdrawSendResult, amountText: string, seen: boolean, overtaken: number | null) => void;
   onDone: () => void;
 }>;
 
@@ -330,7 +330,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     onChange: () => {
       if (busy) return;
       // It is no longer on this form: its toast keeps the link, and an equal withdrawal still only asks after it.
-      if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false, false);
+      if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false, null);
       setSent(null);
       setCoinKey(null);
       setAmount("");

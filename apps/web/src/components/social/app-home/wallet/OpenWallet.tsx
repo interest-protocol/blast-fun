@@ -54,19 +54,19 @@ function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
 }
 
 /** What did not go through: it failed on Sui, was on its way but never got there, or never left the browser. The last is said on the form alone while that is `seen`. */
-function failedToast(result: Exclude<WithdrawSendResult, { status: "sent" }>, amountText: string, seen: boolean, overtaken: boolean): void {
+function failedToast(result: Exclude<WithdrawSendResult, { status: "sent" }>, amountText: string, seen: boolean, overtaken: number | null): void {
   const failed = result.status === "failed" ? result : null;
   if (seen && !failed?.digest && !failed?.neverSent) return;
   showToast(...failedWithdrawal(failed ?? { status: "pending", message: result.message }, amountText, failed?.neverSent ?? null, overtaken));
 }
 
 /** One toast per withdrawal, by its digest: on its way, then sent or failed. One stopped by leaving the form says so here. `overtaken`: another has started since. */
-function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean, overtaken: boolean): void {
+function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean, overtaken: number | null): void {
   // Its end was told already, also when another window heard of it.
   if (result.status === "pending" ? result.attempt && endOf(result.attempt) : result.told) return;
   if (result.status === "sent") {
     const { digest } = result;
-    showToast(result.earlier || overtaken ? `Your earlier ${amountText} was sent` : `Sent ${amountText}`, { id: withdrawToastId(digest), transaction: { digest, status: "confirmed" } });
+    showToast(result.earlier || overtaken !== null ? `Your earlier ${amountText} was sent` : `Sent ${amountText}`, { id: withdrawToastId(digest), transaction: { digest, status: "confirmed" } });
     return;
   }
   if (result.status === "pending" && result.attempt) {
