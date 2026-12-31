@@ -114,7 +114,10 @@ test(
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const logs: string[] = [];
-    t.mock.method(console, "info", (line: string) => logs.push(line));
+    // Under Bun every test file shares one process, and work an earlier one left behind can still log.
+    t.mock.method(console, "info", (line: string) => {
+      if (line.includes('"telegram.market.coverage"')) logs.push(line);
+    });
     const stop = await startListener(
       { ...credentials, BLAST_TELEGRAM_MARKET_PORT: String(bound.port) },
       baseUrl,
