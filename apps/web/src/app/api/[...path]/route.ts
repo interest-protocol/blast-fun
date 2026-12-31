@@ -11,6 +11,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/following/pads/coins/:launch_id/trades", ["GET"]],
   ["/api/social/app/perps/markets/lines", ["GET"]],
   ["/api/social/me/home/theses/eligibility", ["GET", "HEAD"]],
+  ["/api/social/me/pads/coins/:launch_id/trades", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/live", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/candles", ["GET"]],
   ["/api/social/app/perps/markets/:market_id/book", ["GET"]],

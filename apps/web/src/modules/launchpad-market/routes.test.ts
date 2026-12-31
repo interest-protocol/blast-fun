@@ -34,9 +34,12 @@ const WALLET_ROUTES: ReadonlySet<MarketRouteName> = new Set(["wallet_launch_rewa
 
 type Upstream = { status: number; body: string } | "unreachable";
 
+/** What a reader with a ledger of wallets answers. */
+const BODY = JSON.stringify({ provenance: { timestamp_ms: COMMITTED_MS }, wallets_checkpoint: 1 });
+
 /** blast-infra as a function of the path it is asked for; every request is recorded with its key header. */
 function infra(
-  answer: (path: string) => Upstream = () => ({ status: 200, body: JSON.stringify({ provenance: { timestamp_ms: COMMITTED_MS } }) }),
+  answer: (path: string) => Upstream = () => ({ status: 200, body: BODY }),
   expectedOrigin = INFRA,
 ) {
   const seen: { path: string; key: string | null }[] = [];
@@ -111,10 +114,10 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["candles", `/pads/coins/${LAUNCH}/candles?interval=1m`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=500`],
   ["trades", `/pads/coins/${LAUNCH}/trades?before=9-1-2-3`, `/v1/pads/coins/${LAUNCH}/trades?before=9-1-2-3`],
   ["holders", `/pads/coins/${LAUNCH}/holders?limit=10`, `/v1/pads/coins/${LAUNCH}/holders?limit=10`],
-  ["coin", `/pads/coins?creator=${WALLET}&pad=blast`, `/v1/pads/coins?pad=blast&creator=${WALLET}`],
-  ["trades", `/pads/coins/${LAUNCH}/trades?limit=200&min_usd=250&side=sell&label=dev&from=1&to=2`, `/v1/pads/coins/${LAUNCH}/trades?limit=200&side=sell&min_usd=250&from=1&to=2&label=dev`],
-  ["holders", `/pads/coins/${LAUNCH}/holders?trend=buying&pnl=loss&order=asc&sort=held_since&label=sniper&offset=100`, `/v1/pads/coins/${LAUNCH}/holders?sort=held_since&order=asc&pnl=loss&trend=buying&label=sniper&offset=100`],
-  ["holders", `/pads/coins/${LAUNCH}/traders?sort=realized&period=24h&order=asc&limit=50&offset=50`, `/v1/pads/coins/${LAUNCH}/traders?period=24h&sort=realized&order=asc&limit=50&offset=50&pad=blast`],
+  ["trades", `/pads/coins/${LAUNCH}/trades?limit=200`, `/v1/pads/coins/${LAUNCH}/trades?limit=200`],
+  ["trades", `/pads/coins/${LAUNCH}/trades?limit=200&min_usd=250&side=sell&label=dev&from=1&to=2`, `/v1/pads/coins/${LAUNCH}/trades?limit=200&side=sell&min_usd=250&from=1&to=2&label=dev&pad=blast`],
+  ["holders", `/pads/coins/${LAUNCH}/holders?trend=buying&pnl=loss&order=asc&sort=held_since&label=sniper&offset=100`, `/v1/pads/coins/${LAUNCH}/holders?sort=held_since&order=asc&pnl=loss&trend=buying&label=sniper&offset=100&pad=blast`],
+  ["wallets", `/pads/coins/${LAUNCH}/traders?sort=realized&period=24h&order=asc&limit=50&offset=50`, `/v1/pads/coins/${LAUNCH}/traders?period=24h&sort=realized&order=asc&limit=50&offset=50&pad=blast`],
 ];
 
 test("each route relays exactly its /v1 read with the key, counts in its own bucket per client IP, and is public on the CDN briefly unless it is a wallet's", async () => {
@@ -124,7 +127,8 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
     const routes = testMarketRoutes(INFRA, { fetch: blast.fetcher, limiter: counts.port });
     const response = await routes.handle(get(path), testClient());
     assert.equal(response.status, 200, route);
-    assert.equal(await response.text(), JSON.stringify({ provenance: { timestamp_ms: COMMITTED_MS } }), `${route}: the body as blast-infra sent it`);
+    // The status is the only answer that keeps some fields alone.
+    assert.equal(await response.text(), route === "status" ? JSON.stringify({ provenance: { timestamp_ms: COMMITTED_MS } }) : BODY, `${route}: the body as blast-infra sent it`);
     assert.equal(response.headers.get("Cache-Control"), WALLET_ROUTES.has(route) ? PRIVATE : MARKET_CACHE_CONTROL, route);
     assert.equal(response.headers.get("Content-Type"), "application/json", route);
     assert.deepEqual(blast.seen, [{ path: upstream, key: TEST_BLAST_INFRA_KEY }], route);
@@ -136,9 +140,9 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
 
 test("one wallet's part in a coin is read for its viewer alone", async () => {
   for (const [bucket, path, pad = ""] of [
-    ["launchpad_market_trades", `/pads/coins/${LAUNCH}/trades?trader=${WALLET}`],
-    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/traders?wallet=${WALLET}`, "&pad=blast"],
-    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/wallets/${WALLET}`, "?pad=blast"],
+    ["launchpad_market_trades", `/pads/coins/${LAUNCH}/trades?trader=${WALLET}`, "&pad=blast"],
+    ["launchpad_market_wallets", `/pads/coins/${LAUNCH}/traders?wallet=${WALLET}`, "&pad=blast"],
+    ["launchpad_market_wallets", `/pads/coins/${LAUNCH}/wallets/${WALLET}`, "?pad=blast"],
   ] as const) {
     const blast = infra();
     const counts = limiter();
@@ -148,6 +152,52 @@ test("one wallet's part in a coin is read for its viewer alone", async () => {
     assert.deepEqual(counts.counted, [{ bucket, ip: "203.0.113.7" }], path);
     assert.deepEqual(blast.seen, [{ path: `/v1${path}${pad}`, key: TEST_BLAST_INFRA_KEY }], path);
   }
+});
+
+// Fails if a reader from before the filters, as after a rollback, can pass everybody's rows off as the ones asked for.
+test("a list is relayed only from a reader that knows what was asked, and only for what it is sure of", async () => {
+  const provenance = { checkpoint: 9, timestamp_ms: COMMITTED_MS };
+  const row = { history_known: true, profit_usd: "0", rank: 1 };
+  const unknown = { history_known: false, profit_usd: null, rank: null };
+  const other = `0x${"7".repeat(64)}`;
+  const at = async (path: string, body: object, status = 200) => {
+    const blast = infra(() => ({ status, body: JSON.stringify(body) }));
+    const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(path), testClient());
+    return [response.status, response.status === 200 ? await response.json() : response.headers.get("Cache-Control")];
+  };
+  const refused = [503, PRIVATE];
+  const trades = { provenance, trades: [{ trader: other, timestamp_ms: 1 }], next_before: null };
+  const plain = `/pads/coins/${LAUNCH}/trades?limit=25`;
+  assert.deepEqual(await at(plain, trades), [200, trades], "the app's own page needs nothing new");
+  for (const query of ["side=sell", "min_usd=100", "from=1", "label=dev", `trader=${WALLET}`]) {
+    assert.deepEqual(await at(`/pads/coins/${LAUNCH}/trades?${query}`, trades), refused, query);
+    const known = { ...trades, wallets_checkpoint: 8 };
+    assert.deepEqual(await at(`/pads/coins/${LAUNCH}/trades?${query}`, known), [200, known], query);
+  }
+  const holders = { provenance, holders: [{ address: other, balance: "1" }] };
+  assert.deepEqual(await at(`/pads/coins/${LAUNCH}/holders?limit=100`, holders), [200, holders]);
+  assert.deepEqual(await at(`/pads/coins/${LAUNCH}/holders?pnl=loss`, holders), refused);
+  for (const path of [`/pads/coins/${LAUNCH}/traders`, `/pads/coins/${LAUNCH}/wallets/${WALLET}`]) {
+    assert.deepEqual(await at(path, { error: { code: "not_found", message: "no such route" } }, 404), [404, PRIVATE], path);
+  }
+  const traders = (list: object[], wallet: object | null = null) => at(`/pads/coins/${LAUNCH}/traders`, { provenance, wallets_checkpoint: 8, traders: list, wallet });
+  assert.equal((await traders([row, unknown], unknown))[0], 200);
+  assert.deepEqual(await traders([{ ...unknown, profit_usd: "3" }]), refused);
+  assert.deepEqual(await traders([{ ...unknown, rank: 2 }]), refused);
+  const coins = (creator: string, pad = "blast") => ({ provenance, coins: [{ pad, creator, launch_id: LAUNCH }] });
+  const launched = `/pads/coins?creator=${WALLET}`;
+  assert.equal((await at(launched, coins(WALLET)))[0], 200);
+  assert.deepEqual(await at(launched, coins(other)), refused);
+  assert.deepEqual(await at(launched, coins(WALLET, "suipump")), refused);
+});
+
+test("a hint's list reaches its checkpoint only once what wallets did is counted that far", async () => {
+  const cached = async (wallets: number | null) => {
+    const blast = infra(() => ({ status: 200, body: JSON.stringify({ provenance: { checkpoint: 101, timestamp_ms: COMMITTED_MS }, wallets_checkpoint: wallets, traders: [] }) }));
+    const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/pads/coins/${LAUNCH}/traders?at=101`), testClient());
+    return response.headers.get("Cache-Control");
+  };
+  assert.deepEqual([await cached(100), await cached(101)], [PRIVATE, MARKET_CACHE_CONTROL]);
 });
 
 test("distribution reads have their own budget and share the linked holders cache lifetime", async () => {
@@ -223,7 +273,10 @@ test("parameters are strict: only the page's query keys, once each, canonical ID
     `/pads/coins/${LAUNCH}/holders?label=whale`,
     `/pads/coins/${LAUNCH}/holders?wallets=${WALLET}`,
     `/pads/coins/${LAUNCH}/traders?period=1h`,
+    `/pads/coins/${LAUNCH}/traders?period=30d`,
     // Another launchpad's coins have no answer here until their own release.
+    `/pads/coins?creator=${WALLET}&pad=suipump`,
+    `/pads/coins/${LAUNCH}/holders?sort=profit&pad=suipump`,
     `/pads/coins/${LAUNCH}/traders?pad=suipump`,
     `/pads/coins/${LAUNCH}/wallets/${WALLET}?pad=suipump`,
     `/pads/coins/${LAUNCH}/wallets/0x1`,
@@ -367,7 +420,7 @@ test("a pads candle page is settled only when both the pads' time and the checkp
 });
 
 test("a hinted read (at) relays the route's own read without at; its 200 is public only when the body reaches at", async () => {
-  const answering = (checkpoint: number | null) => infra(() => ({ status: 200, body: JSON.stringify({ provenance: { checkpoint, timestamp_ms: COMMITTED_MS } }) }));
+  const answering = (checkpoint: number | null) => infra(() => ({ status: 200, body: JSON.stringify({ provenance: { checkpoint, timestamp_ms: COMMITTED_MS }, wallets_checkpoint: checkpoint }) }));
   for (const [route, path, upstream] of ROUTES) {
     if (route === "status") continue;
     const hinted = `${path}${path.includes("?") ? "&" : "?"}at=326274009`;

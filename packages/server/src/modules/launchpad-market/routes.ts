@@ -26,7 +26,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, padCandlesPath, padCoinPath, padCoinsPath, padHoldersPath, padTradersPath, padTradesPath, padWalletPath } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, asksLedger, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { PAD_HOME_PADS, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
@@ -64,7 +64,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | `GET /pads/coins` and `/pads/coins/{launch_id}` (the iPhone app) | `/v1/pads/coins…`       | `launchpad_market_coin`     |
  * | `GET /pads/home` or `?pad=` (the iPhone app)  | kept ready from `/v1/pads/coins` (pad-home.ts) | `launchpad_market_coin` |
  * | `GET /pads/coins/{launch_id}/{candles, trades or holders}` | the same under `/v1`          | that read's own, as above   |
- * | `GET /pads/coins/{launch_id}/traders` and `/pads/coins/{launch_id}/wallets/{address}` | the same under `/v1` | `launchpad_market_holders` |
+ * | `GET /pads/coins/{launch_id}/traders` and `/pads/coins/{launch_id}/wallets/{address}` | the same under `/v1` | `launchpad_market_wallets` |
  *
  * A visible tab re-reads each destination every 15 s (`useMarketPoll`): one
  * holder page, Activity's pages and flow, and the fees; the chart takes trades
@@ -121,6 +121,7 @@ export const MARKET_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
 export type MarketRouteName =
   | "coin"
   | "holders"
+  | "wallets"
   | "links"
   | "distributions"
   | "activity"
@@ -142,6 +143,7 @@ export type MarketRouteName =
 export const MARKET_ROUTE_BUCKETS: Readonly<Record<MarketRouteName, LaunchpadMarketRateBucket>> = Object.freeze({
   coin: "launchpad_market_coin",
   holders: "launchpad_market_holders",
+  wallets: "launchpad_market_wallets",
   links: "launchpad_market_links",
   distributions: "launchpad_market_distributions",
   activity: "launchpad_market_activity",
@@ -344,10 +346,15 @@ export function candleCache(to: number | undefined, at?: number, committedMs = m
   };
 }
 
-/** The checkpoint an answer body reflects, or null when it names none. */
-function answeredAt(body: unknown): number | null {
-  const checkpoint = (body as { provenance?: { checkpoint?: unknown } } | null)?.provenance?.checkpoint;
-  return typeof checkpoint === "number" ? checkpoint : null;
+/**
+ * The checkpoint an answer body reflects, or null when it names none. What wallets did and made is counted a moment
+ * after the trades themselves: a list that says how far that is (`wallets_checkpoint`) reflects no more than it.
+ */
+export function answeredAt(body: unknown): number | null {
+  const { provenance, wallets_checkpoint: wallets } = (body ?? {}) as { provenance?: { checkpoint?: unknown }; wallets_checkpoint?: unknown };
+  const checkpoint = provenance?.checkpoint;
+  if (typeof checkpoint !== "number") return null;
+  return typeof wallets === "number" ? Math.min(checkpoint, wallets) : checkpoint;
 }
 
 function reachedCheckpoint(body: unknown, at: number | undefined): boolean {
@@ -540,23 +547,33 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
   }
 }
 
+/** Whether a reader answered by its ledger of wallets: an older one takes a filter it doesn't know for none (`padLedgerPage`). */
+const fromLedger = (body: unknown): boolean => padLedgerPage(body) !== null;
+
 /** Every launchpad's coins: the list, a coin, and its candles, trades, holders, top traders and one wallet's part in it. */
 function padRoute([list, launchId, sub, address, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
   if (list !== "coins" || rest.length > 0 || (address === undefined) === (sub === "wallets")) return null;
-  if (launchId === undefined) return { route: "coin", path: () => padCoinsPath(marketQuery(params, PAD_COINS_QUERY)), cache: shortCache };
+  if (launchId === undefined) {
+    const creator = params.get("creator");
+    return {
+      route: "coin", path: () => padCoinsPath(marketQuery(params, PAD_COINS_QUERY)), cache: shortCache,
+      ...(creator === null ? {} : { answers: (body) => padCoinsOf(creator, body) }),
+    };
+  }
+  const filtered = asksLedger(new Map(params)) ? { answers: fromLedger } : {};
   switch (sub) {
   case undefined:
     return { route: "coin", path: () => (marketQuery(params, []), padCoinPath(launchId)), cache: shortCache };
   case "candles":
     return candleRoute(params, (request) => padCandlesPath(launchId, request), padsCommitted);
   case "trades":
-    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache };
+    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache, ...filtered };
   case "holders":
-    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache };
+    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache, ...filtered };
   case "traders":
-    return { route: "holders", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache };
+    return { route: "wallets", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache, answers: fromLedger };
   case "wallets":
-    return { route: "holders", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache };
+    return { route: "wallets", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache, answers: fromLedger };
   default:
     return null;
   }

@@ -381,6 +381,9 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.equal(await market(`coins/${encodeURIComponent(coinType)}/holders`), false);
     assert.equal(await market(`pools/blast_curve/${launchId}/candles`), false);
     assert.equal(await market(`pools/cetus/${poolKey.split(":")[1]}`), false);
+    for (const list of ["", "/trades", "/holders", "/traders", `/wallets/${launchId}`]) assert.equal(await market(`pads/coins/${launchId}${list}`), false, list);
+    assert.equal(await market("pads/coins"), true);
+    assert.equal(await market(`pads/coins/0x${"9".repeat(64)}/trades`), true);
     assert.equal(await market(`coins/${SUI}`), true);
     assert.equal(await market("status"), true);
     const blocked = await quoteOf(await quote({ in_coin: USDC, out_coin: coinType, side: "buy", amount_in: "1000000" }));

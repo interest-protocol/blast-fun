@@ -124,6 +124,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_read_trade_coins",
   "social_read_portfolio",
   "social_read_quote",
+  "social_read_coin_wallets",
   "social_trade_quote_anon",
   "social_me_read",
   "social_app_wallet",
@@ -144,6 +145,7 @@ export type SocialRateBucket = (typeof SOCIAL_RATE_BUCKETS)[number];
 export const LAUNCHPAD_MARKET_RATE_BUCKETS = [
   "launchpad_market_coin",
   "launchpad_market_holders",
+  "launchpad_market_wallets",
   "launchpad_market_links",
   "launchpad_market_distributions",
   "launchpad_market_activity",
@@ -624,6 +626,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // a signed-out quote also counts in `social_trade_quote_anon`, a signed-in
   // one in `social_trade_quote` (per account).
   social_read_quote: socialPolicy("social_read_quote", "ip", 240, 60),
+  // One coin's trades, holders and top traders of the people someone follows, or of their own wallets: each its own read.
+  social_read_coin_wallets: socialPolicy("social_read_coin_wallets", "ip", 120, 60),
   social_trade_quote_anon: socialPolicy("social_trade_quote_anon", "ip", 20, 60),
   // The caller's own account, settings, profile editor and unread count.
   social_me_read: socialPolicy("social_me_read", "account", 300, 60),
@@ -657,6 +661,8 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
 const LAUNCHPAD_MARKET_RATE_POLICIES: Readonly<Record<LaunchpadMarketRateBucket, RatePolicy>> = Object.freeze({
   launchpad_market_coin: launchpadMarketPolicy("launchpad_market_coin", 240, 60),
   launchpad_market_holders: launchpadMarketPolicy("launchpad_market_holders", 240, 60),
+  // Top traders and one wallet's part in a coin: a ranking goes through all of the coin's traders.
+  launchpad_market_wallets: launchpadMarketPolicy("launchpad_market_wallets", 120, 60),
   // Linked holders: read on opening a coin and once a minute while Checks or the map is in view.
   launchpad_market_links: launchpadMarketPolicy("launchpad_market_links", 240, 60),
   launchpad_market_distributions: launchpadMarketPolicy("launchpad_market_distributions", 240, 60),

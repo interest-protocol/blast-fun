@@ -121,6 +121,8 @@ export type RuntimeConfig = Readonly<{
   coinSuinsMaxConcurrency: number;
   /** `BLAST_TRADE_BATCH_CONCURRENCY`, else twelve trades priced at once across every batch in this process. */
   tradeBatchConcurrency: number;
+  /** `BLAST_PAD_RANKING_CONCURRENCY`, else four rankings of a coin's wallets asked of blast-infra at once by this process. */
+  padRankingConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
   /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits Bridge from Sui on the verified relays of blast.fun and dev; its name predates production. */
@@ -289,6 +291,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     suiNodeUrl: suiNodeUrl(environment),
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
     tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
+    padRankingConcurrency: concurrencyFromEnvironment(environment, "BLAST_PAD_RANKING_CONCURRENCY", 4, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     appPerpsReads: environment.BLAST_APP_PERPS_READS === "1",

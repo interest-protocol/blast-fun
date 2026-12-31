@@ -27,10 +27,18 @@ const FOLLOWED_WALLETS_SQL = `SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT
 /** The same, without the accounts that keep their portfolio to themselves: what a wallet holds or made is said under a name only with it shared. */
 const FOLLOWED_HOLDERS_SQL = `${FOLLOWED_WALLETS_SQL} AND EXISTS (SELECT 1 FROM social_accounts s WHERE s.account_id = n.account_id AND s.portfolio_public)`;
 
-export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades"): Promise<NamedWallets> {
-  const text = of === "trades" ? FOLLOWED_WALLETS_SQL : FOLLOWED_HOLDERS_SQL;
-  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string }>(text, [viewerAccountId]);
+/** All of them, or as many as `atMost`: which ones is not said. */
+export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades", atMost: number | null = null): Promise<NamedWallets> {
+  const text = `${of === "trades" ? FOLLOWED_WALLETS_SQL : FOLLOWED_HOLDERS_SQL} LIMIT $2::int`;
+  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string }>(text, [viewerAccountId, atMost]);
   return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)) }]));
+}
+
+/** The wallets of $1, at most $2. */
+const OWN_WALLETS_SQL = `SELECT own.address FROM (${addressesOfAccountsSql("ARRAY[$1::uuid]")}) own LIMIT $2::int`;
+
+export async function readOwnWallets(primary: ReadableDatabase, accountId: string, atMost: number): Promise<readonly string[]> {
+  return (await primary.read<{ address: string }>(OWN_WALLETS_SQL, [accountId, atMost])).rows.map(({ address }) => address);
 }
 
 /**

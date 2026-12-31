@@ -22,7 +22,7 @@ const LISTS = {
   /** Text in a name or symbol, a whole coin type or launch id, or the address a coin type starts with. The best match comes first. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
-  /** The wallet that launched the coins, on every pad unless `pad` names one. */
+  /** The wallet that launched the coins. */
   creator: z.string().regex(SUI_OBJECT_ID_PATTERN),
   /** The launchpads whose coins count before they graduate, `blast,suipump`. Graduated coins always do; without it, all do. */
   ungraduated: z.string().regex(/^[a-z0-9]{1,32}(,[a-z0-9]{1,32}){0,9}$/),
@@ -72,7 +72,7 @@ const HOLDERS = {
 export const PAD_HOLDERS_QUERY = Object.keys(HOLDERS) as readonly (keyof typeof HOLDERS)[];
 
 const TRADERS = {
-  period: z.enum(["24h", "7d", "30d", "all"]),
+  period: z.enum(["24h", "7d", "all"]),
   sort: z.enum(["profit", "realized", "bought", "sold"]),
   order: ORDER,
   /** Adds this wallet's own row and rank, wherever it stands. */
@@ -83,10 +83,17 @@ const TRADERS = {
 export const PAD_TRADERS_QUERY = Object.keys(TRADERS) as readonly (keyof typeof TRADERS)[];
 
 /**
- * The only launchpad whose coins the coin page's own reads answer for: top traders, one wallet, and the lists of who you follow. The
- * others get their own release (Jose, 2026-12-30), and until then blast-infra answers 404 for their coins here.
+ * The only launchpad whose coins the coin page's own reads answer for: a list filtered or in another order, top traders, one wallet, a
+ * wallet's launches, and the lists of who you follow. The others get their own release (Jose, 2026-12-30), and until then blast-infra
+ * answers 404 for their coins here. The iPhone app's plain pages (`limit`, `before`) go on for every launchpad.
  */
 const SHOWN = { pad: "blast" } as const;
+const PLAIN = new Set(["limit", "before"]);
+
+/** Whether a coin's trades or holders are asked for by what blast-infra's ledger of wallets knows. */
+export function asksLedger(values: ReadonlyMap<string, string>): boolean {
+  return [...values.keys()].some((name) => !PLAIN.has(name));
+}
 
 function checked(values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): [string, string][] {
   return Object.entries(shapes).flatMap(([name, shape]): [string, string][] => {
@@ -97,15 +104,18 @@ function checked(values: ReadonlyMap<string, string>, shapes: Readonly<Record<st
   });
 }
 
-function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): string {
-  const params = new URLSearchParams(checked(values, shapes));
+function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>, shown = false): string {
+  const params = new URLSearchParams([...checked(values, shapes), ...(shown ? Object.entries(SHOWN) : [])]);
   return params.size > 0 ? `${path}?${params}` : path;
 }
 
 export function padCoinsPath(values: ReadonlyMap<string, string>): string {
   if (values.has("coin_type") && values.has("coin_types")) throw new CursorError("coin_type and coin_types exclude each other");
   if (values.has("cursor") && (values.has("offset") || values.get("sort") !== "graduation")) throw new CursorError("cursor goes with sort=graduation and without offset");
-  return queryPath("/v1/pads/coins", values, LISTS);
+  if (!values.has("creator")) return queryPath("/v1/pads/coins", values, LISTS);
+  const { pad = SHOWN.pad, ...asked } = Object.fromEntries(values);
+  if (pad !== SHOWN.pad) throw new CursorError("creator is answered for Blast's coins alone");
+  return queryPath("/v1/pads/coins", new Map(Object.entries(asked)), LISTS, true);
 }
 
 export function padCoinPath(launchId: string): string {
@@ -114,16 +124,16 @@ export function padCoinPath(launchId: string): string {
 }
 
 export function padTradesPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return queryPath(`${padCoinPath(launchId)}/trades`, values, TRADES);
+  return queryPath(`${padCoinPath(launchId)}/trades`, values, TRADES, asksLedger(values));
 }
 
 export function padHoldersPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return queryPath(`${padCoinPath(launchId)}/holders`, values, HOLDERS);
+  return queryPath(`${padCoinPath(launchId)}/holders`, values, HOLDERS, asksLedger(values));
 }
 
 /** Who made the most of a coin in a period. */
 export function padTradersPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return `${padCoinPath(launchId)}/traders?${new URLSearchParams([...checked(values, TRADERS), ...Object.entries(SHOWN)])}`;
+  return queryPath(`${padCoinPath(launchId)}/traders`, values, TRADERS, true);
 }
 
 /** One wallet in one coin, for all time. */
@@ -139,8 +149,6 @@ export function padCandlesPath(launchId: string, request: CandleRequest): string
 /** The trades of some wallets, newest first: a `POST` of {@link PadWalletTrades}. */
 export const PAD_WALLET_TRADES_PATH = "/v1/pads/trades";
 export const PAD_WALLETS_MAX = 500;
-/** The most wallets a `POST` about named coins takes: as many as the accounts one person can follow. */
-export const PAD_COIN_WALLETS_MAX = 5_000;
 /** `limit` counts for each coin of `launch_ids`, at most 10. */
 export type PadWalletTrades = Readonly<{ wallets: readonly string[]; launch_ids: readonly string[]; side: "buy"; limit: number }>;
 
@@ -154,13 +162,45 @@ export type PadAmong = keyof typeof PAD_AMONG;
 /** blast-infra reads these from a JSON body as numbers. */
 const NUMBERS = new Set(["limit", "offset", "from", "to"]);
 
-/** One coin's trades, holders or top traders among `wallets` alone, in the list's own shape: a `POST`, as so many wallets don't fit a query. */
-export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly string[], values: ReadonlyMap<string, string>): Readonly<{ path: string; body: string }> {
+/** A wallet of somebody's, and the time from which its trades are said to be theirs. */
+export type PadWallet = Readonly<{ address: string; fromMs: number }>;
+
+/**
+ * One coin's trades, holders or top traders among `wallets` alone, in the list's own shape: a `POST`, as so many wallets don't fit a query.
+ * blast-infra leaves out the trades from before `fromMs` itself, so that `next_before` never names one.
+ */
+export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly PadWallet[], values: ReadonlyMap<string, string>): Readonly<{ path: string; body: string }> {
   const coin = padCoinPath(launchId);
   const asked = Object.fromEntries(checked(values, PAD_AMONG[list]).map(([name, value]) => [name, NUMBERS.has(name) ? Number(value) : value]));
+  const among = { ...asked, ...SHOWN, wallets: wallets.map(({ address }) => address) };
   return list === "trades"
-    ? { path: PAD_WALLET_TRADES_PATH, body: JSON.stringify({ ...asked, ...SHOWN, wallets, launch_ids: [launchId] }) }
-    : { path: `${coin}/${list}`, body: JSON.stringify({ ...asked, ...SHOWN, wallets }) };
+    ? { path: PAD_WALLET_TRADES_PATH, body: JSON.stringify({ ...among, since: wallets.map(({ fromMs }) => fromMs), launch_ids: [launchId] }) }
+    : { path: `${coin}/${list}`, body: JSON.stringify(among) };
+}
+
+const WALLET_ROW = z.looseObject({ history_known: z.boolean(), profit_usd: z.string().nullable(), rank: z.number().nullable().optional() })
+  .refine((row) => row.history_known || (row.profit_usd === null && (row.rank ?? null) === null));
+/**
+ * What a reader that has the ledger of wallets answers, whichever list it is: how far the ledger goes, `null` when that is too far back,
+ * and no profit or rank it is not sure of. An older reader takes a filter it doesn't know for none and answers with everybody's rows,
+ * without `wallets_checkpoint`.
+ */
+const ledgerSchema = z.looseObject({
+  wallets_checkpoint: z.number().int().nonnegative().nullable(),
+  trades: z.array(z.looseObject({ trader: z.string().nullable(), timestamp_ms: z.number() })).optional(),
+  holders: z.array(WALLET_ROW).nullable().optional(),
+  traders: z.array(WALLET_ROW).optional(),
+  wallet: WALLET_ROW.nullable().optional(),
+});
+export type PadLedgerPage = Readonly<z.infer<typeof ledgerSchema>>;
+
+export function padLedgerPage(body: unknown): PadLedgerPage | null {
+  return ledgerSchema.safeParse(body).data ?? null;
+}
+
+/** Whether a list holds Blast's coins of `creator` alone: an older reader answers with everybody's. */
+export function padCoinsOf(creator: string, body: unknown): boolean {
+  return z.object({ coins: z.array(z.object({ pad: z.literal(SHOWN.pad), creator: z.literal(creator) })) }).safeParse(body).success;
 }
 
 const dollarsSchema = z.string().regex(/^[0-9]+(\.[0-9]+)?$/).nullable();

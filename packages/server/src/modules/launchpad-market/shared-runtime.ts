@@ -1,5 +1,7 @@
 import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { boundedRankings, rankingSlots } from "./pad-rankings.ts";
 import { marketVisibility } from "./visibility.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
@@ -14,8 +16,9 @@ const visible = marketVisibility(() => autocommitReader(replicaPool(), "social")
 
 /** This server's blast-infra (`RuntimeConfig.infra`): its origin and the fetch that carries its key. */
 export function marketUpstream(): MarketUpstream {
-  const { infra } = runtimeConfig();
-  return { ...cachedMarketUpstream({ origin: infra.origin, fetch: blastInfraFetch({ infra }) }, publicReadCache("market")), visible };
+  const { infra, padRankingConcurrency } = runtimeConfig();
+  const fetch = boundedRankings(blastInfraFetch({ infra }), processSingleton("market.pad-rankings", () => rankingSlots(padRankingConcurrency)));
+  return { ...cachedMarketUpstream({ origin: infra.origin, fetch }, publicReadCache("market")), visible };
 }
 
 const PAD_HOME_LIST_TIMEOUT_MS = 3_000;

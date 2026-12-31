@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
-import { MARKET_BODY_LIMIT_BYTES, type MarketTextResponse, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
+import { answeredAt, MARKET_BODY_LIMIT_BYTES, type MarketTextResponse, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
 type PublicRead = <T>(key: string, load: () => Promise<T>, cacheMs: number, valueReadAt?: (value: T) => number) => Promise<T>;
@@ -48,8 +48,7 @@ export const LINKS_SHARED_MS = 10_000;
 /** Whether a body names a checkpoint before `at`; one that is not JSON is relayed as it is. */
 function behind(text: string, at: number): boolean {
   try {
-    const checkpoint = (JSON.parse(text) as { provenance?: { checkpoint?: unknown } } | null)?.provenance?.checkpoint;
-    return typeof checkpoint !== "number" || checkpoint < at;
+    return (answeredAt(JSON.parse(text)) ?? -1) < at;
   } catch {
     return false;
   }
