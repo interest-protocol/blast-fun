@@ -6,6 +6,9 @@ import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../
 import { FIXTURE_COINS, DEFAULT_SWAP_MODE } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+
+import { checkingLast, lastMayLand } from "../trade/trade-settlement.ts";
 import type { WalletCoinView } from "./coin-model";
 import type { TradeAsk } from "./SwapForm";
 
@@ -14,6 +17,7 @@ Object.defineProperty(dom.document, "oninput", { value: null, writable: true, co
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
 const { SwapForm, SWAP_SUCCESS_MS } = await import("./SwapForm");
 const pressTrade = async (button: HTMLButtonElement, client: ReturnType<typeof createTestQueryClient>) => {
   await act(async () => { button.focus(); button.click(); });
@@ -26,7 +30,7 @@ const { TokenPickerBody } = await import("./TokenPicker");
 const { HeldBalanceProvider, useHeldCoin } = await import("#web/components/launchpad/trade/held-balance.tsx");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
 
-for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
+for (const ending of ["reset", "dismiss", "unmount"] as const) {
   test(`a confirmed swap settles on the button: ${ending}`, async () => {
     const inCoin = { ...FIXTURE_COINS[1]!, atoms: 100000000000n };
     const outCoin = FIXTURE_COINS[0]!;
@@ -54,7 +58,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
             trades += 1;
             asks.push(ask);
             if (ending === "reset" && trades === 1) return { status: "fee_required", feeMist: "1000" };
-            return { status: ending === "pending" ? "pending" : "traded" };
+            return { status: "traded" };
           },
         }} />;
     }
@@ -73,28 +77,23 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
         assert.equal(button.textContent, "Swap");
         assert.match(container.textContent!, /Network fee/);
         await pressTrade(button, client);
-        assert.equal(asks[1]!.acceptFee, true);
+        assert.equal(asks[1]!.maxFeeMist, "2000000");
       }
       assert.equal(resets, 0);
-      if (ending === "pending") {
-        assert.doesNotMatch(button.textContent ?? "", /Successful/);
-        assert.equal(container.querySelector('[role="status"]')!.textContent, "");
-      } else {
-        assert.equal(button.textContent, "Successful");
-        assert.equal(button.getAttribute("aria-disabled"), "true");
-        assert.equal(button.getAttribute("aria-busy"), null);
-        assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "100");
-        assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
-        assert.equal(container.querySelector<HTMLButtonElement>("[data-flip]")!.disabled, true);
-        assert.equal(container.querySelector('[role="status"]')!.textContent, "Successful");
-        await act(async () => button.click());
-        assert.equal(trades, ending === "reset" ? 2 : 1, "success cannot submit a second swap");
-        if (ending === "reset") {
-          const output = container.querySelector("[data-out]")!.textContent;
-          balance = 0n;
-          await render();
-          assert.equal(container.querySelector("[data-out]")!.textContent, output, "a Max swap keeps its confirmed quote after balances refresh");
-        }
+      assert.equal(button.textContent, "Successful");
+      assert.equal(button.getAttribute("aria-disabled"), "true");
+      assert.equal(button.getAttribute("aria-busy"), null);
+      assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "100");
+      assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
+      assert.equal(container.querySelector<HTMLButtonElement>("[data-flip]")!.disabled, true);
+      assert.equal(container.querySelector('[role="status"]')!.textContent, "Successful");
+      await act(async () => button.click());
+      assert.equal(trades, ending === "reset" ? 2 : 1, "success cannot submit a second swap");
+      if (ending === "reset") {
+        const output = container.querySelector("[data-out]")!.textContent;
+        balance = 0n;
+        await render();
+        assert.equal(container.querySelector("[data-out]")!.textContent, output, "a Max swap keeps its confirmed quote after balances refresh");
       }
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, SWAP_SUCCESS_MS - 500)); });
       assert.equal(resets, 0, "success stays visible for the full pause");
@@ -127,7 +126,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
         assert.equal(trades, 3, "the open form can submit another swap");
         assert.notEqual(asks[2]!.quote.quote_id, asks[1]!.quote.quote_id, "a new swap fetches a fresh quote even for the same amount");
         assert.notEqual(asks[2]!.idempotencyKey, asks[1]!.idempotencyKey);
-        assert.equal(asks[2]!.acceptFee, false, "fee approval does not carry into the next swap");
+        assert.equal(asks[2]!.maxFeeMist, null, "fee approval does not carry into the next swap");
       }
     } finally {
       if (!unmounted) await act(async () => root.unmount());
@@ -354,7 +353,7 @@ test("after the trader's own trade the form reports a balance only once it has r
   }
 });
 
-test("a rejected trade releases the busy controls and asks the person to check their wallet", async () => {
+test("a trade that broke before it was sent releases the controls, says so and can be pressed again", async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -378,8 +377,8 @@ test("a rejected trade releases the busy controls and asks the person to check t
     assert.equal(isOff(button), false);
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.equal(button.textContent, "Can’t trade right now", "the line above says what failed");
-    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Check your wallet before retrying/);
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Nothing was sent/);
+    assert.equal(isOff(button), false);
     assert.equal(button.getAttribute("aria-busy"), null);
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, false);
   } finally {
@@ -684,7 +683,7 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
         walletDraft={{ address: "0x1", amount: "12" }}
         wallet={open ? { status: "ready", address: "0x1", fee: "sponsored", coins: FIXTURE_COINS } : { status: "loading" }}
         trading={{ signedIn: true, walletAddress: open ? "0x1" : null, onSignIn: () => undefined, listCoins: async () => [],
-          requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending" }) }}
+          requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "pending", digest: null }) }}
         onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
     </SocialViewerProvider>,
   )));
@@ -703,58 +702,92 @@ test("a resumed inline ticket retains its edited amount across wallet loading wi
   assert.equal(input().value, "", "a consumed draft cannot replay on switching back");
 });
 
-for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening"], ["failed", "reopening"], ["confirmed", "reopening"], ["traded", "reopening"], ["confirmed", "the shell"]] as const) test(`a docked trade is checked for settlement without sending twice (${outcome}, found by ${found})`, async () => {
+type SentSwap = Readonly<{ button: HTMLButtonElement; container: HTMLElement; client: ReturnType<typeof createTestQueryClient>; trades: () => number; input: () => HTMLInputElement; emptied: () => boolean; settle: (end: "confirmed" | "failed") => void }>;
+
+/** A docked form after one swap: filled (`sent: null`), or sent that long ago with no answer yet. */
+async function sentSwap({ sent }: Readonly<{ sent: number | null }>, then: (swap: SentSwap) => Promise<void>): Promise<void> {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
+  const walletAddress = normalizeSuiAddress("0x5e11");
+  const digest = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
   const container = dom.document.createElement("div");
   dom.document.body.appendChild(container);
   const root = createRoot(container);
   const client = createTestQueryClient();
   let trades = 0;
-  let closed = false;
+  let emptied = false;
+  let now: "pending" | "confirmed" | "failed" = "pending";
+  let here = true;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => Response.json({ address: walletAddress, coin_type: new URL(String(input), "https://blast.test").searchParams.get("balance_coin"), atoms: "900000000000", as_of_ms: Date.now() });
   const dock = { applied: { current: null }, restore: () => undefined };
-  let reset = false;
   try {
-    const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <SwapForm active={active} persistent dock={dock}
+    await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => "fixture"}><SwapForm active persistent dock={dock}
       inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
-      onField={next => { reset = next.typed === ""; }} detail={false} onDetail={() => undefined}
+      onField={next => { emptied = next.typed === ""; }} detail={false} onDetail={() => undefined}
       onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => {
+      trading={{ signedIn: true, walletAddress, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }),
+        look: (place) => lookForOpenTrades(place, async () => now, () => here, () => {}),
+        trade: async () => {
           trades += 1;
-          if (outcome === "traded") return { status: "traded" };
-          if (outcome === "unknown") return { status: "pending" };
-          return { status: "pending", recheck: async () => closed ? outcome : "pending" };
+          if (sent === null || trades > 1) return { status: "traded" };
+          keepOpenTrade({ coin: inCoin.coinType, address: walletAddress }, { digest, side: "sell", sponsored: true, tapped: true }, Date.now() - sent);
+          leaveOpenTrade(digest);
+          return { status: "pending", digest };
         } }}
-    />)));
-    await render(true);
+    /></SocialViewerProvider>)));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
-    if (outcome === "traded") {
-      assert.equal(button.getAttribute("aria-disabled"), "true");
-      assert.equal(button.textContent, "Successful");
-    } else {
-      assert.equal(isOff(button), true);
-      assert.equal(button.textContent, "Swapping…");
-      assert.equal(container.querySelector('section [role="status"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
-      assert.doesNotMatch(container.textContent!, /Successful/);
-    }
-    await act(async () => button.click());
-    assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
-    if (found === "reopening") await render(false);
-    closed = true;
-    if (found === "reopening") await render(true);
-    else await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
-    assert.equal(trades, 1);
-    const unresolved = outcome === "pending" || outcome === "unknown";
-    assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, unresolved);
-    assert.equal(reset, !unresolved);
+    await then({ button, container, client, trades: () => trades, input: () => container.querySelector<HTMLInputElement>("input")!, emptied: () => emptied, settle: (end) => { now = end; } });
   } finally {
+    here = false;
+    globalThis.fetch = originalFetch;
     await act(async () => root.unmount());
+    dropOpenTrade({ coin: inCoin.coinType, address: walletAddress }, digest);
     client.clear();
     container.remove();
   }
+}
+
+test("a filled swap says so, and a press on it sends nothing", async () => {
+  await sentSwap({ sent: null }, async ({ button, trades, input }) => {
+    assert.equal(button.getAttribute("aria-disabled"), "true");
+    assert.equal(button.textContent, "Successful");
+    await act(async () => button.click());
+    assert.equal(input().disabled, true);
+    assert.equal(trades(), 1);
+  });
+});
+
+for (const end of ["confirmed", "failed"] as const) test(`a swap still on its way keeps its amount and holds its button until Sui says how it ended (${end})`, async () => {
+  await sentSwap({ sent: 5_000 }, async ({ button, trades, input, emptied, settle }) => {
+    assert.equal(emptied(), false);
+    assert.equal(isOff(button), true);
+    assert.equal(button.textContent, checkingLast("swap"));
+    assert.equal(input().disabled, true);
+    await act(async () => button.click());
+    assert.equal(trades(), 1);
+    settle(end);
+    await act(async () => { await waitFor(() => !isOff(button), "the button is free again", 6_000); });
+    assert.equal(input().disabled, false);
+    assert.equal(emptied(), true, "the next swap starts from an empty form");
+    assert.doesNotMatch(button.textContent!, /twice/);
+    assert.equal(trades(), 1, "the wait ends without a trade");
+  });
+});
+
+test("a swap nobody can say the end of may still go through: the next one goes out on a second press only", async () => {
+  await sentSwap({ sent: 40_000 }, async ({ button, trades, container, client }) => {
+    await act(async () => { await waitFor(() => !isOff(button), "the form does not wait for ever", 6_000); });
+    assert.ok(container.textContent!.includes(lastMayLand("swap")));
+    await act(async () => button.click());
+    assert.equal(trades(), 1, "the first press only asks");
+    assert.match(button.textContent!, /You may swap twice\. Confirm swap/);
+    await pressTrade(button, client);
+    assert.equal(trades(), 2);
+  });
 });
 
 

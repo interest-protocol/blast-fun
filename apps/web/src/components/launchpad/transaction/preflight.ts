@@ -1,6 +1,7 @@
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { safeErrorCode, diagnosticMessage } from "#web/lib/errors.ts";
-import { isGasBalanceError } from "#web/lib/sui-signing.ts";
+import { walletFeeAsk } from "#web/components/social/trade/trade-settlement.ts";
+import { gasOf, isGasBalanceError } from "#web/lib/sui-signing.ts";
 import {
   defineBlastDeployment,
   evaluateProtocolAccess,
@@ -69,6 +70,14 @@ export type ActionContext<Input> = Readonly<{
   input: Input;
 }>;
 
+export type PreparedTransaction = Readonly<{
+  transaction: Transaction;
+  reservationId?: string;
+  expiresAtMs?: number;
+  /** The wallet pays a fee that the form said Blast pays: the most its trader agreed to, 0 before they were asked. */
+  maxFeeMist?: bigint;
+}>;
+
 /** The simulated transaction, with its events, as `checkSimulation` receives it. */
 export type SimulatedTransaction = Pick<SuiClientTypes.Transaction<{ events: true }>, "digest" | "status" | "events">;
 
@@ -99,11 +108,13 @@ export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   /** The SDK-built transaction. The preflight sets its sender to the signer. */
   build(fresh: Fresh, context: ActionContext<Input>): Transaction;
   /** Optional: prepares exact sponsored bytes before simulation. */
-  prepare?(transaction: Transaction, fresh: Fresh, context: ActionContext<Input>): Promise<Readonly<{ transaction: Transaction; reservationId?: string; expiresAtMs?: number }>>;
+  prepare?(transaction: Transaction, fresh: Fresh, context: ActionContext<Input>): Promise<PreparedTransaction>;
   /** Optional: refuses a simulation that succeeded but is not the reviewed action (it throws with the reason). */
   checkSimulation?(simulated: SimulatedTransaction, fresh: Fresh, context: ActionContext<Input>): void;
   /** Optional: when the reviewed quote stops being signable, in ms since the Unix epoch. */
   expiresAtMs?(fresh: Fresh): number | undefined;
+  /** Optional: a signed transaction is about to leave. What was prepared for it is never used again: a later answer about it could not tell the two apart. */
+  sending?(): void;
   completion: CompletionExpectation;
   /** Optional: the completion evidence for this review's transaction; `completion` otherwise. */
   completionFor?(fresh: Fresh, context: ActionContext<Input>): CompletionExpectation;
@@ -310,9 +321,14 @@ export async function runFreshPreflight<Input, Fresh>({
       "Blast could not build this transaction. Nothing was signed. Try again shortly.",
       () => adapter.build(value, context),
     );
-    const prepared: { transaction: Transaction; reservationId?: string; expiresAtMs?: number } = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
+    const prepared: PreparedTransaction = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
       () => adapter.prepare?.(transaction, value, context) ?? { transaction });
     const { bytes: transactionBytes, simulated } = await simulate(chain.client, prepared.transaction, signer.address, deployment);
+    const { budget } = gasOf(transactionBytes);
+    if (prepared.maxFeeMist !== undefined && budget > prepared.maxFeeMist) {
+      const { block } = new Blocked("simulation", "wallet-pays-fee", walletFeeAsk(budget.toString()));
+      return { deployment, completion: null, outcome: { status: "blocked", block: { ...block, maxFeeMist: budget } } };
+    }
     if (adapter.checkSimulation) {
       const check = adapter.checkSimulation;
       await guarded(

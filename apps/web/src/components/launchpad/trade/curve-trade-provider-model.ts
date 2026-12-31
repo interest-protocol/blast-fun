@@ -6,7 +6,8 @@ import { track } from "@vercel/analytics";
 import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/launchpad-telemetry/client.ts";
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
-import { followTrade, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { ANSWER_MS, followTrade, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { SIGNING_MS, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
 import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
 
 import type { LaunchpadChain } from "../transaction/preflight";
@@ -16,7 +17,7 @@ import { readCompletedTrade, withRoutedPayment, type CompletedTrade } from "./co
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 
 import { completionDiagnostics, createCurveDiagnosticsReporter, curveDiagnostics, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
-import { dropOpenTrade, keepOpenTrade, leaveOpenTrade } from "./open-trade";
+import { dropOpenTrade, keepOpenTrade, lateOpenTrade, leaveOpenTrade, openTradeAge, refuseRepeat, type Place } from "./open-trade";
 import { commitSignedBuy, reportCompletedBuy, signingPrivySession } from "./outcomes";
 
 /** Curve diagnostics through the site's analytics: closed lists only, never blocking. */
@@ -37,13 +38,28 @@ export function unresolvedTrade<Input = CurveTradeInput>(
   return null;
 }
 
-/** The forms of these controllers have gone. A trade of theirs with no known end is left for the next form of the coin. */
+/** The controllers whose forms have gone, and what each one has on its way. */
+const left = new WeakSet<ActionController<CurveTradeInput>>();
+const onItsWay = new WeakMap<ActionController<CurveTradeInput>, string>();
+
+/** The forms of these controllers have gone. A trade of theirs with no known end, also one still being sent, is told by the next form of the coin. */
 export function leaveTrades(controllers: Controllers): void {
-  for (const { getState } of [controllers.buy, controllers.sell]) {
-    const state = getState();
-    if (state.phase === "ambiguous") leaveOpenTrade(state.digest);
+  for (const controller of [controllers.buy, controllers.sell]) {
+    left.add(controller);
+    const digest = onItsWay.get(controller);
+    if (digest === undefined) continue;
+    if (controller.getState().phase === "ambiguous") leaveOpenTrade(digest);
+    else lateOpenTrade(digest);
   }
 }
+
+/** React runs effects twice while developing: the forms are here after all. */
+export function returnToTrades(controllers: Controllers): void {
+  left.delete(controllers.buy);
+  left.delete(controllers.sell);
+}
+
+const LIMITS = { prepareMs: STEP_MS, signMs: SIGNING_MS, sendMs: ANSWER_MS, knownMs: LOST_ANSWER_MS };
 
 export type Controllers = Readonly<Record<TradeDirection, ActionController<CurveTradeInput>>>;
 
@@ -61,6 +77,7 @@ export function createCurveTradeControllers({
   chain,
   signers,
   launchId,
+  coinType,
   commitOutcome = commitSignedOutcome,
   captureReceipt,
 }: Readonly<{
@@ -68,12 +85,14 @@ export function createCurveTradeControllers({
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
+  /** The launch's coin, once the curve was read: its pool's forms look for the trade too, if this one completes the curve. */
+  coinType?: () => string | undefined;
   commitOutcome?: (outcome: OutcomeReport) => void;
   captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner, controller: ActionController<CurveTradeInput>) => ReturnType<CaptureReceipt>;
 }>): Controllers {
   const create = (direction: TradeDirection) => {
     const commit = direction === "buy" ? commitSignedBuy(commitOutcome) : null;
-    let sent: Readonly<{ digest: string; address: string }> | null = null;
+    let sent: Readonly<{ digest: string; places: readonly Place[] }> | null = null;
     const controller: ActionController<CurveTradeInput> = createActionController({
       canSubmit: () => canSubmit?.(direction) !== false,
       adapter: curveTradeAdapter(direction),
@@ -81,22 +100,33 @@ export function createCurveTradeControllers({
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
       restart: freshTrade,
+      limits: LIMITS,
       captureReceipt: (signer) => captureReceipt?.(direction, signer, controller),
+      checkOpen: (address, { beside }) => refuseRepeat({ coin: launchId, address }, direction, beside),
       onSigned: (signed) => {
         const { digest, review } = signed;
-        sent = { digest, address: review.signer.address };
-        keepOpenTrade({ launchId, address: sent.address }, { digest, side: direction, sponsored: review.sponsorReservationId !== undefined });
+        const { address } = review.signer;
+        const trade = { digest, side: direction, sponsored: review.sponsorReservationId !== undefined };
+        const pool = coinType?.();
+        sent = { digest, places: [launchId, ...(pool ? [pool] : [])].map((coin) => ({ coin, address })) };
+        keepOpenTrade(sent.places[0]!, trade);
+        // Only a form of the launch says how it ended.
+        for (const place of sent.places.slice(1)) keepOpenTrade(place, { ...trade, tapped: true });
+        onItsWay.set(controller, digest);
+        if (left.has(controller)) lateOpenTrade(digest);
         commit?.(signed);
       },
     });
     controller.subscribe(() => {
       const { phase } = controller.getState();
+      if (sent && phase === "ambiguous") lateOpenTrade(sent.digest);
       if (!sent || (phase !== "succeeded" && phase !== "failed" && phase !== "editing")) return;
-      const { digest, address } = sent;
+      const { digest, places } = sent;
       sent = null;
+      onItsWay.delete(controller);
       // Free again with no answer: the trade stays open.
       if (phase === "editing") leaveOpenTrade(digest);
-      else dropOpenTrade({ launchId, address }, digest);
+      else for (const place of places) dropOpenTrade(place, digest, phase === "failed" ? "failed" : "confirmed");
     });
     return controller;
   };
@@ -115,11 +145,11 @@ export function signatureOwner() {
 }
 
 /**
- * Looks for a trade Sui did not show in time, also after its form closed; the controller then says how it ended. After
- * half a minute, or once `wanted` says the trader is no longer here, the form is free again: the trade itself stays
+ * Looks for a trade Sui did not show in time, also after its form closed; the controller then says how it ended. Half a
+ * minute after it was sent, or once `wanted` says the trader is no longer here, the form is free again: the trade itself stays
  * open in this browser, and `onLeftOpen` goes on looking, whether a form is there or not.
  */
-export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, digest: string, wanted: () => boolean, onLeftOpen: () => void): void {
+export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, { digest, place }: Readonly<{ digest: string; place: Place }>, wanted: () => boolean, onLeftOpen: () => void): void {
   const waiting = () => {
     const now = controller.getState();
     return (now.phase === "ambiguous" || now.phase === "reconciling") && now.digest === digest;
@@ -135,7 +165,7 @@ export function followPendingTrade(client: ClientWithCoreApi, controller: Action
   void followTrade(async () => {
     if (await readTradeSettlement(client, digest) !== "pending") controller.recheck();
     return "pending";
-  }, () => wanted() && waiting(), LOST_ANSWER_MS).then(() => {
+  }, () => wanted() && waiting(), LOST_ANSWER_MS - openTradeAge(place, digest)).then(() => {
     // A look that is under way ends first.
     stop = controller.subscribe(free);
     free();

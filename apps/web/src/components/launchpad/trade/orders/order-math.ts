@@ -185,6 +185,9 @@ export function swapEstimate(amount: bigint, pay: Readonly<{ decimals: number; p
   return Number.isFinite(quote) ? BigInt(Math.floor(quote * 10 ** market.quoteDecimals)) : null;
 }
 
+/** The least a swap may be quoted at after it was shown to bring `shown`: a price that moves by itself asks nothing within the slippage. */
+export const leastAgreed = (shown: bigint) => (shown * BigInt(10_000 - SWAP_SLIPPAGE_BPS)) / 10_000n;
+
 /** The least a swap of `amount` brings: the wallet-price estimate less the swap's slippage and Blast's fee. Null without both prices. */
 export function swapFloor(amount: bigint, pay: Readonly<{ decimals: number; price?: number | null }>, market: Pick<OrderMarket, "quoteUsd" | "quoteDecimals">, feeBps: number): bigint | null {
   const estimate = swapEstimate(amount, pay, market);
