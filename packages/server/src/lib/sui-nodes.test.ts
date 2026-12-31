@@ -6,7 +6,7 @@ import { GrpcTypes } from "@mysten/sui/grpc";
 import { toBase58 } from "@mysten/sui/utils";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 
-import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 
@@ -191,7 +191,13 @@ test("the public node written without its port is the same node", async () => {
   assert.equal(asked, 1);
 });
 
-test("the API can say how many separate nodes it asks", () => {
+test("the API can say how many separate nodes it asks", (t) => {
+  // Bun runs every file in one process: the others find their own config again.
+  const others = takeProcessSingleton("runtimeConfig");
+  t.after(() => {
+    takeProcessSingleton("runtimeConfig");
+    if (others !== undefined) processSingleton("runtimeConfig", () => others);
+  });
   const config = processSingleton<{ suiNodeUrl: string }>("runtimeConfig", () => ({ suiNodeUrl: "https://provider.test/key" }));
   assert.equal(signatureNodeCount(), 2);
   for (const suiNodeUrl of [SUI_MAINNET_GRPC_URL, "https://fullnode.mainnet.sui.io", "https://fullnode.mainnet.sui.io/"]) {
