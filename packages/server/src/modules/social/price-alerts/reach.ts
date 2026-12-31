@@ -10,6 +10,9 @@ export type JudgedAlert = Pick<PriceAlertPut, "unit" | "direction" | "level"> & 
 /** A trade as recorded: its price in quote atoms per coin atom, and what one whole quote coin was worth in dollars when it was made. */
 export type AlertTrade = Readonly<{ timestampMs: number; price: string | null; quoteUsd?: string | null }>;
 
+/** Whether two numbers are too close for a comparison of their floats to be sure. */
+const isClose = (left: number, right: number) => Math.abs(left - right) <= 1e-9 * Math.max(left, right);
+
 /**
  * Holds alerts on one coin against its trades, which come page by page, the pages in any order and each newest first.
  *
@@ -18,17 +21,17 @@ export type AlertTrade = Readonly<{ timestampMs: number; price: string | null; q
  * that the engine gave no dollar rate, or one of zero, reaches no level in dollars. A market cap is one fixed price from the
  * moment it was set: burns and unlocks since then do not move it.
  *
- * What it costs: in each page an alert is compared once with a trade that misses its level and at most once with one that
- * reaches it, and with those from before its time, which one page of all has. `price-alerts.ts` in the contracts has the
- * limits that keep this small.
+ * What it costs: the levels are sorted once. For each trade a search in them tells how many it reaches, and only that compares
+ * exact numbers, a dozen times or so. The rest compares whole numbers: which of a page's trades is the first for an alert.
  */
 export function createJudge(alerts: readonly JudgedAlert[], { decimals, quoteDecimals }: Readonly<{ decimals: number; quoteDecimals: number }>) {
   const groups = [...Map.groupBy(alerts, ({ unit, direction }) => `${unit === "price_quote"} ${direction}`).values()].map((group) => {
     const { unit, direction } = group[0]!;
-    // The levels a price reaches first come first, so the first one it misses ends the search.
     const way = direction === "above" ? 1 : -1;
-    const waiting = group.map((alert) => ({ alert, level: exactDecimal(alert.level)!, coins: exactDecimal(alert.coin_count)! }));
-    return { inQuote: unit === "price_quote", way, waiting: waiting.toSorted((left, right) => way * compareExact(multiplyExact(left.level, right.coins), multiplyExact(right.level, left.coins))) };
+    // The levels that a price reaches first come first, so it reaches all up to one of them.
+    const levels = group.map((alert) => ({ alert, level: exactDecimal(alert.level)!, coins: exactDecimal(alert.coin_count)!, about: Number(alert.level) / Number(alert.coin_count) }))
+      .toSorted((left, right) => way * (isClose(left.about, right.about) ? compareExact(multiplyExact(left.level, right.coins), multiplyExact(right.level, left.coins)) : left.about - right.about));
+    return { inQuote: unit === "price_quote", way, levels };
   });
   const reached = new Map<string, number>();
 
@@ -40,17 +43,26 @@ export function createJudge(alerts: readonly JudgedAlert[], { decimals, quoteDec
     return { quote, usd: rate?.n ? multiplyExact(quote, rate) : null };
   }
 
+  /** How many of a group's levels a price reaches: that many from the first. */
+  function reachOf({ way, levels }: (typeof groups)[number], price: Exact | null): number {
+    if (!price) return 0;
+    let [low, high] = [0, levels.length];
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      const { level, coins } = levels[middle]!;
+      if (way * compareExact(multiplyExact(price, coins), level) >= 0) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
   /** Holds one group against the trades of a page, the oldest first: the first that reaches a level settles it for this page. */
-  function hold({ inQuote, way, waiting }: (typeof groups)[number], trades: readonly (Readonly<{ at: number }> & ReturnType<typeof pricesOf>)[]): void {
-    let open = waiting.filter(({ alert }) => alert.armedMs <= trades.at(-1)!.at);
-    for (const { at, quote, usd } of trades) {
-      const price = inQuote ? quote : usd;
-      const missed = price ? open.findIndex(({ level, coins }) => way * compareExact(multiplyExact(price, coins), level) < 0) : 0;
-      const past = missed < 0 ? open : open.slice(0, missed);
-      const early = past.filter(({ alert }) => at < alert.armedMs);
-      if (early.length === past.length) continue;
-      for (const { alert } of past) if (at >= alert.armedMs) reached.set(alert.alertId, Math.min(at, reached.get(alert.alertId) ?? Infinity));
-      open = early.concat(open.slice(past.length));
+  function hold(group: (typeof groups)[number], trades: readonly (Readonly<{ at: number }> & ReturnType<typeof pricesOf>)[]): void {
+    const reaches = trades.map(({ at, quote, usd }) => ({ at, count: reachOf(group, group.inQuote ? quote : usd) })).filter(({ count }) => count);
+    const most = reaches.reduce((highest, { count }) => Math.max(highest, count), 0);
+    for (const [index, { alert }] of group.levels.slice(0, most).entries()) {
+      const first = reaches.find(({ at, count }) => at >= alert.armedMs && index < count);
+      if (first) reached.set(alert.alertId, Math.min(first.at, reached.get(alert.alertId) ?? Infinity));
     }
   }
 

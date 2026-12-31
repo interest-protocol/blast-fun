@@ -73,6 +73,17 @@ test("the same is found whatever size the pages have and whatever order they com
   }
 });
 
+test("levels that are a hair apart are told apart, whatever number of coins each was set at", () => {
+  // The n-th waits for n * 10^-20 SUI above 1, which no float can tell from 1, in no order.
+  const alerts = Array.from({ length: 40 }, (_, index) => (index * 7) % 40).map((n) => {
+    const coins = BigInt(1 + (n % 3));
+    return waiting({ alertId: String(n), level: `${coins}.${String(coins * BigInt(n)).padStart(20, "0")}`, coin_count: String(coins) });
+  });
+  const reached = (direction: "above" | "below") => judge(alerts.map((alert) => ({ ...alert, direction })), [trade(1, `1000.${"17".padStart(17, "0")}`)]).filter(({ reachedMs }) => reachedMs).map(({ alert }) => Number(alert.alertId)).toSorted((left, right) => left - right);
+  assert.deepEqual(reached("above"), Array.from({ length: 18 }, (_, n) => n));
+  assert.deepEqual(reached("below"), Array.from({ length: 23 }, (_, n) => 17 + n));
+});
+
 test("many levels on one coin are each reached at their own time", () => {
   const alerts = Array.from({ length: 6 }, (_, index) => waiting({ alertId: String(index), direction: index % 2 ? "below" : "above", level: String(index + 1) }));
   assert.deepEqual(judge(alerts, [trade(1, "2500"), trade(2, "3500"), trade(3, "1500"), trade(4, "5500")]).map(({ reachedMs }) => reachedMs), [1, 3, 2, 1, 4, 1]);

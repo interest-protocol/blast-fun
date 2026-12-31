@@ -40,7 +40,7 @@ export const PRICE_ALERT_PATH = "/api/social/me/price-alerts/:alert_id" satisfie
 export const PRICE_ALERT_LIMIT = 50;
 /**
  * Alerts that everyone together can have waiting on one coin (`price_alert_coin_limit`). It keeps a check of the coin small:
- * that holds up to 4,000 trades in pages of 200 against all of them, which takes about a million comparisons at worst.
+ * that sorts them once and holds up to 4,000 trades against them, as measured in PR #1893.
  */
 export const PRICE_ALERT_COIN_LIMIT = 5_000;
 /**
