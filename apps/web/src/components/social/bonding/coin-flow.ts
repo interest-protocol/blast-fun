@@ -2,16 +2,19 @@ import { useEffectEvent, useLayoutEffect } from "react";
 
 import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
 import { rememberShellPref, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { JOIN_HOLD_MS, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { JOIN_HOLD_MS, type LiveCoinStats, type LiveWindow } from "#web/components/launchpad/coin/live-coin.ts";
+import { sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { useServingClock } from "#web/components/social/prices/day-open.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
+import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
 /**
  * One rule for every figure of the block: a window shows one answer of the server as it is. Its counts, dollars, bar and
  * move are all of that answer, a figure the answer lacks is a dash, and nothing is worked out or added here. The line
- * always says the time the answer was counted to, for its figures and for the dashes once it has outlived the window: the
- * server does not send a quiet coin's windows again as time passes, and the page cannot tell quiet from cut off.
+ * always says the time the answer was counted to, for its figures and for the dashes once it has outlived the window: a
+ * launch's windows are not sent again once its last day is empty, and an older server sends them with a trade alone, so
+ * the page cannot tell quiet from cut off.
  */
 
 const MINUTE = 60_000;
@@ -45,18 +48,39 @@ function dollarsOf({ buys, sells, boughtUsd, soldUsd, buyers, sellers, ownRates 
   };
 }
 
+type Counted = Pick<LiveCoinStats, "windows" | "asOfMs" | "lifecycle">;
+
 /** One window of the coin's stream message: dashes when the message does not have it, or has outlived it. */
-function streamedWindow(window: FlowWindow, { windows, asOfMs, lifecycle }: LiveCoinStats, now: number, quote: string): FlowReading {
+function streamedWindow(window: FlowWindow, { windows, asOfMs, lifecycle }: Counted, now: number, quote: string): FlowReading {
   const sent = windows[window];
   const asOf = countedAt(asOfMs, now);
   if (sent.buys === null || sent.sells === null || now - asOfMs > WINDOW_MS[window]) return { ...NOT_KNOWN, asOf };
-  return { move: sent.changeBps, trades: { buys: sent.buys, sells: sent.sells }, dollars: dollarsOf(sent, lifecycle === "live", quote), unpriced: sent.unpriced, asOf };
+  return { move: sent.changeBps, trades: { buys: sent.buys, sells: sent.sells }, dollars: dollarsOf(sent, lifecycle === "live", quote), unpriced: sent.unpriced ?? undefined, asOf };
 }
 
 /** The DEXes' own count of a listed coin's day: no dollars and no move. */
 function countedDay(day: HomeCoin["dex_swaps"], now: number): FlowReading {
   if (!day?.sides) return { trades: null };
   return { trades: now - day.to_ms > WINDOW_MS["24h"] ? null : { buys: day.sides.buys, sells: day.sides.sells }, asOf: countedAt(day.to_ms, now) };
+}
+
+/** The coin's own answer that nobody traded it in the last day, and when that was. */
+export type QuietDay = Readonly<{ checkpoint: number; atMs: number }>;
+export function quietDay(read: CoinPage["coin"]): QuietDay | null {
+  const { checkpoint = null, timestampMs: atMs = null } = read.provenance ?? {};
+  return sectionData(read)?.stats.day.trades === 0 && checkpoint !== null && atMs !== null ? { checkpoint, atMs } : null;
+}
+
+const NO_TRADES: LiveWindow = { buyers: null, sellers: null, buys: 0, sells: 0, trades: 0, volumeUsd: null, boughtUsd: "0", soldUsd: "0", ownRates: true, unpriced: 0, changeBps: null };
+/** A day without a trade is four windows without one. */
+const quietWindows = ({ atMs }: QuietDay): Counted => ({ windows: { "5m": NO_TRADES, "1h": NO_TRADES, "6h": NO_TRADES, "24h": NO_TRADES }, asOfMs: atMs, lifecycle: null });
+
+const hasWindows = (stats: LiveCoinStats | null): stats is LiveCoinStats => stats !== null && FLOW_WINDOWS.some((window) => stats.windows[window].buys !== null);
+
+/** The answer the four windows are of: the message, or a launch's own newer answer that its day was empty, for which no message comes. */
+function newestWindows({ stats, quiet }: Pick<Known, "stats" | "quiet">): Counted | null {
+  if (hasWindows(stats) && stats.checkpoint >= (quiet?.checkpoint ?? 0)) return stats;
+  return quiet ? quietWindows(quiet) : null;
 }
 
 type Known = Readonly<{
@@ -66,14 +90,17 @@ type Known = Readonly<{
   quote: string;
   /** The DEXes' own count of a listed coin's day: it stands alone until the message has windows. */
   day?: HomeCoin["dex_swaps"];
+  /** A launch's own answer that its last day had no trade. */
+  quiet?: QuietDay | null;
   /** The first answer is still on its way. */
   waiting?: boolean;
 }>;
 
 /** The windows to draw. */
-export function flowOf({ stats, quote, day, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
-  if (stats && now !== null && FLOW_WINDOWS.some((window) => stats.windows[window].buys !== null)) {
-    const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, stats, now, quote)]));
+export function flowOf({ stats, quote, day, quiet, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
+  const counted = newestWindows({ stats, quiet });
+  if (counted && now !== null) {
+    const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, now, quote)]));
     // A day the message lacks, or has outlived, is the DEXes' own where they count one, with its own time.
     return day?.sides && !windows["24h"]!.trades ? { ...windows, "24h": { move: null, ...countedDay(day, now) } } : windows;
   }
@@ -85,9 +112,10 @@ export function flowOf({ stats, quote, day, waiting = false, now }: Known & Read
 /**
  * Whether the block has a place at all. A server that sends the windows sends them as the page joins its stream, and one
  * that does not would leave dashes over the ticket. So the first answer of this visit decides for the next: the block
- * never comes or goes over a ticket someone is reading. Every server sending them makes `coinFlow` true from the start.
+ * never comes or goes over a ticket someone is reading. Null decides nothing: a launch without a trade has its zeros from
+ * every server. Every server sending the windows makes `coinFlow` true from the start.
  */
-function useFlowPlace(known: boolean) {
+function useFlowPlace(known: boolean | null) {
   const seen = useEffectEvent(() => known);
   useLayoutEffect(() => {
     let decided: boolean | null = null;
@@ -95,7 +123,7 @@ function useFlowPlace(known: boolean) {
       // A page nobody looks at has not joined.
       if (document.visibilityState === "hidden") return;
       decided = seen();
-      rememberShellPref("coinFlow", decided);
+      if (decided !== null) rememberShellPref("coinFlow", decided);
     }, JOIN_HOLD_MS);
     return () => {
       window.clearTimeout(timer);
@@ -108,6 +136,6 @@ function useFlowPlace(known: boolean) {
 /** What `CoinFlow` draws, from what the page already hears and reads. */
 export function useCoinFlow(known: Known): CoinFlowModel {
   const model = flowOf({ ...known, now: useServingClock(true) });
-  useFlowPlace(FLOW_WINDOWS.some((window) => model[window]?.trades));
+  useFlowPlace(known.quiet && !hasWindows(known.stats) ? null : FLOW_WINDOWS.some((window) => model[window]?.trades));
   return model;
 }

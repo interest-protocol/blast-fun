@@ -161,7 +161,10 @@ const coinStatsFlowSchema = z.object({
   volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count,
   net_quote_flow: decimal, buyers: count, sellers: count, buy_quote: decimal, sell_quote: decimal,
   change_bps: signedAtomicSchema.max(80).nullable(),
-  /** Listed coins and graduated presales only: each side in dollars of each trade's own time, and how many trades had no price. */
+  /**
+   * blast-infra#451: each side in dollars of each trade's own time, null when one of the side's trades has no price, and
+   * how many trades have none. `volume_usd` is without those. Absent from an older server, which is unknown and not 0.
+   */
   buy_usd: decimal.optional().catch(undefined), sell_usd: decimal.optional().catch(undefined), unpriced: count.optional().catch(undefined),
   /**
    * blast-infra#323, `5m` only: each minute with a trade in the window, oldest first. Each drops once the clock

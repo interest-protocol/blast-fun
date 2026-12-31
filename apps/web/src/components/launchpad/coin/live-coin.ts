@@ -21,13 +21,14 @@ export type LiveWindow = Readonly<{
   buys: number | null;
   sells: number | null;
   trades: number | null;
+  /** Of the priced trades alone: a total only where `unpriced` is 0. */
   volumeUsd: string | null;
-  /** What wallets paid in and took out, in dollars: of the quote coin's price at the message, or with `ownRates` of each trade's own time. */
+  /** What wallets paid in and took out, in dollars: of the quote coin's price at the message, or with `ownRates` of each trade's own time. Null for a side with a trade nobody priced. */
   boughtUsd: string | null;
   soldUsd: string | null;
   ownRates: boolean;
-  /** How many of the trades have no price, which the dollars leave out. */
-  unpriced: number;
+  /** How many of the trades have no price; null when the server does not say. */
+  unpriced: number | null;
   /** The move over the window in basis points. */
   changeBps: number | null;
 }>;
@@ -116,19 +117,23 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   /** The frame's own window type, so a field the reader adds needs no second declaration here. */
   const quoteDecimals = frame.quote_decimals == null ? null : Number(frame.quote_decimals);
   const inUsd = (atoms: string | null | undefined) => quoteValueUsd(exactAtoms(atoms, quoteDecimals), frame.quote_usd);
-  const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => ({
-    buyers: window?.buyers ?? null,
-    sellers: window?.sellers ?? null,
-    buys: window?.buys ?? null,
-    sells: window?.sells ?? null,
-    trades: window?.trades ?? null,
-    volumeUsd: window?.volume_usd ?? null,
-    boughtUsd: window?.buy_usd ?? inUsd(window?.buy_quote),
-    soldUsd: window?.sell_usd ?? inUsd(window?.sell_quote),
-    ownRates: window?.buy_usd != null || window?.sell_usd != null,
-    unpriced: window?.unpriced ?? 0,
-    changeBps: bpsOrNull(window?.change_bps),
-  });
+  const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => {
+    // The two sides are of one rule: the quote coin's one price serves only a server that sends neither in dollars.
+    const ownRates = window?.buy_usd !== undefined || window?.sell_usd !== undefined;
+    return {
+      buyers: window?.buyers ?? null,
+      sellers: window?.sellers ?? null,
+      buys: window?.buys ?? null,
+      sells: window?.sells ?? null,
+      trades: window?.trades ?? null,
+      volumeUsd: window?.volume_usd ?? null,
+      boughtUsd: (ownRates ? window?.buy_usd : inUsd(window?.buy_quote)) ?? null,
+      soldUsd: (ownRates ? window?.sell_usd : inUsd(window?.sell_quote)) ?? null,
+      ownRates,
+      unpriced: window?.unpriced ?? null,
+      changeBps: bpsOrNull(window?.change_bps),
+    };
+  };
   const windows = frame.windows ?? null;
   const health = frame.health ?? null;
   const holderRead = frameHolders(frame);
