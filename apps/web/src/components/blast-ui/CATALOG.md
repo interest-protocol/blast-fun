@@ -2215,6 +2215,7 @@ The filters a list has on, over its rows: a press turns one off.
 | --- | --- | --- |
 | `filters-on` | One filter on | both |
 | `filters-on-many` | Every filter on: they wrap | both |
+| `filters-on-not-applied` | One the server refused | both |
 
 ### HeldNews
 

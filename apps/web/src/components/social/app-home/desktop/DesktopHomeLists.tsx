@@ -55,7 +55,7 @@ import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import { useCoinBuy, useQuickBuyState, type HomeController } from "../use-home-controller";
-import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, headerPress, shownRows, tableChange, UNBACKED_FIELDS, type HeaderSortColumn } from "./desktop-home-model";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, headerPress, popoverNames, shownRows, tableChange, UNBACKED_FIELDS, type HeaderSortColumn } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
@@ -67,7 +67,7 @@ import { rankedBy, useRankedList, type ListRead } from "../use-ranked-list";
 import type { Portfolio } from "../portfolio/use-portfolio";
 import { FollowingEmpty, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
 import type { LaunchSelection } from "../LaunchFilters";
-import { useFilteredLaunches } from "../use-filtered-launches";
+import { useFilteredLaunches, useFilteredRead } from "../use-filtered-launches";
 import { useFollowingColumn, usePositionsColumn } from "./use-column-list.ts";
 import { laneFiltersOn, passesTrendingFilter } from "../tab-filters";
 import styles from "./DesktopHome.module.css";
@@ -226,6 +226,15 @@ const LANE_LOOKAHEAD_PX = 144;
 function LaunchesEnd({ className, more, onMore, shown, marginPx }: Pick<ListEndProps, "more" | "onMore" | "shown" | "marginPx"> & { className?: string }) {
   const end = useEndReached(more ? onMore : null, shown, marginPx);
   return more ? <div aria-hidden="true" className={clsx(styles.launchesEnd, className)} ref={end} /> : null;
+}
+
+/** The grid's Filters, in the tabs row: the open lane's own, as its title opens them in the list. */
+export function GridFilters({ home, open, onOpenChange }: Readonly<{ home: HomeController; open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const { choices, lane } = home;
+  const { notApplied } = useFilteredRead(choices);
+  return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} lane={lane} notApplied={popoverNames(notApplied(lane))}
+    onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
+    onOpenChange={onOpenChange} open={open} place="tabs" />;
 }
 
 /** Show a wallet or Following result once, keeping the filters for each stage accessible. A list among the columns has its own. */
@@ -425,10 +434,10 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
     const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
       <div className={clsx("gc-tabs", styles.laneSwitch)}>{laneSelector(lane, APP_HOME_COLUMNS)}</div>
-      <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(lane, home.choice(lane), (next) => home.setChoice(lane, next))} />
+      <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(lane, home.choice(lane), (next) => home.setChoice(lane, next), status.notApplied)} />
       {personal.notice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
+        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} partly={status.partly} stale={status.stale} />
       {state === "rows" ? <PaidPlaces keys={paidKeys}>
         <HeldNews news={ranks[lane].news} />
         <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: ranks[lane].controls }}>{cards}</DesktopCoinGrid>
@@ -467,7 +476,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
             <DesktopLane
               loading={personal.waiting || (!rows.length && !status.current && !status.failed)}
               empty={<LaneEmpty column={column} home={home} personal={personal} shared={boardEmpty} status={status} />}
-              filters={<LaneFiltersPopover filter={laneFilterOf(column, home.choice(column))} hidden={UNBACKED_FIELDS[column]} lane={column}
+              filters={<LaneFiltersPopover filter={laneFilterOf(column, home.choice(column))} hidden={UNBACKED_FIELDS[column]} lane={column} notApplied={popoverNames(status.notApplied)}
                 onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
                 onOpenChange={(opens) => {
                   // Keep the filter trigger visible if the board switches to one lane while it is open.
@@ -475,11 +484,11 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
                   setFiltersOpen(opens ? column : null);
                 }}
                 open={filtersOpen === column} place="lane" />}
-              filtersOn={laneFiltersOn(column, home.choice(column), (next) => home.setChoice(column, next))}
+              filtersOn={laneFiltersOn(column, home.choice(column), (next) => home.setChoice(column, next), status.notApplied)}
               lane={column}
               pick={pick}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
+                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} partly={status.partly} stale={status.stale} />}
             >
               {rows.length ? <><HeldNews news={ranks[column].news} /><RankMotion {...rank(column, rows)} {...ranks[column].controls}>
                 {rowsOf(column, "list", rows).map((node, index) => {

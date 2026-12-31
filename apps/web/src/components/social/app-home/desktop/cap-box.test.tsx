@@ -17,7 +17,7 @@ const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DesktopLane, LaneFiltersPopover } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx");
 const { NO_CHOICE } = await import("../app-home-model.ts");
-const { laneFilterOf, nextLaneChoice } = await import("./desktop-home-model.ts");
+const { laneFilterOf, nextLaneChoice, popoverNames } = await import("./desktop-home-model.ts");
 
 type Choice = typeof NO_CHOICE;
 const saved: { choice: Choice } = { choice: NO_CHOICE };
@@ -134,5 +134,15 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   await act(async () => reset.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
   assert.equal(box().value, "");
   assert.deepEqual(saved.choice.rows, {});
+  await act(async () => root.unmount());
+});
+
+test("a filter the rows do not go by says so in the popover", async () => {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<LaneFiltersPopover filter={{ liquidity: 1_000, age: 60, verified: true }} lane="new" notApplied={popoverNames(new Set(["liq", "mc", "known"]))}
+    onFilterChange={() => undefined} onOpenChange={() => undefined} open place="tabs" />));
+  const names = [...window.document.querySelectorAll('.k-flabel, .flt-t')].map((label) => label.textContent).filter((name) => /Launched|Market|Liquidity|Verified/.test(name!));
+  assert.deepEqual(names.sort(), ["Launched within", "Liquidity, not applied", "Market cap, not applied", "Verified, not applied"]);
   await act(async () => root.unmount());
 });

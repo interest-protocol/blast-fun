@@ -327,7 +327,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     });
   };
   const pick = (row: Extract<SearchRow, { kind: "presale" | "person" }>) => {
-    setRecents((now) => rememberRecent(storage(), now, row.pick));
+    if (row.kind === "presale") setRecents((now) => rememberRecent(storage(), now, row.presale.name));
     close();
   };
   const fill = (term: string) => {

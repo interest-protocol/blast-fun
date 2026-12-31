@@ -32,7 +32,6 @@ import {
 
 import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { WEEK_TRADERS_PATH, weekTradersSchema, type WeekTraders } from "@blast/core/modules/social/contracts/week-traders.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
 import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
@@ -82,17 +81,6 @@ export function fetchHomePage(query: HomeQuery, cursor: string | null, signal?: 
   const path = socialHomePath({ ...query, cursor });
   return readHomeJson<HomeCoinsPage>(marketDetails ? withHomeDiscoverDetails(path) : path, "The coins", homeCoinsPageReadSchema, signal);
 }
-
-/** The server works the week's profits out every quarter of an hour. */
-const WEEK_TRADERS_MS = 15 * 60_000;
-
-/** Who made the most in the last seven days, of who shares it: one answer for everybody. */
-export const weekTradersQuery = () => queryOptions({
-  queryKey: queryKeys.home.weekTraders,
-  queryFn: ({ signal }) => readHomeJson<WeekTraders>(WEEK_TRADERS_PATH, "The traders", weekTradersSchema, signal),
-  staleTime: WEEK_TRADERS_MS,
-  refetchInterval: WEEK_TRADERS_MS,
-});
 
 /** How long the test-sale lookup may take before the rows waiting on it show unfiltered. */
 const SALE_LOOKUP_MS = 3_000;

@@ -14,6 +14,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuRadioGroup, KitMenuRadioItem, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
+import { filterName } from "../filter-name.ts";
 import { FiltersOn, type FilterOn } from "../FiltersOn.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { COLUMN_WORD, isStage, LAUNCH_COLUMNS, type ColumnList, type LaunchColumn } from "../launch-columns.ts";
@@ -51,6 +52,7 @@ export type DesktopLaneFilter = Readonly<{
 }>;
 
 export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume" | "liquidity" | "top10Max" | "lastTrade";
+export type LaneFilterName = ChipField | "marketCap" | "verified";
 type FilterGroup = Readonly<{ field: ChipField; label: string; options: readonly (readonly [number, string])[] }> | "marketCap";
 
 /** Each lane filters on what it is for, in the board's order. */
@@ -173,6 +175,8 @@ export type LaneFiltersPopoverProps = Readonly<{
   onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
   /** Filter rows the screen cannot apply: left out of the popover. */
   hidden?: readonly ChipField[];
+  /** The filters picked but not applied: each says so in its name. */
+  notApplied?: ReadonlySet<LaneFilterName>;
   /** Controlled, so one lane's popover is open at a time. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -184,7 +188,7 @@ export type LaneFiltersPopoverProps = Readonly<{
 }>;
 
 /** A lane's Filters button and popover: the same filters from the lane's title or the tabs row. */
-export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], open, onOpenChange, place }: LaneFiltersPopoverProps) {
+export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], notApplied, open, onOpenChange, place }: LaneFiltersPopoverProps) {
   const title = COLUMN_WORD[lane];
   const on = isFilterOn(filter);
   const label = `Filters for ${title}${on ? ", on" : ""}`;
@@ -195,7 +199,7 @@ export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], 
           ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><SlidersIcon /></IconButton>
           : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><SlidersIcon /></IconButton>} />
         <KitPopoverPopup aria-label={`Filters for ${title}`} className={clsx(kitSlots.lanePopup, styles.panel)}>
-          <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
+          <LaneFilters filter={filter} hidden={hidden} lane={lane} notApplied={notApplied} on={on} onChange={onFilterChange} />
         </KitPopoverPopup>
       </KitPopover>
     </div>
@@ -207,14 +211,15 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
   return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
 }
 
-type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: LaneFiltersPopoverProps["onFilterChange"] }>;
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; notApplied?: ReadonlySet<LaneFilterName>; on: boolean; onChange: LaneFiltersPopoverProps["onFilterChange"] }>;
 
 /** Input that puts outside text in the box at once. An IME's commit ("insertFromComposition") is typing. */
 const PASTE_INPUT = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
 
 /** The popover's body: preset chips (press again to clear), the market cap range and Verified. */
-function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
+function LaneFilters({ lane, filter, hidden, notApplied, on, onChange }: LaneFiltersProps) {
   const id = useId();
+  const named = (name: LaneFilterName, label: string) => filterName(label, notApplied?.has(name));
   // What the trader is typing in a market cap box: kept as typed ("1.", "10004") while the box has
   // focus, since the saved filter reads it back in short ("1", "10K"). Leaving the box shows the filter.
   const [typing, setTyping] = useState<Partial<Record<CapBox, string>>>({});
@@ -255,7 +260,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         if (group === "marketCap") {
           return (
             <div className="lane-fg" key="mc">
-              <span className="k-flabel" id={`${id}-mc`}>Market cap</span>
+              <span className="k-flabel" id={`${id}-mc`}>{named("marketCap", "Market cap")}</span>
               <div aria-labelledby={`${id}-mc`} className="lane-mc" role="group">
                 <FieldBox element="div" num size="sm">
                   <span>$</span>
@@ -274,7 +279,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         const labelId = `${id}-${group.field}`;
         return (
           <div className="lane-fg" key={group.field}>
-            <span className="k-flabel" id={labelId}>{group.label}</span>
+            <span className="k-flabel" id={labelId}>{named(group.field, group.label)}</span>
             <div aria-labelledby={labelId} className="lane-chips" role="group">
               {group.options.map(([value, label]) => {
                 const pressed = filter[group.field] === value;
@@ -287,7 +292,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         );
       })}
       <div className="flt-ver">
-        <span><span className="flt-t" id={`${id}-ver`}>Verified</span></span>
+        <span><span className="flt-t" id={`${id}-ver`}>{named("verified", "Verified")}</span></span>
         <Switch aria-labelledby={`${id}-ver`} checked={filter.verified ?? false} onCheckedChange={(verified) => set({ verified })} />
       </div>
       <div className={clsx("k-actions", styles.actions)}>

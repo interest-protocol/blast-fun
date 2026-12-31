@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { personName } from "@blast/core/lib/format.ts";
@@ -8,14 +7,13 @@ import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow
 import { SidePanels } from "#web/components/blast-ui/blocks/home/desktop/SidePanels.tsx";
 import { LEADERBOARD_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { weekTradersQuery } from "../../coin-home/home-client.ts";
 import { PostFollow } from "../../post/PostFollow.tsx";
 import type { Board } from "../app-home-live.ts";
 import type { Portfolio } from "../portfolio/use-portfolio.tsx";
 import type { HomeTickerTrade } from "../use-home-board.ts";
 import { useShownTrades, useViewers } from "../use-shown-trades.ts";
+import { useWeekTraders } from "./use-week-traders.ts";
 import { yourCoins } from "./your-coins.ts";
 
 type Side = Readonly<{
@@ -55,7 +53,7 @@ const TRADERS_SHOWN = 8;
 
 /** The same side on the Theses tab, whose feed already has the trades: who made the most in seven days, to follow. */
 export function ThesesSide({ portfolio, guest, on, onHide, signIn }: Side) {
-  const { data, isPending } = useQuery({ ...weekTradersQuery(), enabled: on }, useAppQueryClient());
+  const { data, isPending } = useWeekTraders(on);
   const rows = data?.traders.slice(0, TRADERS_SHOWN).map(({ actor, pnl_usd }) => ({
     key: actor.callsign, name: personName(actor), src: actor.avatar_url, href: profilePath(actor.callsign), profit: readableUsd(pnl_usd),
     follow: guest ? <CoinFollow callsign={actor.callsign} following={false} onToggle={signIn} /> : <PostFollow callsign={actor.callsign} persistent />,

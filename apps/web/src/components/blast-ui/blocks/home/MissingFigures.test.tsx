@@ -1163,6 +1163,12 @@ test("filtering out the leader or holding a slot keeps the paid coin's source ra
   await render(second, first, false);
   assert.equal(container.querySelector("[data-list-row]"), held);
   assert.deepEqual(ranks(), ["2", "1"], "a stationary click target is not a stationary rank");
+  await render(first, second, true);
+  assert.equal(container.querySelector("[data-list-row]"), held);
+  assert.deepEqual(ranks(), ["", "2"], "a row a filter left out has no rank, though the unfiltered order still has it first");
+  assert.doesNotMatch(renderToStaticMarkup(<PaidTrending until={new Map()} nowMs={nowMs} sourceRanks={new Map([[BOARD_NEW[0]!.key, 1]])}>
+    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" trending={{ blast: true }} quickBuy={null} onQuickBuy={() => {}} />
+  </PaidTrending>), /#1/, "nor on a phone");
 });
 
 test("coin preview groups matching history and trade amounts apart from holder snapshots", async (t) => {

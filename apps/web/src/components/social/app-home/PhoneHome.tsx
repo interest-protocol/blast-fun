@@ -356,7 +356,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     return {
       key: column,
       label: LANE_WORD[column],
-      top: <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(column, choices[column], (next) => home.setChoice(column, next))} />,
+      top: <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(column, choices[column], (next) => home.setChoice(column, next), filtered.status(column).notApplied)} />,
       empty: column === lane && rows?.length === 0 && status.current && !status.failed
         ? <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} /> : null,
       rows: rows?.length ? <RankMotion
@@ -417,6 +417,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
       marketCap={{ bounds: choice.rows, onChange: (rows) => choose({ ...choice, rows }) }}
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
+      notApplied={status.notApplied}
       verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
     ticker={ticker}
@@ -424,7 +425,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     <span className="vh" ref={announcement} role="status" />
     <div>{personal.notice}</div>
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-      hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
+      hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} partly={status.partly} stale={status.stale} />
     {personal.failed ? <div>{retry}</div> : <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
       <HeldNews news={ranks[lane].news} />
       <PhoneListCard
@@ -624,8 +625,10 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
   motionVersion?: number;
 }>) {
   const { rows: shown, controls, inactive, anchor, news } = useRankHold(rows, homeCoinKey, rankGroup, { read });
+  // Its place now, also while the rows wait under a finger. A row that left the list has none.
+  const places = new Map(rows.map((row, index) => [homeCoinKey(row), index + 1]));
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
-  function content(row: TrendingCoin, key: string, rank: number) {
+  function content(row: TrendingCoin, key: string, rank: number | undefined) {
     if (!("activity" in row)) {
       return <PhoneCoinRow coin={rankedHomeCoinView(row, nowMs)} detailsPending trending={{ rank, blast: false }} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
@@ -640,10 +643,10 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
       pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? nothing : onBuy, standout: standouts.get(key),
     });
   }
-  const nodes = shown.map((row, index) => {
+  const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     return <div data-list-row={key} data-stat={observe ? statKey(row.coin_type) : undefined}
-      ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key, index + 1)}</div>;
+      ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key, places.get(key))}</div>;
   });
   return <><HeldNews news={news} /><PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     empty: !shown.length && !empty ? settledEmpty : null,

@@ -53,8 +53,8 @@ export type PhoneCoinRowProps = Readonly<{
   bought?: number;
   /** A row that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
   enter?: number;
-  /** Only the Trending list and its Following filter show ranks and aligned activity. */
-  trending?: Readonly<{ rank: number; blast: boolean; byHolders?: boolean }>;
+  /** Only the Trending list and its Following filter show ranks and aligned activity. A coin that left the list has no rank. */
+  trending?: Readonly<{ rank?: number; blast: boolean; byHolders?: boolean }>;
   detailsPending?: boolean;
   pinned?: boolean;
   /** Sell beside the bolt, as on the grid card; the row shows it only while the trader holds the coin. */

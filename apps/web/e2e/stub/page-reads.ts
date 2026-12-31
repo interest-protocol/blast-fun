@@ -12,7 +12,7 @@ import { SOCIAL_REWARDS_PATH, socialRewardsResponseSchema } from "@blast/core/mo
 import { routedHistorySchema, routedTradesSchema } from "@blast/core/modules/social/contracts/routed-trades.ts";
 import { socialWalletPageSchema } from "@blast/core/modules/social/contracts/wallet-page.ts";
 import { walletTradesSchema } from "@blast/core/modules/social/contracts/wallet-trades.ts";
-import { weekTradersSchema } from "@blast/core/modules/social/contracts/week-traders.ts";
+import { WEEK_TRADERS_PATH, weekTradersSchema } from "@blast/core/modules/social/contracts/week-traders.ts";
 import { SOCIAL_WATCHLIST_PATH, socialWatchlistPageSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { VestingDetail } from "@blast/core/modules/vesting/model.ts";
@@ -109,11 +109,14 @@ export const pageRoutes: Route[] = [
     },
   },
   {
-    method: "GET", path: "/api/social/home/traders", handle: ({ url }) => url.searchParams.get("window") === "7d" ? json(checked(weekTradersSchema, {
+    method: "GET", path: WEEK_TRADERS_PATH, handle: () => json(checked(weekTradersSchema, {
       window: "7d", as_of_ms: Date.now(), traders: WEEK_TRADERS.map(([callsign, display_name, pnl_usd]) => ({
         actor: { type: "account", callsign, display_name, avatar_url: null, x_handle: null, path: `/@${callsign}`, verified: callsign === "mika" }, followers: 0, pnl_usd,
       })),
-    })) : json(checked(homeTradersPageSchema, {
+    })),
+  },
+  {
+    method: "GET", path: "/api/social/home/traders", handle: ({ url }) => json(checked(homeTradersPageSchema, {
       window: url.searchParams.get("window") ?? "24h", clock_ms: Date.now(), traders: [], as_of: asOf(), search: url.searchParams.get("q") ?? "",
       page: Number(url.searchParams.get("page") ?? 1), limit: Number(url.searchParams.get("limit") ?? 25), total: 0, global_total: 0,
     })),
