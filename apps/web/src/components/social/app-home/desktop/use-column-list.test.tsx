@@ -30,7 +30,7 @@ async function open(t: TestContext, positions: ReadonlySet<string> | "unavailabl
   let now!: ReturnType<typeof usePositionsColumn>;
   function Column() {
     const tradeHistory = useHomeTradeHistory();
-    now = usePositionsColumn({ nowMs: Date.now(), tradeHistory, portfolio: { positions, positionOwner: "0xme", positionPresales: new Map(), coins: null } });
+    now = usePositionsColumn({ nowMs: Date.now(), tradeHistory, portfolio: { positions, positionOwner: "0xme", positionPresales: new Map(), heldOf: () => ({ usd: null, worth: "", gain: null }) } });
     return null;
   }
   const root = createRoot(document.body.appendChild(document.createElement("div")));

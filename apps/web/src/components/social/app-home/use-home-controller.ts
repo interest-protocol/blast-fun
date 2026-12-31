@@ -10,7 +10,7 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
+import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlyMap<string, number>; bought: ReadonlyMap<string, number> }>;
@@ -159,6 +159,9 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     headerSort: prefs.headerSort,
     /** A List header press: its list or chip (Movers, Most holders, Market cap) or its own sort, never both. */
     setHeaderSort: (press: Readonly<{ sort?: string; headerSort: string | null }>) => update((now) => ({ ...now, ...press })),
+    /** Whose trades the side panel's Live lists; null until the reader picked. */
+    live: prefs.live ?? null,
+    setLive: (live: LiveBy) => update((now) => ({ ...now, live })),
     table: prefs.table ?? null,
     setTable: (press: Readonly<{ table: OwnColumns | null; headerSort: string | null }>) => update((now) => ({ ...now, table: press.table ?? undefined, headerSort: press.headerSort })),
     trendingWindow: prefs.trendingWindow,

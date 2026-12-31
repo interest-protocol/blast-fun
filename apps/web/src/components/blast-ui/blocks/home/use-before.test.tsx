@@ -21,7 +21,7 @@ test("each written change rolls from the figure before it, and another timeframe
   const root = createRoot(document.createElement("div"));
   t.after(() => act(() => root.unmount()));
   const show = async (marketCap: string, change: string, changePeriod = "24 hours") => {
-    await act(async () => root.render(<Row change={{ text: change }} changePeriod={changePeriod} marketCap={marketCap} />));
+    await act(async () => root.render(<Row change={{ text: change, dir: "up" }} changePeriod={changePeriod} marketCap={marketCap} />));
     return before;
   };
   assert.deepEqual(await show("$4K", "+1.0%"), { tick: 0 }, "nothing before the first");

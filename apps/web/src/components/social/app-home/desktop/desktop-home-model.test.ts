@@ -21,6 +21,7 @@ import {
   cashCoinOf,
   desktopBuyOf,
   balanceFigures,
+  heldFigures,
   HEADER_SORTS,
   headerOfSort,
   hotkeyTarget,
@@ -275,6 +276,14 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.notEqual(hidden.value, shown.value);
   assert.deepEqual(portfolioCoinOf({ ...COIN, pnl_usd: "-10.00", pnl_multiple: "0.9000" }, false).gain, { amount: "$10.00", dir: "down", pct: "−10.0%" });
   assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "");
+});
+
+test("a coin in Positions shows what it is worth and the gain, never a figure nobody knows", () => {
+  assert.deepEqual(heldFigures(COIN, false), { usd: 1234.5, worth: "$1,235", gain: { dir: "up", text: "+$434.50" } });
+  assert.deepEqual(heldFigures({ ...COIN, pnl_usd: "-10.00", pnl_multiple: "0.9000" }, false).gain, { dir: "down", text: "\u2212$10.00" });
+  assert.deepEqual(heldFigures({ ...COIN, basis_usd: null, pnl_usd: null, pnl_multiple: null }, false), { usd: 1234.5, worth: "$1,235", gain: null }, "its cost is unknown");
+  assert.deepEqual(heldFigures(COIN, true), { usd: 1234.5, worth: "\u2022\u2022\u2022\u2022", gain: null }, "hidden balances");
+  for (const unknown of [null, { ...COIN, value_usd: null }]) assert.deepEqual(heldFigures(unknown, false), { usd: null, worth: "", gain: null });
 });
 
 test("rounded dollars or a rounded multiple keep the direction of a small return", () => {

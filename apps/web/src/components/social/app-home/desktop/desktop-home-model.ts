@@ -13,6 +13,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import type { ChipField, DesktopLaneFilter, LaneFilterName } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import type { HeldFigures } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
@@ -394,6 +395,24 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     ...(gain || (!hidden && value === null && !neverBought(coin)) ? {} : { gainMissing: gainMissingOf(coin, hidden) }),
     buy: { label: `Buy ${identity.name}` },
   };
+}
+
+/** The viewer's own figures on a coin's row in their positions, and what orders the rows; `usd` is null while nobody can say. */
+export type Held = HeldFigures & Readonly<{ usd: number | null }>;
+
+/** A coin the wallet read does not list (any more): its row shows neither figure, never the market's in their place. */
+const UNKNOWN: Held = { usd: null, worth: "", gain: null };
+
+const SIGN = { up: "+", down: MINUS, flat: "" } as const;
+
+/** `expired`: its price is too old to show. What it was worth still orders the row, so no row moves for that alone. */
+export function heldFigures(coin: PortfolioCoin | null, hidden: boolean, expired = false): Held {
+  const usd = coin && holdingUsd(coin);
+  if (coin === null || usd === null) return UNKNOWN;
+  if (expired) return { ...UNKNOWN, usd };
+  if (hidden) return { usd, worth: HIDDEN_AMOUNT, gain: null };
+  const gain = coinGain(coin);
+  return { usd, worth: gainValue(usd), gain: gain && { dir: gain.dir, text: `${SIGN[gain.dir]}${gain.amount}` } };
 }
 
 /** Cash uses the same coin type for the page, the wallet return and Swap. */

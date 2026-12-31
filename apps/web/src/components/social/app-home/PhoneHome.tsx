@@ -13,7 +13,7 @@ import { phoneHomeLanes } from "#web/lib/live-stream/home-start.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import type { Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { HeldFigures, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { ANY, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -43,7 +43,7 @@ import { usePaidLanes, usePaidMarks } from "./use-paid-lanes";
 import { usePersonalLanes } from "./use-personal-lanes";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
-import { followedOrder, followingColumn } from "./app-home-following";
+import { byOwnWorth, followedOrder, followingColumn } from "./app-home-following";
 import { statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, followingWindow, LANE_WORD, liveFigures, NO_CHOICE, NO_TAB_FILTER, type LaneChoice, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow,
@@ -51,7 +51,7 @@ import {
 import { ageRow, laneFiltersOn, passesTrendingFilter, trendingFiltersOn, withAge, withRange } from "./tab-filters";
 import { useTrendingFreshness } from "./use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry";
-import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameWrittenRow } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, listStandouts, ownFigures, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameWrittenRow } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   chipSort, positionsWorth, rankedListOf, rowBuy, rowSell, trendingRows,
@@ -267,6 +267,8 @@ type RowContext = Readonly<{
   pop: TradePop | null;
   trending?: PhoneCoinRowProps["trending"];
   standout?: Standouts;
+  /** The viewer's own figures, in a list of their positions. */
+  held?: HeldFigures;
   pinned?: boolean;
   /** The row's or card's Sell; it shows only while the trader holds the coin. */
   quickSell?: QuickSellControl;
@@ -278,9 +280,9 @@ function coinNode(row: AppHomeCoin, context: RowContext) {
   return <PhoneBuyCoin key={homeCoinKey(row)} row={row} {...context} />;
 }
 
-const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, trending, quickSell, pinned, onBuy, standout }: RowContext & Readonly<{ row: AppHomeCoin }>) {
+const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, trending, quickSell, pinned, onBuy, standout, held }: RowContext & Readonly<{ row: AppHomeCoin }>) {
   const { busy, bought } = useCoinBuy(quickBuys, homeCoinKey(row));
-  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout });
+  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, held });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: quickBuyPill(buy) } as const;
   return view === "grid"
@@ -380,7 +382,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
           const sell = rowSell(buy) ? quickSell(row) : undefined;
           return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
-            column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
+            column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index], held: personal.heldOf && ownFigures(personal.heldOf(row.coin_type), false),
             buy, quickBuys: home.quickBuys,
             pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: nothing } : sell,
             pop: pops.get(key) ?? null, onBuy: inactive ? nothing : tap,
@@ -576,8 +578,10 @@ function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balanc
   const order = `${read.name}:${window}:${sort}:${JSON.stringify(filter.ranges)}`;
   const { want, onMore } = useListed(order);
   const { figuresOf, feedLive, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs, tradeHistory });
-  const figure = (row: AppHomeCoin, by: string) => followedFigure(row, figuresOf(row), by, window, nowMs);
   const ranked = rankedListOf(sort);
+  // What theirs is worth takes the market cap's place, and is the list's own order.
+  const heldOf = own.positions ? holdings.heldOf : undefined;
+  const figure = (row: AppHomeCoin, by: string) => heldOf && byOwnWorth(by) ? heldOf(row.coin_type).usd : followedFigure(row, figuresOf(row), by, window, nowMs);
   const kept = read.all.filter((row) => passesTrendingFilter(filter, row, figuresOf, nowMs));
   const ordered = ranked ? rankedBy(kept, (row) => figure(row, ranked)) : followedOrder(kept, sort, figure);
   const why = read.state === "rows" || read.state === "loading" || read.state === "failed" ? null : read.state;
@@ -586,7 +590,7 @@ function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balanc
     {why ? <PersonalListEmpty missing={read.missing} onAll={onAll} why={why} /> : <ListCard
       settledEmpty={read.state === "rows" ? <TrendingEmpty filtered home={home} /> : null}
       empty={read.state === "failed" ? <PersonalListFailed name={read.name} error={read.error} /> : null}
-      figuresOf={figuresOf} observe={observe} heading={read.name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
+      figuresOf={figuresOf} heldOf={heldOf} observe={observe} heading={read.name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
       rankGroup={`own:${read.callsign}:${order}`} read={{ whole: !read.pending, size: want }} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
@@ -602,12 +606,14 @@ function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balanc
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs, trading, balances, quickSell, onBuy, loading, empty, settledEmpty, more, rankGroup, read, motionVersion = 0 }: Readonly<{
+function ListCard({ heading, rows, observe, figuresOf, heldOf, window, pops, home, nowMs, trading, balances, quickSell, onBuy, loading, empty, settledEmpty, more, rankGroup, read, motionVersion = 0 }: Readonly<{
   quickSell: TabProps["quickSell"];
   heading: string;
   observe?: ReturnType<typeof useRowFigures>["observe"];
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
+  /** The coins are the viewer's: their rows show what theirs are worth. */
+  heldOf?: Holdings["heldOf"];
   /** Rank moves only within the selected timeframe. */
   window: TrendingWindow;
   pops: ReadonlyMap<string, TradePop>;
@@ -640,7 +646,7 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
       trending: { rank, blast: row.launch_id !== null || row.presale_id !== null, byHolders: rankedListOf(home.sort) === "mostHeld" },
       pinned: anchor?.key === key, quickSell: inactive.has(key) && sell ? { ...sell, onSell: nothing } : sell,
       buy, quickBuys: home.quickBuys,
-      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? nothing : onBuy, standout: standouts.get(key),
+      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? nothing : onBuy, standout: standouts.get(key), held: heldOf && ownFigures(heldOf(row.coin_type), rankedListOf(home.sort) === "gainers"),
     });
   }
   const nodes = shown.map((row) => {

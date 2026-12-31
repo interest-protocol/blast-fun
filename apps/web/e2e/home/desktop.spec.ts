@@ -137,8 +137,8 @@ test("desktop: Launches reserves three columns from the first visible frame on r
 });
 
 test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
-  // Signed in, because a guest has no dock to measure. Without the side panels, which take their width from the board.
-  const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true, theme: "light", cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: false })) } });
+  // Signed in, because a guest has no dock to measure.
+  const { page, row } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true, theme: "light" });
   await row("MOON").waitFor();
   await page.locator("[data-shell-dock]").waitFor();
   const panel = page.getByRole("tabpanel", { name: "Launches" });

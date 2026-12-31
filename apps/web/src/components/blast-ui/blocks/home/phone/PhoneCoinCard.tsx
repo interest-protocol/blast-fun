@@ -27,9 +27,9 @@ import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
 import { changeTrend, shownVolume } from "../card-figures.ts";
-import { leadFigure, missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { leadFigure, moveFigure, showsGain, missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { phoneCoinLink, quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
+import { phoneCoinLink, quickBuyLabel, spokenMove, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -94,7 +94,7 @@ function CardTitle({ coin }: { coin: PhoneCoin }) {
 
 function Headline({ coin, before, pop }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; pop?: TradePop | null }>) {
   if (coin.presale) return <SaleHeadline pop={pop} presale={coin.presale} />;
-  return <CardHeadline pop={pop} before={before} change={coin.change} explain marketCap={leadFigure(coin)?.text ?? null} thinCap={coin.thinCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
+  return <CardHeadline pop={pop} before={before} change={moveFigure(coin)} explain marketCap={leadFigure(coin)?.text ?? null} thinCap={coin.thinCap} missing={missingMarketCap(coin)} missingChange={showsGain(coin) ? null : missingChange(coin)} period={showsGain(coin) ? null : coin.changePeriod} tick={before.tick} />;
 }
 
 /** Quick buy and (for a holder) Sell along the card's foot, outside the link. */
@@ -152,7 +152,8 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.age) parts.push(`${coin.age} old`);
   const lead = leadFigure(coin);
   if (lead) parts.push(`${lead.word} ${lead.text}`);
-  if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
+  const move = spokenMove(coin, "in");
+  if (move) parts.push(move);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   const traded = coin.activity?.lastTrade ?? shownVolume(coin.activity);
   if (traded) parts.push(traded.label);

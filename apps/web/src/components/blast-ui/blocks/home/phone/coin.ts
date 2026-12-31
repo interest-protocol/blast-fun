@@ -6,7 +6,7 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
-import type { DesktopCoin, Standouts } from "../desktop/coin.ts";
+import { showsGain, spokenGain, type DesktopCoin, type Standouts } from "../desktop/coin.ts";
 import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
 /**
@@ -68,6 +68,8 @@ export type PhoneCoin = Readonly<{
   statsPending?: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
+  /** Set in a list of the viewer's positions. */
+  held?: DesktopCoin["held"];
   /** A tint the screen picked for the letter tile; otherwise it draws the coin's generated art. */
   tone?: TileTone;
 }>;
@@ -117,6 +119,12 @@ export function quickBuyLabel(setting: PhoneQuickBuy, name: string): string {
 export function spokenChange(change: NonNullable<PhoneCoin["change"]>): string {
   const figure = change.text.replace(/^[+−-]/, "");
   return change.dir === "flat" ? figure : `${change.dir} ${figure}`;
+}
+
+/** The viewer's gain, or the coin's move over what it covers: "up 1.8% over 24 hours". */
+export function spokenMove(coin: Pick<PhoneCoin, "change" | "changePeriod" | "held">, over: "in" | "over"): string | null {
+  if (showsGain(coin)) return spokenGain(coin);
+  return coin.change && `${spokenChange(coin.change)} ${over} ${coin.changePeriod ?? "24 hours"}`;
 }
 
 /** "on X, web, Telegram": the links a coin has, in the board's order. */

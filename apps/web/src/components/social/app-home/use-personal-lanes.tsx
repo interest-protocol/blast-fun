@@ -3,8 +3,9 @@
 import { useMemo } from "react";
 
 import type { AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
+import { byWorth } from "./app-home-following";
 import { statKey } from "./app-home-live";
 import { HomeRetry } from "./HomeRetry";
 import type { LaunchSelection } from "./LaunchFilters";
@@ -14,6 +15,13 @@ import type { HomeLanes, HomeTradeHistory, useHomeBoard } from "./use-home-board
 import { useRowFigures } from "./use-home-rows";
 
 const LOADING: HomeLanes = Object.freeze({ new: [], graduating: [], graduated: [] });
+
+/** With Positions on, each lane goes by the figure its rows show. */
+function inWorthOrder(lanes: HomeLanes, heldOf: LaunchSelection["heldOf"]): HomeLanes {
+  if (!heldOf) return lanes;
+  const order = (rows: HomeLanes[AppHomeColumn]) => rows && byWorth(rows, heldOf);
+  return { new: order(lanes.new), graduating: order(lanes.graduating), graduated: order(lanes.graduated) };
+}
 
 type Board = ReturnType<typeof useHomeBoard>;
 
@@ -58,7 +66,7 @@ export function usePersonalLanes(selection: LaunchSelection, filtered: Readonly<
   return {
     personal, observe,
     // Rows wait for the whole answer, so none moves under the pointer when the rest lands.
-    lanes: loading ? LOADING : withCoinsPastLanes(selection.filter(filtered.lanes), rows, { filters: filtered.filters, stats: live.stats, nowMs }),
+    lanes: loading ? LOADING : inWorthOrder(withCoinsPastLanes(selection.filter(filtered.lanes), rows, { filters: filtered.filters, stats: live.stats, nowMs }), selection.heldOf),
     figuresOf: (coin: AppHomeCoin) => added.has(statKey(coin.coin_type)) ? live.figuresOf(coin) : board.figuresOf(coin),
     pops: rows.length > 0 ? new Map([...board.pops, ...live.pops]) : board.pops,
   };

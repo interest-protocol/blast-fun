@@ -74,12 +74,18 @@ export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ mi
 export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}) });
 const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
 
+/** Whose trades Live lists: everyone's, or the ones by the people and on the coins the viewer follows. */
+export const LIVE_BY = ["all", "following"] as const;
+export type LiveBy = (typeof LIVE_BY)[number];
+
 export type AppHomePrefs = Readonly<{
   focus?: boolean;
   /** The Top 10 strip. Open until the reader closes it, so only a close is kept. */
   top?: boolean;
-  /** The desktop's Your coins and Live panels. Shown until the reader hides them. */
+  /** The desktop's side panel. Closed until the reader opens it, so only an open one is kept. */
   side?: boolean;
+  /** Whose trades that panel's Live lists, once the reader picked. */
+  live?: LiveBy;
   /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
   columns?: readonly LaunchColumn[];
   /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
@@ -249,7 +255,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   return {
     ...(prefs.focus === true && { focus: true }),
     ...(prefs.top === false && { top: false }),
-    ...(prefs.side === false && { side: false }),
+    ...(prefs.side === true && { side: true }),
+    ...livePref(prefs.live),
     ...columnsPref(prefs.columns),
     ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
@@ -270,6 +277,11 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
 }
 
 /** Blast's own order is the default, which the cookie leaves out. */
+const livePref = (value: unknown): Pick<AppHomePrefs, "live"> => {
+  const live = LIVE_BY.find((by) => by === value);
+  return live ? { live } : {};
+};
+
 function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
   const columns = savedColumns(value);
   return columns ? { columns } : {};
@@ -319,7 +331,8 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   return encodeURIComponent(JSON.stringify({
     ...(prefs.focus && { focus: true }),
     ...(prefs.top === false && { top: false }),
-    ...(prefs.side === false && { side: false }),
+    ...(prefs.side === true && { side: true }),
+    ...livePref(prefs.live),
     ...columnsPref(prefs.columns),
     ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,

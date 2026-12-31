@@ -346,7 +346,7 @@
   :global([data-blast-ui]) .auto:not(.bySideStat) { --t-st: minmax(3.75rem, .75fr); }
   :global([data-blast-ui]) .auto:not(.bySideStat) :is(.sideStat, .old[data-side]) { display: none; }
 }
-/* Beside Home's side panels (`use-side-room.ts` has their width) the two shares give their room to the coin's name and
+/* Beside Home's side panel (`use-side-room.ts` has its width) the two shares give their room to the coin's name and
    figures. They stay while the list is sorted by one of them. */
 @media (width >= 82rem) {
   @container (width > 740px) {

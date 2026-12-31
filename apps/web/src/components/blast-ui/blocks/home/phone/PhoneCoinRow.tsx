@@ -24,9 +24,9 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
-import { leadFigure, missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { leadFigure, missingFigureWords, moveFigure, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { phoneCoinLink, quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
+import { phoneCoinLink, quickBuyLabel, spokenMove, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { GlobeIcon, TelegramIcon, XLogo } from "../../../Icons.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import styles from "./PhoneCoinRow.module.css";
@@ -199,7 +199,7 @@ function LineLink({ byHolders, coin, paid, className, enter, pop, rank, factsId,
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (
           <span className="lr-mc">
-            <span className="vh">{coin.marketCap ? "Market cap " : "Price "}</span>
+            <span className="vh">{coin.held ? "Yours worth " : coin.marketCap ? "Market cap " : "Price "}</span>
             <span aria-hidden="true">{marketCap}</span>
             <span className="vh">{leadFigure(coin)?.text}</span>
             <TradeRise pop={pop} />
@@ -233,10 +233,11 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
 function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   const before = useBefore(coin, tradeVisible);
   const lead = leadFigure(coin);
+  const move = moveFigure(coin);
   return {
     // A market cap or rise at the top of its lane is bold (`laneStandouts`).
     marketCap: lead ? <span className={clsx(styles.cap, coin.standout?.marketCap && standout.emphasis)}>{coin.thinCap ? <CautionMark say={coin.thinCap} /> : null}<RollText before={before.marketCap} text={lead.text} tick={before.tick} /></span> : null,
-    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden period={coin.change.period} text={coin.change.text} tick={before.tick} /> : null,
+    change: move ? <Delta before={before.change} className={coin.standout?.change && move.dir === "up" ? standout.emphasis : undefined} digits dir={move.dir} hidden period={move.period} text={move.text} tick={before.tick} /> : null,
   };
 }
 
@@ -259,7 +260,7 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
 function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
   const lead = leadFigure(coin);
-  const change = coin.change ? `${spokenChange(coin.change)} over ${coin.changePeriod ?? "24 hours"}` : null;
+  const change = spokenMove(coin, "over");
   const tail = [...(coin.presale ? [] : missingFigureWords(coin)), showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
     <span className="vh" id={id}>
@@ -276,10 +277,11 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
 /** What the line row says after its market cap: ", 24 hours +3.8%, 2h ago". */
 function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
   const missing = missingFigureWords(coin);
-  if (!coin.change && !coin.age && !missing.length && !coin.thinCap) return null;
+  const move = coin.held?.gain === undefined ? coin.change && `${coin.changePeriod ?? "24 hours"} ${coin.change.text}` : spokenMove(coin, "over");
+  if (!move && !coin.age && !missing.length && !coin.thinCap) return null;
   return (
     <span className="vh" id={id}>
-      {coin.change ? <>, <span>{`${coin.changePeriod ?? "24 hours"} ${coin.change.text}`}</span></> : null}
+      {move ? <>, <span>{move}</span></> : null}
       {missing.length ? <span>{`, ${missing.join(", ")}`}</span> : null}
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
       {coin.thinCap ? <span>{`, ${coin.thinCap}`}</span> : null}

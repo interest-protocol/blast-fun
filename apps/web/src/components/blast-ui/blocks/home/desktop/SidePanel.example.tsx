@@ -1,13 +1,12 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { SidePanelsExample } from "./SidePanels.example.client.tsx";
+import { SidePanelExample } from "./SidePanel.example.client.tsx";
 import type { TradeLineModel } from "../TradeLine.tsx";
-import type { SideCoin } from "./SidePanels.tsx";
 
-const COINS: readonly SideCoin[] = [
-  { key: "a", symbol: "AUG", toneKey: "0xaug::august::AUGUST", href: "#aug", value: "$212.40", gain: { amount: "14.10", dir: "up" } },
-  { key: "s", symbol: "STONE", toneKey: "0xstone::stone::STONE", href: "#stone", value: "$164.80", gain: { amount: "61.90", dir: "up" } },
-  { key: "v", symbol: "VELA", toneKey: "0xvela::vela::VELA", href: "#vela", value: "$117.00", gain: { amount: "9.40", dir: "down" } },
-  { key: "f", symbol: "AVERYLONGTICKERNAME", toneKey: "0xfog::fog::FOG", href: "#fog", value: "$1,117,204.00", gain: null },
+const COINS: readonly TradeLineModel["coin"][] = [
+  { symbol: "AUG", toneKey: "0xaug::august::AUGUST", href: "#aug" },
+  { symbol: "STONE", toneKey: "0xstone::stone::STONE", href: "#stone" },
+  { symbol: "VELA", toneKey: "0xvela::vela::VELA", href: "#vela" },
+  { symbol: "AVERYLONGTICKERNAME", toneKey: "0xfog::fog::FOG", href: "#fog" },
 ];
 
 const who = (name: string) => ({ name, toneKey: name, href: `#${name}` });
@@ -27,39 +26,32 @@ const TRADERS = [
 
 const examples: KitExample[] = [
   {
-    id: "side-panels",
-    title: "Your coins above Live",
+    id: "side-panel",
+    title: "Live: everyone's trades as they land",
     frame: "desktop",
     height: 760,
-    render: () => <SidePanelsExample coins={{ rows: COINS, total: "$494.20", more: 3 }} trades={TRADES} />,
+    render: () => <SidePanelExample trades={TRADES} />,
   },
   {
-    id: "side-panels-visitor",
-    title: "Signed out: Live takes the whole side",
-    frame: "desktop",
-    height: 760,
-    render: () => <SidePanelsExample trades={TRADES} />,
-  },
-  {
-    id: "side-panels-loading",
+    id: "side-panel-loading",
     title: "Loading",
     frame: "desktop",
     height: 760,
-    render: () => <SidePanelsExample coins={{ rows: null, total: null, more: 0 }} trades={null} />,
+    render: () => <SidePanelExample trades={null} />,
   },
   {
-    id: "side-panels-empty",
-    title: "No coins yet, and nobody you follow traded",
+    id: "side-panel-empty",
+    title: "Nobody you follow traded",
     frame: "desktop",
     height: 760,
-    render: () => <SidePanelsExample coins={{ rows: [], total: null, more: 0 }} following trades={[]} />,
+    render: () => <SidePanelExample following trades={[]} />,
   },
   {
-    id: "side-panels-traders",
-    title: "Your coins above the week's best traders",
+    id: "side-panel-traders",
+    title: "The Theses tab: the week's best traders",
     frame: "desktop",
     height: 760,
-    render: () => <SidePanelsExample coins={{ rows: COINS, total: "$494.20", more: 3 }} traders={TRADERS} />,
+    render: () => <SidePanelExample traders={TRADERS} />,
   },
 ];
 

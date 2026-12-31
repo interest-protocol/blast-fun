@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
 for (const view of ["list", "grid"] as const) {
@@ -255,7 +256,7 @@ for (const frame of ["desktop", "phone"] as const) {
               !!(buy && buy.left < figures.right && buy.top < figures.bottom && buy.bottom > figures.top),
           };
         });
-        assert.ok(!size.clipped && !size.overlaps, `${symbol} at ${width}px must be fully readable`);
+        assert.ok(!size.clipped && !size.overlaps, `${symbol} at ${width}px must be fully readable: ${JSON.stringify(size)}`);
         assert.ok(size.lines <= (symbol === short ? 1 : symbol === longest ? 3 : 2), `${symbol} wraps to ${size.lines} lines at ${width}px`);
       }
     }
@@ -471,7 +472,7 @@ test("phone: a graduation lights the Graduated button and moves no row", async (
 });
 
 test("desktop: the reader picks Trending's columns and their order, and Reset brings Blast's back", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
+  const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: true })) } });
   const { page } = home;
   await waitForDesktopToolbar(page);
   await page.getByRole("tab", { name: "Trending" }).first().click();
