@@ -17,10 +17,10 @@ import { followingColumn } from "./app-home-following";
 import { liveFigures } from "./app-home-model.ts";
 import { homeCoinView } from "./home-coin-view";
 import type { LiveTrade } from "./live-trades-model.ts";
-import { lastTickerTrade, tickerTrade } from "./phone-home-model.ts";
+import { lastTickerTrade, tickerTrade, type tickerPaid } from "./phone-home-model.ts";
 import { useHomeMarketTicker, useHomeTradeHistory, type SettledTickerTrade } from "./use-home-board.ts";
 import { useKeptTrade } from "./use-kept-trade";
-import { useLastTrade, useSettledTrade } from "./use-last-trade.ts";
+import { useLastTrade, useSettledLine, useSettledTrade } from "./use-last-trade.ts";
 import { usePinnedFor } from "./use-pinned-for.ts";
 import { lastFill, namedFill, useShownName } from "./use-shown-name.ts";
 import { useTickerHint } from "./use-ticker-hint.ts";
@@ -45,6 +45,8 @@ function useShownTrade(last: LiveTrade | null, heard: SettledTickerTrade | null,
   useShownName(last ? lastFill(last) : namedFill(heard));
   return last ? lastTickerTrade(last, names) : tickerTrade(heard, names);
 }
+
+const phonePaid = (paid: ReturnType<typeof tickerPaid>) => paid;
 
 /** On Home the Top 10 has a line of its own, so the live line always holds a trade. */
 type OnHome = Readonly<{
@@ -78,7 +80,7 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
   // Anywhere but on Home the Top 10 takes the line back once a trade's time is up.
   const heldTrade = home || tradeHistory.latestTrade || !leaders.length ? heard : null;
   const trade = useShownTrade(last, heldTrade, tapeNames);
-  const line = { hint, pinnedFor: usePinnedFor(tapeNames), fresh: !last && tradeHistory.latestTrade !== null, nowMs };
+  const line = { hint, pinnedFor: usePinnedFor(tapeNames), settle: useSettledLine(phonePaid), fresh: !last && tradeHistory.latestTrade !== null, nowMs };
   const ticker = <PaidTrending nowMs={promotionClock} until={shown.promoted}>
     {home ? <>
       <PhoneTicker {...line} buy={trade} />

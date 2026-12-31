@@ -28,7 +28,7 @@ import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingW
 import { presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
-import { whoOf, worthOf, type LiveTrade } from "./live-trades-model";
+import { liveTradeId, whoOf, worthOf, type LiveTrade } from "./live-trades-model";
 import { coinsTotal } from "./desktop/your-coins";
 import type { Portfolio } from "./portfolio/use-portfolio";
 import type { HomeTickerTrade, SettledTickerTrade } from "./use-home-board";
@@ -48,6 +48,13 @@ function tickerFee(trade: SettledTickerTrade): string | undefined {
   return `Trade fee ${charged.join(" + ") || "0"}`;
 }
 
+/** What the ticker says a trade paid. */
+export const tickerPaid = ({ amount, pay, usd }: Pick<SettledTickerTrade, "amount" | "pay" | "usd">) =>
+  ({ amount, pay, worth: usd != null && Number(usd) > 0 ? readableUsd(usd) : undefined });
+
+/** The trade's id in the server's list. */
+export const tickerTradeId = ({ coin, id, position, side }: SettledTickerTrade) => liveTradeId(position ?? id, coin.coin_type, side);
+
 /**
  * The ticker shows the latest real trade and uses the reported wallet and venue when present. A wallet
  * `names` can name is a public Blast account: their callsign and face stand in for the short address.
@@ -59,13 +66,14 @@ function tickerFee(trade: SettledTickerTrade): string | undefined {
  */
 export function tickerTrade(trade: SettledTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
-  const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, usd, venue } = trade;
+  const { actor, atMs, big, coin, expiresAt, id, side, venue } = trade;
   const fee = tickerFee(trade);
   const sellReturn = side === "sell" && venue === "blast_curve" && trade.position ? names.returns?.get(trade.position) : undefined;
   // Only the server's answer for this very trade names its trader: whose a wallet is today says nothing about it.
   const person = trade.position ? names.trades.get(trade.position) : undefined;
   return {
     id,
+    trade: tickerTradeId(trade),
     expiresAt,
     atMs,
     // Their callsign, face and tint, or the short wallet address for anybody no account names.
@@ -73,9 +81,7 @@ export function tickerTrade(trade: SettledTickerTrade | null, names: TapeNames):
       ? { name: person.callsign, avatar: person.avatar, tone: person.tone }
       : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null, tone: buyerTone(actor ?? "a trader") },
     verb: side === "sell" ? "sold" : "bought",
-    amount,
-    pay,
-    ...(usd != null && Number(usd) > 0 && { worth: readableUsd(usd) }),
+    ...tickerPaid(trade),
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),

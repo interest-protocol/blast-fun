@@ -53,7 +53,7 @@ import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
-import { useSettledTrade } from "../use-last-trade.ts";
+import { useSettledLine, useSettledTrade } from "../use-last-trade.ts";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
 import { usePinnedFor } from "../use-pinned-for.ts";
@@ -66,7 +66,7 @@ import { closeWallet, WalletHost } from "../wallet";
 import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
 import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
-import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { DesktopSide } from "./DesktopSide.tsx";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -153,6 +153,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   useAnnounceTickerHint(announcement);
 
   const latest = useSettledTrade(trades.latestTrade);
+  const settle = useSettledLine(desktopPaid);
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -211,6 +212,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     buy: desktopBuyOf(tickerTrade(latest, tapeNames)),
     hint,
     pinnedFor,
+    settle,
     railKeys: keys.actions,
     payKey: keys.actions.pay,
     portfolioKey: keys.actions.portfolio,

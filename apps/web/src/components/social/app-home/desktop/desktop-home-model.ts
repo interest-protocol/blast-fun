@@ -436,14 +436,18 @@ export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): 
   };
 }
 
+/** What a trade paid, as the header's pill says it. */
+export const desktopPaid = (paid: Pick<PhoneTickerBuy, "amount" | "pay" | "worth">): Pick<DesktopBuy, "amount"> => ({ amount: tradeAmount(paid, "standard") ?? "" });
+
 /** The header's latest-buy pill from the phone ticker's buy (the same trade feed). */
 export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
   if (!buy) return null;
   return {
     id: buy.id,
+    ...(buy.trade && { trade: buy.trade }),
     expiresAt: buy.expiresAt,
     who: { name: buy.who.name, avatar: buy.who.avatar, ...(buy.who.tone && { tone: buy.who.tone }) },
-    amount: tradeAmount(buy, "standard") ?? "",
+    ...desktopPaid(buy),
     presale: buy.verb === "backed",
     ...(buy.verb === "sold" && { sell: true }),
     ...(buy.details && { details: buy.details }),

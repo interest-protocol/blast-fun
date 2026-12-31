@@ -53,6 +53,8 @@ import { LAUNCH_PATH, profileSectionNavigate } from "../../../nav.ts";
 export type DesktopBuy = Readonly<{
   /** The trade's own id: a new id slides the pill in once and flashes it. */
   id: string;
+  /** The trade's id in the server's list of trades, which knows the amount it settled at. */
+  trade?: string;
   expiresAt?: number;
   who: Readonly<{ name: string; avatar?: string | null; tone?: AvatarTone }>;
   /** What they paid, in the coin they paid with: "37.5 SUI", "1,200 USDC". */
@@ -90,6 +92,8 @@ export type DesktopHeaderProps = Readonly<{
    * is right for a buy that cannot change under it.
    */
   pinnedFor?: unknown;
+  /** The trade with the amount it settled at, for a pinned pill that a newer trade has replaced. */
+  settle?: (pinned: DesktopBuy) => DesktopBuy;
 
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
@@ -133,11 +137,12 @@ export function DesktopHeader({
   signIn,
   signInLeads = false,
   pinnedFor,
+  settle,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
   const notifications = useContext(DesktopNotifications);
   const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
-  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, pinnedFor);
+  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, pinnedFor, settle && ((pinned) => "kind" in pinned ? pinned : settle(pinned)));
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   const shown = ticker.current;

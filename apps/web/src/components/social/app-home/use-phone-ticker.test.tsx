@@ -432,6 +432,25 @@ test("the live line's trader goes with the device's names, and once the read is 
   assert.match(line(), /^QA traderbought/, "they went private");
 });
 
+test("a focused line keeps its trade, never the amount it executed at once the trade has settled", async (t) => {
+  for (const newer of [false, true]) {
+    let answer: (page: Response) => void = () => undefined;
+    const { line, page, lands } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+    const row = event("95:1:0:0", 0, MOONCAT, { quote: { atoms: "6000000000", usd: "18.00", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 } });
+    await lands(0, { id: "95:1:0:0", side: "buy", usd: "32", coin: row.coin });
+    const link = page.querySelector<HTMLAnchorElement>("[data-home-live-trade] a")!;
+    Object.defineProperty(link, "matches", { value: () => true });
+    await act(async () => link.focus());
+    if (newer) await lands(0, { id: "96:1:0:0" });
+    assert.match(line(), /boughtQCAT\$32/);
+    await act(async () => answer(await list(row)()));
+    await waitFor(() => /boughtQCAT\$18/.test(line()), "the settled amount");
+    assert.match(link.getAttribute("aria-label")!, /\$18/);
+    await act(async () => link.blur());
+    assert.match(line(), newer ? /soldCAT\$36/ : /boughtQCAT\$18/);
+  }
+});
+
 test("a focused line lets go of a trade that may be the viewer's when balances hide", async (t) => {
   const { line, page } = await homeLine(t, { answer: never, account: null });
   const link = page.querySelector<HTMLAnchorElement>("[data-home-live-trade] a")!;

@@ -26,6 +26,8 @@ import styles from "./PhoneTicker.module.css";
 export type PhoneTickerBuy = Readonly<{
   /** The trade's id: the pill rolls only when it changes. */
   id: string;
+  /** The trade's id in the server's list of trades, which knows the amount it settled at. */
+  trade?: string;
   expiresAt?: number;
   /** When the trade happened: a kept trade's label reads its age. */
   atMs?: number;
@@ -65,6 +67,8 @@ export type PhoneTickerProps = Omit<PhoneTopTenProps, "onOpen"> & Readonly<{
    * is right for a buy that cannot change under it.
    */
   pinnedFor?: unknown;
+  /** The trade with the amount it settled at, for a pinned pill that a newer trade has replaced. */
+  settle?: (pinned: PhoneTickerBuy) => PhoneTickerBuy;
 
   /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill dims. */
   fresh?: boolean;
@@ -120,11 +124,11 @@ function useRoll(buy: Shown | null, fresh: boolean, pinnedFor?: unknown): Seen {
  * empty board (`TopTenRow`); it keeps the pill's height either way, so the tabs
  * never move. The Top 10 waits under a trade and goes on from where it was.
  */
-export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, pinnedFor, onHold, ...quiet }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, pinnedFor, settle, onHold, ...quiet }: PhoneTickerProps) {
   // A live event holds the pill over the trade; the trade (kept or fresh) comes back when it runs out.
   const latest: Shown | null = hint ?? latestTrade;
   const latestFresh = hint !== null || tradeFresh;
-  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, pinnedFor);
+  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, pinnedFor, settle && ((pinned) => isHint(pinned) ? pinned : settle(pinned)));
   // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
   // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
   const [held, setHeld] = useState(false);
