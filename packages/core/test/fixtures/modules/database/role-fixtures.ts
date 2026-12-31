@@ -709,6 +709,14 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.wallet_balances AS
     SELECT owner, coin_type, balance FROM blast_infra_fixture.coin_balances WHERE balance > 0;
   CREATE VIEW chain_read_v1.wallet_sync AS SELECT * FROM blast_infra_fixture.wallet_sync;
+  CREATE TABLE blast_infra_fixture.wallet_coin_changes (
+    owner TEXT NOT NULL, coin_type TEXT NOT NULL, checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, timestamp_ms BIGINT,
+    digest TEXT, signer TEXT, change NUMERIC NOT NULL, tracked_from BIGINT, swaps BIGINT, swap_coin_amount NUMERIC, swap_usd NUMERIC
+  );
+  CREATE VIEW chain_read_v1.wallet_coin_changes AS SELECT * FROM blast_infra_fixture.wallet_coin_changes;
+  ALTER TABLE blast_infra_fixture.wallet_coin_changes OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.wallet_coin_changes OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.wallet_coin_changes TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER TABLE blast_infra_fixture.wallet_sync OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.wallet_balances OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.wallet_sync OWNER TO blast_indexer;

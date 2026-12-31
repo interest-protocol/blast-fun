@@ -50,7 +50,7 @@ import { socialParameter, socialSingle } from "@blast/server/modules/social/rout
 import type { PadReader } from "../pads/read.ts";
 import { readThesisCoins, type ThesisCoin } from "./coins.ts";
 import { readThesesById, readThesisFeedRows, readThesisRecord, type ThesisCardRow, type ThesisFeedQuery } from "./feed.ts";
-import { PROFITS_BUDGET_MS, thesisHoldingOf } from "./holding.ts";
+import { PROFITS_BUDGET_MS, thesisHoldingOf, withoutMoved } from "./holding.ts";
 import { liveLineOf, readLivePositions, type LivePosition } from "./live.ts";
 import { readPositionEvidence, thesisPositionOf, untouched, type PositionAsk, type PositionEvidence } from "./position.ts";
 import { readSharedWallets } from "./shared-wallets.ts";
@@ -242,7 +242,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
     });
     // Without it the theses show no position, never none at all.
-    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(database(), asked, hiddenKinds, holdingsFor !== undefined), new Map<string, PositionEvidence>());
+    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(database(), asked, hiddenKinds), new Map<string, PositionEvidence>());
     return new Map(asked.flatMap(({ thesis_id, wallets, stamp }) => {
       const seen = evidence.get(thesis_id);
       const position = seen ? thesisPositionOf(stamp, seen) : null;
@@ -284,9 +284,10 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     // One read per coin, and only of the wallets a position is shown of.
     const profits = new Map(await Promise.all((hiddenKinds.includes("trade_sell") ? [] : [...Map.groupBy(shown, ({ coin }) => coin.coin_type)]).map(async ([type, held]) => {
       const read = async () => await dependencies.profits?.(held[0]!.coin, [...new Set(held.flatMap(({ wallets }) => wallets))]) ?? null;
-      return [type, await optionalWithinBudget("thesis_profits", read, PROFITS_BUDGET_MS, null)] as const;
+      return [type, await optionalWithinBudget("thesis_profits", read, PROFITS_BUDGET_MS, null) ?? new Map()] as const;
     })));
-    return { holdings: Object.fromEntries(shown.map(({ thesis_id, seen, wallets, coin }) => [thesis_id, thesisHoldingOf(seen, wallets, profits.get(coin.coin_type) ?? null)])) };
+    const current = await optionalSource("thesis_profits_moved", () => withoutMoved(database(), profits), new Map());
+    return { holdings: Object.fromEntries(shown.map(({ thesis_id, seen, wallets, coin }) => [thesis_id, thesisHoldingOf(seen.held, wallets, current.get(coin.coin_type))])) };
   }
 
   async function readPage(coinType: string, author: string | null, before: string | null): Promise<CoinThesesPage> {

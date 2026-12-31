@@ -17,15 +17,15 @@ import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts"
 const TIMEOUT_MS = 2_500;
 
 /** Other launchpads' coins, read from blast-infra by this server for what the app shows of people. */
-/** What one wallet paid for a Blast coin and made of it, sold and still held together, while it held `balance`, up to its trade at `tradedMs`. Null: not known. */
-export type PadProfit = Readonly<{ balance: string; tradedMs: number | null; boughtUsd: string | null; profitUsd: string | null }>;
+/** What one wallet paid for a Blast coin and made of it, sold and still held together, while it held `balance`: all of it at `checkpoint`. Null: not known. */
+export type PadProfit = Readonly<{ checkpoint: number | null; traded: boolean; balance: string; boughtUsd: string | null; profitUsd: string | null }>;
 
 export type PadReader = Readonly<{
   /** The coin of that type on another launchpad, or null when none has it. Blast's own coins are not looked up here: our database says which of them are shown. */
   coin: (coinType: string) => Promise<PadCoin | null>;
   /** The newest `limit` buys of each coin (1 to 10 of them) by every `PAD_WALLETS_MAX` of `wallets`. All of them or none, within one deadline. */
   buys: (launchIds: readonly string[], wallets: readonly string[], limit: number) => Promise<readonly PadTrade[]>;
-  /** Of `wallets`, those that traded the Blast coin, by address. Null when the coin was not launched on Blast, or an answer is only part of one. */
+  /** Each of `wallets` by address, also one that never traded the Blast coin. Null when the coin was not launched on Blast, or an answer is only part of one. */
   profits: (coin: Readonly<{ coin_type: string; presale_id: string | null }>, wallets: readonly string[]) => Promise<ReadonlyMap<string, PadProfit> | null>;
 }>;
 
@@ -75,14 +75,17 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
       if (wallets.length === 0) return new Map();
       const launchId = await blastLaunch(coin);
       if (launchId === null) return null;
-      const pages = await Promise.all(batchesOf(wallets, PROFITS_MAX).map(async (batch) => {
+      const batches = batchesOf(wallets, PROFITS_MAX);
+      const pages = await Promise.all(batches.map(async (batch) => {
         const { path, body } = padAmongRead("traders", launchId, batch, new Map([["period", "all"], ["limit", String(PROFITS_MAX)]]));
         return padTradersSchema.parse(await read(path, { method: "POST", headers: { "content-type": "application/json" }, body }));
       }));
       if (pages.some((page) => page.next_offset !== null)) return null;
-      return new Map(pages.flatMap((page) => page.traders).map((row) => [row.address, {
-        balance: row.balance, tradedMs: row.last_action_ms, boughtUsd: row.history_known ? row.bought_usd : null, profitUsd: row.history_known ? row.profit_usd : null,
-      }]));
+      return new Map(pages.flatMap(({ wallets_checkpoint: checkpoint, traders }, n) => batches[n]!.map((wallet) => {
+        const row = traders.find(({ address }) => address === wallet);
+        const known = row?.history_known ? row : null;
+        return [wallet, { checkpoint, traded: row !== undefined, balance: row?.balance ?? "0", boughtUsd: known?.bought_usd ?? null, profitUsd: known?.profit_usd ?? null }] as const;
+      })));
     },
   };
 }

@@ -10,8 +10,7 @@ const TRADE_KINDS = ["trade_buy", "trade_sell"];
 
 /**
  * $1-$7 parallel arrays, a row per thesis and stamped wallet: the thesis, the wallet, the coin, the stamp's
- * checkpoint and time, the post's time, the coin's decimals. $8 the trade kinds, $9 the most trades per wallet, $10
- * whether to say when each wallet last traded the coin at all (`newest`), as its profit is of the same trades or of none. Per
+ * checkpoint and time, the post's time, the coin's decimals. $8 the trade kinds, $9 the most trades per wallet. Per
  * thesis, in one statement: whether every wallet is synced and its trades are all read, what they hold now, and what is
  * known to have moved it. A trade the wallet receipts have not reached is not read yet: only they tell a wallet's own
  * sale from one of a vault it runs.
@@ -26,7 +25,7 @@ export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws
     coalesce(sum(t.bought), 0)::text AS bought, coalesce(sum(t.sold), 0)::text AS sold, max(t.sold_at_ms)::text AS sold_at_ms,
     CASE WHEN bool_and(coalesce(t.sales_priced, true))
       THEN trim_scale(round(sum(t.sold_usd) * 10::numeric ^ k.decimals / nullif(sum(t.sold), 0), 18))::text END AS sold_price_usd,
-    coalesce(sum(m.sent), 0)::text AS sent, coalesce(jsonb_object_agg(k.owner, n.at_ms) FILTER (WHERE n.at_ms IS NOT NULL), '{}') AS newest
+    coalesce(sum(m.sent), 0)::text AS sent
   FROM unnest($1::uuid[], $2::text[], $3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::int[])
     AS k(thesis_id, owner, coin_type, from_checkpoint, from_ms, posted_ms, decimals)
   LEFT JOIN chain_read_v1.wallet_sync ws ON ws.owner = k.owner
@@ -60,23 +59,16 @@ export const POSITIONS_SQL = `SELECT k.thesis_id::text AS thesis_id, bool_and(ws
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity traded WHERE traded.actor = d.owner AND traded.coin_type = d.coin_type
         AND traded.timestamp_ms = d.timestamp_ms AND traded.digest = d.digest AND traded.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved'))
   ) m
-  LEFT JOIN LATERAL (
-    SELECT a.timestamp_ms AS at_ms FROM chain_read_v1.activity a
-    WHERE $10 AND a.actor = k.owner AND a.coin_type = k.coin_type AND a.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved')
-    ORDER BY a.timestamp_ms DESC LIMIT 1
-  ) n ON true
   GROUP BY k.thesis_id, k.decimals`;
 assertChainReadThroughViews(POSITIONS_SQL);
 
 export type PositionEvidence = Readonly<{
   ready: boolean; held: string; early: string; bought: string; sold: string; sold_at_ms: string | null; sold_price_usd: string | null; sent: string;
-  /** When each wallet last traded the coin, by address; one that never did is not in it. Empty unless asked for. */
-  newest: Readonly<Record<string, number>>;
 }>;
 
 /** What the wallets show at the post itself: they hold what the stamp says and nothing has moved. */
 export const untouched = (stamp: Pick<CoinThesisSharedStamp, "balance_atoms">): PositionEvidence =>
-  ({ ready: true, held: stamp.balance_atoms, early: "0", bought: "0", sold: "0", sold_at_ms: null, sold_price_usd: null, sent: "0", newest: {} });
+  ({ ready: true, held: stamp.balance_atoms, early: "0", bought: "0", sold: "0", sold_at_ms: null, sold_price_usd: null, sent: "0" });
 
 const least = (a: bigint, b: bigint) => (a < b ? a : b);
 
@@ -122,7 +114,6 @@ export async function readPositionEvidence(
   db: ReadableDatabase,
   asked: readonly PositionAsk[],
   hiddenKinds: readonly string[],
-  withNewest = false,
 ): Promise<ReadonlyMap<string, PositionEvidence>> {
   const keys = asked.flatMap((ask) => ask.wallets.map((wallet) => ({ ...ask, wallet })));
   if (keys.length === 0) return new Map();
@@ -136,7 +127,6 @@ export async function readPositionEvidence(
     keys.map((key) => key.stamp.decimals),
     TRADE_KINDS.filter((kind) => !hiddenKinds.includes(kind)),
     TRADES_PER_WALLET,
-    withNewest,
   ]);
   const early = new Set(asked.filter(missesEarly).map((ask) => ask.thesis_id));
   return new Map(rows.map((row) => [row.thesis_id, { ...row, ready: row.ready && (row.early === "0" || early.has(row.thesis_id)) }]));

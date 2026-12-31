@@ -152,7 +152,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     wallets: accounts,
     authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
-    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { balance: "1000", tradedMs: BOUGHT_AT, boughtUsd: "10", profitUsd: "5" }])); },
+    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { checkpoint: PROFITS_OF, traded: true, balance: "1000", boughtUsd: "10", profitUsd: "5" }])); },
     perCoinHour: options.perCoinHour ?? 60,
     rowsPerWallet: options.rowsPerWallet,
   });
@@ -598,8 +598,9 @@ test("the list pages by keyset, one row per author, and leaves out closed accoun
     assert.equal(authors.length, 22);
   }));
 
-/** When the authors bought, as blast-infra says it with their profit. */
 const BOUGHT_AT = NOW - 500_000;
+/** The checkpoint blast-infra's profits are of. */
+const PROFITS_OF = 85_000;
 
 /** The coin's price now. */
 const priceAt = async (admin: Pool, usd: string) => {
@@ -631,9 +632,16 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     };
     assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
     assert.deepEqual(profitsAsked, [[W.maya, W.nova, W.kai].sort()]);
-    // Nova bought and sold as much again since that profit was worked out: the balance is the same and the profit is not.
-    await seedChainRead(admin, { activity: [swap(W.nova, BOUGHT_AT + 1), swap(W.nova, BOUGHT_AT + 2, "trade_sell")] });
-    assert.deepEqual(await held(), { maya: holding, nova: { balance_atoms: "1000", profit_usd: null, profit_bps: null }, kai: holding });
+    // Since those profits were worked out Nova bought and sold as much again, and Kai sent it all away and got it back:
+    // the balances are the same and what they cost is not. What Maya got before is in Maya's profit.
+    const balanceMoved = (wallet: string, checkpoint: number, change: number) => admin.query("INSERT INTO blast_infra_fixture.wallet_coin_changes (owner, coin_type, checkpoint, tx_slot, change) VALUES ($1, $2, $3, 0, $4)", [wallet, COIN, checkpoint, change]);
+    await balanceMoved(W.maya, PROFITS_OF, 1_000);
+    assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
+    await seedChainRead(admin, { activity: [swap(W.nova, BOUGHT_AT + 1), { ...swap(W.nova, BOUGHT_AT + 2, "trade_sell"), checkpoint: PROFITS_OF + 1 }] });
+    await balanceMoved(W.kai, PROFITS_OF + 1, -1_000);
+    await balanceMoved(W.kai, PROFITS_OF + 2, 1_000);
+    const unsaid = { balance_atoms: "1000", profit_usd: null, profit_bps: null };
+    assert.deepEqual(await held(), { maya: holding, nova: unsaid, kai: unsaid });
     assert.ok(![...(await feed({ coin: COIN })).theses, ...posted].some((thesis) => "holding" in thesis), "no list has them");
     // Somebody an author has blocked, and an author who goes private, from the next answer on.
     await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [A.maya, A.kai]);

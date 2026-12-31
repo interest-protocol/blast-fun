@@ -1,9 +1,10 @@
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { exactDecimal, unitsAt } from "@blast/core/lib/exact-amount.ts";
 import type { ThesisHolding } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { PadProfit, PadReader } from "../pads/read.ts";
-import type { PositionEvidence } from "./position.ts";
 
 /** Dollars, gains and losses together, in millionths. Null when any is not known. */
 function micros(amounts: readonly (string | null)[]): bigint | null {
@@ -22,15 +23,40 @@ function micros(amounts: readonly (string | null)[]): bigint | null {
 const dollars = (amount: bigint) => (Number(amount) / 1e6).toFixed(2).replace(/^-0\.00$/, "0.00");
 
 /**
- * What the author has in the coin now: `held` by the `wallets` whose position is shown, and when each of them last traded
- * it (`newest`). `profits` are the coin's traders among them, each with what it held then and its last trade by then. The
- * profit is said only when it is of the same trades, wallet by wallet, and of exactly `held`. Otherwise a trade came
- * between the two reads, or a wallet has coins and no trades, and it would be of something else.
+ * $1-$3 parallel arrays: a wallet, a coin, the checkpoint its profit is of. Those whose coins moved or were traded after
+ * it. Coins sent away and got back leave the balance as it was, but not what they cost. A trade is asked for by itself,
+ * as one that buys and sells alike changes no balance.
  */
-export function thesisHoldingOf({ held, newest }: Pick<PositionEvidence, "held" | "newest">, wallets: readonly string[], profits: ReadonlyMap<string, PadProfit> | null): ThesisHolding {
-  const traded = wallets.flatMap((wallet) => profits?.get(wallet) ?? []);
-  const whole = traded.length > 0 && wallets.every((wallet) => profits?.get(wallet)?.tradedMs === newest[wallet])
-    && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
+export const MOVED_SINCE_SQL = `SELECT k.owner, k.coin_type
+  FROM unnest($1::text[], $2::text[], $3::bigint[]) AS k(owner, coin_type, through_checkpoint)
+  WHERE EXISTS (SELECT 1 FROM chain_read_v1.wallet_coin_changes c
+      WHERE c.owner = k.owner AND c.coin_type = k.coin_type AND c.checkpoint > k.through_checkpoint)
+    OR (SELECT a.checkpoint FROM chain_read_v1.activity a
+      WHERE a.actor = k.owner AND a.coin_type = k.coin_type AND a.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved')
+      ORDER BY a.timestamp_ms DESC LIMIT 1) > k.through_checkpoint`;
+assertChainReadThroughViews(MOVED_SINCE_SQL);
+
+/** One coin's profits by wallet. */
+type CoinProfits = ReadonlyMap<string, PadProfit>;
+
+/** `profits` by coin, without the wallets whose coins moved since. Asked after the balances they will stand beside. */
+export async function withoutMoved(db: ReadableDatabase, profits: ReadonlyMap<string, CoinProfits>): Promise<ReadonlyMap<string, CoinProfits>> {
+  const known = [...profits].flatMap(([coin, wallets]) => [...wallets].flatMap(([wallet, { checkpoint }]) => checkpoint === null ? [] : [{ wallet, coin, checkpoint }]));
+  if (known.length === 0) return new Map();
+  const { rows } = await db.read<{ owner: string; coin_type: string }>(MOVED_SINCE_SQL, [known.map((key) => key.wallet), known.map((key) => key.coin), known.map((key) => key.checkpoint)]);
+  const moved = new Set(rows.map((row) => `${row.owner} ${row.coin_type}`));
+  return new Map([...profits].map(([coin, wallets]) =>
+    [coin, new Map([...wallets].filter(([wallet, { checkpoint }]) => checkpoint !== null && !moved.has(`${wallet} ${coin}`)))]));
+}
+
+/**
+ * What the author has in the coin now: `held` by the `wallets` whose position is shown. The profit is said only when it
+ * is known of every one of them (`withoutMoved`) and of exactly `held`, so both figures are of the same checkpoint.
+ */
+export function thesisHoldingOf(held: string, wallets: readonly string[], profits: CoinProfits | undefined): ThesisHolding {
+  const all = wallets.flatMap((wallet) => profits?.get(wallet) ?? []);
+  const traded = all.filter((row) => row.traded);
+  const whole = all.length === wallets.length && traded.length > 0 && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
   const [profit, bought] = whole ? [micros(traded.map((row) => row.profitUsd)), micros(traded.map((row) => row.boughtUsd))] : [null, null];
   return {
     balance_atoms: held,
@@ -40,7 +66,7 @@ export function thesisHoldingOf({ held, newest }: Pick<PositionEvidence, "held" 
 }
 
 /** A wallet whose profit could not be read. It keeps its author's from being added up without it. */
-const UNREAD: PadProfit = { balance: "0", tradedMs: null, boughtUsd: null, profitUsd: null };
+const UNREAD: PadProfit = { checkpoint: null, traded: false, balance: "0", boughtUsd: null, profitUsd: null };
 
 /** Ours: a card can do without its profit, so a slow read leaves it out and never holds the answer. */
 export const PROFITS_BUDGET_MS = 1_500;
@@ -50,7 +76,7 @@ export const THESIS_PROFITS_TTL_MS = 10_000;
 const PROFITS_AT_ONCE = 6;
 
 export function createThesisProfits(read: PadReader["profits"], now = Date.now): PadReader["profits"] {
-  const cache = createReadCache<PadProfit | null>(THESIS_PROFITS_TTL_MS, 4_096, now);
+  const cache = createReadCache<PadProfit>(THESIS_PROFITS_TTL_MS, 4_096, now);
   const slots = createSemaphore(PROFITS_AT_ONCE);
   return async (coin, wallets) => {
     const missing: string[] = [];
@@ -68,10 +94,10 @@ export function createThesisProfits(read: PadReader["profits"], now = Date.now):
       const profit = await cache.read(JSON.stringify([coin.coin_type, wallet]), async () => {
         missing.push(wallet);
         const found = await (batch ??= Promise.resolve().then(readMissing));
-        return found ? found.get(wallet) ?? null : UNREAD;
+        return found?.get(wallet) ?? UNREAD;
       });
       return [wallet, profit] as const;
     }));
-    return new Map(rows.flatMap(([wallet, profit]) => profit ? [[wallet, profit] as const] : []));
+    return new Map(rows);
   };
 }
