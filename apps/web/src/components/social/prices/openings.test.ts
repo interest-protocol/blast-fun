@@ -104,10 +104,10 @@ test("after any three answers each period has the newest opening price that came
   assert.equal(count, 6 * 12 ** 3 * 2);
 });
 
-// This fails if an answer without an opening price no longer says when its period began: the older one measured a price from before that.
-test("after any three answers in order, a price that waits for proof has no move from before the newest period", () => {
+// Reviewed at 36d3f80c4: an older answer that came late measured a price from before the newest answer's period.
+// This fails if an answer without an opening price, or one that others came after, no longer says when its period began.
+test("after any three answers, a price that waits for proof has no move from before the newest period", () => {
   for (const run of runs()) {
-    if (run[0].checkpoint !== 100 || run[1].checkpoint !== 110) continue;
     for (const [period, length] of [["1h", HOUR], ["24h", 24 * HOUR]] as const) {
       const figure = pageAfter(run, shownAt(madeAt(110) - length - 1, true))(period);
       if (figure !== null) assert.fail(`${period} is ${figure} after ${told(run)}`);

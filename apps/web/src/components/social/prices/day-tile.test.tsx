@@ -549,6 +549,21 @@ for (const [name, venue] of PAGES) {
   });
 }
 
+for (const [name, venue] of PAGES) {
+  // Reviewed at 36d3f80c4: with no price on screen yet, −5.00% stood where one answer said +3.00% and the other +5.56%.
+  test(`${name} measures no older price from the newest opening price while its chart loads`, async (t) => {
+    const { tiles, noChart, day, tile } = await mount(t, venue());
+    await noChart();
+    await tiles(110, "1.03", "1", "with", { hours: "1" });
+    for (const [step, read] of [["the newest", () => {}], ["an older one after it", () => tiles(100, "0.95", "0.90", "with", { hours: "0.90", ago: 30 })], ["again", () => tiles(101, "0.95", null, "without", { ago: 20 })]] as const) {
+      await read();
+      assert.deepEqual([day(), tile("1h")], ["+3.00%", "+3.00%"], step);
+    }
+    await tiles(120, "0.95", "1", "with", { hours: "1" });
+    assert.deepEqual([day(), tile("1h")], ["−5.00%", "−5.00%"], "a newer one");
+  });
+}
+
 // Reviewed at 922fb0755: a listed coin's new hour took the checkpoint of its kept price, and the tiles' older hour led, −6.36% where the newest says +3.00%.
 for (const [name, venue, source] of [["a graduated coin", () => coinVenue("migrated"), "page"], ["a graduated sale", () => saleVenue(), "home"]] as const) {
   test(`${name}'s hour is of its own answer where the price beside it is kept from an earlier one`, async (t) => {
