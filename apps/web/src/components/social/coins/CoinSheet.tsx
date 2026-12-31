@@ -585,6 +585,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
           onField={(next) => setTrade((current) => ({ ...current, field: next }))}
           onFlip={(next) => setTrade((current) => ({ ...current, pair: { in: current.pair.out, out: current.pair.in }, field: next }))}
           onPick={(side) => go({ kind: "pickt", side })}
+          payUnknown={selected.payUnknown}
           outCoin={outCoin}
           trading={props.trading}
           walletFee={sheetWalletFee(props.wallet)}
@@ -931,6 +932,17 @@ function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, e
   return { funding, qualifies, canSwitch };
 }
 
+/** A withdrawal that may still land, and the wallet it left: only that one can ask after it. */
+type PendingAsk = Readonly<{ address: string; ask: WithdrawAsk }>;
+const askFrom = (pending: PendingAsk | null, address: string | null) => (pending?.address === address ? pending?.ask ?? null : null);
+
+/** What the form asks for as it stands; null while its amount is none. */
+const typedAsk = (coin: WalletCoinView, atoms: bigint | null, to: string): WithdrawAsk | null => (atoms === null ? null : { coin, atoms, recipient: canonicalRecipient(to) });
+
+/** What a press on Withdraw agrees to: changed under the finger, it sends nothing. */
+const askTerms = (ask: WithdrawAsk | null, address: string | null, fee: SocialTransferFee, checking: boolean) =>
+  [address, ask?.coin.coinType, ask?.atoms, ask?.recipient, fee, checking].join(" ");
+
 function WithdrawForm({
   active,
   coin: selectedCoin,
@@ -964,8 +976,8 @@ function WithdrawForm({
   const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
   const [amount, setAmount] = useState(draft?.amount ?? "");
   const [to, setTo] = useState(draft?.recipient ?? "");
-  const [pending, setPending] = useState<Readonly<{ address: string; ask: WithdrawAsk }> | null>(null);
-  const pendingAsk = pending !== null && pending.address === address ? pending.ask : null;
+  const [pending, setPending] = useState<PendingAsk | null>(null);
+  const pendingAsk = askFrom(pending, address);
   useSignInDraft(`coins:withdraw:${coin.key}`, !trading.signedIn ? { amount, to } : null, (saved) => {
     setAmount(saved.amount ?? "");
     setTo(saved.to ?? "");
@@ -993,13 +1005,12 @@ function WithdrawForm({
   });
   const destination = withdrawDestinationState(coin, check, funding.funding, funding.canSwitch, hidden);
   const label = withdrawLabel(check, funded, checking);
-  const recipient = canonicalRecipient(to);
+  const ask = pendingAsk ?? typedAsk(coin, check.atoms, to);
   const action = authenticatedAction(trading, label, "Sign in to withdraw", !canSend, busy);
   const send = async () => {
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, recipient });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
@@ -1015,7 +1026,7 @@ function WithdrawForm({
   };
   const withdrawActions = <WithdrawActions
     action={action}
-    terms={[address, coin.coinType, pendingAsk?.atoms ?? check.atoms, pendingAsk?.recipient ?? recipient, fee, checking].join(" ")}
+    terms={askTerms(ask, address, fee, checking)}
     busy={busy}
     restoringSession={trading.sessionPending === true}
     checking={checking}
@@ -1151,7 +1162,8 @@ function tradeView(trade: TradeState, coins: readonly WalletCoinView[], coinOf: 
   const inCoin = coins.find((coin) => coin.key === trade.pair.in) ?? coinOf("usdc");
   const outCoin = coins.find((coin) => coin.key === trade.pair.out) ?? coinOf(inCoin.key === "sui" ? "usdc" : "sui");
   // Never an amount of one coin beside the name of another, not even while the wallet is read.
-  return { inCoin, outCoin, field: inCoin.key === trade.pair.in ? trade.field : EMPTY_TRADE_AMOUNT };
+  const payUnknown = inCoin.key !== trade.pair.in;
+  return { inCoin, outCoin, payUnknown, field: payUnknown ? EMPTY_TRADE_AMOUNT : trade.field };
 }
 
 /** The trade pair of the opening screen; navigation retains later edits. */

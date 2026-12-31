@@ -433,12 +433,15 @@ export function useSwapFormControls({
   dock,
   draftSurface,
   slippageBps,
+  payUnknown,
 }: Readonly<{
   active: boolean;
   persistent?: boolean;
   dock?: Readonly<{ applied: RefObject<TradeSideRequest | null>; restore: (side: TradeSideRequest["side"]) => void }>;
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
+  /** `inCoin` only stands in for the coin that pays while the wallet is read: an amount typed now would be of the wrong one, so none can be. */
+  payUnknown?: boolean;
   field: TradeAmount;
   onField: (next: TradeAmount) => void;
   detail: boolean;
@@ -686,8 +689,11 @@ export function useSwapFormControls({
   const payShort = isPayShort(action, funding);
   // What a press sends, but for the live price: the wallet, the coins, the amount and slippage, and a network fee it was asked for.
   const terms = [key, maxFeeMist, walletFee].join(" ");
-  return { terms, maxFeeMist, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forgetTrade: () => { setPressed(null); questions.forget(); networkFee.forgetAgreed(); }, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, amountRefused: balance.problem?.tone === "wrong", verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { terms, maxFeeMist, inCoin, outCoin, prices: { in: inPrice, out: outPrice }, forgetTrade: () => { setPressed(null); questions.forget(); networkFee.forgetAgreed(); }, field, onField: changeField, detail, onDetail, onPick, id, locked, payUnknown, amountLocked: holdsAmount(locked, payUnknown), successful, pending, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review, cta: action, payShort, amountRefused: balance.problem?.tone === "wrong", verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? (payShort ? null : quoteError), cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
+
+/** Whether no amount can go in: the form is at work, or the coin it would be of is not known yet. */
+const holdsAmount = (locked: boolean, payUnknown = false) => locked || payUnknown;
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
 type SwapControls = ReturnType<typeof useSwapFormControls>;
@@ -715,7 +721,7 @@ function swapMessage({ quoteError, cancelled, pending }: SwapControls): Readonly
 export function SwapForm(props: SwapFormProps) {
   const { payLabel, flipWord, direction } = swapDirection(props.inCoin, props.outCoin, props.focus ?? null, props.persistent);
   const controls = useSwapFormControls(props);
-  const { inCoin, outCoin, field, detail, onDetail, onField, onPick, id, locked, inputRef, scope, panels, flip, rows, reading,
+  const { inCoin, outCoin, field, detail, onDetail, onField, onPick, id, locked, payUnknown, amountLocked, inputRef, scope, panels, flip, rows, reading,
     warning, review, balanceKnown, balancePending, inBalanceShown, outReading } = controls;
   const phone = usePhoneLayout();
   const funding = useWalletFundingSwitch(controls.walletSwitch);
@@ -734,15 +740,15 @@ export function SwapForm(props: SwapFormProps) {
     return <InlineOrders id={id} direction={direction} flip={flip} locked={locked} onOrder={controls.forgetTrade} coin={direction === "sell" ? inCoin : outCoin}
       walletCoins={balanceKnown ? props.walletCoins ?? [inCoin, outCoin] : null}>
       <div ref={scope} data-inline-direction={direction} id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
-        <TicketForm {...form} side={direction} {...coinPageSides(controls, payLabel, pickPreset)} fees={coinQuoteFees(quote, inCoin, outCoin, props.walletFee, controls.prices, controls.maxFeeMist)} />
+        <TicketForm {...form} amountLocked={amountLocked} side={direction} {...coinPageSides(controls, payLabel, pickPreset)} fees={coinQuoteFees(quote, inCoin, outCoin, props.walletFee, controls.prices, controls.maxFeeMist)} />
         {funding.sheet}
       </div>
     </InlineOrders>;
   }
-  const presets = <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={locked || !balanceKnown} off={() => !inCoin.atoms} onPick={pickPreset} />;
+  const presets = <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={amountLocked || !balanceKnown} off={() => !inCoin.atoms} onPick={pickPreset} />;
   return (
     <div ref={scope}>
-      <TransactionForm {...form} inputs={<SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels} short={controls.payShort} refused={controls.amountRefused}
+      <TransactionForm {...form} inputs={<SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} payUnknown={payUnknown} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels} short={controls.payShort} refused={controls.amountRefused}
         presets={presets} />} dock={props.persistent ? undefined : (end) => <TradeDock docked>{end}</TradeDock>} />
       {funding.sheet}
     </div>
@@ -751,15 +757,15 @@ export function SwapForm(props: SwapFormProps) {
 
 /** What a coin page's ticket pays and gets. */
 function coinPageSides(controls: SwapControls, payLabel: string, onPreset: (pick: AmountPick | null) => void): Pick<TicketFormProps, "pay" | "get"> {
-  const { inCoin, outCoin, field, onField, onPick, id, locked, inputRef, panels, balanceKnown, balancePending, inBalanceShown, outReading, payShort, amountRefused } = controls;
+  const { inCoin, outCoin, field, onField, onPick, id, locked, payUnknown, amountLocked, inputRef, panels, balanceKnown, balancePending, inBalanceShown, outReading, payShort, amountRefused } = controls;
   return {
     pay: {
       label: payLabel, labelFor: `${id}-amount`, value: field.typed, symbol: inCoin.symbol, coinType: inCoin.coinType, dollar: dollarCoin(inCoin.coinType),
       balance: <TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} tone={payShort ? "down" : null} {...balanceParts(panels.inBalance, inCoin.symbol)} />,
-      amount: <><AmountInput id={id} field={field} inputRef={inputRef} invalid={payShort || amountRefused} locked={locked} onField={onField} />{field.whole ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
+      amount: <><AmountInput id={id} field={field} inputRef={inputRef} invalid={payShort || amountRefused} locked={locked} payUnknown={payUnknown} onField={onField} />{field.whole ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
       coin: <CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />,
       usd: <span id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>,
-      presets: <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={locked || !balanceKnown} off={() => !inCoin.atoms} onPick={onPreset} />,
+      presets: <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={amountLocked || !balanceKnown} off={() => !inCoin.atoms} onPick={onPreset} />,
     },
     get: {
       label: "You get", value: panels.out.text, muted: panels.out.muted, pending: panels.out.pending, symbol: outCoin.symbol,
@@ -779,8 +785,8 @@ function balanceParts(text: string | null, symbol: string) {
 }
 
 /** The pay amount: the native field, its whole-balance mode named to screen readers. */
-function AmountInput({ id, field, inputRef, invalid, locked, onField }: Readonly<{
-  id: string; field: TradeAmount; inputRef: RefObject<HTMLInputElement | null>; invalid: boolean; locked: boolean; onField: (next: TradeAmount) => void;
+function AmountInput({ id, field, inputRef, invalid, locked, payUnknown, onField }: Readonly<{
+  id: string; field: TradeAmount; inputRef: RefObject<HTMLInputElement | null>; invalid: boolean; locked: boolean; payUnknown?: boolean; onField: (next: TradeAmount) => void;
 }>) {
   return <TextField
     line
@@ -790,9 +796,10 @@ function AmountInput({ id, field, inputRef, invalid, locked, onField }: Readonly
     data-coin-focus=""
     data-mode={field.whole ? "whole" : "typed"}
     disabled={locked}
+    readOnly={payUnknown}
     id={`${id}-amount`}
     inputMode="decimal"
-    {...decimalFieldProps((text) => onField(typedAmount(text)))}
+    {...decimalFieldProps((text) => onField(typedAmount(text)), { locked: payUnknown })}
     placeholder="0"
     ref={inputRef}
     value={field.typed}
@@ -838,8 +845,8 @@ function swapDirection(input: WalletCoinView, output: WalletCoinView, focus: str
   return { ...sideWords(action), direction: inline && action !== "trade" ? action : null };
 }
 
-function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets, short, refused }: Readonly<{
-  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
+function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, id, field, inCoin, outCoin, locked, payUnknown, onField, inputRef, onPick, panels, flip, presets, short, refused }: Readonly<{
+  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean; payUnknown?: boolean;
   onField: (next: TradeAmount) => void; inputRef: RefObject<HTMLInputElement | null>; onPick: (side: "in" | "out") => void;
   panels: ReturnType<typeof swapPanels>; flip: () => void; presets: ReactNode; short: boolean; refused: boolean;
 }>) {
@@ -860,9 +867,10 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
                 data-coin-focus=""
                 data-mode={field.whole ? "whole" : "typed"}
                 disabled={locked}
+                readOnly={payUnknown}
                 id={`${id}-amount`}
                 inputMode="decimal"
-                {...decimalFieldProps((text) => onField(typedAmount(text)))}
+                {...decimalFieldProps((text) => onField(typedAmount(text)), { locked: payUnknown })}
                 placeholder="0"
                 ref={inputRef}
                 value={field.typed}

@@ -8,7 +8,7 @@ import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import type { ReactNode } from "react";
 
 import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
-import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pasteText, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { dice, randomEdit, shownAtoms } from "../../../../test/fixtures/social/random-edits.ts";
@@ -336,6 +336,24 @@ test("a DCA says what it will do in its own figures", async (t) => {
   // Astra, 2026-12-23: $1,950,001 read as "only below $2M".
   await type("limit", "1950001");
   assert.equal(row("Only below"), "≈ $1.95M market cap", "a rounded figure says so, in dollars too");
+});
+
+// Astra, 2026-12-31: a refused 1,2,3 stood over "≈ $123.00".
+for (const tab of ["Limit", "DCA"] as const) test(`${tab}: only an amount the order would pay has a dollar figure`, async (t) => {
+  const { type, field } = await openTicket(t, { tab, side: "buy", suiPool: true });
+  const worth = () => /(?:≈|<) \$[\d,]+\.\d\d/.exec(field("amount").closest("[data-panel], [data-trade-panel]")!.textContent!)?.[0] ?? null;
+  await type("amount", "5000");
+  const good = worth();
+  assert.match(good!, /^≈ \$17,100/);
+  for (const odd of ["1e3", "1 2", "5.", "-5"]) {
+    await type("amount", odd);
+    assert.deepEqual([field("amount").value, worth()], [odd, null]);
+  }
+  await type("amount", "5000");
+  for (const text of ["1,234", "1,2,3", "1 234,56"]) {
+    await act(async () => { field("amount").select(); pasteText(field("amount"), text); });
+    assert.deepEqual([field("amount").value, worth()], ["5000", good], text);
+  }
 });
 
 test("a length of time is never read as another one", async (t) => {

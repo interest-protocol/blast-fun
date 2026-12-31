@@ -126,11 +126,8 @@ const GROUPED = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/;
 /** The same with the marks the other way round: `1.234,5`. */
 const POINT_GROUPED = /^[1-9]\d{0,2}(?:\.\d{3})+,\d*$/;
 
-/** One comma before three digits: 1234 to one trader, and 1.234 to the one whose keyboard has a decimal comma. */
-const TWO_WAYS = /^[1-9]\d{0,2},\d{3}$/;
-
-/** Whether `text` holds a comma that nobody can read for sure (`decimalPoint` set a space before it). No amount is read from it, though without the space it looks like the field's own grouping. */
-export const hasUnsureComma = (text: string): boolean => /^\s.*,/.test(text);
+/** One comma before three digits, whatever stands around it: 1234 to one trader, and 1.234 to the one whose keyboard has a decimal comma. */
+export const readsTwoWays = (text: string): boolean => /^[^\d.,]*[1-9]\d{0,2},\d{3}[^\d.,]*$/.test(text);
 
 /** Whether the commas in `text` are thousands grouping and nothing else. */
 export const isGrouped = (text: string): boolean => GROUPED.test(text);
@@ -138,12 +135,11 @@ export const isGrouped = (text: string): boolean => GROUPED.test(text);
 /**
  * A typed, pasted or dropped number with its marks read: grouping goes, and a decimal comma becomes the point, so
  * `0,5` is half, never five. Only a number that reads one way is changed. Any other, such as `1,2,3`, `1,2.3` or
- * `1 234,56`, comes back as it is, commas included, for the field to refuse. `1,234` does too, behind a space
- * (`hasUnsureComma`). A currency mark or unit around it stays.
+ * `1 234,56`, comes back as it is, commas included, for the field to refuse. `1,234` is read as grouping: a field that
+ * pays asks `readsTwoWays` first. A currency mark or unit around it stays.
  */
 export function decimalPoint(text: string): string {
   const [, lead = "", number = "", tail = ""] = /^([^\d.,]*)([\d.,]*)([^\d.,]*)$/.exec(text) ?? [];
-  if (TWO_WAYS.test(number)) return ` ${text}`;
   if (GROUPED.test(number)) return lead + number.replaceAll(",", "") + tail;
   if (POINT_GROUPED.test(number)) return lead + number.replaceAll(".", "").replace(",", ".") + tail;
   return /^\d*,\d*$/.test(number) ? lead + number.replace(",", ".") + tail : text;

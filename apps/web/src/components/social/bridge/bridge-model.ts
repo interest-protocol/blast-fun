@@ -3,7 +3,7 @@ import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/so
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
 import { coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { hasUnsureComma, compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
+import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { U256_MAX, U64_MAX } from "#web/components/launchpad/trade/amount.ts";
@@ -98,7 +98,7 @@ export const sourceMax = (chain: BridgeChain): bigint => (CHAINS[chain].kind ===
 export function parseBridgeAmount(text: string, decimals: number, max = U64_MAX): { atoms: bigint | null; error?: string } {
   const value = text.trim();
   if (value === "" || value === ".") return { atoms: null };
-  if (value.length > 128 || hasUnsureComma(text) || !/^(?:\d*|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) {
+  if (value.length > 128 || !/^(?:\d*|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)) {
     return { atoms: null, error: diagnosticMessage("Enter a positive number like 0.01.", { code: "bridge_amount_invalid" }) };
   }
   if ((value.split(".")[1]?.length ?? 0) > decimals) {

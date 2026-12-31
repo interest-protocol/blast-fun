@@ -319,7 +319,7 @@ test("typed market caps accept suffixes", () => {
   assert.equal(parseCap("20k"), 20_000);
   assert.equal(parseCap("$1.5M"), 1_500_000);
   assert.equal(parseCap("1,500,000"), 1_500_000);
-  for (const odd of ["abc", "1,2,3m", "1,5", "1 500", "1e6", "-5", " 1,500"]) assert.equal(parseCap(odd), null, odd);
+  for (const odd of ["abc", "1,2,3m", "1,5", "1 500", "1e6", "-5"]) assert.equal(parseCap(odd), null, odd);
   for (const odd of ["1e1", "0x10", "1,0", "1.2.3", " ", "-5"]) assert.equal(capAway(100, "sell", odd), null, odd);
 });
 

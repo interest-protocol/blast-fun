@@ -1,7 +1,7 @@
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/social/coins/pay-route.ts";
 
-import { exactNumber, hasUnsureComma } from "@blast/core/lib/exact-amount.ts";
+import { exactNumber } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
@@ -48,7 +48,7 @@ export const ORDER_NETWORK_FEE_ATOMS = 30_000_000n;
 /** All the SUI an order may cost: the keeper's gas and the network fees. */
 export const orderGas = (keeper: bigint) => keeper + ORDER_NETWORK_FEE_ATOMS;
 
-const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
+export const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
 const atomsOf = (value: number, decimals: number) => (Number.isFinite(value) && value > 0 ? BigInt(Math.floor(value * 10 ** decimals)) : 0n);
 
 /** The order's rate for a trigger at `cap`: coin per SUI for a buy, SUI per coin for a sell. */
@@ -63,7 +63,6 @@ export function capAt(market: OrderMarket, side: OrderSide, rate: number): numbe
 
 /** "20k", "$1.5M", "1,500,000" → dollars; null for anything else, commas that are no thousands grouping included. */
 export function parseCap(text: string): number | null {
-  if (hasUnsureComma(text)) return null;
   const match = /^\$?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([kmb])?$/i.exec(text.trim());
   if (!match) return null;
   const scale = { k: 1e3, m: 1e6, b: 1e9 }[(match[2] ?? "").toLowerCase() as "k" | "m" | "b"] ?? 1;

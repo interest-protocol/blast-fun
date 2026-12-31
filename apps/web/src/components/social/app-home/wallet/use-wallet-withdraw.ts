@@ -99,6 +99,10 @@ function formCoin(own: string, coins: readonly WalletCoinView[] | null, key: str
   return pressed?.own === own ? pressed.coin : held;
 }
 
+/** What a press agrees to: the withdrawal on screen, or the question after one that was sent. */
+const pressTerms = (ready: Pick<Ready, "atoms" | "recipient"> | null, from: readonly (string | undefined)[], unconfirmed: Unconfirmed | null) =>
+  ready ? [...from, ready.atoms, ready.recipient].join(" ") : unconfirmed?.result.attempt.digest;
+
 /**
  * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
  * name.sui (looked up once the typing rests), then send immediately unless the account opted into Undo. Key it by the
@@ -302,7 +306,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     line: form.line,
     action: {
       ...withdrawAction(form, preference),
-      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient, fee].join(" ") : unconfirmed?.result.attempt.digest,
+      terms: pressTerms(form.ready, [own, undoAccount, coin.coinType, fee], unconfirmed),
       onPress: () => {
         if (!active || busy || held.current) return;
         if (unconfirmed) void fire(unconfirmed.ready, unconfirmed.result);

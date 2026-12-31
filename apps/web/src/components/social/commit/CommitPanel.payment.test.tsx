@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, isOff, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { ALON_NOW, ALON_READ, TSUI } from "../../../../test/fixtures/social/commit/alon.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
@@ -125,6 +125,10 @@ test("an odd amount stays on screen, marked, and a press commits nothing", async
   }
   assert.deepEqual(sent, []);
   await type("20.5");
+  for (const text of ["1 234,56", "1,234", "1,2 4"]) {
+    await act(async () => { field.select(); pasteText(field, text); });
+    assert.equal(field.value, "20.5", text);
+  }
   await waitFor(() => !isOff(goOf(container)), "a ready button");
   await act(async () => goOf(container).click());
   assert.deepEqual(sent, ["20500000000"]);

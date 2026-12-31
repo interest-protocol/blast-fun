@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 
-import { installTestDom, isOff, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 
@@ -85,7 +85,12 @@ test("an odd amount typed in Withdraw stays on screen, marked, and its button is
     await act(async () => button(words)!.click());
   }
   assert.deepEqual(sent, []);
+  // Astra, 2026-12-31: 1 234,56 went out as 123,456.
   await type(amount, "10.123456");
+  for (const text of ["1 234,56", "1,234", "1,2 4"]) {
+    await act(async () => { amount.select(); pasteText(amount, text); });
+    assert.equal(amount.value, "10.123456", text);
+  }
   assert.equal(amount.getAttribute("aria-invalid"), null);
   await act(async () => [...container.querySelectorAll("button")].find((each) => each.textContent!.startsWith("Withdraw 10"))!.click());
   assert.deepEqual(sent, [10_123_456n], "every decimal typed is sent");
@@ -125,6 +130,33 @@ test("a press on Withdraw sends nothing when the amount or address changed befor
   assert.equal(press.aborted, false);
   await render(false);
   assert.equal(press.aborted, true, "a closed sheet sends nothing more");
+});
+
+// Astra, 2026-12-31: 5 typed beside USDC, which stood in while the wallet was read, became 5 of the coin that was asked for.
+test("nothing can be typed until the coin that pays is known, and then it is that coin's amount", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const coin = FIXTURE_COINS.find(({ key }) => key === "kstl")!;
+  const show = (wallet: Parameters<typeof CoinSheet>[0]["wallet"]) => act(async () => root.render(<CoinSheet first={{ kind: "trade", key: coin.key, out: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={async () => false} open session={1} trading={trading} wallet={wallet} />));
+  await show({ status: "loading" });
+  const amount = () => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  const type = (value: string) => act(async () => {
+    setInputValue(amount(), value);
+    amount().dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await type("5");
+  assert.deepEqual([amount().readOnly, amount().value], [true, ""]);
+  await show({ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS });
+  assert.deepEqual([amount().readOnly, amount().value], [false, ""], "nothing typed before comes back");
+  assert.ok(container.querySelector(`button[aria-label="Change sell token (${coin.symbol})"]`));
+  await type("5");
+  assert.equal(amount().value, "5");
 });
 
 test("a pending withdrawal stays checkable after its exact balance falls to zero", async (t) => {

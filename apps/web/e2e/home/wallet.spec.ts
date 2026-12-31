@@ -107,7 +107,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   assert.equal(home.wallet.requests().length, 0);
 });
 
-test("desktop: a withdrawal sent while the drawer closes shows its receipt", async (t) => {
+test("desktop: a withdrawal the wallet approves after the drawer is closed sends nothing, and says so", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
@@ -121,14 +121,14 @@ test("desktop: a withdrawal sent while the drawer closes shows its receipt", asy
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-closed"), "");
 
+  await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
+  assert.equal(await root.count(), 1, "the answer comes while the drawer is still animating");
   await home.wallet.approve();
-  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
-  await receipt.waitFor();
-  assert.ok(await receipt.getByRole("link", { name: "View" }).getAttribute("href"));
-  assert.equal(await root.count(), 1, "the receipt arrives while the drawer is still animating");
+  await page.clock.runFor(5_000);
+  assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).count(), 0);
 });
 
-test("desktop: resizing during a wallet withdrawal preserves the receipt and resets the drawer", async (t) => {
+test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
@@ -148,9 +148,8 @@ test("desktop: resizing during a wallet withdrawal preserves the receipt and res
   const sheet = page.locator("#wl-sheet");
   const firstAction = sheet.getByRole("button", { name: "Deposit", exact: true });
   await firstAction.and(page.locator(":focus")).waitFor();
+  await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
   await home.wallet.approve();
-  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
-  await receipt.getByRole("link", { name: "View" }).waitFor();
   assert.equal(await opener.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });

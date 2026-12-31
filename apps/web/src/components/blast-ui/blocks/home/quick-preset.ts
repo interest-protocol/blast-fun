@@ -1,5 +1,3 @@
-import { hasUnsureComma } from "@blast/core/web/exact-amount.ts";
-
 /**
  * A one-tap Quick buy preset: a share of the pay coin held ("25%") and the amount it writes in, or
  * null while the balance is unread or empty (shown, not pickable). Jose, 2026-11-28: trade presets
@@ -21,9 +19,14 @@ export function isQuickAmount(value: string): boolean {
   return QUICK_AMOUNT.test(value);
 }
 
+/**
+ * The amount a buy would spend with `draft` in the field, for whoever saves it and whoever says what it costs; null for
+ * "2.", which is on its way to 2.5: saved now, it would come back as "2" under the caret.
+ */
+export const quickAmount = (draft: string): string | null => (draft.trim().endsWith(".") ? null : customPresetAmount(draft));
+
 /** Read whole groups such as `1,000` and decimal commas such as `2,5` without rounding or truncating. */
 export function customPresetAmount(draft: string): string | null {
-  if (hasUnsureComma(draft)) return null;
   const text = draft.trim();
   const pointed = GROUPED_AMOUNT.test(text) ? text.replaceAll(",", "") : text.replace(/^(\d*),(\d+)$/, "$1.$2");
   const amount = pointed.replace(/^\./, "0.").replace(/^(\d+)\.$/, "$1");

@@ -11,9 +11,9 @@ import {
   exactDecimal,
   decimalPoint,
   groupDigits,
-  hasUnsureComma,
   insertDecimal,
   qtyExact,
+  readsTwoWays,
   subtractExact,
   type Exact,
 } from "./exact-amount.ts";
@@ -90,13 +90,13 @@ test("exact arithmetic aligns scales, refuses a negative difference and divides 
 });
 
 // Fails if a comma-decimal keypad's `0,5` reads as 5 (#1033), or if grouped thousands stop reading as thousands.
-test("decimalPoint: a decimal-mark comma reads as the point; thousands grouping goes; what reads two ways stays as it is", () => {
+test("decimalPoint: a decimal-mark comma reads as the point; thousands grouping goes; what makes no number stays as it is", () => {
   const cases = [["0,5", "0.5"], ["1,5", "1.5"], ["12,50", "12.50"], ["1,000.5", "1000.5"], ["12,345,678", "12345678"], ["0,500", "0.500"], ["1.234,5", "1234.5"], ["$1,000.5", "$1000.5"], ["1,500,000 SUI", "1500000 SUI"], ["-1,5", "-1.5"], ["12", "12"], [",5", ".5"], ["1.5", "1.5"]];
   for (const [typed, read] of cases) assert.equal(decimalPoint(typed!), read, typed);
   for (const odd of ["1,234,5", "1,2,3", "1,2.3", "1 234,56", "1.2.3", "1,000,", "1,5 1,5", "12.34,5", "1,234.567,8"]) assert.equal(decimalPoint(odd), odd);
-  // Astra, 2026-12-31: 1,234 is 1.234 to a trader with a decimal comma, and paid 1,000 times that.
-  for (const either of ["1,234", "1,000", "12,345", "$1,500"]) assert.deepEqual([decimalPoint(either), hasUnsureComma(decimalPoint(either))], [` ${either}`, true]);
-  assert.deepEqual(["1,234", " 1234", "1,234 "].map(hasUnsureComma), [false, false, false]);
+  // Astra, 2026-12-31: 1,234 is 1.234 to a trader with a decimal comma. A field that pays asks first (`readsTwoWays`).
+  for (const either of ["1,234", "1,000", "12,345", "$1,500", " 1,234 SUI"]) assert.deepEqual([readsTwoWays(either), decimalPoint(either)], [true, either.replace(",", "")]);
+  for (const one of ["1234", "1.234", "0,500", ",234", "1,5", "12,50", "1,234.5", "1,234,567", "1.234,5", "1 234", "1,2 4"]) assert.equal(readsTwoWays(one), false, one);
 });
 
 // Fails if a typed comma is not the decimal mark, if a field's own grouping commas are re-read on an edit, or if a paste makes a larger number than the one pasted.
@@ -112,7 +112,7 @@ test("insertDecimal: only the typed or pasted text is read; the field's own grou
   assert.equal(type("1,2,3", "4"), "1,2,3|4|", "commas that were never grouping stay, to be refused");
   assert.equal(put("10", 1, 1, ","), "1|.|0");
   assert.equal(put("1,234,567", 3, 5, "9"), "12|9|567");
-  assert.deepEqual([["", "0,5"], ["500", "1,500"], ["1,000", "1,000,000"], ["1,000", "1,5"], ["", "1,000.5"], ["", " 12,50 "]].map(([value, text]) => paste(value!, text!)), ["|0.5|", "| 1,500|", "|1000000|", "|1.5|", "|1000.5|", "|12.50|"]);
+  assert.deepEqual([["", "0,5"], ["500", "1,500"], ["1,000", "1,000,000"], ["1,000", "1,5"], ["", "1,000.5"], ["", " 12,50 "]].map(([value, text]) => paste(value!, text!)), ["|0.5|", "|1500|", "|1000000|", "|1.5|", "|1000.5|", "|12.50|"]);
   // Astra, 2026-12-31: 1,5 pasted over the 9 of 9.00 made 15.00.
   assert.equal(put("9.00", 0, 1, "1,5"), "|1.5|.00");
   // Astra, 2026-12-31: 1, a space and 2 paid 12.

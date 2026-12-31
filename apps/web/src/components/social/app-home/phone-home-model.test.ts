@@ -233,11 +233,17 @@ test("quick buy sheet: the board's balances, hint, short line and receipt", () =
   const short = quickBuySheetView("200", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
   assert.deepEqual([short.low, short.note, short.receipt], [true, { text: "Not enough SUI. Lower the amount or switch coin.", low: true }, null]);
   assert.deepEqual(quickBuySheetView("25", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, { each: "$25.00", left: "77" });
-  for (const odd of ["1e-3", "-5", " 1,234", "1 2", "1234567890"]) {
+  for (const odd of ["1e-3", "-5", "1,2,3", "1 2", "1234567890"]) {
     const { low, note, receipt } = quickBuySheetView(odd, { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
     assert.deepEqual([low, note?.low, receipt], [true, true, null], odd);
     assert.match(note!.text, /Enter a positive amount/);
   }
+  // Astra, 2026-12-31: with "2." in the field the receipt said $2.00 while 7 stayed saved.
+  const half = quickBuySheetView("2.", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms);
+  assert.deepEqual([half.low, half.note, half.receipt], [false, { text: "Finish the amount, or remove the point.", low: false }, null]);
+  const dime = quickBuySheetView("0.10", { pay: "usdc", percents: DEFAULT_PERCENTS }, { ...wallet, usdc: { units: 0.3, usd: 0.3 } }, { ...atoms, usdc: "300000" });
+  assert.deepEqual(dime.receipt, { each: "$0.10", left: "3" }, "0.3 holds 0.1 three times");
+  assert.deepEqual(quickBuySheetView("0.000001", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, { each: "< $0.01", left: "1930120000" });
   const unknown = quickBuySheetView("10", { pay: "sui", percents: DEFAULT_PERCENTS }, null, null);
   assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
 });

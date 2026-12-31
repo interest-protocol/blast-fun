@@ -130,6 +130,9 @@ function orderAction(id: string, { signIn, verb, waiting, working, block, onPres
   };
 }
 
+/** A cap may be pasted as "$1.5M" or "20k" too. */
+const isCapText = (text: string) => /^\$?\s*\d*\.?\d*\s*[kmb]?$/i.test(text);
+
 /** The trigger at the amount's own size: the cap on the line, the percent in its box, quick picks under both. */
 function TargetPanel({ id, limit }: Readonly<{ id: string; limit: LimitTicket }>) {
   const { target } = limit;
@@ -137,7 +140,7 @@ function TargetPanel({ id, limit }: Readonly<{ id: string; limit: LimitTicket }>
   return <TradePanel kind="pay" label={limit.label} labelFor={field} value={`$${target.cap || "0"}`} balance={null}
     amount={<span className={styles.target}>
       <span aria-hidden="true">$</span>
-      <FieldBoxInput line id={field} inputMode="decimal" autoComplete="off" placeholder="0" value={target.cap} {...decimalFieldProps(target.onCap)} />
+      <FieldBoxInput line id={field} inputMode="decimal" autoComplete="off" placeholder="0" value={target.cap} {...decimalFieldProps(target.onCap, { reads: isCapText })} />
     </span>}
     coin={<PercentInput field={target} />}
     usd={null}
@@ -163,7 +166,7 @@ function CapSetting({ id, label, name, field }: Readonly<{ id: string; label: st
   return <FormSetting label={label} htmlFor={id}>
     <FieldBox surface="toolbar" num className={styles.cap}>
       <span aria-hidden="true">$</span>
-      <FieldBoxInput id={id} aria-label={name} inputMode="decimal" autoComplete="off" placeholder="0" value={field.cap} {...decimalFieldProps(field.onCap)} />
+      <FieldBoxInput id={id} aria-label={name} inputMode="decimal" autoComplete="off" placeholder="0" value={field.cap} {...decimalFieldProps(field.onCap, { reads: isCapText })} />
     </FieldBox>
     <PercentInput field={field} />
     <Picks label={name} field={field} />

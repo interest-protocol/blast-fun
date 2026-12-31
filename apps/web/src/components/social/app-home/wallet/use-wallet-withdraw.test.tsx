@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
-import { installTestDom, isOff, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { ODD_AMOUNTS } from "../../../../../test/fixtures/social/odd-amounts.ts";
 import type { WalletWithdrawInput, WithdrawalPreference } from "./use-wallet-withdraw.ts";
 import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
@@ -116,6 +116,11 @@ test("an odd amount typed over a good one stays on screen, marked, and a press s
   assert.equal(send.mock.callCount(), 0);
   await type("1.5");
   assert.equal(field().getAttribute("aria-invalid"), "false");
+  // Astra, 2026-12-31: 1 234,56 went out as 123,456.
+  for (const text of ["1 234,56", "1,234", "1,2 4"]) {
+    await act(async () => { field().select(); pasteText(field(), text); });
+    assert.equal(field().value, "1.5", text);
+  }
   await press();
   assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms] }) => atoms), [1_500_000_000n]);
 });
