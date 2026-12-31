@@ -57,6 +57,7 @@ async function fixture(t: test.TestContext, { sided = true, coveredTo = CHECKPOI
       const last = (await readLastTrades(db, [coin], { ...bounds, ...over })).get(coin.coin_type);
       return last && [last.side, last.usd, (AT - last.at_ms) / HOUR];
     },
+    lastRead: (coins: readonly LastTradeFacts[], lapsed: AbortSignal) => readLastTrades(db, coins, bounds, lapsed),
     admin,
   };
 }
@@ -93,11 +94,12 @@ test("a graduate's last trade is the newest swap in its own pools since its swap
   await f.swap(own, 9, -HOUR);
   await f.swap(own, 700, HOUR, { poolId: UNRELATED });
   await f.swap(before, 7, 101 * HOUR);
+  await f.swap(before, 6, 100 * HOUR);
   await f.swap(tied, 7, HOUR, { tx: 904 });
   await f.swap(tied, 3, HOUR, { tx: 903 });
   assert.deepEqual(await f.lastOf(pooled(own)), ["sell", "31.40", 30], "not a tiny one, one after the read's clock or another pool's");
   assert.equal(await f.lastOf(pooled(quiet)), undefined, "no swap to tell of");
-  assert.equal(await f.lastOf(pooled(before)), undefined, "it is from before a gap, so a later one may be missing");
+  assert.equal(await f.lastOf(pooled(before)), undefined, "from before a gap, or of its last millisecond: a later one may be missing");
   assert.deepEqual(await f.lastOf(pooled(tied)), ["sell", "7.00", 1], "one millisecond: by the place on the chain");
   assert.equal(await f.lastOf({ ...pooled(own), pool_id: null }), undefined, "an unknown pool");
   assert.equal(await f.lastOf({ ...pooled(own), venue: "turbos" }), undefined, "a pool whose swaps nobody indexes");
@@ -126,11 +128,26 @@ test("the parts of one trade are added up, and a transaction that can't be told 
   assert.equal(await f.lastOf(curve(cut)), undefined, "more parts than one scan reads");
   assert.deepEqual(await f.lastOf(curve(bigger)), ["buy", "49.00", 1], "all of them read");
   assert.equal(await f.lastOf(curve(both)), undefined, "it traded both ways");
+  const [split, dust, kept] = ["2", "3", "4"].map(coinType) as [string, string, string];
+  const cent = trade(split, "trade_buy", "1", HOUR);
+  const specks = trade(dust, "trade_buy", "0.006", HOUR);
+  const speck = trade(kept, "trade_buy", "1", HOUR);
+  await f.seed([
+    cent, { ...cent, event_slot: 1, usd_value: "0.009" },
+    specks, { ...specks, event_slot: 1 }, trade(dust, "trade_sell", "8", 2 * HOUR),
+    speck, { ...speck, event_slot: 1, kind: "trade_sell", usd_value: "0.009" },
+  ]);
+  assert.deepEqual(await f.lastOf(curve(split)), ["buy", "1.01", 1], "a part under a cent is part of it");
+  assert.deepEqual(await f.lastOf(curve(dust)), ["buy", "0.01", 1], "two such parts are a trade");
+  assert.equal(await f.lastOf(curve(kept)), undefined, "however small, it traded both ways");
   const swapped = coinType("9");
   for (const [event, usd] of [[1, 10], [2, 5.5]] as const) await f.swap(swapped, usd, HOUR, { tx: 990, event });
   assert.deepEqual(await f.lastOf(pooled(swapped)), ["sell", "15.50", 1]);
   await f.swap(swapped, 4, HOUR, { tx: 990, event: 3, side: "buy" });
   assert.equal(await f.lastOf(pooled(swapped)), undefined);
+  const lapsed = AbortSignal.abort();
+  assert.equal((await f.lastRead([curve(split)], lapsed)).size, 1);
+  await assert.rejects(f.lastRead([pooled(swapped)], lapsed), "nobody waits for it, so no second query");
   const unsided = await fixture(t, { sided: false });
   await unsided.swap(parts, 9, HOUR);
   for (const event of [1, 2]) await unsided.swap(gap, 9, HOUR, { tx: 991, event });

@@ -1275,14 +1275,14 @@ type BoundedSource = Readonly<{ source: string; step: string; slot: Semaphore }>
  * then says nothing), never the page. Past the budget one that still waits never starts, and the database cancels one that runs.
  */
 export function optionalBoundedRead<Value>(
-  { source, step: name, slot }: BoundedSource, boundedRead: BoundedRead, step: ReadSteps, read: (db: ReadableDatabase) => Promise<Value>,
+  { source, step: name, slot }: BoundedSource, boundedRead: BoundedRead, step: ReadSteps, read: (db: ReadableDatabase, lapsed: AbortSignal) => Promise<Value>,
 ): Promise<Value | undefined> {
   const inTurn = async (lapsed: AbortSignal) => {
     const release = await slot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
       throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed(`${source}: waited out its budget behind another read`) : error;
     });
     try {
-      return await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, read, lapsed);
+      return await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (db) => read(db, lapsed), lapsed);
     } finally {
       release();
     }

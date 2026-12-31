@@ -333,7 +333,7 @@ async function assembleBoards(
     readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
     // Both sides or nothing: with one kind hidden, a last trade would tell of the other. `last_trade_ms` stays the details' own, which every sort reads.
     options.boundedRead && ["trade_buy", "trade_sell"].every((kind) => visible.includes(kind))
-      ? optionalBoundedRead(LAST_TRADES, options.boundedRead, (name, read) => readStep("app_home", name, read, { window }), (replica) => readLastTrades(replica, picked.map(({ facts }) => facts), newest))
+      ? optionalBoundedRead(LAST_TRADES, options.boundedRead, (name, read) => readStep("app_home", name, read, { window }), (replica, lapsed) => readLastTrades(replica, picked.map(({ facts }) => facts), newest, lapsed))
       : undefined,
   ]);
   const rowsOf = (column: AppHomeColumn, candidate: Candidate, lastTrades?: ReadonlyMap<string, number>): AppHomeCoin[] => {
