@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { PAD_COIN_WALLETS_MAX } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts";
@@ -67,6 +68,15 @@ test("someone who follows nobody gets the empty list blast-infra answers", async
   const { get, sent } = world({ follows: [], answer: () => Response.json({ total: 0, holders: [] }) });
   assert.deepEqual(await (await get("holders")).json(), { total: 0, holders: [] });
   assert.deepEqual(sent[0]!.body, { wallets: [] });
+});
+
+// Fails if the list is quietly cut to the wallets one read takes.
+test("someone who follows more wallets than one read takes is told, and nothing is read", async () => {
+  const follows = Array.from({ length: PAD_COIN_WALLETS_MAX + 1 }, (_, i) => "0x" + i.toString(16).padStart(64, "0"));
+  const { get, sent } = world({ follows });
+  for (const list of ["trades", "holders", "traders"] as const) await assert.rejects(get(list), failsWith("following_too_many"));
+  assert.equal(sent.length, 0);
+  await world({ follows: follows.slice(1) }).get("holders");
 });
 
 // Fails if "this coin isn't here" can pass for "there is no such list": the page hides the choice on the second.

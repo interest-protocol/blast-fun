@@ -36,27 +36,36 @@ test("one that can't be read leaves no total", () => {
 
 test("the next release is what comes free at its own moment, near or far, and nothing later that day", () => {
   const sameDay = { ...base, schedule_id: "d", terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 2 * DAY + 3_600_000), cumulative_amount: "100000" }] } };
-  assert.deepEqual(nextRelease([base, sameDay, stream], now), { at: now + 2 * DAY, amount: 400 });
-  assert.deepEqual(nextRelease([base, { ...base, schedule_id: "e" }], now), { at: now + 2 * DAY, amount: 800 }, "two at the same moment add up");
-  assert.deepEqual(nextRelease([stream], now), { at: null, amount: 5 }, "coins that stream out have no day");
+  assert.deepEqual(nextRelease([base, sameDay, stream], now), { at: now + 2 * DAY, amount: 400, daily: false });
+  assert.deepEqual(nextRelease([base, { ...base, schedule_id: "e" }], now), { at: now + 2 * DAY, amount: 800, daily: false }, "two at the same moment add up");
+  assert.deepEqual(nextRelease([stream], now), { at: null, amount: 5, daily: true }, "coins that stream out have no day");
   assert.equal(nextRelease([], now), null);
   const hours = { ...base, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 3_600_000), cumulative_amount: "10000" }, { timestamp_ms: String(now + 4 * 3_600_000), cumulative_amount: "30000" }] }, total: "30000" };
-  assert.deepEqual(nextRelease([hours], now), { at: now + 3_600_000, amount: 100 });
+  assert.deepEqual(nextRelease([hours], now), { at: now + 3_600_000, amount: 100, daily: false });
 });
 
 // Fails if amounts are subtracted once they are numbers: 100 atoms out of 10^18 came to 128.
 test("a small release of a very large vesting is exact", () => {
   const total = "1000000000000000000";
   const vast = { ...base, coin_decimals: 0, total, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 2 * DAY), cumulative_amount: "100" }, { timestamp_ms: String(now + 200 * DAY), cumulative_amount: total }] } };
-  assert.deepEqual(nextRelease([vast], now), { at: now + 2 * DAY, amount: 100 });
+  assert.deepEqual(nextRelease([vast], now), { at: now + 2 * DAY, amount: 100, daily: false });
   assert.equal(releasedIn([vast], now, "month", now).amount, 100);
 });
 
 test("coins that will stream out are told by their first day, not their first moment", () => {
   const later = { ...stream, terms: { ...stream.terms, start_ms: String(now + 10 * DAY) } } as DirectoryRow;
   const next = nextRelease([later], now)!;
-  assert.equal(next.amount, 5);
+  assert.deepEqual([next.amount, next.daily], [5, true]);
   assert.ok(next.at! >= now + 10 * DAY && next.at! < now + 10 * DAY + 3_600_000);
+  // With coins that all come free at that same moment there is one amount for the moment.
+  const same = { ...base, schedule_id: "f", terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(next.at), cumulative_amount: "100000" }] } };
+  assert.deepEqual(nextRelease([later, same], now), { at: next.at, amount: 1000.01, daily: false });
+});
+
+// Fails if a stream too small to free anything on its first day says that nothing comes next.
+test("a release that is coming is never zero", () => {
+  const two = { ...stream, coin_decimals: 0, total: "2", terms: { kind: "linear" as const, start_ms: String(now + DAY), period_ms: "1", periods: String(4 * DAY), cliff_ms: "0" } };
+  assert.deepEqual(nextRelease([two], now), { at: now + 3 * DAY, amount: 1, daily: false });
 });
 
 test("a month tells what comes free in it, never what already has", () => {

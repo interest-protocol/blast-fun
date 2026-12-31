@@ -245,7 +245,10 @@ const typedKey = (key: string | null, { mode, typed }: TradeAmount) => key === n
 const pressTerms = (active: boolean, form: string | null, last: LastTrade | null) => active ? JSON.stringify([form, last]) : null;
 
 /** The form a press was made on. */
-const formOf = ({ terms }: Press) => (JSON.parse(terms) as [string | null])[0];
+function formOf({ terms }: Press): string | null {
+  const parts: unknown = JSON.parse(terms);
+  return Array.isArray(parts) && typeof parts[0] === "string" ? parts[0] : null;
+}
 
 /** Whether a press is about this amount, these coins and this wallet, whatever other trades there were. */
 const pressedOn = (form: string | null, { terms }: Press) => form !== null && terms.startsWith(JSON.stringify([form]).slice(0, -1));

@@ -83,20 +83,24 @@ const streams = (row: DirectoryRow, now: bigint) => isContinuousSchedule(row) &&
 /** A release this close is told by how long until it, one further off by its day. */
 export const isSoon = (at: number, nowMs: number) => at - nowMs < DAY;
 
-/** What a row's next release frees. A stream's first moment frees next to nothing, so it counts with its first day. */
-function atomsOf(row: DirectoryRow, amount: bigint): bigint {
-  return isContinuousSchedule(row) && row.terms.kind === "linear" && row.terms.cliff_ms === "0" ? BigInt(row.total) - directoryAmounts(row, BigInt(row.terms.start_ms) + BigInt(DAY))!.unvested : amount;
-}
+/** `at`: null once coins stream out already. `daily`: the amount is a day's, not one moment's. */
+export type NextRelease = Readonly<{ amount: number; at: number | null; daily: boolean }>;
 
-/** The next release: all that comes free at that one moment, and nothing later. Where every coin streams out instead, what comes free in a day from now, with no date. */
-export function nextRelease(rows: readonly DirectoryRow[], nowMs: number): Readonly<{ amount: number; at: number | null }> | null {
+/**
+ * The next release: all that comes free at that one moment, and nothing later. A stream has no such moment: it is told by
+ * what comes free in a day, from now or from when it starts. Its first moment alone would read as nothing.
+ */
+export function nextRelease(rows: readonly DirectoryRow[], nowMs: number): NextRelease | null {
   const now = BigInt(nowMs), dated = rows.filter(row => !streams(row, now));
   const releases = dated.flatMap(row => { const next = releaseAfter(row, now); return next ? [{ row, next }] : []; });
   if (releases.length) {
     const at = releases.reduce((first, { next }) => next.time < first ? next.time : first, releases[0]!.next.time);
-    return { amount: coinsOf(rows, releases.reduce((sum, { row, next }) => next.time === at ? sum + atomsOf(row, next.amount) : sum, 0n)), at: Number(at) };
+    const then = releases.filter(({ next }) => next.time === at), starting = then.map(({ row }) => row);
+    const amount = coinsOf(rows, then.reduce((sum, { next }) => sum + next.amount, 0n));
+    const firstDay = starting.every(isContinuousSchedule) ? freed(starting, Number(at) - 1, Number(at) - 1 + DAY) : 0;
+    return firstDay > amount ? { amount: firstDay, at: Number(at), daily: true } : { amount, at: Number(at), daily: false };
   }
-  return dated.length < rows.length ? { amount: freed(rows, nowMs, nowMs + DAY), at: null } : null;
+  return dated.length < rows.length ? { amount: freed(rows, nowMs, nowMs + DAY), at: null, daily: true } : null;
 }
 
 /** Round heights for the value axis, 0 first, at most three: `100K, 50K, 0`. */

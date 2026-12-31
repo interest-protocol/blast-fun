@@ -77,7 +77,9 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
   );
   const following = (list: PadAmong) => route(list, FOLLOWING_PAD_PATHS[list], async (accountId, ask) => {
     const wallets = await readFollowedWallets(primary(), accountId, list === "trades" ? "trades" : "holdings");
-    const page = await ask([...wallets.keys()].slice(0, PAD_COIN_WALLETS_MAX));
+    // A list that leaves some of them out would pass for all of them.
+    if (wallets.size > PAD_COIN_WALLETS_MAX) throw new SocialRouteError("following_too_many");
+    const page = await ask([...wallets.keys()]);
     return list === "trades" ? namedTrades(page, wallets) : page;
   });
   const mine = route("trades", MY_PAD_TRADES_PATH, async (accountId, ask) => ask(await readOwnWallets(primary(), accountId, PAD_COIN_WALLETS_MAX)));
