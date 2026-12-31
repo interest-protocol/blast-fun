@@ -33,8 +33,9 @@ export function resetTheses(): void { posted = []; nextAtMs = null; }
 const priceOf = (board: Board, coin: BoardCoin) => Number(board.row(coin.n, "24h").price_usd);
 const text = (value: number) => value.toFixed(12);
 
-/** What each author who shows a position has, by thesis id: `card`'s ids, in the order of the longest list. */
-const holdings = () => Object.fromEntries([...SEEDS, ...ON_THE_COIN].flatMap(({ position, bag = [1_000_000, null, null] }, i) => position ? [[thesisIdOf(i + 1), { balance_atoms: (BigInt(bag[0]) * 10n ** 9n).toString(), profit_usd: bag[1], profit_bps: bag[2] }]] : []));
+/** What each author who shows a position did and has, by thesis id, which only the private read says: `card`'s ids, in the order of the longest list. */
+const positions = () => Object.fromEntries([...[...SEEDS, ...ON_THE_COIN].map(({ position }, i) => [thesisIdOf(i + 1), position] as const), ...posted.map(({ thesis_id, position }) => [thesis_id, position] as const)].filter(([, position]) => position));
+const holdings = () => Object.fromEntries([...SEEDS, ...ON_THE_COIN].flatMap(({ bag }, i) => bag ? [[thesisIdOf(i + 1), { balance_atoms: (BigInt(bag[0]) * 10n ** 9n).toString(), profit_usd: bag[1], profit_bps: bag[2] }]] : []));
 const thesisIdOf = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
 function card(board: Board, coin: BoardCoin, id: number, { callsign, name, times, ...seed }: Omit<Seed, "symbol" | "hours"> & Readonly<{ at: number }>): ThesisCard {
@@ -49,7 +50,7 @@ function card(board: Board, coin: BoardCoin, id: number, { callsign, name, times
   });
 }
 
-const cards = (board: Board, seeds = SEEDS) => [...posted, ...seeds.map(({ symbol, hours, ...seed }, i) => card(board, COINS[symbol]!, i + 1, { ...seed, at: Date.now() - hours * HOUR }))];
+const cards = (board: Board, seeds = SEEDS) => [...posted, ...seeds.map(({ symbol, hours, ...seed }, i) => card(board, COINS[symbol]!, i + 1, { ...seed, position: null, at: Date.now() - hours * HOUR }))];
 const coinOf = (coinType: string | null) => Object.values(COINS).find((coin) => coin.coinType === coinType);
 const missing = () => json({ error: { code: "not_found", message: "No such coin." } }, 404);
 
@@ -70,7 +71,8 @@ export function thesisRoutes(): Route[] {
     },
     { method: "GET", path: "/api/social/home/theses/holdings", handle({ url }) {
       const asked = new Set(url.searchParams.get("theses")?.split(","));
-      return json(checked(thesisHoldingsSchema, { holdings: Object.fromEntries(Object.entries(holdings()).filter(([id]) => asked.has(id))) }), 200, { "cache-control": "private, no-store" });
+      const of = <T>(all: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(all).filter(([id]) => asked.has(id)));
+      return json(checked(thesisHoldingsSchema, { positions: of(positions()), holdings: url.searchParams.has("only") ? {} : of(holdings()) }), 200, { "cache-control": "private, no-store" });
     } },
     { method: "GET", path: "/api/social/me/home/theses", handle: signedIn(({ url, live }) => json(checked(thesisFeedSchema, { theses: cards(live.board).filter(({ author, coin }) => author.callsign === "rho" && (url.searchParams.get("coin") ?? coin.coin_type) === coin.coin_type), next_cursor: null }))) },
     {

@@ -246,8 +246,8 @@ export const queryKeys = {
     thesisEligibility: (scope: string, coinType: string) => [ROOT, "me", "portfolio", "thesis-eligibility", scope, coinType] as const,
     /** `GET /api/social/me/home/theses`: the theses of the people the account follows. */
     thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string, coin?: string) => [ROOT, "me", "theses-following", scope, ...(coin ? [coin] : [])] as const },
-    /** `GET /api/social/home/theses/holdings`: what the authors of these theses share with this viewer; `scope` is empty when signed out. */
-    thesisHoldings: (scope: string, thesisIds: readonly string[]) => [ROOT, "me", "thesis-holdings", scope, thesisIds] as const,
+    /** `GET /api/social/home/theses/holdings`: what the authors of these theses share with this viewer, amounts and all with `bags`; `scope` is empty when signed out. */
+    thesisHoldings: (scope: string, bags: boolean, thesisIds: readonly string[]) => [ROOT, "me", "thesis-holdings", scope, bags, thesisIds] as const,
     /** `GET /api/social/me/home/theses/eligibility`: when the account may post its next thesis. A post writes it, so it is read once a visit. */
     thesisTurn: (scope: string) => [ROOT, "me", "thesis-turn", scope] as const,
     /** The account's own thesis on its way out, a mutation: every box of the coin waits for it, not only the one it was sent from. */

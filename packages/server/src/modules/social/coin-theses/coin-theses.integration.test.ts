@@ -32,6 +32,7 @@ import {
   type CoinThesisStamp,
   type ThesisFeed,
   type ThesisHoldings,
+  type ThesisPosition,
 } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/config.ts";
 import { socialReactionPath } from "@blast/core/modules/social/contracts/item-routes.ts";
@@ -103,6 +104,8 @@ type Fixture = Readonly<{
   feed(query: Parameters<typeof socialThesisFeedPath>[1] & Readonly<{ feed?: "top" | "new" }>): Promise<ThesisFeed>;
   /** What a reader, or somebody signed out, is told of these theses' authors. */
   holdings: (thesisIds: readonly string[], reader?: string) => Promise<ThesisHoldings["holdings"]>;
+  /** What each of them says of its position, or null, by the read that asks for nothing else. */
+  positions: (thesisIds: readonly string[], reader?: string) => Promise<readonly (ThesisPosition | null)[]>;
   following(callsign: string, coin?: string): Promise<ThesisFeed>;
   like(method: "PUT" | "DELETE", callsign: string, thesisId: string): Promise<number>;
   remove(callsign: string, thesisId: string): Promise<number>;
@@ -178,6 +181,13 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
         const response = await standard.HOLDINGS(new Request(`${ORIGIN}${socialThesisHoldingsPath(thesisIds)}`, { headers: reader ? { authorization: bearer(did(reader)) } : {} }), testClient());
         assert.equal(response.headers.get("cache-control"), "private, no-store", await response.clone().text());
         return thesisHoldingsSchema.parse(await response.json()).holdings;
+      },
+      positions: async (thesisIds, reader) => {
+        const response = await standard.HOLDINGS(new Request(`${ORIGIN}${socialThesisHoldingsPath(thesisIds, "positions")}`, { headers: reader ? { authorization: bearer(did(reader)) } : {} }), testClient());
+        assert.equal(response.headers.get("cache-control"), "private, no-store", await response.clone().text());
+        const { positions, holdings } = thesisHoldingsSchema.parse(await response.json());
+        assert.deepEqual(holdings, {}, "only the positions were asked for");
+        return thesisIds.map((id) => positions![id] ?? null);
       },
       following: async (callsign, coin) => {
         const response = await standard.FOLLOWING(new Request(`${ORIGIN}${socialThesesFollowingPath({ coin })}`, { headers: { authorization: bearer(did(callsign)) } }), testClient());
@@ -609,7 +619,7 @@ const priceAt = async (admin: Pool, usd: string) => {
 };
 
 test("a card keeps the price at the post, and says sold, moved or neither only from what the shared wallets show", { skip }, () =>
-  withFixture(async ({ admin, post, feed, holdings, hold, remove, profitsAsked }) => {
+  withFixture(async ({ admin, post, feed, holdings, positions: positionsOf, hold, remove, profitsAsked }) => {
     await priceAt(admin, "0.5");
     const card = async (callsign: string) => {
       const response = await post(callsign, { coin_type: COIN, text: `From ${callsign}`, card: true });
@@ -645,6 +655,7 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     assert.ok(![...(await feed({ coin: COIN })).theses, ...posted].some((thesis) => "holding" in thesis), "no list has them");
     // Somebody an author has blocked, and an author who goes private, from the next answer on.
     await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [A.maya, A.kai]);
+    assert.deepEqual(await positionsOf(posted.map((thesis) => thesis.thesis_id), "kai"), [null, { state: "holds" }, { state: "holds" }, null], "nor what they did");
     assert.deepEqual([Object.keys(await held("kai")), Object.keys(await held("nova")), Object.keys(await held())], [["nova", "kai"], ["maya", "nova", "kai"], ["maya", "nova", "kai"]]);
     await setPortfolio(admin, A.nova, false);
     assert.deepEqual(Object.keys(await held()), ["maya", "kai"]);
@@ -655,7 +666,11 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
 
     await priceAt(admin, "2");
     for (const wallet of Object.values(W)) await hold(wallet, "0");
-    const positions = async () => Object.fromEntries((await feed({})).theses.map((thesis) => [thesis.author.callsign, thesis.position]));
+    const positions = async () => {
+      const { theses } = await feed({});
+      assert.deepEqual(await positionsOf(theses.map((thesis) => thesis.thesis_id)), theses.map((thesis) => thesis.position), "somebody nobody blocked is told what the list says");
+      return Object.fromEntries(theses.map((thesis) => [thesis.author.callsign, thesis.position]));
+    };
     const left = { state: "left" };
     assert.deepEqual(await positions(), { maya: left, nova: left, kai: left, leo: null }, "nothing says where the coins went");
 
@@ -674,6 +689,10 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     await cut(90_001);
     const [sold, moved, part] = [await positions()].flatMap((all) => [all.maya, all.nova, all.kai]);
     assert.deepEqual(sold, { state: "sold", sold_at_ms: at, sold_price_usd: "3" });
+    // A crumb left behind is still a sale, and the word comes with the balance.
+    await hold(W.maya, "1");
+    assert.deepEqual([(await positionsOf([posted[0]!.thesis_id]))[0]?.state, (await holdings([posted[0]!.thesis_id]))[posted[0]!.thesis_id]?.balance_atoms], ["sold", "1"]);
+    await hold(W.maya, "0");
     assert.deepEqual(moved, { state: "moved" });
     assert.deepEqual(part, { state: "sold_part", pct: 40, sold_at_ms: at, sold_price_usd: "3" });
     const page = await feed({});

@@ -4,9 +4,10 @@ import { useState, type ReactNode } from "react";
 
 import { FilterChoices, FilterRow, FilterRule } from "#web/components/blast-ui/blocks/coin/FilterRow.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
+import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { hasFailed } from "#web/lib/query/failed-read.ts";
+import { hasFailed, type FailingRead } from "#web/lib/query/failed-read.ts";
 
 import { useSocialViewer } from "../SignInGate.tsx";
 import { useDevProfile } from "../bonding/use-dev-profile.ts";
@@ -14,7 +15,7 @@ import { LiveTheses } from "./LiveTheses.tsx";
 import { ThesesUnavailable, type OlderPlace } from "./ThesisPages.tsx";
 import { ThesisWriter } from "./ThesisWriter.tsx";
 import { stillIn } from "./thesis-view.ts";
-import { useHeldTheses, useThesisFeed, type ThesisOrder } from "./use-theses.ts";
+import { useHeldTheses, useThesisFeed, type ThesesRead, type ThesisOrder } from "./use-theses.ts";
 import styles from "./theses.module.css";
 
 const ORDERS: readonly Readonly<{ value: ThesisOrder; label: string }>[] = [{ value: "top", label: "Top" }, { value: "new", label: "Newest" }];
@@ -37,8 +38,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
 }>) {
   const { signedIn } = useSocialViewer();
   const { order, pick, read, theses: listed, late } = useOrderedTheses(coinType, signedIn);
-  const theses = useHeldTheses(listed, read.data?.readAtMs);
-  const [holding, setHolding] = useState(false);
+  const { theses, shown, unread, holding, setHolding } = useStillHolding(listed, read);
   const author = useDevProfile(dev);
   if (!theses && order === "top") {
     return hasOlder && hasFailed(read) ? older() : <Unread read={read} />;
@@ -46,11 +46,10 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   const filtered = holding || order === "following";
   // Nothing to choose from: the box and one line say it all.
   const none = theses?.length === 0 && !filtered && !late;
-  const shown = holding ? theses?.filter(stillIn) : theses;
   return <>
     {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />
-    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol, holding)} /> : <Unread read={read} />)}
+    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol, holding)} /> : <Unread read={unread} />)}
     {theses && !filtered && <div className={none ? undefined : styles.after}>{older({ after: !none })}</div>}
   </>;
 }
@@ -70,8 +69,21 @@ function useOrderedTheses(coin: string, signedIn: boolean) {
   return { read: main.read, theses: bare && newest.read.isPending ? undefined : main.theses, order, pick, late };
 }
 
+/**
+ * The list with what its authors still have, and whether only those who still hold are `shown`: undefined until `unread`
+ * is read, because nobody is said to have sold before it is known.
+ */
+function useStillHolding(listed: readonly ThesisCard[] | undefined, list: ThesesRead) {
+  const { theses, read, byList, known } = useHeldTheses(listed, list.data?.readAtMs, true);
+  const [holding, setHolding] = useState(false);
+  const unread = byList || !theses ? list : read;
+  const still = holding ? theses?.filter(stillIn) : theses;
+  const shown = holding && !known && theses?.length && !still?.length ? undefined : still;
+  return { theses, shown, unread, holding, setHolding };
+}
+
 /** No list yet: it is on its way, or could not be read. */
-function Unread({ read }: Readonly<{ read: ReturnType<typeof useThesisFeed>["read"] }>) {
+function Unread({ read }: Readonly<{ read: FailingRead }>) {
   return hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
 }
 

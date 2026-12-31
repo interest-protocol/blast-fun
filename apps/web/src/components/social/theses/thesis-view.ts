@@ -11,7 +11,7 @@ import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
 /** A coin's live price and market cap, in dollars. */
 export type CoinFigures = Readonly<{ priceUsd: string | null; marketCapUsd: string | null }>;
 
-/** A thesis with what its author has in the coin now: none while that is not known, or not shared with the viewer. */
+/** A thesis with what its author did since (`position`) and has in the coin now: none while that is not known, or not shared with the viewer. */
 export type HeldThesis = ThesisCard & Readonly<{ holding?: ThesisHolding }>;
 
 /** The page of a thesis's coin. */
@@ -48,8 +48,6 @@ const VEILED: Readonly<Record<NonNullable<ThesisCard["position"]>["state"], Thes
 /** What the author did with the coin since the post, in a few words; null when they share no position. `hidden` leaves out how much. */
 export function holdOf(card: HeldThesis, hidden = false): ThesisHold | null {
   const { position } = card;
-  // The holding is read more often than the list: the coins can be gone since.
-  if (card.holding?.balance_atoms === "0" && (position?.state === "holds" || position?.state === "added")) return VEILED.left;
   if (hidden) return position ? VEILED[position.state] : null;
   switch (position?.state) {
     case "holds": return { text: "still holds", tone: "up" };
@@ -62,14 +60,9 @@ export function holdOf(card: HeldThesis, hidden = false): ThesisHold | null {
   }
 }
 
-/**
- * Whether the author still has any of it, as far as they share. Somebody who sold a part and sent the rest away has none.
- * What they have now stands without the list's word on their position, which can be too old to show.
- */
-export function stillIn({ position, holding }: HeldThesis): boolean {
-  if (holding?.balance_atoms === "0") return false;
-  return position ? position.state === "holds" || position.state === "added" || position.state === "sold_part" : holding !== undefined;
-}
+/** Whether the author still has any of it, as far as they share: the word decides, so a crumb left after a sale is not held. Somebody who sold a part and sent the rest away has none. */
+export const stillIn = ({ position, holding }: HeldThesis): boolean =>
+  holding?.balance_atoms !== "0" && (position?.state === "holds" || position?.state === "added" || position?.state === "sold_part");
 
 /** What the author has in the coin at its live price, and what they made on it; null when private or when the coins went somewhere unknown. */
 function bagOf(card: HeldThesis, priceUsd: string | null, hidden: boolean): ThesisBag | null {
