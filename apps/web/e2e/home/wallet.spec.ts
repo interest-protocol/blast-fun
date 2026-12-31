@@ -219,6 +219,24 @@ for (const frame of ["desktop", "phone"] as const) {
     await amount.and(home.page.locator(":focus")).waitFor();
   });
 
+  test(`${frame}: what is typed right after ${frame === "phone" ? "a tap on" : "Enter or Space on"} a coin lands in the amount`, async (t: TestContext) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    await openWallet(home, frame, "Withdraw");
+    const root = panel(home.page, frame);
+    const coin = root.locator(".ws-cr", { hasText: "sui" }).first();
+    for (const press of frame === "phone" ? [() => coin.tap()] : [() => coin.press("Enter"), () => coin.press("Space")]) {
+      await press();
+      await home.page.keyboard.type("2");
+      const amount = root.locator("#ws-wd-amt");
+      assert.equal(await amount.inputValue(), "2");
+      // The sheet had taken the focus back within a few frames.
+      await home.page.waitForTimeout(300);
+      assert.equal(await amount.and(home.page.locator(":focus")).count(), 1, "the cursor stays");
+      await root.getByRole("button", { name: /Change coin$/ }).click();
+      await coin.waitFor();
+    }
+  });
+
   test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {
     const home = await openHome(t, { frame, transactionDelay: true, signedIn: true });
     await openWallet(home, frame, "Withdraw");

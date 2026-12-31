@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { focusPickedAmount, focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
@@ -215,7 +215,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
           setPreset(null);
           setFailure(null);
         });
-        focusWithdrawField("amount");
+        focusPickedAmount();
       },
       note: heldCoinNote(rows, held, "No coins yet"),
     };
@@ -335,13 +335,11 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       if (busy) return;
       // It is no longer on this form: its toast keeps the link, and an equal withdrawal still only asks after it.
       if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false, null);
-      flushSync(() => {
-        setSent(null);
-        setCoinKey(null);
-        setAmount("");
-        setPreset(null);
-        setFailure(null);
-      });
+      setSent(null);
+      setCoinKey(null);
+      setAmount("");
+      setPreset(null);
+      setFailure(null);
       focusWithdrawField("query");
     },
     announce: form.announce,
