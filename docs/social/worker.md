@@ -30,6 +30,7 @@ ON CONFLICT (picture) DO UPDATE SET covered = EXCLUDED.covered, checked_at = now
 ```
 
 The step is off without `OPENAI_MODERATION_API_KEY`. With it, every picture launched before is
-checked once too, newest first, at most 1,000 a day. A picture without an answer is asked about six
-times over almost six hours. `social.worker.pictures_away` with `PictureKeyRefused` means that
+checked once too, newest first, at most 1,000 a day, 200 of them kept for coins of the last day. A
+picture without an answer is asked about until it has one: an unreadable one less and less often, down
+to once a day. `social.worker.pictures_away` with `PictureKeyRefused` means that
 OpenAI refused the key: nothing more is asked until the worker starts again with another one.

@@ -1,11 +1,13 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { coverPictures, COVERED_PICTURES_MAX, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coveredList, coverPictures, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 const REFRESH_MS = 15_000;
-const COVERED_SQL = `SELECT picture FROM social_coin_pictures WHERE covered ORDER BY checked_at DESC LIMIT ${COVERED_PICTURES_MAX}`;
+const COVERED_SQL = "SELECT picture FROM social_coin_pictures WHERE covered";
+/** The list still works past this, at 120 kB on every page: time to bring it to the page another way. */
+const HEAVY = 10_000;
 
 /**
  * This process's one copy of the covered pictures, for the route below and the pictures it draws itself (receipts). Only
@@ -19,9 +21,8 @@ export function createCoveredPictures(database: () => ReadableDatabase) {
     async refresh(): Promise<void> {
       try {
         const { rows } = await database().read<{ picture: string }>(COVERED_SQL);
-        held = coverPictures({ pictures: rows.map((row) => row.picture) });
-        // The oldest ones show again from here on: the list then needs another way to the page.
-        if (rows.length === COVERED_PICTURES_MAX) observeMetric("social.covered_pictures", { outcome: "full" });
+        held = coverPictures(coveredList(rows.map((row) => row.picture)));
+        if (rows.length >= HEAVY) observeMetric("social.covered_pictures", { outcome: "heavy", pictures: rows.length });
       } catch (error) {
         observeMetric("social.covered_pictures", { outcome: "failed", held: held !== null, error: errorLabel(error) });
       }

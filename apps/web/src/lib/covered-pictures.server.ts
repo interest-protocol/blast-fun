@@ -7,7 +7,8 @@ import { boundedPageText, readPrivateBackendPage, sharedPageRead } from "./backe
 import { webConfig } from "./server-config.ts";
 
 const READ_TIMEOUT_MS = 1_000;
-const LIST_MAX_BYTES = 100_000;
+/** 80,000 pictures. Longer, and the page keeps the list it had. */
+const LIST_MAX_BYTES = 1_000_000;
 const REFRESH_MS = 60_000;
 
 let held: CoveredPicturesResponse | null = null;

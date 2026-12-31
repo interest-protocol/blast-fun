@@ -2,12 +2,17 @@ import { processSingleton } from "../../../lib/process-singleton.ts";
 import type { RoutePath } from "../../backend-api/route-path.ts";
 import { storedPictureId } from "./coin-media-url.ts";
 
-/** `GET /api/social/coins/covered`: the pictures the social worker's check found (`pictures/step.ts`), newest first. */
+/** `GET /api/social/coins/covered`: the pictures the social worker's check found (`pictures/step.ts`), in no order. */
 export const COVERED_PICTURES_PATH = "/api/social/coins/covered" satisfies RoutePath;
-/** Every page carries the list: 70 kB at the very most. */
-export const COVERED_PICTURES_MAX = 2_000;
-/** By `storedPictureId`: only pictures Blast stores are checked. */
-export type CoveredPicturesResponse = Readonly<{ pictures: readonly string[] }>;
+/**
+ * All of them, as every page carries the list and one left out would show again. By the first 12 characters of
+ * `storedPictureId`, one after the other: 12 bytes each, and one chance in 28,000 that 10,000 of them ever blur one of a
+ * million other pictures.
+ */
+export type CoveredPicturesResponse = Readonly<{ pictures: string }>;
+const NAMED_BY = 12;
+const shortId = (id: string) => id.slice(0, NAMED_BY);
+export const coveredList = (ids: readonly string[]): CoveredPicturesResponse => ({ pictures: ids.map(shortId).join("") });
 
 /** The component catalog's sample. */
 const SAMPLE = "/examples/nova.svg#covered";
@@ -20,15 +25,15 @@ const heard = processSingleton<{ found: ReadonlySet<string> }>("covered-pictures
 /** Takes over a newly read list. One that is not whole is refused, and the list from before stays: it must never uncover a picture. */
 export function coverPictures(answer: unknown): CoveredPicturesResponse {
   const pictures = (answer as Partial<CoveredPicturesResponse> | null)?.pictures;
-  if (!Array.isArray(pictures) || pictures.length > COVERED_PICTURES_MAX || !pictures.every((id) => typeof id === "string" && /^[a-f0-9]{32}$/.test(id))) {
+  if (typeof pictures !== "string" || pictures.length % NAMED_BY || !/^[a-f0-9]*$/.test(pictures)) {
     throw new TypeError("The covered pictures have no list.");
   }
-  heard.found = new Set(pictures);
+  heard.found = new Set(pictures.match(/.{12}/g));
   return { pictures };
 }
 
 export function pictureCovered(url: string | null | undefined): boolean {
   if (!url) return false;
   const id = storedPictureId(url);
-  return id ? SEEN.has(id) || heard.found.has(id) : url === SAMPLE;
+  return id ? SEEN.has(id) || heard.found.has(shortId(id)) : url === SAMPLE;
 }

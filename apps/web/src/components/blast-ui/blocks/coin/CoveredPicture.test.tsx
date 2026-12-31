@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { coveredList } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -13,13 +14,13 @@ const { MetadataIcon } = await import("../../../launchpad/primitives/MetadataIco
 const { PAGE_COVERED_ID } = await import("#web/lib/page-coins.ts");
 const { CoveredPictureButton } = await import("./CoveredPicture.tsx");
 
-const id = (n: number) => String(n).padStart(32, "0");
+const id = (n: number) => String(n).padStart(12, "0").padEnd(32, "0");
 const found = (n: number) => `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id(n)}${"f".repeat(32)}.webp`;
 /** The root layout's copy of what the check found. */
 const written = document.head.appendChild(document.createElement("script"));
 written.id = PAGE_COVERED_ID;
 written.type = "application/json";
-written.textContent = JSON.stringify({ pictures: [id(1)] });
+written.textContent = JSON.stringify(coveredList([id(1)]));
 
 const surfaces = (src: string) => <div data-blast-ui="">
   <CoinMark coin={{ key: "nova", iconUrl: src }} size={55} /><CoveredPictureButton src={src} />
@@ -63,7 +64,7 @@ test("the first drawing knows the page's list, and an open page hears about a ne
   t.mock.timers.enable({ apis: ["setInterval"] });
   const asked: string[] = [];
   let status = 503;
-  let answer: unknown = { pictures: [id(1), id(2)] };
+  let answer: unknown = coveredList([id(1), id(2)]);
   t.mock.method(globalThis, "fetch", async (input: string) => { asked.push(input); return Response.json(answer, { status }); });
   const known = await mounted(t, found(1));
   assert.equal(known.blurred(), 4);
@@ -76,7 +77,7 @@ test("the first drawing knows the page's list, and an open page hears about a ne
   await minute();
   assert.deepEqual([known.blurred(), later.blurred()], [4, 4]);
   assert.deepEqual(asked, ["/api/social/coins/covered", "/api/social/coins/covered"], "one read a minute for the whole page");
-  for (answer of [{}, null, [], { pictures: [id(2), 7] }, { pictures: [id(2), found(1)] }]) {
+  for (answer of [{}, null, [], { pictures: [id(2)] }, { pictures: id(2) }, { pictures: found(1) }]) {
     await minute();
     assert.deepEqual([known.blurred(), later.blurred()], [4, 4], `an answer that is not a list uncovers nothing: ${JSON.stringify(answer)}`);
   }
@@ -88,7 +89,7 @@ test("the first drawing knows the page's list, and an open page hears about a ne
   assert.equal(loaded, 0);
   await prepareCoinIcon(found(3));
   assert.equal(loaded, 1);
-  answer = { pictures: [] };
+  answer = coveredList([]);
   await minute();
   assert.deepEqual([known.blurred(), later.blurred()], [0, 0], "a person's correction arrives");
 });

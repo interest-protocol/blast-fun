@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { coveredList, coverPictures } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createSocket } from "node:dgram";
@@ -356,6 +357,19 @@ test("logos are cached per URL: one fetch in flight, ten minutes for a logo, one
   clock = 601_000;
   await logo("https://a.example/good.png");
   assert.equal(fetched.length, 4, "a logo is refetched after ten minutes");
+});
+
+test("a picture covered after it was fetched is gone from the next image, and back once a person corrects it", async (t) => {
+  t.after(() => coverPictures(coveredList([])));
+  const id = "c".repeat(32);
+  const image = createPresaleReceiptLogo(PNG);
+  const logo = cachedCoinLogo(async () => ({ logo: image }));
+  const picture = `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id}${"0".repeat(32)}.webp`;
+  assert.ok((await logo(picture)).logo);
+  coverPictures(coveredList([id]));
+  assert.deepEqual(await logo(picture), { logo: null, transient: true }, "and no copy without it is kept for long");
+  coverPictures(coveredList([]));
+  assert.ok((await logo(picture)).logo);
 });
 
 test("logo cache budgets include refusal entries and evict least recently used URLs", async () => {

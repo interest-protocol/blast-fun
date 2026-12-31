@@ -23,11 +23,11 @@ test("each published picture is asked about once, newest first, and a person's a
   const watcher = createRuntimePool(urlAs(database.url, "blast_watcher"), POOL, "picture-step-test");
   t.after(async () => { await watcher.end(); await admin.end(); await database.drop(); });
 
-  const launch = async (n: number, url: string | null) => {
+  const launch = async (n: number, url: string | null, atMs = 1_790_000_000_000 + n) => {
     const coin = `0x${n}::coin::COIN`;
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, decimals, icon_url) VALUES ($1, 9, $2)", [coin, url]);
     await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
-      VALUES ($1, 'blast_curve', $2, '0x2::sui::SUI', 'live', 900, $3)`, [`blast_curve:0x${n}`, coin, 1_790_000_000_000 + n]);
+      VALUES ($1, 'blast_curve', $2, '0x2::sui::SUI', 'live', 900, $3)`, [`blast_curve:0x${n}`, coin, atMs]);
   };
   for (let n = 101; n <= 105; n += 1) await launch(n, picture(n));
   for (const [n, url] of [
@@ -41,10 +41,10 @@ test("each published picture is asked about once, newest first, and a person's a
   let answer = async (url: string): Promise<boolean> => url.includes(id(105));
   const said: string[] = [];
   let clock = 0;
-  const step = (aDay?: number) => pictureStep({ aDay, log: (event) => { said.push(event); }, check: (url) => { asked.push(url); return answer(url); } });
-  const open = (aDay?: number) => createSocialWorker({
+  const step = (aDay?: number, keptForNew?: number) => pictureStep({ aDay, keptForNew, log: (event) => { said.push(event); }, check: (url) => { asked.push(url); return answer(url); } });
+  const open = (aDay?: number, keptForNew?: number) => createSocialWorker({
     pool: watcher, selection: null, holder: uuid(0xa), log: () => {}, now: () => Date.now() + clock,
-    steps: [step(aDay)],
+    steps: [step(aDay, keptForNew)],
     config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 5_000 },
     alerts: createSocialAlerts({ webhookUrl: null, log: () => {} }),
   });
@@ -68,21 +68,32 @@ test("each published picture is asked about once, newest first, and a person's a
   /** The wait written for a picture is over. */
   const due = (n: number) => admin.query("UPDATE social_coin_pictures SET retry_at = now() WHERE picture = $1", [id(n)]);
 
-  await t.test("a picture without an answer is asked about six times, whatever the reason", async () => {
+  await t.test("a picture that can't be read is asked about for as long as it has no answer, down to once a day", async () => {
     await launch(109, picture(109));
-    answer = async () => { throw new Error("away"); };
+    answer = async () => { throw new PictureUnreadable("unreadable"); };
     assert.deepEqual((await pass()).asked, [picture(109)]);
     assert.deepEqual((await pass()).asked, [], "it waits its minute");
-    for (let tries = 2; tries <= 6; tries += 1) {
-      if (tries === 4) answer = async () => { throw new PictureUnreadable("unreadable"); };
+    for (let tries = 2; tries <= 9; tries += 1) {
       await due(109);
-      assert.deepEqual((await pass(3_600_000)).asked, [picture(109)], `try ${tries}`);
+      assert.deepEqual((await pass()).asked, [picture(109)], `try ${tries}`);
     }
-    const { rows: [wait] } = await admin.query("SELECT retry_at - now() > interval '5 hours' AS long FROM social_coin_pictures WHERE picture = $1", [id(109)]);
-    assert.equal(wait.long, true);
+    const { rows: [wait] } = await admin.query("SELECT extract(epoch FROM retry_at - now()) / 3600 AS hours FROM social_coin_pictures WHERE picture = $1", [id(109)]);
+    assert.ok(wait.hours > 23 && wait.hours <= 24, String(wait.hours));
+  });
+
+  await t.test("however often the service was away, it is asked again soon after", async () => {
+    answer = async () => { throw new Error("away"); };
+    for (let tries = 1; tries <= 9; tries += 1) {
+      await due(109);
+      assert.deepEqual((await pass(3_600_000 * 2)).asked, [picture(109)], `try ${tries}`);
+    }
+    const { rows: [seen] } = await admin.query("SELECT attempts, retry_at - now() < interval '11 minutes' AS soon FROM social_coin_pictures WHERE picture = $1", [id(109)]);
+    assert.deepEqual(seen, { attempts: 9, soon: true });
+    answer = async () => true;
     await due(109);
-    assert.deepEqual((await pass()).asked, []);
-    await admin.query("UPDATE social_coin_pictures SET covered = false, checked_at = now() WHERE picture = $1", [id(109)]);
+    await pass(3_600_000 * 2);
+    assert.deepEqual(await covered(), [id(105), id(109)]);
+    await admin.query("UPDATE social_coin_pictures SET covered = false WHERE picture = $1", [id(109)]);
   });
 
   await t.test("the longer the service is away, the less it is asked", async () => {
@@ -133,16 +144,19 @@ test("each published picture is asked about once, newest first, and a person's a
     assert.deepEqual((await pass(36_000_000)).asked, []);
   });
 
-  await t.test("one day has a ceiling", async () => {
+  await t.test("one day has a ceiling, with room kept for new coins", async () => {
     await worker.release();
-    worker = open(10);
+    worker = open(10, 4);
     // The first minute of a UTC day.
     clock = Math.ceil((Date.now() + clock) / 86_400_000) * 86_400_000 - Date.now() + 1_000;
     answer = async () => false;
     for (let n = 201; n <= 215; n += 1) await launch(n, picture(n));
     const sent: number[] = [];
-    for (let n = 0; n < 5; n += 1) sent.push((await pass(1_000)).asked.length);
-    assert.deepEqual(sent, [4, 4, 2, 0, 0]);
+    for (let n = 0; n < 3; n += 1) sent.push((await pass(20_000)).asked.length);
+    assert.deepEqual(sent, [4, 2, 0]);
+    for (let n = 301; n <= 306; n += 1) await launch(n, picture(n), Date.now() + clock);
+    for (let n = 0; n < 3; n += 1) sent.push((await pass(20_000)).asked.length);
+    assert.deepEqual(sent.slice(3), [4, 0, 0]);
     assert.equal(said.filter((event) => event === "social.worker.pictures_day_full").length, 1);
     assert.equal((await pass(86_400_000)).asked.length, 4, "the next day goes on");
   });

@@ -320,7 +320,7 @@ test("cache headers follow the sale: short while open, long after it closes", as
   assert.equal(PRESALE_RECEIPT_OPEN_CACHE_CONTROL, "public, max-age=30, s-maxage=60");
   await png(open);
   const closed = await handler(request(CLOSED_PRESALE, CREW_WALLET), testClient());
-  assert.equal(closed.headers.get("cache-control"), "public, max-age=3600, s-maxage=86400");
+  assert.equal(closed.headers.get("cache-control"), "public, max-age=60, s-maxage=300", "its picture can still be covered");
   assert.equal(PRESALE_RECEIPT_CLOSED_CACHE_CONTROL, "public, max-age=3600, s-maxage=86400");
   await png(closed);
 });

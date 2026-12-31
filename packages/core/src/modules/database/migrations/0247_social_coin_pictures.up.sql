@@ -6,12 +6,12 @@ CREATE TABLE social_coin_pictures (
   -- Null until the service has answered.
   covered boolean,
   checked_at timestamptz,
-  -- How often it was asked about, so one that never gets an answer is not asked about for ever.
+  -- How often it could not be read: each time it waits longer, up to a day.
   attempts smallint NOT NULL DEFAULT 0,
   retry_at timestamptz,
   CONSTRAINT social_coin_pictures_checked CHECK ((covered IS NULL) = (checked_at IS NULL))
 );
-CREATE INDEX social_coin_pictures_covered_idx ON social_coin_pictures (checked_at DESC) WHERE covered;
+CREATE INDEX social_coin_pictures_covered_idx ON social_coin_pictures (picture) WHERE covered;
 
 REVOKE ALL ON social_coin_pictures FROM PUBLIC;
 GRANT SELECT ON social_coin_pictures TO blast_web;

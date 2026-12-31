@@ -28,6 +28,7 @@ export type CoinLogoRefusal =
   | "absent"
   | "not_https"
   | "dns"
+  | "covered"
   | "private_address"
   | "network"
   | "timeout"
@@ -39,7 +40,7 @@ export type CoinLogoRefusal =
 
 /**
  * A refusal is `transient` when a later fetch may well succeed (a timeout, a
- * network or DNS failure, a 5xx, 429 or 408), so its fallback image must not be cached
+ * network or DNS failure, a 5xx, 429 or 408) or a person may correct it (a covered picture), so its fallback image must not be cached
  * for long. Every other refusal is a property of the logo or its URL.
  */
 export type CoinLogoResult =
@@ -341,7 +342,8 @@ async function fetchLogo(
  */
 export async function fetchCoinLogo(url: string | null, options: CoinLogoOptions = {}): Promise<CoinLogoResult> {
   // A covered picture is never drawn into an image people share: there is nobody there to ask.
-  if (!url || pictureCovered(url)) return { logo: null, reason: "absent", transient: false };
+  if (!url) return { logo: null, reason: "absent", transient: false };
+  if (pictureCovered(url)) return { logo: null, reason: "covered", transient: true };
   const timeoutMs = options.timeoutMs ?? COIN_LOGO_TIMEOUT_MS;
   const signal = AbortSignal.timeout(timeoutMs);
   try {
@@ -384,6 +386,8 @@ export function cachedCoinLogo(
   const flights = new SingleFlight<CoinLogoOutcome>();
   return async (url) => {
     if (!url) return { logo: null, transient: false };
+    // Asked first: a picture can be covered after it was fetched.
+    if (pictureCovered(url)) return { logo: null, transient: true };
     const cached = cache?.get(url);
     if (cached && cached.expires > now()) return { logo: cached.logo, transient: cached.transient };
     return flights.run(url, async () => {

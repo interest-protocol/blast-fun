@@ -427,12 +427,17 @@ test("anyone is told which pictures start covered, from this process's one copy,
     await covered.refresh();
     const response = await covered.ask();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { pictures: [fresh, old] });
+    const { pictures } = await response.json() as { pictures: string };
+    assert.deepEqual(pictures.match(/.{12}/g)!.sort(), [old, fresh].map((id) => id!.slice(0, 12)));
     assert.match(response.headers.get("cache-control") ?? "", /^public, .*s-maxage=/, "the CDN answers every open tab");
     assert.deepEqual([address(fresh!), address(fine!)].map(pictureCovered), [true, false], "pictures this process draws follow the same list");
     // Whoever asks while the table is locked is answered from memory.
     await admin.query("ALTER TABLE social_coin_pictures RENAME TO away");
     await covered.refresh();
-    assert.deepEqual(await (await covered.ask()).json(), { pictures: [fresh, old] });
+    assert.deepEqual(await (await covered.ask()).json(), { pictures });
+    await admin.query("ALTER TABLE away RENAME TO social_coin_pictures");
+    await admin.query("INSERT INTO social_coin_pictures (picture, covered, checked_at) SELECT md5(n::text), true, now() FROM generate_series(1, 3000) n");
+    await covered.refresh();
+    assert.deepEqual([address(old!), address(fine!)].map(pictureCovered), [true, false], "however many there are, the oldest stay covered");
   });
 });
