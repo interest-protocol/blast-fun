@@ -145,6 +145,19 @@ export function recordPublished(options: CreateApiOptions, draftId: string, pres
   return call(options, catalogPath(socialCreateDraftPublishedPath(draftId)), { method: "POST", json: { presale_id: presaleId } }, socialSaleMetadataResponseSchema);
 }
 
+/**
+ * A page's picture changes run one after the other: an upload that is sent again while Blast is busy must not land on
+ * top of a newer pick.
+ */
+export function oneAtATime(): <Result>(change: () => Promise<Result>) => Promise<Result> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (change) => {
+    const mine = last.then(change);
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+}
+
 /** The presale allowlist upload (`POST /api/presale/allowlists`, a Privy sign-in only): the CSV and the Quote. */
 export function uploadAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders = false, fileName = "allowlist.csv"): Promise<CreateApiResult<AllowlistResponse>> {
   return whileBusy(() => sendAllowlist(options, file, quote, includeHolders, fileName), options);

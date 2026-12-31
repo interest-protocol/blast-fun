@@ -45,7 +45,8 @@ export function createMemeTemplateExecutor(ports: Readonly<{ timeoutMs?: number;
     async bytecode(input) {
       const signal = requestWorkSignal();
       signal?.throwIfAborted();
-      const release = await slots.acquire(ports.waitMs ?? BUILD_WAIT_MS).catch(() => {
+      const release = await slots.acquire(ports.waitMs ?? BUILD_WAIT_MS, signal).catch(() => {
+        signal?.throwIfAborted();
         throw new MemeBytecodeError("MemeBytecodeBusy", "Meme bytecode busy");
       });
       let worker: Worker | undefined;

@@ -13,7 +13,7 @@ import {
   type PaymentStatus,
 } from "#web/components/social/commit/payment-status.ts";
 import { requestTradeQuote } from "#web/components/social/trades/trades-client.ts";
-import { BALANCE_FAILED, tradeSide } from "#web/components/social/trade/trade-ticket.ts";
+import { BALANCE_FAILED, PRICE_FAILED, tradeSide } from "#web/components/social/trade/trade-ticket.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { refreshWalletCoinBalance, useWalletCoinBalance, type WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { useWalletCoins, type WalletCoinsRead } from "#web/components/social/coins/use-wallet.ts";
@@ -439,7 +439,7 @@ export function paymentBlock({ status, quote, selected, balance, needed }: Reado
     case "unsupported":
       return { reason: `Can’t pay with ${selected.symbol}. Pick another coin`, tone: "wrong", goTo: pickCoin };
     case "temporary-error":
-      return { reason: "Price didn’t load. Try again", fix: refresh };
+      return { reason: PRICE_FAILED, fix: refresh };
     case "expired":
       return { reason: "Get a new price", fix: refresh };
     default:

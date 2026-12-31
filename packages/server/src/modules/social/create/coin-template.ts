@@ -33,7 +33,8 @@ export function createCoinTemplateExecutor(ports: Readonly<{
   return async (coin, deployment) => {
     const signal = requestWorkSignal();
     signal?.throwIfAborted();
-    const release = await slots.acquire(ports.waitMs ?? BUILD_WAIT_MS).catch(() => {
+    const release = await slots.acquire(ports.waitMs ?? BUILD_WAIT_MS, signal).catch(() => {
+      signal?.throwIfAborted();
       throw new Error("Coin bytecode busy");
     });
     let worker: Worker | undefined;

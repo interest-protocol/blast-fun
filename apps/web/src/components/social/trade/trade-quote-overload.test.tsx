@@ -15,7 +15,7 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
-const { tradeQuoteDueInMs, DEFAULT_TRADE_QUOTE_POLICY } = await import("./trade-quotes");
+const { busyQuoteWaitMs, quoteGaveUp, tradeQuoteDueInMs, DEFAULT_TRADE_QUOTE_POLICY } = await import("./trade-quotes");
 type TradeQuoteAnswer = import("./trade-quotes").TradeQuoteAnswer;
 const { useTradeQuoteQuery } = await import("./trade-quote-query");
 type TradeQuoteState = import("./trade-quote-query").TradeQuoteState;
@@ -212,4 +212,56 @@ test("a viewer change at the same error timestamp owns a new jitter and timer", 
   h.answerAtOnce(null);
   await h.advance(1);
   assert.equal(h.asked.length, 3);
+});
+
+const full = (retryAfterSeconds: number | null = 1): TradeQuoteAnswer => ({ status: "refused", code: "busy", retryAfterSeconds, httpStatus: 503 });
+
+test("a full server is asked again after 1, 2, 4, 8 and 15 s, each spread over as much again, and then no more", () => {
+  const waits = (spread: number) => [1, 2, 3, 4, 5, 6].map((answers) => busyQuoteWaitMs(answers, 1, spread));
+  assert.deepEqual(waits(0), [1_000, 2_000, 4_000, 8_000, 15_000, null]);
+  assert.deepEqual(waits(0.5), [1_500, 3_000, 6_000, 12_000, 22_500, null]);
+  assert.equal(busyQuoteWaitMs(1, 7, 0.5), 7_500, "never before the server's own Retry-After");
+});
+
+test("a price refused as busy is asked less and less, stops, and starts over on Retry", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0.5);
+  t.after(() => h.close());
+  const props = { request: sell("1000"), viewer: "kai", now: true };
+  h.answerAtOnce(full());
+  await h.show(props);
+  for (const [at, wait] of [1_500, 3_000, 6_000, 12_000, 22_500].entries()) {
+    assert.equal(h.peek().error?.waitMs, wait);
+    assert.equal(quoteGaveUp(h.peek()), false);
+    await h.advance(wait - 1);
+    assert.equal(h.asked.length, at + 1, `not before ${wait} ms`);
+    await h.advance(1);
+    assert.equal(h.asked.length, at + 2);
+  }
+  assert.equal(quoteGaveUp(h.peek()), true);
+  await h.advance(600_000);
+  assert.equal(h.asked.length, 6, "nothing more on its own");
+  await act(async () => h.peek().refresh({ cancel: true }));
+  await flush();
+  assert.equal(h.asked.length, 7);
+  assert.equal(h.peek().error?.waitMs, 1_500, "Retry starts the waits over");
+  h.answerAtOnce(null);
+  await h.advance(1_500);
+  await h.answer();
+  assert.equal(h.peek().error, null);
+  assert.ok(h.peek().quote);
+});
+
+test("another amount, and coming back to the first, each start the waits over", async (t) => {
+  const h = await harness(t);
+  t.mock.method(Math, "random", () => 0);
+  t.after(() => h.close());
+  h.answerAtOnce(full());
+  await h.show({ request: sell("1000"), viewer: "kai", now: true });
+  await h.advance(3_000);
+  assert.equal(h.peek().error?.waitMs, 4_000);
+  await h.show({ request: sell("2000"), viewer: "kai", now: true });
+  assert.equal(h.peek().error?.waitMs, 1_000);
+  await h.show({ request: sell("1000"), viewer: "kai", now: true });
+  assert.equal(h.peek().error?.waitMs, 1_000);
 });

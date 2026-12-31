@@ -43,8 +43,8 @@ import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
-import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, BALANCE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
+import { quoteGaveUp, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
+import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, BALANCE_FAILED, CANT_TRADE, PRICE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
@@ -684,6 +684,8 @@ export function useSwapFormControls({
   };
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
+  // Only where the button has nothing else to ask for first: an amount, a wallet, a balance.
+  const retryPrice = quote === null && cta.block === CANT_TRADE && quoteGaveUp(snapshot) ? () => estimate.refresh({ cancel: true }) : null;
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
   const rows: QuoteRows = {
     facts, priceChanged: review?.priceChanged,
@@ -692,7 +694,7 @@ export function useSwapFormControls({
   // The button already says the coin is short: the price server's own words about that amount add nothing.
   const payShort = isPayShort(action, funding);
   const said = formSays(funding.canSwitch, shownFailure, payShort ? null : quoteError, last.notice);
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, busy, successful, checking: last.checking, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review: secondLook, cta: action, payShort, verb, ...said, flip, press, leave: dropPress, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, busy, successful, checking: last.checking, inputRef, scope, panels, quote, rows, reading: quote === null && snapshot.loading, rateState, hasQuote: quote?.amount_out != null, routeError, warning, review: secondLook, cta: action, payShort, verb, ...said, flip, press, leave: dropPress, waiting, waitingFor: waitWords(trading.sessionPending, balancePending), retryPrice, balanceKnown, balancePending, inBalanceShown: balance.line.known, shownCoin: balance.line.coin, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 type SwapFormProps = Parameters<typeof useSwapFormControls>[0];
@@ -921,9 +923,10 @@ function UsdFigure({ text }: Readonly<{ text: string }>) {
   return text === NO_VALUE ? <span aria-hidden>{"\u00a0"}</span> : text;
 }
 
-/** What the button says while the trade is off, and where a press then leads: a failed balance read is asked again. */
-function swapBlock({ cta, retryBalance, inputRef, scope, onPick }: SwapControls): ActionBlock | undefined {
+/** What the button says while the trade is off, and where a press then leads: a failed balance or price read is asked again. */
+function swapBlock({ cta, retryBalance, retryPrice, inputRef, scope, onPick }: SwapControls): ActionBlock | undefined {
   if (retryBalance) return { reason: BALANCE_FAILED, fix: retryBalance };
+  if (retryPrice) return { reason: PRICE_FAILED, fix: retryPrice };
   if (!cta.block) return undefined;
   const { reason, tone, field } = cta.block;
   const pickOut = () => {

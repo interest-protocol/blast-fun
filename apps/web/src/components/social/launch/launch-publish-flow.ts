@@ -384,8 +384,9 @@ async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTer
     if (funding.success) throw new LaunchFundingError(input.creator, funding.data);
   }
   if (response.status === "refused" && response.code === "price_changed") throw new LaunchPriceChanged(response.error.post_quantum, response.requestId);
+  // Once the fee is paid the coin may be on its way already, so a full server must not read as "didn’t start".
+  if (response.status === "error" || (paid && response.status === "refused" && response.code === "busy")) throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
   if (response.status === "refused") throw new PublicError(refusalMessage(response.code, response.error), response);
-  if (response.status !== "ok") throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
   if ("refunded" in response.body) {
     // A server that answers `recovery` unwinds a refunded publication, so the draft is editable again.
     throw new PublicError(`Publishing failed. Your publishing fee was refunded. ${input.refundsToDraft ? "You can edit and launch again." : "Start a new draft."}`);
