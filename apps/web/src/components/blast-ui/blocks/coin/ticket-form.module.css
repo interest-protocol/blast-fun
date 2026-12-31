@@ -50,7 +50,8 @@
 /* The foot stands on the sheet's own ground, over what scrolls behind it. */
 .foot { position: sticky; inset-block-end: 0; z-index: 2; display: flex; flex-direction: column; margin-inline: -.5rem; padding-inline: .5rem; background: var(--card); }
 .keys { block-size: var(--ticket-keys, 11rem); }
-.fees { max-block-size: var(--ticket-keys, 11rem); overflow-y: auto; overscroll-behavior: contain; padding-block: var(--blast-space-2); }
+/* As wide as the foot: the slippage choices hang half a rem past the figures over them, and a list that scrolls would slide by that much. */
+.fees { max-block-size: var(--ticket-keys, 11rem); overflow-y: auto; overscroll-behavior: contain; margin-inline: -.5rem; padding: var(--blast-space-2) .5rem; }
 .fees[hidden] { display: none; }
 /* Opened over a trade's keys, the list takes exactly their room and that of the shares over them. */
 .ticket[data-fees-open]:not(:has([data-order-mode])) .fees { block-size: calc(var(--ticket-keys, 11rem) + 44px + 2 * var(--blast-space-1)); max-block-size: none; }
