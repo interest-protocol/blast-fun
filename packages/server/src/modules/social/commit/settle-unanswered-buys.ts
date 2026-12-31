@@ -4,6 +4,7 @@ import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transacti
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
+import { runAsOwnWork } from "@blast/server/lib/request-work.ts";
 import type { PresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
 import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/runtime.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
@@ -44,10 +45,13 @@ export async function settleUnansweredBuys(
     pool?: Pool; clock?: () => Date; ask?: typeof chainPayment; record?: PresaleOutcomeRecorder["recordSponsoredCommit"];
   }> = {},
 ): Promise<void> {
-  const store = new PostgresSponsorExecutions(pool);
-  for (const buy of await readUnanswered(pool, clock())) {
-    const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
-    if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
-    recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
-  }
+  // No request started it, so what it asks the node and Privy is its own work.
+  await runAsOwnWork(async () => {
+    const store = new PostgresSponsorExecutions(pool);
+    for (const buy of await readUnanswered(pool, clock())) {
+      const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
+      if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
+      recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
+    }
+  });
 }

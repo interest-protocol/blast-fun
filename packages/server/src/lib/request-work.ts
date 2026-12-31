@@ -180,6 +180,16 @@ export function reserveAfterResponse(lane?: AfterResponseLane): AfterResponseRes
   return (owner as RequestWork).reserveAfterResponse(lane);
 }
 
+/** A job no request started, such as a scheduled pass. The provider work it registers is its own, and it ends once that has. */
+export async function runAsOwnWork<T>(job: () => Promise<T>): Promise<T> {
+  const owner = workOwner();
+  try {
+    return await owners.run(owner, job);
+  } finally {
+    await owner.finish();
+  }
+}
+
 /** A load whose answer many requests share. It doesn't end with the request that happened to start it, so it needs a deadline of its own. */
 export function outlivingRequest<T>(load: () => T): T {
   return owners.exit(load);
