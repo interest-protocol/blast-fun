@@ -500,10 +500,8 @@ test("coin stats are state: latest wins, sent after each fence and to joiners, n
   const first = join(`pool=${POOL}`);
   hello(sockets[0]!);
   const stats = (checkpoint: number, holders: number) => ({ type: "coin_stats", coin: `0x${"4".repeat(64)}::meme::MEME`, pool_key: POOL, holders, ...envelope(checkpoint, `${checkpoint}:0:0:0`) });
-  sockets[0]!.receive(stats(9, 1)); // Before the fence: kept, not sent.
-  assert.equal(first.events.some(({ event }) => event === "stats"), false);
   sockets[0]!.receive(snapshot(POOL, 10));
-  assert.deepEqual(first.events.slice(-2).map(({ event, data }) => [event, data.holders]), [["status", undefined], ["stats", 1]]);
+  sockets[0]!.receive(stats(10, 1));
   sockets[0]!.receive(lifecycle(POOL, 12));
   sockets[0]!.receive(stats(11, 2)); // Behind the trade cursor, still delivered: it is not log.
   sockets[0]!.receive(stats(8, 0)); // Older than the stored one: dropped.
@@ -535,21 +533,39 @@ test("coin stats held during an unchanged resume reach connected browsers once i
   assert.deepEqual(browser.events.slice(before).map(({ event, data }) => [event, data.holders]), [["stats", 250]], "no new fence, only the held stats");
 });
 
-// This fails if stats from before a lost subscription are sent again over the snapshot that followed it: the reader
-// never replays stats, so newer ones may have been missed.
-test("coin stats from before a lost subscription are not sent again", (t) => {
+const coinStats = (checkpoint: number, holders: number) =>
+  ({ type: "coin_stats", coin: devHealth.coin, pool_key: POOL, holders, ...envelope(checkpoint, `${checkpoint}:0:0:0`) });
+const holdersSent = (browser: { events: readonly { event: string; data: Record<string, unknown> }[] }) =>
+  browser.events.filter(({ event }) => event === "stats").map(({ data }) => data.holders);
+
+// The reader never replays stats. This fails if stats from before a lost upstream are sent again although a newer one
+// was missed, or if a coin where nothing happened has none for the next browser.
+test("coin stats from before a lost upstream stay only while nothing newer was missed", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
-  const stats = (checkpoint: number, holders: number) => ({ type: "coin_stats", coin: `0x${"4".repeat(64)}::meme::MEME`, pool_key: POOL, holders, ...envelope(checkpoint, `${checkpoint}:0:0:0`) });
-  for (const [change, refused] of [[false, false], [true, false], [false, true]]) {
+  const at = (trades: readonly number[], holders: number | null) =>
+    ({ ...snapshot(POOL, 1000), trades: trades.map((checkpoint) => tradeRow(POOL, checkpoint)), summary: holders === null ? null : { holders } });
+  const cases: [string, { log?: boolean; refused?: boolean }, ReturnType<typeof snapshot>, boolean][] = [
+    ["nothing changed", {}, snapshot(POOL, 1000), true],
+    ["nothing changed, with a summary", {}, at([11], 1), true],
+    ["another holder count", {}, at([11], 2), false],
+    ["the last trade's stats never came", {}, at([12], null), false],
+    ["a change without a tape", { log: true }, snapshot(POOL, 1000), false],
+    ["a change without a trade", { log: true }, at([11], 1), true],
+    ["a new fence without a tape", { refused: true }, snapshot(POOL, 1000), false],
+    ["a new fence, no later trade", { refused: true }, at([11], 1), true],
+    ["a new fence after a trade", { refused: true }, at([900, 11], 1), false],
+  ];
+  for (const [name, { log, refused }, answer, kept] of cases) {
     const { sockets, join, hello } = harness();
     const browser = join(`pool=${POOL}`);
     hello(sockets[0]!);
     sockets[0]!.receive(snapshot(POOL, 10));
     sockets[0]!.receive(lifecycle(POOL, 11));
-    sockets[0]!.receive(stats(11, 1));
-    const sent = () => browser.events.filter(({ event }) => event === "stats").map(({ data }) => data.holders);
-    assert.deepEqual(sent(), [1]);
+    sockets[0]!.receive(coinStats(11, 1));
+    assert.deepEqual(holdersSent(browser), [1], name);
     sockets[0]!.drop();
+    const during = join(`pool=${POOL}`);
+    assert.deepEqual(holdersSent(during), [1], `${name}: the last ones serve until the answer`);
     t.mock.timers.tick(400);
     hello(sockets[1]!);
     if (refused) {
@@ -557,19 +573,59 @@ test("coin stats from before a lost subscription are not sent again", (t) => {
       sockets[1]!.receive({ type: "resync_required", reason: "too_old" });
       t.mock.timers.tick(6_000);
     } else {
-      if (change) sockets[1]!.receive(lifecycle(POOL, 900));
+      if (log) sockets[1]!.receive(lifecycle(POOL, 900));
       sockets[1]!.receive({ type: "resume_complete", cursor: "1000:0:0:0" });
     }
-    sockets.at(-1)!.receive(snapshot(POOL, 1000));
-    assert.deepEqual(sent(), [1], "the old stats stay behind the snapshot");
+    sockets.at(-1)!.receive(answer);
+    if (!kept) assert.deepEqual(holdersSent(browser), [1], `${name}: the old stats stay behind the snapshot`);
     const late = join(`pool=${POOL}`);
-    assert.equal(late.events.some(({ event }) => event === "stats"), false, "nor does a new browser get them");
-    sockets.at(-1)!.receive(stats(9, 0)); // From a reader further behind than the last one.
-    sockets.at(-1)!.receive(stats(1001, 2));
-    assert.deepEqual(sent(), [1, 2]);
-    browser.stop();
-    late.stop();
+    assert.deepEqual(holdersSent(late), kept ? [1] : [], name);
+    sockets.at(-1)!.receive(coinStats(9, 0)); // From a reader further behind than the last one.
+    sockets.at(-1)!.receive(coinStats(1001, 2));
+    assert.deepEqual(holdersSent(late), kept ? [1, 2] : [2], name);
+    for (const client of [browser, during, late]) client.stop();
   }
+});
+
+// This fails if one pool's new fence keeps the stats it had: the connection stays, only that pool starts over.
+test("coin stats from before one pool's own failure are not sent again after a trade", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  const browser = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(POOL, 10));
+  sockets[0]!.receive(coinStats(11, 1));
+  sockets[0]!.receive({ type: "snapshot_unavailable", topic: `pool:${POOL}`, reason: "unavailable" });
+  t.mock.timers.tick(6_000);
+  sockets[0]!.receive(coinStats(12, 2));
+  sockets[0]!.receive({ ...snapshot(POOL, 20), trades: [tradeRow(POOL, 19)] });
+  assert.equal(sockets.length, 1);
+  assert.deepEqual(holdersSent(browser), [1]);
+  assert.deepEqual(holdersSent(join(`pool=${POOL}`)), []);
+  sockets[0]!.receive(coinStats(20, 3));
+  assert.deepEqual(holdersSent(browser), [1, 3]);
+});
+
+// This fails if stats that a left subscription still had on their way pass for the new subscription's.
+test("coin stats of a left subscription never reach the browser that comes straight back", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello } = harness();
+  join(`pool=${OTHER}`);
+  const left = join(`pool=${POOL}`);
+  hello(sockets[0]!);
+  sockets[0]!.receive(snapshot(OTHER, 10));
+  sockets[0]!.receive(snapshot(POOL, 10));
+  left.stop();
+  join(`pool=${POOL}`).stop();
+  const back = join(`pool=${POOL}`);
+  sockets[0]!.receive(coinStats(12, 1));
+  sockets[0]!.receive(snapshot(POOL, 15)); // Answers the visit in between.
+  sockets[0]!.receive(coinStats(16, 2));
+  sockets[0]!.receive(snapshot(POOL, 20));
+  assert.deepEqual(holdersSent(back), []);
+  assert.deepEqual(holdersSent(join(`pool=${POOL}`)), []);
+  sockets[0]!.receive(coinStats(21, 3));
+  assert.deepEqual(holdersSent(back), [3]);
 });
 
 const tradeRow = (pool: string, checkpoint: number) => ({
