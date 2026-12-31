@@ -179,7 +179,7 @@ test("a pending phone card purchase shows its status and ignores repeat presses"
   }
 });
 
-test("only the traded coin flashes across Home rows and cards", async () => {
+test("a trade's size rises beside its own coin's price on Home's rows and cards", async () => {
   const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
   const pop = { id: 1, side: "buy", usd: "12" } as const;
   const props = { pop, onQuickBuy: () => {}, quickBuy: null };
@@ -191,8 +191,12 @@ test("only the traded coin flashes across Home rows and cards", async () => {
     <DesktopCoinCard coin={base} {...props} pop={null} />
   </>);
   try {
-    assert.equal(view.container.querySelectorAll('[data-home-trade-flash="buy"][aria-hidden="true"]').length, 4);
-    assert.equal(view.container.lastElementChild?.querySelector("[data-home-trade-flash]"), null);
+    const rises = [...view.container.querySelectorAll('[data-trade-rise][data-side="buy"][aria-hidden="true"]')];
+    assert.deepEqual(rises.map((rise) => rise.textContent), Array(4).fill("+$12"));
+    // On a row it hangs from the price itself; on a card it shares the price's line.
+    assert.equal(rises.filter((rise) => rise.closest(".lr-mc")).length, 2);
+    assert.equal(rises.filter((rise) => rise.parentElement?.querySelector("b")).length, 2);
+    assert.equal(view.container.lastElementChild?.querySelector("[data-trade-rise]"), null);
   } finally {
     await view.done();
   }

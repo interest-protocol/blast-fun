@@ -21,10 +21,10 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-lane-graduating",
-    title: "Graduating lane, a coin just landed (title glows)",
+    title: "Graduating lane",
     frame: "desktop",
     height: 260,
-    render: () => <LaneExample arrival={1} coins={GRADUATING_LANE} lane="graduating" />,
+    render: () => <LaneExample coins={GRADUATING_LANE} lane="graduating" />,
   },
   {
     id: "desktop-lane-graduated",

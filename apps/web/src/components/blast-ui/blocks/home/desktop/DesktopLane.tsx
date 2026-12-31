@@ -85,8 +85,6 @@ export type DesktopLaneProps = Readonly<{
   pick?: ColumnPick;
   /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`). */
   filters?: ReactNode;
-  /** Counts coins landing in this lane; each new count glows the title once. */
-  arrival?: number;
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
   empty: ReactNode;
@@ -123,10 +121,10 @@ function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: Launch
 }
 
 /**
- * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The title
- * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
+ * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The
+ * filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, pick, filters, arrival, loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, pick, filters, loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
   const title = COLUMN_WORD[lane];
   const empty = Children.toArray(children).length === 0;
   return (
@@ -136,7 +134,7 @@ export function DesktopLane({ lane, pick, filters, arrival, loading = false, emp
     // row-level container query by that much and cost the third lane its 1220px window.
     <div className={clsx("lane-col k-card m list", styles.lane)}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
-        <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
+        <h3 className={clsx("lane-h", styles.title)} data-lane-sign={lane}>
           {isStage(lane) ? <StageIcon stage={lane} /> : LIST_ICON[lane]}
           {pick ? <ColumnName lane={lane} pick={pick} /> : title}
         </h3>

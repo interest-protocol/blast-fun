@@ -1,20 +1,23 @@
-import clsx from "clsx";
 import { SellReturn } from "../../SellReturn.tsx";
 import { popView, type TradePop } from "./desktop/coin.ts";
-import styles from "./TradeFlash.module.css";
+import styles from "./TradeRise.module.css";
 
-/** Replay the tint for each fill without remounting the link or trade controls. */
-export function TradeFlash({ pop }: Readonly<{ pop?: TradePop | null }>) {
-  return pop ? <span aria-hidden="true" className={styles.flash} data-home-trade-flash={pop.side} key={pop.id} /> : null;
-}
+/** An amount this long would run into the coin's name, so the trade shows its side alone. The link still says it whole. */
+const LONGEST = 12;
 
-/** A sell result can arrive while its bubble is on screen. Only a new fill replays the motion. */
-export function TradeBubble({ pop, className }: Readonly<{ pop?: TradePop | null; className?: string }>) {
+/**
+ * A trade that just landed: its size rises beside the coin's price and is gone. Nothing else on the row or card lights up or
+ * moves. It goes inside the price it belongs to, or, `over` the change at the other end of a card's price line, beside it.
+ * A new fill replays the motion; a sell's late return joins the one on screen.
+ */
+export function TradeRise({ pop, over = false }: Readonly<{ pop?: TradePop | null; over?: boolean }>) {
   if (!pop) return null;
-  const { text, tier } = popView(pop);
+  const { text: exact, tier } = popView(pop);
+  // From $100 the cents only take room.
+  const text = exact.replace(/(\d{3})\.\d\d$/, "$1");
   return (
-    <span aria-hidden="true" className={clsx("hm-pop", className, pop.sellPosition && styles.curve)} data-side={pop.side} data-tier={tier} key={pop.id}>
-      {pop.side === "sell" && pop.sellPosition && text !== "Sell" ? `Sold ${text}` : text}
+    <span aria-hidden="true" className={styles.rise} data-over={over || undefined} data-side={pop.side} data-slow={pop.sellPosition ? "" : undefined} data-tier={tier} data-trade-rise="" key={pop.id}>
+      <span>{text.length > LONGEST ? pop.side === "buy" ? "Buy" : "Sell" : text}</span>
       {pop.side === "sell" && <SellReturn value={pop.sellReturn} />}
     </span>
   );

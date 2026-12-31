@@ -15,7 +15,7 @@
  */
 @media not all and (max-width: 760px) {
   [data-blast-ui] .grid.grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
     gap: .75rem;
   }
 }
@@ -43,7 +43,6 @@
   padding: 0;
   border-radius: var(--rd-m, 0.5rem);
   font-size: 1.75rem;
-  --pop-r: .5rem;
 }
 [data-blast-ui] .art:has(> .logo[data-ready]) { background: var(--art-ground); }
 
@@ -56,7 +55,6 @@
 [data-blast-ui] .art.art > :global(.gc-sp) :global(.ar) { display: none; }
 [data-blast-ui] .art.art > :global(.gc-sp) :global(.ln) { stroke-width: 1.75; }
 
-[data-blast-ui] .art.art > :global(.hm-pop) { top: 42%; }
 
 /* HOT moves to the top left; the quick buy owns the top right. As the hover tip's link it keeps its
    corner (the trigger rule's `position: relative` would drop it into the picture's flow) and its

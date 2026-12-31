@@ -17,7 +17,7 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -110,6 +110,24 @@ function tabAction(tab: DesktopHomeTab) {
   return tab === "posts" ? <AddThesis /> : null;
 }
 
+/** Opens and closes the portfolio panel, once there is one to open. */
+const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<typeof usePortfolio>) =>
+  ready && state.status !== "loading" && desktop ? toggle : undefined;
+
+/** A column of the board lists your positions. */
+const showsPositions = ({ view, columns }: HomeController) => view === "list" && columns.includes("positions");
+
+/** A tab's lists, with Your coins and Live beside them (`shown`) while there is room and the reader has not hidden them. */
+function Beside({ shown, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ shown: boolean; children: ReactNode }>) {
+  const display = useContext(HomeDisplay);
+  const room = useSideRoom();
+  const sided = shown && display?.side === true;
+  return <div className={styles.beside} data-side={sided || undefined}>
+    <div className={styles.body}>{children}</div>
+    {sided && <div className={styles.side}><DesktopSide {...side} on={on && room} onHide={() => display.setSide(false)} /></div>}
+  </div>;
+}
+
 export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
@@ -143,10 +161,10 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading,
-    filterPositions: switches.onlyHeld || (launches && home.view === "list" && home.columns.includes("positions")),
+    filterPositions: switches.onlyHeld || (launches && showsPositions(home)),
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
-  const onPortfolio = walletReady && portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
+  const onPortfolio = portfolioToggle(walletReady, portfolio);
   const onPreset = () => {
     presetTrigger.ref.current?.focus({ preventScroll: true });
     presetTrigger.ref.current?.click();
@@ -156,9 +174,6 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const markets = useCallback(() => boardCoins(board, figuresOf, nowMs).markets, [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const display = useContext(HomeDisplay);
-  // Your coins and Live stand beside the lanes, on Launches and while there is room.
-  const sided = launches && display?.side === true;
-  const sideRoom = useSideRoom();
   const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHotkeysOpen(true);
   // Posts holds no coin lists, so the mode has no place there.
@@ -264,8 +279,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <div className={styles.beside} data-side={sided || undefined}>
-            <div className={styles.body}>
+            <Beside board={board} figuresOf={figuresOf} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={launches} signIn={signIn}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.
@@ -282,12 +296,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                       onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                   </div>
                 </div>}
-            </div>
-            {sided && <div className={styles.side}>
-              <DesktopSide board={board} figuresOf={figuresOf} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming && sideRoom}
-                onHide={() => display.setSide(false)} portfolio={portfolio} signIn={signIn} />
-            </div>}
-            </div>
+            </Beside>
           </BuyModeFaces>
         </section>
       </div>

@@ -130,8 +130,8 @@ function LiveTrades({ rows, following, onFollowing, onRetry, onHold, onHide }: S
         onFocus={(event) => { if (event.target.matches(":focus-visible")) onHold(true); }}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") onHold(true); }}
         onPointerLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) onHold(false); }}>
-        <RankMotion className={styles.trades} group={following ? "following" : "all"} order={rows.map(({ id }) => id).join()} role="list">
-          {rows.map((trade) => <div className={styles.trade} data-list-row={trade.id} key={trade.id} role="listitem"><TradeRow trade={trade} /></div>)}
+        <RankMotion as="ul" className={styles.trades} group={following ? "following" : "all"} order={rows.map(({ id }) => id).join()}>
+          {rows.map((trade) => <li className={styles.trade} data-list-row={trade.id} key={trade.id}><TradeRow trade={trade} /></li>)}
         </RankMotion>
       </div>
       : onRetry ? <EmptyState action={<KitButton onClick={onRetry} size="sm">Retry</KitButton>} compact role="alert" title="Trades did not load" />

@@ -96,7 +96,6 @@ type CoinContext = DesktopListContext & Readonly<{
   hot?: boolean;
   trail?: Trail;
   pop?: TradePop | null;
-  arrival?: number;
   inactive?: boolean;
   pinned?: boolean;
   observe?: Board["observe"];
@@ -131,7 +130,7 @@ function rowWithBuy(props: BuyCoinProps) {
   return { ...props, hot: props.hot ?? false, buy: rowBuy(props.row, props.home.quick, props.nowMs, props.trading, props.balances) };
 }
 
-const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, blank, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: BuyCoinProps): ReactNode {
+const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, blank, column, figures, hot = false, trail, pop = null, inactive = false, pinned, observe, standout, inLane = false }: BuyCoinProps): ReactNode {
   const { busy } = useCoinBuy(home.quickBuys, homeCoinKey(row));
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
@@ -146,9 +145,9 @@ const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, tr
     buyMode: buyModeOf({ home, nowMs, trading, balances, quickSell: () => quickSell, buyMode, blank }, { inactive, key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, tap: (picked) => tap(picked, { ...coin, again: true }, false) }),
   };
   return view === "grid"
-    ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop}
+    ? <DesktopCoinCard inactive={inactive} pinned={pinned} key={coin.key} pop={pop}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
-    : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
+    : <DesktopCoinRow key={coin.key} lane={column} pop={pop} {...shared}
       holderRisk={<RowRisk coin={coin} row={row} figures={figures} />} />;
 }, (before, after) => sameWrittenRow(rowWithBuy(before), rowWithBuy(after)));
 
@@ -335,6 +334,10 @@ function ColumnListLane({ lane, ...props }: ListLaneProps & Readonly<{ lane: Col
   return lane === "following" ? <FollowingLane {...props} /> : <PositionsLane {...props} />;
 }
 
+/** The column to show where one fits: the one last opened here, else the stage kept from the last visit. */
+const columnToShow = (opened: LaunchColumn | null, kept: AppHomeColumn, columns: readonly LaunchColumn[]) =>
+  [opened, kept].find((column) => column !== null && columns.includes(column)) ?? columns[0]!;
+
 /** Launches: New, Bonding and Graduated, or the lists picked in their place, shown together where they fit. */
 export function LaunchesPanel({ streaming, portfolio, signIn, personal: selection, read, board, live, stats, staleLaneBoard, figuresOf: boardFigures, pops: boardPops, paid, tradeHistory, view, observe: observeBoard, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   personal: LaunchSelection;
@@ -355,10 +358,8 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
   const ctx: DesktopListContext = rest;
   const { home } = ctx;
   const { choices, lane, columns } = home;
-  // The column to show where one fits: the one last opened here, else the stage kept from the last visit.
   const [opened, setOpened] = useState<LaunchColumn | null>(null);
-  const open = [opened, lane].find((column) => column !== null && columns.includes(column)) ?? columns[0]!;
-  const openStage = isStage(open) ? open : null;
+  const open = columnToShow(opened, lane, columns);
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, ctx.nowMs);
@@ -480,7 +481,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
     </div></NewestRows></PaidPlaces>
     {boardEmpty ? <LaunchEmpty column={lane} filtered={false} home={home} personal={personal} /> : null}
     <LaunchesEnd className={styles.wideEnd} marginPx={LANE_LOOKAHEAD_PX} more={stages.some(hasMore)} onMore={onMore} shown={limit} />
-    <LaunchesEnd className={styles.compactEnd} key={open} marginPx={LANE_LOOKAHEAD_PX} more={openStage !== null && hasMore(openStage)} onMore={onMore} shown={limit} />
+    <LaunchesEnd className={styles.compactEnd} key={open} marginPx={LANE_LOOKAHEAD_PX} more={isStage(open) && hasMore(open)} onMore={onMore} shown={limit} />
     <Retry failed={stages.length > 0 && canRetryLaunches(read.isError, stages.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;
 }

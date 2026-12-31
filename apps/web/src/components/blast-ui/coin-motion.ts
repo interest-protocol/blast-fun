@@ -1,11 +1,14 @@
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { motionMode } from "../ui-libraries/motion-mode.ts";
 import { instantFeedback } from "./feedback-motion.ts";
-import { MOTION } from "./motion-tokens.ts";
+import { EASE_IN_OUT, MOTION } from "./motion-tokens.ts";
+import { takeDeparture } from "./use-rank-motion.ts";
 
 export type CoinCue = "spawn" | "activation" | "milestone" | "graduation";
 // Match the active coin without printing the full type tag in compact or presale headers.
 export const detailCoins = new WeakMap<HTMLElement, string>();
+/** How long a graduate, or the name of the lane that took it, stays gold. */
+const GOLD_MS = 1_800;
 const active = new Map<HTMLElement, () => void>();
 const history = new Set<string>();
 
@@ -45,6 +48,12 @@ function sparks(center: HTMLElement, small: boolean, launch: boolean) {
   }
 }
 
+/** How far a rank move holds the row from its own place right now. */
+function rankOffset(row: HTMLElement) {
+  const [x = 0, y = 0] = (getComputedStyle(row).translate ?? "").split(" ").map((part) => Number.parseFloat(part) || 0);
+  return { x, y };
+}
+
 function locate(row: HTMLElement) {
   const logo = row.querySelector<HTMLElement>(".k-tile, .gc-img, .lg-img, [data-coin-mark]");
   if (!logo) return null;
@@ -54,10 +63,40 @@ function locate(row: HTMLElement) {
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
   // During FLIP the displaced row still covers this point until the first paint.
-  // Check clipping against the lane, not which sibling happens to be on top.
+  // Check clipping against the lane, not which sibling happens to be on top, and at the
+  // row's own place: a new row starts its slide under the lane's heading.
+  const slid = rankOffset(row);
   const surface = row.closest("[data-coin-identity]") ?? row.parentElement;
-  if (document.elementFromPoint && !surface?.contains(document.elementFromPoint(x, y))) return null;
+  if (document.elementFromPoint && !surface?.contains(document.elementFromPoint(x - slid.x, y - slid.y))) return null;
   return { logo, x: x - bounds.left, y: y - bounds.top };
+}
+
+/** A graduate stays gold where it stood in Bonding, then crosses to its place in Graduated. */
+function travel(row: HTMLElement, effects: Animation[]) {
+  const from = takeDeparture(row.dataset.listRow ?? "");
+  if (!from || from.top < 0 || from.top > innerHeight || from.left < 0 || from.left > innerWidth) return;
+  const to = row.getBoundingClientRect();
+  // The rank motion may have the row part of the way in already.
+  const { x, y } = rankOffset(row);
+  const there = `${from.left - to.left + x}px ${from.top - to.top + y}px`;
+  // A press on a row it passes over belongs to that row.
+  const above = { opacity: 1, zIndex: 3, pointerEvents: "none" };
+  effects.push(row.animate([
+    { ...above, translate: there },
+    { ...above, translate: there, offset: .35, easing: EASE_IN_OUT },
+    { ...above, translate: "0 0" },
+  ], { duration: MOTION.highlight }));
+}
+
+/** Lights the name of a lane that took a coin the reader can't see land: a phone's Graduated button, or a column's heading. */
+export function lightLane(lane: string) {
+  if (document.hidden || motionMode() === "Off") return;
+  for (const sign of document.querySelectorAll<HTMLElement>(`[data-lane-sign="${lane}"]`)) {
+    if (!sign.animate || !sign.getClientRects().length || behindModal(sign)) continue;
+    const light = layer(sign, "blast-lane-light");
+    const glow = light.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .7 }, { opacity: 0 }], { duration: GOLD_MS, easing: MOTION.background });
+    glow.onfinish = glow.oncancel = () => light.remove();
+  }
 }
 
 function reserve(row: HTMLElement, graduation: boolean, limit: number) {
@@ -68,6 +107,13 @@ function reserve(row: HTMLElement, graduation: boolean, limit: number) {
     active.values().next().value?.();
   }
   return true;
+}
+
+/** The row's own light: a graduate holds it on its way over, a launch for a moment, and the rest fade at once. */
+function shine(overlay: HTMLElement, cue: CoinCue, opacity: number) {
+  const hold = { graduation: .7, spawn: .4, activation: 0, milestone: 0 }[cue];
+  const duration = { graduation: GOLD_MS, spawn: MOTION.highlight, activation: MOTION.celebration, milestone: MOTION.celebration }[cue];
+  return overlay.animate([{ opacity }, ...(hold ? [{ opacity, offset: hold }] : []), { opacity: 0 }], { duration, easing: MOTION.background });
 }
 
 /** Attach only the lifetime of a live event to the current DOM. No persistent row prop.
@@ -82,7 +128,6 @@ export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
   if (!reserve(row, graduation, small ? 1 : 2)) return true;
   const { logo, x, y } = origin;
   const express = motionMode() === "Full" && !instantFeedback();
-  const major = graduation || cue === "spawn";
   const grid = logo.matches(".gc-img, .lg-img");
   const art = grid ? logo.querySelector<HTMLElement>("img, .lg-l") : logo;
   const effects: Animation[] = [];
@@ -91,8 +136,7 @@ export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
   if (graduation || threshold >= 9000) overlay.dataset.gold = "";
   overlay.style.setProperty("--origin-x", x + "px");
   overlay.style.setProperty("--origin-y", y + "px");
-  const duration = major ? MOTION.highlight : MOTION.celebration;
-  const fade = overlay.animate([{ opacity: express ? 1 : .55 }, { opacity: 0 }], { duration, easing: MOTION.background });
+  const fade = shine(overlay, cue, express ? 1 : .55);
   let cleaned = false;
   const clean = () => {
     if (cleaned) return;
@@ -106,6 +150,7 @@ export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0) {
   active.set(row, clean);
   fade.onfinish = fade.oncancel = clean;
   if (!express) return true;
+  if (graduation) travel(row, effects);
   animateLogo(overlay, row, cue, art, small, effects);
   return true;
 }

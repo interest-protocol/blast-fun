@@ -8,8 +8,9 @@ import { CautionMark } from "../../kit/Tag.tsx";
 import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
-import type { Standouts } from "./desktop/coin.ts";
+import type { Standouts, TradePop } from "./desktop/coin.ts";
 import type { SaleRaise } from "./sale-raise.ts";
+import { TradeRise } from "./TradeRise.tsx";
 import standoutStyles from "./Standout.module.css";
 import styles from "./CardFigures.module.css";
 
@@ -32,11 +33,12 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
 }
 
 /** A presale's headline: the raise in the market cap's place and its target in the change's. */
-export function SaleHeadline({ presale }: Readonly<{ presale: SaleRaise }>) {
+export function SaleHeadline({ presale, pop }: Readonly<{ presale: SaleRaise; pop?: TradePop | null }>) {
   return (
     <span aria-hidden="true" className={clsx("num", styles.headline)}>
       <b className={styles.marketCap}><LiveRollText text={presale.raised} /></b>
       <span className={styles.target}>of {presale.target}</span>
+      <TradeRise over pop={pop} />
     </span>
   );
 }
@@ -49,7 +51,7 @@ type Change = Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
  * figures: a missing read keeps its place with its explained dash. A figure at the top of its Home
  * list (`standout`) is bold; a change only when it is up.
  */
-export function CardHeadline({ marketCap, thinCap, change, period, before, tick, missing, missingChange, explain = false, className, standout }: Readonly<{
+export function CardHeadline({ marketCap, thinCap, change, period, before, tick, missing, missingChange, explain = false, className, standout, pop }: Readonly<{
   marketCap: string | null;
   /** Why the market cap is marked: almost no money is behind it. */
   thinCap?: string;
@@ -65,6 +67,7 @@ export function CardHeadline({ marketCap, thinCap, change, period, before, tick,
   explain?: boolean;
   className?: string;
   standout?: Standouts;
+  pop?: TradePop | null;
 }>) {
   return (
     <span className={clsx("num", styles.headline, className)}>
@@ -84,6 +87,7 @@ export function CardHeadline({ marketCap, thinCap, change, period, before, tick,
           <span className={styles.window}>{shortPeriod(period)}</span>
         </span>
       ) : <NoFigure className={clsx(styles.missing, styles.change)} explain={explain} {...missingChange} />}
+      <TradeRise over pop={pop} />
     </span>
   );
 }

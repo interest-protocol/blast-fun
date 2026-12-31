@@ -198,7 +198,7 @@ test("Trending keeps the focused coin in place while its trade prints, then slid
   await render([{ ...second, rank: 1 }, { ...first, rank: 2, pop: { id: 10, side: "buy", usd: "3.08" } }]);
   assert.deepEqual(order(), [first.coin.key, second.coin.key]);
   assert.equal(document.activeElement, link);
-  assert.equal(link.closest("[data-tr]")?.querySelector(".hm-pop")?.textContent, "+$3.08");
+  assert.equal(link.closest("[data-tr]")?.querySelector("[data-trade-rise]")?.textContent, "+$3.08");
   assert.equal(animations.all.length, 0);
   await act(() => link.blur());
   assert.deepEqual(order(), [second.coin.key, first.coin.key]);
@@ -958,15 +958,14 @@ test("a delayed sell result reaches the matching phone and desktop cards and row
     </>));
   };
   await render(sell);
-  const bubbles = [...container.querySelectorAll(".hm-pop")];
-  assert.equal(bubbles.length, 2);
-  assert.equal(bubbles[0]?.textContent, "Sold $3.08");
+  const rises = [...container.querySelectorAll("[data-trade-rise]")];
+  assert.deepEqual(rises.map((rise) => rise.textContent), Array(4).fill("−$3.08"));
   assert.equal(container.querySelector("[data-result]"), null);
   const sellReturn = { costAtoms: "1", proceedsAtoms: "3" };
   await render({ ...sell, sellReturn });
   assert.equal(container.querySelectorAll('[data-result="gain"]').length, 4);
   assert.equal(container.querySelectorAll('a[aria-description*="3×"]').length, 4);
-  assert.deepEqual([...container.querySelectorAll(".hm-pop")], bubbles);
+  assert.deepEqual([...container.querySelectorAll("[data-trade-rise]")], rises);
   await render({ ...sell, id: 2, side: "buy", sellReturn });
   assert.equal(container.querySelector("[data-result]"), null);
 });

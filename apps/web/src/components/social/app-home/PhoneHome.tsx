@@ -250,7 +250,6 @@ type RowContext = Readonly<{
   buy: RowBuy | null;
   quickBuys: QuickBuys;
   pop: TradePop | null;
-  arrival?: number;
   trending?: PhoneCoinRowProps["trending"];
   standout?: Standouts;
   pinned?: boolean;
@@ -264,14 +263,14 @@ function coinNode(row: AppHomeCoin, context: RowContext) {
   return <PhoneBuyCoin key={homeCoinKey(row)} row={row} {...context} />;
 }
 
-const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, arrival, trending, quickSell, pinned, onBuy, standout }: RowContext & Readonly<{ row: AppHomeCoin }>) {
+const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, trending, quickSell, pinned, onBuy, standout }: RowContext & Readonly<{ row: AppHomeCoin }>) {
   const { busy, bought } = useCoinBuy(quickBuys, homeCoinKey(row));
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: quickBuyPill(buy) } as const;
   return view === "grid"
     ? <PhoneCoinCard key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
-    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
+    : <PhoneCoinRow key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
 }, sameWrittenRow);
 
 /** A held place whose coin left: its buttons stay and do nothing. */

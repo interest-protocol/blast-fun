@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Page } from "playwright-core";
 
 import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
@@ -321,3 +322,46 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await count(), "2");
   });
 }
+
+/** Where a row's own animation takes it from, as `translate` in its first frame; null while it only fades or stays. */
+const travelOf = (page: Page) => page.evaluate(() => {
+  const glow = document.querySelector('.blast-energy[data-cue="graduation"]');
+  const moves = glow?.parentElement?.getAnimations().flatMap((animation) => (animation.effect as KeyframeEffect).getKeyframes()) ?? [];
+  const from = moves.find((frame) => frame.zIndex === "3")?.translate;
+  return typeof from === "string" ? from.split(" ").map(Number.parseFloat) : null;
+});
+
+for (const reducedMotion of [false, true]) {
+  test(`desktop: a graduate ${reducedMotion ? "appears in Graduated without moving under Reduce Motion" : "travels in gold from Bonding to Graduated"}`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", reducedMotion, autoTicker: false });
+    const { page } = home;
+    await home.row("STONE").waitFor();
+    for (const scope of ["home:new", "home:graduating", "home:graduated"] as const) await home.live({ scope });
+    await home.live();
+    const glow = page.locator('[data-list-lane="graduated"] > .blast-energy[data-cue="graduation"]');
+    const seen = glow.waitFor({ state: "attached", timeout: 10_000 }).then(() => travelOf(page));
+    await stub.graduate("STONE");
+    const from = await seen;
+    if (reducedMotion) assert.equal(from, null, "nothing travels");
+    else assert.ok(from && from[0]! < -100, `it comes from the column on its left, not from ${from?.join(" ")}`);
+    await glow.waitFor({ state: "detached" });
+    const lanes = await page.locator("[data-list-lane]:visible", { hasText: "STONE" }).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-list-lane")));
+    assert.deepEqual(lanes, ["graduated"]);
+  });
+}
+
+test("phone: a graduation lights the Graduated button and moves no row", async (t) => {
+  const home = await openHome(t, { frame: "phone", reducedMotion: false, autoTicker: false });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live({ scope: "home:new" });
+  await home.live({ scope: "home:graduating" });
+  await page.locator('[data-phone-home][data-feed-live="true"]').waitFor();
+  const before = await home.row("MOON").boundingBox();
+  const light = page.locator('[data-lane-sign="graduated"] .blast-lane-light');
+  const lit = light.waitFor({ state: "attached", timeout: 10_000 });
+  await stub.graduate("STONE");
+  await lit;
+  assert.deepEqual(await home.row("MOON").boundingBox(), before);
+  await light.waitFor({ state: "detached" });
+});

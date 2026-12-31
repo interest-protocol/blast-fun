@@ -1078,8 +1078,7 @@ for (const frame of FRAMES) {
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
     const line = ticker.locator(".tk-in").first();
     const animation = await line.getAttribute("class");
-    // Phone rows show the cue inline. Desktop draws a bubble over the coin.
-    const pop = trending.locator(frame === "phone" ? ".k-row-sub [data-side][data-tier]" : ".hm-pop");
+    const pop = trending.locator("[data-trade-rise]");
     await pop.waitFor();
     await pop.waitFor({ state: "detached" });
 
@@ -1172,7 +1171,7 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
     const [moonPop] = await popOn(home.page, "MOON");
     assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
-    assert.match(moonPop?.animation ?? "", /trade-in/, "the amount animates into the detail line");
+    assert.match(moonPop?.animation ?? "", /rise/, "the amount rises beside the price");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>

@@ -39,7 +39,7 @@ const liveTradesQuery = () => queryOptions({
   staleTime: NAMES_EVERY_MS,
 });
 
-const NO_TOKEN = async () => null;
+const noToken = async () => null;
 
 function rowsOf(board: Board | null): readonly AppHomeCoin[] {
   return board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [];
@@ -106,7 +106,7 @@ export function useLiveTrades({ board, figuresOf, latest, on, following }: Reado
   const names = useTapeNames();
   const read = useQuery({ ...liveTradesQuery(), enabled: on }, client);
   const mine = following && viewer.signedIn && viewer.getAccessToken !== undefined;
-  const tape = useQuery({ ...followingTapeQuery(viewer.getAccessToken ?? NO_TOKEN, viewer.callsign ?? "", "24h"), enabled: on && mine }, client);
+  const tape = useQuery({ ...followingTapeQuery(viewer.getAccessToken ?? noToken, viewer.callsign ?? "", "24h"), enabled: on && mine }, client);
   const { ids } = useWatchlistSnapshot(mine);
 
   const waiting = useRef<number | null>(null);

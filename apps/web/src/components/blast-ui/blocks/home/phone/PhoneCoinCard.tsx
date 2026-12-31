@@ -4,7 +4,6 @@ import { useConfirmedBuy } from "../use-confirmed-buy.ts";
 
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 
-import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
@@ -65,15 +64,14 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = 
   useConfirmedBuy(wrap, bought);
   return (
     <div className={clsx("lg-cw", styles.card, enter !== undefined && clsx(kitSlots.enter, styles.enter))} data-enter={enter} ref={wrap}>
-      <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={tradeDescription(pop)} className={kitSlots.phoneCard}>
-        <CardPicture coin={coin} pop={pop} />
+        <CardPicture coin={coin} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
       {/* These lines sit outside the link, which still covers the card, because copy and a missing figure's reason are buttons. */}
       <CardTitle coin={coin} />
-      <div className={styles.headline}><Headline before={before} coin={coin} /></div>
+      <div className={styles.headline}><Headline before={before} coin={coin} pop={pop} /></div>
       <CoinMeta board activity={coin.activity} backers={coin.presale?.backers} holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} />
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
@@ -94,9 +92,9 @@ function CardTitle({ coin }: { coin: PhoneCoin }) {
   );
 }
 
-function Headline({ coin, before }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore> }>) {
-  if (coin.presale) return <SaleHeadline presale={coin.presale} />;
-  return <CardHeadline before={before} change={coin.change} explain marketCap={leadFigure(coin)?.text ?? null} thinCap={coin.thinCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
+function Headline({ coin, before, pop }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; pop?: TradePop | null }>) {
+  if (coin.presale) return <SaleHeadline pop={pop} presale={coin.presale} />;
+  return <CardHeadline pop={pop} before={before} change={coin.change} explain marketCap={leadFigure(coin)?.text ?? null} thinCap={coin.thinCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
 }
 
 /** Quick buy and (for a holder) Sell along the card's foot, outside the link. */
@@ -120,8 +118,8 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   );
 }
 
-/** The artwork, its price line, the HOT pill and the trade pop. */
-function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
+/** The artwork, its price line, and the HOT pill. */
+function CardPicture({ coin }: { coin: PhoneCoin }) {
   const images = useCoinImages();
   const identity = coin.address ?? coin.key;
   const logo = coinLogoUrl(coin.logo, identity, images.failed);
@@ -138,7 +136,6 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
       {coin.presale ? <span className={styles.presale}><PresaleTag allowlisted={coin.presale.allowlisted} /></span> : null}
-      <TradeBubble pop={pop} />
     </span>
   );
 }

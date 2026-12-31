@@ -5,7 +5,7 @@ import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { shortPeriod } from "#web/lib/home-window.ts";
 
-import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
+import { TradeRise } from "../TradeRise.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 
 import clsx from "clsx";
@@ -54,8 +54,6 @@ export type DesktopCoinCardProps = Readonly<{
   /** This card's buy is on its way. */
   busy?: boolean;
   onQuickBuy: QuickBuyPress;
-  /** Bumped when the card has just landed on the board, which plays the arrival once. */
-  arrival?: number;
   pop?: TradePop | null;
   inactive?: boolean;
   watch?: Readonly<{ lane?: string; key: string; ref?: RefCallback<HTMLLIElement> }>;
@@ -70,9 +68,7 @@ const DASH = "—";
  * with its change pill, and one line for who holds it and how much traded, the same line as on a row. The coin page has
  * the rest. The stretched coin link sits beneath the copy, link, buy and sell controls.
  */
-export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = false, busy = false, onQuickBuy, arrival, pop, inactive = false, watch }: DesktopCoinCardProps) {
-  // Alternating classes, as the rows do: the same class on a second arrival would not replay.
-  const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
+export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = false, busy = false, onQuickBuy, pop, inactive = false, watch }: DesktopCoinCardProps) {
   // In Buy mode the whole card trades, so its ⚡, Sell and First buy step out.
   const bolt = buyMode ? null : quickBuy;
   const sellAction = useCardSell(coin.name, quickSell, pinned);
@@ -82,11 +78,10 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
     ? { label: `First buy: ${quickBuyLabel(bolt, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: bolt.signs, busy }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} inert={inactive} ref={watch?.ref}>
-      <TradeFlash pop={pop} />
+    <li className={clsx("gc", styles.card)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} inert={inactive} ref={watch?.ref}>
       <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className={clsx(styles.info, buyModeSlots.lines)}>
           <span className={styles.title}>
@@ -95,7 +90,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
             <RowLinks coin={coin} />
             {age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{age}</span> : null}
           </span>
-          {coin.presale && !coin.marketCap ? <RaiseRow presale={coin.presale} /> : <CapRow before={before} coin={coin} />}
+          {coin.presale && !coin.marketCap ? <RaiseRow pop={pop} presale={coin.presale} /> : <CapRow before={before} coin={coin} pop={pop} />}
           <span className={styles.meta}>
             <CoinMeta board activity={coin.activity} backers={coin.presale?.backers} holderChange={coin.holderChange} holders={coin.holders} oneLine onFirstBuy={firstBuy} standout={coin.standout} />
           </span>
@@ -147,9 +142,8 @@ export function cardLabel(coin: DesktopCoin): string {
   return parts.join(", ");
 }
 
-function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
+function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
-  pop: TradePop | null;
   quickBuy: QuickBuySetting | null;
   quickSell: ReturnType<typeof useCardSell>;
   busy: boolean;
@@ -177,7 +171,6 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       {coin.presale ? <span className={styles.presale}><PresaleTag allowlisted={coin.presale.allowlisted} /></span> : null}
       {coin.hot ? <HotTag form="card" href={coin.href} tip /> : null}
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
-      <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
     </span>
   );
@@ -208,7 +201,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
  * The market cap at 20 px with the change beside it in a green or red pill. A missing reading is a
  * grey pill ("—", or "New" for a coin younger than the window) that opens its reason on a press.
  */
-function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: ReturnType<typeof useBefore> }>) {
+function CapRow({ coin, before, pop }: Readonly<{ coin: DesktopCoin; before: ReturnType<typeof useBefore>; pop?: TradePop | null }>) {
   const lead = leadFigure(coin);
   const missing = missingChange(coin);
   // A figure at the top of its Home list is bold (`laneStandouts`); a change only when it is up.
@@ -227,16 +220,18 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: ReturnTy
           <span>{shortPeriod(coin.changePeriod)}</span>
         </span>
       ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
+      <TradeRise over pop={pop} />
     </span>
   );
 }
 
 /** A presale has no market cap yet: what it raised at 20 px, its target in the pill beside it. */
-function RaiseRow({ presale }: Readonly<{ presale: SaleRaise }>) {
+function RaiseRow({ presale, pop }: Readonly<{ presale: SaleRaise; pop?: TradePop | null }>) {
   return (
     <span aria-hidden="true" className={clsx("gc-mc num", styles.cap)}>
       <b className={styles.capValue}><LiveRollText text={presale.raised} /></b>
       <span className={styles.pill}>of {presale.target}</span>
+      <TradeRise over pop={pop} />
     </span>
   );
 }

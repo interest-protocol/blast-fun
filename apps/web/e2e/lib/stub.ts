@@ -35,6 +35,8 @@ export const stub = {
     call<{ ok: true }>("rank", { symbols, splits, volumes }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
+  /** A bonding coin fills its curve and moves to the top of Graduated; the live lanes frame follows. */
+  graduate: (symbol: string) => call<{ ok: true }>("graduate", { symbol }),
   /** A paid boost: the next Home read carries the coin among its boosted ones. */
   boost: (symbol: string, forMs = 3_600_000) => call<{ ok: true }>("boost", { symbol, forMs }),
   /** Nobody traded the coin for a day: the next Home read carries its last trade, and the money left in its curve. */

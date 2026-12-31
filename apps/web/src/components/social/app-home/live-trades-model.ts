@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HomeActivityStreamEvent, HomeFollowingResponse } from "@blast/core/modules/social/contracts/home.ts";
 import type { SideTrade } from "#web/components/blast-ui/blocks/home/desktop/SidePanels.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
-import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
+import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { isTestQuoteType } from "#web/lib/test-launches.ts";
 
 import type { TapeNames } from "../buy-alerts/tape-names.ts";
@@ -161,8 +161,8 @@ const DID = { buy: "bought", sell: "sold", join: "joined with" } as const;
 export function sideTrade(trade: LiveTrade, names: TapeNames, nowMs: number, hides: (who: string | null) => boolean): SideTrade {
   const who = whoOf(trade, names);
   const amount = hides(trade.account?.callsign ?? trade.wallet ?? null) ? null
-    : trade.usd !== null && trade.usd > 0 ? readableUsd(trade.usd.toFixed(6)) : trade.native;
-  const cap = trade.capUsd === null ? null : readableUsdWhole(trade.capUsd.toFixed(2));
+    : trade.usd !== null && trade.usd > 0 ? readableUsd(numberDecimal(trade.usd)) : trade.native;
+  const cap = trade.capUsd === null ? null : readableUsdWhole(numberDecimal(trade.capUsd));
   const { coin } = trade;
   return {
     id: trade.id, side: trade.side, who, amount, cap, age: ago(trade.atMs, nowMs),

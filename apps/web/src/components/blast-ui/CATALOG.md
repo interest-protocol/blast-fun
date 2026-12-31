@@ -2464,7 +2464,7 @@ One desktop Home lane: the heading, whose name can put another list here, with i
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-lane-new` | New lane (board) | desktop |
-| `desktop-lane-graduating` | Graduating lane, a coin just landed (title glows) | desktop |
+| `desktop-lane-graduating` | Graduating lane | desktop |
 | `desktop-lane-graduated` | Graduated lane, more loading | desktop |
 | `desktop-lane-empty` | Empty lane | desktop |
 | `desktop-lane-graduating-empty` | Empty Graduating lane | desktop |
@@ -2568,7 +2568,6 @@ Launches' floating lane switch above the tab bar: New, Bonding, Graduated on gla
 | --- | --- | --- |
 | `lane-pill` | Lane pill over Launches, New chosen, as on the board | phone |
 | `lane-pill-graduated-fresh` | Graduated chosen, unseen coins on New (dot) | phone |
-| `lane-pill-arrivals` | Coins landing on New: its label glows on each | phone |
 
 ### PhoneCoinCard
 
