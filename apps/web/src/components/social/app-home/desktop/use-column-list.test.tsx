@@ -23,7 +23,8 @@ const coin = {
 
 /** The Positions column over one wallet, whose coins the market reads `answer` for. */
 async function open(t: TestContext, positions: ReadonlySet<string> | "unavailable", answer: Readonly<{ coins: readonly HomeCoin[]; missing: readonly string[] }> | null) {
-  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 400 }));
+  // With an answer in place, a refresh stays open: it must not turn into a failure while the test looks.
+  t.mock.method(globalThis, "fetch", () => answer ? new Promise<Response>(() => {}) : Promise.resolve(new Response("{}", { status: 400 })));
   const client = createTestQueryClient();
   if (answer) client.setQueryData(followedFiguresQuery([MOON], "24h").queryKey, { ...answer, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } } as never);
   let now!: ReturnType<typeof usePositionsColumn>;
