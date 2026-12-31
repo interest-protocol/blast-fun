@@ -27,11 +27,18 @@ const SAMPLE = "/examples/nova.svg#covered";
 const SEEN: ReadonlySet<string> = new Set(["f30097331d60b2724794c82b3b8579b4", "2fe90199c40dce585094a7d2dba15d3a"]);
 
 /**
- * What the check found, as this process or page last heard it: a list the layout read is there for the pictures drawn
- * after it. Null until the first one, and every picture Blast stores is covered until then.
+ * How long a list stands. It is read again every minute, so one this old is from before an outage, and may miss what was
+ * found since.
  */
-const heard = processSingleton<{ by: number; found: ReadonlySet<string> | null }>("covered-pictures", () => ({ by: NAMED_BY, found: null }));
-export const coveredListHeard = (): boolean => heard.found !== null;
+export const COVERED_LIST_STANDS_MS = 10 * 60_000;
+
+/**
+ * What the check found, as this process or page last heard it: a list the layout read is there for the pictures drawn
+ * after it. Null until the first one. Every picture Blast stores is covered until then, and once a list no longer stands.
+ */
+const heard = processSingleton<{ by: number; found: ReadonlySet<string> | null; atMs: number }>("covered-pictures", () => ({ by: NAMED_BY, found: null, atMs: 0 }));
+const standing = () => Date.now() - heard.atMs < COVERED_LIST_STANDS_MS ? heard.found : null;
+export const coveredListHeard = (): boolean => standing() !== null;
 
 /** Takes over a newly read list. One that is not whole is refused, and the list from before stays: it must never uncover a picture. */
 export function coverPictures(answer: unknown): CoveredPicturesResponse {
@@ -41,6 +48,7 @@ export function coverPictures(answer: unknown): CoveredPicturesResponse {
   }
   heard.by = by;
   heard.found = new Set(pictures.match(new RegExp(`.{${by}}`, "g")));
+  heard.atMs = Date.now();
   return { by, pictures };
 }
 
@@ -49,6 +57,6 @@ export const pictureCanBeCovered = (url: string | null | undefined): boolean => 
 
 export function pictureCovered(url: string | null | undefined): boolean {
   if (!url) return false;
-  const id = storedPictureId(url);
-  return id ? SEEN.has(id) || !heard.found || heard.found.has(id.slice(0, heard.by)) : url === SAMPLE;
+  const id = storedPictureId(url), found = standing();
+  return id ? SEEN.has(id) || !found || found.has(id.slice(0, heard.by)) : url === SAMPLE;
 }

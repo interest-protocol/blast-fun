@@ -71,7 +71,7 @@ export function openAiPictureCheck(apiKey: string, fetcher: typeof fetch = fetch
 
   return async (url) => {
     const signal = AbortSignal.timeout(TIMEOUT_MS);
-    const loop = loopUrl(url);
+    const loop = url.endsWith(".motion.webp") ? url : loopUrl(url);
     const images = loop ? await loopFrames(loop, signal, fetcher) : [url];
     const answers = await Promise.allSettled(images.map((image) => covers(image, signal)));
     // One bad frame is enough, whatever became of the others.

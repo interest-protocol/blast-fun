@@ -12,6 +12,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 let pageRead = false;
 /** The page came without a list: its server had just started, or could not read one. Stored pictures stay blurred until one arrives. */
 let unheard = false;
+let askedAt = 0;
 
 function tell(): void {
   for (const listener of listeners) listener();
@@ -19,17 +20,24 @@ function tell(): void {
 
 async function refresh(): Promise<void> {
   if (document.hidden && coveredListHeard()) return;
+  askedAt = Date.now();
   try {
     const response = await fetch(COVERED_PICTURES_PATH);
-    if (!response.ok) return;
-    coverPictures(await response.json());
-    tell();
-  } catch { /* The next minute asks again; the list this page has stays. */ }
+    if (response.ok) coverPictures(await response.json());
+  } catch { /* The next minute asks again; the list this page has stays for as long as it stands. */ }
+  tell();
 }
+
+/** The tab rested, so its list may be old: asked at once, not at the next minute. */
+const back = () => { if (Date.now() - askedAt >= REFRESH_MS) void refresh(); };
 
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
-  timer ??= setInterval(() => void refresh(), REFRESH_MS);
+  if (!timer) {
+    timer = setInterval(() => void refresh(), REFRESH_MS);
+    askedAt = Date.now();
+    document.addEventListener("visibilitychange", back);
+  }
   if (unheard) {
     unheard = false;
     void refresh();
@@ -39,6 +47,7 @@ const subscribe = (notify: () => void) => {
     if (listeners.size) return;
     clearInterval(timer);
     timer = undefined;
+    document.removeEventListener("visibilitychange", back);
   };
 };
 

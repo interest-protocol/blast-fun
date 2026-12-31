@@ -1,6 +1,6 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { coveredList, coverPictures, COVERED_PICTURES_FULL, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coveredList, coveredListHeard, coverPictures, COVERED_PICTURES_FULL, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
@@ -14,8 +14,8 @@ const COVERED_SQL = "SELECT picture FROM social_coin_pictures WHERE covered";
 export function createCoveredPictures(database: () => ReadableDatabase) {
   let held: CoveredPicturesResponse | null = null;
   return {
-    /** Null until the first good read. */
-    latest: () => held,
+    /** Null until the first good read, and once the last one no longer stands. */
+    latest: () => coveredListHeard() ? held : null,
     async refresh(): Promise<void> {
       try {
         const { rows } = await database().read<{ picture: string }>(COVERED_SQL);

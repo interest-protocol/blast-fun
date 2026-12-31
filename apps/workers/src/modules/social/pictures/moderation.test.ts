@@ -42,6 +42,9 @@ test("a moving picture is judged by its first, middle and last frames, and one b
   assert.equal(new Set(last.sent).size, 3);
   assert.ok(last.sent.every((image) => image.startsWith("data:image/jpeg;base64,")));
   assert.equal(await service(() => said(), loop).check(`${LOOP}.poster.webp`), false);
+  const direct = service(() => said(), loop);
+  assert.equal(await direct.check(`${LOOP}.motion.webp`), false);
+  assert.equal(direct.sent.length, 3, "a coin may name the moving file itself");
 });
 
 test("a picture the service cannot read, a refused key and the service being away are told apart", async () => {

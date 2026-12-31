@@ -12,6 +12,7 @@ const IDLE_MS = 10_000;
 /** While the service or our table is away, the first wait. Each one after is twice as long, up to about an hour. */
 const AWAY_MS = 60_000;
 const DAY_MS = 86_400_000;
+const dayOf = (now: number) => Math.floor(now / DAY_MS);
 /** Pictures asked about in one UTC day, whatever goes wrong: 3,000 requests at the very most, as a moving one takes three. */
 const PICTURES_A_DAY = 1_000;
 /** Of those, kept for coins launched in the last day, so the ones from before this existed never use up a new one's place. */
@@ -77,7 +78,7 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
 
   /** How many may still be asked about today, of coins launched since when. */
   function roomToday(now: number, saved: Asked | undefined): Readonly<{ room: number; sinceMs: number }> {
-    const day = Math.floor(now / DAY_MS);
+    const day = dayOf(now);
     asked = { day, pictures: saved?.day === day ? saved.pictures : 0 };
     const old = Math.min(BATCH, aDay - keptForNew - asked.pictures);
     if (old > 0) return { room: old, sinceMs: 0 };
@@ -124,6 +125,8 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
         nextLookMs = now() + IDLE_MS;
         return nothing;
       }
+      // Their places are of the day that ended while they were being saved. The next look takes new ones.
+      if (dayOf(now()) !== asked.day) return nothing;
       const answers = await Promise.all(due.map(ask));
       const away = answers.find(({ error }) => error)?.error;
       // Until these are saved too, so a failed write does not send the same ones again at once.

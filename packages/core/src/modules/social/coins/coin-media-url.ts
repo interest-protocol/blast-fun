@@ -10,7 +10,7 @@ const launchStores = new Set([
  * bytes alone (`square-image.ts`, `launch/media.ts`), so nothing else can appear at its address. Postgres reads it too
  * (`pictures/step.ts`).
  */
-export const STORED_PICTURE = `^https://(?:${[...launchStores].map((host) => host.replaceAll(".", "\\.")).join("|")})/create-logos/(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/)?([a-f0-9]{32})[a-f0-9]{32}(?:\\.poster)?\\.webp$`;
+export const STORED_PICTURE = `^https://(?:${[...launchStores].map((host) => host.replaceAll(".", "\\.")).join("|")})/create-logos/(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/)?([a-f0-9]{32})[a-f0-9]{32}(?:\\.(?:poster|motion))?\\.webp$`;
 const storedPicture = new RegExp(STORED_PICTURE);
 
 /** What names the stored picture at this address, however the address is written: with a query, other capitals or an encoded path a browser fetches the same file. */

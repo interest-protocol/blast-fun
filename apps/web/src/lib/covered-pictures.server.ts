@@ -2,7 +2,7 @@ import "server-only";
 
 import { after } from "next/server";
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
-import { coverPictures, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coveredListHeard, coverPictures, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { boundedPageText, readPrivateBackendPage, sharedPageRead } from "./backend-api/private-page-read.ts";
 import { webConfig } from "./server-config.ts";
 
@@ -40,5 +40,5 @@ export function coveredPicturesNow(): CoveredPicturesResponse | null {
     refreshedAt = Date.now();
     after(refresh);
   }
-  return held;
+  return coveredListHeard() ? held : null;
 }

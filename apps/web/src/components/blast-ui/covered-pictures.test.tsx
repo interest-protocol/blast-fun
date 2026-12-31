@@ -14,7 +14,7 @@ const id = (n: number) => String(n).padStart(32, "0");
 const stored = (n: number) => `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id(n)}${"f".repeat(32)}.webp`;
 
 test("a page that came without a list blurs what Blast stores until one arrives, and an open share card follows it", async (t) => {
-  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.now() });
   Object.assign(globalThis, { Image: class { naturalWidth = 8; naturalHeight = 8; async decode() {} } });
   t.mock.method(window.HTMLCanvasElement.prototype, "getContext", () => ({ drawImage() {} }));
   t.mock.method(window.HTMLCanvasElement.prototype, "toDataURL", () => "data:image/png;base64,AAAA");
@@ -49,4 +49,18 @@ test("a page that came without a list blurs what Blast stores until one arrives,
   await minute();
   assert.deepEqual(blurred(), [true, false]);
   assert.deepEqual([card.at(-1)!.png, card.at(-1)!.pending], [undefined, false], "and lets it go when it is covered, so the file is made again");
+
+  answer = coveredList([]);
+  await minute();
+  assert.deepEqual(blurred(), [false, false]);
+  answer = undefined;
+  for (let n = 0; n < 9; n += 1) await minute();
+  assert.deepEqual(blurred(), [false, false], "an outage of minutes blurs nothing");
+  await minute();
+  assert.deepEqual(blurred(), [true, false], "a longer one does");
+  answer = coveredList([]);
+  // A tab that rested asks the moment someone is back, not at the next minute.
+  await act(async () => { t.mock.timers.setTime(Date.now() + 60_000); document.dispatchEvent(new window.Event("visibilitychange")); });
+  await settle();
+  assert.deepEqual(blurred(), [false, false]);
 });
