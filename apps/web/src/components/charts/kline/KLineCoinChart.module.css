@@ -84,7 +84,7 @@
 /* Four precise caps on the narrowest phones: the low and the close go under the open and the high, so none is cut. */
 @container (width < 22rem) {
   :global([data-coin-page]) .readout { grid-template-rows: 2rem 1rem; font-size: .75rem; }
-  :global([data-coin-page]) .readoutPrices { display: grid; grid-template-columns: repeat(2, max-content); }
+  :global([data-coin-page]) .readoutPrices { display: grid; grid-template: repeat(2, 1rem) / repeat(2, max-content); }
 }
 
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */

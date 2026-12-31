@@ -16,7 +16,7 @@ import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry
 import type { OlderCandles } from "#web/components/launchpad/chart/use-older-seconds.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { useTurnedPhone } from "../turned-phone.ts";
-import { desktopChartInput, useMobileChartLayout } from "../use-mobile-chart-layout.ts";
+import { desktopChartInput, useMobileChartLayout, useNarrowChart } from "../use-mobile-chart-layout.ts";
 import { channels, gridColor, groundOf, tokenColors } from "../chart-colors.ts";
 import { usePageTheme } from "../use-page-theme.ts";
 import { useCandleTap, useMomentMark } from "./use-chart-focus.ts";
@@ -279,12 +279,16 @@ function useGoal(chart: RefObject<Chart | null>, bars: readonly Bar[], interval:
 
 /** Two lines of figures over the top of a phone's plot, in px: the candles start under them. */
 const PHONE_FIGURES = 36;
+/** On the narrowest phones the prices take a row more (`KLineCoinChart.module.css`, 22rem). */
+const NARROW_FIGURES = 52;
 
 /** The room a coin page's figures take over a phone's plot, in px. Elsewhere they have a row of their own. */
 function usePhoneFigures(phone: boolean): number {
   const page = useContext(CoinPageRanges) !== null;
   const turned = useTurnedPhone();
-  return page && (phone || turned) ? PHONE_FIGURES : 0;
+  const narrow = useNarrowChart();
+  if (!page || !(phone || turned)) return 0;
+  return narrow ? NARROW_FIGURES : PHONE_FIGURES;
 }
 
 /** Put the candle that holds `at` in the middle of the plot, or the first one after it when none does, and say which that is. */
