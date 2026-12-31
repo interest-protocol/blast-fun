@@ -78,12 +78,11 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_allowlist_read",
   "presale_sponsor_ip",
   "presale_sponsor_global",
-  "mayan_bridge_out_account_daily",
-  "mayan_bridge_out_global_daily",
   "presale_sponsor_exec_ip",
   "presale_sponsor_exec_global",
   "presale_sponsor_account_daily",
   "presale_sponsor_bad_signature",
+  "presale_sponsor_failure",
   "presale_api_key_ip",
 ] as const;
 
@@ -524,15 +523,15 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   // review H2): two are tolerated; the third expires the reservation. The
   // window outlives a reservation (about 140 s).
   presale_sponsor_bad_signature: presalePolicy("presale_sponsor_bad_signature", "attempt", 2, 3_600),
+  // A reservation counts once toward the failed-sponsorship alerts, however
+  // often it is retried.
+  presale_sponsor_failure: presalePolicy("presale_sponsor_failure", "attempt", 1, 86_400),
   // Agent API key lookups per client IP (review M2), counted in memory before
   // the key is read from the primary: a forged key of the right shape passes
   // the API gate. Above an agent's allowlist reads (120 / min per key).
   presale_api_key_ip: presalePolicy("presale_api_key_ip", "ip", 300, 60),
   // The platform-wide daily caps are set in createRatePolicyRegistry (configurable).
   presale_sponsor_global: presalePolicy("presale_sponsor_global", "global", DEFAULT_PRESALE_SPONSOR_DAILY_CAP, 86_400),
-  // Dev-only reverse bridges have independent gas budgets.
-  mayan_bridge_out_account_daily: presalePolicy("mayan_bridge_out_account_daily", "account", 10, 86_400),
-  mayan_bridge_out_global_daily: presalePolicy("mayan_bridge_out_global_daily", "global", 100, 86_400),
   presale_sponsor_exec_global: presalePolicy("presale_sponsor_exec_global", "global", DEFAULT_PRESALE_SPONSOR_EXEC_DAILY_CAP, 86_400),
 });
 

@@ -135,7 +135,7 @@ depends on `main` requiring the queue. A manual run of the backend workflow
 ## Production web releases
 
 See the [OVH production release runbook](scripts/production-web-release/README.md)
-for the automatic Render-backed partner API checks and GitHub results.
+for how a release starts, its partner API checks and GitHub results.
 
 ## Rehearse database migrations
 

@@ -49,6 +49,8 @@ export type PreflightBlockCode =
   | "stale-route"
   | "insufficient-balance"
   | "ineligible"
+  /** Blast cannot pay the network fee, and the wallet has not agreed to. */
+  | "wallet-pays-fee"
   | "preview-unavailable"
   | "simulation-unavailable"
   | "simulation-failed";
@@ -61,6 +63,8 @@ export type PreflightBlock = Readonly<{
   details: readonly string[];
   /** The input field the block concerns, when the adapter names one. */
   field?: string;
+  /** With `wallet-pays-fee`: the most the network fee can cost, in MIST. */
+  maxFeeMist?: bigint;
 }>;
 
 export type PreflightOutcome =

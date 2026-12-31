@@ -52,7 +52,7 @@ test("the page of each curve coin knows of a lost one-tap trade, and is free aga
   const kept = browserStorage(t);
   const [moon] = sent("G").coins;
   const trade: SentTrade = { ...sent("G"), coins: [{ ...moon!, launchId: "0x1a" }, { ...moon!, side: "sell", launchId: "0x1b" }, moon!] };
-  const open = () => ["0x1a", "0x1b"].map((launchId) => leftOpen({ launchId, address: "0x7" }).map(({ side, tapped }) => [side, tapped]));
+  const open = () => ["0x1a", "0x1b"].map((launchId) => leftOpen({ coin: launchId, address: "0x7" }).map(({ side, tapped }) => [side, tapped]));
   saveSentTrade("0x7", trade);
   assert.deepEqual(open(), [[], []], "the round itself still waits for it");
   leaveOpenTrade(trade.digest);

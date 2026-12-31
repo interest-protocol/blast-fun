@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 import type { ReactNode } from "react";
 import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
 import { installTestDom, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CurvePayment } from "./CurvePayment";
 import type { LastTrade } from "./use-open-trade";
+
+/** The page's wallet; none for a page that knows no wallet. */
+const page: { wallet: object | null } = { wallet: null };
+Object.assign(globalThis, { railPressTest: page });
+const walletUrl = `data:text/javascript,${encodeURIComponent("export const useCoinTradeWallet = () => globalThis.railPressTest.wallet;")}`;
+registerHooks({ resolve(specifier, context, next) {
+  if (/\/CoinTradeSignerProvider(?:\.tsx)?$/.test(specifier) && /\/trade\/TradeRail\.tsx$/.test(context.parentURL ?? "")) return { shortCircuit: true, url: walletUrl };
+  return next(specifier, context);
+} });
 
 installTestDom();
 const { act } = await import("react");
@@ -41,10 +51,10 @@ async function panel(t: TestContext, direction: Side) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); });
-  const page = (rail: ReactNode) => <AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>{rail}</LaunchpadSignerProvider></AppRouterContext>;
-  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}, lastTrade: LastTrade | null = null) => act(async () => root.render(page(
+  const inPage = (rail: ReactNode) => <AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>{rail}</LaunchpadSignerProvider></AppRouterContext>;
+  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}, lastTrade: LastTrade | null = null, minimumAtomic = MINIMUM) => act(async () => root.render(inPage(
     <TradeRail asset={asset} ready reading={false} problem={null} payment={{ ...NO_PAYMENT, ...payment }}
-      estimate={() => ({ receive: "1", minimum: "1", minimumAtomic: MINIMUM })}
+      estimate={() => ({ receive: "1", minimum: "1", minimumAtomic })}
       session={{ controllers, direction, balances, lastTrade, setDirection: log("setDirection"), refresh: log("refresh"), rereadBalances: log("rereadBalances") }} />,
   )));
   const button = () => host.querySelector<HTMLButtonElement>("button[data-trade]")!;
@@ -64,7 +74,7 @@ async function panel(t: TestContext, direction: Side) {
   };
 }
 
-const traded = (direction: Side) => [["edit", { ...inputOf(direction), minimumOut: MINIMUM }], ["submit", { confirmInWallet: true }]];
+const traded = (direction: Side, maxFeeMist?: bigint, beside?: readonly string[]) => [["edit", { ...inputOf(direction), minimumOut: MINIMUM, maxFeeMist, beside }], ["submit", { confirmInWallet: true }]];
 
 test("a press on a shortage only reads the balance again, and the second tap of a double tap never trades", async (t) => {
   for (const direction of ["buy", "sell"] as const) {
@@ -134,7 +144,7 @@ test("a trade left open by a reload holds the button while it is looked for, the
   await rail.press();
   assert.deepEqual(rail.calls(), []);
   await rail.show(FULL, {}, { side: "buy", now: "unsure" });
-  assert.match(rail.host.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
+  assert.match(rail.host.textContent!, /Your last buy may still go through\. Blast on another device won’t warn you about it\. Check your activity before you buy again\./);
   await rail.press();
   assert.deepEqual(rail.calls(), traded("sell"));
   const saying = (notice: object) => rail.set("sell", { ...editing("sell"), notice } as State);
@@ -143,6 +153,151 @@ test("a trade left open by a reload holds the button while it is looked for, the
   assert.match(rail.host.textContent!, /Your last buy may still go through/);
   await saying({ tone: "caution", message: "The wallet did not connect." });
   assert.match(rail.host.textContent!, /The wallet did not connect\./, "the warning never hides a problem");
+});
+
+test("while the last buy may still go through, one press never buys again: the button asks, and another amount asks again", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL, {}, { side: "buy", now: "unsure" });
+  await rail.press();
+  assert.deepEqual(rail.calls(), [], "the first press only asks");
+  assert.equal(rail.button().textContent, "You may buy twice. Confirm buy");
+  await rail.secondTap();
+  assert.deepEqual(rail.calls(), [], "a double tap is one press");
+  await rail.set("buy", { ...editing("buy"), input: { ...inputOf("buy"), amount: "20" } } as State);
+  assert.doesNotMatch(rail.button().textContent!, /twice/);
+  await rail.set("buy", editing("buy"));
+  assert.doesNotMatch(rail.button().textContent!, /twice/, "back at the first amount, the question is forgotten");
+  await rail.press();
+  assert.deepEqual(rail.calls(), []);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy"), "the confirmed one buys once");
+  await rail.press();
+  assert.deepEqual(rail.calls(), [], "and the one after it is asked about too");
+  await rail.show(FULL);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy"), "nothing is asked once the last buy is over");
+});
+
+test("with a buy and a sell both open, each side asks about its own", async (t) => {
+  const rail = await panel(t, "sell");
+  await rail.show(FULL, {}, { side: "buy", now: "unsure", both: true });
+  assert.match(rail.host.textContent!, /Your last sell may still go through/);
+  await rail.press();
+  assert.deepEqual(rail.calls(), []);
+  assert.equal(rail.button().textContent, "You may sell twice. Confirm sell");
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("sell"));
+});
+
+const FEE_LINE = "Blast can’t pay the network fee right now.";
+const feeAsked = (maxFeeMist: bigint) => ({ phase: "blocked", input: inputOf("buy"), attempt: 1, block: { code: "wallet-pays-fee", stage: "simulation", message: FEE_LINE, details: [], maxFeeMist } }) as State;
+const TAKEN_BACK = [["edit", { ...inputOf("buy"), minimumOut: undefined, maxFeeMist: undefined, beside: undefined }]];
+
+test("when Blast cannot pay the network fee, the form says so and only the next press pays it from the wallet", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy"));
+  await rail.set("buy", feeAsked(2_820_419n));
+  assert.match(rail.host.textContent!, /Blast can’t pay the network fee/);
+  assert.match(rail.host.textContent!, /Up to 0\.002820419\u00a0SUI/);
+  assert.match(rail.button().textContent!, /^Buy /);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
+  await rail.set("buy", { ...editing("buy"), input: { ...inputOf("buy"), amount: "20", maxFeeMist: 2_820_419n } } as State);
+  assert.doesNotMatch(rail.host.textContent!, /Up to/);
+  await rail.press();
+  assert.deepEqual(rail.calls()[0], ["edit", { ...inputOf("buy"), amount: "20", minimumOut: MINIMUM, maxFeeMist: undefined, beside: undefined }], "the yes was for that trade only");
+});
+
+for (const [name, change] of [
+  ["slippage", { input: { ...inputOf("buy"), slippageBps: 500n } }],
+  ["amount", { input: { ...inputOf("buy"), amount: "20" } }],
+  ["coin that pays", { payment: { payAsset: { symbol: "USDC", decimals: 6, quote: { coinType: "0x5::usdc::USDC", decimals: 6, symbol: "USDC", iconUrl: null } }, payBalance: { status: "ready", atoms: 100_000_000n } } }],
+  ["open trade", { last: { side: "buy", now: "unsure", digests: ["one"] } }],
+] as const) test(`a network fee asked about for one trade is taken back for another ${name}`, async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL);
+  await rail.press();
+  await rail.set("buy", feeAsked(2_820_419n));
+  rail.calls();
+  const input = "input" in change ? change.input : inputOf("buy");
+  await rail.set("buy", { ...feeAsked(2_820_419n), input } as State);
+  await rail.show(FULL, "payment" in change ? change.payment as Partial<CurvePayment> : {}, "last" in change ? change.last : null);
+  assert.deepEqual(rail.calls(), [["edit", { ...input, minimumOut: undefined, maxFeeMist: undefined, beside: undefined }]]);
+});
+
+test("a fee asked about before this form was here is never paid by its first press", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.set("buy", feeAsked(2_820_419n));
+  await rail.show(FULL);
+  assert.deepEqual(rail.calls(), TAKEN_BACK);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy"));
+});
+
+test("a yes to a network fee, or to buying twice, never passes to another wallet, nor back to the first", async (t) => {
+  const walletOf = (identity: string) => ({ signedIn: true, pending: false, identity, address: "0x1", network: "mainnet", problem: null, retry() {} });
+  t.after(() => { page.wallet = null; });
+  page.wallet = walletOf("first");
+  const unsure = { side: "buy", now: "unsure", digests: ["one"] } as const;
+  const rail = await panel(t, "buy");
+  await rail.show(FULL, {}, unsure);
+  await rail.press();
+  assert.match(rail.button().textContent!, /twice/);
+  for (const next of ["second", "first"]) {
+    page.wallet = walletOf(next);
+    await rail.show(FULL, {}, unsure);
+    assert.doesNotMatch(rail.button().textContent!, /twice/);
+  }
+  await rail.show(FULL);
+  await rail.press();
+  await rail.set("buy", feeAsked(2_820_419n));
+  rail.calls();
+  page.wallet = walletOf("second");
+  await rail.show(FULL);
+  assert.deepEqual(rail.calls(), TAKEN_BACK);
+});
+
+test("a lower price after the fee is asked about buys no less than was agreed to", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL);
+  await rail.press();
+  await rail.set("buy", feeAsked(2_820_419n));
+  rail.calls();
+  await rail.show(FULL, {}, null, MINIMUM - 1n);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
+});
+
+test("a new price for the coin that pays buys no less than was agreed to, for the same payment", async (t) => {
+  const usdc = { symbol: "USDC", decimals: 6, quote: { coinType: "0x5::usdc::USDC", decimals: 6, symbol: "USDC", iconUrl: null } };
+  const paid = (quoteId: string, quoteAmount: string): Partial<CurvePayment> => ({ payAsset: usdc, payBalance: { status: "ready", atoms: 100_000_000n }, funding: quoteAmount,
+    payment: { coinType: "0x5::usdc::USDC", symbol: "USDC", decimals: 6, quoteId, quoteAmount, expiresAtMs: Date.now() + 20_000 } });
+  const rail = await panel(t, "buy");
+  await rail.show(FULL, paid("first", "3000000000"));
+  await rail.press();
+  await rail.set("buy", feeAsked(2_820_419n));
+  rail.calls();
+  await rail.show(FULL, paid("second", "2900000000"), null, MINIMUM - 1n);
+  assert.deepEqual(rail.calls(), []);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", 2_820_419n));
+});
+
+test("the last buy unsure and Blast not paying: the third press buys, and says what it agrees to", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL, {}, { side: "buy", now: "unsure", digests: ["one"] });
+  await rail.press();
+  assert.deepEqual([rail.button().textContent, rail.calls()], ["You may buy twice. Confirm buy", []]);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", undefined, ["one"]));
+  await rail.set("buy", feeAsked(2_820_419n));
+  assert.equal(rail.button().textContent, "You may buy twice. Confirm buy");
+  assert.match(rail.host.textContent!, /Blast can’t pay the network fee/);
+  assert.match(rail.host.textContent!, /Up to 0\.002820419\u00a0SUI/);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("buy", 2_820_419n, ["one"]));
 });
 
 test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {

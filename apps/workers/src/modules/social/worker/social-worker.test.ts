@@ -191,3 +191,23 @@ test("Discord social alerts show impact and operator guidance without account da
   });
   assert.equal(await alerts.raise("wallet_conflict:private-wallet", { account: "private-account" }), "sent");
 });
+
+test("the sponsored-failure alerts reach Discord with their own title, severity and next step", async () => {
+  const cards: Array<{ title: string; severity: string; action: string }> = [];
+  const alerts = createSocialAlerts({
+    webhookUrl: "https://discord.com/api/webhooks/123/fixture", log: () => {}, fetcher: async (_target, init) => {
+      const [embed] = JSON.parse(String(init?.body)).embeds as [{ title: string; fields: { name: string; value: string }[] }];
+      const field = (name: string) => embed.fields.find((entry) => entry.name === name)?.value ?? "";
+      cards.push({ title: embed.title, severity: field("Severity"), action: field("What to do") });
+      return new Response(null, { status: 204 });
+    },
+  });
+  await alerts.raise("sponsor_signatures_refused", { count: 3 });
+  await alerts.raise("sponsor_executions_failing", { count: 3 });
+  assert.deepEqual(cards.map(({ title, severity }) => [title, severity]), [
+    ["Blast is refusing users' signatures", "Warning"],
+    ["Sponsored transactions are failing", "Warning"],
+  ]);
+  assert.match(cards[0]!.action, /invalid_signature/);
+  assert.match(cards[1]!.action, /topReason/);
+});

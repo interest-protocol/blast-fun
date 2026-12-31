@@ -157,7 +157,7 @@ test("one buyer holds two unsigned payments at most, and a refused order is paid
   assert.equal((await ask()).reservation_id, third);
 });
 
-test("a bridge transfer still records its one budget attempt, which must name its claim", { skip: !url }, async () => {
+test("a bridge transfer still records its one attempt, which must name its claim, and counts in no daily budget", { skip: !url }, async () => {
   await using s = await open();
   const bridge = (reservationId: string) =>
     s.sponsor.sponsorBridgeOut({ ...s.request, intent: "bridge_out", reservationId, validBeforeMs: CLOCK.getTime() + 60_000 });
@@ -174,5 +174,5 @@ test("a bridge transfer still records its one budget attempt, which must name it
   const answer = await bridge(id);
   assert.deepEqual(await bridge(id), answer);
   assert.deepEqual(await s.attempts(), [{ id, state: "completed" }]);
-  assert.deepEqual(s.limits.calls, ["mayan_bridge_out_account_daily", "mayan_bridge_out_global_daily"]);
+  assert.deepEqual(s.limits.calls, []);
 });
