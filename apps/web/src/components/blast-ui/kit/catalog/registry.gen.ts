@@ -60,6 +60,7 @@ import kitGoldGradient from "#web/components/blast-ui/kit/GoldGradient.example.t
 import kitHoverTip from "#web/components/blast-ui/kit/HoverTip.example.tsx";
 import kitIconButton from "#web/components/blast-ui/kit/IconButton.example.tsx";
 import kitKeyChip from "#web/components/blast-ui/kit/KeyChip.example.tsx";
+import kitKeypad from "#web/components/blast-ui/kit/Keypad.example.tsx";
 import kitKitButton from "#web/components/blast-ui/kit/KitButton.example.tsx";
 import kitKitDialog from "#web/components/blast-ui/kit/KitDialog.example.tsx";
 import kitKitPopover from "#web/components/blast-ui/kit/KitPopover.example.tsx";
@@ -335,6 +336,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitHoverTip, { component: "HoverTip", path: "src/components/blast-ui/kit/HoverTip.tsx", layer: 2 }),
   ...withSource(kitIconButton, { component: "IconButton", path: "src/components/blast-ui/kit/IconButton.tsx", layer: 2 }),
   ...withSource(kitKeyChip, { component: "KeyChip", path: "src/components/blast-ui/kit/KeyChip.tsx", layer: 2 }),
+  ...withSource(kitKeypad, { component: "Keypad", path: "src/components/blast-ui/kit/Keypad.tsx", layer: 2 }),
   ...withSource(kitKitButton, { component: "KitButton", path: "src/components/blast-ui/kit/KitButton.tsx", layer: 2 }),
   ...withSource(kitKitDialog, { component: "KitDialog", path: "src/components/blast-ui/kit/KitDialog.tsx", layer: 2 }),
   ...withSource(kitKitPopover, { component: "KitPopover", path: "src/components/blast-ui/kit/KitPopover.tsx", layer: 2 }),

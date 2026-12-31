@@ -4,7 +4,7 @@ import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { useRef, useState, type ReactNode } from "react";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
-import { DEFAULT_QUICK_AMOUNT, quickAmountOf } from "./app-home-model";
+import { DEFAULT_QUICK_AMOUNT } from "./app-home-model";
 import { phoneWallet, quickBuySheetView } from "./phone-home-model";
 import { ServiceStatusButton, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
@@ -13,7 +13,7 @@ import { PhoneProfileMenu, type PhoneProfileActions } from "#web/components/blas
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
-import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { quickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -139,9 +139,9 @@ export function QuickBuySheet() {
   const view = quickBuySheetView(draft, quick, wallet, atoms);
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
-    const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
-    setDraft(amount);
-    if (isQuickAmount(amount)) setPreset((now) => withPresetQuick(now, { ...now, amount }));
+    setDraft(typed);
+    const amount = quickAmount(typed);
+    if (amount !== null) setPreset((now) => withPresetQuick(now, { ...now, amount }));
   };
   const onCoin = (next: "SUI" | "USDC") => {
     const to = PAY_OF[next];

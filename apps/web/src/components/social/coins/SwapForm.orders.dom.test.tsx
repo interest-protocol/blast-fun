@@ -8,9 +8,10 @@ import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 import type { ReactNode } from "react";
 
 import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
-import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pasteText, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
+import { dice, randomEdit, shownAtoms } from "../../../../test/fixtures/social/random-edits.ts";
 import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
 import type { CoinSheetTrading, TradeAsk } from "./SwapForm";
 import type { TradeSideRequest } from "./coin-trade-visibility.ts";
@@ -85,7 +86,7 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
   /** Its pool trades against SUI, which the page's list names with no balance: it asked for the wallet, not for its coins. */
   suiPool?: boolean;
   /** The Market side's own trade, for a test about the way back to it. */
-  market?: Readonly<{ controllers?: typeof railControllers; lastTrade?: LastTrade; trade?: CoinSheetTrading["trade"]; amount?: string }>;
+  market?: Readonly<{ controllers?: typeof railControllers; lastTrade?: LastTrade; trade?: CoinSheetTrading["trade"]; requestQuote?: CoinSheetTrading["requestQuote"]; amount?: string }>;
   /** The wallet the account menu answers with. */
   account?: () => string | null }>;
 
@@ -111,10 +112,10 @@ function Swap({ first, listed, outside, quote, market }: Readonly<{ first: "buy"
   const [side, setSide] = useState(first);
   const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
   const [inCoin, outCoin] = side === "buy" ? [quote, traded] : [traded, quote];
-  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "", inCoin.decimals)} onField={() => undefined}
+  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount(market?.amount ?? "")} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
-      requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
+      requestQuote: market?.requestQuote ?? (async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 })),
       trade: market?.trade ?? (async () => assert.fail("an order must never trade at market")) }} />;
 }
 
@@ -151,7 +152,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
   t.after(() => { for (const { digest } of leftOpen(PLACE)) dropOpenTrade(PLACE, digest); });
   const form = host === "rail" ? <Rail first={side} quote={quote} market={market} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} market={market} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
-  const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
+  const tabOf = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((one) => one.textContent!.toLowerCase() === name.toLowerCase())!;
   const choose = (name: string) => act(async () => tabOf(name).click());
   await choose(tab);
   // The ticket reads the header's wallet when it opens, and what belongs to a wallet (a recipient) starts over with it.
@@ -191,6 +192,95 @@ const SPACE_UP = () => [key("keyup", " "), mouse("click")];
 
 const PERCENT = '[aria-label^="Percent"]';
 const PAY_COIN = '[aria-label^="Pay with"]';
+
+// Astra, 2026-12-30: the press waits for its own price, and that price could land after the trader had moved on to Limit.
+for (const tab of ["Limit", "DCA"] as const) test(`a Market buy that still waits for its price is not sent once ${tab} takes its place`, async (t) => {
+  let sent = 0;
+  let asked = 0;
+  let held = false;
+  const { promise: price, resolve: land } = Promise.withResolvers<void>();
+  const view = await openTicket(t, { tab, side: "buy", market: {
+    amount: "5",
+    requestQuote: async (body) => {
+      if (held) { asked += 1; await price; }
+      return { status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 };
+    },
+    trade: async () => { sent += 1; return { status: "failed", code: "rejected", message: "No" }; },
+  } });
+  await view.choose("Market");
+  const button = () => view.tabOf("Market").closest("[data-blast-ui]")!.querySelector<HTMLButtonElement>("[data-trade]")!;
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "a price for the amount", 3_000);
+  held = true;
+  await act(async () => button().click());
+  await waitFor(() => asked === 1, "the press asks for its own price", 3_000);
+  await view.choose(tab);
+  await act(async () => land());
+  await view.settle();
+  await view.choose("Market");
+  await view.settle();
+  assert.equal(sent, 0);
+  assert.match(button().textContent!, /^Buy/, "Market is ready for a new press");
+});
+
+test("on a phone, a network fee the wallet is asked for stands under the amount and in the total before it is paid", async (t) => {
+  const asks: (string | null)[] = [];
+  const view = await openTicket(t, { tab: "Limit", side: "buy", phone: true, market: {
+    amount: "5",
+    requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
+    trade: async (ask) => { asks.push(ask.maxFeeMist); return asks.length === 1 ? { status: "fee_required", feeMist: "2350349" } : { status: "failed", code: "rejected", message: "No" }; },
+  } });
+  await view.choose("Market");
+  const form = view.tabOf("Market").closest("[data-blast-ui]")!;
+  const button = () => form.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const fees = () => form.querySelector("[data-sheet-dock] button[aria-expanded]")!.textContent;
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "a price for the amount", 3_000);
+  const before = fees();
+  await act(async () => button().click());
+  await waitFor(() => asks.length === 1, "the first press", 3_000);
+  await view.settle();
+  assert.match(form.querySelector('[data-trade-panel="pay"] [role="status"]')!.textContent!, /Press again to pay up to 0\.002820419\u00a0SUI/);
+  assert.notEqual(fees(), before, "the total counts it");
+  assert.match(form.querySelector("[data-sheet-dock]")!.textContent!, /Network feeUp to 0\.002820419\u00a0SUI/);
+  await act(async () => button().click());
+  await waitFor(() => asks.length === 2, "the second press", 3_000);
+  assert.deepEqual(asks, [null, "2820419"], "only the second press agrees, to the fee it showed");
+});
+
+/** A Market buy of 5 whose price is whatever `price` says when it is asked for. */
+async function marketBuy(t: test.TestContext, price: { out: bigint }) {
+  const sent: string[] = [];
+  let asked = 0;
+  const view = await openTicket(t, { tab: "Limit", side: "buy", phone: true, market: {
+    amount: "5",
+    requestQuote: async (body) => {
+      asked += 1;
+      const quote = fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+      return { status: "ok", body: { ...quote, amount_out: String(price.out), min_out: String(price.out * 99n / 100n) }, httpStatus: 200 };
+    },
+    trade: async ({ quote }) => { sent.push(quote.min_out!); return { status: "failed", code: "rejected", message: "No" }; },
+  } });
+  await view.choose("Market");
+  const button = () => view.tabOf("Market").closest("[data-blast-ui]")!.querySelector<HTMLButtonElement>("[data-trade]")!;
+  await waitFor(() => button().getAttribute("aria-disabled") !== "true", "a price for the amount", 3_000);
+  const events = (...all: Event[]) => act(async () => { for (const event of all) button().dispatchEvent(event); });
+  return { ...view, button, events, sent, asked: () => asked };
+}
+
+test("a Market price that falls while the button is held is asked about, never sent", async (t) => {
+  const price = { out: 1_000_000_000_000n };
+  const { button, events, sent, asked } = await marketBuy(t, price);
+  await events(DOWN());
+  price.out = 900_000_000_000n;
+  const before = asked();
+  await events(...UP());
+  await waitFor(() => asked() > before, "the press asks for its own price", 3_000);
+  await waitFor(() => /Price changed/.test(button().textContent!), "a second look", 3_000);
+  assert.match(button().textContent!, /^Price changed\. Buy \$5 of /, "it says again what leaves the wallet");
+  assert.deepEqual(sent, []);
+  await events(DOWN(), ...UP());
+  await waitFor(() => sent.length === 1, "the confirmed press", 3_000);
+  assert.deepEqual(sent, ["891000000000"]);
+});
 
 test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
   const { field, type, row } = await openTicket(t, { tab: "Limit", side: "buy" });
@@ -253,6 +343,25 @@ test("a DCA says what it will do in its own figures", async (t) => {
   // Astra, 2026-12-23: $1,950,001 read as "only below $2M".
   await type("limit", "1950001");
   assert.equal(row("Only below"), "≈ $1.95M market cap", "a rounded figure says so, in dollars too");
+});
+
+// Astra, 2026-12-31: a refused 1,2,3 stood over "≈ $123.00".
+for (const tab of ["Limit", "DCA"] as const) test(`${tab}: only an amount the order would pay has a dollar figure`, async (t) => {
+  const { type, field } = await openTicket(t, { tab, side: "buy", suiPool: true });
+  const worth = () => /(?:≈|<) \$[\d,]+\.\d\d/.exec(field("amount").closest("[data-panel], [data-trade-panel]")!.textContent!)?.[0] ?? null;
+  await type("amount", "5000");
+  const good = worth();
+  assert.match(good!, /^≈ \$17,100/);
+  for (const odd of ["1e3", "1 2", "5.", "-5"]) {
+    await type("amount", odd);
+    assert.deepEqual([field("amount").value, worth()], [odd, null]);
+  }
+  for (const text of ["1,234", "1,2,3", "1 234,56"]) {
+    await type("amount", "5000");
+    assert.equal(worth(), good);
+    await act(async () => { field("amount").select(); pasteText(field("amount"), text); });
+    assert.deepEqual([field("amount").value, worth()], ["", null], text);
+  }
 });
 
 test("a length of time is never read as another one", async (t) => {
@@ -566,11 +675,11 @@ for (const host of ["swap", "rail"] as const) test(`an order being placed keeps 
 for (const host of ["swap", "rail"] as const) test(`a price that drops out keeps the ticket and what was typed, and nothing is sent until it is back: ${host}`, async (t) => {
   const { asked, signers } = orderDesk(t, refused);
   const { type, press, text, field, shown, ticket } = await openTicket(t, { tab: "DCA", side: "sell", signers, host });
-  await type("amount", "500000");
+  await type("amount", "490000");
   await type("count", "7");
   await act(async () => pauseMarket(coin.coinType));
   assert.equal(shown(), ticket, "the same ticket");
-  assert.deepEqual([field("amount").value, field("count").value], ["500000", "7"]);
+  assert.deepEqual([field("amount").value, field("count").value], ["490000", "7"]);
   assert.equal(text("[data-trade]"), "Waiting for the price");
   await press("[data-trade]");
   assert.equal(asked.length, 0);
@@ -731,11 +840,13 @@ for (const [holds, atoms, pays, says] of [["SUI", "140000000000", "SUI", "Place 
   test(`a buy on a pool in SUI by a wallet with USDC and ${holds} opens on ${pays}`, async (t) => {
     const { address, signers } = orderDesk(t, refused);
     suiWallet(t, () => ({ address, usd: "310000000", sui: atoms }), { down: false });
-    const { ticket, type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+    const { ticket, row, type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
     await settle();
     assert.match(ticket.querySelector(PAY_COIN)?.getAttribute("aria-label") ?? "", new RegExp(`^Pay with ${pays}\\b`));
     await type("amount", "10");
     assert.equal(text("[data-trade]"), says);
+    // The swap's part of the fee comes out of what it brings, and the order takes all of that.
+    assert.equal(row("Unused network fee"), pays === "USDC" ? "Goes to your order or wallet" : null);
   });
 }
 
@@ -830,6 +941,12 @@ test("a DCA says what its network fee is and what comes back", async (t) => {
   assert.deepEqual([row("Network fee"), row("Refundable gas")].map((each) => each?.replace(/\u00a0/g, " ")), ["≈ 0.03 SUI", "≈ 0.25 SUI"]);
 });
 
+test("a limit order says what filling it costs, which never comes back", async (t) => {
+  const { row, type } = await openTicket(t, { tab: "Limit", side: "buy" });
+  await type("amount", "100");
+  assert.deepEqual([row("Network fee"), row("Fill fee"), row("Refundable gas")].map((each) => each?.replace(/\u00a0/g, " ")), ["≈ 0.03 SUI", "0.05 SUI", undefined]);
+});
+
 test("a buy is never refused for a SUI balance nobody could read", async (t) => {
   const { address, signers } = orderDesk(t, refused);
   suiWallet(t, () => ({ address, usd: "0", sui: "0" }), { down: true });
@@ -901,6 +1018,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   await view.settle();
   await view.type("amount", "10");
   assert.match(view.ticket.textContent!, new RegExp(`Swap first.*SUI.*${usd.symbol}`), "the swap is named before the press");
+  assert.equal(view.row("Unused network fee"), "Stays in your wallet", "a swap into a dollar coin pays its fee from the wallet's SUI");
   await press(view);
   await view.settle();
   const switchTo = async (next: Funds) => {
@@ -939,17 +1057,16 @@ test("a refused swap is held against that amount only until the trader changes i
   assert.equal(view.text("[data-trade]"), "Place limit buy", "a new press asks for a new price");
 });
 
-// Astra, 2026-12-23: 25% was picked while the button was held, so 10 SUI was asked for with 99.98 SUI on the ticket.
-test("the ticket goes back to the amount its press ordered, whatever was picked while the button was down", async (t) => {
-  const { quoted, signed, view, alert } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+// Astra, 2026-12-30: the earlier, larger amount went out after it was changed under the held button. Now neither goes.
+for (const tab of ["Limit", "DCA"] as const) test(`a ${tab} order that was changed while the button was down is not sent, and the ticket keeps the change`, async (t) => {
+  const { quoted, signed, view } = await routed(t, tab, "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
     await ticket.send(DOWN());
     await act(async () => [...ticket.ticket.querySelectorAll("button")].find((button) => button.textContent === "25%")!.click());
-    assert.equal(ticket.field("amount").value, "99.98");
     await ticket.send(...UP());
   });
-  assert.deepEqual([quoted, signed.length], [TEN_SUI, 0]);
-  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
-  assert.match(alert, /too little for this order. Nothing was sent/);
+  assert.deepEqual([quoted.length, signed.length], [0, 0]);
+  assert.equal(view.field("amount").value, tab === "Limit" ? "99.98" : "99.93");
+  assert.equal(view.text('[role="alert"]'), null);
 });
 
 // Astra, 2026-12-23: the next wallet had the order's own coin, and was held to the last one's swap.
@@ -1157,7 +1274,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
 /** The signed-in order action's text inside the sheet's dock, and anywhere on the ticket. */
 async function orderAction(t: test.TestContext, phone: boolean, tab: "Limit" | "DCA", side: "buy" | "sell") {
   const { text, close } = await openTicket(t, { tab, side, phone });
-  const found = { docked: text(".dock > * [data-trade]"), shown: text("[data-trade]") };
+  const found = { docked: text(".foot [data-trade]"), shown: text("[data-trade]") };
   await close();
   return found;
 }
@@ -1412,4 +1529,37 @@ test("an order that reached Sui, placed or failed, leaves no question behind", a
   await pressedAt(t, "Limit", 1_600_000);
   assert.deepEqual(leftOpen(PLACE), []);
   assert.equal(Object.keys(window.localStorage).filter((name) => name.startsWith("blast:open-trade") && window.localStorage.getItem(name) !== "[]").length, 0);
+});
+
+// Astra, 2026-12-31: a DCA could spend less than its total, and a field that read one amount could place another.
+for (const host of ["swap", "rail"] as const) for (const [tab, seed] of [["Limit", 21], ["DCA", 22]] as const) test(`${tab} spends to the last atom what its field shows, through any edits and shares: ${host}`, async (t) => {
+  const roll = dice(seed);
+  const { asked, signers } = orderDesk(t, refused);
+  const { type, field, ticket, text, press } = await openTicket(t, { tab, side: "sell", signers, host, listed: PLENTY });
+  const input = field("amount");
+  const wrong = () => ticket.querySelector("[data-trade]")!.getAttribute("aria-disabled") === "true";
+  let sent = 0;
+  for (let round = 0; round < 60; round += 1) {
+    if (tab === "DCA") await type("count", String(2 + roll(254)));
+    if (roll(4) === 0) {
+      const shares = [...ticket.querySelectorAll<HTMLButtonElement>("button")].filter((one) => /^(?:\d+%|Max)$/.test(one.textContent!) && !one.disabled);
+      await act(async () => shares[roll(shares.length)]!.click());
+    } else {
+      input.focus();
+      for (let edits = roll(4); edits >= 0; edits -= 1) await act(async () => { randomEdit(input, roll); });
+    }
+    const shown = () => shownAtoms(input.value, coin.decimals);
+    // A total that does not split evenly is written anew by its own press, and only then sent.
+    if (/^Use /.test(text("[data-trade]")!)) {
+      await press("[data-trade]");
+      assert.equal(asked.length, sent, "filling an amount in sends nothing");
+    }
+    const [reads, says] = [shown(), text("[data-trade]")!];
+    await press("[data-trade]");
+    if (asked.length === sent) { assert.doesNotMatch(says, /^Place/, `"${input.value}" was not sent`); assert.ok(wrong() || !/^Place/.test(says)); continue; }
+    sent += 1;
+    assert.equal(asked.at(-1)!.allocateCoinAmount, `${reads}n`, `"${input.value}" was on screen`);
+    if (tab === "DCA") assert.equal(BigInt(String(asked.at(-1)!.coinPerTradeAmount).slice(0, -1)) * BigInt(field("count").value), reads);
+  }
+  assert.ok(sent >= 10, `only ${sent} orders`);
 });

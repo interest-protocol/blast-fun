@@ -193,7 +193,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       const text = boxText(decimalText(event), PASTE_INPUT.has(inputType));
       const shown = text ?? before;
       // The caret stays where the trader is typing, not at the end of the rewritten text.
-      if (shown !== input.value) keepCaret(input, (input.selectionStart ?? input.value.length) - (input.value.length - shown.length), shown);
+      if (shown !== input.value) keepCaret(input, input.value.length - (input.selectionStart ?? input.value.length));
       if (text === null) return;
       setTyping((now) => ({ ...now, [box]: text }));
       const patch = { ...draft, [box]: text };

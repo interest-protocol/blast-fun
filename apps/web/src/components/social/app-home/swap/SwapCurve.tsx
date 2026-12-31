@@ -33,7 +33,7 @@ import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
-import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curvePays, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -97,7 +97,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const payType = pair.pay.coinType;
   const getType = pair.get?.coinType;
   const paidDecimals = payDecimals(curve, direction, pair);
-  const amount = curveAmount(field, { atoms: pair.pay.atoms, decimals: paidDecimals });
+  const amount = field.typed;
 
   const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {
@@ -146,7 +146,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance, walletPending,
     curve: curveStatus(read),
     estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, lastTrade: session.lastTrade ?? null, repeatQuestion: questions.question, moved: moved || updated,
-    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, maxFeeMist: walletMaxFee(state), pays: curvePays(field, amount, direction, pair.pay.symbol) }),
+    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, maxFeeMist: walletMaxFee(state) }),
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
@@ -158,7 +158,6 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
     inBalancePending: walletPending,
-    usesExactBalance: balance !== null,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: (acceptedMinimumOut) => {
       if (!viewer.signedIn) {
@@ -289,21 +288,18 @@ function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
   return { status: read.status };
 }
 
-/** What the trade gives and costs. Without an estimate there is nothing to give, so nothing it pays either. */
-function estimatedRows({ curve, input, slippageBps, estimate, signers, maxFeeMist, pays }: Readonly<{
+/** What the trade gives and costs. Without an estimate there is nothing to give. */
+function estimatedRows({ curve, input, slippageBps, estimate, signers, maxFeeMist }: Readonly<{
   curve: Curve | null; input: CurveTradeInput; slippageBps: bigint | null; estimate: CurveEstimate | null;
-  signers: ReturnType<typeof useLaunchpadSigners>; maxFeeMist: bigint | undefined; pays: QuoteRows["pays"];
+  signers: ReturnType<typeof useLaunchpadSigners>; maxFeeMist: bigint | undefined;
 }>): QuoteRows {
   const { amount, direction } = input;
   const priced = estimate !== null && curve !== null && slippageBps !== null;
   const indicative = priced ? indicativeEstimate(curve, { ...input, slippageBps }, direction) : null;
-  return {
-    ...curveQuoteRows({
-      estimate: indicative, asset: curve, direction,
-      rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, maxFeeMist, priceChanged: false,
-    }),
-    pays: priced ? pays : null,
-  };
+  return curveQuoteRows({
+    estimate: indicative, asset: curve, direction,
+    rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, maxFeeMist, priceChanged: false,
+  });
 }
 
 /** The curve, once settled, gives no price for a whole amount and a slippage. */

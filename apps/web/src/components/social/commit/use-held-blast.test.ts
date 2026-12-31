@@ -197,9 +197,9 @@ test("the ladder: the highest rung one coin covers, null until the wallet's othe
 test("a hold on a SUI sale its SUI covers pays SUI directly, sized at SUI's price", async () => {
   const { fake, refusal, trade } = await hold(tideFacts({ sale: { quoteCoin: "SUI" } }), 100);
   assert.equal(refusal, null);
-  assert.deepEqual([trade?.coin, trade?.amount, trade?.routed], [TIDE.presaleId, "29.23 SUI", false]);
+  assert.deepEqual([trade?.coin, trade?.amount, trade?.routed], [TIDE.presaleId, "29.239766082 SUI", false]);
   assert.equal(fake.sent[0]?.input.payWith, "SUI");
-  assert.equal(fake.sent[0]?.input.pay, 29.23);
+  assert.equal(fake.sent[0]?.input.pay, 29.239766082, "what it says is what it sends, to the last digit");
 });
 
 test("R3-13: the refusal words are the gate's (commitErrorText), and the wall's are the published line", () => {

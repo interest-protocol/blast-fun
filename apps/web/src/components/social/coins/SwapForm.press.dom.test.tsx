@@ -68,7 +68,7 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
   let quotes = 0;
   let mounted = true;
   function Page({ active }: Readonly<{ active: boolean }>) {
-    const [field, setField] = useState<TradeAmount>(() => typedAmount("10", usd.decimals));
+    const [field, setField] = useState<TradeAmount>(() => typedAmount("10"));
     return <SwapForm active={active} persistent {...pair} field={field} onField={setField}
       detail onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
       trading={{ signedIn: true, walletAddress: place.address, onSignIn: () => undefined, listCoins: async () => [], trade,

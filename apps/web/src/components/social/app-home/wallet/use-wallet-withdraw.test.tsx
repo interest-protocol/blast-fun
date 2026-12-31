@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
-import { installTestDom, isOff, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { ODD_AMOUNTS } from "../../../../../test/fixtures/social/odd-amounts.ts";
 import type { WalletWithdrawInput, WithdrawalPreference } from "./use-wallet-withdraw.ts";
 import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 
@@ -94,6 +95,39 @@ test("Withdraw starts immediately by default and ignores a second press before R
   const done = view();
   assert.ok(done.step === "done");
   assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
+});
+
+test("an odd amount typed over a good one stays on screen, marked, and a press sends nothing", async (t) => {
+  const { button, form, host, press, send } = await ready(t);
+  const field = () => host.querySelector<HTMLInputElement>("#ws-wd-amt")!;
+  const type = (text: string) => act(async () => {
+    setInputValue(field(), text);
+    field().dispatchEvent(testEvent("input"));
+  });
+  for (const [text, words] of ODD_AMOUNTS.filter(([, words]) => words !== "Use fewer decimals")) {
+    await type(text);
+    assert.deepEqual([field().value, field().getAttribute("aria-invalid"), button().textContent], [text, "true", words]);
+    await press();
+    assert.equal(form().counting, false);
+  }
+  await type("1.0000000001");
+  assert.equal(button().textContent, "Use fewer decimals", "one more than SUI carries");
+  await press();
+  assert.equal(send.mock.callCount(), 0);
+  await type("1.5");
+  assert.equal(field().getAttribute("aria-invalid"), "false");
+  // Astra, 2026-12-31: 1 234,56 went out as 123,456, and "1 SUI" pasted over an amount left that amount to be sent.
+  for (const text of ["1 234,56", "1,234", "1,2 4", "1 SUI"]) {
+    await type("1.5");
+    await act(async () => { field().select(); pasteText(field(), text); });
+    assert.equal(field().value, "", text);
+    await press();
+    assert.equal(form().counting, false, text);
+  }
+  assert.equal(send.mock.callCount(), 0);
+  await type("1.5");
+  await press();
+  assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms] }) => atoms), [1_500_000_000n]);
 });
 
 test("the whole address stands above the button for a typed address and for a name", async (t) => {
@@ -242,6 +276,23 @@ test("leaving the page cancels an opted-in withdrawal", async (t) => {
   await act(async () => { window.dispatchEvent(new window.Event("pagehide")); });
   assert.equal(form().counting, false);
   assert.equal(send.mock.callCount(), 0);
+});
+
+// The drawer it stands in takes the focus when a press leaves it nowhere, and could take it from the amount a frame later.
+test("the focus is in the amount as soon as a coin is picked, and in the search as soon as it is changed", async (t) => {
+  const { form, host, view } = await ready(t);
+  const removed: (string | undefined)[] = [];
+  const press = (selector: string) => act(async () => {
+    const button = host.querySelector<HTMLElement>(selector)!;
+    button.focus();
+    button.click();
+    removed.push(document.activeElement?.id);
+  });
+  assert.ok(form());
+  await press('[aria-label$="Change coin"]');
+  assert.equal(view().step, "list");
+  await press(".ws-cr");
+  assert.deepEqual(removed, ["ws-wd-q", "ws-wd-amt"]);
 });
 
 test("a press on what is wrong goes to that field, and a ready button sends once", async (t) => {

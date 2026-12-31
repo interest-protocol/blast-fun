@@ -114,6 +114,8 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
   const router = { push: (path: string) => { left.push(path); } };
   const gates = { quote: gate(), wallet: gate(), balance: gate(), signature: gate(), trade: gate() };
   let here: Trader | null = FIRST;
+  /** What a read of any wallet's coin says it holds, in atoms. */
+  let held = "412380000000";
   const chain = createTradeFixtureChain({ meme: { [FIRST.signer.address]: 5_000_000_000_000n, [NEXT.signer.address]: 5_000_000_000_000n }, ...launch });
   page.chain = { client: chain.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" };
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -131,7 +133,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
     if (asker === null) return Response.json({}, { status: 401 });
     if (path.includes("balance_coin")) {
       await gates.balance.passed;
-      return Response.json({ address: asker.signer.address, coin_type: new URL(path, "https://blast.test").searchParams.get("balance_coin"), atoms: "412380000000", as_of_ms: Date.now() });
+      return Response.json({ address: asker.signer.address, coin_type: new URL(path, "https://blast.test").searchParams.get("balance_coin"), atoms: held, as_of_ms: Date.now() });
     }
     if (path.includes("identity=1")) {
       await gates.wallet.passed;
@@ -204,6 +206,9 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
   };
   const enter = async (amount: string) => type(await amountField(), amount);
   return {
+    holds: (atoms: string) => { held = atoms; },
+    /** Every read asked again, as after a trade elsewhere. */
+    reread: async () => { await act(async () => { await client.invalidateQueries(); await settleQueries(client); }); },
     signed, quotes, sent, toasts, left, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
     get dialog() { return dialog(); },
     /** Types `amount` and a slippage of 3%, waits for the button named `verb` and presses it. */
@@ -465,4 +470,24 @@ test("on a curve, what the last wallet held is gone and Swap waits for the next 
   assert.doesNotMatch(swap.dialog.textContent!, /1[02]0?\sSUI/, "neither the read balance nor the page's older one");
   assert.equal((await swap.amountField()).value, "", "a Max of another wallet is no amount");
   assert.match(swap.dialog.textContent!, /Balance Checking balance/);
+});
+
+// Astra, 2026-12-31: Max wrote the page's older balance in the field, and the trade then paid the newer, larger one.
+test("Max pays what it wrote in the field, however the balance changes after", async (t) => {
+  const swap = await open(t, { from: tradeCoin(sui), to: tradeCoin(kestrel) }, false);
+  const max = () => [...swap.dialog.querySelectorAll("button")].find((each) => each.textContent === "Max")!;
+  await waitFor(() => /412\.38\sSUI/.test(swap.dialog.textContent!) && !max().disabled, "the first wallet's balance", 5_000);
+  await act(async () => max().click());
+  const shown = (await swap.amountField()).value;
+  assert.equal(shown, "412.38");
+  for (const atoms of ["900000000000", "412380000001"]) {
+    swap.holds(atoms);
+    await swap.reread();
+    assert.equal((await swap.amountField()).value, shown);
+    assert.notEqual(max().getAttribute("aria-pressed"), "true", "it is not all of it any more");
+  }
+  await waitFor(() => swap.pressable("Buy KSTL"), "a price for the same amount", 5_000);
+  await swap.press("Buy KSTL");
+  await waitFor(() => swap.sent.length, "the trade", 5_000);
+  assert.deepEqual([...new Set(swap.quotes.slice(-1).map((ask) => ask.amount_in))], ["412380000000"]);
 });

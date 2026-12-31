@@ -3,7 +3,9 @@ import test from "node:test";
 
 import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, heldCoinRow, heldCoins, kfmt, presetText, qrPath, shortAddress, shortUsd, usd, withdrawForm, type WithdrawInput } from "./wallet-model.ts";
+import { ODD_AMOUNTS } from "../../../../../test/fixtures/social/odd-amounts.ts";
+import { plainText } from "../../trade/trade-ticket.ts";
+import { heldCoinRow, heldCoins, kfmt, presetText, qrPath, shortAddress, shortUsd, usd, withdrawForm, type WithdrawInput } from "./wallet-model.ts";
 
 const OWN = "0x" + "a".repeat(64);
 const FRIEND = "0x" + "b".repeat(64);
@@ -45,7 +47,6 @@ test("formats amounts and dollars as the board does", () => {
   assert.equal(shortUsd(12_345), "$12.3K");
   assert.equal(shortAddress(OWN), "0xaaaa…aaaa");
   assert.equal(shortAddress("0x12"), "0x12");
-  assert.equal(cleanAmount("1a2.3.4"), "12.34");
 });
 
 test("lists cash first, then held coins by value, and finds them by ticker or name", () => {
@@ -97,6 +98,20 @@ test("the button names each mistake, before what is still missing, and none can 
     assert.deepEqual([amountBad, toBad], expected.at(-1) === "amount" ? [true, false] : [false, true], "only the field the button names is marked");
   }
 });
+
+// Fails if Withdraw sends 5 for "-5", 13 for "1e-3", or an amount cut to the coin's decimals: a transfer can't be undone.
+for (const [text, words] of ODD_AMOUNTS) {
+  test(`an amount of ${text} is refused as typed, and only its field is marked`, () => {
+    assert.equal(plainText(text), text, "the field keeps it, so what is wrong can be seen");
+    // Said before a wrong address too: the amount is the first thing on the form.
+    for (const to of [FRIEND, "0x12", ""]) {
+      const over = { coin: AUG, amount: plainText(text), to };
+      assert.deepEqual(reason(over), [words, "wrong", "amount"]);
+      const { ready, line, amountBad, toBad } = form(over);
+      assert.deepEqual([ready, line.text, amountBad, toBad], [null, "", true, false]);
+    }
+  });
+}
 
 test("a name.sui sends only once it resolves", () => {
   const pending = form({ amount: "1", to: "Pal.sui", lookup: { name: "pal.sui", status: "pending", address: null } });

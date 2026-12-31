@@ -3,7 +3,10 @@
 import { useContext, useEffect, useRef, useState } from "react";
 
 import { CoinTradeVisibility, onTradeModeRequest, takeTradeModeRequest } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
+import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 
@@ -17,8 +20,11 @@ export type TicketMode = "market" | "limit" | "dca";
 const MODES = ["market", "limit", "dca"] as const;
 const NAMES = { market: "Market", limit: "Limit", dca: "DCA" } as const;
 
-/** The row itself: names only, people know what they mean (Jose, 2026-12-24). The card that is still loading draws it too, so it stands there from the first frame. */
+/** The row itself: names only, people know what they mean (Jose, 2026-12-24). The card that is still loading draws it too, so it stands there from the first frame. On a phone it stands beside Buy and Sell, as the same control. */
 export function OrderModeTabs({ mode, onMode, locked }: Readonly<{ mode: TicketMode; onMode: (mode: TicketMode) => void; locked?: boolean }>) {
+  const phone = usePhoneLayout();
+  if (phone) return <SegTabs aria-label="Order type" className={toolbar.control} value={mode} onValueChange={onMode}
+    items={MODES.map((value) => ({ value, label: NAMES[value], disabled: locked && value !== mode }))} />;
   return <UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} locked={locked} onTab={onMode} />;
 }
 
