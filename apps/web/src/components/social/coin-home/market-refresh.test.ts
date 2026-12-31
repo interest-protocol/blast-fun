@@ -4,7 +4,8 @@ import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { PublicError } from "#web/lib/errors.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { homeCoinKey } from "./home-model.ts";
-import { frameLeadsMove, keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
+import { currentDexDay, frameLeadsMove, keepSaleProgress, keepTraderStats, marketRetryAfterAt, marketRetryDelay, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint, readMarketWithCooldown, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
+import { noTradesStat } from "#web/components/social/bonding/coin-checks.ts";
 import { coinPageQuery, coinsByIdsQuery, discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -209,25 +210,58 @@ test("a coin page refresh without trader stats keeps the coin's last Top 10 and 
   assert.equal(await read(at(T0 + TRADER_STATS_HOLD_MS + 1, traded("a"))), undefined, "past the hold they go, as on Trending");
 });
 
-// Reviewed at 6673b0020: LOFI's 1 buy and 5 sells of checkpoint 120 gave way to 1 and 1 of checkpoint 100.
-test("the coin page keeps its newest answer, as old as it is, and its newest day of DEX trades", async () => {
+/** The coin page's own read through its real merge point, for a coin whose volume and counts come from one day of DEX trades. */
+function coinPageCache() {
   const client = new QueryClient();
   const options = coinPageQuery({ coinType: "type-a" });
-  type Day = NonNullable<HomeCoin["dex_swaps"]>;
-  const day = (checkpoint: number, buys: number, sells: number): Day => ({ scope: "cetus_bluefin", count: buys + sells, sides: { buys, sells }, market_checkpoint: checkpoint, to_ms: T0 + checkpoint });
-  const read = async (checkpoint: number, clock: number, dex_swaps?: Day) => {
-    const page = { ...at(clock, { ...traded("a"), price_usd: String(checkpoint), ...(dex_swaps && { dex_swaps }) } as HomeCoin), as_of: { checkpoint, timestamp_ms: T0 + checkpoint, lag_ms: clock - T0 - checkpoint } };
-    await client.fetchQuery({ ...options, queryFn: async () => page as never, staleTime: 0 });
+  type Day = Pick<HomeCoin, "dex_volume" | "dex_swaps">;
+  const day = (to: number, usd: string, buys: number): Day => ({
+    dex_volume: { usd, usd_complete: true, venues: { cetus: { usd, usd_complete: true }, bluefin: { usd: "0.00", usd_complete: true } } },
+    dex_swaps: { scope: "cetus_bluefin", count: buys, sides: { buys, sells: 0 }, market_checkpoint: to, to_ms: T0 + to },
+  });
+  const read = async (checkpoint: number, dex: Day = {}, clock = T0 + checkpoint, lag_ms = 0) => {
+    const coin = { ...traded("a"), price_usd: String(checkpoint), holders: checkpoint, ...dex } as HomeCoin;
+    await client.fetchQuery({ ...options, queryFn: async () => ({ ...at(clock, coin), as_of: { checkpoint, timestamp_ms: T0 + checkpoint, lag_ms } }) as never, staleTime: 0 });
     const kept = client.getQueryData(options.queryKey)!;
-    const coin = kept.coins[0]!;
-    return { price: coin.price_usd, day: coin.dex_swaps?.market_checkpoint, buys: coin.dex_swaps?.sides?.buys, told: marketValuesAt(kept, coin, clock) - T0 };
+    const { price_usd, holders, dex_volume, dex_swaps } = kept.coins[0]!;
+    return { price: price_usd, holders, lag: kept.as_of.lag_ms, usd: dex_volume?.usd, buys: dex_swaps?.sides?.buys, to: dex_swaps && dex_swaps.to_ms - T0 };
   };
-  assert.deepEqual(await read(120, T0 + 1_000, day(120, 1, 5)), { price: "120", day: 120, buys: 1, told: 120 });
-  assert.deepEqual(await read(100, T0 + 20_000, day(100, 1, 1)), { price: "120", day: 120, buys: 1, told: 120 }, "an older server: nothing goes back, or looks new");
-  assert.deepEqual(await read(130, T0 + 30_000, day(110, 2, 2)), { price: "130", day: 120, buys: 1, told: 130 }, "a newer page with an older count of the day");
-  assert.deepEqual(await read(140, T0 + 40_000), { price: "140", day: 120, buys: 1, told: 140 }, "a page without the count");
-  assert.deepEqual(await read(135, T0 + 50_000, day(150, 9, 9)), { price: "140", day: 150, buys: 9, told: 140 }, "an older page with a newer count of the day");
-  assert.deepEqual(await read(160, T0 + 60_000, day(160, 0, 0)), { price: "160", day: 160, buys: 0, told: 160 }, "no trades is an answer");
+  return { day, read };
+}
+
+// Reviewed at 54025b9ab: $10 of volume stood beside 0 buys, whichever of the two answers came first.
+test("the day of DEX trades stays one count: its volume, sides and cutoff are the later one's", async () => {
+  const [late, early] = [{ usd: "0.00", buys: 0, to: 150 }, { usd: "10.00", buys: 1, to: 130 }];
+  const first = coinPageCache();
+  await first.read(100, first.day(150, "0.00", 0));
+  assert.deepEqual(await first.read(120, first.day(130, "10.00", 1)), { price: "120", holders: 120, lag: 0, ...late });
+  const second = coinPageCache();
+  assert.deepEqual(await second.read(120, second.day(130, "10.00", 1)), { price: "120", holders: 120, lag: 0, ...early });
+  assert.deepEqual(await second.read(100, second.day(150, "0.00", 0)), { price: "100", holders: 100, lag: 0, ...late });
+  assert.deepEqual(await second.read(160, second.day(150, "3.00", 2)), { price: "160", holders: 160, lag: 0, usd: "3.00", buys: 2, to: 150 }, "of two counts to one time, the new answer's");
+});
+
+test("everything else of the coin page is the new answer's, with that answer's own age", async () => {
+  const { day, read } = coinPageCache();
+  await read(120, day(120, "5.00", 5));
+  assert.deepEqual(await read(100, day(100, "1.00", 1), T0 + 100, 180_000), { price: "100", holders: 100, lag: 180_000, usd: "5.00", buys: 5, to: 120 });
+});
+
+test("a day of DEX trades outlives answers without one for a day, and is then gone whole", async () => {
+  const { day, read } = coinPageCache();
+  await read(100, day(100, "0.00", 0));
+  assert.deepEqual(await read(200, {}, T0 + 100 + 86_400_000), { price: "200", holders: 200, lag: 0, usd: "0.00", buys: 0, to: 100 });
+  assert.deepEqual(await read(300, {}, T0 + 101 + 86_400_000), { price: "300", holders: 300, lag: 0, usd: undefined, buys: undefined, to: undefined });
+});
+
+test("a day of DEX trades counted over a day ago is no volume and no quiet day, though no newer answer came", () => {
+  const { day } = coinPageCache();
+  const [DAY, counted] = [86_400_000, 3 * 86_400_000];
+  const quiet = { ...traded("a"), venue: "bluefin", launched_ms: T0, activity: { window: "24h", to_ms: T0 + counted, buyers: 0, sellers: 0 }, ...day(counted, "0.00", 0) } as unknown as HomeCoin;
+  const warning = (now: number | null) => noTradesStat([currentDexDay(quiet, now)])?.say;
+  const said = "No trades in the last 24 hours";
+  assert.deepEqual([null, T0 + counted + DAY, T0 + counted + 2 * DAY].map(warning), [said, said, undefined]);
+  assert.equal(currentDexDay(quiet, T0 + counted + DAY + 1).dex_volume, undefined);
 });
 
 test("partial failures use each coin's clock for held stats and prices", () => {

@@ -1002,6 +1002,33 @@ test("a listed coin with no volume and no holder count names both with a dash", 
   }
 });
 
+test("a listed coin's volume goes with the count it came from once that is a day old, though no newer answer came", async (t) => {
+  const { document, window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
+  const coin = poolCoin("BELL");
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const volume = { usd: "443.00", usd_complete: true };
+  const now = Date.now();
+  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
+    coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: null, fdv_usd: "260000.00",
+      dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } },
+      dex_swaps: { scope: "cetus_bluefin", count: 6, sides: { buys: 1, sells: 5 }, market_checkpoint: 1, to_ms: now } }],
+    missing: [], clock_ms: now, window: "24h", as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 }, pool_volumes: {},
+  });
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={false} />)));
+  const shown = () => container.querySelector('[data-header-facts] [data-market-fact="24h volume"] dd')?.textContent;
+  assert.match(shown() ?? "", /^\$443/);
+  t.mock.method(Date, "now", () => now + 86_460_001);
+  await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); });
+  assert.equal(shown(), "\u2014No figure");
+});
+
 test("a graduated coin's desktop header keeps the holder count's place while it is read", async (t) => {
   const { document, window } = installTestDom();
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));

@@ -34,7 +34,7 @@ import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { keepSaleProgress, keepTraderStats, marketReadPolicy, newestCoinPage, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
+import { keepDexDay, keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
@@ -166,8 +166,7 @@ export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: stri
     : coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
   // The day open it carries is good for a minute: after a longer absence the header has no 24h move until this read.
   return { ...read, refetchOnWindowFocus: readOnReturn,
-    // The header, the block over Buy and Sell and the Checks all show this answer, so an older one never replaces it.
-    structuralSharing: (old: unknown, next: unknown) => retainMarketValues(old, keepTraderStats(old, newestCoinPage(old, next as MarketPage))) };
+    structuralSharing: (old: unknown, next: unknown) => retainMarketValues(old, keepTraderStats(old, keepDexDay(old, next as MarketPage))) };
 }
 
 /**
