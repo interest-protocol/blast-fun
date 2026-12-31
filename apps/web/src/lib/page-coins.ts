@@ -3,6 +3,8 @@
  * first coin it needs. No catalog code here, as every page loads this.
  */
 export const PAGE_COINS_ID = "listed-coins";
+/** The pictures that start blurred (`blast-ui/covered-pictures.ts`), beside it. */
+export const PAGE_COVERED_ID = "covered-pictures";
 
 let kept: string | undefined;
 

@@ -13,8 +13,8 @@ installRuntimeConfig();
 const site = siteOrigin();
 
 test("coins transport preserves original caller and Origin authority", async () => {
-  // The coin list has no caller: it is the one route here that only the website's servers may ask for.
-  for (const route of SOCIAL_COINS_PRIVATE_ROUTES.filter((contract) => !contract.ssrOnly)) {
+  // Two lists have no caller: the coins, which only the website's servers may ask for, and the covered pictures.
+  for (const route of SOCIAL_COINS_PRIVATE_ROUTES.filter((contract) => !contract.ssrOnly && contract.id !== "social.coins.covered")) {
     const proof: VerifiedPrivateProof = { route, namespace: "coins", purpose: "browser", siteOrigin: site, ip: "127.0.0.1", issued: "1", bodySha256: "0".repeat(64), nonce: "test" };
     const path = route.id === "social.me.wallet" ? "/api/social/me/wallet" : "/api/social/me/transfers/id";
     for (const foreign of [false, true]) {

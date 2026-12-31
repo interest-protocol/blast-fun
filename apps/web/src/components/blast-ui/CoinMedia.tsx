@@ -4,7 +4,7 @@ import { behindModal, modalFocusChange } from "#web/components/ui-libraries/moda
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";
-import { loopUrl } from "./coin-media-url.ts";
+import { loopUrl } from "@blast/core/modules/social/coins/coin-media-url.ts";
 import { usePictureCovered } from "./covered-pictures.ts";
 
 const playingDetails = new Set<HTMLImageElement>();

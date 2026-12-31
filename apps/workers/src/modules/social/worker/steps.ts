@@ -38,6 +38,8 @@ export const SOCIAL_WORKER_COUNTS = [
   "snapshots_written",
   "snapshots_skipped",
   "accounts_erased",
+  "pictures_checked",
+  "pictures_covered",
 ] as const;
 export type SocialWorkerCount = (typeof SOCIAL_WORKER_COUNTS)[number];
 export type SocialWorkerStepReport = Readonly<Partial<Record<SocialWorkerCount, number>>>;

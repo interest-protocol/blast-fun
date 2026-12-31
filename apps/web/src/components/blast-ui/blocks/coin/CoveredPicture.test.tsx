@@ -10,7 +10,15 @@ const { CoinMark } = await import("../../CoinMark.tsx");
 const { Tile } = await import("../../kit/Tile.tsx");
 const { PostArt } = await import("../home/posts/PostArt.tsx");
 const { MetadataIcon } = await import("../../../launchpad/primitives/MetadataIcon.tsx");
+const { PAGE_COVERED_ID } = await import("#web/lib/page-coins.ts");
 const { CoveredPictureButton } = await import("./CoveredPicture.tsx");
+
+const found = (n: number) => `https://pictures.public.blob.vercel-storage.com/create-logos/found-${n}.webp`;
+/** The root layout's copy of what the check found. */
+const written = document.head.appendChild(document.createElement("script"));
+written.id = PAGE_COVERED_ID;
+written.type = "application/json";
+written.textContent = JSON.stringify({ pictures: [found(1)] });
 
 const surfaces = (src: string) => <div data-blast-ui="">
   <CoinMark coin={{ key: "nova", iconUrl: src }} size={55} /><CoveredPictureButton src={src} />
@@ -48,4 +56,22 @@ test("a covered picture is blurred on every surface until someone asks, and can 
 test("any other picture shows at once, with no control over it", async (t) => {
   const { pictures, blurred, button } = await mounted(t, "https://pictures.public.blob.vercel-storage.com/create-logos/nova.webp");
   assert.deepEqual([pictures(), blurred(), button()], [4, 0, null]);
+});
+
+test("the first drawing knows the page's list, and an open page hears about a new coin within a minute", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const asked: string[] = [];
+  let status = 503;
+  t.mock.method(globalThis, "fetch", async (input: string) => { asked.push(input); return Response.json({ pictures: [found(1), found(2)] }, { status }); });
+  const known = await mounted(t, found(1));
+  assert.equal(known.blurred(), 4);
+  const later = await mounted(t, found(2));
+  assert.equal(later.blurred(), 0);
+  const minute = () => act(async () => { t.mock.timers.tick(60_000); await new Promise((resolve) => setImmediate(resolve)); });
+  await minute();
+  assert.deepEqual([known.blurred(), later.blurred()], [4, 0], "a failed read keeps the list the page has");
+  status = 200;
+  await minute();
+  assert.deepEqual([known.blurred(), later.blurred()], [4, 4]);
+  assert.deepEqual(asked, ["/api/social/coins/covered", "/api/social/coins/covered"], "one read a minute for the whole page");
 });

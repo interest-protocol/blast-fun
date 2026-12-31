@@ -1,18 +1,58 @@
 import { useSyncExternalStore } from "react";
-import { pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coverPictures, COVERED_PICTURES_PATH, pictureCovered, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { PAGE_COVERED_ID } from "#web/lib/page-coins.ts";
+
+/** The CDN answers it. A new coin's check takes seconds, and this is how long an open page may show it before it hears. */
+const REFRESH_MS = 60_000;
 
 // What this visitor asked to see, for as long as the tab is open: a reload covers it again.
 const shown = new Set<string>();
 const listeners = new Set<() => void>();
-const subscribe = (notify: () => void) => { listeners.add(notify); return () => { listeners.delete(notify); }; };
+let timer: ReturnType<typeof setInterval> | undefined;
+let pageRead = false;
+
+function tell(): void {
+  for (const listener of listeners) listener();
+}
+
+async function refresh(): Promise<void> {
+  if (document.hidden) return;
+  try {
+    const response = await fetch(COVERED_PICTURES_PATH);
+    if (!response.ok) return;
+    coverPictures(await response.json() as CoveredPicturesResponse);
+    tell();
+  } catch { /* The next minute asks again; the list this page has stays. */ }
+}
+
+const subscribe = (notify: () => void) => {
+  listeners.add(notify);
+  timer ??= setInterval(() => void refresh(), REFRESH_MS);
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size) return;
+    clearInterval(timer);
+    timer = undefined;
+  };
+};
+
+/** Whether the picture starts blurred, whatever this visitor asked since. */
+export function pictureStartsCovered(url: string | null | undefined): boolean {
+  if (!pageRead && typeof document !== "undefined") {
+    pageRead = true;
+    // The root layout wrote the list into the page, so the first picture drawn is already right.
+    const written = document.getElementById(PAGE_COVERED_ID)?.textContent;
+    if (written) coverPictures(JSON.parse(written) as CoveredPicturesResponse);
+  }
+  return pictureCovered(url);
+}
 
 /** True while the picture is blurred. Asking once uncovers it on every surface. */
 export function usePictureCovered(url: string | null | undefined): boolean {
-  const covered = pictureCovered(url);
-  return useSyncExternalStore(subscribe, () => covered && !shown.has(url!), () => covered);
+  return useSyncExternalStore(subscribe, () => pictureStartsCovered(url) && !shown.has(url!), () => pictureStartsCovered(url));
 }
 
 export function togglePicture(url: string): void {
   if (!shown.delete(url)) shown.add(url);
-  for (const listener of listeners) listener();
+  tell();
 }

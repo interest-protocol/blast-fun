@@ -33,7 +33,7 @@ test("shared artwork uses a listed coin's own image even when metadata supplies 
 });
 
 test("only paired posters have a playback URL and even detail SSR loads only a still", async () => {
-  const { loopUrl } = await import("./coin-media-url.ts");
+  const { loopUrl } = await import("@blast/core/modules/social/coins/coin-media-url.ts");
   const prefix = "https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/" + "a".repeat(64);
   const poster = prefix + ".poster.webp";
   assert.equal(loopUrl(poster), prefix + ".motion.webp");
