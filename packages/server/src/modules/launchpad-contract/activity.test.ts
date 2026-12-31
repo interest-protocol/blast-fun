@@ -257,6 +257,9 @@ test("a classified page that mislabels a row, reorders, or names a sender is ref
     assert.throws(() => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [broken] }), ContractViolation, why);
   }
   assert.throws(() => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [...rows].reverse() }), ContractViolation);
+  // A field and an amount blast-infra added later are left out of the row.
+  const newer = { ...buy, added_later: "1", amounts: { ...(buy.amounts as object), added_later: "1" } };
+  assert.deepEqual(parseClassifiedActivityPage(CAPTURED, { ...body, activity: [newer], next_cursor: null }), parseClassifiedActivityPage(CAPTURED, { ...body, activity: [buy], next_cursor: null }));
   // A next cursor of another launch's list is refused.
   const [checkpoint, tx, event, sub] = (buy.position as string).split(":").map(Number);
   const foreign = encodeCursor(activityCursor(OTHER), [], [pad(checkpoint), pad(tx), pad(event), pad(sub)]);

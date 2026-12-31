@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fetchTradeCoins, isTradeCoinPage, presaleCoinView } from "./swap-client";
+import { fetchTradeCoins, presaleCoinView } from "./swap-client";
+import { socialTradeCoinPageSchema } from "@blast/core/web/contracts/trades.ts";
 
 /**
  * Social feed R3-33: the picker's read of `GET /api/social/trades/coins` is
@@ -38,21 +39,21 @@ test("public coin metadata preserves identity and trading status without inventi
 });
 
 test("the page is checked coin by coin", () => {
-  assert.equal(isTradeCoinPage({ coins: [COIN], next_cursor: null }), true);
-  assert.equal(isTradeCoinPage({ coins: [{ ...COIN, decimals: 255 }], next_cursor: null }), true);
-  assert.equal(isTradeCoinPage({ coins: [], next_cursor: "abc" }), true);
+  assert.equal(socialTradeCoinPageSchema.safeParse({ coins: [COIN], next_cursor: null }).success, true);
+  assert.equal(socialTradeCoinPageSchema.safeParse({ coins: [{ ...COIN, decimals: 255 }], next_cursor: null }).success, true);
+  assert.equal(socialTradeCoinPageSchema.safeParse({ coins: [], next_cursor: "abc" }).success, true);
   for (const broken of [{ ...COIN, decimals: 256 }, { ...COIN, usd_price: 0.0021 }, { ...COIN, presale_id: "kstl" }, { ...COIN, coin_type: "KSTL" }, { ...COIN, symbol: "" }]) {
-    assert.equal(isTradeCoinPage({ coins: [broken], next_cursor: null }), false);
+    assert.equal(socialTradeCoinPageSchema.safeParse({ coins: [broken], next_cursor: null }).success, false);
   }
-  assert.equal(isTradeCoinPage({ coins: null, next_cursor: null }), false);
+  assert.equal(socialTradeCoinPageSchema.safeParse({ coins: null, next_cursor: null }).success, false);
 });
 
 test("a standalone coin response keeps its canonical identity without a presale binding", async () => {
   const standalone = { ...COIN, presale_id: null };
   const page = { coins: [standalone], next_cursor: null };
   assert.deepEqual(await fetchTradeCoins({ q: COIN.coin_type }, undefined, async () => Response.json(page)), page);
-  assert.equal(isTradeCoinPage({ ...page, coins: [{ ...standalone, decimals: null }] }), false);
-  assert.equal(isTradeCoinPage({ ...page, coins: [{ ...standalone, presale_id: false }] }), false);
+  assert.equal(socialTradeCoinPageSchema.safeParse({ ...page, coins: [{ ...standalone, decimals: null }] }).success, false);
+  assert.equal(socialTradeCoinPageSchema.safeParse({ ...page, coins: [{ ...standalone, presale_id: false }] }).success, false);
 });
 
 test("the read sends no credentials, names its search, and preserves safe failure diagnostics", async () => {

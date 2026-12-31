@@ -5,6 +5,7 @@ import type { PrivyAccountSeed } from "#web/components/social/use-social-account
 import { sessionWallet } from "#web/components/social/viewer-session.ts";
 
 import { cutShort, pageReadHeaders, readPrivyAccessCookie, recordHeaderRead } from "./header-session.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /** Ours: past this the browser's own read is as close, and the page's response should not stay open for it. */
 const HEADER_WALLET_TIMEOUT_MS = 2_000;
@@ -41,7 +42,8 @@ async function readSummary(
       recordHeaderRead("social.header_wallet", startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
       return null;
     }
-    const portfolio = socialPortfolioSchema.parse(await response.json());
+    const portfolio = parseSocialResponse(socialPortfolioSchema, await response.json())?.data;
+    if (!portfolio) throw new Error("Unreadable portfolio");
     signal.throwIfAborted();
     const ready = portfolio.wallet_sync?.status === "ready";
     recordHeaderRead("social.header_wallet", startedMs, ready ? "ready" : "syncing");

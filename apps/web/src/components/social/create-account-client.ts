@@ -10,6 +10,7 @@ import {
 } from "@blast/core/web/contracts/accounts.ts";
 import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 import { socialRequestAuth } from "./social-fetch";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 export type CreateAccountRefusal = Readonly<{
   status: "refused";
@@ -76,8 +77,8 @@ async function call(
 export async function fetchCallsignAvailability(input: Transport & Readonly<{ callsign: string }>): Promise<CallsignCheckResult> {
   const result = await call(input, socialCallsignPath(input.callsign), 200, { method: "GET" });
   if (!("ok" in result)) return result;
-  const parsed = socialCallsignAvailabilitySchema.safeParse(result.body);
-  return parsed.success ? { status: "checked", availability: parsed.data } : { status: "error", code: "invalid_response", httpStatus: result.httpStatus, ...(result.requestId ? { requestId: result.requestId } : {}) };
+  const parsed = parseSocialResponse(socialCallsignAvailabilitySchema, result.body);
+  return parsed ? { status: "checked", availability: parsed.data } : { status: "error", code: "invalid_response", httpStatus: result.httpStatus, ...(result.requestId ? { requestId: result.requestId } : {}) };
 }
 
 /** Creates saved random defaults with `{}`, or creates an explicitly chosen identity. */

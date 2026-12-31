@@ -15,6 +15,7 @@ import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
 import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, matchesStoredDraft, selectedPostQuantum, type ConfirmedLaunch, type LaunchAgreement, type LaunchState, type PressedFor, type PressedRoute } from "./launch-store";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -27,7 +28,7 @@ export function launchCosts(state: LaunchState) {
   const quote = launchQuote(draft);
   if (!rules || !quote || !rules.quotes.includes(draft.quote_type) || !/^(0|[1-9]\d{0,19})$/.test(rules.creation_fee)
     || (state.selectPostQuantum && !state.publishing && !quantum)
-    || (quantum && !launchPostQuantumTermsSchema.safeParse(quantum).success)) return null;
+    || (quantum && !parseSocialResponse(launchPostQuantumTermsSchema, quantum))) return null;
 
   const paymentState = state.stored?.payment_state;
   const worker = paymentState === "paid" || paymentState === "refunding" || paymentState === "refunded"

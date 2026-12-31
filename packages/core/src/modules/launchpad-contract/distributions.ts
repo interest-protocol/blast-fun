@@ -33,17 +33,17 @@ const MAX_TRANSFERS = 32;
 const MAX_RECIPIENTS = 512;
 const address = z.string().regex(SUI_OBJECT_ID_PATTERN).refine(value => !/^0x0+(?:dead)?$/.test(value));
 const atoms = unsignedAtomicSchema.max(20).transform(value => BigInt(value)).pipe(z.bigint().max((1n << 64n) - 1n));
-const position = z.strictObject({ address, balance: atoms });
-const transfer = z.strictObject({
+const position = z.object({ address, balance: atoms });
+const transfer = z.object({
   checkpoint: countSchema, tx_slot: countSchema.positive(), timestamp_ms: countSchema,
   digest: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/).nullable(),
   zero_address_amount: atoms,
-  recipients: z.array(z.strictObject({ address, amount: atoms.refine(value => value > 0n) })).min(5).max(MAX_RECIPIENTS),
+  recipients: z.array(z.object({ address, amount: atoms.refine(value => value > 0n) })).min(5).max(MAX_RECIPIENTS),
 });
-const response = z.strictObject({
+const response = z.object({
   coin: z.string().regex(COIN_TYPE), checkpoint: countSchema, timestamp_ms: countSchema,
   provenance: z.unknown(), original_supply: atoms, live_supply: atoms.nullable(),
-  coverage: z.strictObject({
+  coverage: z.object({
     status: z.enum(["bounded", "partial", "unavailable"]), reason: z.enum(["history_unavailable", "candidate_limit", "transaction_limit", "result_limit"]).nullable(),
     holders_checked: countSchema.max(200), changes_per_holder: countSchema.max(64),
     first_checkpoint: countSchema.nullable(), last_checkpoint: countSchema.nullable(),

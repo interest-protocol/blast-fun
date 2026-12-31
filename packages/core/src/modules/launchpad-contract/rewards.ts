@@ -1,7 +1,7 @@
 import type { MarketDataDependencies } from "../read-routing/market-data.ts";
 import { LAUNCH_PAGE, pageParams, type LaunchPageRequest } from "./activity.ts";
 import { CursorError, EVENT_CURSOR, compareKeys, decodeCursor, type CursorShape } from "./cursor.ts";
-import { ContractViolation, parseAtomic } from "./decimal.ts";
+import { contractObject, ContractViolation, parseAtomic } from "./decimal.ts";
 import type { RoutedRead } from "./read.ts";
 import { readV1, type V1Answer } from "./v1.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -164,16 +164,6 @@ export type LaunchRewards = Readonly<{
   vault: VaultRewards | null;
 }>;
 
-function object(value: unknown, field: string, keys: readonly string[], ignored: readonly string[] = []): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ContractViolation(field, "must be an object");
-  const found = value as Record<string, unknown>;
-  const extra = Object.keys(found).find((key) => !keys.includes(key) && !ignored.includes(key));
-  if (extra) throw new ContractViolation(`${field}.${extra}`, "is not in the contract");
-  const missing = keys.find((key) => !(key in found));
-  if (missing) throw new ContractViolation(`${field}.${missing}`, "is required");
-  return found;
-}
-
 function text(value: unknown, pattern: RegExp, field: string, what: string): string {
   if (typeof value !== "string" || !pattern.test(value)) throw new ContractViolation(field, `must be ${what}`);
   return value;
@@ -181,7 +171,7 @@ function text(value: unknown, pattern: RegExp, field: string, what: string): str
 
 /** A share; claimed never exceeds accrued, and outstanding is their difference. */
 function share(value: unknown, field: string): Share {
-  const found = object(value, field, ["accrued", "claimed", "outstanding"]);
+  const found = contractObject(value, field, ["accrued", "claimed", "outstanding"]);
   const accrued = parseAtomic(found.accrued, `${field}.accrued`, 128);
   const claimed = parseAtomic(found.claimed, `${field}.claimed`, 128);
   const outstanding = parseAtomic(found.outstanding, `${field}.outstanding`, 128);
@@ -190,17 +180,17 @@ function share(value: unknown, field: string): Share {
 }
 
 function pair(value: unknown, field: string, keys: readonly [string, string] = ["meme", "quote"]): Pair {
-  const found = object(value, field, keys);
+  const found = contractObject(value, field, keys);
   return { meme: parseAtomic(found[keys[0]], `${field}.${keys[0]}`, 128), quote: parseAtomic(found[keys[1]], `${field}.${keys[1]}`, 128) };
 }
 
 function curveParty(value: unknown, field: string): CurveParty {
-  const found = object(value, field, ["meme", "quote", "sui"]);
+  const found = contractObject(value, field, ["meme", "quote", "sui"]);
   return { meme: share(found.meme, `${field}.meme`), quote: share(found.quote, `${field}.quote`), sui: share(found.sui, `${field}.sui`) };
 }
 
 function vaultParty(value: unknown, field: string): VaultParty {
-  const found = object(value, field, ["meme", "quote"]);
+  const found = contractObject(value, field, ["meme", "quote"]);
   return { meme: share(found.meme, `${field}.meme`), quote: share(found.quote, `${field}.quote`) };
 }
 
@@ -210,13 +200,13 @@ function protocolLedger(value: unknown, originId: string, kind: "launch" | "vaul
   if (value === null) {
     return { shares: { meme: ZERO_SHARE, quote: ZERO_SHARE, sui: ZERO_SHARE }, partner: null };
   }
-  const ledger = object(value, field, ["package_witness", "origin_id", "kind", "partner_id", "accrued", "treasury_paid", "partner_paid", "held"]);
+  const ledger = contractObject(value, field, ["package_witness", "origin_id", "kind", "partner_id", "accrued", "treasury_paid", "partner_paid", "held"]);
   if (ledger.origin_id !== originId || ledger.kind !== kind) throw new ContractViolation(field, "must belong to the requested ledger");
   const keys = ["meme", "quote", "sui"];
-  const accrued = object(ledger.accrued, `${field}.accrued`, keys);
-  const treasury = object(ledger.treasury_paid, `${field}.treasury_paid`, keys);
-  const partner = object(ledger.partner_paid, `${field}.partner_paid`, keys);
-  const held = object(ledger.held, `${field}.held`, keys);
+  const accrued = contractObject(ledger.accrued, `${field}.accrued`, keys);
+  const treasury = contractObject(ledger.treasury_paid, `${field}.treasury_paid`, keys);
+  const partner = contractObject(ledger.partner_paid, `${field}.partner_paid`, keys);
+  const held = contractObject(ledger.held, `${field}.held`, keys);
   function balance(coin: "meme" | "quote" | "sui") {
     const total = parseAtomic(accrued[coin], `${field}.accrued.${coin}`, 128);
     const paid = parseAtomic(partner[coin], `${field}.partner_paid.${coin}`, 128);
@@ -240,25 +230,23 @@ function protocolLedger(value: unknown, originId: string, kind: "launch" | "vaul
 }
 
 function parseVault(value: unknown, launchId: string): VaultRewards {
-  const vault = object(value, "vault",
+  const vault = contractObject(value, "vault",
     ["vault_id", "origin", "collected", "owner", "auto_lp", "holder_rewards", "burn", "address", "protocol_fees"],
-    ["package_witness", "venue", "meme", "quote", "pool_id", "position_id", "auto_lp_position_id", "liquidity",
-      "terms", "fee_split", "protocol_bps", "round_publication", "next_round", "residuals", "created"],
   );
-  const origin = object(vault.origin, "vault.origin", ["id", "kind"]);
+  const origin = contractObject(vault.origin, "vault.origin", ["id", "kind"]);
   if (origin.id !== launchId || origin.kind !== "launch") throw new ContractViolation("vault.origin", "must belong to the requested launch");
   const vaultId = text(vault.vault_id, SUI_OBJECT_ID_PATTERN, "vault.vault_id", "an object id");
-  const collected = object(vault.collected, "vault.collected", ["gross", "protocol"]);
-  const owner = object(vault.owner, "vault.owner", ["accrued", "claimed"]);
+  const collected = contractObject(vault.collected, "vault.collected", ["gross", "protocol"]);
+  const owner = contractObject(vault.owner, "vault.owner", ["accrued", "claimed"]);
   const accrued = pair(owner.accrued, "vault.owner.accrued");
   const claimed = pair(owner.claimed, "vault.owner.claimed");
   const ownerShare = (coin: "meme" | "quote"): Share => {
     if (claimed[coin] > accrued[coin]) throw new ContractViolation(`vault.owner.${coin}`, "claimed must not exceed accrued");
     return { accrued: accrued[coin], claimed: claimed[coin], outstanding: accrued[coin] - claimed[coin] };
   };
-  const autoLp = object(vault.auto_lp, "vault.auto_lp", ["accrued", "added", "pending"]);
-  const rewards = object(vault.holder_rewards, "vault.holder_rewards", ["accrued", "published", "returned"]);
-  const burn = object(vault.burn, "vault.burn", ["accrued", "meme_burned", "quote_spent", "quote_pending"]);
+  const autoLp = contractObject(vault.auto_lp, "vault.auto_lp", ["accrued", "added", "pending"]);
+  const rewards = contractObject(vault.holder_rewards, "vault.holder_rewards", ["accrued", "published", "returned"]);
+  const burn = contractObject(vault.burn, "vault.burn", ["accrued", "meme_burned", "quote_spent", "quote_pending"]);
   const ledger = protocolLedger(vault.protocol_fees, vaultId, "vault", "vault.protocol_fees");
   return {
     vaultId,
@@ -286,7 +274,7 @@ function parseVault(value: unknown, launchId: string): VaultRewards {
 
 /** Reads both fee ledgers and checks they belong to the requested launch. */
 export function parseLaunchRewards(launchId: string, body: unknown): LaunchRewards {
-  const answer = object(
+  const answer = contractObject(
     body,
     "body",
     ["launch_id", "coin", "quote", "creator", "protocol", "partner", "allocations", "expected_vault_id", "vault", "quote_usd"],
@@ -295,8 +283,8 @@ export function parseLaunchRewards(launchId: string, body: unknown): LaunchRewar
   if (answer.launch_id !== launchId) throw new ContractViolation("launch_id", "must be the requested launch");
   if (!Array.isArray(answer.allocations)) throw new ContractViolation("allocations", "must be a list");
   const protocol = protocolLedger(answer.protocol, launchId, "launch", "protocol");
-  const partner = answer.partner === null ? null : object(answer.partner, "partner", ["partner_id", "paid"]);
-  const paid = partner?.paid == null ? null : object(partner.paid, "partner.paid", ["meme", "quote", "sui"]);
+  const partner = answer.partner === null ? null : contractObject(answer.partner, "partner", ["partner_id", "paid"]);
+  const paid = partner?.paid == null ? null : contractObject(partner.paid, "partner.paid", ["meme", "quote", "sui"]);
   const vault = answer.vault === null ? null : parseVault(answer.vault, launchId);
   if (vault && answer.expected_vault_id !== vault.vaultId) throw new ContractViolation("expected_vault_id", "must match the vault");
   return {
@@ -373,7 +361,7 @@ export type WalletLaunchReward = Readonly<{
 export type WalletLaunchRewardsPage = Readonly<{ address: string; launches: readonly WalletLaunchReward[]; nextCursor: string | null }>;
 
 function parseWalletLaunchReward(value: unknown, field: string): WalletLaunchReward {
-  const row = object(value, field, [
+  const row = contractObject(value, field, [
     "launch_id", "coin", "quote", "lifecycle", "metadata", "meme_decimals", "quote_decimals", "creator", "entitled_by", "curve", "vault",
     "outstanding",
   ]);
@@ -382,7 +370,7 @@ function parseWalletLaunchReward(value: unknown, field: string): WalletLaunchRew
   }
   if (row.entitled_by !== "curve_fee_cap" && row.entitled_by !== "creator") throw new ContractViolation(`${field}.entitled_by`, "is unknown");
   if (row.creator !== null) text(row.creator, SUI_OBJECT_ID_PATTERN, `${field}.creator`, "an address or null");
-  const metadata = row.metadata === null ? null : object(row.metadata, `${field}.metadata`, ["name", "symbol", "description", "icon_url"]);
+  const metadata = row.metadata === null ? null : contractObject(row.metadata, `${field}.metadata`, ["name", "symbol", "description", "icon_url"]);
   const curve = vaultParty(row.curve, `${field}.curve`);
   const vault = row.vault === null ? null : vaultParty(row.vault, `${field}.vault`);
   const outstanding = pair(row.outstanding, `${field}.outstanding`);
@@ -413,7 +401,7 @@ function parseWalletLaunchReward(value: unknown, field: string): WalletLaunchRew
 
 /** A validated `GET /v1/wallets/{address}/launch-rewards` page. */
 export function parseWalletLaunchRewardsPage(address: string, body: unknown): WalletLaunchRewardsPage {
-  const answer = object(body, "body", ["address", "launches", "next_cursor"], ["provenance"]);
+  const answer = contractObject(body, "body", ["address", "launches", "next_cursor"], ["provenance"]);
   if (answer.address !== address) throw new ContractViolation("address", "must be the requested wallet");
   if (!Array.isArray(answer.launches) || answer.launches.length > PAGE_CEILING) {
     throw new ContractViolation("launches", `must be a list of at most ${PAGE_CEILING}`);
@@ -452,11 +440,11 @@ export type HolderPayout = Readonly<{
 export type WalletHolderRewardsPage = Readonly<{ address: string; payouts: readonly HolderPayout[]; nextCursor: string | null }>;
 
 function parsePayout(value: unknown, field: string) {
-  const row = object(value, field, [
+  const row = contractObject(value, field, [
     "origin", "meme", "quote", "vault_id", "round_id", "round_number", "index", "amount",
     "timestamp_ms", "digest", "relayed_by", "cursor",
   ]);
-  const origin = object(row.origin, `${field}.origin`, ["kind", "id"]);
+  const origin = contractObject(row.origin, `${field}.origin`, ["kind", "id"]);
   if (origin.kind !== "launch" && origin.kind !== "presale") throw new ContractViolation(`${field}.origin.kind`, "is unknown");
   const timestamp = row.timestamp_ms;
   if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || timestamp < 0) {
@@ -488,7 +476,7 @@ const tie = (position: string) => position.split(":").slice(0, 3).map((part) => 
 /** Validate the full vault payout page and keep the launch payouts for this view. */
 export function parseWalletHolderRewardsPage(address: string, body: unknown): WalletHolderRewardsPage {
   const shape = walletHolderRewardsCursor(address);
-  const answer = object(body, "body", ["wallet", "payouts", "next_cursor"], ["provenance"]);
+  const answer = contractObject(body, "body", ["wallet", "payouts", "next_cursor"], ["provenance"]);
   if (answer.wallet !== address) throw new ContractViolation("wallet", "must be the requested wallet");
   if (!Array.isArray(answer.payouts) || answer.payouts.length > PAGE_CEILING) {
     throw new ContractViolation("payouts", `must be a list of at most ${PAGE_CEILING}`);
@@ -550,7 +538,7 @@ function parsePendingClaim(value: unknown, field: string): PendingCreatorClaim {
     throw new ContractViolation(`${field}.lifecycle`, "is not a launch lifecycle");
   }
   if (!("metadata" in row)) throw new ContractViolation(`${field}.metadata`, "is required");
-  const metadata = row.metadata === null ? null : object(row.metadata, `${field}.metadata`, METADATA_KEYS);
+  const metadata = row.metadata === null ? null : contractObject(row.metadata, `${field}.metadata`, METADATA_KEYS);
   const string = (key: (typeof METADATA_KEYS)[number]) => {
     if (metadata === null) return null;
     if (typeof metadata[key] !== "string") throw new ContractViolation(`${field}.metadata.${key}`, "must be a string");
@@ -575,7 +563,7 @@ function parsePendingClaim(value: unknown, field: string): PendingCreatorClaim {
  */
 export function parseCreatorClaimsPage(recipient: CreatorClaimsRecipient, body: unknown): CreatorClaimsPage {
   const shape = creatorClaimsCursor(recipient);
-  const answer = object(body, "body", ["recipient_kind", "recipient", "launches", "next_cursor"], ["provenance"]);
+  const answer = contractObject(body, "body", ["recipient_kind", "recipient", "launches", "next_cursor"], ["provenance"]);
   if (answer.recipient_kind !== recipient.kind || answer.recipient !== namedRecipient(recipient)) {
     throw new ContractViolation("recipient", "must be the requested recipient");
   }

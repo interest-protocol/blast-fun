@@ -67,7 +67,7 @@ test("a summary that breaks the number contract is refused, never read as zero",
       field,
     );
   }
-  assert.throws(() => parseMarketEconomics({ ...summary, inputs: { ...inputs, extra: "1" } }), ContractViolation);
+  assert.deepEqual(parseMarketEconomics({ ...summary, inputs: { ...inputs, added_later: "1" } }), parseMarketEconomics(summary));
 });
 
 test("errors keep blast-infra's code and message", () => {

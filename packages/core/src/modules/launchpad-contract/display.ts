@@ -26,7 +26,6 @@ const marketSchema = z
     basis: z.literal("usd_price"),
     baseline_resolution_ms: z.literal(300_000),
   })
-  .strict()
   .refine(
     (value) =>
       value.change_24h_bps === null ||
@@ -40,7 +39,6 @@ const feePolicySchema = z
   .object({
     curve: z
       .object({ protocol_bps: bps, ...observation })
-      .strict()
       .nullable(),
     lp: z
       .object({
@@ -52,10 +50,8 @@ const feePolicySchema = z
         override_timestamp_ms: count.nullable(),
         ...observation,
       })
-      .strict()
       .nullable(),
-  })
-  .strict();
+  });
 
 export type CoinMarket = z.infer<typeof marketSchema>;
 export type CoinFeePolicy = z.infer<typeof feePolicySchema>;

@@ -280,8 +280,9 @@ function reach(control: Element, box: DOMRect, across: 0 | 1): number {
     const hit = document.elementFromPoint(x + step * across, y + step * (1 - across));
     return !hit || control.contains(hit) || inLayerOver(hit, control, box);
   };
-  // Something stands on its middle: `coveredControl` says so when that is a fault.
-  if (!lands(0)) return Infinity;
+  const middle = document.elementFromPoint(x, y);
+  // Something stands on its middle: `coveredControl` says so when that is a fault. Under a dock, only a gap in the dock shows.
+  if (!lands(0) || (middle && inLayerOver(middle, control, box))) return Infinity;
   let size = 1;
   for (const way of [-1, 1]) for (let step = 1; step <= 22 && lands(way * step); step++) size++;
   return size;

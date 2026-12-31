@@ -16,6 +16,7 @@ import {
 } from "@blast/core/web/contracts/viewer-state.ts";
 
 import { socialRequestAuth, type AccessTokenSource } from "./social-fetch";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 /** The kit refuses a larger body (`body_too_large`), so batches stay under it. */
 const BODY_LIMIT_BYTES = 4 * 1_024;
@@ -164,8 +165,8 @@ export async function fetchViewerState(
   if (response.status !== 200) return failure(response);
   const diagnostic = responseDiagnostic(response);
   const body: unknown = await response.json().catch(() => null);
-  const parsed = socialViewerStateResponseSchema.safeParse(body);
-  return parsed.success
+  const parsed = parseSocialResponse(socialViewerStateResponseSchema, body);
+  return parsed
     ? { status: "ok", state: parsed.data }
     : { status: "error", code: "invalid_response", ...diagnostic };
 }

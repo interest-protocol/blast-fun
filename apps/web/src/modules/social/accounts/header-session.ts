@@ -6,6 +6,7 @@ import { selectedAccountSession } from "#web/components/social/account-selection
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import type { HeaderProfileSeed, HeaderSession } from "#web/components/social/use-header-session.ts";
 import type { PrivyAccountSeed } from "#web/components/social/use-social-account.ts";
+import { parseSocialResponse } from "#web/components/social/social-api.ts";
 
 type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed; profileSeed?: HeaderProfileSeed; walletCount?: number }>;
 
@@ -102,7 +103,7 @@ async function readAccount(
     if (!account) return null;
     const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
     const proof = sentPrivyToken && typeof body === "object" && body !== null && "privy" in body
-      ? privyAccountReadProofSchema.safeParse(body.privy).data
+      ? parseSocialResponse(privyAccountReadProofSchema, body.privy)?.data
       : undefined;
     const accountSeed = proof && proof.expiresAtMs > Date.now() ? { ...proof, account } : undefined;
     return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet), walletCount: account.wallets.length };

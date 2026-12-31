@@ -43,8 +43,8 @@ export type CreateApiOptions = Readonly<{ getAccessToken: AccessTokenSource; sig
 /** Wire validation precedes the existing domain normalization for legacy optional draft fields. */
 const draftResponseContract: SocialResponseBody<CreateDraftResponse> = {
   safeParse(value) {
-    const parsed = createDraftResponseSchema.safeParse(value);
-    if (!parsed.success) return { success: false };
+    const parsed = parseSocialResponse(createDraftResponseSchema, value);
+    if (!parsed) return { success: false };
     try {
       return { success: true, data: { ...parsed.data, draft: parseDraft(parsed.data.draft) } };
     } catch {
@@ -153,8 +153,8 @@ export async function uploadAllowlist(options: CreateApiOptions, file: Blob, quo
   }
   const body: unknown = await response.json().catch(() => null);
   if (response.ok) {
-    const parsed = allowlistResponseSchema.safeParse(body);
-    if (parsed.success) return { status: "ok", body: parsed.data, httpStatus: response.status };
+    const parsed = parseSocialResponse(allowlistResponseSchema, body);
+    if (parsed) return { status: "ok", body: parsed.data, httpStatus: response.status };
   }
   const diagnostic = responseDiagnostic(response);
   const error = socialErrorBody(body);

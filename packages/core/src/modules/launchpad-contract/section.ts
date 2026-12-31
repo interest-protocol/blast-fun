@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { contractObject, contractValue, recordSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
+import { contractValue, recordSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { Provenance, RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
 import { NETWORK_NAME } from "@blast/core/modules/launchpad-contract/read.ts";
 
@@ -37,7 +37,6 @@ export function sectionFromRead<T>(read: RoutedRead<T>, isEmpty: (data: T) => bo
 }
 
 const SOURCES = ["replica", "primary", "blast-infra"] as const;
-const PROVENANCE_KEYS = ["source", "network", "deployment", "checkpoint", "timestampMs", "observedAt", "lagMs", "reason"];
 
 function nullable<T>(value: unknown, parse: (value: unknown) => T): T | null {
   return value === null ? null : parse(value);
@@ -50,7 +49,6 @@ function text(value: unknown, field: string): string {
 /** A section's provenance as served. */
 export function parseProvenance(value: unknown, field = "provenance"): Provenance {
   const record = object(value, field);
-  only(record, PROVENANCE_KEYS, field);
   const source = contractValue(z.enum(SOURCES), record.source, `${field}.source`, "is unknown");
   return {
     source,
@@ -70,13 +68,12 @@ function object(value: unknown, field: string): Record<string, unknown> {
   return contractValue(recordSchema, value, field, "must be an object");
 }
 
+const SECTION_KEYS = ["state", "data", "provenance", "reason", "retryAfterSeconds"];
+
+/** Refuse a section key that belongs to another state. One the server added later is left out. */
 function only(record: Record<string, unknown>, keys: readonly string[], field: string): void {
-  try {
-    contractObject(record, field, keys, keys);
-  } catch (error) {
-    if (error instanceof ContractViolation) throw new ContractViolation(error.field, "is not allowed here");
-    throw error;
-  }
+  const wrong = SECTION_KEYS.find((key) => key in record && !keys.includes(key));
+  if (wrong) throw new ContractViolation(`${field}.${wrong}`, "is not allowed here");
 }
 
 /** A served section, strictly in its state's shape; `parseData` validates the data. */
