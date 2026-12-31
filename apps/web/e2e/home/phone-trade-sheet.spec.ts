@@ -169,10 +169,12 @@ test("a chart drawn anew stands over the sheet too, and a phone on its side gets
   const [chart, box] = [(await plot.boundingBox())!, (await sheet.boundingBox())!];
   assert.ok(Math.abs(chart.y + chart.height - box.y) <= 1, `it ends at the sheet: ${chart.y + chart.height} and ${box.y}`);
   await close();
-  const closed = await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom }));
+  const standing = () => plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom }));
+  const closed = await standing();
   await page.reload();
   await plot.waitFor({ timeout: 60_000 });
-  assert.deepEqual(closed, await plot.evaluate((element: HTMLElement) => ({ height: element.offsetHeight, margin: getComputedStyle(element).marginBottom })), "as the page would be had it opened that way");
+  // A page that just loaded may replace its chart as it is read.
+  await eventually(async () => isDeepStrictEqual(await standing(), closed), "as the page would be had it opened that way");
 });
 
 test("the fees' total stands by the button, and one tap lists each fee and the least you get", async (t) => {
