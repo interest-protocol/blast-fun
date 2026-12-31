@@ -79,7 +79,8 @@ export type HomeOpening = Readonly<{
 /** The checkpoint of a period that no answer has come with: any other is newer. */
 export const NONE_CAME = -1;
 export type HomeOpenings = Readonly<Record<"1h" | "24h", HomeOpening>>;
-type KeptOpenings = Readonly<{ openings?: HomeOpenings }>;
+type HomeAnswer = Readonly<{ checkpoint: number; asOfMs: number | undefined }>;
+type KeptOpenings = Readonly<{ openings?: HomeOpenings; newestAnswer?: HomeAnswer }>;
 
 /**
  * What `coin` itself says of the two. The day of a coin with market values from an earlier page is of that page, and its hour
@@ -106,14 +107,14 @@ export const homeOpenings = (page: unknown, coin: HomeCoin & KeptOpenings): Home
  * (`HomeOpening`), through an answer without it and through an older one that comes late.
  */
 export function keepOpenings<Page extends CoinsPage>(old: unknown, next: Page): Page {
-  const before = new Map((old as Page | undefined)?.coins.map((coin) => [homeCoinKey(coin), homeOpenings(old, coin)]));
+  const before = new Map((old as Page | undefined)?.coins.map((coin) => [homeCoinKey(coin), { openings: homeOpenings(old, coin), answer: homeAnswer(old, coin) }]));
   return { ...next, coins: next.coins.map((coin) => {
     const [held, sent] = [before.get(homeCoinKey(coin)), sentOpenings(next, coin)];
     const keep = (period: keyof HomeOpenings): HomeOpening => {
-      const last = held && { ...held[period], asOfMs: held[period].asOfMs ?? null };
+      const last = held && { ...held.openings[period], asOfMs: held.openings[period].asOfMs ?? null };
       return newestAnswer(last, sent[period], ({ checkpoint }) => checkpoint)!;
     };
-    return { ...coin, openings: { "1h": keep("1h"), "24h": keep("24h") } };
+    return { ...coin, openings: { "1h": keep("1h"), "24h": keep("24h") }, newestAnswer: newestAnswer(held?.answer, homeAnswer(next, coin), ({ checkpoint }) => checkpoint) };
   }) };
 }
 
@@ -128,8 +129,9 @@ export function openingReadAt(page: unknown, coin: HomeCoin, { asOfMs }: Pick<Ho
   return asOfMs !== null && asOf?.timestamp_ms !== undefined ? readAt - Math.max(0, asOf.timestamp_ms - asOfMs) : 0;
 }
 
-/** The page's own checkpoint and time for `coin`. */
-export function homeAnswer(page: unknown, coin: HomeCoin): Readonly<{ checkpoint: number; asOfMs: number | undefined }> {
+/** The checkpoint and time of Home's newest answer for `coin`, which an older page that comes late is not. */
+export function homeAnswer(page: unknown, coin: HomeCoin & KeptOpenings): HomeAnswer {
+  if (coin.newestAnswer) return coin.newestAnswer;
   const asOf = sourceTime(page, coin)?.as_of;
   return { checkpoint: asOf?.checkpoint ?? NONE_CAME, asOfMs: asOf?.timestamp_ms };
 }
