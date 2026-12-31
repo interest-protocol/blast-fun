@@ -5,7 +5,8 @@ import { installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalo
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
-import { appHomeColumns, paidLaneCoins } from "@blast/server/modules/social/home/app-home-filtered.ts";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { appHomeColumns, paidLaneCoins, readFilteredHomeBoards } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
 const CLOCK = 100_000_000_000;
@@ -207,4 +208,22 @@ test("a paid coin under the dust line, one of no column and a fifth one take no 
     sales: { ...base([]), promotions: ["dust", "listed", "gone", ...coins].map((key) => paidUntil(key)) },
   });
   assert.deepEqual(paid.map(({ candidate }) => candidate.coinType), ["one", "two", "three", "four"]);
+});
+
+test("a failed pool read fails Graduated's liquidity filter alone, and a coin that graduated is not valued by its old curve", async () => {
+  const bounds = { clockMs: CLOCK, marketClockMs: CLOCK, marketCheckpoint: 1 } as never;
+  // A thousand dollars paid in.
+  const paid = { quote_reserve: "1000000000", quote_decimals: 6, quote_price_usd: "1", quote_price_as_of_ms: String(CLOCK), price_as_of_ms: null };
+  const pool = { venue: "cetus", pool_id: `0x${"1".repeat(64)}`, price_as_of_ms: null };
+  const read = (over: Readonly<{ rows?: () => Promise<{ rows: never[] }>; tracked?: () => Promise<never>; facts?: Record<string, unknown> }>, board: NonNullable<Parameters<typeof appHomeColumns>[2]>) => readFilteredHomeBoards(
+    { read: over.rows ?? (() => Promise.resolve({ rows: [] })) } as unknown as ReadableDatabase, "24h", { trackedPoolMarket: over.tracked } as never,
+    { ...bases, curves: { ...base([curve("filling", 100, { facts: paid }), curve("moved", 200, { facts: paid })]), bounds }, all: { ...base([graduate("moved", { facts: { ...pool, ...over.facts } })]), bounds } } as never,
+    [{ new: { min_liquidity: 1_000 } }, board],
+  );
+  const down = () => Promise.reject(new Error("pools down"));
+  const [curves, pools] = read({ rows: down }, { graduated: { min_liquidity: 1 } });
+  await assert.rejects(pools!, /pools down/);
+  assert.deepEqual((await curves!).columns.new.map(({ coinType }) => coinType), ["filling"]);
+  const [, tracked] = read({ tracked: down, facts: { tracked_pool_only: true, coin_type: listed } }, { graduated: { min_liquidity: 1 } });
+  await assert.rejects(tracked!, /pools down/, "never as if no pool matched");
 });

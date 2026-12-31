@@ -524,6 +524,20 @@ test("expired-session cookie clearing makes shared inner responses private acros
   assert.deepEqual(resolved, [], "Public inner responses do not create or resolve accounts.");
 });
 
+test("a route that takes a session if there is one answers nobody whose session does not check out", async () => {
+  const { kit: social } = kit();
+  const route = social.route({ name: "GET /api/social/test", auth: "if_sent", cache: "private" }, async (context) => context.json({ caller: context.caller !== null }));
+  const read = async (headers: Record<string, string>) => {
+    const response = await route(request({ "sec-fetch-site": "same-origin", ...headers }), testClient());
+    return response.status === 200 ? await response.json() : response.status;
+  };
+  assert.deepEqual([await read({}), await read({ cookie: walletCookie() })], [{ caller: false }, { caller: true }]);
+  assert.deepEqual([
+    await read({ authorization: "Bearer not-a-session" }), await read({ authorization: "Basic a2Fp" }),
+    await read({ cookie: walletCookie(STALE_SESSION) }), await read({ cookie: walletCookie(), "sec-fetch-site": "cross-site" }),
+  ], [401, 401, 401, 403]);
+});
+
 test("review L4: failed wallet-session lookups count per IP; once full, no cookie from that IP is looked up", async () => {
   let lookups = 0;
   const authFailures = new MemoryRateLimiter();

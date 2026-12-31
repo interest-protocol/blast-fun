@@ -23,7 +23,7 @@ import {
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { clearedWalletSessionCookies, readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
-import type { SocialAccountLoader, SocialRouteSpec } from "./contracts.ts";
+import type { SocialAccountLoader, SocialRouteSpec, SocialAuthMode } from "./contracts.ts";
 import { SocialRouteError, socialErrorCause, toSocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { socialInput } from "./validation.ts";
 
@@ -251,7 +251,9 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
     if (origin !== null && origin !== expectedOrigin) throw new SocialRouteError("origin_invalid");
     if (spec.auth === "none") return { caller: null, clearWallet: false };
     const optional = spec.auth === "optional";
-    const token = request.headers.get("authorization")?.match(BEARER)?.[1] ?? null;
+    const sent = request.headers.get("authorization");
+    const token = sent?.match(BEARER)?.[1] ?? null;
+    if (spec.auth === "if_sent" && sent !== null && !token) throw new SocialRouteError("unauthorized");
     if (token) {
       // A Privy session wins over a wallet session the browser also holds.
       try {
@@ -265,13 +267,14 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
         throw error;
       }
     }
-    return authenticateWallet(request, client, optional);
+    return authenticateWallet(request, client, spec.auth);
   }
 
-  async function authenticateWallet(request: Request, client: ClientAddress, optional: boolean): Promise<Authenticated> {
+  async function authenticateWallet(request: Request, client: ClientAddress, auth: SocialAuthMode): Promise<Authenticated> {
+    const optional = auth === "optional";
     const cookie = dependencies.walletSessions ? readWalletSessionToken(request) : null;
     if (!cookie) {
-      if (optional) return { caller: null, clearWallet: false };
+      if (auth !== "account") return { caller: null, clearWallet: false };
       throw new SocialRouteError("unauthorized");
     }
     if (!isSameOriginRequest(request, expectedOrigin)) {

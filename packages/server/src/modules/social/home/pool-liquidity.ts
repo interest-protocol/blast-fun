@@ -139,20 +139,28 @@ export async function readCoinLiquidity(
   return (coin: HomeCoin): HomeCoin => ({ ...coin, ...fields(coin) });
 }
 
-/** The liquidity a lane filter compares, in dollars by coin: as the coin's row shows it. A failed read is the filter's, never an empty board. */
-export async function readLiquidityUsd(
+const dollarsBy = (facts: readonly FactsRow[], fields: ReturnType<typeof liquidityFields>): ReadonlyMap<string, number> => new Map(facts.flatMap((row) => {
+  const usd = liquidityUsdOf(fields({
+    coin_type: row.coin_type, price_usd: row.price_usd, price_as_of_ms: row.price_as_of_ms === null ? null : Number(row.price_as_of_ms),
+    decimals: row.sale_decimals, quote: { decimals: row.quote_decimals },
+  }));
+  return usd === null ? [] : [[row.coin_type, usd] as const];
+}));
+
+/** The filling curves' liquidity as their rows show it, in dollars by coin, for a lane filter. It is all in their facts. */
+export const curveLiquidityUsd = (facts: readonly FactsRow[], { marketClockMs }: Pick<HomeBounds, "marketClockMs">): ReadonlyMap<string, number> =>
+  marketClockMs === undefined ? new Map() : dollarsBy(facts, liquidityFields([], facts.filter(onCurve), undefined, undefined, marketClockMs));
+
+/** The graduated coins' liquidity as their rows show it. A read that fails is the filter's failure, never coins left out as if they had none. */
+export async function readPoolLiquidityUsd(
   db: ReadableDatabase, facts: readonly FactsRow[], { marketCheckpoint, marketClockMs }: Pick<HomeBounds, "marketCheckpoint" | "marketClockMs">,
   { trackedPoolMarket }: Pick<HomeReadContext, "trackedPoolMarket">,
 ): Promise<ReadonlyMap<string, number>> {
   if (marketClockMs === undefined) return new Map();
   const pools = poolsOf(facts);
-  const [reserves, tracked] = await Promise.all([readReserves(db, pools, { marketCheckpoint, marketClockMs }), readTrackedLiquidity(pools, trackedPoolMarket)]);
-  const fields = liquidityFields(pools, facts.filter(onCurve), reserves, tracked, marketClockMs);
-  return new Map(facts.flatMap((row) => {
-    const usd = liquidityUsdOf(fields({
-      coin_type: row.coin_type, price_usd: row.price_usd, price_as_of_ms: row.price_as_of_ms === null ? null : Number(row.price_as_of_ms),
-      decimals: row.sale_decimals, quote: { decimals: row.quote_decimals },
-    }));
-    return usd === null ? [] : [[row.coin_type, usd] as const];
-  }));
+  const [reserves, tracked] = await Promise.all([
+    readReserves(db, pools, { marketCheckpoint, marketClockMs }),
+    pools.some((row) => row.tracked_pool_only) ? trackedPoolMarket?.() : undefined,
+  ]);
+  return dollarsBy(facts, liquidityFields(pools, [], reserves, tracked, marketClockMs));
 }

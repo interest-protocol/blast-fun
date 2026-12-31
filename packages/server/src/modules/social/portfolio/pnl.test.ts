@@ -4,7 +4,7 @@ import test from "node:test";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { periodResult } from "./pnl-period.ts";
+import { periodResult, periodResults } from "./pnl-period.ts";
 import { historyPnl, lifetimePnl, pnlHistory, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -323,6 +323,23 @@ test("weekly PnL ends at the receipt timestamp and excludes a newer wallet price
   assert.deepEqual(unpriced, result);
   const noClose = await periodResult(historical(), { rows, truncated: false, observation }, wallet("1", "200"), metadata, NOW, "1w");
   assert.equal(noClose.total_usd, null);
+});
+
+test("several accounts' weekly PnL is each one's own, from one price read", async () => {
+  let reads = 0;
+  const db = historical("150");
+  const counted = { read: (...args: Parameters<ReadableDatabase["read"]>) => { reads += 1; return db.read(...args); } } as unknown as ReadableDatabase;
+  const books = [
+    { ledger: { rows: [openingBuy("100"), row("trade_sell", "1", "200", { timestamp_ms: String(NOW - 1) })], truncated: false }, wallet: wallet("0"), assets: metadata },
+    { ledger: { rows: [], truncated: true }, wallet: wallet("1", "200"), assets: metadata },
+    { ledger: { rows: [openingBuy("100")], truncated: false }, wallet: wallet("1", "200"), assets: metadata },
+  ];
+  const together = await periodResults(counted, books, NOW, "1w");
+  assert.equal(reads, 1);
+  assert.deepEqual([together[0]!.total_usd, together[2]!.total_usd], ["50.00", "50.00"]);
+  for (const [at, { ledger, wallet: held, assets }] of books.entries()) {
+    assert.deepEqual(together[at], await periodResult(db, ledger, held, assets, NOW, "1w"));
+  }
 });
 
 test("weekly realized gains include original cost while the total counts only in-period gains", async () => {

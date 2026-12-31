@@ -58,7 +58,7 @@ import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
 import { WEEK_TRADERS_TTL_MS, type WeekProfits } from "@blast/server/modules/social/home/week-traders.ts";
-import { weekTradersSchema, type WeekTraders } from "@blast/core/modules/social/contracts/week-traders.ts";
+import { WEEK_TRADERS_PATH, weekTradersSchema, type WeekTraders } from "@blast/core/modules/social/contracts/week-traders.ts";
 import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import { createTraderPnlRefresher, TRADER_PNL_PRICE_MS, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type ListedTrader, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import type { TraderSales } from "@blast/server/modules/social/home/trader-sales.ts";
@@ -179,6 +179,7 @@ type Fixture = Readonly<{
   marketBoard(query: string): Promise<Response>;
   traders(query?: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   /** The traders route with `BLAST_HOME_TRADERS_INFRA_RANK` on. */
+  weekTraders: (authorization?: string) => Promise<Response>;
   tradersInfra(query?: string): Promise<Response>;
   /** The primary as the API reads it (`blast_web`). */
   web: ReadableDatabase;
@@ -408,6 +409,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       discussion: (query) => all.DISCUSSION(get(`/api/social/home/discussion${query}`), testClient()),
       marketBoard: query => marketBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
       traders: (query = "", options = {}) => (options.trades === false ? hidden : query.includes("markets=") ? marketBoard : all).TRADERS(get(`/api/social/home/traders${query}`), testClient()),
+      weekTraders: (authorization) => all.WEEK_TRADERS(get(WEEK_TRADERS_PATH, authorization === undefined ? {} : { authorization }), testClient()),
       tradersInfra: (query = "") => infraBoard.TRADERS(get(`/api/social/home/traders${query}`), testClient()),
       web: autocommitReader(webPool, "social"),
       traderPnl: (clock, rows) => createTraderPnlRefresher({
@@ -1828,13 +1830,13 @@ test("Traders: only public P&L appears, with ranked holdings and bounded public 
     // Trades hidden: the presale kinds alone remain.
     const presaleOnly = await ok<HomeTradersPage>(await traders("", { trades: false }), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual(presaleOnly.traders.map((trader) => [trader.key, trader.events_total, trader.coins.map((coin) => coin.symbol)]), [["c:maya", 2, ["HALO"]]]);
-    assert.equal((await traders("?window=7d&limit=5")).status, 400);
+    assert.equal((await traders("?window=7d")).status, 400);
     assert.equal((await traders("?window=1h&window=24h")).status, 400);
   }));
 
-test("Traders to follow: who shares and made money in the last seven days, the most first; whoever stops sharing leaves at once", { skip }, () => {
+test("Traders to follow: who shares and made money in the last seven days, the most first; whoever stops sharing leaves at once, and nobody sees who blocked them", { skip }, () => {
   let elapsed = 0;
-  return withFixture(async ({ admin, traders, now }) => {
+  return withFixture(async ({ admin, weekTraders, now }) => {
     // What each bought for and sold for, when, and what is still held (at $0.05).
     const stories = [
       { name: "winner", bought: 10, sold: 60, at: now - 2 * DAY },
@@ -1858,9 +1860,9 @@ test("Traders to follow: who shares and made money in the last seven days, the m
     }
     await seedChainRead(admin, { activity, coin_balances: held, prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }] });
     await seedTradeReceipts(admin);
-    const read = async () => {
-      const response = await traders("?window=7d");
-      assert.deepEqual([response.status, response.headers.get("cache-control")], [200, "public, s-maxage=10"]);
+    const read = async (reader?: string) => {
+      const response = await weekTraders(reader && bearer(did(reader)));
+      assert.deepEqual([response.status, response.headers.get("cache-control")], [200, "private, no-store"]);
       return weekTradersSchema.parse(await response.json());
     };
     const figures = (answer: WeekTraders) => answer.traders.map(({ actor, pnl_usd }) => [actor.callsign, pnl_usd]);
@@ -1873,6 +1875,15 @@ test("Traders to follow: who shares and made money in the last seven days, the m
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [stories[0]!.id]);
     const second = await read();
     assert.deepEqual([figures(second), second.as_of_ms], [[["second", "20.50"], ["holder", "1.50"]], now]);
+
+    // A block, whoever made it, hides each from the other. Nobody else notices.
+    await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [stories[5]!.id, stories[2]!.id]);
+    assert.deepEqual(figures(await read("loser")), [["holder", "1.50"]], "the one who was blocked");
+    assert.deepEqual(figures(await read("second")), [["second", "20.50"], ["holder", "1.50"]]);
+    await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [stories[5]!.id, stories[1]!.id]);
+    assert.deepEqual(figures(await read("second")), [["second", "20.50"]], "the one who blocked");
+    assert.deepEqual(figures(await read()), figures(second), "signed out");
+    assert.equal((await weekTraders("Bearer expired")).status, 401, "a session that can't be checked is not a signed-out reader");
   }, { cached: true, elapsedMs: () => elapsed });
 });
 
