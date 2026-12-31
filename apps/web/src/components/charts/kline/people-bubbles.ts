@@ -803,15 +803,22 @@ export function namedFaces(faces: readonly Person[], seen: ReadonlyMap<string, S
 /**
  * The rows an open list keeps in place, after the chart's `people` changed: `rows` itself, until a trade's name was taken
  * back, or the viewer is known to follow its trader, or no longer does. A row that came with a name in place of a wallet
- * goes with its trades: nothing says any more that the name stands. Then every row gives way to the ones the chart draws for its trades now, so no trade is in two of them.
+ * changes with any of its trades that went: nothing says any more that the name stands for that one. Then every row gives
+ * way to the ones the chart draws for its trades now, so no trade is in two of them.
  */
 export function currentRows(rows: readonly Person[], people: readonly Person[]): readonly Person[] {
   const now = rows.map(row => {
     const ids = new Set(row.trades.map(({ id }) => id));
     return people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
   });
-  const lost = rows.some((row, index) => (row.address === null && !now[index]!.length) || now[index]!.some(person => traderKey(person) !== traderKey(row) || person.followed !== row.followed || (hidesName(person) && !hidesName(row))));
+  const lost = rows.some((row, index) => (row.address === null && misses(row, now[index]!)) || now[index]!.some(person => traderKey(person) !== traderKey(row) || person.followed !== row.followed || (hidesName(person) && !hidesName(row))));
   return lost ? [...new Set(rows.flatMap((row, index) => now[index]!.length ? now[index]! : row.address === null ? [] : [row]))] : rows;
+}
+
+/** Whether a trade of `row` is in none of `people`. */
+function misses(row: Person, people: readonly Person[]): boolean {
+  const ids = new Set(people.flatMap(({ trades }) => trades.map(({ id }) => id)));
+  return row.trades.some(({ id }) => !ids.has(id));
 }
 
 const hidesName = ({ trades }: Person) => trades.some(({ anonymous }) => anonymous);
