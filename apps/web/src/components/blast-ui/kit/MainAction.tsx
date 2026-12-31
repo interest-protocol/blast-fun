@@ -72,8 +72,8 @@ const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textCont
 
 /** A finger's middle may sit this far outside a button it still presses. */
 const EDGE_PX = 8;
-/** What a sheet or dialog is marked with while it leaves, and a part that is put away. */
-const LEAVING = "[data-closing], [data-closed], [data-ending-style], [inert]";
+/** What a sheet or dialog is marked with while it leaves, and a part that is put away. A dialog opened again before it was gone keeps `data-ending-style` for a frame. */
+const LEAVING = "[data-closing], [data-closed], [data-ending-style]:not([data-open]), [inert]";
 
 /** Whether a finger or mouse is on `place`. A page that is not drawn has no places to miss. */
 const isOn = ({ left, right, top, bottom, width }: DOMRect, { clientX, clientY }: PointerEvent) =>

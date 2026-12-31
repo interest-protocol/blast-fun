@@ -332,7 +332,12 @@ test("a release while the sheet closes sends nothing, whatever pressed", async (
     view.pause();
   }
   await view.press();
-  assert.deepEqual(view.ran, ["trade"], "open again, it trades");
+  assert.deepEqual(view.ran.splice(0), ["trade"], "open again, it trades");
+  view.pause();
+  sheet.setAttribute("data-ending-style", "");
+  sheet.setAttribute("data-open", "");
+  await view.press();
+  assert.deepEqual(view.ran, ["trade"], "opened again while it was leaving, before the last frame of its way out");
 });
 
 test("a press on a fix never places the order it uncovers, though another press began meanwhile", async (t) => {
