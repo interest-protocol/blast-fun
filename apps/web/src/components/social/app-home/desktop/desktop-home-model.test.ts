@@ -27,11 +27,9 @@ import {
   nextLaneChoice,
   laneFilterOf,
   moveTab,
-  passesTabFilter,
   portfolioCoinOf,
   shownRows,
   headerPress,
-  withRange,
   type HotkeyPress,
 } from "./desktop-home-model.ts";
 
@@ -216,9 +214,9 @@ test("a change to one filter keeps a market cap bound the trader did not edit", 
 });
 
 test("a lane's desktop filter and the phone's saved choice are the same filter", () => {
-  const graduated = laneChoiceOf("graduated", { mcMin: "5K", holders: 40, lastTrade: 3 });
-  assert.deepEqual(graduated, { rows: { mcMin: "5000", hold: "40", last: "180" }, known: false });
-  assert.deepEqual(laneFilterOf("graduated", graduated), { mcMin: "5K", holders: 40, lastTrade: 3 });
+  const graduated = laneChoiceOf("graduated", { age: 1440, mcMin: "5K", volume: 5000, liquidity: 10000, holders: 40, lastTrade: 3 });
+  assert.deepEqual(graduated, { rows: { mcMin: "5000", vol: "5000", liq: "10000", hold: "40", win: "1440", last: "180" }, known: false });
+  assert.deepEqual(laneFilterOf("graduated", graduated), { age: 1440, mcMin: "5K", volume: 5000, liquidity: 10000, holders: 40, lastTrade: 3 });
 
   const fresh = laneChoiceOf("new", { age: 10, verified: true, mcMax: "bad" });
   assert.deepEqual(fresh, { rows: { win: "10" }, known: true });
@@ -370,17 +368,6 @@ test("the header's buy pill reads the phone ticker's buy", () => {
   assert.equal(buy?.amount, "37.5 SUI");
   assert.equal(buy?.presale, true);
   assert.equal(desktopBuyOf({ ...{ id: "t2", who: { name: "b", avatar: null }, verb: "bought", amount: 1234.6, pay: "SUI", big: true, coin: { symbol: "S", name: "S", href: "/", logo: null } } })?.amount, "1,235 SUI");
-});
-
-test("a tab's Filters keep rows inside each set range; an unknown figure fails a set range", () => {
-  const filter = withRange(withRange(NO_TAB_FILTER, "mc", "min", "10K"), "vol", "max", "1M");
-  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "5000" }), true);
-  assert.equal(passesTabFilter(filter, { mc: "9999", vol: "5000" }), false);
-  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "2000000" }), false);
-  assert.equal(passesTabFilter(filter, { mc: null, vol: "5000" }), false);
-  // An end that does not read filters nothing; clearing a box drops it.
-  assert.equal(passesTabFilter(withRange(NO_TAB_FILTER, "mc", "min", "abc"), { mc: null }), true);
-  assert.deepEqual(withRange(filter, "mc", "min", "").ranges.mc, {});
 });
 
 test("a list grows by the board's step from each tab's first rows", () => {

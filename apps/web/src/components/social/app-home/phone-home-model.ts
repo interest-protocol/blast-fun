@@ -20,11 +20,11 @@ import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/ho
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { orderLabel, TRENDING_SORTS, trendingListOf, trendingSortOf, type RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
+import { trendingListOf, trendingSortOf, type RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
@@ -329,11 +329,4 @@ export function chipSort(sort: string): string {
  */
 export function viewSort(view: "list" | "grid", sort: string, headerSort: string | null = null): string {
   return view === "list" && headerSort !== null ? trendingSort(headerSort) : chipSort(sort);
-}
-
-/** The filter button's name: "New filters, set"; Trending says its sort. */
-export function filterLabel(tab: "launches" | "trending", on: boolean, lane: AppHomeColumn, sort: string): string {
-  if (tab === "launches") return `${LANE_WORD[lane]} filters${on ? ", set" : ""}`;
-  if (!on) return "Filters";
-  return `Filters: sorted by ${orderLabel(TRENDING_SORTS, trendingSortOf(sort))}`;
 }

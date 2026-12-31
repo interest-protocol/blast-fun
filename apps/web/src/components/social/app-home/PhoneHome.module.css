@@ -22,7 +22,7 @@
   --home-bar-top: calc(-1 * var(--home-lead));
   --home-strip-top: calc(-1 * var(--home-strip));
   --home-tabs-top: 0px;
-  --home-filters-top: -12rem;
+  --home-filters-top: -16rem;
   --home-tabs-fade: 1;
 }
 
@@ -129,3 +129,6 @@
 .screen .deferredRow { block-size:var(--launch-height); }
 
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
+
+/* Over a lane's rows, across the grid too. */
+.filtersOn { grid-column: 1 / -1; padding: 0 .25rem .5rem .5rem; }

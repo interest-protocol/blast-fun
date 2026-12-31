@@ -37,8 +37,12 @@ const WHOLE = new Intl.NumberFormat("en-US");
 const usd = (n: number, exact = false) => `$${exact ? WHOLE.format(n) : compactNumber(n)}`;
 const plus = (n: number, exact = false) => `${exact ? WHOLE.format(n) : compactNumber(n)}+`;
 const pct = (n: number) => `${n}%`;
-/** Minutes as "15m", or as hours when whole ("1h", "24h"). */
-const minutes = (n: number) => (n >= 60 && n % 60 === 0 ? `${n / 60}h` : `${n}m`);
+const DAY = 1440;
+/** Minutes as "15m", or as hours or days when whole ("1h", "24h", "7d"). */
+export function minutes(n: number): string {
+  if (n > DAY && n % DAY === 0) return `${n / DAY}d`;
+  return n >= 60 && n % 60 === 0 ? `${n / 60}h` : `${n}m`;
+}
 /** Seconds as "45s", or as minutes or hours when whole ("5m", "1h"). */
 const seconds = (n: number) => (n >= 60 && n % 60 === 0 ? minutes(n / 60) : `${n}s`);
 
@@ -69,12 +73,17 @@ export function chipOptions(row: LaneFilterGroup, values: readonly string[]): re
   return options;
 }
 
+/** Trending's age, over coins of every age. */
+export const TRENDING_AGE = group("age", "Launched within", [60, DAY, 7 * DAY, 30 * DAY], minutes);
+
 export const LANE_FILTERS: Readonly<Record<PhoneLane, LaneFilterSet>> = {
   new: {
     groups: [
-      group("win", "Launched within", [5, 15, 60, 1440], minutes),
+      group("win", "Launched within", [5, 15, 60, DAY], minutes),
       group("mcMin", "Market cap min", [5e3, 10e3, 25e3], usd),
       group("mcMax", "Market cap max", [10e3, 25e3, 50e3], usd),
+      group("vol", "Volume 24h min", [100, 1e3, 5e3], usd),
+      group("liq", "Liquidity min", [500, 1e3, 5e3], usd),
       group("hold", "Holders min", [10, 50, 100], plus),
       group("dev", "Dev holds max", [5, 10, 20], pct),
     ],
@@ -82,18 +91,22 @@ export const LANE_FILTERS: Readonly<Record<PhoneLane, LaneFilterSet>> = {
   graduating: {
     groups: [
       group("prog", "Bonding progress min", [50, 75, 90], pct),
+      group("win", "Launched within", [60, DAY, 7 * DAY], minutes),
       group("mcMin", "Market cap min", [20e3, 35e3, 45e3], usd),
       group("mcMax", "Market cap max", [40e3, 50e3], usd),
-      group("vol", "Volume 1h min", [1e3, 5e3, 10e3], usd),
+      group("vol", "Volume 24h min", [1e3, 5e3, 20e3], usd),
+      group("liq", "Liquidity min", [1e3, 5e3, 10e3], usd),
       group("hold", "Holders min", [100, 250, 500], plus),
       group("top10", "Top 10 hold max", [20, 30, 40], pct),
     ],
   },
   graduated: {
     groups: [
+      group("win", "Launched within", [DAY, 7 * DAY, 30 * DAY], minutes),
       group("mcMin", "Market cap min", [75e3, 100e3, 150e3], usd),
       group("mcMax", "Market cap max", [100e3, 150e3, 250e3], usd),
-      group("vol", "Volume 1h min", [2e3, 10e3, 25e3], usd),
+      group("vol", "Volume 24h min", [5e3, 25e3, 100e3], usd),
+      group("liq", "Liquidity min", [10e3, 50e3, 100e3], usd),
       group("hold", "Holders min", [500, 1000, 1500], plus),
       group("last", "Last trade within", [60, 300, 3600], seconds),
     ],

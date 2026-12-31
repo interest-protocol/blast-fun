@@ -1463,6 +1463,7 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-project-links-followed` | Project links, coin followed | both |
 | `coin-project-links-follow-retry` | Project links, followed coins failed to load | both |
 | `coin-follow-alone` | Follow on a coin with no share card or links | both |
+| `coin-follow-row` | Follow on a coin's row: to follow, followed, on its way | both |
 
 ### CoinNameForm
 
@@ -2209,6 +2210,17 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
 
+### FiltersOn
+
+[blocks/home/FiltersOn.tsx](blocks/home/FiltersOn.tsx) · examples [blocks/home/FiltersOn.example.tsx](blocks/home/FiltersOn.example.tsx) · `/dev/ui#blocks/home/FiltersOn`
+
+The filters a list has on, over its rows: a press turns one off.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `filters-on` | One filter on | both |
+| `filters-on-many` | Every filter on: they wrap | both |
+
 ### HeldNews
 
 [blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
@@ -2619,7 +2631,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, ranges and age, or a Launches lane's chip rows and Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |

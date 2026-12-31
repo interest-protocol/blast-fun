@@ -627,7 +627,7 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
 const THIN_CAP_FROM_USD = 100_000;
 
 /** The real money a seller can reach, zero included: the pool's, else the curve's from the feed, else from the read. Null while unknown. */
-function moneyBehind(row: AppHomeCoin, { health }: LiveFigures): number | null {
+export function moneyBehind(row: AppHomeCoin, { health }: LiveFigures): number | null {
   const pool = currentPoolLiquidity(row);
   if (pool) return Number(pool.usd);
   if (isDexMarket(row)) return null;

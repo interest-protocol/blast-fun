@@ -14,6 +14,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuRadioGroup, KitMenuRadioItem, KitMenuSeparator, KitMenuTrigger, KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
+import { FiltersOn, type FilterOn } from "../FiltersOn.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { COLUMN_WORD, isStage, LAUNCH_COLUMNS, type ColumnList, type LaunchColumn } from "../launch-columns.ts";
 import { StageIcon } from "../StageIcon.tsx";
@@ -26,7 +27,7 @@ import styles from "./DesktopLane.module.css";
  * the lane only draws and edits them.
  */
 export type DesktopLaneFilter = Readonly<{
-  /** Launched within, minutes: 5, 15, 60 or 1440 (New). */
+  /** Launched within, minutes. */
   age?: number;
   /** Market cap bounds as typed ("5K", "1.2M"); digits, a dot and K/M/B only. */
   mcMin?: string;
@@ -37,8 +38,10 @@ export type DesktopLaneFilter = Readonly<{
   devMax?: number;
   /** Bonding progress at least, percent (Graduating). */
   progress?: number;
-  /** Volume in the last hour at least, dollars. */
-  volume1h?: number;
+  /** Volume over 24 hours at least, dollars. */
+  volume?: number;
+  /** Liquidity at least, dollars. */
+  liquidity?: number;
   /** Top 10 holders' share at most, percent (Graduating). */
   top10Max?: number;
   /** Last trade within, minutes (Graduated). */
@@ -47,7 +50,7 @@ export type DesktopLaneFilter = Readonly<{
   verified?: boolean;
 }>;
 
-export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume1h" | "top10Max" | "lastTrade";
+export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume" | "liquidity" | "top10Max" | "lastTrade";
 type FilterGroup = Readonly<{ field: ChipField; label: string; options: readonly (readonly [number, string])[] }> | "marketCap";
 
 /** Each lane filters on what it is for, in the board's order. */
@@ -55,19 +58,25 @@ const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
   new: [
     { field: "age", label: "Launched within", options: [[5, "5m"], [15, "15m"], [60, "1h"], [1440, "24h"]] },
     "marketCap",
+    { field: "volume", label: "Volume 24h", options: [[100, "$100+"], [1000, "$1K+"], [5000, "$5K+"]] },
+    { field: "liquidity", label: "Liquidity", options: [[500, "$500+"], [1000, "$1K+"], [5000, "$5K+"]] },
     { field: "holders", label: "Holders", options: [[25, "25+"], [50, "50+"], [100, "100+"]] },
     { field: "devMax", label: "Dev max", options: [[5, "5%"], [10, "10%"], [20, "20%"]] },
   ],
   graduating: [
     { field: "progress", label: "Bonding progress", options: [[50, "50%+"], [75, "75%+"], [90, "90%+"]] },
+    { field: "age", label: "Launched within", options: [[60, "1h"], [1440, "24h"], [10080, "7d"]] },
     "marketCap",
-    { field: "volume1h", label: "Volume 1h", options: [[1000, "$1K+"], [5000, "$5K+"], [20000, "$20K+"]] },
+    { field: "volume", label: "Volume 24h", options: [[1000, "$1K+"], [5000, "$5K+"], [20000, "$20K+"]] },
+    { field: "liquidity", label: "Liquidity", options: [[1000, "$1K+"], [5000, "$5K+"], [10000, "$10K+"]] },
     { field: "holders", label: "Holders", options: [[50, "50+"], [100, "100+"], [250, "250+"]] },
     { field: "top10Max", label: "Top 10 max", options: [[20, "20%"], [30, "30%"], [50, "50%"]] },
   ],
   graduated: [
+    { field: "age", label: "Launched within", options: [[1440, "24h"], [10080, "7d"], [43200, "30d"]] },
     "marketCap",
-    { field: "volume1h", label: "Volume 1h", options: [[5000, "$5K+"], [25000, "$25K+"], [100000, "$100K+"]] },
+    { field: "volume", label: "Volume 24h", options: [[5000, "$5K+"], [25000, "$25K+"], [100000, "$100K+"]] },
+    { field: "liquidity", label: "Liquidity", options: [[10000, "$10K+"], [50000, "$50K+"], [100000, "$100K+"]] },
     { field: "holders", label: "Holders", options: [[250, "250+"], [500, "500+"], [1000, "1K+"]] },
     { field: "lastTrade", label: "Last trade", options: [[1, "1m"], [5, "5m"], [60, "1h"]] },
   ],
@@ -85,6 +94,8 @@ export type DesktopLaneProps = Readonly<{
   pick?: ColumnPick;
   /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`). */
   filters?: ReactNode;
+  /** Those that are on, under the title (`FiltersOn`). */
+  filtersOn?: readonly FilterOn[];
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
   empty: ReactNode;
@@ -124,7 +135,7 @@ function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: Launch
  * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The
  * filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, pick, filters, loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, pick, filters, filtersOn = [], loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
   const title = COLUMN_WORD[lane];
   const empty = Children.toArray(children).length === 0;
   return (
@@ -144,6 +155,7 @@ export function DesktopLane({ lane, pick, filters, loading = false, empty: empty
         <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>MCap · 24h</span>
         {filters}
       </div>
+      <FiltersOn className={styles.on} filters={filtersOn} />
       {notice}
       {empty && !loading ? (typeof emptyLine === "string" ? <HomeEmpty title={emptyLine} /> : emptyLine) : null}
       {children}
@@ -182,7 +194,7 @@ export function LaneFiltersPopover({ lane, filter, onFilterChange, hidden = [], 
         <KitPopoverTrigger render={place === "lane"
           ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><SlidersIcon /></IconButton>
           : <IconButton aria-label={label} className={kitSlots.filterButton} tone="matte" dot={on} title="Filters"><SlidersIcon /></IconButton>} />
-        <KitPopoverPopup aria-label={`Filters for ${title}`} className={kitSlots.lanePopup}>
+        <KitPopoverPopup aria-label={`Filters for ${title}`} className={clsx(kitSlots.lanePopup, styles.panel)}>
           <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
         </KitPopoverPopup>
       </KitPopover>

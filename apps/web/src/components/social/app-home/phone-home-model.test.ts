@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { chipSort, filterLabel, payAtoms, phoneWallet, positionsWorth, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, payAtoms, phoneWallet, positionsWorth, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
@@ -227,14 +227,6 @@ test("phone: a List header's sort has no chip, so the phone reads it as Trending
   assert.equal(viewSort("list", "gainers", "net"), "net", "the List ranks by its header");
   assert.equal(viewSort("list", "gainers", null), "gainers", "with no header sort the List shows the chip");
   assert.equal(viewSort("grid", "dev"), "trending", "an old saved header sort in the chip reads as Trending");
-  assert.equal(filterLabel("trending", true, "new", "net"), "Filters: sorted by Trending", "never an empty name");
-});
-
-test("filter button name says what is set", () => {
-  assert.equal(filterLabel("launches", false, "new", "trending"), "New filters");
-  assert.equal(filterLabel("launches", true, "graduated", "trending").endsWith(", set"), true);
-  assert.equal(filterLabel("trending", false, "new", "marketCap"), "Filters");
-  assert.match(filterLabel("trending", true, "new", "marketCap"), /^Filters: sorted by \S/);
 });
 
 test("quick buy sheet: the board's balances, hint, short line and receipt", () => {

@@ -20,6 +20,8 @@ import { ANY, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/h
 import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.tsx";
 import { PhoneCoinCard } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { PhoneCoinRow, type PhoneCoinRowProps } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx";
+import { FiltersOn } from "#web/components/blast-ui/blocks/home/FiltersOn.tsx";
+import { trendingRanges } from "#web/components/blast-ui/blocks/home/money-range.ts";
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
@@ -27,7 +29,7 @@ import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneL
 import { useScrollAway } from "#web/components/blast-ui/use-scroll-away.ts";
 import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
-import type { RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
+import { filterLabel, orderLabel, TRENDING_SORTS, trendingSortOf, type RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HeldNews } from "#web/components/blast-ui/blocks/home/HeldNews.tsx";
@@ -44,14 +46,15 @@ import { useFilteredLaunches } from "./use-filtered-launches";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, followingWindow, LANE_WORD, liveFigures, NO_CHOICE, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, followingWindow, LANE_WORD, liveFigures, NO_CHOICE, NO_TAB_FILTER, type LaneChoice, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow,
 } from "./app-home-model";
+import { ageRow, laneFiltersOn, passesTrendingFilter, trendingFiltersOn, withAge, withRange } from "./tab-filters";
 import { useTrendingFreshness } from "./use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameWrittenRow } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, positionsWorth, rankedListOf, rowBuy, rowSell, trendingRows,
+  chipSort, positionsWorth, rankedListOf, rowBuy, rowSell, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
 import { FeedLive, useFeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
@@ -351,6 +354,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     return {
       key: column,
       label: LANE_WORD[column],
+      top: <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(column, choices[column], (next) => home.setChoice(column, next))} />,
       empty: column === lane && rows?.length === 0 && status.current && !status.failed
         ? <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} /> : null,
       rows: rows?.length ? <RankMotion
@@ -396,7 +400,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   // figures hold their leader rather than take turns on numbers we cannot prove are arriving.
   return <FeedLive live={"laneReady" in live && live.laneReady}><PhoneScreen
     tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
-    filter={{ handle, "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
+    filter={{ handle, "aria-label": `${LANE_WORD[lane]} filters${on ? ", set" : ""}`, on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
@@ -449,20 +453,27 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
   const [sheet, setSheet] = useState(false);
   const sort = chipSort(home.sort);
   const ranked = rankedListOf(sort);
-  const on = !ranked && sort !== "trending";
+  const sorted = !ranked && sort !== "trending";
+  const filter = home.tabFilters.trending;
+  const setFilter = (next: TabFilter) => home.setTabFilter("trending", next);
+  const filtersOn = trendingFiltersOn(filter, shown, setFilter);
+  const on = sorted || filtersOn.length > 0;
   const list = { home, nowMs, trading, tap, balances, quickSell, tradeHistory, window: shown, sort };
   return <PhoneScreen
     tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
-    // Movers and Most holders have one order each, so there is nothing to choose.
-    filter={ranked ? null : { handle, "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
+    filter={{ handle, "aria-label": filterLabel({ sorted: sorted ? orderLabel(TRENDING_SORTS, trendingSortOf(sort)) : undefined, rangeOn: filtersOn.length > 0 }), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    filters={<TrendingBar {...bar} frame="phone" />}
+    filters={<TrendingBar {...bar} filtersOn={filtersOn} frame="phone" />}
     ticker={ticker}
     sheet={<PhoneFilterSheet handle={handle}
-      onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
-      open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
+      onOpenChange={setSheet} onSort={home.setSort}
+      onReset={on ? () => { setFilter(NO_TAB_FILTER); if (sorted) home.setSort("trending"); } : null}
+      onRow={(_, age) => setFilter(withAge(filter, age))}
+      ranges={{ list: trendingRanges(shown), values: filter.ranges, onChange: (id, end, text) => setFilter(withRange(filter, id, end, text)) }}
+      // Movers and Most holders have one order each.
+      open={sheet} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
     {personal ? <PersonalCoins key={JSON.stringify(own)} {...list} holdings={holdings} onAll={onAll} own={own} />
@@ -485,7 +496,7 @@ type TrendingListProps = Readonly<{
 
 /** Every trending coin: ten rows, ten more as the reader reaches the end; a new timeframe or order starts again at ten. */
 function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort, live }: TrendingListProps & Readonly<{ live: boolean }>) {
-  const order = `${window}:${sort}`;
+  const order = `${window}:${sort}:${JSON.stringify(home.tabFilters.trending.ranges)}`;
   const [more, setMore] = useState(() => initialListContent("home-phone-trending", { order, limit: HOME_PAGE_DEFAULT }));
   useListContent("home-phone-trending", more, setMore);
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
@@ -493,11 +504,13 @@ function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
   useTrendingFreshness(page);
   const { rows } = page;
   const { figuresOf, feedLive, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
+  const filter = home.tabFilters.trending;
+  const kept = page.entries.filter((row) => passesTrendingFilter(filter, row, figuresOf, nowMs));
+  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
   return <FeedLive live={feedLive}>
     <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(nowMs, page.promotionClock)}>
       <ListCard
-        settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
+        settledEmpty={page.data || page.shownRank ? <TrendingEmpty filtered={page.entries.length > 0} home={home} /> : null}
         empty={page.failed ? "Trending did not load" : null}
         figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
         rankGroup={order} read={page.listRead} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
@@ -531,14 +544,16 @@ function useListed(order: string) {
 /** Movers or Most holders over every coin. */
 function RankedList({ list, board, live, home, nowMs, trading, tap, balances, quickSell, tradeHistory, window }: TrendingListProps & Readonly<{ list: RankedListKey; board: BoardLanes | null; live: boolean }>) {
   const read = useRankedList(list, window, { live, trading, nowMs, tradeHistory, board });
-  const order = `${list}:${window}`;
+  const filter = home.tabFilters.trending;
+  const order = `${list}:${window}:${JSON.stringify(filter.ranges)}`;
   const { want, onMore } = useListed(order);
+  const rows = read.rows.filter((row) => passesTrendingFilter(filter, row, read.figuresOf, nowMs));
   return <FeedLive live={read.feedLive}>
     <ListCard
-      settledEmpty={<TrendingEmpty home={home} />} empty={read.failed ? `${read.name} did not load` : null}
+      settledEmpty={<TrendingEmpty filtered={read.rows.length > 0} home={home} />} empty={read.failed ? `${read.name} did not load` : null}
       figuresOf={read.figuresOf} observe={read.observe} heading={read.name} home={home} loading={read.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={read.pops}
-      rankGroup={order} read={{ whole: true, size: want }} rows={read.rows.slice(0, want)} trading={trading} window={window} balances={balances}
-      more={<ListEnd key={order} label="Loading more coins" more={read.rows.length > want} onMore={onMore} pending={false} shown={want} />}
+      rankGroup={order} read={{ whole: true, size: want }} rows={rows.slice(0, want)} trading={trading} window={window} balances={balances}
+      more={<ListEnd key={order} label="Loading more coins" more={rows.length > want} onMore={onMore} pending={false} shown={want} />}
     />
     <HomeRetry className={styles.retry} key={order} failed={read.failed} fetching={read.fetching} name={read.name} onRetry={read.refetch} waiting={read.waiting} />
   </FeedLive>;
@@ -554,17 +569,19 @@ const NO_LANES: readonly AppHomeColumn[] = [];
 /** Your own coins, live, in the picked order (Trending: the most traded first). */
 function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort }: TrendingListProps & Readonly<{ own: OwnFilters; holdings: Holdings; onAll: () => void }>) {
   const read = usePersonalRows(followingWindow(window), own, holdings);
-  const order = `${read.name}:${window}:${sort}`;
+  const filter = home.tabFilters.trending;
+  const order = `${read.name}:${window}:${sort}:${JSON.stringify(filter.ranges)}`;
   const { want, onMore } = useListed(order);
   const { figuresOf, feedLive, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs, tradeHistory });
   const figure = (row: AppHomeCoin, by: string) => followedFigure(row, figuresOf(row), by, window, nowMs);
   const ranked = rankedListOf(sort);
-  const ordered = ranked ? rankedBy(read.all, (row) => figure(row, ranked)) : followedOrder(read.all, sort, figure);
+  const kept = read.all.filter((row) => passesTrendingFilter(filter, row, figuresOf, nowMs));
+  const ordered = ranked ? rankedBy(kept, (row) => figure(row, ranked)) : followedOrder(kept, sort, figure);
   const why = read.state === "rows" || read.state === "loading" || read.state === "failed" ? null : read.state;
   return <FeedLive live={feedLive}>
     <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} unlisted={read.unlisted} />
     {why ? <PersonalListEmpty missing={read.missing} onAll={onAll} why={why} /> : <ListCard
-      settledEmpty={read.state === "rows" ? <TrendingEmpty home={home} /> : null}
+      settledEmpty={read.state === "rows" ? <TrendingEmpty filtered home={home} /> : null}
       empty={read.state === "failed" ? <PersonalListFailed name={read.name} error={read.error} /> : null}
       figuresOf={figuresOf} observe={observe} heading={read.name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
       rankGroup={`own:${read.callsign}:${order}`} read={{ whole: !read.pending, size: want }} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}

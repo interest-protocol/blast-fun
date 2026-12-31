@@ -29,20 +29,17 @@ import type { QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
-import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
+import type { LaneChoice, LiveFigures } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 import { swapMarketOf } from "../swap/swap-market-model.ts";
 import { kfmt } from "../wallet/wallet-model.ts";
 
-/**
- * The lane filters Home cannot apply yet: the Home read carries no dev share, no hour's volume and no
- * top-10 share. They stay out of the popover until it does.
- */
+/** The lane filters Home cannot apply yet: its read's filter takes no dev share and no top-10 share. They stay out of the popover until it does. */
 export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[]>> = {
   new: ["devMax"],
-  graduating: ["volume1h", "top10Max"],
-  graduated: ["volume1h"],
+  graduating: ["top10Max"],
+  graduated: [],
 };
 
 function chip(choice: LaneChoice, key: string): number | undefined {
@@ -58,12 +55,14 @@ export function laneFilterOf(column: AppHomeColumn, choice: LaneChoice): Desktop
   const mcMax = chip(choice, "mcMax");
   const last = chip(choice, "last");
   const filter: Record<string, unknown> = {
+    age: chip(choice, "win"),
+    volume: chip(choice, "vol"),
+    liquidity: chip(choice, "liq"),
     holders: chip(choice, "hold"),
     mcMin: mcMin === undefined ? undefined : capText(mcMin),
     mcMax: mcMax === undefined ? undefined : capText(mcMax),
   };
   filter.verified = choice.known || undefined;
-  if (column === "new") filter.age = chip(choice, "win");
   if (column === "graduating") filter.progress = chip(choice, "prog");
   if (column === "graduated") filter.lastTrade = last === undefined ? undefined : Math.max(1, Math.round(last / 60));
   return Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined)) as DesktopLaneFilter;
@@ -80,8 +79,10 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   };
   put("mcMin", capNumber(filter.mcMin));
   put("mcMax", capNumber(filter.mcMax));
+  put("vol", filter.volume);
+  put("liq", filter.liquidity);
   put("hold", filter.holders);
-  if (column === "new") put("win", filter.age);
+  put("win", filter.age);
   if (column === "graduating") put("prog", filter.progress);
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
   return { rows, known: filter.verified === true };
@@ -102,34 +103,6 @@ export function nextLaneChoice(column: AppHomeColumn, saved: LaneChoice, next: D
     if (bound !== undefined && !changed.includes(box)) rows[box] = bound;
   }
   return { ...chosen, rows };
-}
-
-/** One range's box after typing; an empty box drops its end. */
-export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {
-  const next = { ...filter.ranges[id] };
-  if (text) next[end] = text;
-  else delete next[end];
-  return { ...filter, ranges: { ...filter.ranges, [id]: next } };
-}
-
-/** A row's dollar figure for each range id ("mc", "vol"); null when the read does not know it. */
-export type RangeFigures = Readonly<Record<string, string | null>>;
-
-/**
- * Whether a row passes a tab's Filters: each range with a readable end keeps rows inside it, and a
- * row whose figure is unknown fails a set range. Ends that do not read ("abc") filter nothing.
- */
-export function passesTabFilter(filter: TabFilter, figures: RangeFigures): boolean {
-  for (const [id, ends] of Object.entries(filter.ranges)) {
-    const min = capNumber(ends.min);
-    const max = capNumber(ends.max);
-    if (min === null && max === null) continue;
-    const raw = figures[id];
-    const value = raw == null ? NaN : Number(raw);
-    if (!Number.isFinite(value)) return false;
-    if ((min !== null && value < min) || (max !== null && value > max)) return false;
-  }
-  return true;
 }
 
 /** A tab's list: the rows shown first, and how many each growth adds (the board's). */

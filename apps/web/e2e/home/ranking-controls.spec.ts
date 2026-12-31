@@ -141,6 +141,42 @@ test("phone: new coins wait behind a pill, so no Buy moves to another coin under
   await pill.waitFor({ state: "detached" });
 });
 
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: a filter that is on stands over its list and one press turns it off`, async (t) => {
+    const { page } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    if (frame === "desktop") await waitForDesktopToolbar(page);
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.searchParams.has("new_age_minutes")) asked.push(url.search);
+    });
+    const on = (list: string) => page.getByRole("tabpanel", { name: list }).getByRole("group", { name: "Filters that are on" });
+    await page.getByRole("button", { name: frame === "phone" ? /^New filters/ : /^Filters for New/ }).click();
+    const laneFilters = page.getByRole("dialog", { name: /Filters/ });
+    const picks = frame === "phone" ? [["Launched within", "24h"], ["Volume 24h min", "$1K"], ["Liquidity min", "$500"]] : [["Launched within", "24h"], ["Volume 24h", "$1K+"], ["Liquidity", "$500+"]];
+    for (const [group, chip] of picks) await laneFilters.getByLabel(group!, { exact: true }).getByText(chip!, { exact: true }).click();
+    await page.keyboard.press("Escape");
+    const lane = on(frame === "phone" ? "New" : "Launches").filter({ visible: true });
+    for (const label of ["Under 24h old", "Vol 24h $1K+", "Liq $500+"]) await lane.getByRole("button", { name: `${label}, turn off` }).waitFor();
+    await eventually(async () => asked.some((query) => /new_min_volume=1000/.test(query) && /new_min_liquidity=500/.test(query) && /new_age_minutes=1440/.test(query)), "the server filters by all three");
+    await lane.getByRole("button", { name: "Vol 24h $1K+, turn off" }).click();
+    await lane.getByRole("button", { name: "Vol 24h $1K+, turn off" }).waitFor({ state: "detached" });
+    await lane.getByRole("button", { name: "Liq $500+, turn off" }).waitFor();
+
+    await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    const panel = frame === "phone" ? page.locator("[data-home-filters]") : page.getByRole("tabpanel", { name: "Trending" });
+    const rows = page.getByRole("tabpanel", { name: "Trending" }).locator("[data-list-row]");
+    await rows.first().waitFor();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    const filters = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Filters", exact: true }) });
+    await filters.getByRole("group", { name: "Liquidity" }).getByLabel("Min", { exact: true }).fill("50K");
+    await page.keyboard.press("Escape");
+    await eventually(async () => await rows.count() === 1, "only the coin with a pool that deep");
+    await panel.getByRole("button", { name: "Liq $50K+, turn off" }).click();
+    await eventually(async () => await rows.count() > 1, "every coin is back");
+  });
+}
+
 test("phone: filters contain focus and keep an invalid range editable", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 640 });

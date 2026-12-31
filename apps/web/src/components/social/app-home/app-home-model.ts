@@ -59,13 +59,13 @@ export const FILTER_TABS = ["trending"] as const;
 export type FilterTab = (typeof FILTER_TABS)[number];
 
 /**
- * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap and
- * volume ranges (a Home read answers both). Anything else stored (the old Following tab's Verified
+ * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap, volume
+ * and liquidity ranges, and its age (the most minutes since a launch). Anything else stored (the old Following tab's Verified
  * switch included) is dropped when read, because a filter with no control behind it would empty
  * the list with no box or dot to show why.
  */
 const TAB_FILTER_RANGES: Readonly<Record<FilterTab, readonly string[]>> = {
-  trending: ["mc", "vol"],
+  trending: ["mc", "vol", "liq", "age"],
 };
 
 /** A tab's Filters as typed: its ranges by id (`TAB_FILTER_RANGES`), each end as typed ("10K", "1M"). */
@@ -149,13 +149,12 @@ export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
 
 /**
  * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop
- * lane popover writes the same keys. Dev share, an hour's volume and top-10 share are left out until
- * the Home read carries them.
+ * lane popover writes the same keys. Dev share and top-10 share are left out until the read filters by them.
  */
 export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = Object.freeze({
-  new: ["win", "mcMin", "mcMax", "hold"],
-  graduating: ["prog", "mcMin", "mcMax", "hold"],
-  graduated: ["mcMin", "mcMax", "hold", "last"],
+  new: ["win", "mcMin", "mcMax", "vol", "liq", "hold"],
+  graduating: ["prog", "win", "mcMin", "mcMax", "vol", "liq", "hold"],
+  graduated: ["win", "mcMin", "mcMax", "vol", "liq", "hold", "last"],
 });
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {

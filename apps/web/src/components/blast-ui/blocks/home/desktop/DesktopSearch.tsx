@@ -22,7 +22,7 @@ import { focusForTyping } from "../focus-for-typing.ts";
 import { capNumber } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import type { MoneyRange } from "../money-range.ts";
-import type { OrderOption } from "../trending-orders.ts";
+import { filterLabel, type OrderOption } from "../trending-orders.ts";
 import controls from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopSearch.module.css";
 import { useLandFocus } from "./land-focus.ts";
@@ -141,6 +141,8 @@ export type DesktopFilterPopoverProps<V extends string> = Readonly<{
   onRangeChange: (id: string, end: "min" | "max", text: string) => void;
   /** Trending's sort orders, at the top. */
   sort?: DesktopSortProps<V>;
+  /** Trending's age, under the ranges. */
+  age?: DesktopSortProps<string>;
   /** Clears every filter (and the sort); the popover closes. */
   onReset: () => void;
   open?: boolean;
@@ -149,12 +151,13 @@ export type DesktopFilterPopoverProps<V extends string> = Readonly<{
 
 /**
  * Home's Filters (`hm-flt`): the raised button with the pink dot while anything is set, and its
- * popover: Trending's sort chips, a Min and Max box per range, Reset and Apply. Ranges
+ * popover: Trending's sort chips, a Min and Max box per range, its age, Reset and Apply. Ranges
  * apply as typed; Apply only closes.
  */
-export function DesktopFilterPopover<V extends string>({ ranges, values, onRangeChange, sort, onReset, open, onOpenChange }: DesktopFilterPopoverProps<V>) {
+export function DesktopFilterPopover<V extends string>({ ranges, values, onRangeChange, sort, age, onReset, open, onOpenChange }: DesktopFilterPopoverProps<V>) {
   const id = useId();
-  const rangeOn = ranges.some(({ id: key }) => capNumber(values[key]?.min) !== null || capNumber(values[key]?.max) !== null);
+  const aged = age !== undefined && age.value !== age.options[0]?.value;
+  const rangeOn = aged || ranges.some(({ id: key }) => capNumber(values[key]?.min) !== null || capNumber(values[key]?.max) !== null);
   const sorted = sort && sort.value !== sort.options[0]?.value ? sort.options.find((option) => option.value === sort.value) : undefined;
   const label = filterLabel({ sorted: sorted?.label, rangeOn });
   const on = !!sorted || rangeOn;
@@ -187,6 +190,12 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
             <MoneyRangeField bounds={values[range.id]} key={range.id} range={range}
               onChange={(end, text) => onRangeChange(range.id, end, text)} />
           ))}
+          {age ? (
+            <div className="flt-g">
+              <span className={clsx("k-flabel", styles.soft)} id={`${id}-age`}>Launched within</span>
+              <ChipGroup aria-labelledby={`${id}-age`} className={kitSlots.trendingSort} options={age.options} value={age.value} onValueChange={age.onChange} />
+            </div>
+          ) : null}
           <div className="k-actions" ref={actions}>
             <KitButton className={kitSlots.amountTrigger} variant="text"
               onClick={() => {
@@ -204,12 +213,6 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
       </KitPopover>
     </div>
   );
-}
-
-/** The Filters button's spoken name, as the board words it. */
-function filterLabel({ sorted, rangeOn }: Readonly<{ sorted?: string; rangeOn: boolean }>): string {
-  const parts = [sorted ? `sorted by ${sorted}` : "", rangeOn ? "range set" : ""].filter(Boolean);
-  return parts.length ? `Filters: ${parts.join(", ")}` : "Filters";
 }
 
 /**

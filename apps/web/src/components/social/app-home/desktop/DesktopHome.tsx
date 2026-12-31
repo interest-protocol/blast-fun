@@ -28,6 +28,7 @@ import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/Des
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import { TRENDING_AGE } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { trendingRanges } from "#web/components/blast-ui/blocks/home/money-range.ts";
 import { TRENDING_SORTS, trendingSortOf, type TrendingSortKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
@@ -67,7 +68,8 @@ import { closeWallet, WalletHost } from "../wallet";
 import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
 import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
-import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS } from "./desktop-home-model";
+import { ageOf, trendingFiltersOn, withAge, withRange } from "../tab-filters";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { DesktopSide } from "./DesktopSide.tsx";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -300,7 +302,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                     */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
                   {tab === "launches" ? <LaunchesPanel personal={personal} portfolio={portfolio} signIn={signIn} streaming={streaming} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
-                    : <TrendingPanel {...ctx} {...listing("trending")} bar={bar} board={board} live={streaming} onAll={onAll} own={own} portfolio={portfolio}
+                    : <TrendingPanel {...ctx} {...listing("trending")} bar={{ ...bar, filtersOn: trendingFiltersOn(filters.trending, shown, (next) => setFilter("trending", next)) }} board={board} live={streaming} onAll={onAll} own={own} portfolio={portfolio}
                       tradeHistory={tradeHistory} view={home.view} />}
                   </div>
                 </div>}
@@ -411,8 +413,8 @@ function useTradedRefresh(): () => void {
 }
 
 /**
- * The tabs row's Filters. Trending: its sort, then market cap and volume ranges (Liquidity stays out:
- * no read carries it), over every coin or the followed ones. Launches' lanes have their own (`tabsRowFilters`).
+ * The tabs row's Filters. Trending: its sort, then market cap, volume and liquidity ranges and age, over
+ * every coin or the followed ones. Launches' lanes have their own (`tabsRowFilters`).
  */
 function TabFilters({ home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
   home: HomeController;
@@ -429,6 +431,7 @@ function TabFilters({ home, filter, onChange, timeframe, open, onOpenChange }: R
   // Movers and Most holders have one order each: there Reset clears the ranges and keeps the list.
   const ranked = rankedListOf(home.sort) !== null;
   return <DesktopFilterPopover<TrendingSortKey> {...shared} ranges={trendingRanges(timeframe)}
+    age={{ options: TRENDING_AGE.options, value: ageOf(filter), onChange: (next) => onChange(withAge(filter, next)) }}
     onReset={() => { onChange(NO_TAB_FILTER); if (!ranked) home.setSort("trending"); }}
     sort={ranked ? undefined : { options: TRENDING_SORTS, value: trendingSortOf(home.sort), onChange: home.setSort }} />;
 }

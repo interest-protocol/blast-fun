@@ -35,3 +35,9 @@ export function trendingListOf(sort: string): TrendingListKey {
 export function trendingSortOf(sort: string): TrendingSortKey {
   return TRENDING_SORTS.find((option) => option.value === sort)?.value ?? "trending";
 }
+
+/** The Filters button's spoken name over Trending. */
+export function filterLabel({ sorted, rangeOn }: Readonly<{ sorted?: string; rangeOn: boolean }>): string {
+  const parts = [sorted ? `sorted by ${sorted}` : "", rangeOn ? "range set" : ""].filter(Boolean);
+  return parts.length ? `Filters: ${parts.join(", ")}` : "Filters";
+}

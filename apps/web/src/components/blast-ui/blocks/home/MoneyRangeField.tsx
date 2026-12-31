@@ -6,7 +6,7 @@ import { Slider } from "@base-ui/react/slider";
 import { useId, useRef, useState, type Ref } from "react";
 
 import { FieldGroup, FieldInput } from "../../kit/Field.tsx";
-import { capNumber, exactRangeText, rangeInputText } from "./dollar-text.ts";
+import { capNumber, dollars, exactRangeText, rangeInputText, rangeText } from "./dollar-text.ts";
 import { boundedStep, type MoneyRange } from "./money-range.ts";
 import styles from "./MoneyRangeField.module.css";
 
@@ -15,8 +15,6 @@ type End = typeof ENDS[number];
 type Positions = readonly [number, number];
 type Bounds = Readonly<Partial<Record<End, string>>>;
 const STEPS = 300;
-
-const dollars = (amount: number) => `$${exactRangeText(amount)}`;
 
 /** Put more of the rail where smaller coins trade, while keeping both endpoints selectable. */
 function scale(low: number, high: number) {
@@ -35,13 +33,6 @@ function scale(low: number, high: number) {
       return Math.round(raw / roundingUnit) * roundingUnit;
     },
   };
-}
-
-function rangeLabel(min: number | null, max: number | null) {
-  if (min !== null && max !== null) return `${dollars(min)}–${dollars(max)}`;
-  if (min !== null) return `${dollars(min)}+`;
-  if (max !== null) return `Up to ${dollars(max)}`;
-  return "Any";
 }
 
 /** Preview the drag in place. Update the list on release or with either exact input. */
@@ -73,7 +64,7 @@ export function MoneyRangeField({ range, bounds, onChange, error, maxRef }: Read
     <div aria-labelledby={id} className={styles.range} role="group">
       <div className={styles.header}>
         <span className={styles.label} id={id}>{range.label}</span>
-        <span className={clsx("num", styles.value)}>{error ? null : rangeLabel(...amounts)}</span>
+        <span className={clsx("num", styles.value)}>{error ? null : rangeText(...amounts) ?? "Any"}</span>
       </div>
       <Slider.Root className={styles.slider} max={STEPS} thumbCollisionBehavior="none" value={preview?.positions ?? positions}
         onValueChange={(next, { activeThumbIndex }) => {

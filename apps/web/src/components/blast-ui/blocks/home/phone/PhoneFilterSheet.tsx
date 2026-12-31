@@ -11,7 +11,7 @@ import { type KitSheetHandle, KitSheet, KitSheetClose, KitSheetHeader, KitSheetP
 import { Switch } from "../../../kit/Switch.tsx";
 import { capRangeError, capNumber, exactRangeText } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
-import { MARKET_CAP_RANGE } from "../money-range.ts";
+import { MARKET_CAP_RANGE, type MoneyRange } from "../money-range.ts";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
 import { NextIcon, PlusIcon, ReplyIcon, TrendIcon } from "../../../Icons.tsx";
 import styles from "./PhoneFilterSheet.module.css";
@@ -36,7 +36,7 @@ export type PhoneFilterSheetProps = Readonly<{
   /** Trending's Sort by chips; null on the other lists. */
   sort?: PhoneFilterRow | null;
   onSort?: (value: string) => void;
-  /** A Launches lane's filter rows, from `LANE_FILTERS`, each with its chosen value. */
+  /** Rows of chips: a Launches lane's, from `LANE_FILTERS`, or Trending's age, each with its chosen value. */
   rows?: readonly PhoneFilterRow[];
   onRow?: (key: string, value: string) => void;
   /** A Launches lane's saved choices, with its market-cap amounts in whole dollars. */
@@ -44,6 +44,8 @@ export type PhoneFilterSheetProps = Readonly<{
     bounds: Readonly<Record<string, string>>;
     onChange: (bounds: Readonly<Record<string, string>>) => void;
   }>;
+  /** Trending's dollar ranges, each end as typed. */
+  ranges?: Readonly<{ list: readonly MoneyRange[]; values: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>>; onChange: (id: string, end: "min" | "max", text: string) => void }>;
   /** A Launches lane's verified-teams-only switch; null hides it. */
   verified?: PhoneFilterToggle | null;
   /** Clears this list's filters, then the sheet closes; null while none is set (Reset shows, disabled). */
@@ -62,10 +64,10 @@ function chips(options: readonly LaneFilterOption[]) {
 
 /**
  * The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's
- * sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
+ * sort, ranges and age, or a Launches lane's chip rows and Verified switch), Reset and Apply.
  * Every choice applies as it is picked; Apply closes the sheet.
  */
-export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, verified, onReset }: PhoneFilterSheetProps) {
+export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, ranges, verified, onReset }: PhoneFilterSheetProps) {
   const applyRef = useRef<HTMLButtonElement>(null);
   const maxRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -125,6 +127,8 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
                 marketCap.onChange(next);
               }
             }} /> : null}
+          {ranges?.list.map((range) => <MoneyRangeField bounds={ranges.values[range.id]} key={range.id} range={range}
+            onChange={(end, text) => ranges.onChange(range.id, end, text)} />)}
           {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (
             <div className="flt-g" key={row.key}>
               <span aria-hidden="true" className={clsx("k-flabel", styles.label)}><span>{row.label}</span></span>

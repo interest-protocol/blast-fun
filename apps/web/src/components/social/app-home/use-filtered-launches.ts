@@ -25,9 +25,11 @@ function launchFilter(column: AppHomeColumn, choice: LaneChoice): AppHomeLaneFil
   return {
     min_cap: number("mcMin"),
     max_cap: number("mcMax"),
+    min_volume: number("vol"),
+    min_liquidity: number("liq"),
     min_holders: number("hold"),
     verified: choice.known ? 1 : undefined,
-    age_minutes: column === "new" && age !== undefined ? Math.min(age, 10_080) : undefined,
+    age_minutes: age === undefined ? undefined : Math.min(age, 43_200),
     progress_bps: column === "graduating" && progress !== undefined ? Math.min(progress * 100, 10_001) : undefined,
     trade_seconds: column === "graduated" && last !== undefined ? Math.min(last, 86_400) : undefined,
   };

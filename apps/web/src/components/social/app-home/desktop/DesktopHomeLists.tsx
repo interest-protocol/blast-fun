@@ -22,6 +22,7 @@ import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { PreviewRisk } from "./PreviewRisk.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
+import { FiltersOn } from "#web/components/blast-ui/blocks/home/FiltersOn.tsx";
 import { DesktopLane, LaneFiltersPopover, type ColumnPick } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { COLUMN_WORD, isStage, type ColumnList, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
@@ -52,7 +53,7 @@ import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import { useCoinBuy, useQuickBuyState, type HomeController } from "../use-home-controller";
-import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
@@ -66,15 +67,11 @@ import { FollowingEmpty, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
 import type { LaunchSelection } from "../LaunchFilters";
 import { useFilteredLaunches } from "../use-filtered-launches";
 import { useFollowingColumn, usePositionsColumn } from "./use-column-list.ts";
+import { laneFiltersOn, passesTrendingFilter } from "../tab-filters";
 import styles from "./DesktopHome.module.css";
 
 /** A tab's Filters and how many times it has grown, which DesktopHome keeps per tab. */
 export type TabListing = Readonly<{ filter: TabFilter; presses: number; onMore: () => void }>;
-
-/** A row's dollar figures that the Filters' ranges read: market cap and volume in the list's window. */
-function rangeFigures(row: AppHomeCoin, figures: LiveFigures): RangeFigures {
-  return { mc: marketCapOf(row, figures), vol: figures.volume.usd };
-}
 
 /** What every list needs to draw a coin and buy it: one tap, or the buy dialog (`dialog`, Shift on the ⚡). */
 export type DesktopListContext = Readonly<{
@@ -426,6 +423,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
     const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
       <div className={clsx("gc-tabs", styles.laneSwitch)}>{laneSelector(lane, APP_HOME_COLUMNS)}</div>
+      <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(lane, home.choice(lane), (next) => home.setChoice(lane, next))} />
       {personal.notice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
@@ -475,6 +473,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
                   setFiltersOpen(opens ? column : null);
                 }}
                 open={filtersOpen === column} place="lane" />}
+              filtersOn={laneFiltersOn(column, home.choice(column), (next) => home.setChoice(column, next))}
               lane={column}
               pick={pick}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
@@ -597,7 +596,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   useTrendingFreshness(page);
   const { rows, entries } = page;
   const { figuresOf, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
+  const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf, ctx.nowMs));
   // The List's header sorts rank by the figure the column shows: a coin with none (no move
   // in this window, no stat yet) sorts last, and a column where no coin has one falls back to Trending.
   const figure = (row: (typeof kept)[number], by: string) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null;
@@ -655,7 +654,7 @@ function SortedCoins({ rows, want, group, source, figuresOf, pops, observe, labe
 function RankedCoins({ list, live, filter, presses, tradeHistory, ...props }: TrendingProps & Readonly<{ list: RankedListKey }>) {
   const read = useRankedList(list, props.window, { live, trading: props.trading, nowMs: props.nowMs, tradeHistory, board: props.board });
   const { figuresOf, pops, observe, name } = read;
-  const rows = read.rows.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
+  const rows = read.rows.filter((row) => passesTrendingFilter(filter, row, figuresOf, props.nowMs));
   return <>
     <SortedCoins {...props} figuresOf={figuresOf} pops={pops} observe={observe} rows={rows} want={shownRows("trending", presses)} group={[list, filter]} loading={read.loading}
       label={`${name}, ${SPOKEN_WINDOW[props.window]}`} empty={read.failed
@@ -668,7 +667,7 @@ function RankedCoins({ list, live, filter, presses, tradeHistory, ...props }: Tr
 function PersonalCoins({ own, portfolio, onAll, filter, presses, tradeHistory, ...props }: Omit<TrendingProps, "live"> & Readonly<{ own: OwnFilters; portfolio: Holdings; onAll: () => void }>) {
   const read = usePersonalRows(followingWindow(props.window), own, portfolio);
   const { figuresOf, pops, observe } = useRowFigures(read.all, { trending: true, window: props.window, nowMs: props.nowMs, tradeHistory });
-  const rows = read.all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
+  const rows = read.all.filter((row) => passesTrendingFilter(filter, row, figuresOf, props.nowMs));
   const why = read.state === "rows" || read.state === "loading" || read.state === "failed" ? null : read.state;
   return <>
     <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} unlisted={read.unlisted} />
@@ -753,13 +752,6 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   }
   return <CoinList observe={observe} motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup} read={read}
     rows={cards} view={view} />;
-}
-
-/** Whether a Trending entry passes the tab's Filters; a ranked-only entry has only its volume. */
-function passesTrendingFilter(filter: TabFilter, row: ReturnType<typeof useTrendingPage>["entries"][number], figuresOf: (coin: AppHomeCoin) => LiveFigures): boolean {
-  return "activity" in row
-    ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)))
-    : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null });
 }
 
 /**
