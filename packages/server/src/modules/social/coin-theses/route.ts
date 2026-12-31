@@ -241,8 +241,10 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       if (stamp.position !== "shared" || wallets.some((wallet) => linkedMs.get(wallet)! > postedMs)) return [];
       return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
     });
-    // Without it the theses show no position, never none at all.
-    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(database(), asked, hiddenKinds), new Map<string, PositionEvidence>());
+    // Without it the public list shows its theses with no position, never none at all. A reader's own answer fails instead:
+    // an empty one says that nobody shares anything with them.
+    const read = () => readPositionEvidence(database(), asked, hiddenKinds);
+    const evidence = holdingsFor ? await read() : await optionalSource("thesis_positions", read, new Map<string, PositionEvidence>());
     return new Map(asked.flatMap(({ thesis_id, wallets, stamp }) => {
       const seen = evidence.get(thesis_id);
       const position = seen ? thesisPositionOf(stamp, seen) : null;

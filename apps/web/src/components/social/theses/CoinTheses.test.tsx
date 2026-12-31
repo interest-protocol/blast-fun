@@ -46,7 +46,7 @@ function Counted({ coinType }: Readonly<{ coinType: string }>) {
 
 /** The Theses tab over the app's own query client and these answers; a holder who may post unless a test says otherwise. */
 async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false, counted = false, coinType = LISTED_COIN } = {}) {
-  const routes: Routes = { theses: { body: thesisFeed() }, following: { body: thesisFeed([]) }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, holdings: { body: { holdings: {} } }, turn: { body: { next_at_ms: null } }, ...given };
+  const routes: Routes = { theses: { body: thesisFeed() }, following: { body: thesisFeed([]) }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, holdings: refused("read_forbidden", 403), turn: { body: { next_at_ms: null } }, ...given };
   const requests: string[] = [];
   const bodies: unknown[] = [];
   const reads: URL[] = [];
@@ -224,16 +224,36 @@ test("what an author has and made is its own request, for the theses on screen t
   assert.equal(rowsOf(container).filter((row) => /Their position now/.test(text(row))).length, 2, "one who shares nothing has none");
   const [asked] = reads.filter((url) => url.pathname.endsWith("/holdings"));
   assert.deepEqual(asked!.searchParams.get("theses")!.split(",").toSorted(), THESES.filter(({ position }) => position).map(({ thesis_id }) => thesis_id).toSorted());
-  // The next answer no longer has one of them: they went private, or blocked the viewer.
+  // The next answer no longer has them: they went private, or blocked the viewer. The list everybody shares still does.
   routes.holdings = { body: { holdings: {} } };
   await act(() => client.refetchQueries());
   await waitFor(() => !/Their position now/.test(text(container)), "neither has one");
+  assert.doesNotMatch(text(container), /Still holds|Added|Sold|No longer holds/);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
   assert.equal(count("holdings"), 2);
+});
+
+test("a list the viewer comes back to does not bring back what a newer answer took away", async (t) => {
+  const [mika] = THESES;
+  const { container, routes } = await tab(t, { holdings: { body: { holdings: { [mika!.thesis_id]: { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 } } } } });
+  const press = (name: string) => act(async () => [...container.querySelectorAll<HTMLElement>('[role=group][aria-label="Filter theses"] :is([role=radio], button)')].find((entry) => text(entry) === name)!.click());
+  await waitFor(() => /Their position now/.test(text(container)), "the bag under Top");
+  routes.theses = { body: thesisFeed(THESES.slice(0, 2)) };
+  routes.holdings = { body: { holdings: {} } };
+  await press("Newest");
+  await waitFor(() => rowsOf(container).length === 2 && !/Their position now/.test(text(container)), "they stopped sharing");
+  let drawn = "";
+  const watch = new window.MutationObserver(() => { drawn += text(container); });
+  watch.observe(container, { childList: true, subtree: true, characterData: true });
+  await press("Top");
+  await waitFor(() => rowsOf(container).length === THESES.length, "Top again");
+  watch.disconnect();
+  assert.doesNotMatch(drawn, /Their position now/);
 });
 
 test("a position and a profit nobody has confirmed for six minutes go", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
-  const holdings = { [THESES[0]!.thesis_id]: { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 } };
+  const holdings = Object.fromEntries(THESES.slice(0, 2).map(({ thesis_id }) => [thesis_id, { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 }]));
   const { container, routes, client } = await tab(t, { holdings: { body: { holdings } } });
   await waitFor(() => /Their position now/.test(text(rowsOf(container)[0])), "the first one's bag");
   assert.match(text(rowsOf(container)[1]), /Added 38%/);
