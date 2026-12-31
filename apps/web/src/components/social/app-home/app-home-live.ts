@@ -110,6 +110,8 @@ export type LiveWindow = Readonly<{
   priced?: true;
   /** When a block with only the price change set `changeBps`; `atMs` stays the volume's time. */
   changeAtMs?: number;
+  /** The server called the window's volume unknown at `atMs`, so no older one answers for it. */
+  noTotal?: true;
   /** The stream had this window and said at `atMs` that it no longer knows it, so nothing older answers for it. */
   withdrawn?: true;
 }>;
@@ -124,7 +126,9 @@ export type LiveStat = Readonly<{
   marketCapUsd: string | null;
   /** When the market cap was observed, once a later frame came without one; else `atMs`. */
   capAtMs?: number;
-  /** A lane's market cap: the server keeps the last one under a newer frame's time, so nobody knows how old it is. */
+  /** The lane dates each figure (`HomeLaneStat.at`): one of the same moment as a read's stands. */
+  dated?: true;
+  /** A lane's market cap from a server that doesn't date it: it keeps the last one under a newer frame's time, so nobody knows how old it is. */
   capUndated?: true;
   /** The stream had a market cap and no longer knows it, so an older one does not stand in. */
   capGone?: true;
@@ -475,6 +479,10 @@ const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || sta
 // A later market-only frame must not advance retained volume. A lane can
 // also carry a dated daily total from before its most recent price.
 function laneWindowTimes(stat: HomeLaneStat, window: HomeTrendingWindow) {
+  if (stat.at && window !== "1m") {
+    const atMs = stat.at[window] ?? stat.t;
+    return { atMs, ...(window === "24h" && { changeAtMs: stat.at.c ?? stat.t }), ...(atMs > 0 && stat.w[window]?.[0] === null && { noTotal: true as const }) };
+  }
   if (window === "24h" && stat.dv && stat.dv[3] < stat.t) return { atMs: stat.dv[3], changeAtMs: stat.t };
   return { atMs: stat.t };
 }
@@ -510,7 +518,14 @@ function laneTapeTrades(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, 
   return tapeTrades;
 }
 
-const laneCap = ({ m, gone }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capGone" | "capUndated"> => gone ? { marketCapUsd: null, capGone: true } : { marketCapUsd: m, ...(m !== null && { capUndated: true }) };
+/** A lane's market cap and day's move, with their times where the server says them. */
+function laneMarket({ at, c, gone, m, t }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capAtMs" | "capGone" | "capUndated" | "changeBps" | "changeAtMs" | "dated"> {
+  if (at) {
+    const capAtMs = at.m ?? t;
+    return { marketCapUsd: m, capAtMs, ...(m === null && capAtMs > 0 && { capGone: true }), changeBps: c, changeAtMs: at.c ?? t, dated: true };
+  }
+  return gone ? { marketCapUsd: null, capGone: true, changeBps: c } : { marketCapUsd: m, ...(m !== null && { capUndated: true }), changeBps: c };
+}
 
 /** An indexed lane snapshot can carry dated observations even before the first live price. */
 export function laneStat(stat: HomeLaneStat): LiveStat | null {
@@ -525,7 +540,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
   const recentVolume = stat.rv && { usd: stat.rv[0], complete: stat.rv[1], checkpoint: stat.rv[2], atMs: stat.rv[3] };
   const tapeTrades = laneTapeTrades(stat);
   const market = marketLive
-    ? { atMs: stat.t, lifecycle: stat.l, ...laneCap(stat), changeBps: stat.c, progressBps: stat.p }
+    ? { atMs: stat.t, lifecycle: stat.l, ...laneMarket(stat), progressBps: stat.p }
     : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
   return {
     checkpoint: stat.k, ...market, holders: marketLive || stat.ht !== undefined ? stat.h : null, holdersAtMs: stat.ht ?? null, windows,
@@ -694,6 +709,16 @@ function missedTarget({ lifecycle, sale }: AppHomeCoin, nowMs: number): boolean 
 }
 
 /**
+ * A lane row's dollars in the window. A stat from the lanes' own read (`k` 0) never streams its window, so the row carries
+ * them: null when that read can't sum them, or when a stream that dates its figures can't.
+ */
+function laneVolume({ at, k, w }: HomeLaneStat, window: HomeWindow): Readonly<{ volume_usd: string; dex_volume?: Omit<NonNullable<AppHomeCoin["dex_volume"]>, "venues"> }> {
+  const volume = w[window]?.[0];
+  if (volume === null && (k === 0 || at !== undefined)) return { volume_usd: "0.00", dex_volume: { usd: null, usd_complete: false } };
+  return { volume_usd: volume ?? "0.00", ...(k === 0 && Number(volume) > 0 && { dex_volume: { usd: volume!, usd_complete: true } }) };
+}
+
+/**
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
  * The lane carries the read's `hot` as `f`; a coin without it wears no flame until the next board read decides.
@@ -710,8 +735,6 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
   const sale = laneSale(coin);
   // A raising presale without its raise (a relay older than `r` sent it) waits for the read too.
   if (coin.sale && coin.x !== "migrated" && !sale) return null;
-  const volume = s.w[window]?.[0];
-  const volumeUsd = volume ?? "0.00";
   return {
     presale_id: coin.sale ?? null, coin_type: coin.coin, symbol: coin.sym, name: coin.name, icon_url: coin.icon ?? null,
     ...(coin.v ? { verified_team: true } : {}),
@@ -722,10 +745,8 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     graduated_ms: coin.g ?? null, quote,
     price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: s.ht ?? null, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: 0, to_ms: 0, ...NO_ACTIVITY },
-    // A stat from the lanes' own read (`k` 0) never streams its window, so the row carries its dollars: null when that read can't sum them.
-    ...(s.k === 0 && (volume === null || Number(volumeUsd) > 0) && { dex_volume: { usd: volume, usd_complete: volume !== null } }),
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale, top_holders: { holders: [], share_bps: null },
-    market_cap_usd: s.m, volume_usd: volumeUsd, last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
+    market_cap_usd: s.m, ...laneVolume(s, window), last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
     links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
   } as AppHomeCoin;
 }

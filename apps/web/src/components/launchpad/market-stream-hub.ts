@@ -179,7 +179,7 @@ type TapeAssembly = CoinTape & Readonly<{ checkpoint: number; nextPart: number }
 type Connection = {
   pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: StreamPrices; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: Pick<HomeRankSnapshot, "kind" | "revision">; rankSnapshot?: HomeRankSnapshot;
-  homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; homeLaneHolderBaselineSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
+  homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; homeLaneTimesSupported?: boolean; homeLaneHolderBaselineSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
   homeLaneRecentVolumeSupported?: boolean;
   homeLaneRowStatsSupported?: boolean;
   homeLaneTraderStatsSupported?: boolean;
@@ -1616,6 +1616,7 @@ export class MarketStreamHub {
     connection.homeLanesSupported = false;
     connection.homeLaneUpstream = false;
     connection.homeLaneMetricsSupported = false;
+    connection.homeLaneTimesSupported = false;
     connection.homeLaneHolderBaselineSupported = false;
     connection.homeLaneRecentVolumeSupported = false;
     connection.homeLaneRowStatsSupported = false;
@@ -1887,6 +1888,7 @@ export class MarketStreamHub {
           connection.homeLanesSupported = hint.home_lanes === true;
           connection.homeLaneUpstream = hint.home_lane_upstream === true;
           connection.homeLaneMetricsSupported = connection.homeLanesSupported && hint.home_lane_metrics === true;
+          connection.homeLaneTimesSupported = hint.home_lane_times === true;
           connection.homeLaneHolderBaselineSupported = hint.home_lane_holder_baseline === true;
           connection.homeLaneRecentVolumeSupported = hint.home_lane_recent_volume === true;
           connection.homeLaneRowStatsSupported = hint.home_lane_row_stats === true;
@@ -2402,6 +2404,7 @@ function laneFlags(connection: Connection, next: Topics): Record<string, true> {
   if (!next.homeLanes?.length) return {};
   return {
     ...(connection.homeLaneMetricsSupported ? { home_lane_metrics: true } : {}),
+    ...(connection.homeLaneTimesSupported ? { home_lane_times: true } : {}),
     ...(connection.homeLaneHolderBaselineSupported ? { home_lane_holder_baseline: true } : {}),
     ...(connection.homeLaneRecentVolumeSupported ? { home_lane_recent_volume: true } : {}),
     ...(connection.homeLaneRowStatsSupported ? { home_lane_row_stats: true } : {}),

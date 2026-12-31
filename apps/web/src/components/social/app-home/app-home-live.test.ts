@@ -144,6 +144,39 @@ test("a cap and a move the server takes back leave the row, and the board's olde
   assert.deepEqual([shown(lost, "24h"), shown(lost, "1h")], [[null, null], [null, null]]);
 });
 
+test("a lane that dates each figure: only a newer one takes a figure's place, and an unknown one stays unknown", async () => {
+  const { liveFigures } = await import("./app-home-model.ts");
+  const { applyHomeLaneFrame, EMPTY_HOME_LANE } = await import("@blast/core/modules/social/contracts/home-lanes.ts");
+  const READ = NOW - 9_000;
+  const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: READ, bought: [{ usd: "50.00", usd_complete: true, atoms: "1" }], sold: [], committed: [] }, price_usd: "7", market_cap_usd: "77.00", change_24h_bps: 200, price_as_of_ms: READ };
+  const dated = (over: Partial<HomeLaneStat>) => laneCoin(1, 0, { s: stat({ w: { "24h": ["42.00", 350], "5m": ["2.00", null] }, at: {}, ...over }) });
+  const open = (first: Partial<HomeLaneStat>, ...later: readonly Partial<HomeLaneStat>[]) => {
+    const frames = [{ part: [0, 1], add: [dated(first)], order: view([dated(first)]).order }, ...later.map((over) => ({ stat: [{ ...dated(over).s, i: 0 }] }))];
+    const state = frames.reduce((held, body, seq) => applyHomeLaneFrame(held, { lane: "new", seq, ...body } as never)!, EMPTY_HOME_LANE);
+    return laneStats({ new: state.view! }).get(statKey(row.coin_type))!;
+  };
+  const shown = (...stats: Parameters<typeof open>) => {
+    const { marketCapUsd, changeBps, volume } = liveFigures(row as never, { stat: open(...stats), window: "24h", nowMs: NOW });
+    return [marketCapUsd, changeBps, volume.usd];
+  };
+  assert.deepEqual(shown({}), ["9000.00", 350, "42.00"]);
+  assert.deepEqual(shown({ at: { m: READ - 1, c: READ - 1, "24h": READ - 1 } }), ["77.00", 200, "50"], "older ones under a newer time");
+  assert.deepEqual(shown({ m: null, c: null, w: { "24h": [null, null] } }), [null, null, null]);
+  assert.deepEqual(shown({ m: null, c: null, w: { "24h": [null, null] }, at: { m: READ, c: READ, "24h": READ } }), [null, null, null], "of the same moment, the stream's word");
+  assert.deepEqual(shown({ m: null, c: null, w: { "24h": [null, null] }, at: { m: 0, c: 0, "24h": 0 } }), ["77.00", 200, "50"], "never said");
+  // An open tab ends where one that joins now starts, also when the last stat's newest figure is older.
+  const last = { k: 101, t: NOW - 5, m: null, c: null, w: { "24h": [null, null] }, at: { m: NOW - 7 } } satisfies Partial<HomeLaneStat>;
+  assert.deepEqual(open({}, last), open(last));
+  // News of the 5 minutes leaves the day's total and its time alone.
+  const { windows } = open({}, { k: 101, t: NOW + 50, w: { "24h": ["42.00", 350], "5m": ["3.00", null] }, at: { m: NOW, c: NOW, "24h": NOW } });
+  assert.deepEqual([windows["24h"]?.atMs, windows["5m"]?.atMs, windows["5m"]?.volumeUsd], [NOW, NOW + 50, "3.00"]);
+});
+
+test("a dated lane row whose window can't be summed says so, not $0", () => {
+  const volume = (w: HomeLaneStat["w"]) => liveFigures(laneRowOf(laneCoin(1, 0, { s: stat({ w, at: {} }) }), "24h")!, { window: "24h", nowMs: NOW, stat: laneStat(stat({ w, at: {} }))! }).volume.usd;
+  assert.deepEqual([volume({ "24h": [null, 5] }), volume({ "24h": ["42.00", 5] })], [null, "42.00"]);
+});
+
 test("a cap and a move of different trades: the move is measured again at the cap's price, from inside the day alone", () => {
   const DAY = 86_400_000;
   const inputs = { total_supply: null, circulating_supply: "1000000000", open_1h_usd: null, open_24h_usd: "70", baselines_until_ms: NOW + 60_000 };

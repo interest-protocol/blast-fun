@@ -101,6 +101,11 @@ export const homeLaneStatSchema = z.object({
    */
   wu: z.object({ "1m": ms, "5m": ms }).partial().optional(),
   a: ms.optional(),
+  /**
+   * When `m`, `c` and each window's volume were observed, for a tab that asked (`home_lane_times`): one it leaves out is
+   * of `t`, and 0 is a figure nobody dated or named. An empty figure with a time is unknown since then.
+   */
+  at: z.object({ m: ms, c: ms, "5m": ms, "1h": ms, "6h": ms, "24h": ms }).partial().optional(),
   /** Checkpoint time at which this holder count was observed. */
   ht: ms.optional(),
   /** Checkpoint of the holder observation, carried with its time. */
@@ -654,6 +659,22 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     }
     return ringed(kept);
   }
+  return next.at ? withDatedStat(current, next) : withNewerStat(current, next);
+}
+
+/** A lane's next stat for a coin it holds. Dated ones come in order, whatever the time of the newest figure in them. */
+const nextStat = (held: HomeLaneStat, stat: HomeLaneStat) => stat.at ? withDatedStat(held, stat) : mergeHomeLaneStat(held, stat);
+
+/** A stat with each figure's time is the server's whole word on them, so nothing the tab held stands in. */
+function withDatedStat(current: HomeLaneStat, next: HomeLaneStat): HomeLaneStat {
+  const { m, c, w, at, k, t } = next;
+  const stat = { ...withNewerStat(current, next), k, t, m, c, w, at, ...(next.wu && { wu: next.wu }) };
+  if (!next.wu) delete stat.wu;
+  delete stat.gone;
+  return stat;
+}
+
+function withNewerStat(current: HomeLaneStat, next: HomeLaneStat): HomeLaneStat {
   const l = later(current.l, next.l);
   const { w, wu } = mergedWindows(current, next);
   // A curve snapshot dates the counts independently of the market checkpoint.
@@ -947,7 +968,7 @@ export function applyHomeLaneFrame(state: HomeLaneState, frame: HomeLaneFrame): 
   for (const coin of frame.add ?? []) coins.set(coin.i, replacedCoin(coins.get(coin.i), coin));
   for (const { i, ...stat } of frame.stat ?? []) {
     const coin = coins.get(i);
-    if (coin) coins.set(i, { ...coin, s: mergeHomeLaneStat(coin.s, stat) });
+    if (coin) coins.set(i, { ...coin, s: nextStat(coin.s, stat) });
   }
   return { view: { coins, order: frame.order ?? view.order, seq: frame.seq }, pending: state.pending };
 }
