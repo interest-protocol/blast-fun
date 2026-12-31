@@ -38,8 +38,7 @@ type Among = Readonly<{ list: PadAmong; path: (typeof FOLLOWING_PAD_PATHS)[PadAm
 /**
  * The one place every list of people passes on its way out: whoever keeps their portfolio to themselves is in it with
  * their plain trades alone. The ranking's own `wallet` row is the caller's, or that of someone in the list who shares.
- * A block changes nothing here, on purpose: who shares, shares with everyone, also signed out. Whether one hides people
- * is a rule for all of Blast that is still to be made.
+ * Somebody who blocked the caller, or whom the caller blocked, is not among the wallets at all (`readFollowedWallets`).
  */
 function asShared(list: PadAmong, answered: PadLedgerPage, wallets: readonly ListedWallet[], own: readonly string[]): PadLedgerPage {
   const sharing = new Set(wallets.filter(({ shares }) => shares).map(({ address }) => address));

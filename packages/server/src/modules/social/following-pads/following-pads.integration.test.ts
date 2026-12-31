@@ -142,6 +142,17 @@ test("two people and a guest each get their own lists of a coin, and no trace of
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [idOf("cat")]);
     assert.deepEqual((await get("trades", "ann", "?label=whale")).body.trades.map(({ held, realized_usd: made }: { held: string; realized_usd: string }) => [held, made]), [["70", "5"]]);
 
+    // A block, by either of the two, ends all of it, though Ann's follow is still there. Blocked people are not told.
+    for (const [blocker, blocked] of [["cat", "ann"], ["ann", "cat"]] as const) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [idOf(blocker), idOf(blocked)]);
+      const sent = blast.bodies.length;
+      for (const list of ["trades", "holders", "traders"] as const) assert.deepEqual((await get(list, "ann")).body[list], [], `${blocker} blocked ${blocked}: ${list}`);
+      assert.deepEqual([await rowOf("ann", "cat"), blast.bodies.length], [null, sent], "nobody is asked about");
+      assert.equal((await get("traders", "bob")).body.traders.length, 1, "other people's lists stay");
+      await admin.query("DELETE FROM social_account_blocks");
+    }
+    assert.equal((await get("trades", "ann")).body.trades.length, 1);
+
     // The public ranking is one read for everybody, and one with a wallet's own row is nobody else's.
     const market = createMarketRoutes({ limiter: null, upstream: () => upstream });
     const ranking = async (query = "") => {
