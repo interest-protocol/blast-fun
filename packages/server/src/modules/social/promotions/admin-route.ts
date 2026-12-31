@@ -15,7 +15,7 @@ import {
   startPromotionRefund,
   type PromotedOrders,
 } from "./orders.ts";
-import { refundPayment } from "./refund-payment.ts";
+import { refundPayment, refundProblem } from "./refund-payment.ts";
 
 /**
  * The operator's view of paid promotions, and two remedies: taking a promotion
@@ -133,14 +133,8 @@ async function recordRefund(pool: Pool, body: z.output<typeof refundSentSchema>,
   const { promotion_id: id, digest } = body;
   const owed = await withTransaction(pool, (transaction) => readPromotionRefund(transaction.forModule("launchpad-promoted"), id), { label: "admin.promotion_refund_owed" });
   if (!owed) return invalid("Nothing changed. That refund was never started: start it first, and send no money before.");
-  const payment = owed.recorded === digest ? "paid" : await paid(digest, owed);
-  if (payment === "unknown") {
-    return publicJson(
-      { error: { code: "REFUND_UNCONFIRMED", message: "Nothing changed. Sui doesn't show that transaction, or can't be read now. Don't send the money again: check the id, and try once more in a minute." } },
-      { status: 503, headers: HEADERS },
-    );
-  }
-  if (payment === "not_paid") return invalid("Nothing changed. That transaction didn't pay the buyer back: it failed, is older than the order, was sent by the buyer, or paid them less than they are owed in that coin.");
+  const problem = await refundProblem(digest, owed, paid);
+  if (problem) return publicJson({ error: { code: problem.code, message: problem.message } }, { status: problem.status, headers: HEADERS });
   const sent = await withTransaction(pool, (transaction) => recordPromotionRefund(transaction.forModule("launchpad-promoted"), { id, digest, now }), { label: "admin.promotion_refund_sent" });
   if (!sent) return invalid("Nothing changed. That transaction is already recorded for another order's refund.");
   refundMetric(body.action, sent, { digest, ...(owed.recorded && owed.recorded !== digest ? { replaced: owed.recorded } : {}) });

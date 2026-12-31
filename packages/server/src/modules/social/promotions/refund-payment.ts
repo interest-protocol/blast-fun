@@ -27,3 +27,19 @@ export async function refundPayment(digest: string, owed: RefundOwed, lookup: Tr
     .reduce((sum, { amount }) => sum + BigInt(amount), 0n);
   return received >= owed.amount ? "paid" : "not_paid";
 }
+
+/** Why a transaction can't be recorded as an order's refund, for the operator to read. Null when it can. */
+export async function refundProblem(
+  digest: string,
+  owed: RefundOwed & Readonly<{ recorded: string | null }>,
+  paid: typeof refundPayment,
+): Promise<Readonly<{ status: 400 | 503; code: string; message: string }> | null> {
+  switch (owed.recorded === digest ? "paid" : await paid(digest, owed)) {
+    case "paid":
+      return null;
+    case "unknown":
+      return { status: 503, code: "REFUND_UNCONFIRMED", message: "Nothing changed. Sui doesn't show that transaction, or can't be read now. Don't send the money again: check the id, and try once more in a minute." };
+    case "not_paid":
+      return { status: 400, code: "REFUND_NOT_PAID", message: "Nothing changed. That transaction didn't pay the buyer back: it failed, is older than the order, was sent by the buyer, or paid them less than they are owed in that coin." };
+  }
+}
