@@ -3,6 +3,7 @@
 import { useContext, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
+import { coreCoin, countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { fetchHomeThread } from "../coin-home/home-client.ts";
@@ -14,6 +15,8 @@ import { POOL_TRADES_LOOKBACK } from "../coins/indexed-pool-live.ts";
 import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/coin/pool-traders.ts";
 import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { WorkspaceDataUnavailable } from "#web/components/social/blast-mode/workspace/live-read.ts";
+import { shouldRetry } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -73,11 +76,16 @@ function IndexedTheses({ coinType, symbol, dev }: Readonly<{ coinType: string; s
     older={(under) => <HolderThesesView coinType={coinType} read={read} after={under?.after} empty={under && "No theses yet"} />} />;
 }
 
+/** A listed coin whose holders nobody counts (SUI and other majors) has none to read. Any other coin's missing holders are a failure. */
+const holdersNotCounted = (coinType: string, error: unknown) =>
+  error instanceof WorkspaceDataUnavailable && coreCoin(coinType) !== undefined && !countsHolders(coinType);
+
 function useHolderTheses(coinType: string) {
   return useQuery({
     queryKey: [...queryKeys.home.all, "holder-theses", coinType],
     queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { why: true, limit: HOME_HOLDERS_MAX }),
     staleTime: 30_000,
+    retry: (failures, error) => !holdersNotCounted(coinType, error) && shouldRetry(failures, error),
   }, useAppQueryClient());
 }
 
@@ -95,13 +103,18 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   after?: boolean;
   empty?: string;
 }>) {
+  const none = <EmptyState title={empty ?? "No holder theses yet"} />;
   if (read.data?.coin_type !== coinType) {
     if (after) return null;
+    if (holdersNotCounted(coinType, read.error)) return none;
     return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   }
   const posts = holderPosts(read.data.holders)
     .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
-  if (!posts.length) return after ? null : <EmptyState title={empty ?? (read.data.next_rank ? "No theses from top holders" : "No holder theses yet")} />;
+  if (!posts.length) {
+    if (after) return null;
+    return empty === undefined && read.data.next_rank ? <EmptyState title="No theses from top holders" /> : none;
+  }
   const list = { holders: read.data.holders, posts, nowMs: read.data.as_of.timestamp_ms + read.data.as_of.lag_ms };
   return <HolderThesisList {...list} stamped={after} />;
 }
