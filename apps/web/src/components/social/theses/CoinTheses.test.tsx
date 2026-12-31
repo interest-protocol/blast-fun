@@ -25,6 +25,8 @@ type Reply = Readonly<{ status?: number; body: unknown }>;
 type Routes = { theses?: Reply | ((url: URL) => Reply); holdings?: Reply | ((url: URL) => Reply | Promise<Reply>); following?: Reply; eligibility?: Reply; turn?: Reply; holders?: Reply; launch?: Reply; post?: Reply };
 
 const HOUR = 3_600_000;
+/** Without a body: an answer cut short, or a proxy's own. */
+const answerOf = ({ body, status = 200 }: Reply) => body === undefined ? new Response(null, { status }) : Response.json(body, { status });
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
 /** What an author has and made, and the list as the server sends it: one answer for everybody, positions and all. */
 const BAG = { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 };
@@ -54,15 +56,17 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   const requests: string[] = [];
   const bodies: unknown[] = [];
   const reads: URL[] = [];
+  const bearers: [route: string | undefined, bearer: string | null][] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
     const route = routeOf(url, init?.method);
     reads.push(url);
+    bearers.push([route, new Headers(init?.headers).get("authorization")]);
     requests.push(route ?? url.pathname);
     if (route === "post") bodies.push(JSON.parse(String(init?.body)));
     const given = (route && routes[route]) ?? refused("not_found", 404);
     const reply = typeof given === "function" ? await given(url) : given;
-    return Response.json(reply.body, { status: reply.status ?? 200 });
+    return answerOf(reply);
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -75,7 +79,7 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
     container.remove();
   });
   const render = (signingOut = false, as = "did:test", signed = signedIn) => act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn={signed} sessionIdentity={as || undefined} callsign={signed ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
+    <SocialViewerProvider signedIn={signed} sessionIdentity={as || undefined} callsign={signed ? "jose" : null} signingOut={signingOut} getAccessToken={async () => signed ? "token" : null}>
       {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses coinType={coinType} />}
       {counted && <Counted coinType={coinType} />}
     </SocialViewerProvider>)));
@@ -83,7 +87,7 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   /** What was asked of the public list ("feed=top"), or whose coin of the viewer's own. */
   const asked = (route: "theses" | "following") => reads.filter((url) => routeOf(url) === route)
     .map(({ searchParams }) => route === "theses" ? `feed=${searchParams.get("feed")}` : searchParams.get("coin"));
-  return { container, client, routes, reads, bodies, asked, signOut: () => render(true), signedOut: () => render(false, "", false), switchTo: (as: string) => render(false, as), count: (route: string) => requests.filter((entry) => entry === route).length };
+  return { container, client, routes, reads, bodies, bearers, asked, signOut: () => render(true), signedOut: () => render(false, "", false), switchTo: (as: string) => render(false, as), count: (route: string) => requests.filter((entry) => entry === route).length };
 }
 
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -336,20 +340,22 @@ const POSITION = /Still holds|Added|Sold|Their position now/;
 const allRows = (container: HTMLElement) => rowsOf(container).map(text).join();
 
 test("a refused session and a sign-out take positions and profit away at once, and no later failure brings them back", async (t) => {
-  const { container, routes, client, signOut, signedOut } = await tab(t, { holdings: { body: thesisHoldings(THESES, { [THESES[0]!.thesis_id]: BAG }) } }, { signedIn: true });
+  const { container, routes, client, bearers, signOut, signedOut } = await tab(t, { holdings: { body: thesisHoldings(THESES, { [THESES[0]!.thesis_id]: BAG }) } }, { signedIn: true });
   const told = () => waitFor(() => /Still holds/.test(allRows(container)) && /Their position now/.test(allRows(container)), "what this viewer was told");
   await told();
   const { holdings } = routes;
-  routes.holdings = refused("unauthorized", 401);
-  await act(() => client.refetchQueries());
-  await waitFor(() => !POSITION.test(allRows(container)), "nothing after the refusal");
-  routes.holdings = refused("internal", 500);
-  await act(() => client.refetchQueries());
-  assert.doesNotMatch(allRows(container), POSITION);
-  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
-  routes.holdings = holdings;
-  await act(() => client.refetchQueries());
-  await told();
+  for (const ended of [refused("unauthorized", 401), { status: 401, body: undefined }, { status: 401, body: "signed out" }]) {
+    routes.holdings = ended;
+    await act(() => client.refetchQueries());
+    await waitFor(() => !POSITION.test(allRows(container)), "nothing after the refusal");
+    routes.holdings = refused("internal", 500);
+    await act(() => client.refetchQueries());
+    assert.doesNotMatch(allRows(container), POSITION);
+    assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+    routes.holdings = holdings;
+    await act(() => client.refetchQueries());
+    await told();
+  }
   await signOut();
   assert.doesNotMatch(allRows(container), POSITION, "while the sign-out is under way");
   let answer: (reply: Reply) => void = () => {};
@@ -357,6 +363,7 @@ test("a refused session and a sign-out take positions and profit away at once, a
   await signedOut();
   assert.ok([...container.querySelectorAll("a")].some((link) => text(link) === "Sign in to post"), "a visitor's page");
   assert.doesNotMatch(allRows(container), POSITION, "and once it is done");
+  await waitFor(() => bearers.some(([route, bearer]) => route === "holdings" && bearer === null), "asked again as a visitor: the token went with the session");
   await act(async () => answer({ body: thesisHoldings([THESES[1]!]) }));
   await waitFor(() => /Added/.test(text(rowsOf(container)[1])), "what everybody may see");
   assert.doesNotMatch(text(rowsOf(container)[0]), POSITION);
@@ -402,9 +409,9 @@ test("a question in parts whose session ended says so, whatever another part was
   const ids = Array.from({ length: 51 }, (_, at) => String(at + 1));
   const signedOut = { status: 401, body: refused("unauthorized").body };
   let replies: Reply[] = [];
-  t.mock.method(globalThis, "fetch", async () => { const { body, status } = replies.shift() ?? signedOut; return Response.json(body, { status }); });
-  for (const first of [NO_ROUTE, refused("internal", 500)]) {
-    replies = [first, signedOut];
+  t.mock.method(globalThis, "fetch", async () => answerOf(replies.shift() ?? signedOut));
+  for (const [first, last] of [[NO_ROUTE, signedOut], [refused("internal", 500), signedOut], [NO_ROUTE, { status: 401, body: undefined }]] as const) {
+    replies = [first, last];
     await assert.rejects(fetchThesisHoldings(async () => "token", ids, true, new AbortController().signal), { httpStatus: 401 });
   }
 });
