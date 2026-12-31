@@ -90,6 +90,7 @@ export const PadCoinsQuery = Schema.Struct({
 });
 
 export const PadWalletParams = Schema.Struct({ launchId: ObjectId, address: ObjectId });
+
 export const PadHomeQuery = Schema.Struct({ pad: Schema.optionalKey(Schema.String) });
 
 export const PadHoldersQuery = Schema.Struct({

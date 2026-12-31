@@ -4,14 +4,13 @@ import type { ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { WorkspaceDataUnavailable } from "#web/components/social/blast-mode/workspace/live-read.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { DevTab } from "#web/components/launchpad/activity/DevTab.tsx";
 import { YouTab } from "#web/components/launchpad/activity/YouTab.tsx";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
-import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
+import { holderPosts, holdersNotCounted, holderThesesQuery } from "./holder-theses-query.ts";
 import { CoinHolders, CoinTraders, RecentTraders } from "./CoinPeople.tsx";
 import { CoinVesting, VestedHolders } from "./PoolVestingPanel.tsx";
 import { TradingCoinTheses } from "../theses/CoinTheses.tsx";
@@ -67,8 +66,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   const none = <EmptyState title={empty ?? "No holder theses yet"} />;
   if (read.data?.coin_type !== coinType) {
     if (after) return null;
-    // Nobody counts this coin's holders (SUI and other majors), so none of them wrote one. That is no failure.
-    if (read.error instanceof WorkspaceDataUnavailable) return none;
+    if (holdersNotCounted(coinType, read.error)) return none;
     return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   }
   const posts = holderPosts(read.data.holders)
