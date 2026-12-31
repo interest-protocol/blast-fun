@@ -115,7 +115,7 @@
 }
 [data-blast-ui] .title > .copy svg { inline-size: .875rem; block-size: .875rem; }
 /* As tall as copy, up over the picture. */
-[data-blast-ui] .title > :global(.coinPostQuantumLink) { align-items: flex-end; inline-size: 2rem; block-size: 44px; margin: -1.5rem -.625rem 0 -.3125rem; padding-block-end: .25rem; }
+[data-blast-ui] .title > :global(.coinPostQuantumLink) { align-items: flex-end; inline-size: 2rem; block-size: 44px; margin: -1.5rem -.5rem 0 -.25rem; padding-block-end: .25rem; }
 
 /* One tap opens the coin from anywhere on the card. The separate controls sit above the link. */
 [data-blast-ui] .card > :global(.lg-card) { position: static; touch-action: manipulation; }
