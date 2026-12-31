@@ -9,7 +9,7 @@ import { lapseCoinNameHolds, settleCoinName } from "@blast/server/modules/social
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 
 import { chainPayment } from "./chain-payment.ts";
-import { settlePromotion, sweepPromotions } from "./orders.ts";
+import { LANDED_SETTLES_WITHIN, settlePromotion, sweepPromotions } from "./orders.ts";
 
 /** The rest waits for the next pass; one pass never holds more than this many node calls. */
 const PAYMENTS_PER_PASS = 10;
@@ -36,7 +36,7 @@ async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[
        JOIN presale_sponsor_reservations r ON r.id = o.id
       WHERE r.intent IN ('promote', 'coin_name') AND r.expires_at <= $1::timestamptz
         AND (r.state IN ('submitted', 'unconfirmed')
-          OR (r.state = 'executed' AND r.effects_status = 'success' AND r.expires_at > $1::timestamptz - interval '1 day'))
+          OR (r.state = 'executed' AND r.effects_status = 'success' AND r.expires_at > $1::timestamptz - interval '${LANDED_SETTLES_WITHIN}'))
       ORDER BY random()
       LIMIT ${PAYMENTS_PER_PASS}`,
     [now],

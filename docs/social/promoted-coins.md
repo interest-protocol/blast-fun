@@ -28,10 +28,29 @@ The buyer reads the reason. It leaves the lists within about half a minute.
 
 No route moves money out of the treasury. An operator sends every refund.
 
-`GET /api/admin/promotions` lists orders that were paid but never got a day as `owed`,
-first. The usual cause is that every spot was taken when the payment settled. **Refund only
-an order more than two days old.** For a day after the payment's time, a job still tries to
-give it the first free spot, so an earlier refund can pay the buyer twice.
+`GET /api/admin/promotions` lists orders that were paid but never got a day first, with
+`owes_attention: true`. The usual cause is that every spot was taken when the payment
+settled.
+
+Refunding takes three steps, all at the same address. For its first day Blast still tries
+to give the order a free spot, and a refund is refused.
+
+1. **Close the order:** `POST` `{ "action": "refund", "promotion_id": …, "note": … }`. Say
+   in the note who sends the money. A closed order never becomes a boost, and its buyer
+   can buy again.
+2. **Send the money,** only after a success. After an error or no answer, send nothing and
+   read the list. `refund_started_at` with your own note means that you closed it; with
+   someone else's, ask them.
+3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
+   the refund's transaction, one transaction for each order. Blast looks it up on Sui: it has
+   to have succeeded after the order was made, and to have paid the buyer at least what they
+   paid, from another wallet than theirs. This one is safe to repeat, and another
+   transaction corrects a wrong one. If Sui can't be read, nothing changes: try again later,
+   and don't send the money again.
+
+Until step 3 the order stays on top of the list with `refund_due: true`, and
+`owes_attention` is false so that nobody starts a second refund. Before sending the money of
+an order closed earlier, look in the treasury's transactions whether it went out already.
 
 ## A payment nobody can confirm
 
@@ -51,4 +70,5 @@ The buyer's next try then gives them what they paid for, or sells it to them.
 ## Roll back
 
 Unset `BLAST_PROMOTION_TREASURY` before you roll the API back, so that an older server sells
-nothing.
+nothing. An API from before the refund steps lists refunded orders as owed again: send no
+refund until the newer API is back.
