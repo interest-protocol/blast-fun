@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HomeActivityStreamEvent } from "@blast/core/modules/social/contracts/home.ts";
 
 import { ANSWER_TTL_MS } from "../buy-alerts/tape-names.ts";
-import { boardTrades, earlyFill, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, settleTrades, sideTrade, tickerFill, withoutNobody, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
+import { boardTrades, earlyFill, followedTrades, heldTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, nameLapses, readTrades, settleTrades, tradeLine, tickerFill, withoutNobody, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
 
 const NOW = 1_800_000_000_000;
 const TYPE = `0x${"a".repeat(64)}::moon::MOON`;
@@ -35,7 +35,7 @@ const tapeEvent = (cap: string | null, over: Partial<HomeActivityStreamEvent> = 
 }) as never;
 /** One whole answer of the server; `more`: it stopped at its limit. */
 const read = (events: readonly ReadEvent[], more = false) => readTrades({ events, saidAtMs: NOW, more });
-const amountOf = (trade: LiveTrade) => sideTrade(trade, nobody, AT, shows).amount;
+const amountOf = (trade: LiveTrade) => tradeLine(trade, nobody, AT, shows).amount;
 
 const quiet = (type: string, atMs: number) => ({
   ...coin, coin_type: type, quote: { type: "0x2::sui::SUI" }, last_trade: { side: "sell", usd: "8.00", at_ms: atMs },
@@ -74,10 +74,10 @@ test("trades of one checkpoint keep their order on chain, and a late report is n
 test("no trader is named while the device's names are off, and a wallet stays a wallet", () => {
   const off = { ...nobody, naming: false };
   const [named] = read([event({ actor: { type: "account", callsign: "mooncat", avatar_url: null } as never })]);
-  assert.equal(sideTrade(named!, nobody, AT, shows).who!.name, "mooncat");
-  const row = sideTrade(named!, off, AT, shows);
+  assert.equal(tradeLine(named!, nobody, AT, shows).who!.name, "mooncat");
+  const row = tradeLine(named!, off, AT, shows);
   assert.deepEqual([row.who, row.label.includes("mooncat")], [null, false]);
-  assert.equal(sideTrade(read([event()])[0]!, off, AT, shows).who!.href, `/wallet/${WALLET}`);
+  assert.equal(tradeLine(read([event()])[0]!, off, AT, shows).who!.href, `/wallet/${WALLET}`);
 });
 
 test("a presale claim and a coin Home does not list are left out", () => {
@@ -87,7 +87,7 @@ test("a presale claim and a coin Home does not list are left out", () => {
 test("a name the server's list brought lapses as one on the tape does, so a trader who went private is not named again", () => {
   const account = { type: "account", callsign: "mooncat", avatar_url: null } as never;
   const [named] = read([event({ actor: account })]);
-  const nameAt = (trade: LiveTrade, nowMs: number, names = nobody) => sideTrade(trade, names, { nowMs, namedAtMs: nameLapses([trade], nowMs).last }, shows).who?.name ?? null;
+  const nameAt = (trade: LiveTrade, nowMs: number, names = nobody) => tradeLine(trade, names, { nowMs, namedAtMs: nameLapses([trade], nowMs).last }, shows).who?.name ?? null;
   assert.deepEqual(nameLapses([named!, landed()], NOW), { last: 0, next: NOW + ANSWER_TTL_MS });
   assert.deepEqual(nameLapses([named!], NOW + ANSWER_TTL_MS), { last: NOW + ANSWER_TTL_MS, next: null });
   assert.deepEqual([nameAt(named!, NOW + ANSWER_TTL_MS - 1), nameAt(named!, NOW + ANSWER_TTL_MS)], ["mooncat", null], "also after names are switched off and on");
@@ -105,7 +105,7 @@ test("a trade the server said is nobody's is not named by an older answer, which
   const cursor = "100:4:0:0";
   const person = { callsign: "mooncat", avatar: null, tone: "blue" as never };
   const named = { ...nobody, trades: new Map([[cursor, person]]) };
-  const whoIn = (trades: readonly LiveTrade[], names = named) => withoutNobody(trades, names).map((trade) => sideTrade(trade, names, AT, shows).who?.name);
+  const whoIn = (trades: readonly LiveTrade[], names = named) => withoutNobody(trades, names).map((trade) => tradeLine(trade, names, AT, shows).who?.name);
   const [anonymous] = read([event()]);
   assert.deepEqual(whoIn([anonymous!]), ["0x77…7777"], "the tape's name is from before");
   const kept = settleTrades([landed({ position: cursor })], [anonymous!]);
@@ -138,9 +138,9 @@ test("a trade made before its trader went public stays a wallet, also for the pe
   const person = { callsign: "mooncat", avatar: null, tone: "blue" as never };
   const names = { trades: new Map(), naming: true };
   const [early] = read([event()]);
-  assert.equal(sideTrade(early!, names, AT, shows).who!.href, `/wallet/${WALLET}`);
-  assert.equal(sideTrade(landed({ position: "100:4:0:0" }), names, AT, shows).who!.href, `/wallet/${WALLET}`, "nor before the server has answered");
-  assert.equal(sideTrade(landed({ position: "100:4:0:0" }), { ...names, trades: new Map([["100:4:0:0", person]]) }, AT, shows).who!.name, "mooncat");
+  assert.equal(tradeLine(early!, names, AT, shows).who!.href, `/wallet/${WALLET}`);
+  assert.equal(tradeLine(landed({ position: "100:4:0:0" }), names, AT, shows).who!.href, `/wallet/${WALLET}`, "nor before the server has answered");
+  assert.equal(tradeLine(landed({ position: "100:4:0:0" }), { ...names, trades: new Map([["100:4:0:0", person]]) }, AT, shows).who!.name, "mooncat");
   const following = (answer: readonly LiveTrade[]) => followedTrades(mergeTrades(answer, [landed()], []), { people: new Set(["mooncat"]), coins: new Set() });
   assert.deepEqual(following([early!]), [], "Following would say whose it is");
   assert.deepEqual(following([]), [], "also once the trade has left the server's page, or before it is there");
@@ -150,7 +150,7 @@ test("a quiet coin's last trade is listed until a newer one of that coin is know
   const other = `0x${"b".repeat(64)}::halo::HALO`;
   const board = boardTrades([quiet(TYPE, NOW - 5_000_000), quiet(other, NOW - 9_000_000)]);
   assert.deepEqual(mergeTrades([], [landed()], board).map(({ atMs }) => atMs), [NOW, NOW - 9_000_000]);
-  assert.equal(sideTrade(board[1]!, nobody, AT, shows).who, null);
+  assert.equal(tradeLine(board[1]!, nobody, AT, shows).who, null);
 });
 
 test("a later report of a landed trade adds only its trader, and the list keeps the newest", () => {
@@ -224,8 +224,8 @@ test("Following keeps trades by the people you follow, and of the coins you foll
 });
 
 test("a row says who, what and at which market cap, and hides the amount of the viewer's own trade", () => {
-  const row = sideTrade(landed({ atMs: NOW - 120_000, capUsd: 27_600 }), nobody, AT, shows);
+  const row = tradeLine(landed({ atMs: NOW - 120_000, capUsd: 27_600 }), nobody, AT, shows);
   assert.equal(row.label, `${row.who!.name} bought $30 of MOON at $27.6K market cap, 2m ago`);
-  assert.equal(sideTrade(landed(), nobody, AT, (who) => who === WALLET).amount, null);
+  assert.equal(tradeLine(landed(), nobody, AT, (who) => who === WALLET).amount, null);
   assert.equal(amountOf(landed({ fills: fills(null) })), "10 SUI", "no dollar price: what was paid");
 });

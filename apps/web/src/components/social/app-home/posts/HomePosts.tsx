@@ -3,12 +3,12 @@
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
 
-import { PostsLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFrame.tsx";
+import { PostsFrame, ThesesLoading } from "#web/components/blast-ui/blocks/home/posts/PostsFrame.tsx";
 
-import { AddThesis } from "../../theses/AddThesis.tsx";
+import { StartThesis } from "../../theses/StartThesis.tsx";
 import styles from "./HomePosts.module.css";
 import type { HomePostsProps } from "./PostsFeed.tsx";
-import { ThesisOrderSwitch } from "./ThesisOrderSwitch.tsx";
+import { ThesesOnly, ThesisOrderSwitch } from "./ThesisOrderSwitch.tsx";
 
 // A saved Theses tab still renders on the server. Other tabs skip the feed's code until Theses is opened.
 const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => module.PostsFeed));
@@ -19,11 +19,16 @@ const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => modul
  * already stands as it does while its theses load.
  */
 export function HomePosts(props: HomePostsProps) {
+  const { frame, home } = props;
+  const grid = frame === "desktop" && props.view === "grid";
   // The desktop has both in the tabs row.
-  const order = props.frame === "phone" ? <div className={styles.bar}><ThesisOrderSwitch home={props.home} touch /><AddThesis /></div> : null;
+  const bar = frame === "phone" ? <div className={styles.bar}><ThesisOrderSwitch home={home} touch /><ThesesOnly home={home} /></div> : null;
+  const write = <StartThesis frame={frame} grid={grid} />;
   return (
     <div className={styles.kit} data-kit="">
-      <Suspense fallback={<PostsLoading frame={props.frame} order={order} view={props.view} />}><PostsFeed {...props} order={order} /></Suspense>
+      <Suspense fallback={<PostsFrame bar={bar} frame={frame} grid={grid} write={write}><ThesesLoading grid={grid} /></PostsFrame>}>
+        <PostsFeed {...props} bar={bar} write={write} />
+      </Suspense>
     </div>
   );
 }

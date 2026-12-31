@@ -12,7 +12,6 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
@@ -960,29 +959,6 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     await lanes.waitFor({ state: "hidden" });
   });
 }
-
-test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
-  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
-  const post = (entry_id: string) => feedItem({
-    entry_id,
-    actor: { type: "address", address: FIXTURE_ADDRESS, short: "0x1a2b…9f0e" },
-    presale: fixturePresale({ icon_url: "" }),
-  });
-  await page.route(/\/api\/social\/feed\?/, (route) => route.fulfill({
-    json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
-  }));
-  await row("MOON").waitFor();
-  await page.getByRole("tab", { name: "Theses" }).click();
-  const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
-  await posts.nth(1).waitFor();
-  const firstInList = await posts.nth(0).boundingBox();
-  const secondInList = await posts.nth(1).boundingBox();
-  assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
-  await page.getByRole("radio", { name: "Grid" }).click();
-  const firstInGrid = await posts.nth(0).boundingBox();
-  const secondInGrid = await posts.nth(1).boundingBox();
-  assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
-});
 
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });

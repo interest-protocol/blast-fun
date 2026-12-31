@@ -6,18 +6,20 @@ import { useMemo, useState } from "react";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
-import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { appHomeQuery } from "../app-home-client";
 import { LAUNCHES_WINDOW } from "../app-home-model";
 import { homeCoinKey } from "../../coin-home/home-model";
 import { useCoinReads } from "../use-following-rows";
-import { boardCoinKey, boardCoins, lastSaid, salesOffBoard, withReadCoins, type BoardCoin } from "./posts-model";
+import { boardCoinKey, boardCoins, lastSaid, withReadCoins, type BoardCoin } from "./posts-model";
 
 const NO_ROWS: ReadonlyMap<string, BoardCoin> = new Map();
 /** A page without Home's board, where every coin is read by id. */
 const NO_BOARD: ReadonlyMap<string, BoardCoin> = new Map();
+
+/** Home's board as Launches reads it: one shared, public answer. */
+export const useBoardRead = () => useQuery(appHomeQuery(LAUNCHES_WINDOW), useAppQueryClient()).data;
 
 /**
  * Home's board coins by sale and by coin type. Posts reads the same public, CDN-cached board as
@@ -25,23 +27,21 @@ const NO_BOARD: ReadonlyMap<string, BoardCoin> = new Map();
  * first, Posts had no board, and every post fell back to a bare price.
  */
 export function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
-  const client = useAppQueryClient();
-  const board = useQuery(appHomeQuery(LAUNCHES_WINDOW), client).data;
+  const board = useBoardRead();
   return useMemo(() => board ? boardCoins(board.columns) : NO_ROWS, [board]);
 }
 
-/** The coins the posts are about. */
-export function usePostCoins(board: ReadonlyMap<string, BoardCoin>, items: readonly FeedItem[]): ReadonlyMap<string, BoardCoin> {
-  return useCoinsBeside(board, useMemo(() => new Set(board === NO_ROWS ? [] : salesOffBoard(board, items)), [board, items]));
-}
+/** What a coin is read and found by. */
+export type CoinKey = Pick<ThesisCard["coin"], "coin_type" | "presale_id">;
+type AboutCoin = Readonly<{ coin: CoinKey }>;
 
 /** The coins the theses are about, each under its `boardCoinKey`. */
-export function useThesisCoins(theses: readonly ThesisCard[], board: ReadonlyMap<string, BoardCoin> = NO_BOARD): ReadonlyMap<string, BoardCoin> {
+export function useThesisCoins(theses: readonly AboutCoin[], board: ReadonlyMap<string, BoardCoin> = NO_BOARD): ReadonlyMap<string, BoardCoin> {
   return useCoinsBeside(board, useMemo(() => new Set(board === NO_ROWS ? [] : theses.flatMap(({ coin }) => board.has(boardCoinKey(coin)) ? [] : [homeCoinKey(coin)])), [board, theses]));
 }
 
 /** The rows of the theses' coins, each once, for one set of live figures. */
-export function useThesisRows(theses: readonly ThesisCard[], coins: ReadonlyMap<string, BoardCoin>): readonly AppHomeCoin[] {
+export function useThesisRows(theses: readonly AboutCoin[], coins: ReadonlyMap<string, BoardCoin>): readonly AppHomeCoin[] {
   return useMemo(() => [...new Set(theses.flatMap(({ coin }) => coins.get(boardCoinKey(coin))?.row ?? []))], [theses, coins]);
 }
 

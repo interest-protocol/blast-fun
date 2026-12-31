@@ -144,7 +144,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     {home.tab === "launches" ? <LaunchesTab personal={personal} {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} holdings={portfolio} worth={worth} initial={initial} initialAt={initialAt} live={live} />
         : <PhoneScreen tabMotion={tabMotion} filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
-          <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={(buy, coin) => tap(buy, coin)} tradeHistory={postsHistory} trading={trading} />
+          <HomePosts quickSell={portfolio.quickSell} balances={balances} frame="phone" home={home} latest={tradeHistory.latestTrade} nowMs={nowMs} onBuy={(buy, coin) => tap(buy, coin)} tradeHistory={postsHistory} trading={trading} />
         </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet />

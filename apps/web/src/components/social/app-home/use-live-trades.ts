@@ -7,6 +7,7 @@ import { APP_HOME_COLUMNS, type AppHomeCoin } from "@blast/core/modules/social/c
 import { HOME_TAPE_LIMIT, SOCIAL_HOME_ACTIVITY_STREAM_PATH, type HomeActivityStreamPage } from "@blast/core/modules/social/contracts/home.ts";
 import { homeActivityStreamReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
+import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -249,6 +250,9 @@ export function useLiveTrades({ board, latest, on, following }: Readonly<{
     /** Every trade the page knows, also the ones past the end of the panel or outside Following. */
     known,
     names,
+    /** The server has said what it knows, so the list is whole. */
+    answered: read.isSuccess && !(following && waits),
+    failed: hasFailed(read),
     onRetry: (read.isError || (mine && tape.isError)) && !trades.length
       ? () => void Promise.all([read.isError && read.refetch(), mine && tape.isError && tape.refetch()]) : undefined,
   };

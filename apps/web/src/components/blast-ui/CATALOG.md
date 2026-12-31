@@ -548,12 +548,7 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | Example | Title | Frame |
 | --- | --- | --- |
 | `board-post-open` | Post open | both |
-| `board-post-reply` | Post reply | both |
-| `board-post-share` | Post share | both |
 | `board-phone-post-open` | Phone post open | both |
-| `board-phone-post-action` | Phone post action | both |
-| `board-phone-post-rocket` | Phone post rocket | both |
-| `board-call` | Call | both |
 | `board-new-posts` | New posts | both |
 | `board-wallet-chain` | Wallet chain | both |
 | `board-wallet-choice` | Wallet choice | both |
@@ -2065,7 +2060,7 @@ The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 | `thesis-feed` | Holder theses: gain, loss, no figures | both |
 | `thesis-launch` | Launch theses: stance, creator, checked wallet | both |
 | `thesis-edges` | Edges: long name, unbroken text, links, three figures, no time | both |
-| `position-well` | Wells: a holding, a coin link with a footer, compact figures | both |
+| `position-well` | Wells: a holding, a coin link, compact figures | both |
 
 ### TradeLevelSettings
 
@@ -2301,6 +2296,17 @@ One market event on Home's live pill: the coin and a short phrase with its figur
 | --- | --- | --- |
 | `ticker-hint-lines-phone` | Ticker market events, every kind (phone) | phone |
 | `ticker-hint-lines-desktop` | Ticker market events, every kind (desktop) | desktop |
+
+### TradeLine
+
+[blocks/home/TradeLine.tsx](blocks/home/TradeLine.tsx) · examples [blocks/home/TradeLine.example.tsx](blocks/home/TradeLine.example.tsx) · `/dev/ui#blocks/home/TradeLine`
+
+A trade on one line: who, what they did, and the coin, which the whole line opens.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trade-line-feed` | A trade among theses | desktop |
+| `trade-line-side` | A trade beside the lists | desktop |
 
 ### TrendingBar
 
@@ -2574,7 +2580,7 @@ Home's Search launcher and centered results dialog.
 
 [blocks/home/desktop/SidePanels.tsx](blocks/home/desktop/SidePanels.tsx) · examples [blocks/home/desktop/SidePanels.example.tsx](blocks/home/desktop/SidePanels.example.tsx) · `/dev/ui#blocks/home/desktop/SidePanels`
 
-Home's right side on a wide screen: what you hold and what it made you, above the trades of everyone as they land.
+Home's right side on a wide screen: what you hold and what it made you, above the trades of everyone as they land, or above the traders to follow.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2582,6 +2588,7 @@ Home's right side on a wide screen: what you hold and what it made you, above th
 | `side-panels-visitor` | Signed out: Live takes the whole side | desktop |
 | `side-panels-loading` | Loading | desktop |
 | `side-panels-empty` | No coins yet, and nobody you follow traded | desktop |
+| `side-panels-traders` | Your coins above the week's best traders | desktop |
 
 ### TableColumns
 
@@ -2840,47 +2847,30 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `sell-all-loading` | Sell all, prices on their way | phone |
 | `sell-all-signing` | Sell all, waiting for the wallet | phone |
 
-### DesktopPost
+### FeedTrades
 
-[blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
+[blocks/home/posts/FeedTrades.tsx](blocks/home/posts/FeedTrades.tsx) · examples [blocks/home/posts/FeedTrades.example.tsx](blocks/home/posts/FeedTrades.example.tsx) · `/dev/ui#blocks/home/posts/FeedTrades`
 
-One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies, or lists a run's trades), the coin well with its live figures and curve, then reply, rocket and share beside the one-tap buy.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `desktop-post-buy` | A buy, the curve nearly full (board) | desktop |
-| `desktop-post-call` | A call and its multiple (board) | desktop |
-| `desktop-post-team` | A team's news, verified (board) | desktop |
-| `desktop-post-sell` | A sell | desktop |
-| `desktop-post-open` | Open: replies, the reply field, See all (board) | desktop |
-| `desktop-post-draft` | Open with a draft | desktop |
-| `desktop-post-pressed` | Rocketed, link copied, buying | desktop |
-| `desktop-post-edges` | Edges: no coin, price only, no replies, no buy, long name | desktop |
-
-### PhonePost
-
-[blocks/home/posts/PhonePost.tsx](blocks/home/posts/PhonePost.tsx) · examples [blocks/home/posts/PhonePost.example.tsx](blocks/home/posts/PhonePost.example.tsx) · `/dev/ui#blocks/home/posts/PhonePost`
-
-One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies, or lists a run's trades), the coin well, then reply, rocket and share beside the one-tap buy.
+Trades between two theses: a line each, and past the first few one line that opens the rest in place.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `phone-post` | Posts (board) | phone |
-| `phone-post-open` | Open: replies, the reply field, See all (board) | phone |
-| `phone-post-draft` | Open with a draft | phone |
-| `phone-post-pressed` | Rocketed, link copied, buying | phone |
-| `phone-post-edges` | Edges: no coin, price only, no replies, no buy, long text | phone |
+| `feed-trades-desktop` | Trades between theses, the rest folded | desktop |
+| `feed-trades-open` | Opened | desktop |
+| `feed-trades-card` | Among a grid's cards | desktop |
+| `feed-trades-phone` | Opened (phone) | phone |
 
 ### PostBuy
 
 [blocks/home/posts/PostBuy.tsx](blocks/home/posts/PostBuy.tsx) · examples [blocks/home/posts/PostBuy.example.tsx](blocks/home/posts/PostBuy.example.tsx) · `/dev/ui#blocks/home/posts/PostBuy`
 
-The one-tap buy of the coin a thesis is about, after its Sell for a holder.
+The one-tap buy of the coin a thesis or a trade is about, after its Sell for a holder.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `post-buy-desktop` | A thesis's buy (desktop) | desktop |
 | `post-buy-phone` | A thesis's buy (phone) | phone |
+| `post-buy-busy` | A thesis's buy at work | both |
 
 ### PostParts
 
@@ -2888,76 +2878,34 @@ The one-tap buy of the coin a thesis is about, after its Sell for a holder.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `post-coin-wells-desktop` | Coin wells: market cap, price, missing change, curve | desktop |
-| `post-coin-wells-phone` | Coin wells (phone) | phone |
 | `post-well-mark` | Coin art of a well: desktop, phone | both |
-| `post-curve` | Curve: filling, nearly full | both |
-| `post-parts-desktop` | Headline and words, well, actions (desktop) | desktop |
-| `post-parts-phone` | Headline and words, well, actions (phone) | phone |
 
 ### PostsFrame
 
 [blocks/home/posts/PostsFrame.tsx](blocks/home/posts/PostsFrame.tsx) · examples [blocks/home/posts/PostsFrame.example.tsx](blocks/home/posts/PostsFrame.example.tsx) · `/dev/ui#blocks/home/posts/PostsFrame`
 
-Where the Theses tab puts its parts.
+Where the Theses tab puts its parts: the line a thesis is written from, then one feed of theses and trades, and the pill for the trades that landed since.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `posts-frame-desktop` | The Theses tab before its code: rows | desktop |
-| `posts-frame-desktop-grid` | The Theses tab before its code: cards | desktop |
-| `posts-frame-phone` | The Theses tab before its code (phone) | phone |
-| `posts-frame-theses` | Theses over the latest trades | desktop |
-| `posts-frame-theses-loading` | Theses on their way | desktop |
-| `posts-frame-trades` | Over the trades | both |
-| `posts-frame-theses-grid` | Theses as cards of one height | desktop |
-| `posts-frame-theses-phone` | Theses over the latest trades (phone) | phone |
-| `posts-frame-more` | Loading more alone in the tab's frame | desktop |
+| `posts-frame-feed` | Theses and trades in one feed | desktop |
+| `posts-frame-feed-grid` | Theses and trades as cards of one height | desktop |
+| `posts-frame-feed-phone` | Theses and trades in one feed (phone) | phone |
+| `posts-frame-loading` | The feed on its way: rows | desktop |
+| `posts-frame-loading-grid` | The feed on its way: cards | desktop |
+| `posts-frame-loading-phone` | The feed on its way (phone) | phone |
+| `posts-frame-trades` | Over an author's own trades | both |
 
-### PostsPanel
+### WriteThesis
 
-[blocks/home/posts/PostsPanel.tsx](blocks/home/posts/PostsPanel.tsx) · examples [blocks/home/posts/PostsPanel.example.tsx](blocks/home/posts/PostsPanel.example.tsx) · `/dev/ui#blocks/home/posts/PostsPanel`
+[blocks/home/posts/WriteThesis.tsx](blocks/home/posts/WriteThesis.tsx) · examples [blocks/home/posts/WriteThesis.example.tsx](blocks/home/posts/WriteThesis.example.tsx) · `/dev/ui#blocks/home/posts/WriteThesis`
 
-The Theses tab's panel: people's theses, then the trades newest first, their new-trades pill and loading more.
+The line over the feed that a thesis starts from.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `posts-panel-desktop` | Theses tab (board) | desktop |
-| `posts-panel-desktop-feed` | Latest trades: with and without words, a call, missing figures | desktop |
-| `posts-panel-desktop-grid` | Trades as cards of one height | desktop |
-| `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
-| `posts-panel-desktop-new` | Two new trades waiting (the pill shows them) | desktop |
-| `posts-panel-desktop-loading` | First page loading | desktop |
-| `posts-panel-desktop-empty` | No trades, no most traded | desktop |
-| `posts-panel-desktop-live` | Live: the first coin trades every two seconds | desktop |
-| `posts-panel-phone` | Theses tab (board) | phone |
-| `posts-panel-phone-feed` | Latest trades: with and without words, a call, missing figures | phone |
-| `posts-panel-phone-new` | Three new trades waiting | phone |
-| `posts-panel-phone-open` | A thesis open with its replies | phone |
-| `posts-panel-phone-loading` | First page loading | phone |
-| `posts-panel-phone-empty` | Trades did not load | phone |
-| `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
-
-### PostsRail
-
-[blocks/home/posts/PostsRail.tsx](blocks/home/posts/PostsRail.tsx) · examples [blocks/home/posts/PostsRail.example.tsx](blocks/home/posts/PostsRail.example.tsx) · `/dev/ui#blocks/home/posts/PostsRail`
-
-The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Most traded", the coins on Launches with the most trades in the window, with their live figures.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `posts-rail` | Most traded | desktop |
-| `posts-rail-talk` | Most traded, quiet board (one coin) | desktop |
-
-### TradeRun
-
-[blocks/home/posts/TradeRun.tsx](blocks/home/posts/TradeRun.tsx) · examples [blocks/home/posts/TradeRun.example.tsx](blocks/home/posts/TradeRun.example.tsx) · `/dev/ui#blocks/home/posts/TradeRun`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least, a long name | desktop |
-| `trade-run-phone` | Runs of trades (phone) | phone |
-| `trade-run-deed` | A run's line alone | both |
-| `trade-run-window` | A run's trades in their window | both |
+| `write-thesis-desktop` | The line a thesis starts from, for a member, a visitor, and one who has to wait | desktop |
+| `write-thesis-phone` | The line a thesis starts from (phone) | phone |
 
 ### SearchPanel
 

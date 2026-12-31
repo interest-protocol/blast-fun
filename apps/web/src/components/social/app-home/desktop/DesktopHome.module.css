@@ -21,6 +21,9 @@
 .side { display: none; }
 @media (width >= 82rem) {
   .beside[data-side] { display: grid; grid-template-columns: minmax(0, 1fr) 15.5rem; column-gap: .5rem; }
+  /* Nothing to show there (a visitor, and a server without the traders): the lists take the room. */
+  .beside[data-side]:has(> .side:empty) { grid-template-columns: minmax(0, 1fr); }
+  .side:empty { display: none; }
   .side { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); display: block; min-width: 0; }
 }
 

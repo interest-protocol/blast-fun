@@ -35,7 +35,7 @@ export type AppHomeScreenProps = Readonly<{
   nowMs: number;
   /** Skip desktop SSR for a phone request. The live viewport always wins after hydration. */
   phoneOnly?: boolean;
-  /** The server's first page for the tab Home reopens on, Trending or Posts (`homeSeedState`). */
+  /** The server's first page for Home reopened on Trending (`homeSeedState`). */
   seeds: DehydratedState | null;
   topSeed?: Promise<DehydratedState | null>;
   trading: boolean;

@@ -1,0 +1,38 @@
+/* The Theses panel stops under the sticky header when a tab change scrolls it into view. */
+.panel { scroll-margin-top: calc(80px + var(--home-tabs-height, 0px)); }
+
+/* The only list on a phone's screen, so it sits on the page with no card. A thesis runs edge to edge
+   and its words keep the page's gutter, in line with the tabs above. */
+.phoneList { --feed-gutter: var(--phone-gutter, .75rem); margin-top: .75rem; }
+[data-blast-ui] .phoneList :global(.hp-grid), .bleed { margin-inline: calc(-1 * var(--phone-gutter, 0px)); }
+[data-blast-ui] .phoneList :global(.hp-grid) > :global(.hp) { padding-inline: var(--phone-gutter, .75rem); }
+
+/* The trades under an author's theses are another list, about coins. */
+.part { margin: 2rem 0 .75rem; font-size: 1.0625rem; font-weight: 700; line-height: 1.5rem; letter-spacing: -0.0125rem; }
+
+/* The new-trades pill floats over the top of the feed, just under the sticky Home tabs. */
+[data-blast-ui] .deskDock { position: sticky; inset-block-start: calc(64px + var(--home-tabs-height, 0px) + 0.75rem); z-index: 5; display: flex; justify-content: center; block-size: 0; }
+[data-blast-ui] .deskDock :global(.np) { background: var(--raised); box-shadow: inset 0 0 0 .0625rem var(--hair), 0 .25rem 1rem var(--board-shadow-45); color: var(--ink); }
+
+/* At the top of a phone's feed it stands where the writing line asks its question, which steps aside for it. */
+[data-blast-ui] .phoneList > :global(.np-dock) { margin-block-start: .75rem; margin-block-end: -.75rem; }
+@media (max-width: 360px) { .phoneList > :global(.np-dock) { padding-inline-end: 2rem; } }
+.phoneList:has(> :global(.np-dock) > *) { --ask-ink: transparent; }
+
+/* Desktop list: theses and trades sit flat on one matte surface (`ThesisPost`'s flat list). */
+.feedList { overflow: clip; border-radius: var(--rd-l); }
+[data-blast-ui] .feedList :global(.hp-grid) { gap: 0; margin-inline: 0; padding-bottom: 0; }
+
+.panel .grid:global(.hp-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  margin-inline: 0;
+}
+
+/* Each grid card answers to its own width, even on a wide grid. */
+.grid :global(.hp) { container-type: inline-size; }
+
+.avatar { width: 2.5rem; height: 2.5rem; }
+.well { width: 100%; height: 4rem; }
+.actions { width: 4.5rem; height: 1.125rem; margin-inline-start: .75rem; }
+.buy { width: 6rem; height: 2.25rem; margin-block: .25rem; }

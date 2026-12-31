@@ -108,6 +108,8 @@ export type AppHomePrefs = Readonly<{
   positions?: boolean;
   /** The Theses tab's order; Top when it is left out. */
   theses?: ThesisOrder;
+  /** The Theses tab without the trades between them. */
+  thesesOnly?: true;
 }>;
 
 /**
@@ -263,6 +265,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     following: prefs.following === true || prefs.tab === "following" || prefs.myCoins === true,
     ...(prefs.positions === true && { positions: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
+    ...(prefs.thesesOnly === true && { thesesOnly: true }),
   };
 }
 
@@ -322,7 +325,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following && { following: true }), ...(prefs.positions && { positions: true }),
-    ...savedOrder(prefs.theses),
+    ...savedOrder(prefs.theses), ...(prefs.thesesOnly && { thesesOnly: true }),
   }));
 }
 

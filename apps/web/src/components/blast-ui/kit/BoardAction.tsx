@@ -8,12 +8,7 @@ import { ActionButton } from "./ActionButton.tsx";
 /** Interactive rows and triggers on the design boards. Ordinary actions use KitButton. */
 const surfaces = {
   postOpen: "hp-body hp-open",
-  postReply: "hp-n hp-rk",
-  postShare: "hp-n hp-rk hp-sh",
   phonePostOpen: "hp-open",
-  phonePostAction: "hp-act",
-  phonePostRocket: "hp-act hp-rk",
-  call: "hp-rr",
   newPosts: "np",
   walletChain: "ws-cht",
   walletChoice: "ws-cr",

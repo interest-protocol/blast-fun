@@ -1,0 +1,18 @@
+/* The theses' own columns: a face, the words, and the button on the buys' edge. */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  min-block-size: 4rem;
+  padding: .5rem var(--feed-gutter, 1rem);
+  box-shadow: inset 0 -1px 0 var(--hair);
+}
+.card { margin-block-end: .5rem; border-radius: var(--rd-l); background: var(--card-ground); box-shadow: inset 0 0 0 .0625rem var(--hair); }
+.ask { min-width: 0; overflow: hidden; color: var(--ask-ink, var(--muted)); font-size: .9375rem; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
+.nobody { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; background: var(--chip); color: var(--muted); }
+.nobody svg { inline-size: 1.125rem; block-size: 1.125rem; }
+[data-blast-ui] .post.post { position: static; }
+/* The whole line presses the button, in place of the kit's own touch area. */
+[data-blast-ui] .post.post:not(:disabled)::after { content: ""; position: absolute; inset: 0; inline-size: auto; block-size: auto; transform: none; cursor: pointer; }
