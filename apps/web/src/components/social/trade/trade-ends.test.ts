@@ -266,9 +266,17 @@ const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: st
   ["an older page kept it without its last epoch, and the node is two days on", "stays", "pending", 9 * DAY, daysOn(2), null, { lastEpoch: undefined }],
   ["an older page kept it without its last epoch, and the node does not say its time", "stays", "pending", 9 * DAY, unknown, null, { lastEpoch: undefined }],
   ["an older page kept it without its last epoch, and the node is three days on", "goes", "gone", 3 * DAY + 1, daysOn(3), null, { lastEpoch: undefined }],
+  ["an older page kept it without its last epoch, the node is three days on, and this device is not", "stays", "pending", DAY, daysOn(3), null, { lastEpoch: undefined }],
   // Astra, 2026-12-31: with a device clock days slow, a fresh trade was days old at once.
   ["an older page kept it without its last epoch, on a device four days slow", "stays", "pending", 5_000, daysOn(4), null, { lastEpoch: undefined }],
-  ["an older page kept one the wallet pays for without its last epoch, and the node is weeks on", "stays", "pending", 9 * DAY, daysOn(21), null, { lastEpoch: undefined, sponsored: false }],
+  // Astra, 2026-12-31: one that was written down and never sent, because the page went away in between, stayed open for good.
+  ...[null, undefined].flatMap((lastEpoch) => ([
+    ["the node is two days on", "goes", "gone", 2 * DAY + 1, daysOn(2)],
+    ["the node is not", "stays", "pending", 2 * DAY + 1, daysOn(1)],
+    ["this device is not", "stays", "pending", 2 * DAY, daysOn(2)],
+    ["a node of another chain is", "stays", "pending", 2 * DAY + 1, unknownIn({ "x-sui-chain-id": "69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD", "x-sui-timestamp-ms": String(NOW + 9 * DAY) })],
+    ["the look gets no answer", "stays", "pending", 2 * DAY + 1, lost],
+  ] as const).map(([what, record, now, after, read]) => [`the wallet pays, its last epoch is ${lastEpoch === null ? "none" : "not known"}, and ${what}`, record, now, after, read, null, { lastEpoch, sponsored: false }] as const)),
   ["Sui does not know it, and another transaction used up its coins", "goes", "failed", 5_000, unknown, {}],
   // Astra, 2026-12-31: the answer about the later transaction was this very trade's, which had landed.
   ["its coins moved on, and the answer about that is this trade's own", "stays", "pending", 5_000, unknown, { digest: SENT.digest }],

@@ -248,7 +248,10 @@ test("a lost round is let go only when a node past its last moment says it does 
   assert.equal(await check(), "pending", "a look without an answer proves nothing");
   world.look = async () => undefined;
   assert.deepEqual([await check(), await check(), world.moved], ["gone", "gone", 1]);
-  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas may have no end");
+  world.nodeMs = days(2);
+  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas has two days");
+  world.nodeMs = days(2.1);
+  assert.equal(await checkOf({ ...sent, sponsored: false })(), "gone");
   world.coin = { version: "8", usedBy: "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA" };
   assert.equal(await checkOf({ ...sent, objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] })(), "failed", "its coin went elsewhere, which is proof");
 });

@@ -554,7 +554,7 @@ for (const [what, signed, sent, { side = "buy", open = "buy", at = "coin", while
 test("Quick Buy never goes out beside a buy that may still go through, however old, and says which form can ask", async (t) => {
   browserStorage(t);
   const { wallet, world, ends, press, pass } = trader(t, "wallet");
-  // A buy the wallet pays for that never went out has no end on Sui.
+  // One tap looks up no end; the coin's own form does.
   keepOpenTrade({ coin: fixtureCoinType("MOON"), address: wallet }, { digest: ANOTHER, side: "buy", sponsored: false, lastEpoch: null }, Date.now() - 9 * 24 * 60 * 60_000);
   leaveOpenTrade(ANOTHER);
   for (let turn = 0; turn < 3; turn += 1) {

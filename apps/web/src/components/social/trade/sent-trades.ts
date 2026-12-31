@@ -68,7 +68,7 @@ export function leavePress(key: string): void {
   if (digest) lateOpenTrade(digest);
 }
 
-/** What the forms of its coins keep of it. What proves that a trade can never run is in the wallet's record. That one is read for days only, and a trade the wallet pays for may have no end, so the forms keep its proof too. */
+/** What the forms of its coins keep of it. What proves that a trade can never run is in the wallet's record. That one is read for days only, and a trade the wallet pays for may have no last epoch, so the forms keep its proof too. */
 function formRecords(wallet: string, sent: SentTrade) {
   const { digest, sponsored, objects, lastEpoch } = sent;
   const proof = sponsored ? {} : { objects, lastEpoch };
