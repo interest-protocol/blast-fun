@@ -35,7 +35,7 @@ test("phone coin page starts with the coin: Blast's bottom bar stays, with Buy a
 
 test("hovering each trader icon explains its direction without toggling the overlay", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
-  await page.getByRole("button", { name: /^Traders/ }).first().click();
+  await page.getByRole("button", { name: /^Overlays/ }).first().click();
   const smart = page.getByRole("switch", { name: "Smart Money" });
   const checked = await smart.getAttribute("aria-checked");
   const pair = page.locator("label").filter({ hasText: "Smart Money" });
