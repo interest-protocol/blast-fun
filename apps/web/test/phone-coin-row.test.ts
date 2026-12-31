@@ -29,19 +29,25 @@ async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) 
   }
 }
 
-/** The two row heights of Home (AppHomeScreen.module.css). */
-const ROW = "max(4rem, 44px + 1.25rem)";
-const FOCUS_ROW = "max(3.5rem, 44px + .75rem)";
+/** Home's row heights, and what its lists leave out there (AppHomeScreen.module.css): Standard, then Focus with its graph, as it starts, and without its quiet line. */
+const ROWS = [
+  ["standard", "max(4rem, 44px + 1.25rem)", ""],
+  ["focus", "6rem", "links"],
+  ["focus", "5.5rem", "graph links"],
+  ["focus", "5rem", "graph details links"],
+] as const;
+/** Each of them at both text sizes a phone has. */
+const HOME_ROWS = (["16px", "14px"] as const).flatMap((size) => ROWS.map((row) => [size, ...row] as const));
 
 /** A press on the figures must never reach Buy or Sell, whatever the browser's text size, with the keyboard on them or not. */
 async function assertFiguresOpenCoin(page: Page) {
-  const rows = [["16px", "standard", ROW], ["14px", "standard", ROW], ["16px", "focus", FOCUS_ROW], ["14px", "focus", FOCUS_ROW]] as const;
-  for (const [size, density, height, focused] of rows.flatMap((row) => [[...row, false], [...row, true]] as const)) {
-    const bought = await page.evaluate(([font, kind, row, focus]) => {
+  for (const [size, density, height, hide, focused] of HOME_ROWS.flatMap((row) => [[...row, false], [...row, true]] as const)) {
+    const bought = await page.evaluate(([font, kind, row, out, focus]) => {
       const main = document.querySelector("main")!;
       document.documentElement.style.setProperty("font-size", font, "important");
       main.parentElement!.dataset.density = kind;
       main.style.setProperty("--launch-height", row);
+      main.querySelector<HTMLElement>("[data-lane]")!.dataset.hide = out;
       return [...main.querySelectorAll<HTMLElement>(".m-qbw .lr-mc")].filter((figure) => {
         const trades = [...figure.closest(".m-qbw")!.querySelectorAll<HTMLElement>("[data-quick-buy], [data-card]")];
         // A focus from a script shows the ring once a key was pressed.
@@ -51,25 +57,27 @@ async function assertFiguresOpenCoin(page: Page) {
         // From the figure's top to the foot of its digits. The empty rest of its line belongs to Buy.
         return [top + 1, (top + bottom) / 2, top + (bottom - top) * .7].some((y) => document.elementFromPoint((left + right) / 2, y)?.closest("[data-quick-buy], [data-card]"));
       }).map((figure) => figure.closest(".m-qbw")!.textContent);
-    }, [size, density, height, focused] as const);
-    assert.deepEqual(bought, [], `${size} ${density}${focused ? " focused" : ""}`);
+    }, [size, density, height, hide, focused] as const);
+    assert.deepEqual(bought, [], `${size} ${density} ${height}${focused ? " focused" : ""}`);
   }
   await page.evaluate(() => {
     const main = document.querySelector("main")!;
     document.documentElement.style.removeProperty("font-size");
     delete main.parentElement!.dataset.density;
     main.style.removeProperty("--launch-height");
+    delete main.querySelector<HTMLElement>("[data-lane]")!.dataset.hide;
   });
 }
 
-/** What a finger gets of Buy and Sell: all 44px, and 40px in the shorter Focus row. */
+/** What a finger gets of Buy and Sell: all 44px. */
 async function assertWholeTargets(page: Page) {
-  for (const [size, density, height, whole] of [["16px", "standard", ROW, 44], ["16px", "focus", FOCUS_ROW, 40], ["14px", "standard", ROW, 44], ["14px", "focus", FOCUS_ROW, 40]] as const) {
-    const heights = await page.evaluate(([font, kind, row]) => {
+  for (const [size, density, height, hide] of HOME_ROWS) {
+    const heights = await page.evaluate(([font, kind, row, out]) => {
       const main = document.querySelector("main")!;
       document.documentElement.style.setProperty("font-size", font, "important");
       main.parentElement!.dataset.density = kind;
       main.style.setProperty("--launch-height", row);
+      main.querySelector<HTMLElement>("[data-lane]")!.dataset.hide = out;
       const seen = [...main.querySelectorAll<HTMLElement>(".m-qbw [data-quick-buy], .m-qbw [data-card]")].filter((node) => node.offsetHeight > 0).map((button) => {
         button.scrollIntoView({ block: "center" });
         const { left, width, top, bottom } = button.getBoundingClientRect();
@@ -78,12 +86,13 @@ async function assertWholeTargets(page: Page) {
         return answered;
       });
       delete main.parentElement!.dataset.density;
+      delete main.querySelector<HTMLElement>("[data-lane]")!.dataset.hide;
       main.style.removeProperty("--launch-height");
       document.documentElement.style.removeProperty("font-size");
       return seen;
-    }, [size, density, height] as const);
+    }, [size, density, height, hide] as const);
     assert.ok(heights.length > 3);
-    assert.ok(heights.every((seen) => seen >= whole), `${size} ${density}: ${heights}`);
+    assert.ok(heights.every((seen) => seen >= 44), `${size} ${density} ${height}: ${heights}`);
   }
 }
 
@@ -117,7 +126,7 @@ test("Launches keeps one row height, one Buy size and stable trade targets in ei
   const { parts, styles } = await withStyles(() => import("../src/components/blast-ui/blocks/home/phone/PhoneCoinRow.example.tsx"));
   const html = renderToStaticMarkup(parts.default.find(row => row.id === "phone-coin-row-states")!.render());
   for (const css of cssOrders(styles)) {
-    await showMarkup(page, html, css);
+    await showMarkup(page, `<div data-lane>${html}</div>`, css);
     await assertLaunchRowLayout(page);
     const held = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: "Sell Long", exact: true }) });
     await assertRowFeedback(page, held, [held.locator(".m-qb"), held.locator("[data-card]"), held.locator(".coinPostQuantumLink")]);

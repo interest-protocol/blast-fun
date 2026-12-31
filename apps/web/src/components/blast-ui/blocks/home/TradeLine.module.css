@@ -38,6 +38,11 @@
 .who { position: relative; z-index: 1; margin-block: -.125rem; font-weight: 600; }
 /* The line is 20px high. The link takes 24. */
 .who a { display: block; overflow: hidden; padding-block: .125rem; text-overflow: ellipsis; }
+/* A finger has the name from the top of the feed's row into the coin's line under it, 44px in all. */
+@media (pointer: coarse) {
+  .feed .who { margin-block: -1rem -.5rem; }
+  .feed .who a { padding-block: 1rem .5rem; }
+}
 .who a, .open a { color: var(--ink); text-decoration: none; }
 .who a:hover { text-decoration: underline; }
 /* The line's box would cut the link's own ring. */

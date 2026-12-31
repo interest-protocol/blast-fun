@@ -19,6 +19,14 @@ import { stub, STUB_URL } from "../lib/stub.ts";
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
 const PICKS_KEY = "blast.srRecent";
 
+/** The navigation's Search. On a desktop it opens the toolbar's own search, so both have to be running. */
+async function pressSearch(page: Page, frame: Frame) {
+  const search = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" });
+  if (frame === "desktop") await alive(page.locator("[data-home-search-trigger]"));
+  await alive(search);
+  await search.click();
+}
+
 const PEOPLE = [
   { callsign: "stonecutter", display_name: "Stonecutter", avatar_url: null, verified: false },
   { callsign: "kai", display_name: "Kai", avatar_url: null, verified: false },
@@ -326,8 +334,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const { page } = home;
     await answerSearchReads(page);
     await home.live();
-    const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
-    await nav.getByRole("button", { name: "Search" }).click();
+    await pressSearch(page, frame);
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     const field = panel.getByRole("combobox");
     await field.fill("stonecutter");
@@ -356,7 +363,7 @@ test("desktop: the rail's Search focuses the field and opens the panel", async (
   const home = await openHome(t, { frame: "desktop", path: SEARCH_PATH });
   await answerSearchReads(home.page);
   await home.live();
-  await home.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" }).click();
+  await pressSearch(home.page, "desktop");
   const field = home.page.getByRole("dialog", { name: "Search", exact: true }).getByRole("combobox");
   // The dialog applies initial focus after mounting the field.
   await field.and(home.page.locator(":focus")).waitFor({ timeout: 2_000 });
@@ -412,7 +419,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const home = await openHome(t, { frame, signedIn: true, storage: { [PICKS_KEY]: JSON.stringify([pick("SNOW")]) } });
     const { page } = home;
     await home.live();
-    await page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" }).click();
+    await pressSearch(page, frame);
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
     await panel.getByRole("group", { name: "Hot" }).waitFor();
     assert.deepEqual((await panel.getByRole("group").evaluateAll((groups) => groups.map((group) => group.firstElementChild?.textContent))).slice(0, 2), ["Recent", "Hot"]);
