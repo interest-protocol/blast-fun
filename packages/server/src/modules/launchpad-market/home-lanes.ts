@@ -116,7 +116,13 @@ export class HomeLaneFeed {
 }
 
 type Send = (bytes: Uint8Array) => void;
-type Given = Readonly<{ m?: number; c?: number; volume: Partial<Record<HomeWindow, number>> }>;
+/** One source's newest word on a figure, and when it was true. Null: the source had one and took it back. */
+type Word<T> = Readonly<{ value: T | null; at: number }>;
+const FIGURES = ["m", "c", "h", "p"] as const;
+type Figure = (typeof FIGURES)[number];
+type Words = Readonly<{ [Key in Figure]?: Word<NonNullable<HomeLaneStat[Key]>> } & { volume: Partial<Record<HomeWindow, Word<string>>> }>;
+/** What a coin's two sources said of it: the read (always there) and, once one came, its messages. A row is worked out from these alone. */
+type Heard = Readonly<{ read: HomeLaneStat; reads: Words; stream?: HomeLaneStat; streamed: Words }>;
 type Lane = {
   coins: Map<number, HomeLaneCoin>;
   /** Coin key (normalized type) to id. */
@@ -132,8 +138,9 @@ type Lane = {
   changed: Set<number>;
   dropped: Set<number>;
   orderChanged: boolean;
-  /** When `coin_stats` last gave each of a coin's figures: a message can leave some out. */
-  given: Map<number, Given>;
+  heard: Map<number, Heard>;
+  /** The time (`t`) each coin was last sent with to every tab: an open one can hold no older. */
+  told: Map<number, number>;
   /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
   launched: Map<number, number>;
   newestBorn: number;
@@ -171,35 +178,56 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, compare: typeof
 /** A presale past its end and short of its target leaves with the next read, so it holds no seat, and does not stand first in New, until then. */
 const holdsSeat = (sale: HomeLaneCoin["r"], nowMs: number) => sale !== undefined && (sale[4] > nowMs || BigInt(sale[0]) >= BigInt(sale[1]));
 
-/** `given` after one more message. */
-function givenBy(known: Given | undefined, { t, m, c, w }: HomeLaneStat): Given {
-  const volume = { ...known?.volume };
-  for (const window of HOME_WINDOWS) if (w[window]?.[0] != null) volume[window] = t;
-  return { m: m === null ? known?.m : t, c: c === null ? known?.c : t, volume };
+/** The stream sends a coin with trades in the last day a message a minute. Once one is late, a read's volume is the later one, however old its price. */
+const STREAM_VOLUME_MS = 90_000;
+const NO_WORDS: Words = { volume: {} };
+
+/** A message's figures. One it leaves out, or does not know, says nothing: an older word stands with its own time. */
+function streamedBy(known: Words, { t, w, ...stat }: HomeLaneStat): Words {
+  const words: { -readonly [Key in keyof Words]: Words[Key] } = { ...known, volume: { ...known.volume } };
+  for (const figure of FIGURES) if (stat[figure] !== null) Object.assign(words, { [figure]: { value: stat[figure], at: t } });
+  for (const window of HOME_WINDOWS) if (w[window]?.[0] != null) words.volume[window] = { value: w[window][0], at: t };
+  return words;
 }
 
 /**
- * The read's numbers against the stream's. A streamed coin keeps each figure the stream gave until a read was priced
- * later than that message: messages can keep coming without the figure, or stop. A figure the stream never gave is the
- * read's. It keeps the stream's checkpoint, so a tab's merge still takes it. The read names only the daily move. A read
- * with no price time (`t` is its clock) never replaces what the stream gave.
+ * A read's figures, dated by its price. A volume also ages with the clock, while no price moves. One priced before the read held says
+ * nothing, and one with no price time (`t` is its clock) is older than any other. A figure a read gave and the next
+ * one no longer knows is taken back; one no read ever gave is nothing to take back.
  */
-function withRead(current: HomeLaneStat, read: HomeLaneStat, given: Given | undefined, clockMs: number): HomeLaneStat {
-  if (current.k === 0) return read;
-  const newer = (at: number | undefined) => at === undefined || (read.t !== clockMs && read.t > at);
-  const pick = <T>(at: number | undefined, own: T | null, now: T | null) => newer(at) ? now ?? own : own ?? now;
-  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
-  for (const window of HOME_WINDOWS) {
-    const [own, now] = [current.w[window], read.w[window]];
-    if (now) w[window] = [pick(given?.volume[window], own?.[0] ?? null, now[0]), own?.[1] ?? null];
+function readBy(known: Words, read: HomeLaneStat, clockMs: number): Words {
+  const at = read.t === clockMs ? 0 : read.t;
+  const words: { -readonly [Key in keyof Words]: Words[Key] } = { ...known, volume: { ...known.volume } };
+  for (const figure of FIGURES) {
+    const [held, value] = [known[figure], read[figure]];
+    if (value === null ? held : at >= (held?.at ?? 0)) Object.assign(words, { [figure]: { value, at: value === null ? held!.at : at } });
   }
-  // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
-  // Replace both together, even if this read had no new volume for the day.
-  const day = w["24h"];
-  if (day && read.c !== null && newer(given?.c)) w["24h"] = [day[0], read.c];
+  for (const window of HOME_WINDOWS) if (read.w[window]) words.volume[window] = { value: read.w[window][0], at: Math.max(at, known.volume[window]?.at ?? 0, clockMs - STREAM_VOLUME_MS) };
+  return words;
+}
+
+/** The later word. At the same moment the stream's stands. */
+const later = <T>(streamed: Word<T> | undefined, read: Word<T> | undefined) => read && (!streamed || read.at > streamed.at) ? read : streamed;
+
+/**
+ * A coin's numbers: each figure is the later of what the stream and the read last said of it, so the order they came
+ * in does not matter, and a tab that joins gets what an open one shows. They stand under the stream's checkpoint, so a
+ * tab's merge takes them. The read names only the daily move.
+ */
+function heardStat({ read, reads, stream, streamed }: Heard): HomeLaneStat {
+  if (!stream) return read;
+  const [m, c, h, p] = [later(streamed.m, reads.m), later(streamed.c, reads.c), later(streamed.h, reads.h), later(streamed.p, reads.p)];
+  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
+  for (const window of HOME_WINDOWS) {
+    const volume = later(streamed.volume[window], reads.volume[window]);
+    if (volume || stream.w[window]) w[window] = [volume?.value ?? null, stream.w[window]?.[1] ?? null];
+  }
+  // The engine reports the same comparison in market.change_24h_bps and windows["24h"]: both are the read's, or neither.
+  if (w["24h"] && c && c === reads.c) w["24h"] = [w["24h"][0], c.value];
   return {
-    ...current, t: newer(current.t) ? read.t : current.t, m: pick(given?.m, current.m, read.m), c: pick(given?.c, current.c, read.c),
-    h: pick(current.t, current.h, read.h), p: pick(current.t, current.p, read.p), w, ...lastTrade(current.a, read.a),
+    ...stream, t: Math.max(stream.t, ...[m, c, h, p].map((word) => word?.at ?? 0)),
+    m: m?.value ?? null, c: c?.value ?? null, h: h?.value ?? null, p: stream.l === "migration_ready" || stream.l === "migrated" ? 10_000 : p?.value ?? null,
+    w, ...lastTrade(stream.a, read.a),
   };
 }
 
@@ -229,7 +257,7 @@ export class HomeLanes {
     this.#flushMs = flushMs;
     const lane = (): Lane => ({
       coins: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
-      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, given: new Map(), launched: new Map(), newestBorn: 0, listeners: new Set(),
+      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, heard: new Map(), told: new Map(), launched: new Map(), newestBorn: 0, listeners: new Set(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
   }
@@ -309,10 +337,11 @@ export class HomeLanes {
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      const merged = mergeHomeLaneStat(coin.s, stat);
-      if (merged.k !== stat.k || merged.t !== stat.t) continue;
-      lane.given.set(coin.i, givenBy(lane.given.get(coin.i), stat));
-      this.#setStat(lane, coin, merged);
+      const heard = lane.heard.get(coin.i)!;
+      const stream = mergeHomeLaneStat(heard.stream, stat);
+      // An older message changes nothing.
+      if (stream.k !== stat.k || stream.t !== stat.t) continue;
+      this.#hear(lane, coin, { ...heard, stream, streamed: streamedBy(heard.streamed, stat) });
     }
   }
 
@@ -339,7 +368,11 @@ export class HomeLanes {
       const lane = this.#lanes[name];
       for (const coin of lane.coins.values()) {
         // A stat that names no stage starts from the read's curve stage.
-        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, typeof stage === "string" ? stage : null, checkpoint, atMs));
+        if (coin.pool !== pool || checkpoint <= coin.s.k) continue;
+        const heard = lane.heard.get(coin.i)!;
+        const from = heard.stream ?? { ...heard.read, k: 0, t: 0, w: {} };
+        const stream = advanceHomeLaneStat({ ...from, l: from.l ?? coin.cl ?? null }, typeof stage === "string" ? stage : null, checkpoint, atMs);
+        if (stream.k === checkpoint) this.#hear(lane, coin, { ...heard, stream });
       }
     }
   }
@@ -362,6 +395,7 @@ export class HomeLanes {
       lane.next++;
       lane.ids.set(key, coin.i);
       lane.coins.set(coin.i, coin);
+      lane.heard.set(coin.i, { read: coin.s, reads: readBy(NO_WORDS, coin.s, atMs), streamed: NO_WORDS });
       lane.launched.set(coin.i, row.createdAtMs);
       lane.added.add(coin.i);
       this.#bornAt(lane, row.createdAtMs, key);
@@ -399,6 +433,7 @@ export class HomeLanes {
 
   #whole(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
     lane.seq++;
+    for (const { i, s } of lane.coins.values()) lane.told.set(i, s.t);
     return this.#snapshot(name, lane);
   }
 
@@ -408,6 +443,8 @@ export class HomeLanes {
       const coin = lane.coins.get(id);
       return coin ? [{ ...coin.s, i: id }] : [];
     });
+    for (const { i, s } of add) lane.told.set(i, s.t);
+    for (const { i, t } of stat) lane.told.set(i, t);
     try {
       const frames = encodeHomeLaneFrames(name, lane.seq + 1, {
         add, stat, drop: [...lane.dropped], ...(lane.orderChanged ? { order: lane.order } : {}),
@@ -422,7 +459,7 @@ export class HomeLanes {
 
   #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
     if (lane.next + membership.coins.length > MAX_ID) {
-      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, given: new Map(), launched: new Map() });
+      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, heard: new Map(), told: new Map(), launched: new Map() });
       lane.whole = true;
     }
     if (!lane.loaded) lane.whole = true;
@@ -453,15 +490,23 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, lane.given.get(id), clockMs) : read.s };
-      if (!known || identity(known) !== identity(coin)) lane.added.add(id);
-      else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
+      const heard: Heard = { streamed: NO_WORDS, ...lane.heard.get(id), read: read.s, reads: readBy(lane.heard.get(id)?.reads ?? NO_WORDS, read.s, clockMs) };
+      const coin: HomeLaneCoin = { ...read, i: id, s: heardStat(heard) };
+      // A tab's merge keeps a figure its newer numbers lack, so a coin that lost one goes out whole.
+      if (!known || identity(known) !== identity(coin) || FIGURES.some((figure) => known.s[figure] !== null && coin.s[figure] === null)) lane.added.add(id);
+      else if (shown(known.s) !== shown(coin.s) || this.#losesOnTabs(lane, coin, read.s)) lane.changed.add(id);
+      lane.heard.set(id, heard);
       lane.coins.set(id, coin);
       lane.launched.delete(id);
       ids.set(key, id);
       byIndex[read.i] = id;
     }
     return { ids, byIndex };
+  }
+
+  /** A tab makes this read too. Where it is older than what stands here, yet newer than the time the tab was told, the tab would take it. */
+  #losesOnTabs(lane: Lane, { i, s }: HomeLaneCoin, read: HomeLaneStat): boolean {
+    return s.k !== 0 && read.t < s.t && read.t > (lane.told.get(i) ?? 0) && ((read.m ?? s.m) !== s.m || (read.c ?? s.c) !== s.c);
   }
 
   /** A launch the API's read predates stays until a read after it leaves it out; other missing coins drop. */
@@ -485,8 +530,9 @@ export class HomeLanes {
     return frames;
   }
 
-  #setStat(lane: Lane, coin: HomeLaneCoin, next: HomeLaneStat): void {
-    if (next === coin.s) return;
+  #hear(lane: Lane, coin: HomeLaneCoin, heard: Heard): void {
+    const next = heardStat(heard);
+    lane.heard.set(coin.i, heard);
     lane.coins.set(coin.i, { ...coin, s: next });
     if (shown(next) !== shown(coin.s)) lane.changed.add(coin.i);
   }
@@ -521,7 +567,8 @@ export class HomeLanes {
 
   #drop(lane: Lane, id: number): void {
     lane.coins.delete(id);
-    lane.given.delete(id);
+    lane.heard.delete(id);
+    lane.told.delete(id);
     lane.launched.delete(id);
     lane.added.delete(id);
     lane.changed.delete(id);

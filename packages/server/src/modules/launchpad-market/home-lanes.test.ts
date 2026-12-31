@@ -45,18 +45,20 @@ function oneCoin() {
   // A tab as the website holds it, with its own merge.
   const tab = () => {
     let state: HomeLaneState | null = EMPTY_HOME_LANE;
+    let frames = 0;
     const send = (bytes: Uint8Array) => {
+      frames += 1;
       const text = new TextDecoder().decode(bytes);
       state = applyHomeLaneFrame(state!, homeLaneFrameSchema.parse(JSON.parse(text.slice(text.indexOf("data: ") + 6))));
       assert.ok(state, "no frame breaks the sequence");
     };
     lanes.join("graduating", send);
     const row = () => state!.view!.coins.get(0)!.s;
-    return { figures: () => [row().m, row().c, row().w["24h"]], close: () => lanes.leave("graduating", send) };
+    return { frames: () => frames, time: () => row().t, figures: () => [row().m, row().c, row().w["24h"]], close: () => lanes.leave("graduating", send) };
   };
   const open = tab();
   return {
-    read, stats, lanes,
+    read, stats, lanes, frames: open.frames, time: open.time,
     figures: () => {
       lanes.flush();
       const joined = tab();
@@ -70,44 +72,101 @@ const market = (cap: string | null, change: string | null) => ({ market_cap_usd:
 
 const day = (volume: string | null, change: string | null) => ({ volume_usd: volume, change_bps: change, trades: 3 });
 
-test("a message without its figures brings no older one back", (t) => {
+const S = 1_000;
+const T = 1_000_000 * S;
+
+test("a figure is the later of what the stream and the read last said of it, whatever order they came in", (t) => {
   const one = oneCoin();
   t.after(() => one.lanes.stop());
-  one.read(1_000, 900, "77", 200, "30");
-  one.stats(2_000, market("90", "400"), day("45", "400"));
-  one.stats(3_000, null);
-  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]]);
-  one.read(3_500, 1_900, "78", 210, "31");
-  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "a read priced before the figure was given");
-  one.stats(2_500, market("1", "1"), day("1", "1"));
+  one.read(T, T - 100 * S, "77", 200, "30");
+  one.stats(T + 2 * S, market("90", "400"), day("45", "400"));
+  one.stats(T + 3 * S, null);
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "a message without them brings no older one back");
+  one.read(T + 4 * S, T + S, "78", 210, "31");
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "a read priced before the message");
+  one.stats(T + S, market("1", "1"), day("1", "1"));
   assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "an older message says nothing");
-  one.read(3_600, 3_600, "79", 220, "32");
+  one.read(T + 5 * S, T + 5 * S, "79", 220, "32");
   assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "a read with no price time of its own");
-  one.read(4_000, 2_900, "95", 450, "50");
-  assert.deepEqual(one.figures(), ["95", 450, ["50", 450]], "a read priced after them, though an empty message came since");
-  one.read(4_500, 2_900, null, null, "50");
-  assert.deepEqual(one.figures(), ["95", 450, ["50", 450]], "a read that knows nothing takes nothing away");
+  one.read(T + 20 * S, T + 19 * S, "95", 450, "50");
+  assert.deepEqual(one.figures(), ["95", 450, ["50", 450]], "a read priced after it");
+  one.read(T + 30 * S, T + 13 * S, "92", 430, "50");
+  assert.deepEqual(one.figures(), ["95", 450, ["50", 450]], "a later read priced before the last one");
+  one.read(T + 40 * S, T + 19 * S, "96", 460, "50");
+  assert.deepEqual(one.figures(), ["96", 460, ["50", 460]], "the same price, corrected");
+  one.stats(T + 50 * S, market("97", "470"), day("46", "470"));
+  assert.deepEqual(one.figures(), ["97", 470, ["46", 470]]);
+});
+
+test("a read takes back only what a read gave", (t) => {
+  const one = oneCoin();
+  t.after(() => one.lanes.stop());
+  one.read(T, T - 10 * S, "77", 200, "30");
+  one.stats(T + S, market("90", null), day("45", null));
+  one.read(T + 10 * S, T + 10 * S, null, null, "30");
+  assert.deepEqual(one.figures(), ["90", null, ["45", null]], "its own move goes, the stream's cap stays");
+  one.read(T + 20 * S, T + 19 * S, "95", 210, "30");
+  one.read(T + 30 * S, T + 30 * S, null, null, "30");
+  assert.deepEqual(one.figures(), [null, null, ["30", null]], "and never uncovers what the stream said before it");
+});
+
+test("the day's volume follows the read once the stream stops giving one", (t) => {
+  const one = oneCoin();
+  t.after(() => one.lanes.stop());
+  one.read(T, T - 100 * S, "77", 200, "30");
+  one.stats(T + S, market("90", "400"), day("45", "400"));
+  // The price stands still: only the read's clock says how old its volume is.
+  one.read(T + 80 * S, T - 100 * S, "77", 200, "44");
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]]);
+  one.stats(T + 86_400 * S, market("90", null), day(null, null));
+  one.read(T + 86_410 * S, T - 100 * S, "77", 0, "0");
+  assert.deepEqual(one.figures(), ["90", 400, ["0", 400]], "a day without a trade");
 });
 
 test("while messages keep coming without a figure, it follows each read priced later", (t) => {
   const one = oneCoin();
   t.after(() => one.lanes.stop());
+  const minute = (n: number) => T + n * 60 * S;
   // A coin from a presale: no message gives its daily move.
-  one.read(1_000, 900, "1000", 4_000, "500");
-  one.stats(2_000, market("990", null), day("510", null));
-  assert.deepEqual(one.figures(), ["990", 4_000, ["510", null]]);
-  one.read(2_500, 1_900, "985", 3_000, "505");
+  one.read(minute(0), minute(0) - S, "1000", 4_000, "500");
+  one.stats(minute(1), market("990", null), day("510", null));
+  assert.deepEqual(one.figures(), ["990", 4_000, ["510", 4_000]]);
+  one.read(minute(1) + 5 * S, minute(1) - S, "985", 3_000, "505");
   assert.deepEqual(one.figures(), ["990", 3_000, ["510", 3_000]], "the move is the read's, the rest the stream's");
-  one.stats(3_000, market("980", null), day("515", null));
-  one.read(3_500, 2_900, "970", 2_000, "512");
-  assert.deepEqual(one.figures(), ["980", 2_000, ["515", 2_000]]);
   // A trade without a price: no day's volume from then on.
-  one.stats(4_000, market("960", null), day(null, null));
-  one.read(4_500, 3_900, "965", 1_000, "600");
-  assert.deepEqual(one.figures(), ["960", 1_000, ["600", 1_000]]);
-  one.stats(5_000, market("950", null), day(null, null));
-  one.read(5_500, 4_900, "955", 0, "700");
-  assert.deepEqual(one.figures(), ["950", 0, ["700", 0]]);
-  one.stats(6_000, market("940", "-20"), day("800", "-20"));
+  one.stats(minute(2), market("980", null), day(null, null));
+  one.stats(minute(3), market("970", null), day(null, null));
+  one.read(minute(3) + 5 * S, minute(3) - S, "975", 1_000, "600");
+  assert.deepEqual(one.figures(), ["970", 1_000, ["600", 1_000]]);
+  one.stats(minute(4), market("940", "-20"), day("800", "-20"));
   assert.deepEqual(one.figures(), ["940", -20, ["800", -20]], "the stream has them again");
+});
+
+test("a tab hears a new time alone only where a read it can make would win against the time it was told", (t) => {
+  const one = oneCoin();
+  t.after(() => one.lanes.stop());
+  one.read(T, T - 100 * S, "77", 200, "30");
+  one.stats(T + S, market("90", "400"), day("45", "400"));
+  one.figures();
+  const frames = one.frames();
+  one.stats(T + 60 * S, market("90", "400"), day("45", "400"));
+  one.figures();
+  assert.equal(one.frames(), frames, "nothing on the row changed");
+  one.read(T + 61 * S, T + 30 * S, "85", 380, "45");
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]]);
+  assert.equal(one.frames(), frames + 1);
+  assert.equal(one.time(), T + 60 * S);
+  one.read(T + 71 * S, T + 30 * S, "85", 380, "45");
+  one.figures();
+  assert.equal(one.frames(), frames + 1, "told once");
+});
+
+test("a curve's new stage keeps its figures, and the read's stand under it until a message comes", (t) => {
+  const one = oneCoin();
+  t.after(() => one.lanes.stop());
+  one.read(T, T - 100 * S, "77", 200, "30");
+  one.lanes.lifecycle(POOL, "migration_ready", T + S, T + S);
+  assert.deepEqual(one.figures(), ["77", 200, ["30", 200]]);
+  one.read(T + 10 * S, T + 2 * S, "80", 210, "31");
+  assert.deepEqual(one.figures(), ["80", 210, ["31", 210]]);
 });
