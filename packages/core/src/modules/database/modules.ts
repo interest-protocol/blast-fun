@@ -251,6 +251,8 @@ export const TABLE_OWNERSHIP = {
     "social_erased_media",
     // 0241: erases the accounts that are due; only the social worker may call it.
     "public.social_erase_due_accounts",
+    // 0247: which coin pictures start blurred, written by the social worker.
+    "social_coin_pictures",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.
     "social_coin_transfers",
     // 0084 (R3-27): the per-account transaction log, written by every money path.

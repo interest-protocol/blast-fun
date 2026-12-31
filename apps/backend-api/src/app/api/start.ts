@@ -26,7 +26,10 @@ import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/med
 import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
 import { keepAppTrendingReady } from "@blast/server/modules/social/app-trending/runtime.ts";
-import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
+import {
+  startApiCoveredPictures,
+  startApiListedCoins,
+} from "@blast/server/modules/social/coins/runtime.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
@@ -113,6 +116,9 @@ export function startBackend() {
       const coins = yield* Effect.acquireRelease(
         Effect.sync(() => startApiListedCoins({ redis, namespace: config.namespace })),
         (coins) => Effect.sync(() => coins.stop()),
+      );
+      yield* Effect.acquireRelease(Effect.sync(startApiCoveredPictures), (pictures) =>
+        Effect.sync(() => pictures.stop()),
       );
       // What these publish is shared by every process, so they start with the coin list in hand.
       yield* Effect.promise(() => coins.ready).pipe(

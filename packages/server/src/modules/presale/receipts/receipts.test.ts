@@ -320,9 +320,25 @@ test("cache headers follow the sale: short while open, long after it closes", as
   assert.equal(PRESALE_RECEIPT_OPEN_CACHE_CONTROL, "public, max-age=30, s-maxage=60");
   await png(open);
   const closed = await handler(request(CLOSED_PRESALE, CREW_WALLET), testClient());
-  assert.equal(closed.headers.get("cache-control"), "public, max-age=3600, s-maxage=86400");
+  assert.equal(closed.headers.get("cache-control"), PRESALE_RECEIPT_CLOSED_CACHE_CONTROL);
   assert.equal(PRESALE_RECEIPT_CLOSED_CACHE_CONTROL, "public, max-age=3600, s-maxage=86400");
   await png(closed);
+});
+
+test("a receipt with a picture that can still be covered stays out of every cache", async (t) => {
+  const stored = `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${"a".repeat(64)}.webp`;
+  const drawn = { logo: GREEN_LOGO, transient: false };
+  for (const [iconUrl, from] of [[stored, undefined], ["https://pictures.example/a.webp", stored]] as const) {
+    const { handler } = harness(t, {
+      logo: async () => ({ ...drawn, ...(from && { from }) }),
+      metadata: async (coinType) => (coinType === SALE_TOKEN ? { ...METADATA[SALE_TOKEN]!, iconUrl } : METADATA[coinType] ?? null),
+    });
+    for (const presaleId of [PRESALE, CLOSED_PRESALE]) {
+      const response = await handler(request(presaleId, CREW_WALLET), testClient());
+      assert.equal(response.headers.get("cache-control"), "private, no-store", `${iconUrl} ${presaleId}`);
+      await png(response);
+    }
+  }
 });
 
 test("a fallback logo from a transient failure keeps the short cache after the sale closes; a permanent refusal may not", async (t) => {

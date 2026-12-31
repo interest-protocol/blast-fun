@@ -10,6 +10,7 @@ import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/rou
 import { FilesystemCardImageStore } from "@blast/server/modules/mission-control/card-images/store.ts";
 import { PNL_CARD_SHARE_MAX_BYTES, PNL_CARD_SHARE_PATH, isPnlCardShare } from "@blast/core/modules/social/contracts/pnl-card-sharing.ts";
 import { createPnlCardShareRoute, readPnlCardShare } from "@blast/server/modules/social/pnl-card-sharing.ts";
+import { coveredList, coverPictures } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { pnlCardShareMetadata } from "./pnl-card-metadata.ts";
 
 const ORIGIN = "https://www.blast.fun";
@@ -30,8 +31,8 @@ function kit(allowed = true, owner = account) {
   });
 }
 
-function request(bytes: Uint8Array, headers: Record<string, string> = {}) {
-  return new Request(`${ORIGIN}${PNL_CARD_SHARE_PATH}`, { method: "POST", body: new Uint8Array(bytes), headers: {
+function request(bytes: Uint8Array, headers: Record<string, string> = {}, pictures: string | null = "") {
+  return new Request(`${ORIGIN}${PNL_CARD_SHARE_PATH}${pictures === null ? "" : `?pictures=${pictures}`}`, { method: "POST", body: new Uint8Array(bytes), headers: {
     origin: ORIGIN, authorization: "Bearer test", "content-type": "image/png", ...headers,
   } });
 }
@@ -73,6 +74,35 @@ test("published links preserve the exact PNG and expose the matching large-image
   for (const query of ["?ref=ab", `?ref=${"a".repeat(21)}`, "?ref=nova&ref=other", "?ref=nova&redirect=evil", "?ref=../nova"]) {
     assert.equal(isPnlCardShare({ path: `${link.pathname}${query}` }), false, query);
   }
+});
+
+test("a card goes while a picture it names is covered, and the same image published again changes nothing about it", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "blast-pnl-share-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = () => new FilesystemCardImageStore(directory);
+  const png = await sharp({ create: { width: 1200, height: 675, channels: 4, background: "#123456" } }).png().toBuffer();
+  const publish = createPnlCardShareRoute(kit(), store);
+  const idOf = async (pictures: string | null) => {
+    const { path } = await (await publish(request(png, {}, pictures), testClient())).json() as { path: string };
+    return new URL(path, ORIGIN).pathname.split("/").at(-1)!;
+  };
+  const [cat, dog] = ["c".repeat(32), "d".repeat(32)];
+  let readAt = Date.now();
+  const cover = (...pictures: string[]) => coverPictures(coveredList(pictures, readAt += 1));
+  cover();
+  const named = await idOf(`${cat},${dog}`);
+  assert.deepEqual(await readPnlCardShare(named, store), png);
+  cover(dog);
+  assert.equal(await readPnlCardShare(named, store), null);
+  const plain = await idOf("");
+  assert.notEqual(plain, named, "said to be without pictures, it is another card");
+  assert.equal(await readPnlCardShare(named, store), null, "and the first stays gone");
+  assert.deepEqual(await readPnlCardShare(plain, store), png, "only what a card says of itself can take it away");
+  cover();
+  assert.deepEqual(await readPnlCardShare(named, store), png, "a person's correction brings it back");
+  // A page opened before this names nothing, so nobody knows what is on its card.
+  assert.deepEqual(await readPnlCardShare(await idOf(null), store), png);
+  for (const wrong of ["../x", cat.slice(1), `${cat},`, Array(201).fill(cat).join()]) assert.equal((await publish(request(png, {}, wrong), testClient())).status, 400, wrong.slice(0, 40));
 });
 
 test("sharing requires a session, same-origin intent, rate allowance, bounded valid pixels and storage", async () => {

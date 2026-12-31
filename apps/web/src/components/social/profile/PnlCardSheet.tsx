@@ -119,7 +119,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
 
   const { replay, failed: unread, retry: readAgain } = usePnlReplay(card, publicOnly);
   // The still card's picture is not the playing card's, so each has its own key.
-  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, [filename, attempt, unread].join("#"), filename);
+  const { image, failed, stage, video, recording, icons } = usePnlCardImage(card, replay, [filename, attempt, unread].join("#"), filename);
   const status = failed ? FAILED : image ? note : CREATING;
   const preview = useRef<HTMLDivElement>(null);
   const wasUnread = useRef(false);
@@ -155,7 +155,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
     shareRequest.current = controller;
     setSharing(true);
     setStatus("Preparing your card link…");
-    const message = await sharePnlCardOnX(image, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
+    const message = await sharePnlCardOnX(image, icons, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
     if (!controller.signal.aborted) setStatus(message);
     setSharing(false);
     shareRequest.current = null;

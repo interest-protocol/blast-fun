@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useStartCovered } from "../../covered-pictures.ts";
 import { pnlCardPng, type PnlCard } from "./pnl-card.ts";
 import { exportableReplay, replayPng } from "./replay-export.ts";
 import { replayVideo } from "./replay-video.tsx";
@@ -54,8 +55,12 @@ function useReplayVideo(staged: Staged | null, key: string, filename: string) {
   return made?.key === key ? { video: made.video, recording: false } : { video: null, recording: Boolean(staged && canPlay(staged.replay)) };
 }
 
-/** The PNG Download and Share use: the replay's last frame when there is a replay, else the still card. */
-export function usePnlCardImage(card: PnlCard | null, replay: PnlReplay | null | undefined, key: string, filename: string) {
+/** The PNG Download and Share use: the replay's last frame when there is a replay, else the still card. `icons`: the pictures on it, without the ones it left out as covered. */
+export function usePnlCardImage(card: PnlCard | null, replay: PnlReplay | null | undefined, name: string, filename: string) {
+  // A picture covered while the card is open leaves it: the file made with it on is no longer this card's.
+  const icons = [card?.asset?.icon_url, replay?.coin?.icon, ...replay?.marks.map((mark) => mark.icon) ?? []];
+  const covered = useStartCovered(icons);
+  const key = [name, covered].join("#");
   const [image, setImage] = useState<CardImage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [staged, setStaged] = useState<Staged | null>(null);
@@ -72,5 +77,5 @@ export function usePnlCardImage(card: PnlCard | null, replay: PnlReplay | null |
   const live = staged && staged.source === replay && staged.key === key ? staged : null;
   const stage: ReactNode = live ? <ReplayStage staged={live} filename={filename} onImage={setImage} onFail={fail} /> : null;
   const { video, recording } = useReplayVideo(live, key, filename);
-  return { image: image?.key === key ? image : null, failed: failed === key, stage, video, recording };
+  return { image: image?.key === key ? image : null, failed: failed === key, stage, video, recording, icons: icons.filter((_, i) => covered[i] === "0") };
 }

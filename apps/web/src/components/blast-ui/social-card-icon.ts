@@ -1,4 +1,5 @@
 import { cardAvatarSources } from "./avatar-source.ts";
+import { pictureStartsCovered } from "./covered-pictures.ts";
 
 async function prepareImage(source: string, maxSize = 1024, timeoutMs?: number): Promise<string> {
   const image = new Image();
@@ -29,9 +30,12 @@ async function prepareImage(source: string, maxSize = 1024, timeoutMs?: number):
   return canvas.toDataURL("image/png");
 }
 
-/** Icons from metadata may be unavailable or disallow CORS; keep the card usable. */
+/**
+ * Icons from metadata may be unavailable or disallow CORS; keep the card usable. A covered picture is never drawn into an
+ * image people share, even once this visitor asked to see it: there is nobody there to ask.
+ */
 export async function prepareCoinIcon(source: string | null | undefined, maxSize = 128): Promise<string | undefined> {
-  if (!source || !/^(https:\/\/|\/(?!\/)|data:image\/(png|jpeg|webp|svg\+xml)[;,])/.test(source)) return undefined;
+  if (!source || !/^(https:\/\/|\/(?!\/)|data:image\/(png|jpeg|webp|svg\+xml)[;,])/.test(source) || pictureStartsCovered(source)) return undefined;
   try {
     return await prepareImage(source, maxSize, 5_000);
   } catch {

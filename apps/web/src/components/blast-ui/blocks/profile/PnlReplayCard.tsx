@@ -11,6 +11,7 @@ import { useAvatarImage } from "../../use-avatar-image.ts";
 import { fontCss } from "../../social-card-fonts.ts";
 import { LOCKUP } from "./pnl-art.ts";
 import { shortDollars } from "@blast/core/web/format.ts";
+import { useStartCovered } from "../../covered-pictures.ts";
 import { fitText, width } from "./pnl-card.ts";
 import { LABEL_SIZE, placeLabels } from "./replay-labels.ts";
 import { replayFrame, valueAt, type PnlReplay, type ReplayFrame, type ReplayMark } from "./pnl-replay.ts";
@@ -61,14 +62,15 @@ function Footer({ replay, frame }: FrameProps) {
 
 function Header({ replay, frame }: FrameProps) {
   const clip = useId();
+  const icon = useStartCovered([replay.coin?.icon]) === "1" ? null : replay.coin?.icon;
   const label = replay.coin ? "$" + replay.coin.symbol.replace(/^\$/, "") : "Portfolio";
   const showStatus = !replay.sale || frame.x === 1;
   return <g>
     {replay.coin && <>
       <circle cx="39" cy="39" r="17" fill={pnlPaint.tile} />
-      {replay.coin.icon ? <>
+      {icon ? <>
         <clipPath id={clip}><circle cx="39" cy="39" r="17" /></clipPath>
-        <image href={replay.coin.icon} x="22" y="22" width="34" height="34" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
+        <image href={icon} x="22" y="22" width="34" height="34" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
       </> : <text x="39" y="45" fontSize="16" fontWeight="800" textAnchor="middle">{[...label.slice(1)][0]?.toUpperCase()}</text>}
     </>}
     <text x={replay.coin ? 65 : 22} y="46" fontSize={fitText(label, 150, 21)} fontWeight="800" letterSpacing="-.035em">{label}</text>
@@ -79,13 +81,14 @@ function Header({ replay, frame }: FrameProps) {
 function Mark({ mark, x, y, small }: Readonly<{ mark: ReplayMark; x: number; y: number; small: boolean }>) {
   const fill = mark.side === "sell" ? pnlPaint.loss : pnlPaint.gain;
   const clip = useId();
+  const icon = useStartCovered([mark.icon]) === "1" ? null : mark.icon;
   // A buy is a full dot and a sale an open one, so the side never rests on colour alone.
   if (small) return <circle cx={x} cy={y} r="4" fill={mark.side === "sell" ? pnlPaint.canvas : fill} stroke={mark.side === "sell" ? fill : pnlPaint.canvas} strokeWidth="2" />;
   return <g>
     <circle cx={x} cy={y} r="10" fill={pnlPaint.canvas} />
-    {mark.icon ? <>
+    {icon ? <>
       <clipPath id={clip}><circle cx={x} cy={y} r="8" /></clipPath>
-      <image href={mark.icon} x={x - 8} y={y - 8} width="16" height="16" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
+      <image href={icon} x={x - 8} y={y - 8} width="16" height="16" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
       <circle cx={x} cy={y} r="8.5" fill="none" stroke={fill} strokeWidth="1.5" />
     </> : <>
       <circle cx={x} cy={y} r="8" fill={fill} />

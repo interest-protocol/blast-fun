@@ -93,7 +93,7 @@ test("coin identity survives export, including closed positions and unavailable 
       }
     }
   } });
-  Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: () => ({
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { getElementById: () => null, createElement: () => ({
     getContext: () => ({ drawImage() {} }), toDataURL: () => icon,
     toBlob: (done: BlobCallback) => done(new Blob(["png"], { type: "image/png" })),
   }) } });

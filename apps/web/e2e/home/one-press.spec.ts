@@ -58,7 +58,8 @@ const SPENDS: Readonly<Record<string, (home: Home, frame: Frame) => Promise<Loca
     await page.locator("#ws-wd-amt").waitFor();
     await page.locator("#ws-wd-amt").fill("2");
     await page.locator("#ws-wd-to").fill(FRIEND);
-    return page.locator("#ws-wd-go");
+    // It waits for the account's Undo choice, and an Enter before that spends nothing.
+    return page.locator("#ws-wd-go").and(page.locator(READY));
   },
 };
 

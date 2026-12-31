@@ -5,8 +5,11 @@ import { createRequire, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { useState } from "react";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
+import { coveredList, coverPictures } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { installTestDom, pageHeld, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
 
+// As on a real page, which comes with its list.
+coverPictures(coveredList([], Date.now()));
 const { document } = installTestDom();
 // Next's image component is verified in the browser; DOM tests need only its image.
 const reactUrl = pathToFileURL(createRequire(import.meta.url).resolve("react")).href;
@@ -229,7 +232,7 @@ test("sharing and cancellation always use the current card", async (t) => {
   Object.defineProperty(window, "open", { configurable: true, value: () => { events.push("open"); return popup; } });
   globalThis.fetch = async (path, init) => {
     events.push("upload");
-    assert.equal(path, "/api/social/me/pnl/card");
+    assert.equal(path, "/api/social/me/pnl/card?pictures=", "no picture Blast stores is on it");
     assert.equal(init?.method, "POST");
     assert.equal(init?.credentials, "same-origin");
     assert.ok(init?.body instanceof File);
@@ -276,4 +279,28 @@ test("sharing and cancellation always use the current card", async (t) => {
   const wallet = "0x" + "a".repeat(64);
   await act(async () => root.render(<PnlCardSheet publicOnly card={{ ...gain, callsign: "mira", wallet }} onClose={() => {}} />));
   assert.equal(requests.at(-1)!.path, `/api/social/wallets/${wallet}?replay=all`, "one chosen wallet is read by its address");
+});
+
+test("a card published on X names the coin's picture, and not one it left out as covered", async (t) => {
+  let shared: string[] = [];
+  answer(t, noLine);
+  const read = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (path: string | URL | Request, init?: RequestInit) => {
+    if (init?.method !== "POST") return String(path).startsWith("https://") ? new Response("picture") : read(path, init);
+    shared.push(String(path));
+    return Response.json({ path: `/card/pnl/${"a".repeat(64)}?ref=nova` });
+  });
+  recordExports(t);
+  t.mock.method(window, "open", () => ({ closed: false, location: { href: "" }, close() {} }));
+  const id = "c".repeat(32);
+  const asset = { ...PROFILE_PNL.assets[0]!, icon_url: `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id}${"0".repeat(32)}.webp` };
+  const { container, root } = mount(t);
+  t.after(() => coverPictures(coveredList([], Date.now() + 2)));
+  for (const [covered, named] of [[[], id], [[id], ""]] as const) {
+    shared = [];
+    coverPictures(coveredList(covered, Date.now() + (covered.length ? 1 : 0)));
+    await act(async () => root.render(<PnlCardSheet key={named} card={{ ...card, asset }} onClose={() => {}} />));
+    await act(async () => buttonNamed(container, "Share on X")!.click());
+    assert.deepEqual(shared, [`/api/social/me/pnl/card?pictures=${named}`]);
+  }
 });

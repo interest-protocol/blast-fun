@@ -8,7 +8,9 @@ import { siteMetadata, siteViewport } from "#web/lib/site-metadata.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { SiteAnalytics } from "#web/components/analytics/SiteAnalytics.tsx";
 import { PageCoins } from "#web/components/PageCoins.tsx";
+import { coveredPicturesNow } from "#web/lib/covered-pictures.server.ts";
 import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
+import { PAGE_COVERED_ID } from "#web/lib/page-coins.ts";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
 import { geist } from "#web/components/blast-ui/geist-font.ts";
@@ -56,10 +58,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // CDN serves them; the proxy gives them the nonce-free CSP.
   await connection();
   const [{ social }] = await Promise.all([requestLaunchFlags(), keepListedCoins()]);
+  const covered = coveredPicturesNow();
   return (
     <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
       <body>
         <PageCoins>
+          {covered ? (
+            <script id={PAGE_COVERED_ID} type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(covered).replace(/</g, "\\u003c") }} />
+          ) : null}
           <GateAwareFetch />
           <DisclosureMotion />
           {children}

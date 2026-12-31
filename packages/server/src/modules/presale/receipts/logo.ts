@@ -28,6 +28,7 @@ export type CoinLogoRefusal =
   | "absent"
   | "not_https"
   | "dns"
+  | "covered"
   | "private_address"
   | "network"
   | "timeout"
@@ -39,11 +40,11 @@ export type CoinLogoRefusal =
 
 /**
  * A refusal is `transient` when a later fetch may well succeed (a timeout, a
- * network or DNS failure, a 5xx, 429 or 408), so its fallback image must not be cached
+ * network or DNS failure, a 5xx, 429 or 408) or a person may correct it (a covered picture), so its fallback image must not be cached
  * for long. Every other refusal is a property of the logo or its URL.
  */
 export type CoinLogoResult =
-  | Readonly<{ logo: PresaleReceiptLogo }>
+  | Drawn
   | Readonly<{ logo: null; reason: CoinLogoRefusal; transient: boolean }>;
 
 export type CoinLogoOptions = Readonly<{
@@ -298,27 +299,30 @@ async function fetchPublicLogo(url: URL, options: CoinLogoOptions, signal: Abort
   return fetched;
 }
 
+function addressOf(raw: string, from?: URL): URL {
+  try {
+    return new URL(raw, from);
+  } catch {
+    throw new Refused("not_https");
+  }
+}
+
+type Drawn = Readonly<{ logo: PresaleReceiptLogo; /** Where a redirect led: the picture's own address. */ from?: string }>;
+
 async function fetchLogo(
   raw: string,
   options: CoinLogoOptions,
   signal: AbortSignal,
   deadline: number,
-): Promise<PresaleReceiptLogo> {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Refused("not_https");
-  }
+): Promise<Drawn> {
+  let url = addressOf(raw);
   for (let hop = 0; ; hop += 1) {
+    // A redirect can lead to a covered picture too.
+    if (pictureCovered(url.href)) throw new Refused("covered", true);
     const fetched = await fetchPublicLogo(url, options, signal);
     if (fetched.status >= 300 && fetched.status < 400 && fetched.location) {
       if (hop >= MAX_REDIRECTS) throw new Refused("too_many_redirects");
-      try {
-        url = new URL(fetched.location, url);
-      } catch {
-        throw new Refused("not_https");
-      }
+      url = addressOf(fetched.location, url);
       continue;
     }
     if (fetched.status !== 200 || !fetched.body) {
@@ -326,7 +330,8 @@ async function fetchLogo(
       const { status } = fetched;
       throw new Refused("http_status", status >= 500 || status === 429 || status === 408);
     }
-    return normalize(fetched.body, signal, deadline, options.decodeSlots ?? DECODE_SLOTS, options.fit ?? "cover", options);
+    const logo = await normalize(fetched.body, signal, deadline, options.decodeSlots ?? DECODE_SLOTS, options.fit ?? "cover", options);
+    return { logo, ...(hop > 0 && { from: url.href }) };
   }
 }
 
@@ -341,12 +346,12 @@ async function fetchLogo(
  */
 export async function fetchCoinLogo(url: string | null, options: CoinLogoOptions = {}): Promise<CoinLogoResult> {
   // A covered picture is never drawn into an image people share: there is nobody there to ask.
-  if (!url || pictureCovered(url)) return { logo: null, reason: "absent", transient: false };
+  if (!url) return { logo: null, reason: "absent", transient: false };
+  if (pictureCovered(url)) return { logo: null, reason: "covered", transient: true };
   const timeoutMs = options.timeoutMs ?? COIN_LOGO_TIMEOUT_MS;
   const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const logo = await fetchLogo(url, options, signal, Date.now() + timeoutMs);
-    return { logo };
+    return await fetchLogo(url, options, signal, Date.now() + timeoutMs);
   } catch (error) {
     if (signal.aborted) return { logo: null, reason: "timeout", transient: true };
     if (error instanceof Refused) return { logo: null, reason: error.reason, transient: error.transient };
@@ -355,7 +360,7 @@ export async function fetchCoinLogo(url: string | null, options: CoinLogoOptions
 }
 
 /** What a receipt uses: the logo, or null and whether that refusal was transient. */
-export type CoinLogoOutcome = Readonly<{ logo: PresaleReceiptLogo | null; transient: boolean }>;
+export type CoinLogoOutcome = Readonly<{ logo: PresaleReceiptLogo | null; transient: boolean; /** The picture's own address, when a redirect led to it. */ from?: string }>;
 
 /** How long a fetched logo, and a refusal, is reused before the URL is fetched again. */
 export const COIN_LOGO_CACHE_MS = 600_000;
@@ -372,24 +377,26 @@ export function cachedCoinLogo(
   options: Readonly<{ maxBytes?: number; now?: () => number }> = {},
 ): (url: string | null) => Promise<CoinLogoOutcome> {
   const now = options.now ?? Date.now;
-  type Entry = CoinLogoOutcome & Readonly<{ expires: number }>;
+  type Entry = Readonly<{ outcome: CoinLogoOutcome; expires: number }>;
   const maxBytes = options.maxBytes ?? 32 * 1024 * 1024;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new RangeError("The coin logo memory cache size must be a non-negative integer.");
   }
   const cache = maxBytes === 0 ? undefined : new LRUCache<string, Entry>({
     maxSize: maxBytes,
-    sizeCalculation: (entry) => 256 + (entry.logo?.bytes.length ?? 0),
+    sizeCalculation: (entry) => 256 + (entry.outcome.logo?.bytes.length ?? 0),
   });
   const flights = new SingleFlight<CoinLogoOutcome>();
   return async (url) => {
     if (!url) return { logo: null, transient: false };
+    // Asked first: a picture can be covered after it was fetched.
+    if (pictureCovered(url)) return { logo: null, transient: true };
     const cached = cache?.get(url);
-    if (cached && cached.expires > now()) return { logo: cached.logo, transient: cached.transient };
+    if (cached && cached.expires > now() && !pictureCovered(cached.outcome.from)) return cached.outcome;
     return flights.run(url, async () => {
       const result = await fetchLogo(url);
-      const outcome: CoinLogoOutcome = { logo: result.logo, transient: "transient" in result && result.transient };
-      cache?.set(url, { ...outcome, expires: now() + (outcome.logo ? COIN_LOGO_CACHE_MS : COIN_LOGO_REFUSAL_CACHE_MS) });
+      const outcome: CoinLogoOutcome = result.logo ? { transient: false, ...result } : { logo: null, transient: result.transient };
+      cache?.set(url, { outcome, expires: now() + (outcome.logo ? COIN_LOGO_CACHE_MS : COIN_LOGO_REFUSAL_CACHE_MS) });
       return outcome;
     }).promise;
   };

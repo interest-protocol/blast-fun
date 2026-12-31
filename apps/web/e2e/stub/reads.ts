@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { listedCoinSchema, LISTED_COINS_PATH } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { cardEditionForCrew } from "@blast/core/modules/mission-control/card-renderer/editions.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { parseCoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts";
@@ -244,6 +245,7 @@ function coinMarketSummary({ live, params }: RouteRequest): Response {
 export function readRoutes(): Route[] {
   return [
     { method: "GET", path: LISTED_COINS_PATH, handle: () => json({ coins: checked(z.array(listedCoinSchema), LISTED_COIN_ROWS) }) },
+    { method: "GET", path: COVERED_PICTURES_PATH, handle: () => json({ by: 12, pictures: "", at: Date.now() } satisfies CoveredPicturesResponse) },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType", handle: coinMarketSummary },
     { method: "GET", path: "/internal/public-read/api/v1/market/status", handle: () => json({ provenance: marketProvenance() }) },
     // Card identities: the viewer has crew 7's card, everyone else none.

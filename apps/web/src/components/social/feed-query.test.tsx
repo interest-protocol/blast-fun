@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReactNode } from "react";
 
+import { coveredList, coverPictures } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { installTestDom, type TestElement } from "../../../test/fixtures/social/test-dom.ts";
 
 /**
@@ -15,6 +16,8 @@ import { installTestDom, type TestElement } from "../../../test/fixtures/social/
  * state the test controls. Layout and pixels are the browser check's.
  */
 
+// As on a real page, which comes with its list of covered pictures.
+coverPictures(coveredList([], Date.now()));
 const dom = installTestDom();
 
 /** The sentinel's observers, so a test can say "the end of the list came near". */

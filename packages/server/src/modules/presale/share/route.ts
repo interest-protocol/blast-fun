@@ -1,3 +1,4 @@
+import { pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { LRUCache } from "lru-cache";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
@@ -30,7 +31,8 @@ export function createPresaleShareImageRoute(dependencies: Dependencies) {
     try {
       const sale = await dependencies.readSale(presaleId, request, client);
       if (!sale) return new Response(null, { status: 404, headers });
-      const key = `${presaleId}:${presaleShareRevision(sale)}`;
+      const covered = [sale.icon_url, sale.metadata?.cover?.url].map((url) => Number(pictureCovered(url)));
+      const key = [presaleId, presaleShareRevision(sale), ...covered].join(":");
       const bytes = images.get(key) ?? await flights.run(key, async () => {
         // Whoever asks for a shared link's picture never asks again: wait for the drawing before it. A visitor
         // who leaves does not end the wait, since others may wait for the same picture.

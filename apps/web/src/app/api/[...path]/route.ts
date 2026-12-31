@@ -66,6 +66,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/app-session", ["POST"]],
   ["/api/social/me/creator-links", ["GET", "PUT"]],
   ["/api/social/me/creator-commitment", ["GET", "HEAD"]],
+  ["/api/social/coins/covered", ["GET"]],
   ["/api/social/me/referrals", ["GET", "HEAD"]],
   ["/api/social/me/rewards", ["GET", "HEAD"]],
   ["/api/social/me/transactions", ["GET", "HEAD"]],

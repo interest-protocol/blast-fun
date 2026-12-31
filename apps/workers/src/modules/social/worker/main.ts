@@ -28,6 +28,8 @@ import { notificationSteps } from "#workers/modules/social/notifications/generat
 import type { PortfolioFullnode } from "#workers/modules/social/portfolio/balances.ts";
 import { smartMoneyStep } from "../smart-money/index.ts";
 import { registerWalletsStep } from "#workers/modules/social/portfolio/register-wallets.ts";
+import { openAiPictureCheck } from "#workers/modules/social/pictures/moderation.ts";
+import { pictureStep } from "#workers/modules/social/pictures/step.ts";
 import { accountDeletionStep } from "#workers/modules/social/account-deletion/step.ts";
 import { portfolioSnapshotSteps } from "#workers/modules/social/portfolio/snapshots.ts";
 import { createSocialAlerts } from "./alerts.ts";
@@ -43,10 +45,10 @@ function mainnetFullnode(baseUrl: string) {
   return processSingleton("social.worker-fullnode", () => mainnetClient(baseUrl).core);
 }
 
-/** The secrets a social worker line must never carry: the database URLs, the alert webhooks and the node URL. */
+/** The secrets a social worker line must never carry: the database URLs, the alert webhooks, the node URL and the moderation key. */
 export function socialWorkerSecrets(environment: Environment): string[] {
   const secrets = workerSecrets(environment);
-  for (const name of ["SOCIAL_ALERT_WEBHOOK_URL", "PRESALE_ALERT_WEBHOOK_URL", "PRESALE_SUI_GRPC_URL"]) {
+  for (const name of ["SOCIAL_ALERT_WEBHOOK_URL", "PRESALE_ALERT_WEBHOOK_URL", "PRESALE_SUI_GRPC_URL", "OPENAI_MODERATION_API_KEY"]) {
     const value = environment[name]?.trim();
     if (value) secrets.push(value);
   }
@@ -100,6 +102,7 @@ export function openSocialWorker(
       throw new Error("SOCIAL_REFERRAL_PROFILE must use the published contract packages.");
     }
   }
+  const moderationKey = environment.OPENAI_MODERATION_API_KEY?.trim();
   const pool = createRuntimePool(watcherPooledUrl(environment), config.pool, "social");
   const socialConfig = createSocialConfigReader(autocommitReader(pool, "social", { label: "social.config" }));
   const now = overrides.now ?? Date.now;
@@ -127,6 +130,8 @@ export function openSocialWorker(
           : null,
       }),
       accountDeletionStep,
+      // Off without its key.
+      ...(moderationKey ? [pictureStep({ check: openAiPictureCheck(moderationKey, overrides.fetcher), log })] : []),
       // Last: once a UTC day it values every account (OA-25 Q16); nothing else reads it.
       ...portfolioSnapshotSteps({
         batchSize: config.portfolioSnapshotBatch,
