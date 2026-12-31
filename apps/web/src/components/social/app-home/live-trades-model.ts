@@ -49,8 +49,8 @@ export const LIVE_KEPT = 200;
 export const LIVE_SHOWN = 40;
 /** A row of either read: everyone's newest trades, or the ones by people the viewer follows. */
 export type ReadEvent = HomeActivityStreamEvent | Extract<HomeFollowingResponse, { mode: "tape" }>["events"][number];
-/** One answer of the server, newest first. `more`: it stopped at its limit, with older rows left out. */
-export type ReadPage = Readonly<{ events: readonly ReadEvent[]; more: boolean }>;
+/** One answer of the server, newest first. `more`: it stopped at its limit, with older rows left out. `followed`: it is the viewer's own Following read. */
+export type ReadPage = Readonly<{ events: readonly ReadEvent[]; more: boolean; followed?: true }>;
 const SIDES = { trade_buy: "buy", trade_sell: "sell", presale_commit: "join" } as const;
 
 /** `checkpoint:slot` of an event cursor: its transaction. */
@@ -64,11 +64,13 @@ export function liveTradeId(cursor: string, coinType: string, side: LiveTrade["s
 /** Whether Home lists the coin at all, as its lanes decide it. */
 const listed = (coin: Pick<LiveCoin, "name" | "symbol">, quoteType?: string | null) => !hasSlur(coin) && !isTestQuoteType(quoteType);
 
-/** Each row once, the newest first. Everyone's feed and Following can both bring it, and only Following's says the market cap. */
+const capOf = ({ market_cap_usd }: ReadEvent) => market_cap_usd == null ? null : Number(market_cap_usd);
+
+/** Each row once, the newest first. Everyone's feed and Following can both bring it, and an older server says the market cap only in Following's. */
 function distinctRows(events: readonly ReadEvent[]): readonly ReadEvent[] {
   const rows = new Map<string, ReadEvent>();
   for (const event of events) {
-    if (!rows.has(event.activity_id) || "market_cap_usd" in event) rows.set(event.activity_id, event);
+    if (!rows.has(event.activity_id) || capOf(event) !== null) rows.set(event.activity_id, event);
   }
   return [...rows.values()].toSorted((a, b) => compareEventCursors(b.activity_id, a.activity_id));
 }
@@ -87,20 +89,19 @@ function cutTransactions(pages: readonly ReadPage[]): ReadonlySet<string> {
 export function readTrades(...pages: readonly ReadPage[]): readonly LiveTrade[] {
   const trades = new Map<string, LiveTrade>();
   const cut = cutTransactions(pages);
+  const mine = new Set(pages.flatMap(({ events, followed }) => followed ? events.map(({ activity_id }) => activity_id) : []));
   for (const event of distinctRows(pages.flatMap(({ events }) => events))) {
     if (event.kind === "presale_claim" || !listed(event.coin, event.quote?.quote_type)) continue;
     const side = SIDES[event.kind];
     const id = liveTradeId(event.activity_id, event.coin.coin_type, side);
     // The last part carries the row: its market cap is the one the whole trade left behind.
     const last = trades.get(id) ?? {
-      id, side, atMs: event.occurred_at_ms, position: event.activity_id, fills: new Map(), coin: event.coin,
+      id, side, atMs: event.occurred_at_ms, position: event.activity_id, fills: new Map(), coin: event.coin, capUsd: capOf(event),
       ...(cut.has(transactionOf(event.activity_id)) && { cut: true }),
-      ...("market_cap_usd" in event
-        ? { followed: true, capUsd: event.market_cap_usd === null ? null : Number(event.market_cap_usd) } : { capUsd: null }),
       ...(event.actor.type === "account"
         ? { account: { callsign: event.actor.callsign, avatar: event.actor.avatar_url } } : { wallet: event.actor.address }),
     };
-    trades.set(id, { ...last, fills: new Map([...last.fills, ...fillsOf(event)]) });
+    trades.set(id, { ...last, ...(mine.has(event.activity_id) && { followed: true }), fills: new Map([...last.fills, ...fillsOf(event)]) });
   }
   return [...trades.values()];
 }

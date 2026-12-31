@@ -101,7 +101,7 @@ export const everyonesPage = (page: HomeActivityStreamPage | undefined): ReadPag
 function useReadTrades(everyone: HomeActivityStreamPage | undefined, followed: ReadPage["events"] | undefined): readonly LiveTrade[] {
   const answer = useMemo(() => readTrades(
     everyonesPage(everyone),
-    { events: followed ?? [], more: followed?.length === HOME_TAPE_LIMIT },
+    { events: followed ?? [], more: followed?.length === HOME_TAPE_LIMIT, followed: true },
   ), [everyone, followed]);
   const [known, setKnown] = useState({ answer, trades: answer });
   if (known.answer === answer) return known.trades;

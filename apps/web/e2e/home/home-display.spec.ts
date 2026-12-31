@@ -452,6 +452,8 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
   await page.mouse.move(10, 10);
   await newest.getByRole("link", { name: /sold \$32 of PICO/ }).waitFor();
 
+  await trades.getByRole("link", { name: /bought \$\d+ of \w+ at \$[\d.]+K market cap, / }).first().waitFor();
+
   await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
   await trades.getByText("PICO").first().waitFor({ state: "detached" });
   assert.deepEqual([...new Set(await trades.getByRole("listitem").locator("a").filter({ hasText: /^(rho|nova_k|sable|0x.*)$/ }).allInnerTexts())].sort(), ["nova_k", "rho", "sable"]);

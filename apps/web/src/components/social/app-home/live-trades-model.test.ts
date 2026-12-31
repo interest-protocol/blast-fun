@@ -51,7 +51,7 @@ test("a trade that both feeds bring counts once, at the market cap the server re
     const [trade, ...rest] = read(events);
     assert.deepEqual([rest.length, amountOf(trade!), trade!.capUsd], [0, "$30", 45_000]);
   }
-  assert.equal(read([event()])[0]!.capUsd, null, "everyone's feed has no market cap, so none is made up");
+  assert.equal(read([event()])[0]!.capUsd, null, "no market cap was recorded, so none is made up");
 });
 
 test("a presale claim and a coin Home does not list are left out", () => {
@@ -127,7 +127,12 @@ test("Following keeps trades by the people you follow, and of the coins you foll
   const trades = [landed({ id: "wallet" }), landed({ id: "account", wallet: undefined, account: person }), landed({ id: "stranger", wallet: `0x${"9".repeat(64)}` })];
   const people = new Map([[WALLET, person]]);
   assert.deepEqual(followedTrades(trades, { people, coins: new Set() }).map(({ id }) => id), ["account"], "a wallet alone never says whose a trade is");
-  assert.equal(followedTrades(read([tapeEvent("45000.00")]), { people: new Map(), coins: new Set() }).length, 1, "the viewer's own Following read does");
+  const nobodyYet = { people: new Map(), coins: new Set<string>() };
+  const capped = [tapeEvent("45000.00")];
+  assert.equal(followedTrades(readTrades({ events: capped, more: false, followed: true }), nobodyYet).length, 1, "the viewer's own Following read does");
+  const everyone = read(capped);
+  assert.equal(followedTrades(everyone, nobodyYet).length, 0, "everyone's feed doesn't, also when it brings the market cap");
+  assert.equal(everyone[0]!.capUsd, 45_000);
   assert.equal(followedTrades(trades, { people: new Map(), coins: new Set([TYPE]) }).length, 3);
 });
 
