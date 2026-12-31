@@ -502,11 +502,12 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
         () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
     }),
-    TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "none", bucket: "social_read", cache: "private" }, async (ctx) => {
+    // Names stand beside what a wallet holds and made, so the answer depends on who asks: a session that does not check out is refused, not taken for a visitor.
+    TRADER_PROFILES: kit.route({ name: `GET ${TRADER_PROFILES_PATH}`, auth: "if_sent", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) => {
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());
       if (!traders) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "traders" } });
       const db = database();
-      const profiles = readTraderProfiles(db, traders);
+      const profiles = readTraderProfiles(db, traders, ctx.account && { accountId: ctx.account.account_id, primary: ledgerDatabase() });
       if (!traders.some((trader) => trader.position)) return ctx.json(await profiles);
       const [people, sellReturns] = await Promise.all([
         profiles,

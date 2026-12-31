@@ -21,6 +21,7 @@ const { ChartTrader } = await import("../chart/chart-focus.ts");
 const { onlineManager } = await import("@tanstack/react-query");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+const { setPageReader } = await import("#web/components/social/page-reader.ts");
 const { askTradesAgain } = await import("./pad-trades.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -307,6 +308,22 @@ test("an opened trader's figures go with the first answer that says they stopped
   server.portfolio = false;
   await again(client, ([kind, what]) => kind === "trader-profiles" && what === "person");
   await waitFor(() => !/holds now|Profit|\$80/.test(text()), "their figures to go");
+});
+
+// Fails if whoever signs in, or out, still sees who the last reader was told somebody is: those two may have blocked each other.
+test("no name or figure under it outlives the reader it was told to", async t => {
+  allInView(t);
+  const { client, page, text } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /><FoundTrades headOf={() => "9:1:0:0"} units={UNITS} explorer={null} sample={[]} /></>, { since: 0 });
+  setPageReader(client, null);
+  t.after(() => setPageReader(client, null));
+  await waitFor(() => /nova.*\$120.*Profit .*\$80/.test(text()) && [...page.querySelectorAll("ol li")].some(row => /nova.*holds/.test(row.textContent!)), "who it is, and what they hold");
+  let say = () => {};
+  server.wait = new Promise(resolve => { say = resolve; });
+  server.since = Infinity;
+  await act(async () => setPageReader(client, "did:privy:other", async () => "other"));
+  await waitFor(() => !/\$120|\$80|holds/.test(text()), "their figures to go before the next answer");
+  await act(async () => { say(); server.mute = true; });
+  await waitFor(() => !/nova/.test(text()) && /0x2222/.test(text()), "the address");
 });
 
 // Fails if a name stands, or figures under it, once nobody could confirm it for six minutes.

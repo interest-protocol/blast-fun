@@ -5,33 +5,36 @@ import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { traderProfileKey, type TraderProfile, type TradeTraderWithReturn, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
+import { readBlocksWith } from "../known-buys/read.ts";
 import { readSellReturns } from "./sell-returns.ts";
 import { homeListCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
 /**
  * Public identities only, named at each trade's time; one bounded indexed lookup. Each says whether the account shows
  * its portfolio as well: the rule for a trade's name is wider than the one for a holding's (`sharedWalletsOfSql`).
+ * `reader`: who asks. Somebody they blocked, or who blocked them, is nobody to them; when that can't be read, nothing is answered.
  */
-export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[]): Promise<TraderProfiles> {
-  const { rows } = await db.read<{ address: string; timestamp_ms: string; callsign: string | null; avatar_url: string | null; shares_portfolio: boolean | null }>(`
+export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[], reader: Readonly<{ accountId: string; primary: ReadableDatabase }> | null = null): Promise<TraderProfiles> {
+  const { rows } = await db.read<{ address: string; timestamp_ms: string; account_id: string | null; callsign: string | null; avatar_url: string | null; shares_portfolio: boolean | null }>(`
     SELECT * FROM (WITH requested AS (
       SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(address text, timestamp_ms bigint)
     ), named AS MATERIALIZED (
       ${namedWalletsOfSql("ARRAY(SELECT r.address FROM requested r)")}
     )
-    SELECT r.address, r.timestamp_ms::text, p.callsign, p.avatar_url, p.shares_portfolio
+    SELECT r.address, r.timestamp_ms::text, p.account_id::text, p.callsign, p.avatar_url, p.shares_portfolio
     FROM requested r
     LEFT JOIN LATERAL (
-      SELECT i.callsign, i.avatar_url, a.portfolio_public AS shares_portfolio
+      SELECT n.account_id, i.callsign, i.avatar_url, a.portfolio_public AS shares_portfolio
       FROM named n JOIN social_account_identities i ON i.account_id = n.account_id
       JOIN social_accounts a ON a.account_id = n.account_id
       WHERE n.address = r.address AND n.named_from_ms <= r.timestamp_ms
       ORDER BY n.named_from_ms DESC, i.account_id
       LIMIT 1
     ) p ON true) AS profiles`, [JSON.stringify(traders.map(({ address, timestampMs }) => ({ address, timestamp_ms: timestampMs })))]);
+  const blocked = reader && await readBlocksWith(reader.primary, reader.accountId, [...new Set(rows.flatMap((row) => row.account_id ?? []))]);
   return Object.fromEntries(rows.map((row) => [
     traderProfileKey({ address: row.address, timestampMs: Number(row.timestamp_ms) }),
-    row.callsign ? { callsign: row.callsign, avatarUrl: row.avatar_url, sharesPortfolio: row.shares_portfolio === true } : null,
+    row.callsign && !blocked?.has(row.account_id!) ? { callsign: row.callsign, avatarUrl: row.avatar_url, sharesPortfolio: row.shares_portfolio === true } : null,
   ]));
 }
 

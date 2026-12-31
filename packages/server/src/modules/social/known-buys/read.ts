@@ -18,22 +18,34 @@ import { readHomeBounds, ROW_ORDER, type HomeBounds } from "../home/sql.ts";
 
 /** Wallets the naming rule names, and the time from which it does. */
 export type NamedWallets = ReadonlyMap<string, Readonly<{ accountId: string; fromMs: number }>>;
+/** Those of followed accounts, and whether each shares what it holds and makes. */
+export type FollowedWallets = ReadonlyMap<string, Readonly<{ accountId: string; fromMs: number; shares: boolean }>>;
 
 /** Not those either of whom blocked the other: a block ends the blocker's follow, and the blocked person is not told and keeps theirs. */
 const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'account'
     AND NOT EXISTS (SELECT 1 FROM social_account_blocks b WHERE (b.blocker_account_id = f.target_id::uuid AND b.blocked_account_id = $1::uuid)
       OR (b.blocker_account_id = $1::uuid AND b.blocked_account_id = f.target_id::uuid))`;
+
+/** Those of `accountIds` who blocked the viewer or whom the viewer blocked, now. On the primary, where a block just made counts. */
+export async function readBlocksWith(primary: ReadableDatabase, viewerAccountId: string, accountIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (accountIds.length === 0) return new Set();
+  const { rows } = await primary.read<{ account_id: string }>(`SELECT x.account_id::text AS account_id FROM unnest($2::uuid[]) x(account_id)
+    WHERE EXISTS (SELECT 1 FROM social_account_blocks b WHERE (b.blocker_account_id = x.account_id AND b.blocked_account_id = $1::uuid)
+      OR (b.blocker_account_id = $1::uuid AND b.blocked_account_id = x.account_id))`, [viewerAccountId, accountIds]);
+  return new Set(rows.map((row) => row.account_id));
+}
+
 /** $1 viewer: the wallets of the accounts the viewer follows, found by address so the owners view ranks those alone. */
-const FOLLOWED_WALLETS_SQL = `SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
-  WHERE n.account_id IN (${FOLLOWED_SQL})`;
+const FOLLOWED_WALLETS_SQL = `SELECT n.*, s.portfolio_public AS shares FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
+  JOIN social_accounts s ON s.account_id = n.account_id WHERE n.account_id IN (${FOLLOWED_SQL})`;
 
 /** The same, without the accounts that keep their portfolio to themselves: what a wallet holds or made is said under a name only with it shared. */
-const FOLLOWED_HOLDERS_SQL = `${FOLLOWED_WALLETS_SQL} AND EXISTS (SELECT 1 FROM social_accounts s WHERE s.account_id = n.account_id AND s.portfolio_public)`;
+const FOLLOWED_HOLDERS_SQL = `${FOLLOWED_WALLETS_SQL} AND s.portfolio_public`;
 
-export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades"): Promise<NamedWallets> {
+export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades"): Promise<FollowedWallets> {
   const text = of === "trades" ? FOLLOWED_WALLETS_SQL : FOLLOWED_HOLDERS_SQL;
-  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string }>(text, [viewerAccountId]);
-  return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)) }]));
+  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string; shares: boolean }>(text, [viewerAccountId]);
+  return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)), shares: row.shares === true }]));
 }
 
 /** The wallets of $1, at most $2. */

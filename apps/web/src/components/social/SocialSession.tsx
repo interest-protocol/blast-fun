@@ -34,6 +34,7 @@ import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
 import { reloadAfterWithdrawal } from "./coins/withdraw-attempt";
 import { useTransactionDelay } from "./use-transaction-delay.tsx";
+import { setPageReader } from "./page-reader.ts";
 import { viewerSession } from "./viewer-session";
 import { clearMemberCookie, setMemberCookie } from "./member-cookie";
 
@@ -232,6 +233,7 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
     return attempt;
   }, [end, keepAccount, privyLogout, account.sessionIdentity, selection]);
   const viewer = socialViewerProps(privy, account, privy.walletActive);
+  usePageReader(account, viewer.getAccessToken);
   const delayDialog = useTransactionDelay({ ...delayAccount(account, signingOut), getAccessToken: viewer.getAccessToken });
   const { linkedSession, linkedSessionPending } = useLinkedSession(account);
   const scopedAccount = useMemo(() => {
@@ -268,6 +270,14 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
  * on strict pages from its next load. Privy's own state, not the active
  * account's: a live Privy session counts while the wallet account is chosen.
  */
+/** Tells the reads that go by who asks who that is, before any of the page's own begins. */
+function usePageReader({ sessionIdentity, status }: ReturnType<typeof useSocialAccountRead>, getAccessToken: () => Promise<string | null>) {
+  const client = useAppQueryClient();
+  const identity = sessionIdentity || (status === "signed_out" ? null : undefined);
+  useLayoutEffect(() => setPageReader(client, identity, getAccessToken), [client, identity, getAccessToken]);
+  useLayoutEffect(() => () => setPageReader(client, null), [client]);
+}
+
 function useMemberCookie(walletActive: boolean) {
   const rawPrivy = usePrivySession();
   const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || walletActive;
