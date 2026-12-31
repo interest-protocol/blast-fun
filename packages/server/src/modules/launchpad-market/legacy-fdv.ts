@@ -2,6 +2,7 @@ import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { normalizeStructTag, parseStructTag } from "@mysten/sui/utils";
+import { z } from "zod";
 import { exactAtoms, exactDecimal, exactText, fixedExact, multiplyExact, shiftExact } from "@blast/core/lib/exact-amount.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { replicaPool } from "@blast/core/modules/database/pool.ts";
@@ -317,8 +318,41 @@ export async function readTrackedPoolMarket(coinType?: string): Promise<TrackedP
 
 /** Mysten's public mainnet GraphQL keeps every transaction; a full node prunes old publishes. */
 const ARCHIVE_GRAPHQL_URL = "https://graphql.mainnet.sui.io/graphql";
-const PUBLISH_READ_TIMEOUT_MS = 2_500;
+const ARCHIVE_READ_TIMEOUT_MS = 2_500;
 const PUBLISH_RETRY_MS = 600_000;
+
+/** What there is of a coin and what of it sits at 0x0, both as of the newest checkpoint. */
+const CIRCULATING_QUERY = `query ($coinType: String!, $burn: SuiAddress!) {
+  checkpoint { timestamp query {
+    coinMetadata(coinType: $coinType) { decimals supply }
+    address(address: $burn) { balance(coinType: $coinType) { totalBalance } }
+  } }
+}`;
+const atomsSchema = z.string().regex(/^\d{1,20}$/);
+const circulatingSchema = z.object({ checkpoint: z.object({
+  timestamp: z.iso.datetime(),
+  query: z.object({
+    coinMetadata: z.object({ decimals: z.number(), supply: atomsSchema }),
+    address: z.object({ balance: z.object({ totalBalance: atomsSchema }) }),
+  }),
+}) });
+/** How old the checkpoint may be: as old as the replica's for a launched coin (`PRICE_TIP_READY`). */
+const CIRCULATING_MAX_AGE_MS = 30_000;
+
+/**
+ * The atoms of a tracked pool's coin in circulation now, never a kept answer. Both numbers are of one checkpoint, so a mint or
+ * a burn between two reads is not half in it. Null when Sui does not say both, or not as of the last half minute.
+ */
+export async function readCirculatingNow(
+  coinType: string, client: Pick<SuiGraphQLClient, "query"> = new SuiGraphQLClient({ network: "mainnet", url: ARCHIVE_GRAPHQL_URL }), now = Date.now,
+): Promise<string | null> {
+  const coin = [...marketPools(), exactPool()].find((pool) => pool?.coinType === coinType);
+  if (!coin) return null;
+  const { data, errors } = await client.query({ query: CIRCULATING_QUERY, variables: { coinType, burn: BURN_ADDRESS }, signal: AbortSignal.timeout(ARCHIVE_READ_TIMEOUT_MS) });
+  const read = errors?.length ? null : circulatingSchema.safeParse(data).data?.checkpoint;
+  if (!read || now() - Date.parse(read.timestamp) > CIRCULATING_MAX_AGE_MS || read.query.coinMetadata.decimals !== coin.decimals) return null;
+  return legacyCirculatingSupply(BigInt(read.query.coinMetadata.supply), read.query.address.balance.totalBalance)?.toString() ?? null;
+}
 
 /**
  * When a coin type's package was published: the checkpoint time of the
@@ -365,6 +399,6 @@ export function publishTimes(read: (coinType: string) => Promise<number | null>,
 export function readTrackedPoolLaunches(coinTypes: readonly string[]): Promise<ReadonlyMap<string, number>> {
   return processSingleton("launchpad.tracked-pool-launches", () => {
     const client = new SuiGraphQLClient({ network: "mainnet", url: ARCHIVE_GRAPHQL_URL });
-    return publishTimes((coinType) => packagePublishedMs(client, coinType, AbortSignal.timeout(PUBLISH_READ_TIMEOUT_MS)));
+    return publishTimes((coinType) => packagePublishedMs(client, coinType, AbortSignal.timeout(ARCHIVE_READ_TIMEOUT_MS)));
   })(coinTypes);
 }

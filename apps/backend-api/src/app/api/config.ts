@@ -7,6 +7,7 @@ import {
   replicaPooledUrl,
 } from "@blast/core/modules/database/topology.ts";
 import { parseRuntimeConfig } from "@blast/server/config/runtime-config.ts";
+import { PRICE_ALERT_COINS_AT_ONCE } from "@blast/server/modules/social/price-alerts/watch.ts";
 import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
 import { validateBackendFleet } from "../config/fleet.ts";
 import { backendTransportConfig, type Environment } from "../config/transport.ts";
@@ -18,6 +19,13 @@ export function backendConfig(environment: Environment = process.env) {
   const maxLaunchMediaJobs = rawMediaJobs === undefined ? undefined : Number(rawMediaJobs);
   if (maxLaunchMediaJobs !== undefined && !integerInRange(maxLaunchMediaJobs, 1, 4)) {
     throw new Error("BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS must be an integer from 1 to 4.");
+  }
+  // Coins whose price alerts are checked at a time. 0 turns the watch off.
+  const priceAlertCoinsAtOnce = Number(
+    environment.BLAST_PRICE_ALERT_COINS_AT_ONCE ?? PRICE_ALERT_COINS_AT_ONCE,
+  );
+  if (!integerInRange(priceAlertCoinsAtOnce, 0, 32)) {
+    throw new Error("BLAST_PRICE_ALERT_COINS_AT_ONCE must be an integer from 0 to 32.");
   }
   // Render (which sets `RENDER`) kills an instance at most 300 s after SIGTERM. The API drains for its
   // longest private budget plus 10 s, and uncapped budgets reach 300 s, so on Render it must be capped.
@@ -66,6 +74,7 @@ export function backendConfig(environment: Environment = process.env) {
     homeLanesEnabled,
     padHomeEnabled,
     homeTraderPnlEnabled,
+    priceAlertCoinsAtOnce,
     analyticsOverviewToken,
   };
 }
