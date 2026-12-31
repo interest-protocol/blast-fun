@@ -18,19 +18,18 @@ const { ThesisPages } = await import("./ThesisPages.tsx");
 
 type Reply = Readonly<{ status?: number; body: unknown }>;
 /** Read on every request, so a test can change an answer. */
-type Routes = { theses?: Reply; eligibility?: Reply; turn?: Reply; holders?: Reply; launch?: Reply; post?: Reply };
+type Routes = { theses?: Reply; following?: Reply; eligibility?: Reply; turn?: Reply; holders?: Reply; launch?: Reply; post?: Reply };
 
 const HOUR = 3_600_000;
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
-const trades = { rankable: [], recent: {}, unavailable: false, pending: true, retry() {} } as never;
-const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", { trades, units: {} as never }).posts;
+const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", {} as never, null).posts;
 
-function routeOf({ pathname, searchParams }: URL): keyof Routes | undefined {
+function routeOf({ pathname, searchParams }: URL, method = "GET"): keyof Routes | undefined {
   switch (pathname) {
     case "/api/social/home/theses": return "theses";
     case "/api/social/home/holders": return "holders";
     case "/api/launchpad/theses": return "launch";
-    case "/api/social/me/home/theses": return "post";
+    case "/api/social/me/home/theses": return method === "POST" ? "post" : "following";
     case "/api/social/me/home/theses/eligibility": return searchParams.has("coin") ? "eligibility" : "turn";
     default: return undefined;
   }
@@ -38,12 +37,14 @@ function routeOf({ pathname, searchParams }: URL): keyof Routes | undefined {
 
 /** The Theses tab over the app's own query client and these answers; a holder who may post unless a test says otherwise. */
 async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false } = {}) {
-  const routes: Routes = { theses: { body: thesisFeed() }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, turn: { body: { next_at_ms: null } }, ...given };
+  const routes: Routes = { theses: { body: thesisFeed() }, following: { body: thesisFeed([]) }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, turn: { body: { next_at_ms: null } }, ...given };
   const requests: string[] = [];
   const bodies: unknown[] = [];
+  const reads: URL[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
-    const route = routeOf(url);
+    const route = routeOf(url, init?.method);
+    reads.push(url);
     requests.push(route ?? url.pathname);
     if (route === "post") bodies.push(JSON.parse(String(init?.body)));
     const reply = (route && routes[route]) ?? refused("not_found", 404);
@@ -64,7 +65,10 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
       {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses />}
     </SocialViewerProvider>)));
   await render();
-  return { container, client, routes, bodies, signOut: () => render(true), count: (route: string) => requests.filter((entry) => entry === route).length };
+  /** What was asked of the public list ("feed=top"), or whose coin of the viewer's own. */
+  const asked = (route: "theses" | "following") => reads.filter((url) => routeOf(url) === route)
+    .map(({ searchParams }) => route === "theses" ? `feed=${searchParams.get("feed")}` : searchParams.get("coin"));
+  return { container, client, routes, bodies, asked, signOut: () => render(true), count: (route: string) => requests.filter((entry) => entry === route).length };
 }
 
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -89,10 +93,10 @@ test("a visitor reads every thesis with its result and what became of the positi
   const { container, count } = await tab(t);
   await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
   const [win, long, loss, reserved] = rowsOf(container).map(text);
-  assert.match(win!, /Mika.*still holds.*3\.4×.*\$84K.*\$286K.*Fees keep climbing/);
-  assert.match(long!, /added 38%/);
-  assert.match(loss!, /sold at \+20\.0%, 2h later.*−49\.8%/);
-  assert.doesNotMatch(reserved!, /hold|sold|added|moved/, "a private position says nothing");
+  assert.match(win!, /mika_trades, \d+d at \$84K.*Fees keep climbing.*\$MANIFEST since 3\.4×Still holds/);
+  assert.match(long!, /Added 38%/);
+  assert.match(loss!, /\$MANIFEST since −49\.8%Sold at \+20\.0%, 2h later/);
+  assert.doesNotMatch(reserved!, /hold|sold|added|moved|Closed/i, "a private position says nothing");
   assert.ok([...container.querySelectorAll("a")].some((link) => text(link) === "Sign in to post"));
   assert.equal(count("eligibility") + count("turn"), 0);
 });
@@ -168,7 +172,7 @@ test("an outage and a sign-out keep the box's place, so the theses under it stay
   const { container, client, routes, signOut } = await tab(t, { eligibility: { status: 503, body: null } }, { signedIn: true });
   const queryKey = queryKeys.me.thesisEligibility("did:test", LISTED_COIN);
   await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the failed read");
-  const emptyBox = () => container.firstElementChild?.className === "box" && container.firstElementChild.childElementCount === 0;
+  const emptyBox = () => [...container.children].some((part) => part.className === "box" && part.childElementCount === 0);
   await waitFor(emptyBox, "the empty box");
   routes.eligibility = { body: thesisEligibility("holds") };
   await act(async () => client.refetchQueries({ queryKey }));
@@ -181,6 +185,32 @@ test("no theses at all is one sentence under the box", async (t) => {
   const { container } = await tab(t, { theses: { body: thesisFeed([]) } });
   await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
   assert.equal(text(container), "Why $MANIFEST?Sign in to postNo theses yet");
+});
+
+test("Top, Newest and Following are each one press, and Still holding leaves out who sold or keeps it private", async (t) => {
+  const { container, asked } = await tab(t, {}, { signedIn: true });
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+  assert.deepEqual(asked("theses"), ["feed=top"], "it opens on Top");
+  const press = (name: string) => act(async () => [...container.querySelectorAll<HTMLElement>('[role=group][aria-label="Filter theses"] :is([role=radio], button)')].find((entry) => text(entry) === name)!.click());
+  await press("Still holding");
+  assert.deepEqual(rowsOf(container).map((row) => /mika|aleksandra/.test(text(row))), [true, true]);
+  await press("Still holding");
+  await press("Newest");
+  await waitFor(() => asked("theses").includes("feed=new") && rowsOf(container).length === THESES.length, "the newest");
+  await press("Following");
+  await waitFor(() => /No theses on \$MANIFEST from people you follow/.test(text(container)), "nobody followed wrote one");
+  assert.deepEqual(asked("following"), [LISTED_COIN], "only this coin's");
+  assert.ok(container.querySelector("textarea"), "the box stays");
+});
+
+test("a visitor is offered no Following, and a coin nobody wrote about no filter", async (t) => {
+  const { container } = await tab(t);
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+  const filter = (from: HTMLElement) => text(from.querySelector('[aria-label="Filter theses"]'));
+  assert.equal(filter(container), "TopNewestStill holding");
+  const quiet = await tab(t, { theses: { body: thesisFeed([]) } });
+  await waitFor(() => /No theses yet/.test(text(quiet.container)), "the empty list");
+  assert.equal(filter(quiet.container), "");
 });
 
 /** Theses written on a launch before its coin had the box. */

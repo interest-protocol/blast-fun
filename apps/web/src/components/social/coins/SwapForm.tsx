@@ -18,6 +18,7 @@ import type { ActionBlock, MainActionProps } from "#web/components/blast-ui/kit/
 import { TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 import { isOffered, sealRefusalLine } from "../trades/trade-quote-view";
 
@@ -113,6 +114,9 @@ function waitWords(sessionPending: boolean | undefined, balancePending: boolean)
 }
 const offeredNow = (quote: SocialTradeQuote) => isOffered(quote, Date.now());
 
+const SIDE_WORDS = { buy: "Buy", sell: "Sell", trade: "Swap" } as const;
+/** Only a coin page's ticket stays mounted under what covers it; a closed sheet has nowhere to say it. */
+const notSentLine = (persistent: boolean, side: keyof typeof SIDE_WORDS) => !persistent ? null : `${SIDE_WORDS[side]} not sent. Press ${SIDE_WORDS[side]} again to send it.`;
 const PRICE_CHANGED_LINE = "The price changed before sending. Nothing was sent.";
 /** A press whose sealed quote could not be asked (busy, offline): nothing is asked again until the next press. */
 export const SEAL_FAILED_LINE = "The price could not be confirmed. Nothing was sent. Press to try again.";
@@ -201,10 +205,10 @@ function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null
 }
 
 /** Quote presentation is derived once, keeping fee consent and failures tied to their amount. */
-function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, fee, failure, walletFee, slippageBps }: Readonly<{
+function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, fee, failure, unsent, walletFee, slippageBps }: Readonly<{
   inLine: ShownBalance; outLine: ShownBalance;
   inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean;
-  key: string | null; fee: Readonly<{ key: string | null; mist: string }> | null; failure: Failure | null;
+  key: string | null; fee: Readonly<{ key: string | null; mist: string }> | null; failure: Failure | null; unsent: Failure | null;
   walletFee: SwapWalletFee; slippageBps?: number;
 }>) {
   const quoteError = quoteDiagnostic(snapshot);
@@ -212,7 +216,7 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   const effectiveFee = fee?.key === key ? fee : null;
   const quote = quoteWithWalletFee(snapshot.quote, effectiveFee?.mist ?? null);
   const effectiveWalletFee = effectiveFee === null ? walletFee : "wallet";
-  const shownFailure = failure?.key === key ? failure : null;
+  const shownFailure = [failure, unsent].find(one => one?.key === key) ?? null;
   const facts = coinQuoteFacts({ inCoin, outCoin, quote, walletFee: effectiveWalletFee, slippageBps: slippageBps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS });
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
   const routeReason = quote?.unavailable_reason;
@@ -222,9 +226,32 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   return { panels, quote, quoteError, shownFailure, facts, rateState, routeError };
 }
 
+/**
+ * One press waiting for its sealed quote. It ends when its amount changes, or when a trader opens over the ticket:
+ * a price is agreed to in sight of it. The second one says so, on the ticket and in a toast.
+ */
+function usePress({ key, active, locked, notSent }: Readonly<{ key: string | null; active: boolean; locked: boolean; notSent: string | null }>) {
+  const [pressed, setPressed] = useState<Seal | null>(null);
+  const [unsent, setUnsent] = useState<Failure | null>(null);
+  const seal = active && pressed?.key === key ? pressed : null;
+  if (pressed !== null && seal === null) {
+    setPressed(null);
+    if (!active && !locked && notSent !== null) setUnsent({ key: pressed.key, message: notSent, retry: true });
+  }
+  const toast = useToast();
+  useEffect(() => { if (unsent !== null) toast(unsent.message); }, [unsent, toast]);
+  const press = (next: Seal) => {
+    setUnsent(null);
+    setPressed(next);
+  };
+  return { seal, unsent, held: pressed !== null, press, endPress: () => setPressed(null) };
+}
+
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
-function useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps }: Readonly<{
+function useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps, notSent }: Readonly<{
   active: boolean;
+  /** What to say when the form went out of sight before a press was sent, or null to say nothing. */
+  notSent: string | null;
   inCoin: WalletCoinView;
   outCoin: WalletCoinView;
   atoms: bigint | null;
@@ -237,24 +264,22 @@ function useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippa
   const question = tradeRequestKey(request);
   // A press, a fee said yes to and a failure belong to the wallet they came from, not to the next one.
   const key = question === null ? null : `${trading.walletAddress}:${question}`;
-  const [pressed, setPressed] = useState<Seal | null>(null);
+  const { seal, unsent, held, press, endPress } = usePress({ key, active, locked, notSent });
   const serverQuote = tradeQuoteReader(trading.requestQuote);
   const estimate = useTradeQuoteQuery({
     ...estimateReads(trading.findRoute, [inCoin, outCoin], serverQuote),
     request,
-    held: locked || pressed !== null,
+    held: locked || held,
     active,
     scope: "estimate",
     policy: ESTIMATE_POLICY,
   });
-  const seal = active && pressed !== null && pressed.key === key ? pressed : null;
-  if (pressed !== null && seal === null) setPressed(null);
   // Per mount, so a press never joins a sealed quote cached by an earlier mount of the sheet.
   const [mount] = useState(newKey);
   const sealed = useTradeQuoteQuery({ read: serverQuote, request: seal === null ? null : request, now: true, held: true, active, scope: `seal:${mount}:${seal?.press ?? 0}` });
   // Show the sealed answer until the press ends or the amount changes.
   const live = seal !== null && (sealed.quote !== null || sealed.error !== null) ? sealed : estimate;
-  return { key, estimate, sealed, seal, live, setPressed };
+  return { key, estimate, sealed, seal, live, unsent, sendPress: press, stopPress: endPress };
 }
 
 /**
@@ -458,7 +483,8 @@ export function useSwapFormControls({
   const inPrice = useSwapSidePrice(inCoin, active);
   const outPrice = useSwapSidePrice(outCoin, active);
   const [fee, setFee] = useState<Readonly<{ key: string | null; mist: string }> | null>(null);
-  const { key, estimate, sealed, seal, live, setPressed } = useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps });
+  const notSent = notSentLine(persistent, tradeAction(inCoin, outCoin, focus));
+  const { key, estimate, sealed, seal, live, unsent, sendPress, stopPress } = useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps, notSent });
   const { nowMs } = live;
   const snapshot = confirmedSnapshot(live, confirmedQuote);
   const keys = useRef(new Map<string, string>());
@@ -501,7 +527,7 @@ export function useSwapFormControls({
 
   // Filled as the screen is drawn: a cached quote does not change when a price arrives later.
   const priced = { ...snapshot, quote: quoteWithUsd(snapshot.quote, inPrice, outPrice), shown: quoteWithUsd(snapshot.shown, inPrice, outPrice) };
-  const { panels, quote, quoteError, shownFailure, facts, rateState, routeError } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, slippageBps });
+  const { panels, quote, quoteError, shownFailure, facts, rateState, routeError } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, unsent, walletFee, slippageBps });
   const cta = swapCta({
     signedIn: trading.signedIn,
     sessionPending: trading.sessionPending,
@@ -549,7 +575,7 @@ export function useSwapFormControls({
   const sentPress = useRef(0);
   const endPress = (message: string) => {
     setFailure({ key, message, retry: true });
-    setPressed(null);
+    stopPress();
   };
 
   const press = () => {
@@ -566,7 +592,7 @@ export function useSwapFormControls({
     }
     setFailure(null);
     presses.current += 1;
-    setPressed({ key, press: presses.current, minOut: BigInt(quote.min_out), warning });
+    sendPress({ key, press: presses.current, minOut: BigInt(quote.min_out), warning });
   };
 
   const trade = async (confirmedPress: Seal, quote: SocialTradeQuote) => {
@@ -579,7 +605,7 @@ export function useSwapFormControls({
     const outcome = await trading.trade({ quote, inCoin, outCoin, idempotencyKey, acceptFee }).catch((error): TradeOutcome => ({ status: "failed", code: "execution_unconfirmed", message: publicErrorMessage(error, "This trade could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed") })).finally(() => {
       if (mounted.current) {
         setBusy(false);
-        setPressed(null);
+        stopPress();
       }
     });
     if (!mounted.current) return;

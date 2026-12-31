@@ -12,7 +12,7 @@ import { DEFAULT_CHART_CONTROLS } from "#web/components/launchpad/chart/chart-mo
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { shouldRetry } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installNoopCanvas, installTestDom, recordAnimations, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, recordAnimations, waitFor, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
@@ -317,8 +317,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
-  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.textContent),
-    ["Trades", "Top traders", "Holders", "Theses", "Vestings"]);
+  assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.getAttribute("aria-label")),
+    ["Trades", "Top traders", "Holders", "Theses", "Vestings", "You"]);
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
@@ -335,37 +335,16 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, swap.cursor);
   const row = container.querySelector('ol[aria-label="Recent trades"] li');
   assert.match(row?.textContent ?? "", /Sell/);
-  const summary = row?.querySelector<HTMLButtonElement>('button[aria-expanded]');
-  assert.ok(summary);
-  const writes = recordClipboardWrites(t);
-  const copy = row?.querySelector<HTMLButtonElement>('button[aria-label$=". Copy wallet address"]');
-  assert.ok(copy);
-  await act(async () => copy.click());
-  assert.deepEqual(writes, [trader]);
-  assert.equal(summary.getAttribute("aria-expanded"), "false");
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-  await act(async () => summary.click());
-  assert.equal(summary.getAttribute("aria-expanded"), "true");
-  assert.ok(row?.querySelector('[aria-label="Copy full SOLO amount: 1.234567 SOLO"]'));
-  assert.ok(row?.querySelector('[aria-label="Copy full SUI amount: 2.5 SUI"]'));
-  // The trader's face opens the wallet on the explorer; the trade opens its transaction.
-  assert.ok(row?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${trader}"]`));
+  assert.ok(row?.querySelector('[aria-label="Sold 1.234567 SOLO for 2.5 SUI. Show on chart"]'), "the row carries both exact amounts");
+  // The age opens the trade's transaction.
   const link = row?.querySelector<HTMLAnchorElement>(`a[href="https://suiscan.xyz/mainnet/tx/${digest}"]`);
   assert.ok(link);
   reply = Response.json({}, { status: 503 });
   await refresh();
   assert.equal(container.querySelector('ol[aria-label="Recent trades"] li'), row);
   assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Trades couldn’t load/);
-  t.mock.method(link, "matches", (selector: string) => selector === ":focus-visible");
-  await act(async () => link.focus());
-  assert.equal(document.activeElement, link);
   reply = Response.json({ trades: [], provenance });
   await refresh();
-  assert.equal(document.activeElement, link);
-  assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
-  await act(async () => link.blur());
-  assert.equal(summary.getAttribute("aria-expanded"), "true", "the open receipt holds its trade");
-  await act(async () => summary.click());
   assert.match(container.textContent ?? "", /No recent trades/);
   paging = true;
   await refresh();
@@ -394,8 +373,8 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   // Same newest cursor. Nine late swaps appear in the new head, but swap
   // 90 is outside its 20 rows and requires a fresh read below cursor 116.
   const identities = () => [...panel.querySelectorAll('ol[aria-label="Recent trades"] li')]
-    .map(row => row.textContent?.match(/Wallet ending ([0-9a-f]{4})/)?.[1]);
-  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader.slice(-4));
+    .map(row => row.querySelector('[title^="0x"]')?.getAttribute("title"));
+  const expected = () => history.filter(row => row.volume_usd === "12").map(row => row.trader);
   const loaded = expected();
   assert.deepEqual(identities(), loaded);
   const reads = () => boundaries.filter(cursor => cursor === missed[0]!.cursor).length;
@@ -416,14 +395,13 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
   assert.deepEqual(identities(), expected());
-  const recent = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Top traders");
-  assert.ok(recent);
-  await act(async () => recent.click());
+  const traders = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.getAttribute("aria-label") === "Top traders");
+  assert.ok(traders);
+  await act(async () => traders.click());
   const board = container.querySelector('[role="tabpanel"]:not([hidden])');
-  assert.doesNotMatch(board?.textContent ?? "", /Last 20 swaps|Fully priced wallets/);
-  assert.ok(board?.querySelector("li [data-leg=buy], li [data-leg=sell]"));
+  assert.match(board?.textContent ?? "", /By volume in the last 20 swaps/);
   assert.equal(board?.querySelectorAll("ol li").length, 20);
-  assert.ok(board?.querySelector(`a[href="https://suiscan.xyz/mainnet/account/${wallet(116)}"]`));
+  assert.ok(board?.querySelector(`[title="${wallet(116)}"]`));
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
@@ -744,17 +722,11 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again"),
     "an insufficient pinned response leaves the older-history retry available", 3_000);
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
-  const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
-  await act(async () => activityTab("Top traders").click());
-  const ranking = container.querySelector('[data-activity-panel="top"]');
-  assert.match(ranking?.textContent ?? "", /Traders unavailable/);
-  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
-  assert.ok(retryTraders);
+  const again = [...container.querySelectorAll("button")].find(button => button.textContent === "Try again")!;
   refuseGapRead = false;
-  await act(async () => { retryTraders.click(); await settleQueries(client); });
-  await act(async () => activityTab("Trades").click());
+  await act(async () => { again.click(); await settleQueries(client); });
   await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
-  const recent = () => rows().map((row) => row.textContent).join(" ");
+  const recent = () => rows().map((row) => row.querySelector('[aria-label$="Show on chart"]')!.getAttribute("aria-label")).join(" ");
   assert.equal(highlighted().length, 1, "pinned gap recovery is quiet");
   assert.equal(rows().length, 22, "the gap fill and previously visible canonical fills stay visible");
   assert.match(recent(), /4\.25\sSUI/);
@@ -800,7 +772,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
     });
   });
   assert.match(pill()?.textContent ?? "", /Buy 4\.50\sSUI/);
-  assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sBROOK/);
+  assert.match(recent(), /3\.5\sBROOK/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
 
   // The socket becomes live before each pool's first-page read returns.
@@ -871,13 +843,13 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   assert.equal(primaryMarkers().filter((cursor) => cursor === sharedPrimary.cursor).length, 1,
     "the same primary fill from HTTP backfill does not add another marker");
 
-  const select = (name: string) => act(async () => activityTab(name).click());
+  const select = (name: string) => act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.startsWith(name))!.click());
   await emit({ kind: "swap", swap: shared(53, "3250000") });
   const count = highlighted().length;
-  await select("Top traders");
+  await select("Theses");
   await select("Trades");
   assert.equal(highlighted().length, count, "returning does not replay the last trade");
-  await select("Top traders");
+  await select("Theses");
   await emit({ kind: "swap", swap: shared(54, "3500000") });
   await select("Trades");
   assert.equal(highlighted().length, count, "a hidden arrival stays quiet");
@@ -1106,7 +1078,7 @@ test("a coin outside our list with no holders says that none were reported", asy
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
+  const { CoinHolders } = await import("./CoinPeople.tsx");
   const coin = { coinType: `0x${"5a".repeat(32)}::bell::BELL`, decimals: 6 };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
     ? holdersAnswer(coin, []) : Response.json({}, { status: 404 }));
@@ -1114,9 +1086,9 @@ test("a coin outside our list with no holders says that none were reported", asy
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  await act(async () => root.render(withQueryClient(client, <CoinHoldersTape coinType={coin.coinType} source={{ symbol: "BELL" }} />)));
+  await act(async () => root.render(withQueryClient(client, <CoinHolders coin={{ coinType: coin.coinType, launchId: null, symbol: "BELL" }} />)));
   await act(async () => settleQueries(client));
-  assert.match(container.textContent ?? "", /No holders reported/);
+  assert.match(container.textContent ?? "", /No holders yet/);
   assert.doesNotMatch(container.textContent ?? "", /Still counting/);
 });
 

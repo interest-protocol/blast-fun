@@ -1,7 +1,7 @@
 import type { CatalogExample, KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 
 import * as Chart from "./Chart.dev.tsx";
-import { CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
+import { CoinActivityOnPage, CoinActivityTabs } from "./CoinActivityTabs.dev.tsx";
 import { CoinPriceRow } from "./CoinPriceRow.dev.tsx";
 import { CoinRiskWarning } from "./CoinRisk.dev.tsx";
 import { FoundationsHome } from "./Foundations.dev.tsx";
@@ -50,6 +50,7 @@ export const screenExamples: readonly CatalogExample[] = [
   ]),
   ...screen("CoinActivityTabs", "CoinActivityTabs.dev.tsx", [
     { id: "coin-activity-trades", title: "Coin activity, trades", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" /></div> },
+    { id: "coin-activity-page", title: "Coin activity under a chart, beside the trade box", frame: "both", height: 900, render: () => <CoinActivityOnPage /> },
     { id: "coin-activity-trades-price", title: "Coin activity, trades of a coin with no known supply", frame: "both", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" worth="Price" /></div> },
     { id: "coin-activity-holders", title: "Coin activity, holders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="holders" /></div> },
     { id: "coin-activity-top", title: "Coin activity, top traders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="top" /></div> },

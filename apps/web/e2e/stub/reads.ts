@@ -29,6 +29,7 @@ import { SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/co
 
 import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { BUSY_PEOPLE } from "./coin-market.ts";
 import { COINS, LANES, launchIdOf, ONE_OF_EACH_KIND, VIEWER, type BoardCoin } from "./board.ts";
 import type { Board } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
@@ -372,7 +373,7 @@ export function readRoutes(): Route[] {
       method: "GET", path: "/api/social/search", handle(r) {
         const q = normalizeSearchQuery(r.url.searchParams.get("q") ?? "");
         if (q === null) return bad("q");
-        const people = PEOPLE.filter((p) => !q || p.callsign.includes(q) || p.display_name.toLowerCase().includes(q)).map(({ callsign, display_name }) => ({ callsign, display_name, avatar_url: null, verified: false }));
+        const people = [...PEOPLE, ...(q ? [...BUSY_PEOPLE.values()] : []).map(({ callsign }) => ({ callsign, display_name: callsign }))].filter((p) => !q || p.callsign.includes(q) || p.display_name.toLowerCase().includes(q)).map(({ callsign, display_name }) => ({ callsign, display_name, avatar_url: null, verified: false })).slice(0, 6);
         return json(checked(socialSearchResponseSchema, { query: q, presales: [], people, as_of: asOf() }));
       },
     },

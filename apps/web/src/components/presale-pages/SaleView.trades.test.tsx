@@ -107,7 +107,7 @@ test("confirmed presale trades update the list and headline without a read, incl
   const animations = recordAnimations();
   let latestCheckpoint = 100;
   let pollCanSeeLatest = false;
-  // While set, a read of every trade waits for it: the switch is between settings.
+  // While set, a read of every trade waits for it: the list is between two sizes.
   let holdUnfiltered: Promise<void> | null = null;
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -174,7 +174,8 @@ test("confirmed presale trades update the list and headline without a read, incl
       source?.emit("hint", { type: "activity", activity_id: "101:0:4294967295:0", kind: "trade_buy", presale_id: ID, timestamp_ms: now });
     });
     await settle();
-    assert.match(panel() ?? "", /0x2222…2222/, "the new buy appears without remounting the page");
+    // The trade tape paces entries independently of the query cache and headline.
+    await waitFor(() => /0x2222…2222/.test(panel() ?? ""), "the new buy, without remounting the page");
     assert.equal(headline.firstElementChild?.textContent, "Last trade", "the amount says what it is");
     assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy 1.23\u00a0SUI");
     assert.equal(status(), "New large buy");
@@ -183,8 +184,8 @@ test("confirmed presale trades update the list and headline without a read, incl
       target.matches('ol[aria-label="Recent trades"]') && timing.duration === 280), "the new row slides into the tape");
     animations.finishAll();
     const newestRow = container.querySelector('ol[aria-label="Recent trades"] > li');
-    assert.ok(newestRow?.querySelector('[aria-label*="1.23456789 SUI"]'), "the exact fill retains the quote’s decimals");
-    assert.equal(newestRow?.querySelector('a[aria-label="View transaction"]')?.getAttribute("href"), `https://suiscan.xyz/mainnet/tx/${digest}`);
+    assert.ok(newestRow?.querySelector('[aria-label*="for 1.23456789 SUI"]'), "the exact fill retains the quote’s decimals");
+    assert.equal(newestRow?.querySelector('a[title$="View transaction"]')?.getAttribute("href"), `https://suiscan.xyz/mainnet/tx/${digest}`);
     assert.equal(reads.length, readsAfterConnect, "the wallet trade and its matching hint require no new read");
 
     now += 6_000;
@@ -210,7 +211,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     await act(async () => trades.dispatchEvent(testEvent("click")));
     await settle();
     // The trade tape paces entries independently of the query cache and headline.
-    await waitFor(() => container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side") === "sell",
+    await waitFor(() => container.querySelector('ol[aria-label="Recent trades"] > li')?.getAttribute("data-side") === "sell",
       "the live sell at the top of Trades after switching back from Holders");
     assert.equal(chartCues().length, 1, "opening Trades cannot replay the sell cue");
 
@@ -242,7 +243,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     latestCheckpoint = 105;
     await emitTrade(105, ID, CREATE_SUI_QUOTE_TYPE, await next);
     await settle();
-    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "sell", "a sub-dollar live buy stays hidden");
+    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li')?.getAttribute("data-side"), "sell", "a sub-dollar live buy stays hidden");
     const historyStream = new Promise<FakeLiveSocket>(resolve => { reconnected = resolve; });
     await act(async () => {
       (await next).emit("resync");
@@ -253,7 +254,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     await settle();
     assert.equal(reads.at(-1), `${filteredPath}&at=104`, "the history read asks for trades of a dollar or more, pinned to the newest one shown");
     // The read listed the whole window and no trade, and the totals count one: every trade is under $1.
-    assert.match(panel() ?? "", /These trades are all under \$1/, "a window of only small trades keeps the switch");
+    assert.match(panel() ?? "", /These trades are all under \$1/, "a window of only small trades says so");
     // A burst of dust neither takes the list nor costs a read.
     const readsBeforeDust = reads.length;
     now += 6_000;
@@ -270,18 +271,16 @@ test("confirmed presale trades update the list and headline without a read, incl
     let release = () => {};
     holdUnfiltered = new Promise<void>((resolve) => { release = resolve; });
     await act(async () => show.click());
-    assert.ok(!reads.at(-1)?.includes("min_trade_usd"), "turning the filter off reads every trade");
-    const filter = container.querySelector<HTMLButtonElement>('button[role="switch"]');
-    assert.ok(filter, "the switch stays while every trade is read");
-    assert.equal(filter.getAttribute("aria-checked"), "false");
-    assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
+    assert.ok(!reads.at(-1)?.includes("min_trade_usd"), "any size reads every trade");
+    assert.ok(container.querySelector('button[aria-label="Smallest trade: Any size"]'), "the size menu says what is read");
+    assert.equal(document.activeElement, container.querySelector('[data-activity-panel="trades"]'), "focus stays in the list, not the page body");
     assert.doesNotMatch(panel() ?? "", /No trades|all under/, "the held list claims nothing");
     assert.match(panel() ?? "", /Reading trades/, "it holds the empty state's place");
     assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent === "Show small trades"), false, "no button offers what is loading");
     holdUnfiltered = null;
     release();
     await settle();
-    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "buy", "the switch reveals the small trade");
+    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li')?.getAttribute("data-side"), "buy", "the small trade shows");
   } finally {
     await act(async () => root.unmount());
     client.clear();
@@ -364,7 +363,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
     revisit: async () => { await act(async () => root.render(view(1))); await selectTrades(container); },
     settle: () => act(async () => settleQueries(client)),
     panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
-    filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
+    list: () => container.querySelector<HTMLElement>('[data-activity-panel="trades"]'),
     button: (name: string) => [...container.querySelectorAll("button")].find((button) => button.textContent === name),
     async emit(checkpoint: number, usd: string, actor = address) {
       await act(async () => socket.emit("presale", {
@@ -411,10 +410,9 @@ test("a streamed trade under a cent never marks a quiet sale as traded; a small 
   assert.match(sale.panel(), /No trades in the last 24 hours/);
   await sale.emit(101, "0.001");
   assert.match(sale.panel(), /No trades in the last 24 hours/, "a trade no list shows cannot be offered");
-  assert.equal(sale.filter(), null);
   await sale.emit(102, "0.50");
   assert.match(sale.panel(), /These trades are all under \$1/, "a small trade is one tap away");
-  assert.ok(sale.filter());
+  assert.ok(sale.button("Show small trades"));
 });
 
 test("a small trade the list hides is kept for the chart when it is the viewer's own, and only then", async (t) => {
@@ -428,35 +426,14 @@ test("a small trade the list hides is kept for the chart when it is the viewer's
   assert.deepEqual(kept().map(({ id, usd }) => [id, usd]), [["102:0:4294967295:0", 0.5]]);
 });
 
-test("a first read that fails shows under the switch, as a failure after the switch does", async (t) => {
+test("a first read that fails says so with its code and a way to try again", async (t) => {
   const sale = await mountSale(t, () => new Response(null, { status: 500 }));
   assert.match(sale.panel(), /Trades couldn’t load/);
   assert.ok(sale.button("Try again"));
-  assert.ok(sale.filter(), "the switch stays above the failure");
   assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="alert"] .err-code')?.textContent ?? "", /Code: /, "the failure carries its code");
 });
 
-test("after a first read fails, using the switch reads under it and keeps its focus", async (t) => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  t.after(() => release());
-  const sale = await mountSale(t, async (path) => {
-    if (path.includes("min_trade_usd=1")) return new Response(null, { status: 500 });
-    await held;
-    return Response.json(quietPage(1));
-  });
-  const filter = sale.filter();
-  assert.ok(filter, "the switch stays above the failure");
-  filter.focus();
-  await act(async () => filter.click());
-  assert.equal(sale.filter(), filter, "the switch stays while the other setting reads");
-  assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
-  assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
-  release();
-  await sale.settle();
-});
-
-test("Try again after a failed first read keeps the switch while it reads", async (t) => {
+test("Try again after a failed first read keeps the keyboard in the list while it reads", async (t) => {
   let fail = true;
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -471,16 +448,15 @@ test("Try again after a failed first read keeps the switch while it reads", asyn
   fail = false;
   again.focus();
   await act(async () => again.click());
-  assert.ok(sale.filter(), "the switch stays while the read runs again");
-  assert.equal(document.activeElement, sale.filter(), "focus moves to the switch, not the page body");
-  assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
+  assert.equal(document.activeElement, sale.list(), "focus stays in the list, not the page body");
+  assert.match(sale.panel(), /Reading trades/, "the read holds its place");
   assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
     "the pending box keeps the failure's code line, unseen, so the panel holds its height");
   release();
   await sale.settle();
 });
 
-test("an automatic re-read after a failed first read keeps the switch", async (t) => {
+test("an automatic re-read after a failed first read holds the failure's place", async (t) => {
   let fail = true;
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -490,13 +466,11 @@ test("an automatic re-read after a failed first read keeps the switch", async (t
     await held;
     return Response.json(quietPage(1));
   });
-  assert.ok(sale.filter(), "the switch stays above the failure");
+  assert.match(sale.panel(), /Trades couldn’t load/);
   fail = false;
   // A freshness hint (or a focus refetch) reads again without the trader touching anything.
   await act(async () => { void sale.client.refetchQueries({ queryKey: queryKeys.home.presaleTrades(ID, null).slice(0, 4) }); });
-  // Wait for the re-read's own view: the failure view also shows the switch.
   await waitFor(() => /Reading trades/.test(sale.panel()) && !/Trades couldn’t load/.test(sale.panel()), "the re-read view");
-  assert.ok(sale.filter(), "the switch stays while the read runs again");
   assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
     "the pending box keeps the failure's code line, hidden, so the panel holds its height");
   assert.match(readFileSync(new URL("../launchpad/activity/Activity.module.css", import.meta.url), "utf8"), /\.heldBody \{ visibility: hidden; \}/,
@@ -518,13 +492,12 @@ test("coming back to a sale whose read failed earlier opens on the full skeleton
   assert.match(sale.panel(), /Trades couldn’t load/);
   fail = false;
   await sale.revisit();
-  assert.equal(sale.filter(), null, "a fresh visit holds the list's place, not the switch");
   assert.match(sale.panel(), /Reading trades/);
   release();
   await sale.settle();
 });
 
-test("after Show small trades, a failed read keeps the switch and its focus", async (t) => {
+test("after Show small trades, a failed read keeps the keyboard in the list", async (t) => {
   const sale = await mountSale(t, (path) => path.includes("min_trade_usd=1") ? Response.json(quietPage(1)) : new Response(null, { status: 500 }));
   // Every trade of the window is under $1, and the read listed the whole window: say so.
   assert.match(sale.panel(), /These trades are all under \$1/);
@@ -534,6 +507,5 @@ test("after Show small trades, a failed read keeps the switch and its focus", as
   await sale.settle();
   assert.match(sale.panel(), /Trades couldn’t load/);
   assert.ok(sale.button("Try again"));
-  assert.ok(sale.filter(), "the switch stays above the failure");
-  assert.equal(document.activeElement, sale.filter(), "focus stays on the switch, not the page body");
+  assert.equal(document.activeElement, sale.list(), "focus stays in the list, not the page body");
 });

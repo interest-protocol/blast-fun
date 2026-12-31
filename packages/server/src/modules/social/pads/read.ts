@@ -1,6 +1,7 @@
 import {
   PAD_WALLET_TRADES_PATH,
   PAD_WALLETS_MAX,
+  padAmongRead,
   padCoinsPath,
   padCoinsSchema,
   padTradesSchema,
@@ -8,18 +9,27 @@ import {
   type PadTrade,
   type PadWalletTrades,
 } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { padTradersSchema } from "@blast/core/modules/launchpad-contract/pad-people.ts";
 import { MARKET_BODY_LIMIT_BYTES, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
 const TIMEOUT_MS = 2_500;
 
 /** Other launchpads' coins, read from blast-infra by this server for what the app shows of people. */
+/** What one wallet paid for a Blast coin and made of it, sold and still held together. Null: not known. */
+export type PadProfit = Readonly<{ boughtUsd: string | null; profitUsd: string | null }>;
+
 export type PadReader = Readonly<{
   /** The coin of that type on another launchpad, or null when none has it. Blast's own coins are not looked up here: our database says which of them are shown. */
   coin: (coinType: string) => Promise<PadCoin | null>;
   /** The newest `limit` buys of each coin (1 to 10 of them) by every `PAD_WALLETS_MAX` of `wallets`. All of them or none, within one deadline. */
   buys: (launchIds: readonly string[], wallets: readonly string[], limit: number) => Promise<readonly PadTrade[]>;
+  /** Of `wallets`, those that traded the Blast coin, by address. Null when the coin was not launched on Blast, or there are more of them than one answer holds. */
+  profits: (coin: Readonly<{ coin_type: string; presale_id: string | null }>, wallets: readonly string[]) => Promise<ReadonlyMap<string, PadProfit> | null>;
 }>;
+
+/** The most traders one answer holds. */
+const PROFITS_MAX = 100;
 
 export function createPadReader(upstream: () => MarketUpstream): PadReader {
   async function read(path: string, init: RequestInit = {}): Promise<unknown> {
@@ -28,6 +38,13 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
     const text = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
     if (response.status !== 200 || text === null) throw new Error(`The pads' read answered ${response.status}.`);
     return JSON.parse(text);
+  }
+
+  /** A presale's coin is launched under the presale's id; a curve's coin is looked up. */
+  async function blastLaunch({ coin_type, presale_id }: Readonly<{ coin_type: string; presale_id: string | null }>): Promise<string | null> {
+    if (presale_id !== null) return presale_id;
+    const page = await read(padCoinsPath(new Map([["pad", "blast"], ["coin_type", coin_type], ["limit", "1"]])));
+    return padCoinsSchema.parse(page).coins.find((coin) => coin.coin_type === coin_type)?.launch_id ?? null;
   }
 
   return {
@@ -44,6 +61,15 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
         return padTradesSchema.parse(page).trades;
       }));
       return pages.flat();
+    },
+    async profits(coin, wallets) {
+      if (wallets.length === 0) return new Map();
+      const launchId = await blastLaunch(coin);
+      if (launchId === null) return null;
+      const { path, body } = padAmongRead("traders", launchId, wallets, new Map([["period", "all"], ["limit", String(PROFITS_MAX)]]));
+      const page = padTradersSchema.parse(await read(path, { method: "POST", headers: { "content-type": "application/json" }, body }));
+      if (page.next_offset !== null) return null;
+      return new Map(page.traders.map((row) => [row.address, row.history_known ? { boughtUsd: row.bought_usd, profitUsd: row.profit_usd } : { boughtUsd: null, profitUsd: null }]));
     },
   };
 }

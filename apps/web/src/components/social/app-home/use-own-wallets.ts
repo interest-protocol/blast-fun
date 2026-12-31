@@ -34,7 +34,15 @@ export function useOwnWallets(): ReadonlySet<string> {
  * and it is theirs or may be, as nobody said whose it is (null) or their account is not read. A visitor owns none.
  */
 export function useHidesOwn(): (who: string | null) => boolean {
+  return useOwnAmounts().hides;
+}
+
+/** `hides`: see `useHidesOwn`. `owns`: a wallet or callsign known to be the viewer's. */
+export function useOwnAmounts(): Readonly<{ hides: (who: string | null) => boolean; owns: (who: string | null) => boolean }> {
   const { amountsHidden } = useShellPrefs();
   const own = ownKeys(useContext(SocialAccountContext));
-  return (who) => amountsHidden && (own === null || (own.size > 0 && (who === null || own.has(who))));
+  return {
+    hides: (who) => amountsHidden && (own === null || (own.size > 0 && (who === null || own.has(who)))),
+    owns: (who) => who !== null && own?.has(who) === true,
+  };
 }

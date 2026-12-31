@@ -118,11 +118,12 @@ test("a check with no holder data draws no row and adds no band", () => {
 
 // HEAR, 2026-12-19: the launcher bought 79.8%, sold 45% and still held 34.8%, and the row said only
 // "Sold". The row reads holding first, then selling, and breaks only between the two.
+// The dot itself is drawn by the stylesheet: as text it was cut off wherever the second part starts a line.
 test("a two-part Dev figure breaks only at its dot", () => {
   const stats: CheckStats = { top10: { text: "1.0%", value: 100, say: "" }, dev: { text: "Holds 34.8% · sold", value: 3_480, say: "The dev holds 34.8% and has sold" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
-  assert.equal(row(doc, "Dev"), "DevHolds 34.8% · soldThe dev holds 34.8% and has sold");
-  assert.deepEqual(parts(doc), [["Holds 34.8%"], ["·", "sold"]]);
+  assert.equal(row(doc, "Dev"), "DevHolds 34.8% soldThe dev holds 34.8% and has sold");
+  assert.deepEqual(parts(doc), [["Holds 34.8%"], ["sold"]]);
   assert.equal(badge(doc), "High risk");
 });
 
@@ -130,7 +131,7 @@ test("a two-part Dev figure breaks only at its dot", () => {
 test("the selling part may also break before \"of buy\"", () => {
   const stats: CheckStats = { dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } };
   const doc = new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document;
-  assert.deepEqual(parts(doc), [["Holds 0%"], ["·", "sold 100%", "of buy"]]);
+  assert.deepEqual(parts(doc), [["Holds 0%"], ["sold 100%", "of buy"]]);
   assert.equal(badge(doc), "High risk");
 });
 

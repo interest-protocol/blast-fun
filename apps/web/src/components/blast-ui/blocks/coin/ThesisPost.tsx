@@ -44,7 +44,7 @@ export function ThesisPost({
   avatar, author, verified, role, time, tags, end, stamp,
   action, body, words, press, extra, position, well,
   lead, actions, buy, rockets, aside, after,
-  focusable, fresh, rowId, coin,
+  focusable, fresh, rowId, coin, oneLine,
 }: Readonly<{
   avatar: ReactNode;
   author: ReactNode;
@@ -89,10 +89,12 @@ export function ThesisPost({
   rowId?: string;
   /** The coin's ticker, for tests and analytics. */
   coin?: string;
+  /** In a wide list the time stands beside the name, not under it. */
+  oneLine?: boolean;
 }>) {
   const heading = useId();
   return (
-    <article aria-labelledby={heading} className={clsx("hp hpp", styles.post, fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow, words && styles.leadWords)}
+    <article aria-labelledby={heading} className={clsx("hp hpp", styles.post, fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow, oneLine && styles.oneLine, words && styles.leadWords)}
       data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
       <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
       <div className={clsx("hp-main", styles.main)}>

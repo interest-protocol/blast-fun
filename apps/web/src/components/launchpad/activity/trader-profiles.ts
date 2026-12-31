@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
@@ -173,14 +173,14 @@ function useMayAsk(trade: TradeOfTrader, seen: boolean): boolean {
  * the trade's own time, so it stands for the visit. The chart reads it too (`TRADER_PROFILES_QUERY`), so a wallet has
  * one name in both places.
  */
-export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null {
+export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null | undefined {
   const trader = traderOf(row);
   const mayAsk = useMayAsk(row, seen);
   const { data } = useQuery({
     queryKey: traderQueryKey(trader), queryFn: () => loadTraderOfTrade(row),
     enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
   }, useAppQueryClient());
-  return data?.[traderProfileKey(trader)] ?? null;
+  return data && (data[traderProfileKey(trader)] ?? null);
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */
@@ -285,4 +285,30 @@ export function useTraderProfiles(launchId: string, activity: ListState<Activity
     profiles: Object.fromEntries(Object.entries(data.profiles).filter(([key]) => eligible.has(key))),
     sellReturns,
   };
+}
+
+/** A name changes rarely, and one taken back must not stay: a list of people asks again this often, for the rows in view. */
+const PERSON_MS = 300_000;
+
+/**
+ * The names of a list's people as they are now, for the wallets in view, all in one read: only those who show what they
+ * hold. `nameless`: the wallets that were answered and have none, which may still have a `.sui` name.
+ */
+export function usePersonProfiles(wallets: readonly string[]): Readonly<{ profiles: ReadonlyMap<string, TraderProfile>; nameless: readonly string[] }> {
+  const reads = useQueries({ queries: wallets.map((address) => ({
+    queryKey: [TRADER_PROFILES_QUERY, "person", address],
+    queryFn: async () => {
+      const trader = { address, timestampMs: Date.now() };
+      return (await loadFace(trader))[traderProfileKey(trader)] ?? null;
+    },
+    staleTime: PERSON_MS, gcTime: PERSON_MS, retry: false, refetchOnWindowFocus: false,
+    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(PERSON_MS, query),
+  })) }, useAppQueryClient());
+  const profiles = new Map<string, TraderProfile>(), nameless: string[] = [];
+  wallets.forEach((wallet, i) => {
+    const read = reads[i], profile = read?.data;
+    if (profile?.sharesPortfolio) profiles.set(wallet, profile);
+    else if (read && !read.isPending) nameless.push(wallet);
+  });
+  return { profiles, nameless };
 }

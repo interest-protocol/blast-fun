@@ -28,7 +28,7 @@ const oldPriceOf = (thesis: string) => `LEFT JOIN LATERAL (
 
 /**
  * One page of active theses by live authors. `picked` takes the newest (`social_coin_theses_new_idx`, or the coin's or
- * the author's index): the page and one more for `new`, the last 30 days' `THESES_TOP_POOL` for `top`. A thesis
+ * the author's index): the page and one more for `new`; for `top` `THESES_TOP_POOL`, of the last 30 days unless it is about one coin. A thesis
  * from before posting prices were kept takes the coin's price at that time from the index.
  *
  * Top's score is the likes, without the author's own, plus how many times the coin's price has multiplied since the
@@ -39,7 +39,7 @@ export function thesisFeedSql(query: ThesisFeedQuery, params: Params): string {
   const top = query.order === "top";
   const where = [
     "t.state = 'active'",
-    ...(top ? ["t.created_at > now() - interval '30 days'"] : []),
+    ...(top && !query.coin ? ["t.created_at > now() - interval '30 days'"] : []),
     ...(query.coin ? [`t.coin_type = ${params.add(query.coin)}`] : []),
     ...(query.author ? [`t.author_account_id = ${accountOf(params.add(query.author))}`] : []),
     ...(query.followedBy ? [`t.author_account_id IN (SELECT f.target_id::uuid FROM social_follows f

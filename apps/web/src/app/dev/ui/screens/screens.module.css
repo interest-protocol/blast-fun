@@ -29,3 +29,6 @@
 
 /* Room below the header, so the page scrolls as a real one does. */
 .slot { min-height: 30rem; }
+
+/* Where the chart is, over the activity table. */
+.samplePlot { block-size: 18rem; }

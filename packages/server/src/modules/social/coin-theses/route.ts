@@ -44,8 +44,10 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
+import type { PadReader } from "../pads/read.ts";
 import { readThesisCoins, type ThesisCoin } from "./coins.ts";
 import { readThesisFeedRows, readThesisRecord, type ThesisCardRow, type ThesisFeedQuery } from "./feed.ts";
+import { thesisHoldingOf } from "./holding.ts";
 import { liveLineOf, readLivePositions, type LivePosition } from "./live.ts";
 import { readPositionEvidence, thesisPositionOf, untouched, type PositionAsk, type PositionEvidence } from "./position.ts";
 import { readSharedWallets } from "./shared-wallets.ts";
@@ -72,6 +74,8 @@ export type SocialCoinThesesDependencies = Readonly<{
   cache?: ReadCache<CoinThesesPage>;
   /** The cards' process cache, as long as the list's. */
   feedCache?: ReadCache<ThesisFeed>;
+  /** Authors' profit on one Blast coin, for the coin's own list. */
+  profits?: PadReader["profits"];
   now?: () => number;
   createId?: () => string;
   /** Rows per wallet the traded probe reads (tests lower it). */
@@ -241,9 +245,17 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     });
     // Without it the cards show no position, never none at all.
     const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(db, asked, hiddenKinds), new Map<string, PositionEvidence>());
+    // Profit is said only where the page is about the one coin, and only of the wallets a position is shown of.
+    const about = query.coin ? coins.get(query.coin) : undefined;
+    const profits = about && !hiddenKinds.includes("trade_sell") && asked.length > 0
+      ? await optionalSource("thesis_profits", async () => await dependencies.profits?.(about, [...new Set(asked.flatMap((ask) => ask.wallets))]) ?? null, null)
+      : null;
     const theses = page.flatMap((row) => {
       const [coin, stamp, seen] = [coins.get(row.coin_type), stamps.get(row.thesis_id), evidence.get(row.thesis_id)];
-      return (coin && cardOf(row, coin, stamp && seen ? thesisPositionOf(stamp, seen) : null)) ?? [];
+      const position = stamp && seen ? thesisPositionOf(stamp, seen) : null;
+      const card = coin && cardOf(row, coin, position);
+      if (!card) return [];
+      return about ? { ...card, holding: thesisHoldingOf(position, seen, shared.get(row.account_id) ?? [], profits) } : card;
     });
     const last = page.at(-1);
     return {
@@ -356,8 +368,10 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     FOLLOWING: kit.route(
       { name: SOCIAL_THESES_FOLLOWING_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
       async (ctx) => {
-        const before = cursorOf(beforeOf(new URL(ctx.request.url).searchParams));
-        return ctx.json(await readFeed({ order: "new", followedBy: ctx.account!.account_id, before }, ctx.hiddenKinds));
+        const params = new URL(ctx.request.url).searchParams;
+        const before = cursorOf(beforeOf(params));
+        const coin = params.has("coin") ? parseMarketCoin(params) : null;
+        return ctx.json(await readFeed({ order: "new", coin, followedBy: ctx.account!.account_id, before }, ctx.hiddenKinds));
       },
     ),
     DELETE: kit.route({ name: SOCIAL_THESIS_DELETE_ROUTE, auth: "account", account: "required", bucket: "social_why" }, async (ctx) => {

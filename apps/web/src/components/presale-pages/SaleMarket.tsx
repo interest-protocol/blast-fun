@@ -80,6 +80,7 @@ import { chartedPoolKey } from "#web/components/launchpad/coin/coin-chart-option
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { CoinHolderCount } from "#web/components/social/bonding/activity-counts.ts";
 import { holderReadOf, newestHolders } from "#web/components/social/bonding/coin-checks.ts";
 import { cx, presaleSlots } from "./cx";
 import { answeredAt, marketPoll, statsRetrying, traderStatsPoll } from "./sale-market-poll";
@@ -446,13 +447,14 @@ export function SaleMarketView({
     : <PoolLiquidity usd={market.liquidity_usd} market={market} symbol={coin?.symbol ?? null} />;
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
-  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: activity?.(holders), facts: poolFacts,
+  const tabs = activity && <CoinHolderCount value={holderCount ?? null}>{activity(holders)}</CoinHolderCount>;
+  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: tabs, facts: poolFacts,
     flow: <SaleFlow stats={latest} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market) }) : note}
       {overview}
-      {activity?.(holders)}
+      {tabs}
       {children}
       {!activity && (
         <section className={cx("card sale-sec")} aria-label="Token holders">
@@ -797,7 +799,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
 
 /**
  * The holder's line, and the live cap handed to the trade card's Limit and DCA with the wallet's open
- * orders placed under the position, as on every coin page.
+ * orders placed in the You tab, as on every coin page.
  */
 function SaleHolder({ market, symbol, capUsd, price, poolKey, behind }: Readonly<{ market: HomeCoinMarket; symbol: string; capUsd: string | null; price: string | undefined; poolKey: string | undefined; behind?: boolean }>) {
   const units = { symbol, memeDecimals: market.decimals, quoteDecimals: market.quote.decimals, quoteSymbol: market.quote.symbol };

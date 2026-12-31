@@ -262,8 +262,8 @@ async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): P
 }
 
 /**
- * One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows under Your
- * orders. The button runs `submit` as it was when the press began: the figures and the wallet then on screen.
+ * One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows in the You
+ * tab. The button runs `submit` as it was when the press began: the figures and the wallet then on screen.
  * `showPressed`: puts those back on the ticket, over anything picked while the button was down.
  */
 function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phase; showPressed: () => void }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount">) {

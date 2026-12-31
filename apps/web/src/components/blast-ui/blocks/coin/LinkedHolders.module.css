@@ -375,12 +375,13 @@
   display: flex;
   align-items: center;
   gap: .5rem;
-  flex-wrap: wrap;
+  justify-content: flex-end;
   min-block-size: 2.75rem;
 }
-.mapNav > :first-child { flex: 1 1 8rem; }
+.listTools:not([hidden]) { flex: 1; min-inline-size: 0; }
+.mapNav > :last-child { flex: none; }
 /* Group activity is about now. It keeps its place while a past day shows. */
-.mapNav[data-past] > :nth-child(2) { visibility: hidden; }
+.mapNav[data-past] > :not(.listTools, :last-child) { visibility: hidden; }
 .holdersBody { margin-block-start: .5rem; }
 
 .mapColumn {

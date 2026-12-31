@@ -156,14 +156,14 @@ export function orderPayChoice(ownType: string, picked: WalletCoinView | null, r
  * The few atoms a DCA's trades cannot share are not worth a word.
  */
 export function placedSub(pay: Readonly<{ symbol: string; decimals: number }>, paidAtoms: bigint, swapped: bigint | null, market: Pick<OrderMarket, "quoteType" | "quoteSymbol" | "quoteDecimals">, placed: bigint, keeper: bigint): string {
-  if (swapped === null) return "It shows under Your orders.";
+  if (swapped === null) return "It shows in the You tab.";
   const paid = routedPaidText({ atoms: paidAtoms, decimals: pay.decimals, symbol: pay.symbol }, { atoms: swapped, decimals: market.quoteDecimals, symbol: market.quoteSymbol });
   const quote = (atoms: bigint) => amountWithSymbol(atoms, market.quoteDecimals, market.quoteSymbol);
   const left = swappedOrderAmount(market, swapped, keeper) - placed;
   const gas = swapped - placed - left;
   const rest = [...(gas > 0n ? [`${quote(gas)} kept for gas`] : []), ...(left > BigInt(DCA_MAX_TRADES) ? [`${quote(left)} stays in your wallet`] : [])];
-  if (rest.length === 0) return `Paid ${paid}. It shows under Your orders.`;
-  return `Paid ${paid}; ${[`${quote(placed)} went into the order`, ...rest].join(", ")}. It shows under Your orders.`;
+  if (rest.length === 0) return `Paid ${paid}. It shows in the You tab.`;
+  return `Paid ${paid}; ${[`${quote(placed)} went into the order`, ...rest].join(", ")}. It shows in the You tab.`;
 }
 
 const paysSui = (market: Pick<OrderMarket, "quoteType">) => sameCoinType(market.quoteType, SUI_COIN_TYPE);

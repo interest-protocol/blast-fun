@@ -19,6 +19,7 @@ const pressTrade = async (button: HTMLButtonElement, client: ReturnType<typeof c
   await act(async () => { button.focus(); button.click(); });
   await act(async () => settleQueries(client));
 };
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { CoinSheet } = await import("./CoinSheet");
 const { WalletFundingSwitch } = await import("./WalletFundingSwitch");
 const { SocialViewerProvider } = await import("../SignInGate");
@@ -514,6 +515,35 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
     client.clear();
     container.remove();
   }
+});
+
+// Fails if a trader opened over the ticket ends a Buy without a word, or lets it go on out of sight.
+test("a Buy covered while it waits for its last price is not sent, and says so", async t => {
+  const usd = FIXTURE_COINS[0]!, coin = FIXTURE_COINS[1]!;
+  const quote = fixtureQuote({ in_coin: usd.coinType, out_coin: coin.coinType, side: "sell", amount_in: "100000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
+  const { container, root, client } = keyboardPage(t);
+  let land: () => void = () => undefined, asks = 0, trades = 0;
+  const said: string[] = [], say = (message: unknown) => { said.push(String(message)); };
+  const requestQuote = async () => {
+    asks += 1;
+    if (asks > 1) await new Promise<void>(resolve => { land = resolve; });
+    return { status: "ok" as const, body: { ...quote, quote_id: asks > 1 ? "sealed" : null }, httpStatus: 200 };
+  };
+  const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <ToastRoute show={say}>
+    <SwapForm active={active} persistent focus={coin.key} inCoin={usd} outCoin={coin} field={typedAmount("100", usd.decimals)}
+      onField={() => undefined} detail={false} onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
+      trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote, trade: async () => { trades += 1; return { status: "traded" }; } }} />
+  </ToastRoute>)));
+  await render(true);
+  await waitFor(() => asks === 1 && !isOff(container.querySelector<HTMLButtonElement>("[data-trade]")!), "the estimate");
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-trade]")!.click());
+  await waitFor(() => asks === 2, "the press asks for its price");
+  await render(false);
+  await act(async () => { land(); });
+  await render(true);
+  assert.equal(trades, 0);
+  assert.deepEqual(said, ["Buy not sent. Press Buy again to send it."]);
+  assert.match(container.textContent!, /Buy not sent\. Press Buy again to send it\./);
 });
 
 /** A page a sheet can open over, for a trader on the keyboard. */

@@ -22,7 +22,7 @@ const LAST_TRADE: Omit<ActivityRow, "timestampMs"> = {
 
 function LastTradeSource({ latest }: Readonly<{ latest: ActivityRow | null }>) {
   usePublishWalletTrades(NO_ROWS, latest);
-  return <div className={styles.slot} data-price-row-anchor="">Activity</div>;
+  return <div className={styles.slot} data-price-row="activity">Activity</div>;
 }
 
 /**
@@ -38,7 +38,7 @@ export function CoinPriceRow() {
   return (
     <AppShell signedIn={false} viewer={null} notificationsHref="/notifications" phoneChrome={null}>
       <BondingCoinScreen activityAnchored page={LIVE_COIN_PAGE} details={null} slots={{
-        activity: <LastTradeSource latest={latest} />, chart: <div className={styles.slot}><ChartLastTrade placement="candle" /></div>, discovery: null, execution: slot, holders: slot,
+        activity: <LastTradeSource latest={latest} />, chart: <div className={styles.slot} data-price-row="chart"><ChartLastTrade placement="candle" /></div>, discovery: null, execution: slot, holders: slot,
         market: null, overview: null, theses: null,
       }} />
       <div className={styles.slot}>

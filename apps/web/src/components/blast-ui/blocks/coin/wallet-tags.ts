@@ -87,6 +87,18 @@ export function describeTag(tag: WalletTag, reasons?: LabelReasons, smartRule?: 
   return { name: WALLET_TAG_NAMES[tag], detail: tagDetail(tag, smartRule), facts };
 }
 
+const known = (tags: readonly string[]) => tags.filter((tag): tag is WalletTag => tag in WALLET_TAG_NAMES);
+
+export const tagNames = (tags: readonly string[]) => known(tags).map(tag => WALLET_TAG_NAMES[tag]).join(", ");
+
+/** Each tag in words, with this trader's own figures where they are known: `Whale. Trade of $12,401 · whale size $10,000.` */
+export function tagSentence(tags: readonly string[], reasons?: LabelReasons): string {
+  return known(tags).map(tag => {
+    const { name, detail, facts } = describeTag(tag, reasons);
+    return `${name}. ${facts.length ? facts.join(". ") : detail}`;
+  }).join(" ");
+}
+
 /** What a chart group means, for the chart of a pool or of a curve (`place`). Smart Money: the rule its list was read with, or the site's own. */
 export function signalDetail(name: SignalName, place?: TradePlace, smartRule?: SmartMoneyRule): string {
   return tagDetail(SIGNAL_CONCEPTS[name], smartRule, place);

@@ -252,34 +252,6 @@ test("presale rewards distinguish holder reserves from a residual creator balanc
     /50% of feesTo pay out.*Creator available0\.01596 USDSUI/);
 });
 
-test("recent traders rank only fully priced volume from both directions", async () => {
-  const { rankPoolTraders } = await import("#web/components/blast-ui/blocks/coin/pool-traders.ts");
-  const side = (usd: string, usd_complete = true) => ({
-    count: 1, tokens: null, latest_ms: 10,
-    amounts: [{ quote_type: SUI_COIN_TYPE, quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete }],
-  });
-  const actor = { type: "address", address: capOwner, short: "0x0000…0002" } as const;
-  const trade = { key: "a", actor, followers: null, latest_ms: 10, latest_kind: "trade_buy" as const,
-    buys: side("10"), sells: null, commits: null, claims: null, events_total: 1 };
-  const rows = rankPoolTraders([trade, { ...trade, key: "b", buys: side("8"), sells: side("3") },
-    { ...trade, key: "c", buys: side("100", false) }]);
-  assert.deepEqual(rows.map(row => [row.key, row.count]), [["b", 2], ["a", 1]]);
-});
-
-test("listed wallets combine priced buys and sells, ignoring unidentified and unpriced swaps", async () => {
-  const { rankPoolSwaps } = await import("#web/components/blast-ui/blocks/coin/pool-traders.ts");
-  const swap = { actor: capOwner, kind: "venue_buy", usd: "7.5" };
-  assert.deepEqual(rankPoolSwaps([]), []);
-  assert.deepEqual(rankPoolSwaps([{ ...swap, usd: null }]), []);
-  const unpriced = { ...swap, kind: "venue_sell", usd: null };
-  assert.deepEqual(rankPoolSwaps([swap, unpriced]), []);
-  assert.deepEqual(rankPoolSwaps([unpriced, swap]), []);
-  const rows = rankPoolSwaps([swap, { ...swap, kind: "venue_sell", usd: "2.6" },
-    { ...swap, actor: "0x" + "1".repeat(64), usd: "10" }, { ...swap, actor: null }, { ...swap, actor: launchId, usd: "0" }]);
-  assert.deepEqual(rows.map(row => [row.count, row.bought.n, row.sold.n, row.total.n, row.total.scale]),
-    [[2, 75n, 26n, 101n, 1], [1, 10n, 0n, 10n, 0]]);
-});
-
 test("listed trader volume uses the swap's own quote and only falls back to a stable at par", async () => {
   const { executionUsd } = await import("#web/components/launchpad/chart/last-trade-usd.ts");
   const { CREATE_QUOTE_TYPE, parQuoteTypes } = await import("@blast/core/web/contracts/create.ts");

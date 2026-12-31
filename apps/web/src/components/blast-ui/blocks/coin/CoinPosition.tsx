@@ -14,7 +14,7 @@ import styles from "./bonding-coin.module.css";
 // its placement changes between the phone market and the desktop execution rail.
 const PositionHost = createContext<HTMLElement | null | undefined>(undefined);
 const PlacePosition = createContext<RefCallback<HTMLDivElement> | null>(null);
-// Open limit and DCA orders sit right under the position, wherever the position is placed.
+// Open limit and DCA orders sit in the You tab, and read the chart's own price and supply too.
 const OrdersHost = createContext<HTMLElement | null | undefined>(undefined);
 const PlaceOrders = createContext<RefCallback<HTMLDivElement> | null>(null);
 // The short windows sit above the ticket, and read the chart's own price and stream (`CoinFlowPlacement`).
@@ -38,37 +38,29 @@ export function CoinPositionProvider({ children }: Readonly<{ children: ReactNod
   const [flowHost, placeFlow] = useSlotHost();
   // Measure only on departure. Neither account data nor the coin goes into storage.
   useEffect(() => {
-    if (!host || !ordersHost) return;
-    const measure = (slot: HTMLElement) => {
-      const card = slot.querySelector("[data-coin-surface]");
-      // A card on its way out has no place to keep.
-      if (!card || card.closest("[inert]") || card.matches("details[open]") || card.querySelector("details[open]")) return 0;
-      return card.getBoundingClientRect().height;
-    };
+    if (!host) return;
     const remember = () => {
+      const card = host.querySelector("[data-coin-surface]");
+      // A card on its way out has no place to keep.
+      const position = !card || card.closest("[inert]") || card.matches("details[open]") ? 0 : card.getBoundingClientRect().height;
       try {
-        const position = measure(host);
-        const orders = measure(ordersHost);
-        if (position || orders) {
-          window.sessionStorage.setItem("blast.coinLayout", JSON.stringify({ at: Date.now(), width: window.innerWidth, position, orders }));
-        } else window.sessionStorage.removeItem("blast.coinLayout");
+        if (position) window.sessionStorage.setItem("blast.coinLayout", JSON.stringify({ at: Date.now(), width: window.innerWidth, position }));
+        else window.sessionStorage.removeItem("blast.coinLayout");
       } catch { /* Optional storage. */ }
     };
     window.addEventListener("pagehide", remember);
     return () => window.removeEventListener("pagehide", remember);
-  }, [host, ordersHost]);
+  }, [host]);
 
   // A changed account or a closed position may never supply a replacement.
   useEffect(() => {
-    const root = document.querySelector<HTMLElement>("[data-restore-position], [data-restore-orders]");
+    const root = document.querySelector<HTMLElement>("[data-restore-position]");
     if (!root) return;
     const slot = root.querySelector("[data-coin-slot]");
     const width = window.innerWidth;
     const release = () => {
-      for (const card of ["position", "orders"]) {
-        root.removeAttribute("data-restore-" + card);
-        root.style.removeProperty("--coin-" + card + "-height");
-      }
+      root.removeAttribute("data-restore-position");
+      root.style.removeProperty("--coin-position-height");
     };
     const timer = window.setTimeout(release, 8000);
     const resized = () => { if (width !== window.innerWidth) release(); };
@@ -87,15 +79,15 @@ export function CoinPositionProvider({ children }: Readonly<{ children: ReactNod
 
 export function CoinPositionSlot({ preview = false }: Readonly<{ preview?: boolean }>) {
   const place = useContext(PlacePosition);
-  const placeOrders = useContext(PlaceOrders);
-  return place && <>
-    <div ref={preview ? undefined : place} className={styles.positionSlot} data-coin-slot="position" data-phone-preview={preview || undefined}>
-      <SkeletonBox className={styles.positionHold} />
-    </div>
-    <div ref={preview ? undefined : placeOrders} className={styles.positionSlot} data-coin-slot="orders" data-phone-preview={preview || undefined}>
-      <SkeletonBox className={styles.ordersHold} />
-    </div>
-  </>;
+  return place && <div ref={preview ? undefined : place} className={styles.positionSlot} data-coin-slot="position" data-phone-preview={preview || undefined}>
+    <SkeletonBox className={styles.positionHold} />
+  </div>;
+}
+
+/** The place in the You tab for `CoinOrdersPlacement`. */
+export function CoinOrdersSlot() {
+  const place = useContext(PlaceOrders);
+  return place && <div ref={place} />;
 }
 
 /** The place above the trade panel for `CoinFlowPlacement`, at the height of what fills it. `holds`: something will. */
@@ -111,7 +103,7 @@ export function CoinFlowPlacement({ children }: Readonly<{ children: ReactNode }
   return host ? createPortal(children, host) : <div className={styles.flowInline}>{children}</div>;
 }
 
-/** Places the coin's orders card under the position. Pages without a position slot show none. */
+/** Puts the coin's open orders in the You tab while it is mounted. */
 export function CoinOrdersPlacement({ children }: Readonly<{ children: ReactNode }>) {
   const host = useContext(OrdersHost);
   return host ? createPortal(children, host) : null;
@@ -144,7 +136,7 @@ export function CoinPositionPlacement({ none = false, children }: Readonly<{ non
     : null;
 }
 
-/** Whether this page has a place for the orders card: the ticket offers orders only where they can be seen. */
+/** Whether this page has a You tab for the open orders: the ticket offers orders only where they can be seen. */
 export function useHasOrdersPlace(): boolean {
   return useContext(OrdersHost) !== undefined;
 }
