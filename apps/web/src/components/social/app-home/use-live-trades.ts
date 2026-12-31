@@ -94,10 +94,13 @@ function useLandedTrades(rows: readonly AppHomeCoin[], latest: HomeTickerTrade |
   return landed;
 }
 
+/** The day's newest trades, as one page of the server's. */
+export const everyonesPage = (page: HomeActivityStreamPage | undefined): ReadPage => ({ events: page?.events ?? [], more: page?.next_cursor != null });
+
 /** The server's trades. An answer that stops in the middle of a transaction keeps the parts the last one had. */
 function useReadTrades(everyone: HomeActivityStreamPage | undefined, followed: ReadPage["events"] | undefined): readonly LiveTrade[] {
   const answer = useMemo(() => readTrades(
-    { events: everyone?.events ?? [], more: everyone?.next_cursor != null },
+    everyonesPage(everyone),
     { events: followed ?? [], more: followed?.length === HOME_TAPE_LIMIT },
   ), [everyone, followed]);
   const [known, setKnown] = useState({ answer, trades: answer });
