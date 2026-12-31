@@ -83,7 +83,7 @@ const examples: KitExample[] = [
     title: "Graduating lane filters Home applies",
     frame: "desktop",
     height: 480,
-    render: () => <LaneExample coins={GRADUATING_LANE} hidden={["volume1h", "top10Max"]} lane="graduating" open />,
+    render: () => <LaneExample coins={GRADUATING_LANE} hidden={["top10Max"]} lane="graduating" open />,
   },
   {
     id: "desktop-lane-worst-one",

@@ -23,13 +23,13 @@ export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: Trend
 }
 
 /**
- * A row's figure for a browser-ranked Trending sort (Gainers or a List header's); null ranks last.
+ * A row's figure for a browser-ranked Trending sort (Movers, Most holders or a List header's); null ranks last.
  * The trader stats rank by the value their cell shows, so a sold dev ranks as the riskiest.
  */
 export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
   switch (sort) {
     case "gainers": return windowMove(row, figures, window, nowMs);
-    case "holders": return figures.holders;
+    case "mostHeld": return figures.holders;
     case "tx": case "net": case "top10": case "dev": {
       const stat = rowStats(row, figures)[sort];
       return stat && !stat.none ? stat.value : null;

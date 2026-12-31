@@ -10,8 +10,10 @@ import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contract
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
+import { RowFollows, type RowFollowProps } from "#web/components/blast-ui/blocks/home/RowFollow.tsx";
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
 
+import { FollowRowCoin } from "../watchlist/FollowCoin.tsx";
 import { parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/lazy-desktop-home";
 import { PhoneHome } from "./PhoneHome";
@@ -22,6 +24,8 @@ import { useHomePrefs } from "./use-home-prefs";
 import { useHomeSeeds } from "./use-home-seeds";
 import { useQuickBuy, type QuickBuyTap } from "./use-quick-buy";
 import styles from "./AppHomeScreen.module.css";
+
+const rowFollow = (props: RowFollowProps) => <FollowRowCoin {...props} />;
 
 export type AppHomeScreenProps = Readonly<{
   initial: AppHomeRead | null;
@@ -71,7 +75,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       <DesktopHome topSeed={topSeed} home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />
     </Activity>
   );
-  return <HomeQuickBuy ref={buy} store={home.quickBuys}>
+  return <HomeQuickBuy ref={buy} store={home.quickBuys}><RowFollows value={rowFollow}>
     <HomeDisplay value={{
       open: displayOpen, setOpen: setDisplayOpen,
       focus: Boolean(prefs.focus), top: prefs.top !== false, side: prefs.side !== false,
@@ -94,7 +98,7 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
       </div>
     </div>
     </HomeDisplay>
-  </HomeQuickBuy>;
+  </RowFollows></HomeQuickBuy>;
 }
 
 function WidePending() {

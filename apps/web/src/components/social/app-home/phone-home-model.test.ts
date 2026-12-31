@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { chipSort, filterLabel, payAtoms, phoneWallet, positionsWorth, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, payAtoms, phoneWallet, positionsWorth, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
@@ -212,28 +212,21 @@ test("trending: Gainers sorts by the move; other sorts keep the read's order; un
 
 test("trending: a List header's sort ranks Trending's read by its figure, rows with no value last, ties in read order", () => {
   const rows = [{ id: "a", v: 2 }, { id: "b", v: null }, { id: "c", v: 9 }, { id: "d", v: null }, { id: "e", v: 2 }];
-  for (const sort of ["holders", "tx", "net", "top10", "dev"]) {
+  for (const sort of ["tx", "net", "top10", "dev"]) {
     assert.deepEqual(trendingRows(rows, sort, (row, by) => (assert.equal(by, sort), row.v)).map((row) => row.id), ["c", "a", "e", "b", "d"], sort);
   }
   assert.equal(trendingRows(rows, "trending", (row) => row.v), rows, "Trending keeps the read's order");
+  assert.equal(trendingRows(rows, "volume", (row) => row.v), rows, "the read already comes by volume");
 });
 
 test("phone: a List header's sort has no chip, so the phone reads it as Trending", () => {
-  for (const sort of ["holders", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
+  for (const sort of ["volume", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
   assert.equal(chipSort("gainers"), "gainers");
   // Grid has no headers: a List header's sort leaves it in its chip's order; the List keeps it.
   assert.equal(viewSort("grid", "gainers", "net"), "gainers", "Gainers picked in Grid survives a List Net press");
   assert.equal(viewSort("list", "gainers", "net"), "net", "the List ranks by its header");
   assert.equal(viewSort("list", "gainers", null), "gainers", "with no header sort the List shows the chip");
   assert.equal(viewSort("grid", "dev"), "trending", "an old saved header sort in the chip reads as Trending");
-  assert.equal(filterLabel("trending", true, "new", "net"), "Filters: sorted by Trending", "never an empty name");
-});
-
-test("filter button name says what is set", () => {
-  assert.equal(filterLabel("launches", false, "new", "trending"), "New filters");
-  assert.equal(filterLabel("launches", true, "graduated", "trending").endsWith(", set"), true);
-  assert.equal(filterLabel("trending", false, "new", "marketCap"), "Filters");
-  assert.match(filterLabel("trending", true, "new", "marketCap"), /^Filters: sorted by \S/);
 });
 
 test("quick buy sheet: the board's balances, hint, short line and receipt", () => {

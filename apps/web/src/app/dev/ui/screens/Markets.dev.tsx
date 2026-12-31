@@ -46,7 +46,7 @@ function Lane({ group: [lane, coins], amount, held, holders, busy, onIntent }: L
   });
   return (
     <DesktopLane empty="No matches" lane={lane}
-      filters={<LaneFiltersPopover filter={filter} hidden={["age", "progress", "devMax", "volume1h", "top10Max", "lastTrade"]} lane={lane} onFilterChange={setFilter} place="lane" />}>
+      filters={<LaneFiltersPopover filter={filter} hidden={["age", "progress", "devMax", "volume", "liquidity", "top10Max", "lastTrade"]} lane={lane} onFilterChange={setFilter} place="lane" />}>
       {visible.map((coin) => (
         <DesktopCoinRow busy={busy && coin.key === visible[0]?.key} coin={coin} key={coin.key} lane={lane}
           onQuickBuy={() => onIntent("Buy " + coin.symbol)}

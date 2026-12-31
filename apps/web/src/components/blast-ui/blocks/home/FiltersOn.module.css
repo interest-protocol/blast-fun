@@ -1,0 +1,4 @@
+/* Wraps, so every filter that is on stays in sight. */
+.on { display: flex; flex-wrap: wrap; gap: .5rem; }
+[data-blast-ui] .on > :global(.k-chip) { gap: .25rem; padding-inline: .75rem .5rem; }
+[data-blast-ui] .on > :global(.k-chip) > svg { color: var(--muted); }

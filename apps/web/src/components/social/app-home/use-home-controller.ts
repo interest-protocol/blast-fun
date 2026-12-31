@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { pickColumn, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
@@ -135,7 +136,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     },
     /** The whole Top 10: Trending over the day, in its own order and with every coin. */
     openTopTen: () => {
-      update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, myCoins: false }));
+      update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, positions: false }));
       toPageTop();
     },
     lane: prefs.lane,
@@ -153,23 +154,24 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     choice: (column: AppHomeColumn) => prefs.phone[column],
     setChoice: (column: AppHomeColumn, choice: LaneChoice) => update((now) => ({ ...now, phone: { ...now.phone, [column]: choice } })),
     sort: prefs.sort,
-    /** Picks a sort chip; it also clears a List header's own sort, so the List shows the chip's order. */
+    /** Picks one of Trending's lists or a sort chip; it also clears a List header's own sort, so the List shows the chip's order. */
     setSort: (sort: string) => update((now) => ({ ...now, sort, headerSort: null })),
     headerSort: prefs.headerSort,
-    /** A List header press: its chip (Gainers, Market cap, Trending) or its own sort, never both. */
+    /** A List header press: its list or chip (Movers, Most holders, Market cap) or its own sort, never both. */
     setHeaderSort: (press: Readonly<{ sort?: string; headerSort: string | null }>) => update((now) => ({ ...now, ...press })),
+    table: prefs.table ?? null,
+    setTable: (press: Readonly<{ table: OwnColumns | null; headerSort: string | null }>) => update((now) => ({ ...now, table: press.table ?? undefined, headerSort: press.headerSort })),
     trendingWindow: prefs.trendingWindow,
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
-    /** Trending's Following chip: only the coins you follow and the coins people you follow bought. */
+    /** Trending's own filters, each on its own: the coins you hold, and the ones you follow or people you follow bought. */
     following: prefs.following,
-    myCoins: prefs.myCoins === true && !prefs.following,
-    setFollowing: (following: boolean) => update((now) => ({ ...now, following, myCoins: false })),
+    positions: prefs.positions === true,
+    setPersonal: (next: Readonly<{ following?: boolean; positions?: boolean }>) => update((now) => ({ ...now, ...next })),
     /** The Theses tab's order. */
     theses: prefs.theses ?? "top",
     setTheses: (theses: ThesisOrder) => update((now) => ({ ...now, theses })),
-    setMyCoins: (myCoins: boolean) => update((now) => ({ ...now, myCoins, following: false })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
     setQuick: (next: QuickBuy) => setPreset((now) => withPresetQuick(now, next)),

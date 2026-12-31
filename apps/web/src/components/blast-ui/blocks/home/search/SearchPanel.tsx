@@ -1,5 +1,7 @@
 "use client";
 
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { CoinVerifiedMark } from "../../../CoinVerifiedMark.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -21,7 +23,7 @@ import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { OpeningCoin } from "../../../opening-coin.ts";
 import { HotCoins, type HotCoinCard } from "./HotCoins.tsx";
 import styles from "./SearchPanel.module.css";
-import { SEARCH_TOPICS, SEARCH_TOPIC_LABEL, type SearchTopic } from "./search-topics.ts";
+import { hotStart, RECENT_GROUP, SEARCH_TOPICS, SEARCH_TOPIC_LABEL, type SearchTopic } from "./search-topics.ts";
 
 export type { SearchTopic } from "./search-topics.ts";
 
@@ -59,6 +61,8 @@ export type SearchPanelRow = Readonly<{
   figures?: Readonly<{ value: string; change: Move | null }>;
   /** A post's age ("2m"). */
   ago?: string;
+  /** The coin as its Buy names it; left out where it cannot be bought. */
+  trade?: SocialTradeCoin;
 }>;
 
 export type SearchPanelGroup = Readonly<{ id: string; title: string; rows: readonly SearchPanelRow[] }>;
@@ -76,6 +80,8 @@ export type SearchPanelProps = Readonly<{
   onActive: (index: number) => void;
   /** A row was opened (pointer or Enter): remember it and close. The link navigates on its own. */
   onOpen: (row: SearchPanelRow, event: MouseEvent<HTMLAnchorElement>) => void;
+  /** Buy beside a coin was pressed: remember it, close, and open Swap on it. */
+  onBuy?: (row: SearchPanelRow) => void;
   /** `typed`: a term is in the field (the list reads "Results", else "Suggestions"). */
   typed: boolean;
   onClear?: () => void;
@@ -107,6 +113,9 @@ function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPa
   </EmptyState>;
 }
 
+/** What the button beside a coin does: a coin raising in its presale is joined. */
+const buyWord = (coin: SocialTradeCoin) => coin.in_presale ? "Join" : "Buy";
+
 /** The option id of row `index`, for `aria-activedescendant`. */
 export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
 
@@ -120,17 +129,55 @@ function searchStatus({ typed, topic, hot, hotPending, hotRetry, groups, loading
 
 /**
  * The contents of Home's Search dialog: topic tabs, the grouped results as a listbox
- * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
+ * (Recent, then Coins or the Hot cards, People and Posts), Buy beside every coin, the board's "Try a ticker or a name" when
  * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
-export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, error, loading, hot, hotPending, hotRetry, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, onBuy, typed, onClear, onRetry, error, loading, hot, hotPending, hotRetry, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
   const activeId = searchOptionId(listId, active);
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
   const { shownHot, waitingForHot, none } = searchStatus({ typed, topic, hot, hotPending, hotRetry, groups, loading });
-  let n = shownHot.length;
+  // Recent stands first, and the Hot cards under it.
+  const hotFrom = hotStart(groups);
+  const activeHot = active >= hotFrom && active < hotFrom + shownHot.length ? active - hotFrom : -1;
+  const groupOf = (group: SearchPanelGroup, from: number) => (
+    <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">
+      <div className="sr-gh" id={`${listId}-${group.id}`}>{group.title}</div>
+      {group.rows.map((row, at) => {
+        const index = from + at;
+        const option = (
+          <Link destinationCoin={rowCoin(row)} aria-label={[row.label, verifiedText(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className={clsx(kitSlots.searchResult, row.text && styles.thesis)} href={row.href} id={searchOptionId(listId, index)}
+            prefetch={group.id === "people" ? row.prefetch : undefined}
+            key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
+            onClick={(event) => onOpen(row, event)}
+            onPointerMove={() => { if (index !== active) onActive(index); }}>
+            <Face face={row.face} />
+            <span className="sr-m"><b className={clsx("sr-n", styles.name)}><span className={styles.nameText}>{row.name}</span>{verifiedText(row) && <CoinVerifiedMark community={row.verifiedCommunity} size="sm" />}{row.postQuantum && <CoinPostQuantumMark decorative size="sm" />}{row.text ? <span className={clsx("sr-s", styles.did)}>{row.sub}</span> : null}</b>{row.text ? <span className={styles.text}>{row.text}</span> : <span className="sr-s">{row.sub}</span>}</span>
+            {row.figures ? (
+              <span className="sr-v num">
+                <span>{row.figures.value}</span>
+                {row.figures.change ? <Delta dir={row.figures.change.dir} period={row.figures.change.period} text={row.figures.change.text} /> : null}
+              </span>
+            ) : null}
+            {row.ago ? <span className="sr-ago num">{row.ago}</span> : null}
+          </Link>
+        );
+        // A coin keeps the room of its Buy when it has none, so the figures stay in one column.
+        return onBuy && row.face.kind === "coin" && !row.text ? (
+          <div className={styles.coin} key={`${group.id}:${row.key}`} onPointerMove={() => { if (index !== active) onActive(index); }} role="presentation">
+            {option}
+            {row.trade ? <KitButton aria-haspopup="dialog" aria-label={`${buyWord(row.trade)} ${row.sub}`} className={styles.buy} onClick={() => onBuy(row)} size="sm">{buyWord(row.trade)}</KitButton> : null}
+          </div>
+        ) : option;
+      })}
+    </div>
+  );
+  const filled = groups.filter((group) => group.rows.length);
+  const recent = filled.find((group) => group.id === RECENT_GROUP);
+  const others = filled.filter((group) => group.id !== RECENT_GROUP);
+  const rest = others.map((group, at) => groupOf(group, others.slice(0, at).reduce((sum, before) => sum + before.rows.length, hotFrom + shownHot.length)));
   return (
     <div className={styles.panel}>
       <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
@@ -138,44 +185,22 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
       {hotRetry ? <EmptyState row role="alert" title="Trending couldn’t load"
         action={<KitButton aria-disabled={hotRetry.waiting || undefined} onClick={hotRetry.run} size="sm">Try again</KitButton>} /> : null}
       <div aria-busy={loading || waitingForHot || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
+        {recent ? groupOf(recent, 0) : null}
         {shownHot.length || waitingForHot ? (
           <HotCoins loading={waitingForHot} coins={shownHot} onOpen={onOpenHot} option={{
-            active: active < shownHot.length ? active : -1,
+            active: activeHot,
             headingId: `${listId}-hot`,
-            idOf: (index) => searchOptionId(listId, index),
-            onActive,
+            idOf: (index) => searchOptionId(listId, hotFrom + index),
+            onActive: (index) => onActive(hotFrom + index),
           }} />
         ) : null}
-        {loading ? <Placeholder /> : groups.filter((group) => group.rows.length).map((group) => (
-          <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">
-            <div className="sr-gh" id={`${listId}-${group.id}`}>{group.title}</div>
-            {group.rows.map((row) => {
-              const index = n++;
-              return (
-                <Link destinationCoin={rowCoin(row)} aria-label={[row.label, verifiedText(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className={clsx(kitSlots.searchResult, row.text && styles.thesis)} href={row.href} id={searchOptionId(listId, index)}
-                  prefetch={group.id === "people" ? row.prefetch : undefined}
-                  key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
-                  onClick={(event) => onOpen(row, event)}
-                  onPointerMove={() => { if (index !== active) onActive(index); }}>
-                  <Face face={row.face} />
-                  <span className="sr-m"><b className={clsx("sr-n", styles.name)}><span className={styles.nameText}>{row.name}</span>{verifiedText(row) && <CoinVerifiedMark community={row.verifiedCommunity} size="sm" />}{row.postQuantum && <CoinPostQuantumMark decorative size="sm" />}{row.text ? <span className={clsx("sr-s", styles.did)}>{row.sub}</span> : null}</b>{row.text ? <span className={styles.text}>{row.text}</span> : <span className="sr-s">{row.sub}</span>}</span>
-                  {row.figures ? (
-                    <span className="sr-v num">
-                      <span>{row.figures.value}</span>
-                      {row.figures.change ? <Delta dir={row.figures.change.dir} period={row.figures.change.period} text={row.figures.change.text} /> : null}
-                    </span>
-                  ) : null}
-                  {row.ago ? <span className="sr-ago num">{row.ago}</span> : null}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
+        {loading ? <Placeholder /> : rest}
       </div>
       {none ? <div className={styles.feedback}><SearchFeedback error={error} onClear={onClear} onRetry={onRetry} topic={topic} typed={typed} /></div> : null}
       <div className="sr-ft">
         <span aria-hidden="true"><KeyChip>↑↓</KeyChip>Move</span>
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>
+        {onBuy ? <span aria-hidden="true"><KeyChip>⇧↵</KeyChip>Buy</span> : null}
         <span aria-hidden="true"><KeyChip>Esc</KeyChip>Close</span>
         {onHotkeys ? (
           <BoardAction surface="searchShortcut" aria-keyshortcuts={helpKey} onClick={onHotkeys}>Hotkeys</BoardAction>

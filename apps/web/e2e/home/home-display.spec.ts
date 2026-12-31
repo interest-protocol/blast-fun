@@ -252,9 +252,11 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   assert.equal((await coin.boundingBox())?.height, 56);
   const times = page.getByRole("radiogroup", { name: "Timeframe" });
   assert.equal(await times.getByRole("radio").count(), 5);
-  await page.getByRole("button", { name: /My coins/ }).first().click();
-  await times.getByRole("radio", { name: "1 minute", exact: true }).waitFor({ state: "detached" });
-  assert.deepEqual(await times.getByRole("radio").allTextContents(), ["1h", "24h"]);
+  // Your own coins have figures over an hour and a day, so the others keep their place and can't be picked.
+  await page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: /^Positions/ }).click();
+  await times.getByRole("radio", { name: "1 minute, not with your own coins" }).waitFor();
+  assert.deepEqual(await times.getByRole("radio", { disabled: false }).allTextContents(), ["1h", "24h"]);
+  await page.getByRole("tabpanel", { name: "Positions" }).or(page.locator("[data-list-row]")).first().waitFor();
 });
 
 test("desktop: Top 10 opens on its own and remembers being hidden", async (t) => {
@@ -496,6 +498,59 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
   await trades.waitFor({ state: "hidden" });
   assert.equal(await toggle.isVisible(), false);
 });
+
+test("desktop: Trending has the side panels too, and Top 10 and Dev step aside while they are open", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await waitForDesktopToolbar(page);
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const trades = page.getByRole("region", { name: "Live trades" });
+  await trades.getByRole("listitem").nth(3).waitFor();
+  const table = page.getByRole("table", { name: /^Trending coins/ });
+  const head = (name: string) => table.locator("[role=columnheader]", { hasText: new RegExp(`^${name}$`) });
+  await head("Net").waitFor();
+  await head("Liquidity").waitFor();
+  for (const name of ["Top 10", "Dev"]) assert.equal(await head(name).isVisible(), false, `${name} steps aside`);
+
+  await page.getByRole("button", { name: "Hide side panels" }).click();
+  await trades.waitFor({ state: "detached" });
+  for (const name of ["Net", "Top 10", "Dev"]) await head(name).waitFor();
+  await page.getByRole("tab", { name: "Launches", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "Side panels", exact: true }).getAttribute("aria-expanded"), "false", "one choice for both tabs");
+});
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: a coin's plus follows it from its row and becomes a check`, async (t) => {
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    const sent: string[] = [];
+    let answer = 204;
+    await page.route((url) => url.pathname.startsWith("/api/social/me/watchlist/") && url.pathname.includes("moon"), async (route) => {
+      sent.push(route.request().method());
+      await route.fulfill(answer === 204 ? { status: 204 } : { status: answer, json: { error: { code: "internal_error", message: "No" } } });
+    });
+    if (frame === "desktop") await waitForDesktopToolbar(page);
+    const before = page.url();
+    const plus = row("MOON").getByRole("button", { name: "Follow $MOON", exact: true });
+    const place = await plus.boundingBox();
+    if (frame === "phone") assert.ok(place!.width >= 44 && place!.height >= 44, "a finger's size");
+    await plus.click();
+    const check = row("MOON").getByRole("button", { name: "Unfollow $MOON" });
+    await check.waitFor();
+    assert.deepEqual(await check.boundingBox(), place, "the check stands where the plus stood");
+    assert.equal(page.url(), before, "the press does not open the coin");
+    await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    // Trending's rows on a desktop are a table's.
+    const listed = page.getByRole("tabpanel", { name: "Trending" }).locator("[data-list-row]").filter({ hasText: "MOON" });
+    await listed.getByRole("button", { name: "Unfollow $MOON" }).click();
+    await listed.getByRole("button", { name: "Follow $MOON", exact: true }).waitFor();
+    assert.deepEqual(sent, ["PUT", "DELETE"]);
+
+    answer = 500;
+    await listed.getByRole("button", { name: "Follow $MOON", exact: true }).click();
+    await page.getByText("Couldn’t update the coins you follow").waitFor();
+    await listed.getByRole("button", { name: "Follow $MOON", exact: true }).waitFor();
+  });
+}
 
 test("desktop: a visitor's side is Live alone, and Following asks them to sign in", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: false, reducedMotion: true });

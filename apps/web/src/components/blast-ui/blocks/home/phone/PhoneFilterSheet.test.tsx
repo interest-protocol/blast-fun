@@ -46,3 +46,14 @@ test("a holders value set on the desktop is the checked chip, and stays while an
   assert.deepEqual(chips().filter((chip) => chip.checked).map((chip) => chip.label), ["50+"]);
   await act(async () => root.unmount());
 });
+
+test("a filter the rows do not go by says so in its name", async () => {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<PhoneFilterSheet marketCap={{ bounds: { mcMin: "5000" }, onChange: () => undefined }} notApplied={new Set(["mc", "hold", "known"])}
+    onOpenChange={() => undefined} open rows={[{ ...hold, value: "50" }, { ...LANE_FILTERS.new.groups[0]!, value: "60" }]} tabs={[]} verified={{ on: true, onChange: () => undefined }} />));
+  assert.deepEqual([...window.document.querySelectorAll('[role="radiogroup"]')].map((group) => group.getAttribute("aria-label")), ["Holders min, not applied", "Launched within"]);
+  const text = window.document.querySelector('[role="dialog"]')!.textContent!;
+  for (const name of ["Market cap, not applied", "Verified, not applied"]) assert.ok(text.includes(name), name);
+  await act(async () => root.unmount());
+});

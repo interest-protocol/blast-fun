@@ -18,6 +18,8 @@ const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/d
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeSearch } = await import("./HomeSearch.tsx");
+const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
+const { readPicks } = await import("./search-panel-model.ts");
 const { trendingPageOptions } = await import("../use-trending-page.ts");
 
 const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
@@ -34,6 +36,7 @@ let close: (() => Promise<void>) | undefined;
 afterEach(async () => {
   await close?.();
   globalThis.fetch = realFetch;
+  window.localStorage.clear();
 });
 
 type Answer = Readonly<{ coins?: readonly object[]; people?: readonly string[]; posts?: readonly string[]; fails?: boolean }>;
@@ -73,10 +76,15 @@ async function typedSearch(home: readonly HomeCoinView[], { coins = [], people =
     container.remove();
     queries.clear();
   };
+  const bought: string[] = [];
+  function Swap() {
+    useShellAction("openSwapBuy", (action) => { bought.push((JSON.parse(action!) as { coin: { coin_type: string } }).coin.coin_type); });
+    return null;
+  }
   const draw = (coins: readonly HomeCoinView[]) => act(async () => root.render(withQueryClient(queries,
-    <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => coins} nowMs={FIXTURE_NOW} />
-    </SocialViewerProvider></AppRouterContext>)));
+    <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}><ShellActionsProvider>
+      <Swap /><HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => coins} nowMs={FIXTURE_NOW} />
+    </ShellActionsProvider></SocialViewerProvider></AppRouterContext>)));
   await draw(home);
   const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
   const theses = () => queries.getQueryCache().getAll().some(({ queryKey, state }) => JSON.stringify(queryKey).includes("feed") && state.data !== undefined);
@@ -87,6 +95,7 @@ async function typedSearch(home: readonly HomeCoinView[], { coins = [], people =
   });
   return {
     opened,
+    bought,
     draw,
     rows: () => [...document.querySelectorAll("[role=option]")].map((row) => row.getAttribute("href")!),
     press: (key: string, init: KeyboardEventInit = {}) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); }),
@@ -97,6 +106,28 @@ async function typedSearch(home: readonly HomeCoinView[], { coins = [], people =
 const ZAP = homeCoin("ZAP", 1);
 const ZAPPER = homeCoin("ZAPPER", 2);
 const pageOf = (n: number) => `/coin/${encodeURIComponent(found("", n).coin_type)}`;
+
+test("Buy beside a coin found opens Swap on it, by a press or Shift and Enter, and Recent keeps it", async () => {
+  const buys = () => [...document.querySelectorAll<HTMLButtonElement>("[role=presentation] > button")];
+  const answer = { coins: [found("ZAP", 3), { ...found("ZAPSALE", 4), launch_id: undefined, presale_id: id(4), in_presale: true }, { ...found("ZAPOVER", 5), launch_id: undefined, presale_id: id(5), in_presale: false }], people: ["zaplady"] };
+  const search = await typedSearch([], answer);
+  await search.press("Enter", { shiftKey: true });
+  await search.land();
+  await waitFor(() => search.rows().length === 4, "the answer");
+  assert.deepEqual(search.bought, [], "a press before the answer buys nothing after it");
+  assert.deepEqual(buys().map((button) => button.getAttribute("aria-label")), ["Buy ZAP", "Join ZAPSALE"], "no Buy where nothing can be bought, and none for a person");
+  await act(async () => buys()[0]!.click());
+  const zap = found("ZAP", 3).coin_type;
+  assert.deepEqual(search.bought, [zap]);
+  assert.deepEqual(search.opened, [], "its page does not open");
+  assert.equal(readPicks(window.localStorage)[0]?.trade?.coin_type, zap);
+  await close!();
+  const again = await typedSearch([], answer);
+  await again.land();
+  await waitFor(() => again.rows().length === 4, "the answer");
+  await again.press("Enter", { shiftKey: true });
+  assert.deepEqual(again.bought, [zap]);
+});
 
 test("a thesis comes with the coins and people it stands under, never before them", async () => {
   const answer = { people: ["zaplady"], posts: ["The zap never sold"] };

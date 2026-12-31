@@ -19,8 +19,8 @@ import { ownDayBps } from "../coin-home/live-market.ts";
  * keyboard highlight.
  */
 
-/** The prototype's key (`store` adds `blast.`), JSON: the five latest terms, newest first. */
-export const RECENTS_KEY = "blast.recents";
+/** The names of the five sales opened last, newest first. Never a person's: they can go private later, and this device can change hands. */
+export const RECENTS_KEY = "blast.recentSales";
 export const RECENTS_MAX = 5;
 /** A stored term is at most this long (a sale name or a callsign is far shorter). */
 const RECENT_MAX_LENGTH = 64;
@@ -58,7 +58,7 @@ export function rememberRecent(storage: RecentStorage | null, recents: readonly 
  * `catalogOnly`: only the catalog answered this coin and its entry names no
  * pool, so nothing more is read for it.
  */
-export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string; catalogOnly?: true }>;
+export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string; catalogOnly?: true; /** The coin as its Buy names it. */ trade?: SocialTradeCoin }>;
 
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
 export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; marketCap?: string; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
@@ -76,7 +76,7 @@ export const SEARCH_COINS_LIMIT = 5;
 export const SEARCH_COINS_ASKED = 20;
 
 /** SUI as the Coins group names it (the gate's `nameOf('sui')`). */
-const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI", coinType: SUI_COIN_TYPE, iconUrl: null, presaleId: null, usdPrice: null };
+const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI", coinType: SUI_COIN_TYPE, iconUrl: null, presaleId: null, usdPrice: null, trade: { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
 /**
  * The coins listed for the term `raw` (as the read was made for it): SUI
@@ -99,6 +99,8 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     ...(coin.launch_id && { launchId: coin.launch_id }),
     ...listingMarks(coin.coin_type, coin.verified_team),
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
+    // False: a presale that has not opened yet or is over, with no market to buy in.
+    ...(coin.in_presale !== false && { trade: coin }),
   }));
   // The web catalog can ship before the search service, and the service can fail. Keep exact catalog matches
   // reachable, and coins people look for here by name from their first letters, so a copy of the ticker is never the only
@@ -112,6 +114,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     key: walletCoinKey(coin.coinType), coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
     iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
     ...listingMarks(coin.coinType),
+    trade: { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.logoUrl, usd_price: null, presale_id: null },
     ...(!("poolKey" in coin) && { catalogOnly: true }),
   }));
   const listed = [...sui, ...local, ...sales];
@@ -224,8 +227,8 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
 export type SearchRow =
   | Readonly<{ kind: "recent"; key: string; term: string }>
   | Readonly<{ kind: "coin"; key: string; coin: SearchCoin; href: string | null }>
-  | Readonly<{ kind: "presale"; key: string; presale: SocialSearchPresale; pick: string }>
-  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson; pick: string }>
+  | Readonly<{ kind: "presale"; key: string; presale: SocialSearchPresale }>
+  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson }>
   | Readonly<{ kind: "wallet"; key: string; address: string }>;
 
 /** The whole Sui address the term is, lowercase, or null: a pasted address opens that wallet's profile. */
@@ -241,8 +244,7 @@ export type SearchGroup = Readonly<{ id: "recent" | "coins" | "presales" | "peop
  * while none has arrived): Recent only while nothing is typed, then Coins
  * (`pricedCoins`, OA-41), Presales and People (the viewer left out, at most
  * five each). A pasted address leads People: it opens that wallet's profile, which is the owner's
- * profile when a public account names it. A presale remembers its name, a person its callsign (the
- * prototype's `data-pick`); a coin is not remembered (the gate's `cview`).
+ * profile when a public account names it. Only a presale is remembered, by its name.
  */
 export function searchGroups(
   raw: string,
@@ -274,7 +276,7 @@ export function searchGroups(
     groups.push({
       id: "presales",
       title: "Presales",
-      rows: presales.map((presale) => ({ kind: "presale", key: `presale:${presale.presale_id}`, presale, pick: presale.name })),
+      rows: presales.map((presale) => ({ kind: "presale", key: `presale:${presale.presale_id}`, presale })),
     });
   }
   const people = peopleForViewer(answer.people, viewerCallsign);
@@ -282,7 +284,7 @@ export function searchGroups(
     groups.push({
       id: "people",
       title: "People",
-      rows: [...wallet, ...people.map((person): SearchRow => ({ kind: "person", key: `person:${person.callsign}`, person, pick: person.callsign }))],
+      rows: [...wallet, ...people.map((person): SearchRow => ({ kind: "person", key: `person:${person.callsign}`, person }))],
     });
   }
   return groups;

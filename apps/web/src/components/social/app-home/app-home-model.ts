@@ -5,6 +5,7 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { columnsText, savedTable, type OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { COLUMN_WORD, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
@@ -59,13 +60,13 @@ export const FILTER_TABS = ["trending"] as const;
 export type FilterTab = (typeof FILTER_TABS)[number];
 
 /**
- * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap and
- * volume ranges (a Home read answers both). Anything else stored (the old Following tab's Verified
+ * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap, volume
+ * and liquidity ranges, and its age (the most minutes since a launch). Anything else stored (the old Following tab's Verified
  * switch included) is dropped when read, because a filter with no control behind it would empty
  * the list with no box or dot to show why.
  */
 const TAB_FILTER_RANGES: Readonly<Record<FilterTab, readonly string[]>> = {
-  trending: ["mc", "vol"],
+  trending: ["mc", "vol", "liq", "age"],
 };
 
 /** A tab's Filters as typed: its ranges by id (`TAB_FILTER_RANGES`), each end as typed ("10K", "1M"). */
@@ -81,6 +82,8 @@ export type AppHomePrefs = Readonly<{
   side?: boolean;
   /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
   columns?: readonly LaunchColumn[];
+  /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
+  table?: OwnColumns;
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -88,10 +91,10 @@ export type AppHomePrefs = Readonly<{
   lane: AppHomeColumn;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Verified. */
   phone: PhoneChoices;
-  /** Trending's sort chip (`TRENDING_SORT`), on both boards and both views. */
+  /** Trending's list (`TRENDING_LISTS`), or its Sort (`TRENDING_SORTS`), on both boards and both views. */
   sort: string;
   /**
-   * A List header's own sort (Holders, Trades, Net, Top 10, Dev) over the chip's, in the List only;
+   * A List header's own sort (Volume, Trades, Net, Top 10, Dev) over the chip's, in the List only;
    * null uses the chip. Kept apart so a header press never loses the chip Grid and the phone show.
    */
   headerSort: string | null;
@@ -101,8 +104,8 @@ export type AppHomePrefs = Readonly<{
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
   /** Trending's Following chip: only the coins you follow and the coins people you follow bought, on both boards and both views. */
   following: boolean;
-  /** Only the choice of list is saved on the device. Membership belongs to the account. */
-  myCoins?: boolean;
+  /** Trending's Positions chip: only the coins in this wallet. Only the choice is saved on the device. */
+  positions?: boolean;
   /** The Theses tab's order; Top when it is left out. */
   theses?: ThesisOrder;
 }>;
@@ -149,13 +152,12 @@ export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
 
 /**
  * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop
- * lane popover writes the same keys. Dev share, an hour's volume and top-10 share are left out until
- * the Home read carries them.
+ * lane popover writes the same keys. Dev share and top-10 share are left out until the read filters by them.
  */
 export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]>> = Object.freeze({
-  new: ["win", "mcMin", "mcMax", "hold"],
-  graduating: ["prog", "mcMin", "mcMax", "hold"],
-  graduated: ["mcMin", "mcMax", "hold", "last"],
+  new: ["win", "mcMin", "mcMax", "vol", "liq", "hold"],
+  graduating: ["prog", "win", "mcMin", "mcMax", "vol", "liq", "hold"],
+  graduated: ["win", "mcMin", "mcMax", "vol", "liq", "hold", "last"],
 });
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
@@ -164,8 +166,8 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 
 /** Trending's sort is a short word (`"gainers"`); anything else reads as the default. */
 const SORT = /^[a-z0-9]{1,12}$/i;
-/** The List headers that sort without a Filters chip; any other word in `headerSort` is ignored. */
-const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "holders", "tx", "net", "top10", "dev"]);
+/** The List headers that sort without a Filters chip (Market cap has one, but only for Trending itself); any other word in `headerSort` is ignored. */
+const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "marketCap", "tx", "net", "top10", "dev"]);
 /**
  * A set lane chip's value: a whole number (`"5"`, `"25000"`; a desktop market cap of `1B` is
  * `"1000000000"`). Any is the chip left out.
@@ -227,7 +229,7 @@ export function isFollowingLink(param: (key: (typeof FOLLOWING_LINK_KEYS)[number
 
 /** Prefs as an old Following link opens them: Trending with the Following chip on. */
 export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
-  return { ...prefs, tab: "trending", following: true, myCoins: false };
+  return { ...prefs, tab: "trending", following: true, positions: false };
 }
 
 /** The cookie back as choices; anything unreadable is the default, never an error. */
@@ -247,6 +249,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     ...(prefs.top === false && { top: false }),
     ...(prefs.side === false && { side: false }),
     ...columnsPref(prefs.columns),
+    ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -256,8 +259,9 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     headerSort: typeof prefs.headerSort === "string" && HEADER_ONLY_SORTS.has(prefs.headerSort) ? prefs.headerSort : null,
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
-    following: prefs.following === true || prefs.tab === "following",
-    ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
+    // My coins (before 2027) showed the coins you follow, which Following holds too.
+    following: prefs.following === true || prefs.tab === "following" || prefs.myCoins === true,
+    ...(prefs.positions === true && { positions: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
 }
@@ -267,6 +271,8 @@ function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
   const columns = savedColumns(value);
   return columns ? { columns } : {};
 }
+
+const tablePref = (table: OwnColumns | null): Pick<AppHomePrefs, "table"> => table ? { table } : {};
 
 /** Top is the default, which the cookie leaves out. */
 const savedOrder = (theses: ThesisOrder = "top") => theses === "top" ? {} : { theses };
@@ -312,9 +318,10 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     ...(prefs.top === false && { top: false }),
     ...(prefs.side === false && { side: false }),
     ...columnsPref(prefs.columns),
+    ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
-    ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
+    ...(prefs.following && { following: true }), ...(prefs.positions && { positions: true }),
     ...savedOrder(prefs.theses),
   }));
 }

@@ -15,6 +15,8 @@ export type PhoneListPage = Readonly<{
   /** The rows (`PhoneCoinRow`) or, in the grid, the cards (`PhoneCoinCard`). */
   rows: ReactNode;
   empty?: ReactNode;
+  /** Over the rows, and over a skeleton or an empty list: the filters that are on. */
+  top?: ReactNode;
 }>;
 
 export type PhoneListCardProps = Readonly<{
@@ -126,6 +128,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     const panel = [swipeable || grid ? "ln-page" : "", swapped && "swap", grid && "lg-on"].filter(Boolean).join(" ");
     return (
       <div aria-label={one.label} className={panel || undefined} inert={swipeable && index !== page} key={one.key} role="tabpanel">
+        {one.top}
         {message || one.rows}
         {swipeable && (index === page || !one.rows) ? <div className={styles.under}>{skeleton}{index === page ? more : null}</div> : null}
       </div>

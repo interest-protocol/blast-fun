@@ -18,7 +18,6 @@ import {
   panelGroups,
   panelRowIds,
   personRow,
-  PICKS_KEY,
   postMatches,
   postRow,
   readPicks,
@@ -28,6 +27,7 @@ import {
   standingCoins,
   topicKey,
 } from "./search-panel-model.ts";
+import { PICKS_KEY } from "../../search/forget-people.ts";
 import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 
 function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
@@ -223,8 +223,8 @@ test("groups: nothing typed shows Recent, People, Theses and never Home's coins;
   assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Theses", 3]]);
   const coinsOnly = panelGroups({ raw: "s", topic: "coins", ...input });
   assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 4]]);
-  const people = panelGroups({ raw: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });
-  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["Recent", 1], ["People", 8]], "Recent keeps the topic's own picks");
+  const people = panelGroups({ raw: "", topic: "people", ...input, recents: [homeCoinRow(SNOW)] });
+  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["People", 8]], "Recent holds coins only");
   assert.deepEqual(panelGroups({ raw: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [], answered: true }), [], "nothing matched");
   assert.equal(panelRowIds(idle).length, 9);
 });
@@ -238,6 +238,8 @@ test("a row's id holds its group, so a late group shifts the index but not the l
   assert.equal(late.indexOf(lit), 3, "the coins arrived above it; the same person stays lit");
   const both = panelRowIds([{ id: "recent", title: "Recent", rows: rows(1, "c") }, { id: "coins", title: "Trending", rows: rows(1, "c") }]);
   assert.equal(new Set(both).size, 2, "a coin under Recent and Trending is two rows");
+  const hot = hotCoinCards([SNOW]);
+  assert.deepEqual(panelRowIds(panelGroups({ raw: "", topic: "all", ...input, recents: rows(1, "r") }), hot).map((key) => key.split("/")[0]), ["recent", "hot", "people", "people", "posts", "posts"], "Recent stands over Hot");
 });
 
 test("In All, people and theses wait for the answer, typed or not; under their own tab they have nothing above them", () => {
@@ -269,6 +271,30 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(rememberPick(storage, [], postRow(thesis("Next leg", "e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: '[{"key":"c:x","href":"javascript:alert(1)"},5,"x"]' })), []);
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
+});
+
+test("a picked coin keeps its Buy, without its price, and only while it names that coin", () => {
+  const trade = { coin_type: SNOW.address, symbol: "SNOW", name: "Snowball", decimals: 9, icon_url: null, usd_price: "1.5", presale_id: null };
+  const storage = store();
+  rememberPick(storage, [], homeCoinRow({ ...SNOW, trade }));
+  const [kept] = readPicks(storage);
+  assert.deepEqual(kept!.trade, { ...trade, usd_price: null });
+  assert.deepEqual(livePicks([kept!], [], () => undefined)[0]!.trade, kept!.trade);
+  for (const bad of [{ ...trade, coin_type: "0xother::snow::SNOW" }, { ...trade, decimals: "9" }, "snow"]) {
+    const row = readPicks(store({ [PICKS_KEY]: JSON.stringify([{ ...homeCoinRow(SNOW), trade: bad }]) }))[0]!;
+    assert.equal(row.name, SNOW.name);
+    assert.equal(row.trade, undefined);
+  }
+});
+
+test("a person is never kept on the device", () => {
+  const kai = personRow({ callsign: "kai", display_name: "Kai", avatar_url: "https://pictures.example/kai.webp" });
+  const storage = store({ [PICKS_KEY]: JSON.stringify([kai, homeCoinRow(SNOW)]) });
+  const picks = readPicks(storage);
+  assert.deepEqual(picks.map((pick) => pick.key), [homeCoinRow(SNOW).key]);
+  assert.deepEqual(rememberPick(storage, picks, kai), picks);
+  rememberPick(storage, picks, homeCoinRow(SNOW));
+  assert.doesNotMatch(storage.getItem(PICKS_KEY)!, /kai/i);
 });
 
 test("a picked coin shows Home's live figures, or the market read's when Home does not list it", () => {

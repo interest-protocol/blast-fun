@@ -95,7 +95,8 @@
 }
 
 /* The Coin header's Holders sort shows only where the Holders column rides the byline. */
-.coinHead { display: flex; align-items: center; gap: .5rem; }
+/* Room for the sort arrow before Holders. */
+.coinHead { display: flex; align-items: center; gap: 1rem; }
 .bylineSort { display: none; }
 
 .holdersCell {
@@ -238,6 +239,15 @@
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
 
+/* The follow button stands before the place, over the row's own link. */
+.follow { z-index: 2; }
+[data-blast-ui] .place { justify-content: space-between; }
+.withStats :global(.tr-h0) { text-align: end; }
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .withStats.withStats { --t-no: 4.25rem; }
+  [data-blast-ui] button.follow { inline-size: 2.75rem; block-size: 2.75rem; margin: 0 0 0 -.5rem; }
+}
+
 /* A launch's cap stands over its stage; an outside coin's stands on the row's own line.
    A line's period is drawn only where it differs from the column head's. */
 :global([data-blast-ui]) .withStats :global(.tr-cap) {
@@ -271,91 +281,155 @@
    price, liquidity, trades and three trader stats. Give extra width to the
    line and figures as well as the name. Empty variables remove a whole track.
    Net is the widest stat: it holds an amount to the cent, as in +$156.65. */
-:global([data-blast-ui]) .withStats {
-  --t-sp: minmax(6.5rem, 1.5fr);
+:global([data-blast-ui]) .withStats { --t-no: 3.25rem; }
+:global([data-blast-ui]) .auto {
+  /* The follow button's 1.25rem comes out of the line, never out of the coin's name. */
+  --t-sp: minmax(5.25rem, 1.2fr);
   --t-c2: minmax(4.25rem, .8fr);
   --t-hold: minmax(4.5rem, .9fr);
   --t-price: minmax(6rem, 1fr);
   --t-liq: minmax(5rem, 1fr);
   --t-st: minmax(4.25rem, .85fr) minmax(3.75rem, .75fr) minmax(3.25rem, .65fr);
 }
-:global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
+:global([data-blast-ui]) .auto.noLiq { --t-liq: ; }
 
 @container (width > 740px) {
-  .withStats.withStats.withStats.withStats {
-    --tr: 2rem minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
+  .auto.auto.auto.auto {
+    --tr: var(--t-no) minmax(0, 3fr) var(--t-sp) minmax(6rem, 1fr) minmax(4.25rem, .8fr) var(--t-c2)
       minmax(5.25rem, 1fr) var(--t-hold) var(--t-price) var(--t-liq) minmax(4rem, .8fr) var(--t-st);
   }
-  :global([data-blast-ui]) .withStats.withStats :global(.tr-hd) :global(.tr-tx) { display: flex; }
-  :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-tx) { display: flex; }
-  :global([data-blast-ui]) .withStats.withStats :global(.tr-hold) { display: flex; }
-  :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-c2) { display: block; }
-  :global([data-blast-ui]) .withStats.withStats :global(.tr-h.tr-c2) { display: flex; }
+  :global([data-blast-ui]) .auto.auto :global(.tr-hd) :global(.tr-tx) { display: flex; }
+  :global([data-blast-ui]) .auto.auto :global(.tr-n.tr-tx) { display: flex; }
+  :global([data-blast-ui]) .auto.auto :global(.tr-hold) { display: flex; }
+  :global([data-blast-ui]) .auto.auto :global(.tr-n.tr-c2) { display: block; }
+  :global([data-blast-ui]) .auto.auto :global(.tr-h.tr-c2) { display: flex; }
 }
 /* Price leaves before Liquidity: the market cap already says it, and nothing else says how much real money
    is there. Price stays, and Liquidity leaves, where no coin has liquidity or the list is sorted by Price. */
 @container (740px < width <= 1240px) {
-  :global([data-blast-ui]) .withStats:not(.noLiq):not(.byPrice) { --t-price: ; }
-  :global([data-blast-ui]) .withStats:not(.noLiq):not(.byPrice) :global(.tr-pr) { display: none; }
-  .withStats:not(.noLiq):not(.byPrice) .narrowPrice { display: inline; flex: none; color: var(--ink); }
-  :global([data-blast-ui]) .withStats.byPrice { --t-liq: ; }
-  :global([data-blast-ui]) .withStats.byPrice :global(.tr-liq) { display: none; }
+  :global([data-blast-ui]) .auto:not(.noLiq):not(.byPrice) { --t-price: ; }
+  :global([data-blast-ui]) .auto:not(.noLiq):not(.byPrice) :global(.tr-pr) { display: none; }
+  .auto:not(.noLiq):not(.byPrice) .narrowPrice { display: inline; flex: none; color: var(--ink); }
+  :global([data-blast-ui]) .auto.byPrice { --t-liq: ; }
+  :global([data-blast-ui]) .auto.byPrice :global(.tr-liq) { display: none; }
 }
 /* The second change gives a coin its name back on a 1280 px laptop, which showed four letters of it. */
 @container (740px < width <= 1180px) {
-  :global([data-blast-ui]) .withStats { --t-c2: ; }
-  :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-c2) { display: none; }
+  :global([data-blast-ui]) .auto { --t-c2: ; }
+  :global([data-blast-ui]) .auto.auto.auto :global(.tr-c2) { display: none; }
 }
 @container (740px < width <= 1060px) {
-  :global([data-blast-ui]) .withStats.withStats { --t-price: ; --t-liq: ; }
-  :global([data-blast-ui]) .withStats.withStats :global(:is(.tr-pr, .tr-liq)) { display: none; }
+  :global([data-blast-ui]) .auto.auto { --t-price: ; --t-liq: ; }
+  :global([data-blast-ui]) .auto.auto :global(:is(.tr-pr, .tr-liq)) { display: none; }
 }
 /* The one figure of a coin with no market here, wherever the Price column is hidden. */
 @container (width <= 1060px) {
-  .withStats .narrowPrice { display: inline; flex: none; color: var(--ink); }
+  .auto .narrowPrice { display: inline; flex: none; color: var(--ink); }
 }
 @container (740px < width <= 900px) {
-  :global([data-blast-ui]) .withStats { --t-sp: ; }
-  :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
+  :global([data-blast-ui]) .auto { --t-sp: ; }
+  :global([data-blast-ui]) .auto :global(.tr-sp) { display: none; }
 }
 /*
  * Holders ride the byline below 960 px, so Home's 920 px main column gives the coin name about 20
  * letters beside the Quick Buy chip instead of 9.
  */
 @container (740px < width <= 960px) {
-  :global([data-blast-ui]) .withStats { --t-hold: ; }
-  :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-hold) { display: none; }
-  :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
-  :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
+  :global([data-blast-ui]) .auto { --t-hold: ; }
+  :global([data-blast-ui]) .auto.auto.auto :global(.tr-hold) { display: none; }
+  :global([data-blast-ui]) .auto .inlineHolders:not(:empty) { display: inline-flex; }
+  :global([data-blast-ui]) .auto .bylineSort { display: inline-flex; }
 }
 /* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while
    the list is sorted by one of them, so its arrow is there to see and to undo. */
 @container (740px < width <= 860px) {
-  :global([data-blast-ui]) .withStats:not(.bySideStat) { --t-st: minmax(3.75rem, .75fr); }
-  :global([data-blast-ui]) .withStats:not(.bySideStat) :is(.sideStat, .old[data-side]) { display: none; }
+  :global([data-blast-ui]) .auto:not(.bySideStat) { --t-st: minmax(3.75rem, .75fr); }
+  :global([data-blast-ui]) .auto:not(.bySideStat) :is(.sideStat, .old[data-side]) { display: none; }
+}
+/* Beside Home's side panels (`use-side-room.ts` has their width) the two shares give their room to the coin's name and
+   figures. They stay while the list is sorted by one of them. */
+@media (width >= 82rem) {
+  @container (width > 740px) {
+    :global([data-blast-ui]) .auto.sided { --t-st: minmax(4.25rem, .85fr); }
+    :global([data-blast-ui]) .auto.sided.sided :is(.shareStat, .old[data-share]) { display: none; }
+  }
+}
+/* That room also holds Liquidity where names stay whole, at a width that leaves it out without the panels. */
+@media (width >= 82rem) {
+  @container (1000px < width <= 1060px) {
+    :global([data-blast-ui]) .auto.auto.sided:not(.noLiq):not(.byPrice) { --t-liq: minmax(5rem, 1fr); }
+    :global([data-blast-ui]) .auto.auto.sided:not(.noLiq):not(.byPrice) :global(.tr-liq) { display: block; }
+    :global([data-blast-ui]) .auto.auto.sided:not(.noLiq):not(.byPrice) :global(.tr-h.tr-liq) { display: flex; }
+  }
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
-  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
+  .auto.auto.auto { --tr: var(--t-no) minmax(0, 1fr) 6.5rem 6rem 4.25rem 5.25rem; }
 }
 @container (width <= 640px) {
-  .withStats.withStats.withStats { --tr: 2rem minmax(0, 1fr) 6rem 4.25rem; }
-  :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
+  .auto.auto.auto { --tr: var(--t-no) minmax(0, 1fr) 6rem 4.25rem; }
+  :global([data-blast-ui]) .auto :global(.tr-sp) { display: none; }
 }
 @container (width <= 740px) {
-  :global([data-blast-ui]) .withStats :is(:global(.tr-st), :global(.tr-pr), .old) { display: none; }
+  :global([data-blast-ui]) .auto :is(:global(.tr-st), :global(.tr-pr), .old) { display: none; }
   /* A rank-only row's Trades (and below 640 px its Volume) ride the byline in the creator's place. */
-  .withStats .narrowActivity { display: inline-flex; flex: none; gap: .5rem; }
-  .withStats .narrowTrades { display: inline; }
-  .withStats .coinSub:has(.narrowActivity) .rowCreator { display: none; }
+  .auto .narrowActivity { display: inline-flex; flex: none; gap: .5rem; }
+  .auto .narrowTrades { display: inline; }
+  .auto .coinSub:has(.narrowActivity) .rowCreator { display: none; }
 }
 @container (width <= 640px) {
-  .withStats .narrowVolume { display: inline; }
+  .auto .narrowVolume { display: inline; }
+}
+/* The reader's own columns: one track each, in their order. The last ones leave first, one at a time, wherever
+   another 5.5rem would come out of the coin's name (below). */
+:global([data-blast-ui]) .own.own.own :is(:global(.tr-hd), :global(.tr-r)) {
+  grid-template-columns: var(--t-no) minmax(0, 2.5fr);
+  grid-auto-columns: minmax(5rem, 1fr);
+  grid-auto-flow: column;
+}
+:global([data-blast-ui]) .own.own.own :global(.tr-n) { display: block; }
+:global([data-blast-ui]) .own.own.own :is(:global(.tr-h), :global(.tr-sp), :global(.tr-tx), :global(.tr-hold)) { display: flex; }
+:global([data-blast-ui]) .own.own.own :global(.tr-cap) { display: grid; }
+:global([data-blast-ui]) .own.own.own :global(.tr-sp) { padding-inline-start: .5rem; }
+:global([data-blast-ui]) .own .inlineHolders { display: none; }
+@container (width < 428px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 4) { display: none; }
+}
+@container (width < 516px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 5) { display: none; }
+}
+@container (width < 604px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 6) { display: none; }
+}
+@container (width < 692px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 7) { display: none; }
+}
+@container (width < 780px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 8) { display: none; }
+}
+@container (width < 868px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 9) { display: none; }
+}
+@container (width < 956px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 10) { display: none; }
+}
+@container (width < 1044px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 11) { display: none; }
+}
+@container (width < 1132px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 12) { display: none; }
+}
+@container (width < 1220px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 13) { display: none; }
+}
+@container (width < 1308px) {
+  :global([data-blast-ui]) .own.own.own :is(:global(.tr-n), :global(.tr-sp), :global(.tr-h)):nth-child(n + 14) { display: none; }
 }
 .narrowActivity,
 .narrowPrice,
 .narrowVolume,
 .narrowTrades { display: none; }
+.onlyPrice { flex: none; color: var(--ink); }
 
 .stat[data-tone="up"] { color: var(--up); }
 .stat[data-tone="down"] { color: var(--down); }

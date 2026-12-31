@@ -57,8 +57,10 @@ export function usePaidCoin(key: string) {
   return use(PaidCoins).has(key) && !first;
 }
 
-export function useTrendingPosition(key: string, fallback: number | undefined) {
-  const rank = use(SourceRanks)?.get(key) ?? fallback;
+/** `place`: the row's own in its list, none once it left it. Then it shows no rank either, whatever the unfiltered order still says. */
+export function useTrendingPosition(key: string, place: number | undefined) {
+  const source = use(SourceRanks)?.get(key);
+  const rank = place === undefined ? undefined : source ?? place;
   const paid = usePaidCoin(key);
   return { rank, paid: paid && rank !== 1 };
 }

@@ -1756,6 +1756,10 @@
   .coinActions .projectLink:hover { color: var(--ink); }
 }
 .coinActions .projectLink:active { color: var(--pink-text); }
+[data-blast-ui] button.rowFollow { color: var(--row-icon); }
+[data-blast-ui] button.rowFollow[data-following] { color: var(--ink); }
+.rowFollow[data-unknown] > span { opacity: .5; }
+.rowFollow > span { width: .8125rem; height: .8125rem; }
 @media (pointer: coarse), (max-width: 760px) {
   .coinActions :global([data-follow-button]) { height: 2.75rem; }
   .page[data-coin-page] .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; }

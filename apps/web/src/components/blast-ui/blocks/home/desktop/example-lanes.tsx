@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
+import { ExampleFollows } from "../RowFollow.example.client.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
@@ -100,19 +101,19 @@ export function LaneExample({ lane, coins, pick, initialFilter = {}, open = fals
   const [filtersOpen, setFiltersOpen] = useState(open);
   const [buying, setBuying] = useState<string | undefined>();
   return (
-    <div className={styles.lane}>
+    <div data-density="standard"><div className={styles.lane} data-desktop-home="">
       <KitDefs />
       <DesktopLane empty={LANE_EMPTY[lane]} lane={lane} loading={loading} pick={pick ? PICK : undefined}
         filters={<LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={setFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="lane" />}>
-        {coins.map((coin) => (
+        <ExampleFollows>{coins.map((coin) => (
           <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}
             onQuickBuy={(picked) => {
               setBuying(picked.key);
               setTimeout(() => setBuying(undefined), 1200);
             }} />
-        ))}
+        ))}</ExampleFollows>
       </DesktopLane>
-    </div>
+    </div></div>
   );
 }
 

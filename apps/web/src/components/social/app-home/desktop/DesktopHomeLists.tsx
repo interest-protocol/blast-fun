@@ -4,28 +4,32 @@ import { PaidPlaces, PaidTrending } from "#web/components/blast-ui/blocks/home/P
 
 /*
  * The desktop Home's lists: Launches (the three live lanes, or one lane's cards) and Trending (with
- * its Following chip). Each reads what the phone's tab reads; only the layout is the desktop board's.
+ * the lists inside it). Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
 import clsx from "clsx";
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
-import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
+import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { FollowingChip } from "#web/components/blast-ui/blocks/home/FollowingChip.tsx";
+import { TrendingBar, type TrendingBarProps } from "#web/components/blast-ui/blocks/home/TrendingBar.tsx";
+import type { RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { PreviewRisk } from "./PreviewRisk.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
+import { FiltersOn } from "#web/components/blast-ui/blocks/home/FiltersOn.tsx";
 import { DesktopLane, LaneFiltersPopover, type ColumnPick } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { COLUMN_WORD, isStage, type ColumnList, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { TableColumns } from "#web/components/blast-ui/blocks/home/desktop/TableColumns.tsx";
+import { shownColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { trendingShape, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/trending-shape.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -44,34 +48,32 @@ import { useTrendingFreshness } from "../use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry.tsx";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
-import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, sameWrittenRow, SPOKEN_WINDOW } from "../home-coin-view";
-import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
+import { followingWindow, LANE_WORD, LAUNCHES_WINDOW, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { homeCoinView, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, sameWrittenRow, SPOKEN_WINDOW } from "../home-coin-view";
+import { rankedListOf, rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import { useCoinBuy, useQuickBuyState, type HomeController } from "../use-home-controller";
-import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, headerPress, popoverNames, shownRows, tableChange, UNBACKED_FIELDS, type HeaderSortColumn } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
-import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "../MyCoins";
-import { useFollowingRows, useSignedOut } from "../use-following-rows";
+import { PersonalListEmpty, PersonalListFailed, PersonalListNotice, UnlistedCoins } from "../PersonalList";
+import { useSignedOut } from "../use-following-rows";
+import { usePersonalRows, type Holdings, type OwnFilters } from "../use-personal-rows";
+import { rankedBy, useRankedList, type ListRead } from "../use-ranked-list";
 import type { Portfolio } from "../portfolio/use-portfolio";
-import { FollowingEmpty, FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
+import { FollowingEmpty, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
 import type { LaunchSelection } from "../LaunchFilters";
-import { useFilteredLaunches } from "../use-filtered-launches";
-import { useFollowingColumn, useMostHeld, useMovers, usePositionsColumn, type ColumnListRead } from "./use-column-list.ts";
+import { useFilteredLaunches, useFilteredRead } from "../use-filtered-launches";
+import { useFollowingColumn, usePositionsColumn } from "./use-column-list.ts";
+import { laneFiltersOn, passesTrendingFilter } from "../tab-filters";
 import styles from "./DesktopHome.module.css";
 
 /** A tab's Filters and how many times it has grown, which DesktopHome keeps per tab. */
 export type TabListing = Readonly<{ filter: TabFilter; presses: number; onMore: () => void }>;
-
-/** A row's dollar figures that the Filters' ranges read: market cap and volume in the list's window. */
-function rangeFigures(row: AppHomeCoin, figures: LiveFigures): RangeFigures {
-  return { mc: marketCapOf(row, figures), vol: figures.volume.usd };
-}
 
 /** What every list needs to draw a coin and buy it: one tap, or the buy dialog (`dialog`, Shift on the ⚡). */
 export type DesktopListContext = Readonly<{
@@ -226,6 +228,15 @@ function LaunchesEnd({ className, more, onMore, shown, marginPx }: Pick<ListEndP
   return more ? <div aria-hidden="true" className={clsx(styles.launchesEnd, className)} ref={end} /> : null;
 }
 
+/** The grid's Filters, in the tabs row: the open lane's own, as its title opens them in the list. */
+export function GridFilters({ home, open, onOpenChange }: Readonly<{ home: HomeController; open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const { choices, lane } = home;
+  const { notApplied } = useFilteredRead(choices);
+  return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} lane={lane} notApplied={popoverNames(notApplied(lane))}
+    onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
+    onOpenChange={onOpenChange} open={open} place="tabs" />;
+}
+
 /** Show a wallet or Following result once, keeping the filters for each stage accessible. A list among the columns has its own. */
 function showSharedEmpty(columns: readonly LaunchColumn[], personal: LaunchSelection, filtered: ReturnType<typeof useFilteredLaunches>, visible: (column: AppHomeColumn) => readonly AppHomeCoin[]) {
   if (!personal.reason || personal.waiting) return false;
@@ -271,7 +282,7 @@ type ListLaneProps = Readonly<{
 /** A list in one of the columns: a stage's rows and card, in the list's own order. */
 function ListLane({ lane, list, empty, notice, pick, selection, ctx, feed: { board } }: Pick<ListLaneProps, "ctx" | "pick" | "selection" | "feed"> & Readonly<{
   lane: ColumnList;
-  list: ColumnListRead;
+  list: ListRead;
   empty: ReactNode;
   notice?: ReactNode;
 }>) {
@@ -303,11 +314,11 @@ function ListLane({ lane, list, empty, notice, pick, selection, ctx, feed: { boa
 }
 
 function MoversLane(props: ListLaneProps) {
-  return <ListLane {...props} empty={<HomeEmpty title="Nothing is up today" />} lane="movers" list={useMovers(props.feed)} />;
+  return <ListLane {...props} empty={<HomeEmpty title="Nothing is up today" />} lane="movers" list={useRankedList("gainers", LAUNCHES_WINDOW, { ...props.feed, board: null })} />;
 }
 
 function HoldersLane(props: ListLaneProps) {
-  return <ListLane {...props} empty={<HomeEmpty title="No holder counts yet" />} lane="holders" list={useMostHeld(props.feed)} />;
+  return <ListLane {...props} empty={<HomeEmpty title="No holder counts yet" />} lane="holders" list={useRankedList("mostHeld", LAUNCHES_WINDOW, props.feed)} />;
 }
 
 function FollowingLane(props: ListLaneProps) {
@@ -321,7 +332,7 @@ function PositionsNotice({ list, unlisted }: Pick<ReturnType<typeof usePositions
   return <>
     {gap && <p className="k-row-sub" role="status">Some of your coins couldn’t refresh.</p>}
     {list.rows.length > 0 && list.retry && <HomeRetry failed={gap} fetching={list.fetching} name="Positions" onRetry={list.retry} />}
-    {unlisted > 0 && !list.loading && <p className="k-row-sub">{unlisted === 1 ? "1 coin unavailable" : `${unlisted} coins unavailable`}</p>}
+    {!list.loading && <UnlistedCoins count={unlisted} />}
   </>;
 }
 
@@ -423,9 +434,10 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
     const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
       <div className={clsx("gc-tabs", styles.laneSwitch)}>{laneSelector(lane, APP_HOME_COLUMNS)}</div>
+      <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(lane, home.choice(lane), (next) => home.setChoice(lane, next), status.notApplied)} />
       {personal.notice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
+        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} partly={status.partly} stale={status.stale} />
       {state === "rows" ? <PaidPlaces keys={paidKeys}>
         <HeldNews news={ranks[lane].news} />
         <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: ranks[lane].controls }}>{cards}</DesktopCoinGrid>
@@ -464,7 +476,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
             <DesktopLane
               loading={personal.waiting || (!rows.length && !status.current && !status.failed)}
               empty={<LaneEmpty column={column} home={home} personal={personal} shared={boardEmpty} status={status} />}
-              filters={<LaneFiltersPopover filter={laneFilterOf(column, home.choice(column))} hidden={UNBACKED_FIELDS[column]} lane={column}
+              filters={<LaneFiltersPopover filter={laneFilterOf(column, home.choice(column))} hidden={UNBACKED_FIELDS[column]} lane={column} notApplied={popoverNames(status.notApplied)}
                 onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
                 onOpenChange={(opens) => {
                   // Keep the filter trigger visible if the board switches to one lane while it is open.
@@ -472,10 +484,11 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
                   setFiltersOpen(opens ? column : null);
                 }}
                 open={filtersOpen === column} place="lane" />}
+              filtersOn={laneFiltersOn(column, home.choice(column), (next) => home.setChoice(column, next), status.notApplied)}
               lane={column}
               pick={pick}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
+                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} partly={status.partly} stale={status.stale} />}
             >
               {rows.length ? <><HeldNews news={ranks[column].news} /><RankMotion {...rank(column, rows)} {...ranks[column].controls}>
                 {rowsOf(column, "list", rows).map((node, index) => {
@@ -557,35 +570,24 @@ type TrendingProps = DesktopListContext & TabListing & Readonly<{
 }>;
 
 /**
- * Trending: the timeframe and the Following chip over the list. With the chip off, the Home read's
- * coins; on, only the coins you follow and the coins people you follow bought. Both draw the same table and grid.
+ * Trending under its bar: Trending, Movers or Most holders over every coin, or over your own with Positions or
+ * Following on. All draw the same table and grid.
  */
-export function TrendingPanel({ following, myCoins, signedOut, onFollowing, onMyCoins, onWindow, onAll, live, ...props }: TrendingProps & Readonly<{
-  /** The Following chip is on (and the viewer is not signed out). */
-  following: boolean;
-  myCoins: boolean;
-  onMyCoins: () => void;
-  signedOut: boolean;
-  /** The chip's press: on or off, or sign-in when signed out. */
-  onFollowing: () => void;
-  onWindow: (window: TrendingWindow) => void;
-  /** Back to every coin (the empty Following list's action). */
+export function TrendingPanel({ bar, own, onAll, portfolio, ...props }: Omit<TrendingProps, "window"> & Readonly<{
+  bar: Omit<TrendingBarProps, "frame" | "columns">;
+  /** The filters for your own coins that are on (none while signed out). */
+  own: OwnFilters;
+  portfolio: Holdings;
+  /** Back to every coin (an empty personal list's action). */
   onAll: () => void;
 }>) {
-  // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
-  const shown = following || myCoins ? followingWindow(props.window) : props.window;
-  const unavailable = new Set<TrendingWindow>(following || myCoins ? FOLLOWING_UNAVAILABLE : []);
+  const list = { ...props, window: bar.timeframe };
+  const ranked = rankedListOf(props.home.sort);
   return <div aria-label="Trending" className="tr" role="tabpanel">
-    <div className="tr-ctl">
-      <Seg aria-label="Timeframe" className={controls.control} fit onValueChange={onWindow} value={shown}
-        items={TRENDING_WINDOWS.map((frame) => {
-          const off = unavailable.has(frame);
-          return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with ${myCoins ? "My coins" : "Following"}` : SPOKEN_WINDOW[frame], disabled: off };
-        })} />
-      <FollowingChip on={following} onPress={onFollowing} signedOut={signedOut} />
-      <MyCoinsChip on={myCoins} onPress={onMyCoins} signedOut={signedOut} />
-    </div>
-    {following || myCoins ? <FollowedCoins key={myCoins ? "mine" : "traders"} {...props} window={shown} onAll={onAll} /> : <AllTrending {...props} live={live} />}
+    <TrendingBar {...bar} frame="desktop"
+      columns={props.view === "list" ? <TableColumns onChange={(table) => props.home.setTable(tableChange(table, props.home.headerSort))} other={OTHER_WINDOW[bar.timeframe]} own={props.home.table} timeframe={bar.timeframe} /> : null} />
+    {own.positions || own.following ? <PersonalCoins key={JSON.stringify(own)} {...list} onAll={onAll} own={own} portfolio={portfolio} />
+      : ranked ? <RankedCoins key={ranked} {...list} list={ranked} /> : <AllTrending {...list} />}
   </div>;
 }
 
@@ -606,8 +608,8 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   useTrendingFreshness(page);
   const { rows, entries } = page;
   const { figuresOf, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
-  // Gainers and the List's header sorts rank by the figure the column shows: a coin with none (no move
+  const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf, ctx.nowMs));
+  // The List's header sorts rank by the figure the column shows: a coin with none (no move
   // in this window, no stat yet) sorts last, and a column where no coin has one falls back to Trending.
   const figure = (row: (typeof kept)[number], by: string) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null;
   const shownSort = shownTrendingSort(kept, sort, figure);
@@ -630,32 +632,62 @@ function sortableHeaders<T>(rows: readonly T[], figure: (row: T, by: string) => 
   return new Set<TrendingColumn>(HEADER_KEYS.filter((key) => shownTrendingSort(rows, HEADER_SORTS[key], figure) === HEADER_SORTS[key]));
 }
 
-/**
- * Trending with the Following chip on: the coins you follow, and the coins people you follow bought over 1 h or 24 h, live,
- * in the chosen order (Trending: the most traded first, as the Volume header says); the end shows more.
- */
-function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onMore, onAll, ...ctx }: Omit<TrendingProps, "live"> & Readonly<{ onAll: () => void }>) {
+type SortedCoinsProps = Omit<TrendingProps, "live" | "presses" | "tradeHistory" | "filter"> & Pick<ReturnType<typeof useRowFigures>, "figuresOf" | "pops" | "observe"> & Readonly<{
+  /** Every coin the list has that the Filters keep, and how many of them show. */
+  rows: readonly AppHomeCoin[];
+  want: number;
+  /** What the table says it is. */
+  label: string;
+  empty: ReactNode;
+  loading: boolean;
+  /** Identifies the list and its choices: a new one starts a new order. */
+  group: readonly unknown[];
+  /** The source has more coins on the way, still loading or behind a retry. */
+  source?: Readonly<{ unread: boolean; pending: boolean; retry?: () => Promise<unknown> }>;
+}>;
+
+/** A list whose coins are all here, so the browser sorts it: a ranked list in its own order, your own coins in the picked one, either by a header. */
+function SortedCoins({ rows, want, group, source, figuresOf, pops, observe, label, empty, loading, board, view, window, onMore, ...ctx }: SortedCoinsProps) {
+  const list = rankedListOf(ctx.home.sort);
   const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
-  const want = shownRows("trending", presses);
-  const mine = ctx.home.myCoins;
-  const read = useFollowingRows(followingWindow(window), mine);
-  const name = mine ? "My coins" : "Following";
-  const { figuresOf, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs: ctx.nowMs, tradeHistory });
-  const kept = read.all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
-  const figure = (row: (typeof kept)[number], by: string) => followedFigure(row, figuresOf(row), by, window, ctx.nowMs);
-  const shownSort = shownTrendingSort(kept, sort, figure);
-  const ordered = followedOrder(kept, shownSort, figure);
-  const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
+  const figure = (row: AppHomeCoin, by: string) => followedFigure(row, figuresOf(row), by, window, ctx.nowMs);
+  const listed = list ? rankedBy(rows, (row) => figure(row, list)) : rows;
+  const shownSort = sort === list || listed.some((row) => figure(row, sort) !== null) ? sort : list ?? "trending";
+  const ordered = shownSort === list ? listed : followedOrder(listed, shownSort, figure);
   return <>
-    <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} />
-    {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} />
-      : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
-        ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
-        label={mine ? name : `Coins you follow, and coins people you follow bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
-        rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} read={{ whole: !read.pending, size: want }} sort={columnSort(shownSort, false)} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
-    <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
-      pending={read.pending} retry={read.retryMore} shown={want} />
-    <Retry key={`retry:${read.callsign}`} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
+    <TrendingList board={board} ctx={ctx} observe={observe} pops={pops} empty={empty} figuresOf={figuresOf} label={label} loading={loading} ordered={ordered.slice(0, want)}
+      rankGroup={JSON.stringify([...group, window, sort])} read={{ whole: !source?.pending, size: want }} sort={columnSort(shownSort, false)} sortable={sortableHeaders(listed, figure)} view={view} window={window} />
+    <ListEnd key={JSON.stringify([...group, window, sort])} label="Loading more coins" more={ordered.length > want || source?.unread === true} onMore={onMore}
+      pending={source?.pending ?? false} retry={source?.retry} shown={want} />
+  </>;
+}
+
+/** Movers or Most holders over every coin. */
+function RankedCoins({ list, live, filter, presses, tradeHistory, ...props }: TrendingProps & Readonly<{ list: RankedListKey }>) {
+  const read = useRankedList(list, props.window, { live, trading: props.trading, nowMs: props.nowMs, tradeHistory, board: props.board });
+  const { figuresOf, pops, observe, name } = read;
+  const rows = read.rows.filter((row) => passesTrendingFilter(filter, row, figuresOf, props.nowMs));
+  return <>
+    <SortedCoins {...props} figuresOf={figuresOf} pops={pops} observe={observe} rows={rows} want={shownRows("trending", presses)} group={[list, filter]} loading={read.loading}
+      label={`${name}, ${SPOKEN_WINDOW[props.window]}`} empty={read.failed
+        ? <EmptyState compact role="alert" title={`${name} did not load`} /> : <TrendingEmpty filtered={read.rows.length > 0} home={props.home} />} />
+    <Retry failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} waiting={read.waiting} />
+  </>;
+}
+
+/** Your own coins, live, in the chosen order (Trending: the most traded first, as the Volume header says). */
+function PersonalCoins({ own, portfolio, onAll, filter, presses, tradeHistory, ...props }: Omit<TrendingProps, "live"> & Readonly<{ own: OwnFilters; portfolio: Holdings; onAll: () => void }>) {
+  const read = usePersonalRows(followingWindow(props.window), own, portfolio);
+  const { figuresOf, pops, observe } = useRowFigures(read.all, { trending: true, window: props.window, nowMs: props.nowMs, tradeHistory });
+  const rows = read.all.filter((row) => passesTrendingFilter(filter, row, figuresOf, props.nowMs));
+  const why = read.state === "rows" || read.state === "loading" || read.state === "failed" ? null : read.state;
+  return <>
+    <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} unlisted={read.unlisted} />
+    {why ? <PersonalListEmpty missing={read.missing} onAll={onAll} why={why} />
+      : <SortedCoins {...props} figuresOf={figuresOf} pops={pops} observe={observe} rows={rows} want={shownRows("trending", presses)} group={[read.name, read.callsign, filter]} loading={read.state === "loading"}
+        label={`${read.name}, ${SPOKEN_WINDOW[props.window]}`} source={{ unread: read.unread, pending: read.pending, retry: read.retryMore }} empty={read.state === "failed"
+          ? <EmptyState compact role="alert" title={<PersonalListFailed name={read.name} error={read.error} />} /> : <TrendingEmpty filtered home={props.home} />} />}
+    <Retry key={`retry:${read.callsign}`} failed={read.failed} fetching={read.fetching} name={read.name} onRetry={read.refetch} />
   </>;
 }
 
@@ -681,6 +713,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   motionVersion?: number;
 }>) {
   const activity = useQuickBuyState(ctx.home.quickBuys, view === "list");
+  const sided = useContext(HomeDisplay)?.side;
   const other = OTHER_WINDOW[window];
   const sortedHeader = headerOfSort(sort);
   const boardLinks = useBoardLinks(board);
@@ -724,20 +757,13 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   }, [tap]);
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);
   if (tableRows.length > 0 || wait) {
-    return <DesktopTrending rankGroup={rankGroup} read={read} label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending columns={ctx.home.table ? shownColumns(ctx.home.table) : undefined} rankGroup={rankGroup} read={read} label={label} liquidity sided={sided} motionVersion={motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
       onQuickBuy={onQuickBuy}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   }
   return <CoinList observe={observe} motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup} read={read}
     rows={cards} view={view} />;
-}
-
-/** Whether a Trending entry passes the tab's Filters; a ranked-only entry has only its volume. */
-function passesTrendingFilter(filter: TabFilter, row: ReturnType<typeof useTrendingPage>["entries"][number], figuresOf: (coin: AppHomeCoin) => LiveFigures): boolean {
-  return "activity" in row
-    ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)))
-    : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null });
 }
 
 /**

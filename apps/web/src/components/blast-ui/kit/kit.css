@@ -953,8 +953,8 @@ html :where([data-blast-ui]) input:where([data-kit], [data-kit] *){font:inherit}
 [data-blast-ui] .ct.on>.k-qb>.k-qbo{opacity:1;pointer-events:auto}
 [data-blast-ui] .ct.on .k-qbuy{transform:none}
 [data-blast-ui] .ct-card{margin:4px 0 8px;padding:16px;border-radius:var(--rd-l);background-color:var(--card-ground,#0A0A0D);background-image:var(--card-sheen,none);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),var(--card-edge-a,.08));display:flex;flex-direction:column;gap:24px;animation:swap var(--t2) cubic-bezier(.23,1,.32,1)}
-[data-blast-ui] .ct-sort{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;color:var(--c-muted,#98989F);font-size:13px;line-height:20px;white-space:nowrap}
-[data-blast-ui] .ct-sort svg{width:12px;height:12px;flex:0 0 auto}
+[data-blast-ui] .ct-sort{position:relative;display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;color:var(--c-muted,#98989F);font-size:13px;line-height:20px;white-space:nowrap}
+[data-blast-ui] .ct-sort svg{position:absolute;right:100%;width:12px;height:12px;margin-right:4px}
 [data-blast-ui] .ct-sort[aria-pressed="true"]{color:var(--c-ink,#F5F5F7)}
 [data-blast-ui] .ct-sort:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px;border-radius:var(--rd-xs)}
 [data-blast-ui] .ct-av{flex:0 0 auto;border-radius:999px}
