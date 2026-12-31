@@ -14,7 +14,7 @@ import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
 import { TRADE_BYTES_CHANGED, TRADE_BYTES_UNEXPECTED, TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
-import { LOOK_MS, neverRuns, ownObjects, sentTradeCheck } from "./sent-trade-check.ts";
+import { LOOK_MS, boundsOf, neverRuns, sentTradeCheck } from "./sent-trade-check.ts";
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
@@ -183,7 +183,7 @@ export async function signBatch(deps: BatchDependencies, signer: BatchSigner, bu
 export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wallet: string, coins: SentTrade["coins"], by: Pick<SentTrade, "sellAll"> = {}): Promise<BatchEnd> {
   const { bytes, digest, signature, transaction } = batch;
   const sponsored = transaction.payer === "blast";
-  const sent: SentTrade = { digest, sentAt: Date.now(), sponsored, coins, ...by, objects: ownObjects(bytes) };
+  const sent: SentTrade = { digest, sentAt: Date.now(), sponsored, coins, ...by, ...boundsOf(bytes) };
   saveSentTrade(wallet, sent);
   const client = deps.client();
   const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);

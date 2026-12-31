@@ -9,15 +9,24 @@ import { inTime, NotSent } from "#web/components/social/trade/trade-turns.ts";
 import type { TradeDirection } from "./curve-adapter";
 import type { LastTrade } from "./use-open-trade";
 
+/** What says that signed bytes can never run any more. */
+export type Bounds = Readonly<{
+  /** The last epoch they can run in; null when they have none. */
+  lastEpoch: string | null;
+  /** The objects only they may use at this version: the wallet's coins, and the coins that pay the gas. */
+  objects: readonly Readonly<{ id: string; version: string }>[];
+}>;
+
 /** A trade that was signed and that nobody has said the end of yet. */
 export type OpenTrade = Readonly<{
   digest: string;
   side: TradeDirection;
   atMs: number;
+  /** For a trade without `Bounds`: one kept before they were, or whose bytes this page never had. */
   untilMs: number;
   /** The site says its end, also after a reload (`sent-trades.ts`), so a form stays quiet. */
   tapped?: boolean;
-}>;
+}> & Partial<Bounds>;
 
 /**
  * Where a trade is looked for: a wallet, and the launch while the coin is on its curve, or the coin type on a pool. A
@@ -26,7 +35,7 @@ export type OpenTrade = Readonly<{
 export type Place = Readonly<{ coin: string; address: string }>;
 
 /**
- * How long a trade can still go through. Blast's gas is held for two minutes, and Sui can be ten minutes behind; one
+ * How long a trade whose bytes are not known can still go through. Blast's gas is held for two minutes, and Sui can be ten minutes behind; one
  * the wallet pays for itself stays valid until the next epoch ends.
  */
 const SPONSORED_MS = 15 * 60_000;
@@ -57,7 +66,7 @@ function isOpenTrade(value: unknown): value is OpenTrade {
 }
 
 /** Written before the trade is sent, so a reload or another tab knows of it. */
-export function keepOpenTrade(place: Place, { sponsored, ...sent }: Pick<OpenTrade, "digest" | "side" | "tapped"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
+export function keepOpenTrade(place: Place, { sponsored, ...sent }: Omit<OpenTrade, "atMs" | "untilMs"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
   attended.add(sent.digest);
   onTime.add(sent.digest);
   const others = openTrades(place).filter(({ digest }) => digest !== sent.digest);
@@ -121,7 +130,7 @@ export type SentAnswer = Readonly<{ Transaction?: Readonly<{ digest: string }>; 
  * Sends a signed transaction, and keeps it as an open trade until its answer is in: one about this very transaction, in
  * time. Any other one, or none, throws and leaves the trade open. The first of `places` says how it ended then.
  */
-export async function sendOpenTrade<Answer extends SentAnswer>(places: readonly Place[], trade: Pick<OpenTrade, "digest" | "side">, send: () => Promise<Answer>): Promise<Answer> {
+export async function sendOpenTrade<Answer extends SentAnswer>(places: readonly Place[], trade: Pick<OpenTrade, "digest" | "side"> & Partial<Bounds>, send: () => Promise<Answer>): Promise<Answer> {
   for (const place of places) keepOpenTrade(place, { ...trade, sponsored: false, ...(place === places[0] ? {} : { tapped: true }) });
   // The coin's other forms hear of it from now on.
   lateOpenTrade(trade.digest);
@@ -178,12 +187,14 @@ const looks = new Map<string, Look>();
 /** Whether the look for a trade has gone on for so long that a form no longer waits for it. */
 export const lookIsUnsure = (digest: string): boolean => looks.get(digest)?.unsure === true;
 
+/** Asks Sui once (`readOpenTrade`). */
+type Settlement = (trade: OpenTrade) => Promise<TradeSettlement>;
 type Tell = (trade: OpenTrade, end: "confirmed" | "failed") => void;
 
 /** Looks for each open trade no form is on, while the viewer is the same, and tells its end once. */
-export function lookForOpenTrades(place: Place, settlement: (digest: string) => Promise<TradeSettlement>, sameViewer: () => boolean, tell: Tell): void {
+export function lookForOpenTrades(place: Place, settlement: Settlement, sameViewer: () => boolean, tell: Tell): void {
   for (const trade of unattended(place)) {
-    if (!looks.get(trade.digest)?.wanted()) void lookFor(place, trade, () => settlement(trade.digest), sameViewer, tell);
+    if (!looks.get(trade.digest)?.wanted()) void lookFor(place, trade, () => settlement(trade), sameViewer, tell);
   }
 }
 
@@ -200,17 +211,25 @@ async function lookFor(place: Place, trade: OpenTrade, ask: () => Promise<TradeS
   if (dropOpenTrade(place, trade.digest, end) && end !== "gone" && !trade.tapped) tell(trade, end);
 }
 
+/** Every answer of a Sui node names the epoch it has reached, the one that says it does not have a digest too. */
+function epochOf(error: TransactionError): bigint {
+  const epoch = (error.cause as Readonly<{ meta?: Readonly<Record<string, unknown>> }> | undefined)?.meta?.["x-sui-epoch"];
+  return typeof epoch === "string" && /^\d+$/.test(epoch) ? BigInt(epoch) : 0n;
+}
+
 /**
- * One look at a sent trade. `gone`: Sui does not know it, and answered so after the last moment it could go through. A
- * look without an answer proves nothing: it throws, and the trade stays open.
+ * One look at a sent trade. `gone`: a node that is past the last epoch the trade could run in does not know it, so it
+ * never will be. Neither time that went by nor a look without an answer proves that: the look throws, and the trade
+ * stays open.
  */
-export async function lookAtTrade(ask: () => Promise<TradeSettlement>, untilMs: number): Promise<TradeLook> {
+export async function lookAtTrade(ask: () => Promise<TradeSettlement>, { untilMs, lastEpoch }: Pick<OpenTrade, "untilMs" | "lastEpoch">): Promise<TradeLook> {
   const over = Date.now() > untilMs;
   try {
     return await ask();
   } catch (error) {
     // Only this says that Sui does not know it. A trade it is still settling answers "pending".
-    if (over && error instanceof TransactionError && error.reason === "notFound") return "gone";
+    if (!(error instanceof TransactionError) || error.reason !== "notFound") throw error;
+    if (lastEpoch === undefined ? over : lastEpoch !== null && epochOf(error) > BigInt(lastEpoch)) return "gone";
     throw error;
   }
 }
@@ -219,10 +238,10 @@ export async function lookAtTrade(ask: () => Promise<TradeSettlement>, untilMs: 
  * Asks Sui how an open trade ended. `onUnsure`: half a minute after its press nobody can say, so the form no longer
  * waits; the look goes on until it settles or nobody is there.
  */
-async function settleOpenTrade(ask: () => Promise<TradeSettlement>, { atMs, untilMs }: OpenTrade, wanted: () => boolean, onUnsure: () => void): Promise<TradeLook> {
+async function settleOpenTrade(ask: () => Promise<TradeSettlement>, trade: OpenTrade, wanted: () => boolean, onUnsure: () => void): Promise<TradeLook> {
   // A clock that was set back since must not make the form wait longer.
-  const sentMs = Math.min(atMs, Date.now());
-  const look = () => lookAtTrade(ask, untilMs);
+  const sentMs = Math.min(trade.atMs, Date.now());
+  const look = () => lookAtTrade(ask, trade);
   // Another tab may be on it.
   await new Promise((resolve) => setTimeout(resolve, sentMs + OWN_FORM_MS - Date.now()));
   if (!wanted()) return "pending";

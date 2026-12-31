@@ -6,7 +6,7 @@ import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib
 
 import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
-import { ownObjects, sentTradeCheck } from "./sent-trade-check.ts";
+import { boundsOf, sentTradeCheck } from "./sent-trade-check.ts";
 import { sentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { inTime, inTurn, NotSent, STEP_MS } from "./trade-turns.ts";
@@ -201,7 +201,7 @@ async function soldTwice(deps: BatchDependencies, wallet: string, open: readonly
  * that belongs to an address, at the same version. An immutable object looks the same in the bytes and proves nothing.
  */
 async function canBothLand(deps: BatchDependencies, { objects }: SentTrade, bytes: Uint8Array): Promise<boolean> {
-  const uses = new Set(ownObjects(bytes).map(({ id, version }) => `${id}:${version}`));
+  const uses = new Set(boundsOf(bytes).objects.map(({ id, version }) => `${id}:${version}`));
   const common = objects.filter(({ id, version }) => uses.has(`${id}:${version}`));
   const usedUp = await Promise.all(common.map(({ id }) => inTime(() => deps.client().core.getObject({ objectId: id }), STEP_MS, () => new Error("no answer"))
     .then(({ object }) => object.owner.$kind === "AddressOwner", () => false)));

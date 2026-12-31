@@ -1,6 +1,6 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade, lateOpenTrade, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, lateOpenTrade, type Bounds, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
 import { browserLists } from "#web/lib/browser-storage.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
@@ -15,9 +15,7 @@ export type SentTrade = Readonly<{
   sellAll?: true;
   /** Other forms it could be repeated in: X sold for Y is a sale of X too. */
   also?: readonly Readonly<{ side: "buy" | "sell"; coin: string }>[];
-  /** The wallet's own objects it uses, at the version it uses them. */
-  objects: readonly Readonly<{ id: string; version: string }>[];
-}>;
+}> & Pick<Bounds, "objects"> & Partial<Bounds>;
 
 const prefix = "blast:sent-trades:";
 /** Signed bytes run in the epoch they were made for or the next one, and an epoch is a day. */
@@ -72,11 +70,11 @@ export function leavePress(key: string): void {
 
 /** Written before it is sent. */
 export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): void {
-  const { digest, sentAt, sponsored } = sent;
+  const { digest, sentAt, sponsored, objects, lastEpoch } = sent;
   if (press) pressed.set(press, digest);
   followed.add(digest);
   kept.write(prefix + wallet, [...sentTrades(wallet), sent]);
-  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, tapped: true }, sentAt);
+  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, objects, lastEpoch, tapped: true }, sentAt);
   if (press && left.has(press)) lateOpenTrade(digest);
 }
 

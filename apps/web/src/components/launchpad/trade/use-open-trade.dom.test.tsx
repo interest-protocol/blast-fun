@@ -21,6 +21,7 @@ const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await i
 const { switchAccountSession } = await import("#web/components/social/account-selection.ts");
 const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades, unattended } = await import("./open-trade");
 const { useOpenTrade, useTradeQuestions } = await import("./use-open-trade");
+const { readOpenTrade } = await import("#web/components/social/trade/sent-trade-check.ts");
 const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
 
@@ -57,7 +58,7 @@ type Ask = (digest: string) => Promise<TradeSettlement>;
 
 const sui = ({ client }: Awaited<ReturnType<typeof lostBuy>>["fixture"]): Ask => (digest) => readTradeSettlement(client, digest);
 
-const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ask, () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
+const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ({ digest }) => ask(digest), () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
 
 async function form(t: TestContext, ask: Ask, ends: string[] = []) {
   let last: LastTrade | null = null;
@@ -85,6 +86,25 @@ test("after a reload the form knows of the lost buy: it warns, and says so once 
   await waitFor(() => page.last() === null, "the landed buy", 5_000);
   assert.deepEqual(page.ends, ["buy confirmed"]);
   assert.deepEqual(leftOpen(place), [], "and nothing is left to look for");
+});
+
+test("a lost curve buy that the wallet paid for is over once another transaction used up its coins, and not before", async (t) => {
+  const { controllers } = await lostBuy(t);
+  reload(controllers);
+  const [kept] = leftOpen(place);
+  assert.equal(kept!.lastEpoch, null, "it has no last epoch, so no time ends it");
+  const [coin] = kept!.objects!;
+  const other = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
+  let version = coin!.version;
+  const core = {
+    getObject: async () => ({ object: { version, previousTransaction: other } }),
+    getTransaction: async ({ digest }: { digest: string }) => digest === kept!.digest ? notFound(digest)
+      : { Transaction: { checkpoint: "9", effects: { transactionDigest: other, changedObjects: [{ objectId: coin!.id, inputVersion: coin!.version }] } } },
+  };
+  const read = () => readOpenTrade({ core } as unknown as ClientWithCoreApi, kept!);
+  await assert.rejects(read(), { reason: "notFound" });
+  version = "99999";
+  assert.equal(await read(), "failed");
 });
 
 /** Lets the time pass, second by second. */

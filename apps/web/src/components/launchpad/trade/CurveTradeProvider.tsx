@@ -17,7 +17,7 @@ import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
-import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -84,7 +84,7 @@ async function readBalances(chain: LaunchpadChain, owner: string, { quoteType, m
 function useLookOn({ client, deployment, launchId, coins }: Readonly<{ client: LaunchpadChain["client"]; deployment: BlastDeployment; launchId: string; coins: ReadonlyMap<string, ToastCoin> }>) {
   const queries = useAppQueryClient();
   const toast = useToast();
-  return (address: string, sameViewer: () => boolean) => lookForOpenTrades({ coin: launchId, address }, (digest) => readTradeSettlement(client, digest), sameViewer, ({ digest, side }, end) => {
+  return (address: string, sameViewer: () => boolean) => lookForOpenTrades({ coin: launchId, address }, (trade) => readOpenTrade(client, trade), sameViewer, ({ digest, side }, end) => {
     const href = explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined;
     if (end === "failed") return void toast("Trade failed on Sui", { ...failedToast(digest, side), href });
     const coin = coins.get(launchId);

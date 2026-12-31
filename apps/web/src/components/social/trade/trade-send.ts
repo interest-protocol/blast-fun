@@ -12,13 +12,13 @@ import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
 import { leaveOpenTrade, refuseRepeat } from "#web/components/launchpad/trade/open-trade.ts";
-import { ownObjects, sentTradeCheck } from "./sent-trade-check";
+import { boundsOf, sentTradeCheck } from "./sent-trade-check";
 import { isBase } from "./trade-ticket.ts";
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades";
 import type { TradeAsked, TradeLook, TradeSendInput, TradeSendResult } from "./trade-kit";
 import { NOBODY_KNOWS } from "./trade-settlement";
-import { normalizeStructTag } from "@mysten/sui/utils";
-import { SOCIAL_TRADE_BASE_COINS, tradeMaxFee, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
+import { fromBase64, normalizeStructTag } from "@mysten/sui/utils";
+import { SOCIAL_TRADE_BASE_COINS, tradeMaxFee, type SocialTrade, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { sameCoinType } from "../coins/pay-route";
 import { amtExact, exactAtoms, ZERO_EXACT } from "@blast/core/web/exact-amount.ts";
 import { tradeBalanceMessage } from "./trade-balance";
@@ -89,6 +89,8 @@ function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, inpu
   return { ...result, payable: false, message: `Blast can’t pay the network fee right now. ${message}` };
 }
 
+type SentBounds = Pick<SentTrade, "objects" | "lastEpoch">;
+
 type Refuse = (code: string | null, message: string) => TradeSendResult;
 
 export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInput): Promise<TradeSendResult> {
@@ -120,9 +122,9 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   const asked = input.asked ?? { coin: coin.coinType, side: quote.side, word: quote.side, beside: [] };
   let sent: SentTrade | null = null;
   /** Kept before it goes out, so a reload and the coin's other forms know of it. */
-  const keep = (digest: string, sponsored: boolean, objects: SentTrade["objects"]) => {
+  const keep = (digest: string, sponsored: boolean, bounds: SentBounds) => {
     sent = {
-      digest, sentAt: Date.now(), sponsored, objects, also: otherForms(input, asked),
+      digest, sentAt: Date.now(), sponsored, ...bounds, also: otherForms(input, asked),
       coins: [{ side: quote.side, coin: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl, amount: quote.side === "buy" ? paidText(quote.amount_in!, coins.in) : "" }],
     };
     saveSentTrade(signer.address, sent, key);
@@ -132,7 +134,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
     {
       api: deps.api, client, signer, onPhase: input.onPhase, canSubmit,
       checkOpen: () => refuseRepeat({ coin: asked.coin, address: signer.address }, asked.side, asked.beside, asked.word),
-      onSending: (trade, bytes) => void keep(trade.digest, trade.network_fee?.payer === "blast", ownObjects(bytes)),
+      onSending: (trade, bytes) => void keep(trade.digest, trade.network_fee?.payer === "blast", boundsOf(bytes)),
     },
     {
       quoteId: quote.quote_id,
@@ -145,7 +147,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
     },
   );
   // The digest the server gives a trade that was sent before, by an earlier press of the same quote.
-  if (result.status === "pending" && result.trade.digest !== null) sent ??= keep(result.trade.digest, result.trade.network_fee?.payer === "blast", []);
+  if (result.status === "pending" && result.trade.digest !== null) sent ??= keep(result.trade.digest, result.trade.network_fee?.payer === "blast", boundsOfSent(result.trade));
   if (sent) {
     if (result.status === "pending") leaveOpenTrade(sent.digest);
     else clearSentTrade(signer.address, sent, result.status === "traded" ? "confirmed" : "failed");
@@ -165,6 +167,11 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
     })), undefined);
   }
   return settlementResult(result, quietly(() => tradeTitle(deps, input, result), sentToast().title));
+}
+
+/** The server gives the bytes back for as long as the trade may still be sent. */
+function boundsOfSent({ transaction_bytes }: Pick<SocialTrade, "transaction_bytes">): SentBounds {
+  return transaction_bytes === null ? { objects: [] } : boundsOf(fromBase64(transaction_bytes));
 }
 
 /** What the trader is shown cannot change how the trade ended. */

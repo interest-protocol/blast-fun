@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
+import { RpcError } from "@mysten/sui/grpc";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { SOCIAL_TRADES_PATH, type SocialTrade, type SocialTradeQuote } from "@blast/core/modules/social/contracts/trades.ts";
@@ -29,9 +30,13 @@ const COINS = { in: { symbol: "KSTL", decimals: 9 }, out: { symbol: "USDC", deci
 
 const quote: SocialTradeQuote = fixtureTradeQuote({ in_coin: KSTL, out_coin: FIXTURE_USDC, side: "sell", amount_in: "47619047619047" }, { signedIn: true, nowMs: NOW, wallet: fixtureWallet() });
 
+/** Blast's gas is good for the epoch it was asked in and the next one. */
+const LAST_EPOCH = "1345";
+const RUNS_UNTIL = { ValidDuring: { minEpoch: "1344", maxEpoch: LAST_EPOCH, minTimestamp: null, maxTimestamp: null, chain: OTHER_DIGEST, nonce: 7 } };
+
 function trade(payer: "blast" | "wallet"): SocialTrade & Readonly<{ digest: string }> {
   const bytes = bcs.TransactionData.serialize({ V1: {
-    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: ME, expiration: { None: true },
+    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: ME, expiration: payer === "blast" ? RUNS_UNTIL : { None: true },
     gasData: { payment: [], owner: payer === "blast" ? SPONSOR : ME, price: 750n, budget: 2_000_000n },
   } }).toBytes();
   return {
@@ -178,6 +183,8 @@ for (const [what, record, form, world] of ROWS) test(`${what}: the record ${reco
   assert.equal(result.status, form, JSON.stringify(result));
   assert.deepEqual(sentTrades(ME).map(({ digest }) => digest), record === "stays" ? [built.digest] : []);
   assert.deepEqual(leftOpen(PLACE).map(({ digest }) => digest), record === "stays" ? [built.digest] : [], "the coin's forms know what the wallet's record knows");
+  const lastEpoch = built.network_fee!.payer === "blast" ? LAST_EPOCH : null;
+  if (record === "stays") assert.deepEqual([sentTrades(ME)[0]!.lastEpoch, leftOpen(PLACE)[0]!.lastEpoch], [lastEpoch, lastEpoch], "how long it can still run is kept with it");
   assert.equal(sends > 0, record !== "never made" && world.sends !== 0, "whether it was sent at all");
   if (sends > 0) assert.ok(took <= 20_000, `the form heard of it after ${took} ms`);
 });
@@ -207,22 +214,30 @@ test("a signature that comes after the form was told that nothing was sent goes 
 });
 
 /** One look on Sui for a trade whose record stayed, `after` its press. */
-const SENT: SentTrade = { digest: trade("blast").digest, sentAt: NOW, sponsored: true, objects: [{ id: normalizeSuiAddress("0xc0"), version: "7" }], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
+const SENT: SentTrade = { digest: trade("blast").digest, sentAt: NOW, sponsored: true, lastEpoch: LAST_EPOCH, objects: [{ id: normalizeSuiAddress("0xc0"), version: "7" }], coins: [{ side: "sell", coin: KSTL, symbol: "KSTL", amount: "" }] };
 const shown = (digest: string, success: boolean, checkpoint: string | null = "100") => async () => ({ $kind: "Transaction", Transaction: { checkpoint, effects: { status: { success }, transactionDigest: digest, changedObjects: [] } } });
-const unknown = async () => { throw new TransactionError("notFound", SENT.digest); };
-const tooLate = lastMoment(NOW, true) - NOW + 1_000;
+const unknownIn = (meta: Record<string, string>) => async () => { throw new TransactionError("notFound", SENT.digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
+const unknown = unknownIn({ "x-sui-epoch": LAST_EPOCH });
+const epochOver = unknownIn({ "x-sui-epoch": "1346" });
+const DAY = 24 * 60 * 60_000;
 
 /** The coins of the trade as another transaction used them up, and what Sui answers when asked about that one. */
 type UsedUp = Readonly<{ digest?: string; checkpoint?: string | null; version?: string }>;
 
-const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: string, after: number, read: () => Promise<unknown>, usedUp?: UsedUp])[] = [
+const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: string, after: number, read: () => Promise<unknown>, usedUp?: UsedUp | null, kept?: Partial<SentTrade>])[] = [
   ["Sui confirms it", "goes", "confirmed", 5_000, shown(SENT.digest, true)],
   ["Sui says that it failed", "goes", "failed", 5_000, shown(SENT.digest, false)],
   ["no checkpoint holds it yet", "stays", "pending", 5_000, shown(SENT.digest, true, null)],
   ["an answer about another transaction", "stays", "pending", 5_000, shown(OTHER_DIGEST, true)],
-  ["the look gets no answer, however late", "stays", "pending", tooLate, lost],
-  ["Sui does not know it, and it could still go through", "stays", "pending", 5_000, unknown],
-  ["Sui does not know it after the last moment it could go through", "goes", "gone", tooLate, unknown],
+  ["the look gets no answer, however late", "stays", "pending", 9 * DAY, lost],
+  // Astra, 2026-12-31: fifteen minutes were enough to forget a trade that could still go through.
+  ["a day later Sui does not know it, in its last epoch", "stays", "pending", DAY, unknown],
+  ["a node past its last epoch does not know it", "goes", "gone", 5_000, epochOver],
+  ["a node that does not say its epoch does not know it", "stays", "pending", 9 * DAY, unknownIn({})],
+  ["it has no last epoch, and Sui does not know it", "stays", "pending", 9 * DAY, epochOver, null, { lastEpoch: null }],
+  ["it has no last epoch, and another transaction used up its coins", "goes", "failed", 5_000, epochOver, {}, { lastEpoch: null }],
+  ["an older page kept it without its last epoch, and its time is not over", "stays", "pending", 5_000, epochOver, null, { lastEpoch: undefined }],
+  ["an older page kept it without its last epoch, and its time is over", "goes", "gone", lastMoment(NOW, true) - NOW + 1_000, unknown, null, { lastEpoch: undefined }],
   ["Sui does not know it, and another transaction used up its coins", "goes", "failed", 5_000, unknown, {}],
   // Astra, 2026-12-31: the answer about the later transaction was this very trade's, which had landed.
   ["its coins moved on, and the answer about that is this trade's own", "stays", "pending", 5_000, unknown, { digest: SENT.digest }],
@@ -230,21 +245,20 @@ const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: st
   ["its coins moved on in a transaction no checkpoint holds yet", "stays", "pending", 5_000, unknown, { checkpoint: null }],
   ["its coins moved on after it, at a later version", "stays", "pending", 5_000, unknown, { version: "8" }],
   ["the clock was set back since", "stays", "pending", -3_600_000, unknown],
-  // Known and accepted: the time it can still run is counted on this device.
-  ["the clock was set forward 16 minutes since, and Sui does not know it", "goes", "gone", 16 * 60_000, unknown],
 ];
 
-for (const [what, record, now, after, read, usedUp] of LOOKS) test(`looked for later, ${what}: the record ${record}`, async (t) => {
+for (const [what, record, now, after, read, usedUp, kept] of LOOKS) test(`looked for later, ${what}: the record ${record}`, async (t) => {
   afterwards(t);
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  saveSentTrade(ME, SENT);
+  const sent = { ...SENT, ...kept };
+  saveSentTrade(ME, sent);
   t.mock.timers.setTime(NOW + after);
   const client = { core: {
     getTransaction: async ({ digest }: { digest: string }) => digest === SENT.digest ? read()
       : { $kind: "Transaction", Transaction: { checkpoint: usedUp?.checkpoint === undefined ? "101" : usedUp.checkpoint, effects: { transactionDigest: usedUp?.digest ?? digest, changedObjects: [{ objectId: SENT.objects[0]!.id, inputVersion: usedUp?.version ?? "7" }] } } },
     getObject: async () => ({ object: { version: usedUp ? "8" : "7", previousTransaction: OTHER_DIGEST } }),
   } } as unknown as ClientWithCoreApi;
-  assert.equal(await sentTradeCheck(client, ME, SENT, () => {})(), now);
+  assert.equal(await sentTradeCheck(client, ME, sent, () => {})(), now);
   assert.equal(sentTrades(ME).length, record === "stays" ? 1 : 0);
 });
 
