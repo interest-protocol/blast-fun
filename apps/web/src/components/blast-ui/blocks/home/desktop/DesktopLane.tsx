@@ -94,6 +94,8 @@ export type DesktopLaneProps = Readonly<{
   lane: LaunchColumn;
   /** Puts another list in this column, from its name. Left out, the name is only a title. */
   pick?: ColumnPick;
+  /** What the two figures at the end of every row are. */
+  figures?: "MCap · 24h" | "Worth · Gain" | "Worth · 24h";
   /** The Filters button and popover of one of Blast's stages (`LaneFiltersPopover`). */
   filters?: ReactNode;
   /** Those that are on, under the title (`FiltersOn`). */
@@ -137,7 +139,7 @@ function ColumnName({ lane, pick: { onPick, onReset } }: Readonly<{ lane: Launch
  * One desktop Home lane: the heading, whose name can put another list here, with its Filters button, then the rows. The
  * filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, pick, filters, filtersOn = [], loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, pick, figures = "MCap · 24h", filters, filtersOn = [], loading = false, empty: emptyLine, notice, children }: DesktopLaneProps) {
   const title = COLUMN_WORD[lane];
   const empty = Children.toArray(children).length === 0;
   return (
@@ -152,9 +154,9 @@ export function DesktopLane({ lane, pick, filters, filtersOn = [], loading = fal
           {pick ? <ColumnName lane={lane} pick={pick} /> : title}
         </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
-            row already speaks "market cap" and "24 hours" in its own label, so saying it again here
+            row already speaks its figures by name in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
-        <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>MCap · 24h</span>
+        <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>{figures}</span>
         {filters}
       </div>
       <FiltersOn className={styles.on} filters={filtersOn} />

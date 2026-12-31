@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 
+import type { Page } from "playwright-core";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { eventually, openHome, stub, waitForDesktopToolbar } from "../lib/home.ts";
 import { COINS, poolOf } from "../stub/board.ts";
@@ -243,7 +244,7 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
 for (const frame of ["desktop", "phone"] as const) for (const density of ["Standard", "Focus"] as const) {
   test(`${frame} ${density}: a coin's picture is one size with and without its ring, with even room over and under it`, async t => {
     // Without the panels beside them the lanes are wide.
-    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: false })) } });
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
     // The phone's Trending has both kinds in one list, the desktop has them in neighboring lanes.
     if (frame === "phone") await page.getByRole("tab", { name: "Trending", exact: true }).click();
     await row("AUG").first().waitFor();
@@ -493,16 +494,24 @@ test("phone: a boost that starts while the list is open marks its coin at once, 
   assert.equal(await above("HALO", "QUILL"), true);
 });
 
-test("desktop: your coins and everyone's trades sit beside the lanes until one press hides them", async (t) => {
+/** Presses the switch of Home's side panel, which starts closed. */
+const sideSwitch = (page: Page) => page.getByRole("button", { name: "Side panel", exact: true });
+
+test("desktop: the live trades stand beside the lanes from one press to the next", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForDesktopToolbar(page);
   await live();
-  const coins = page.getByRole("region", { name: "Your coins" });
   const trades = page.getByRole("region", { name: "Live trades" });
-  await coins.getByRole("listitem").nth(2).waitFor();
-  assert.match(await coins.innerText(), /AUG\n\$44\.40\n.\$5\.60/);
-  const lane = (await row("MOON").boundingBox())!.width;
+  const toggle = sideSwitch(page);
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false", "closed until the reader opens it");
+  const wide = (await row("MOON").boundingBox())!.width;
+  await toggle.click();
+  // Somebody they follow traded today, so it opens on Following.
+  await trades.getByText("nova_k").first().waitFor();
+  assert.deepEqual([...new Set(await trades.getByRole("listitem").locator("a").filter({ hasText: /^(rho|nova_k|sable|0x.*)$/ }).allInnerTexts())].sort(), ["nova_k", "rho", "sable"]);
+  await trades.getByRole("radio", { name: "All" }).or(trades.getByRole("tab", { name: "All" })).first().click();
+  await trades.getByText("0x66…6661").first().waitFor();
 
   // A trade lands on top, and the rows under a reader's pointer wait for it to leave.
   const newest = trades.getByRole("listitem").first();
@@ -520,23 +529,19 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
 
   await trades.getByRole("link", { name: /bought \$\d+ of \w+ at \$[\d.]+K market cap, / }).first().waitFor();
 
-  await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
-  await trades.getByText("PICO").first().waitFor({ state: "detached" });
-  await trades.getByText("nova_k").first().waitFor();
-  assert.deepEqual([...new Set(await trades.getByRole("listitem").locator("a").filter({ hasText: /^(rho|nova_k|sable|0x.*)$/ }).allInnerTexts())].sort(), ["nova_k", "rho", "sable"]);
-
-  await coins.getByRole("button", { name: "Hide side panels" }).click();
-  await trades.waitFor({ state: "detached" });
-  assert.ok((await row("MOON").boundingBox())!.width > lane + 60, "the lanes take the room back");
+  // Open, and on All, is how the next visit finds it.
   await page.reload();
   await waitForDesktopToolbar(page);
-  const toggle = page.getByRole("button", { name: "Side panels", exact: true });
-  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-  assert.equal(await trades.count(), 0);
+  await trades.getByText("0x66…6661").first().waitFor();
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.ok(wide > (await row("MOON").boundingBox())!.width + 60, "it takes its room from the lanes");
+  await trades.getByRole("button", { name: "Hide side panel" }).click();
+  await trades.waitFor({ state: "detached" });
+  await eventually(async () => Math.abs((await row("MOON").boundingBox())!.width - wide) <= 1, "the lanes take the room back");
   await toggle.click();
-  await coins.waitFor();
+  await trades.getByText("0x66…6661").first().waitFor();
 
-  // On a short laptop your coins give way, so Live still shows two trades above the bottom bar and scrolls to its last.
+  // On a short laptop Live still shows two trades above the bottom bar and scrolls to its last.
   await page.setViewportSize({ width: 1366, height: 550 });
   await page.mouse.move(400, 350);
   await page.mouse.wheel(0, 700);
@@ -563,10 +568,11 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
   assert.equal(await toggle.isVisible(), false);
 });
 
-test("desktop: Trending has the side panels too, and Top 10 and Dev step aside while they are open", async (t) => {
+test("desktop: Trending has the side panel too, and Top 10 and Dev step aside while it is open", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForDesktopToolbar(page);
+  await sideSwitch(page).click();
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const trades = page.getByRole("region", { name: "Live trades" });
   await trades.getByRole("listitem").nth(3).waitFor();
@@ -576,11 +582,11 @@ test("desktop: Trending has the side panels too, and Top 10 and Dev step aside w
   await head("Liquidity").waitFor();
   for (const name of ["Top 10", "Dev"]) assert.equal(await head(name).isVisible(), false, `${name} steps aside`);
 
-  await page.getByRole("button", { name: "Hide side panels" }).click();
+  await page.getByRole("button", { name: "Hide side panel" }).click();
   await trades.waitFor({ state: "detached" });
   for (const name of ["Net", "Top 10", "Dev"]) await head(name).waitFor();
   await page.getByRole("tab", { name: "Launches", exact: true }).click();
-  assert.equal(await page.getByRole("button", { name: "Side panels", exact: true }).getAttribute("aria-expanded"), "false", "one choice for both tabs");
+  assert.equal(await sideSwitch(page).getAttribute("aria-expanded"), "false", "one choice for both tabs");
 });
 
 for (const frame of ["desktop", "phone"] as const) {
@@ -616,13 +622,14 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 }
 
-test("desktop: a visitor's side is Live alone, and Following asks them to sign in", async (t) => {
+test("desktop: a visitor's side panel starts closed on All, and Following asks them to sign in", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: false, reducedMotion: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForDesktopToolbar(page);
   const trades = page.getByRole("region", { name: "Live trades" });
+  assert.equal(await trades.count(), 0);
+  await sideSwitch(page).click();
   await trades.getByRole("listitem").nth(7).waitFor();
-  assert.equal(await page.getByRole("region", { name: "Your coins" }).count(), 0);
   await trades.getByRole("radio", { name: "Following" }).or(trades.getByRole("tab", { name: "Following" })).first().click();
   await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
 });
@@ -686,3 +693,30 @@ test("desktop: a visitor's Following column asks them to sign in and can be chan
   await page.getByRole("tabpanel", { name: "Launches" }).getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Positions shows what each coin is worth and the gain, the most valuable first`, async (t) => {
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    if (frame === "desktop") await waitForDesktopToolbar(page);
+    const positions = page.getByRole("button", { name: /^Positions/ }).first();
+    if (frame === "phone") await page.getByRole("radio", { name: "Graduated" }).or(page.getByRole("tab", { name: "Graduated" })).first().click();
+    assert.match(await row("AUG").innerText(), /\$148K/);
+    await positions.click();
+    const aug = page.locator("[data-list-row]").filter({ hasText: "AUG" }).first();
+    await eventually(async () => /\$44\.40\s+\u2212\$5\.60/.test(await aug.innerText()), () => aug.innerText());
+    assert.doesNotMatch(await aug.innerText(), /\$148K/);
+    if (frame === "desktop") assert.equal(await page.getByText("Worth \u00b7 Gain", { exact: true }).count(), 3);
+
+    await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: /^Positions/ }).click();
+    const rows = page.locator("[data-list-row]:visible");
+    await eventually(async () => (await rows.count()) === 3, "the three held coins");
+    assert.deepEqual((await rows.allInnerTexts()).map((text) => /AUG|SNOW|MOON/.exec(text)?.[0]), ["AUG", "SNOW", "MOON"]);
+    assert.match(await rows.first().innerText(), /\$44\.40[\s\S]*\u2212\$5\.60/);
+    // The gain is since they bought, whatever the timeframe.
+    await page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "1 hour" }).click();
+    await page.getByRole("radio", { name: "1 hour", checked: true }).waitFor();
+    await eventually(async () => /\$44\.40[\s\S]*\u2212\$5\.60/.test(await rows.first().innerText()), "the same gain over an hour");
+    if (frame === "desktop") for (const name of ["Worth", "Gain"]) await page.locator("[role=columnheader]", { hasText: new RegExp(`${name}$`) }).waitFor();
+  });
+}

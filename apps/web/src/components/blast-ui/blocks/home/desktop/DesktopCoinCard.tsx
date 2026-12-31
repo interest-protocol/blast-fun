@@ -33,7 +33,7 @@ import { PresaleTag } from "../PresaleTag.tsx";
 import { RowLinks } from "./RowLinks.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
-import { leadFigure, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { leadFigure, moveFigure, moveWords, showsGain, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { BuyModeFace, BuyModeWords } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
@@ -138,7 +138,7 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.age) parts.push(`${coin.age} old`);
   const lead = leadFigure(coin);
   if (lead) parts.push(`${lead.word} ${lead.text}`);
-  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
+  parts.push(...moveWords(coin));
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");
   if (coin.activity?.lastTrade) parts.push(coin.activity.lastTrade.label);
@@ -208,9 +208,10 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
  */
 function CapRow({ coin, before, pop }: Readonly<{ coin: DesktopCoin; before: ReturnType<typeof useBefore>; pop?: TradePop | null }>) {
   const lead = leadFigure(coin);
+  const move = moveFigure(coin);
   const missing = missingChange(coin);
   // A figure at the top of its Home list is bold (`laneStandouts`); a change only when it is up.
-  const notableChange = Boolean(coin.standout?.change && coin.change?.dir === "up");
+  const notableChange = Boolean(coin.standout?.change && move?.dir === "up");
   return (
     <span className={clsx("gc-mc num", styles.cap)}>
       {lead
@@ -219,12 +220,12 @@ function CapRow({ coin, before, pop }: Readonly<{ coin: DesktopCoin; before: Ret
           {coin.thinCap ? <CautionMark inline href={coin.href} say={coin.thinCap} /> : null}
         </b>
         : <NoFigure className={styles.capValue} explain text={DASH} {...missingMarketCap(coin)} />}
-      {coin.change ? (
-        <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir} data-standout={notableChange || undefined}>
-          <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={before.tick} />
-          <span>{shortPeriod(coin.changePeriod)}</span>
+      {move ? (
+        <span aria-hidden="true" className={styles.pill} data-dir={move.dir} data-standout={notableChange || undefined}>
+          <Delta before={before.change} digits dir={move.dir} text={move.text} tick={before.tick} />
+          {showsGain(coin) ? null : <span>{shortPeriod(coin.changePeriod)}</span>}
         </span>
-      ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
+      ) : showsGain(coin) ? null : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
       <TradeRise over pop={pop} />
     </span>
   );

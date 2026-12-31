@@ -14,7 +14,7 @@ type Display = {
   top: boolean;
   setFocus: (focus: boolean) => void;
   setTop: (open: boolean) => void;
-  /** The desktop's side panels (Your coins and Live). */
+  /** The desktop's side panel (Live, or Traders to follow on the Theses tab). */
   side: boolean;
   setSide: (open: boolean) => void;
 };

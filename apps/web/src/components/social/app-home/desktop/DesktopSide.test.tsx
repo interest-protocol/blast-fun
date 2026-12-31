@@ -6,7 +6,7 @@ import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.
 
 import { installTestDom, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { UseSocialAccount } from "../../use-social-account.ts";
-import type { Portfolio } from "../portfolio/use-portfolio.tsx";
+import type { LiveBy } from "../app-home-model.ts";
 
 const { document } = installTestDom();
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -38,13 +38,11 @@ const pageOf = (actor: object): HomeActivityStreamPage => ({
 
 /** An answer as the shared cache hands it out, `ageMs` after the server wrote it. */
 const said = (page: HomeActivityStreamPage, ageMs = 0) => Response.json({ ...page, clock_ms: Date.now() - ageMs }, { headers: { date: new Date(Date.now()).toUTCString() } });
-const wallet = { coins: null, state: { status: "loading" }, toggle: () => undefined } as unknown as Portfolio;
-const token = async () => "token";
 
-async function side(t: TestContext, answer: (path: string) => Response, account: string | null = null) {
+async function side(t: TestContext, answer: (path: string, token: string | null) => Response, account: string | null = null, live: LiveBy | null = null) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   let reads = 0;
-  t.mock.method(globalThis, "fetch", async (path: unknown) => { reads += 1; return answer(String(path)); });
+  t.mock.method(globalThis, "fetch", async (path: unknown, init?: RequestInit) => { reads += 1; return answer(String(path), new Headers(init?.headers).get("authorization")); });
   const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -61,9 +59,9 @@ async function side(t: TestContext, answer: (path: string) => Response, account:
   const show = async (id: string | null) => {
     const social = { status: id ? "ready" : "idle", account: id ? { account_id: id, wallets: [] } : null } as unknown as UseSocialAccount;
     await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
-      <SocialViewerProvider accountId={id} getAccessToken={id ? token : undefined} signedIn={id !== null}>
+      <SocialViewerProvider accountId={id} getAccessToken={id ? async () => id : undefined} signedIn={id !== null}>
         <SocialAccountContext value={social}>
-          <DesktopSide board={null} guest={id === null} latest={null} nowMs={NOW} on onHide={() => undefined} portfolio={wallet} signIn={() => undefined} />
+          <DesktopSide board={null} guest={id === null} home={{ live, setLive: (next) => { live = next; void show(id); } }} latest={null} nowMs={NOW} on onHide={() => undefined} signIn={() => undefined} />
         </SocialAccountContext>
       </SocialViewerProvider>
     </AppRouterContext>)));
@@ -74,11 +72,6 @@ async function side(t: TestContext, answer: (path: string) => Response, account:
   return {
     show,
     text: () => container.textContent,
-    following: async () => {
-      const chip = [...container.querySelectorAll("button")].find((button) => button.textContent === "Following")!;
-      await act(async () => chip.click());
-      await settle();
-    },
     row: () => container.querySelector("li")!.textContent,
     reads: () => reads,
     pass: async (ms: number) => { await act(async () => t.mock.timers.tick(ms)); await settle(); },
@@ -142,12 +135,11 @@ for (const [next, who] of [["other", "another account"], [null, "nobody"]] as co
   test(`what one account follows leaves the panel at once when ${who} is looking, also under the pointer`, async (t) => {
     const friend = pageOf({ ...MOONCAT, callsign: "friend" });
     const mine = { events: friend.events.map(({ coin: { coin_type, presale_id, symbol, name, icon_url, lifecycle }, ...event }) => ({ ...event, coin: { coin_type, presale_id, symbol, name, icon_url, lifecycle }, activity_id: "95:2:0:0", entry_id: "a:95:2:0:0" })), window: "24h", clock_ms: NOW, mode: "tape", as_of: friend.as_of };
-    const { show, text, following, hold } = await side(t, (path) => {
+    const { show, text, hold } = await side(t, (path, token) => {
       if (path.includes("/following/wallets")) return Response.json({ wallets: [], people: [] });
-      if (path.includes("following")) return Response.json(mine);
+      if (path.includes("following")) return Response.json(token?.includes("first") ? mine : { ...mine, events: [] });
       return said(pageOf(WALLET));
     }, "first");
-    await following();
     assert.match(text(), /friend/);
     await hold();
     await show(next);
@@ -155,6 +147,35 @@ for (const [next, who] of [["other", "another account"], [null, "nobody"]] as co
     assert.match(text(), /0x77…7777/, "everyone's trades instead");
   });
 }
+
+/** One trade by someone the viewer follows, `ageMs` old. */
+const followedPage = (ageMs: number) => {
+  const { events, as_of } = pageOf({ ...MOONCAT, callsign: "friend" });
+  return { events: events.map(({ coin: { coin_type, presale_id, symbol, name, icon_url, lifecycle }, ...event }) => ({ ...event, occurred_at_ms: NOW - ageMs, coin: { coin_type, presale_id, symbol, name, icon_url, lifecycle }, activity_id: "95:2:0:0", entry_id: "a:95:2:0:0" })), window: "24h", clock_ms: NOW, mode: "tape", as_of };
+};
+const answers = (followed: object) => (path: string) =>
+  path.includes("/following/wallets") ? Response.json({ wallets: [], people: [] })
+    : path.includes("following") ? Response.json(followed) : said(pageOf(WALLET));
+
+test("Live opens on Following when somebody they follow traded today, on All otherwise, and always on what they picked", async (t) => {
+  await t.test("traded today", async (t) => {
+    const { text } = await side(t, answers(followedPage(60_000)), "first");
+    assert.match(text(), /friend/);
+    assert.doesNotMatch(text(), /0x77…7777/);
+  });
+  await t.test("nobody did", async (t) => {
+    const { text } = await side(t, answers({ ...followedPage(0), events: [] }), "first");
+    assert.match(text(), /0x77…7777/);
+  });
+  await t.test("picked All", async (t) => {
+    const { text } = await side(t, answers(followedPage(60_000)), "first", "all");
+    assert.match(text(), /0x77…7777/);
+  });
+  await t.test("the read of who they follow failed", async (t) => {
+    const { text } = await side(t, (path) => path.includes("following") ? Response.json({ error: "busy" }, { status: 503 }) : said(pageOf(WALLET)), "first");
+    assert.match(text(), /0x77…7777/);
+  });
+});
 
 test("a trader to follow leaves with their profit when nobody has confirmed it for six minutes", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
@@ -171,7 +192,7 @@ test("a trader to follow leaves with their profit when nobody has confirmed it f
   };
   const show = (open: boolean) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
     <SocialViewerProvider signedIn={false}>
-      {open && <ThesesSide guest on onHide={() => undefined} portfolio={wallet} signIn={() => undefined} />}
+      {open && <ThesesSide guest on onHide={() => undefined} signIn={() => undefined} />}
     </SocialViewerProvider>
   </AppRouterContext>)));
   await show(true);

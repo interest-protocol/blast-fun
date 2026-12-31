@@ -18,7 +18,7 @@ import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { HeldFigures, Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { hasVolume } from "#web/components/blast-ui/blocks/home/card-figures.ts";
 import { sameCoin, writtenCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
@@ -63,6 +63,7 @@ export type HomeCoinView = Readonly<{
   young: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
+  held?: HeldFigures;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -288,6 +289,8 @@ export type HomeCoinViewContext = Readonly<{
   trail?: Trail;
   /** The figures that stand out in the coin's lane (`laneStandouts`), drawn in bold on a row. */
   standout?: Standouts;
+  /** The viewer's own figures, in a list of their positions. */
+  held?: HeldFigures;
 }>;
 
 /**
@@ -673,13 +676,16 @@ type WrittenRow = LiveRow & HomeCoinViewContext & Readonly<{ buy: RowBuy | null 
 
 /** What a row draws and does, without the data behind it: Home's clock and each new read carry newer times that no row writes. */
 function written<Props extends WrittenRow>({ row, figures, nowMs, trail, buy, ...props }: Props) {
-  const coin = homeCoinView(row, figures, { column: props.column, hot: props.hot, standout: props.standout, nowMs, trail });
+  const coin = homeCoinView(row, figures, { column: props.column, hot: props.hot, standout: props.standout, held: props.held, nowMs, trail });
   const priced = buy?.action.coin;
   return {
     ...props, coin: writtenCoin(coin),
     buy: buy && priced && { ...buy, action: { ...buy.action, coin: { ...priced, usd_price: priced.usd_price && readableUsdPrice(priced.usd_price) } } },
   };
 }
+
+/** What the viewer has of a coin as its row shows it. `moves`: the list is about the coins' own moves, so the move stays. */
+export const ownFigures = ({ worth, gain }: HeldFigures, moves: boolean): HeldFigures => moves ? { worth } : { worth, gain };
 
 /** `sameRow` for a row that draws only its `homeCoinView` and its buy, and hands its data to nothing else. */
 export function sameWrittenRow<Props extends WrittenRow>(before: Props, after: Props): boolean {
@@ -717,7 +723,11 @@ function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, tra
   };
 }
 
-export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
+/** The bold figures compare the coins, and the viewer's own are not the coin's. */
+const heldView = (held: HeldFigures | undefined, standout: Standouts | undefined) =>
+  held ? { held, standout: standout && { ...standout, marketCap: false, change: false } } : { standout };
+
+export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout, held }: HomeCoinViewContext): HomeCoinView {
   const presale = column === "graduated" ? null : saleRaise(row, nowMs);
   // A sale's progress is its fill (the read's `progress_bps`), a curve's its bonding.
   const progress = (row.curve || presale) && column !== "graduated" ? figures.progressBps : null;
@@ -755,7 +765,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     activity: presale ? undefined : activityView(row, figures, nowMs, firstBuy),
     stats,
     ...(creator ? { creator } : {}),
-    standout,
+    ...heldView(held, standout),
     ...sparkView(coinSpark(row, figures, trail, nowMs, move), window, change?.bps ?? null),
     ...(tick === undefined ? {} : { tick }),
   };

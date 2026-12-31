@@ -48,11 +48,14 @@ test("prefs: a saved tape view keeps only the Top 10 preference", () => {
   assert.doesNotMatch(decodeURIComponent(appHomePrefsCookieLine(legacy, false)), /"tape"/);
 });
 
-test("prefs: the Top 10 strip and the side panels stay closed once closed, and opening them again leaves no cookie", () => {
-  const closed = { ...APP_HOME_DEFAULT_PREFS, top: false, side: false };
-  assert.deepEqual(parseAppHomePrefs(JSON.stringify(closed)), closed);
-  assert.match(decodeURIComponent(appHomePrefsCookieLine(closed, false)), /"top":false,"side":false/);
-  assert.match(appHomePrefsCookieLine({ ...closed, top: true, side: true }, false), /=; Max-Age=0/);
+test("prefs: the Top 10 strip stays closed and the side panel open once the reader said so, and going back leaves no cookie", () => {
+  const picked = { ...APP_HOME_DEFAULT_PREFS, top: false, side: true, live: "following" } as const;
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify(picked)), picked);
+  assert.match(decodeURIComponent(appHomePrefsCookieLine(picked, false)), /"top":false,"side":true,"live":"following"/);
+  assert.match(appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, top: true, side: false }, false), /=; Max-Age=0/);
+  assert.equal(parseAppHomePrefs(JSON.stringify({ ...picked, live: "mine" })).live, undefined);
+  // Closed is how it starts, so a cookie from when it started open says nothing.
+  assert.equal(parseAppHomePrefs(JSON.stringify({ ...picked, side: false })).side, undefined);
   // A cookie from when the strip started closed says nothing about it, so the strip opens.
   assert.equal(parseAppHomePrefs(JSON.stringify(APP_HOME_DEFAULT_PREFS)).top, undefined);
 });

@@ -87,7 +87,7 @@
 @media (min-width:1220px) and (max-width:1279px) {
   [data-blast-ui] .toolbar.toolbar:has(> .beside) > :global(.hm-srch.md) { flex-basis:17%; }
 }
-/* The grid's filter button and the side panels' switch take their room from search too. */
+/* The grid's filter button and the side panel's switch take their room from search too. */
 @media (min-width:1220px) {
   [data-blast-ui] .toolbar.toolbar[data-personal] > :global(.hm-srch.md) { flex-basis:17%; }
 }

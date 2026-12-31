@@ -5,9 +5,7 @@
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { followedOrder } from "../app-home-following.ts";
-import { statKey } from "../app-home-live.ts";
-import type { Portfolio } from "../portfolio/use-portfolio.tsx";
+import { byWorth, followedOrder } from "../app-home-following.ts";
 import { useFollowingRows } from "../use-following-rows.ts";
 import { useRowFigures } from "../use-home-rows.ts";
 import { useHeldRows, type Holdings } from "../use-personal-rows.ts";
@@ -28,17 +26,10 @@ export function useFollowingColumn({ nowMs, tradeHistory }: ListClock) {
   return { list, gap: read.gap, missing: read.missing, error: read.error, why: read.state === "quiet" ? "quiet" as const : "none" as const };
 }
 
-/** What each held coin is worth decides its place, as in the portfolio. */
-function byWorth(rows: readonly AppHomeCoin[], coins: Portfolio["coins"]): readonly AppHomeCoin[] {
-  const place = new Map(coins?.map((coin, index) => [statKey(coin.coin_type), index]));
-  const at = (row: AppHomeCoin) => place.get(statKey(row.coin_type)) ?? place.size;
-  return rows.toSorted((a, b) => at(a) - at(b));
-}
-
 /** The coins you hold, the most valuable first. `empty`: the wallet was read and holds none. `unlisted`: how many of them the market cannot show. */
-export function usePositionsColumn({ portfolio, nowMs, tradeHistory }: ListClock & Readonly<{ portfolio: Holdings & Pick<Portfolio, "coins"> }>) {
+export function usePositionsColumn({ portfolio, nowMs, tradeHistory }: ListClock & Readonly<{ portfolio: Holdings }>) {
   const { all, empty, unlisted, loading, failed, fetching, retry } = useHeldRows(portfolio, WINDOW);
   const { figuresOf, pops, observe } = useRowFigures(all, { trending: true, window: WINDOW, nowMs, tradeHistory });
-  const list: ListRead = { rows: byWorth(all, portfolio.coins), figuresOf, pops, observe, loading, failed, fetching, retry };
+  const list: ListRead = { rows: byWorth(all, portfolio.heldOf), figuresOf, pops, observe, loading, failed, fetching, retry };
   return { list, empty, unlisted };
 }

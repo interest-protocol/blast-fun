@@ -40,7 +40,6 @@ const hooks = registerHooks({
 });
 const { usePortfolio } = await import("./use-portfolio.tsx");
 const { positionsWorth } = await import("../phone-home-model.ts");
-const { yourCoins } = await import("../desktop/your-coins.ts");
 hooks.deregister();
 
 type Repeat = { next?: ReturnType<typeof setTimeout> };
@@ -113,7 +112,6 @@ test("a first wallet read that failed comes back by itself", async (t) => {
   assert.equal(positions(), "unavailable");
   assert.equal(seen.portfolio?.coins, null, "the summary lists no coins, and that is no empty wallet");
   assert.equal(positionsWorth(seen.portfolio!), undefined, "never $0");
-  assert.equal(yourCoins(seen.portfolio!, false)?.failed, true, "nor an invitation to buy a first coin");
   up = true;
   await pass(20);
   assert.deepEqual(positions(), new Set([COIN]));
@@ -134,7 +132,6 @@ test("a total counted at the read's own prices is starred once they are two minu
   assert.equal(positionsWorth(seen.portfolio!), "$42");
   await pass(4);
   assert.equal(positionsWorth(seen.portfolio!), "$42*", "no live price took over");
-  assert.equal(yourCoins(seen.portfolio!, false)?.note, "Not up to date.");
 });
 
 test("an answered wallet read behind the summary is asked again every five seconds until it catches up", async (t) => {

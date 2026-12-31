@@ -125,8 +125,8 @@
   border-radius: var(--rd-toolbar);
 }
 [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 2.5rem; }
-/* A wide lane has room to show the shape of the day. */
-@container (width >= 26rem) {
+/* A wide lane has room to show the shape of the day, past a ticker of ten letters. */
+@container (width >= 27rem) {
   [data-blast-ui] [data-desktop-home] .row:global(.lr2) > [data-signals] { flex-basis: 3.5rem; }
 }
 /* From here the price line stands beside the words. Room for a usual cap and a two-digit move keeps the lines in one column. */

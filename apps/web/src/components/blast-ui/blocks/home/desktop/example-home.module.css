@@ -26,5 +26,5 @@
 /* The board's Trending panel at 1440: 1084px, the table's container; its header sticks 64px down, under the app bar. */
 .table { width: 1084px; margin: 64px 16px 8px; will-change: transform; }
 /* The corner's services dot in the catalog: a still green dot, so no frame polls the health route. */
-/* Home's side column (`SidePanels`). */
+/* Home's side column (`SidePanel`). */
 .side { width: 248px; margin: 8px 16px; will-change: transform; }

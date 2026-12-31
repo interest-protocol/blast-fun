@@ -169,6 +169,14 @@ export function followedOrder<T>(rows: readonly T[], sort: string, figure: (row:
     .map(({ row }) => row);
 }
 
+/** The viewer's positions, the most valuable first, as in their portfolio. */
+export function byWorth(rows: readonly AppHomeCoin[], heldOf: (coinType: string) => Readonly<{ usd: number | null }>): readonly AppHomeCoin[] {
+  return followedOrder(rows, "worth", (row) => heldOf(row.coin_type).usd);
+}
+
+/** The orders that go by that worth in Trending's Positions: the list's own, and the column that shows it. */
+export const byOwnWorth = (sort: string) => sort === "trending" || sort === "marketCap";
+
 function highFirst(a: number | null, b: number | null): number {
   if (a === b) return 0;
   if (a === null) return 1;
