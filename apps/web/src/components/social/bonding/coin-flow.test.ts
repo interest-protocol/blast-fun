@@ -74,7 +74,7 @@ test("the server's windows for a listed coin or a graduated presale appear by th
     assert.deepEqual(all["6h"], LACKS, "our record of its pools does not reach back that far");
   }
   const young = flow({ day: DAY, stats: message({ "5m": LISTED, "24h": null }) });
-  assert.deepEqual(young["24h"], { move: null, ...COUNTED }, "and the DEXes' day stands in for a day it lacks");
+  assert.deepEqual(young["24h"], LACKS, "and the DEXes' day, of another time, never stands in for one it lacks");
 });
 
 test("a launch keeps its place: it waits for the stream's first answer, then says what is not known", () => {
@@ -100,9 +100,12 @@ test("every window always says when it was counted, also when it has outlived th
   assert.deepEqual(at(24 * HOUR + 1), all(["\u2014", "\u2014", "\u2014", "\u2014"], date(NOW)));
 });
 
-test("a listed coin's day comes from the DEXes again once its last message has outlived it", () => {
-  const all = flow({ day: { ...DAY, to_ms: NOW + 25 * HOUR }, stats: message(LISTED), now: NOW + 25 * HOUR });
-  assert.deepEqual([all["6h"], all["24h"]], [{ ...NOT_KNOWN, asOf: date(NOW) }, { move: null, trades: COUNTED.trades, asOf: clock(NOW + 25 * HOUR) }]);
+// Reviewed at b2ac397d2: 5m, 1h and 6h said 3, 20 and 61 buys, and 24h, from an older count of the DEXes, 1.
+test("every window is of one count: the DEXes' day never stands beside a message's windows", () => {
+  const younger = { ...DAY, sides: { buys: 1, sells: 0 }, to_ms: NOW + 25 * HOUR };
+  const stats = message({ "5m": { ...LISTED, buys: 3 }, "1h": { ...LISTED, buys: 20 }, "6h": { ...LISTED, buys: 61 }, "24h": null });
+  assert.deepEqual(Object.values(flow({ stats, day: younger })).map((window) => window.trades?.buys), [3, 20, 61, undefined]);
+  assert.deepEqual(flow({ day: younger, stats: message(LISTED), now: NOW + 25 * HOUR }), every({ ...NOT_KNOWN, asOf: date(NOW) }), "nor once they are all outlived");
 });
 
 test("a side that traded without a price has no dollars, and trades without one are named", () => {
@@ -130,7 +133,7 @@ test("a launch's dollars are of each trade's own time once the server sends them
   assert.deepEqual([unpriced.dollars, unpriced.unpriced, unpriced.trades], [null, 1, { buys: 14, sells: 4 }], "the side without a price is not filled in from the SUI price");
 });
 
-test("a listed coin's four windows: one it lacks is a dash or the DEXes' day, one with an unpriced trade has no dollars", () => {
+test("a listed coin's four windows: one it lacks is a dash, one with an unpriced trade has no dollars", () => {
   const none = { volume_quote: null, net_quote_flow: null, buyers: null, sellers: null, buy_quote: null, sell_quote: null };
   const stats = message({
     "5m": { ...none, volume_usd: "49.25", buys: 3, sells: 1, trades: 4, buy_usd: "41.2", sell_usd: "8.05", unpriced: 0, change_bps: "35" },
@@ -142,7 +145,6 @@ test("a listed coin's four windows: one it lacks is a dash or the DEXes' day, on
   assert.deepEqual([all["5m"]!.dollars?.netText, all["5m"]!.dollars?.pricedIn], ["Net +$33.15", null]);
   assert.deepEqual(all["1h"], { move: -120, trades: { buys: 20, sells: 14 }, dollars: null, unpriced: 1, asOf: clock(NOW) });
   assert.deepEqual(all["24h"], LACKS, "a window the server cannot fill is not zero");
-  assert.deepEqual(flow({ stats, day: DAY })["24h"], { move: null, ...COUNTED });
 });
 
 test("SUI's message is read like a listed coin's, and an empty day is no trades and $0", () => {

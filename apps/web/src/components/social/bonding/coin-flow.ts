@@ -88,7 +88,7 @@ type Known = Readonly<{
   stats: LiveCoinStats | null;
   /** The symbol of the coin it is priced in. */
   quote: string;
-  /** The DEXes' own count of a listed coin's day: it stands alone until the message has windows. */
+  /** The DEXes' own count of a listed coin's day: it stands alone, and only while no message has windows. */
   day?: HomeCoin["dex_swaps"];
   /** A launch's own answer that its last day had no trade. */
   quiet?: QuietDay | null;
@@ -100,9 +100,8 @@ type Known = Readonly<{
 export function flowOf({ stats, quote, day, quiet, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
   const counted = newestWindows({ stats, quiet });
   if (counted && now !== null) {
-    const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, now, quote)]));
-    // A day the message lacks, or has outlived, is the DEXes' own where they count one, with its own time.
-    return day?.sides && !windows["24h"]!.trades ? { ...windows, "24h": { move: null, ...countedDay(day, now) } } : windows;
+    // All four are of this one answer, also a day it lacks: beside a count of another time, 24 hours could hold fewer trades than 6.
+    return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, now, quote)]));
   }
   if (day?.sides && now !== null) return { "24h": countedDay(day, now) };
   const reading = now === null || waiting;
