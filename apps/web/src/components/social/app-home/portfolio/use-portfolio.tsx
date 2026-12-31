@@ -552,10 +552,14 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   // The server's time, or this device's when its clock is behind.
   const pricesFresh = useWalletReadFresh(atReadPrices && holdings?.prices_as_of_ms != null ? Math.min(holdings.prices_as_of_ms, dataUpdatedAt) : null);
   useReadAgain(filterPositions && atReadPrices, dataUpdatedAt, readAgain);
-  /** Its price is the read's, and too old by now to say what the coin is worth. */
-  const expired = (coin: PortfolioCoin) => !pricesFresh && countsAtRead(coin);
+  // The wallet was asked again and did not answer: what the last read found in it counts as long as a price does.
+  const unanswered = outdated || holdingsError !== undefined;
+  const balancesFresh = useWalletReadFresh(unanswered ? dataUpdatedAt : null);
+  const lost = unanswered && !balancesFresh;
+  /** Its balance, or the price it came with, is too old by now to say what the coin is worth. */
+  const expired = (coin: PortfolioCoin) => lost || (!pricesFresh && countsAtRead(coin));
   const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  return { state, coins, readCoins: coinsRead ? coins : null, holdingsCurrent: holdingsReady && (!atReadPrices || pricesFresh), expired, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, readCoins: coinsRead ? coins : null, holdingsCurrent: holdingsReady && !lost && (!atReadPrices || pricesFresh), expired, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */

@@ -23,7 +23,7 @@ export function useFollowingColumn({ nowMs, tradeHistory }: ListClock) {
     rows: followedOrder(read.all, "trending", figure), figuresOf, pops, observe,
     loading: read.state === "loading", failed: read.state === "failed", fetching: read.fetching, retry: read.refetch,
   };
-  return { list, gap: read.gap, missing: read.missing, error: read.error, why: read.state === "quiet" ? "quiet" as const : "none" as const };
+  return { list, gap: read.gap, missing: read.missing, error: read.error, owner: read.callsign, why: read.state === "quiet" ? "quiet" as const : "none" as const };
 }
 
 /** The coins you hold, the most valuable first. `empty`: the wallet was read and holds none. `unlisted`: how many of them the market cannot show. */

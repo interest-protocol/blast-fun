@@ -18,7 +18,7 @@ export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry
   stale: boolean;
   /** Only some of the filters failed. */
   partly: boolean;
-  onRetry: () => Promise<unknown>;
+  onRetry: () => unknown;
 }>) {
   const message = stale ? "Showing older filter results." : partly ? "Some filters failed. The others are on." : hasRows ? "Filters failed. Showing all." : "Filters unavailable.";
   useServiceNotice(failed ? lane + " · " + message : null);
@@ -34,7 +34,7 @@ export function HomeRetry({ className, failed, fetching, name, onRetry, waiting 
   failed: boolean;
   fetching: boolean;
   name: string;
-  onRetry: () => Promise<unknown>;
+  onRetry: () => unknown;
   waiting?: boolean;
 }>) {
   const [hadError, setHadError] = useState(failed);

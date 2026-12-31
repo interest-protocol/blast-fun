@@ -78,9 +78,11 @@ export function savedParts(value: unknown): HiddenParts | null {
   return Object.keys(hidden).length ? hidden : null;
 }
 
-/** One to six different lists, as saved; null for anything else, and for Blast's own order. */
+/** The lists as saved, each once and six at most. One this version does not know is left out, and the others stay. Null when none is left, and for Blast's own order. */
 export function savedColumns(value: unknown): readonly LaunchColumn[] | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > MOST_COLUMNS || new Set(value).size !== value.length) return null;
-  if (!value.every((column) => LAUNCH_COLUMNS.includes(column as LaunchColumn))) return null;
-  return value.length === APP_HOME_COLUMNS.length && value.every((column, at) => column === APP_HOME_COLUMNS[at]) ? null : value as LaunchColumn[];
+  if (!Array.isArray(value)) return null;
+  const known = new Set<unknown>(LAUNCH_COLUMNS);
+  const columns = [...new Set(value)].filter((column): column is LaunchColumn => known.has(column)).slice(0, MOST_COLUMNS);
+  const own = columns.length === APP_HOME_COLUMNS.length && columns.every((column, at) => column === APP_HOME_COLUMNS[at]);
+  return columns.length === 0 || own ? null : columns;
 }

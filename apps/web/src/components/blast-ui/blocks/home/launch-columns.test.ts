@@ -26,7 +26,13 @@ test("the board holds one to six columns, none twice", () => {
   assert.deepEqual(removeColumn(BLAST, "new"), ["graduating", "graduated"]);
   assert.deepEqual(removeColumn(["live"], "live"), ["live"], "the last one stays");
   assert.deepEqual(savedColumns(["live"]), ["live"]);
-  for (const bad of [[], [...six, "holders"], ["new", "new"], ["new", "watchlist"]]) assert.equal(savedColumns(bad), null, String(bad));
+  for (const bad of [[], "new", ["watchlist"]]) assert.equal(savedColumns(bad), null, String(bad));
+});
+
+test("a saved list this version does not know costs only its own place", () => {
+  assert.deepEqual(savedColumns(["live", "watchlist", "new", "live", "movers"]), ["live", "new", "movers"]);
+  assert.deepEqual(savedColumns(["movers", "live", "positions", "new", "graduating", "graduated", "holders"])?.length, MOST_COLUMNS);
+  assert.equal(savedColumns(["new", "watchlist", "graduating", "graduated"]), null, "what stays is Blast's own order");
 });
 
 test("what a column leaves out is its own until it is used for all, and comes back from a cookie or the browser's history", () => {
