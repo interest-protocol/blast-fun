@@ -54,7 +54,10 @@ export const SOCIAL_WALLET_SESSION_IDLE_MS = 7 * 86_400_000;
 
 const walletSignInAddressSchema = z.string().min(1).max(66);
 export const walletChallengeMessageSchema = z.string().min(1).max(2_048);
+/** A quantum-safe (ML-DSA-65) signature with its public key is 7,016 characters of base64. */
 export const walletChallengeSignatureSchema = z.string().min(1).max(8_192);
+/** The body limit of every route that takes a signed challenge: room for the longest message and signature. */
+export const SOCIAL_WALLET_PROOF_BODY_BYTES = 12 * 1_024;
 export const walletTimestampSchema = z.number().nonnegative().refine(Number.isInteger).meta({ type: "integer" });
 
 export const socialWalletSignInChallengeRequestSchema = z.strictObject({

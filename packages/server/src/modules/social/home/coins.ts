@@ -1511,11 +1511,12 @@ export async function readHomeDiscoverBase(
       requestMs: context.nowMs,
     };
     const { span, scope } = discoverScope(window, stage, context, kinds, bounds);
-    const facts = step("facts", () => readCoinFacts(db, scope, span, context));
-    const sides = sidesOf(snapshot, scope);
-    // Activity can fail before facts publish. The caller still awaits its original promise.
+    const listed = await step("facts", () => readCoinFacts(db, scope, span, context));
+    // The activity of every listed coin, dust included, from the facts just read. Finding the same coins again from
+    // their sources took this read 120 ms for a few rows; from the facts it takes 3 (production, 2026-12-31).
+    const sides = sidesOf(snapshot, selectedScope(listed.values(), baseSetOf(stage) !== "all"));
+    // These can fail while the paid facts below are read. The caller still awaits this promise.
     void sides.catch(() => {});
-    const listed = await facts;
     const paid = await readUnlistedPaidFacts(db, listed, await promotions, span, context, step);
     if (paid.size === 0) return { snapshot, facts: listed, sides };
     // The listed coins' activity leaves these out, and a quiet coin can still have a few trades.

@@ -1,3 +1,4 @@
+import { bcs } from "@mysten/sui/bcs";
 import { toBase64 } from "@mysten/sui/utils";
 
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
@@ -14,6 +15,12 @@ const REFUSAL_NAME = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined
 // a timeout in the message wins unless the message also says the user refused ("User denied … Request timeout is 60s").
 const TIMEOUT = /\btime(?:d)?\s?out\b|\bETIMEDOUT\b/i;
 const USER_REFUSAL = /\buser\b[^.]{0,20}\b(?:reject(?:s|ed|ion)?|denied|declined|cancell?ed|dismissed)\b|\b(?:rejected|denied|declined|cancell?ed|dismissed)\b[^.]{0,20}\bby (?:the )?user\b/i;
+
+/** Who pays a built transaction's gas, and the most it can cost them, in MIST. */
+export function gasOf(bytes: Uint8Array): Readonly<{ owner: string; budget: bigint }> {
+  const { owner, budget } = bcs.TransactionData.parse(bytes).V1!.gasData;
+  return { owner, budget: BigInt(budget) };
+}
 
 /** Whether a transaction could not be built because the wallet's SUI does not pay its gas. */
 export function isGasBalanceError(error: unknown): boolean {

@@ -7,6 +7,8 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 export const LONGEST_WAIT_MS = 45_000;
 /** How long one step of a trade may take while the others wait: its build, a signature that asks nobody, or its sending. */
 export const STEP_MS = 30_000;
+/** How long a wallet may stay open for a signature. One that comes later goes nowhere, so the form is free again. */
+export const SIGNING_MS = 120_000;
 /** A wait shorter than this is not worth a word. */
 const WAITS_MS = 100;
 /** A price later than this is no longer the price of the press. */
@@ -17,17 +19,18 @@ export class NotSent extends Error {}
 export const PRICE_MOVED = "The price moved. Nothing was sent. Try again.";
 const STILL_OPEN = "Another trade is still open in your wallet. Nothing was sent.";
 const TOO_LATE = "It waited too long. Nothing was sent. Try again.";
+const NO_ANSWER = "It took too long. Nothing was sent. Try again.";
 const TOO_SLOW = "The price took too long. Nothing was sent. Try again.";
 
 /** A trade that has to wait, and then that its turn has come. */
 export type TurnNews = "waiting" | "going";
 
-/** What `read` answers, or `late` when that takes longer than `within`: a connection that hangs ends nothing by itself. */
+/** What `read` answers, or `late` when that takes longer than `within`: a connection that hangs ends nothing by itself. `Infinity` waits for as long as it takes. */
 export async function inTime<Answer>(read: () => Promise<Answer>, within: number, late: () => Error): Promise<Answer> {
   const asked = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<never>((_, refuse) => {
-    timer = setTimeout(() => refuse(late()), within);
+    if (within !== Infinity) timer = setTimeout(() => refuse(late()), within);
   });
   try {
     const answer = await Promise.race([read(), slow]);
@@ -37,6 +40,11 @@ export async function inTime<Answer>(read: () => Promise<Answer>, within: number
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** One step before a trade is sent. While it takes, nothing is on its way, so one that never answers ends the press. */
+export function inStep<Answer>(step: () => Promise<Answer>, within = STEP_MS): Promise<Answer> {
+  return inTime(step, within, () => new NotSent(NO_ANSWER));
 }
 
 /** The price a trade is held to. One that takes longer than `within` is no longer the price of the press, and the trade is not sent. */

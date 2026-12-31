@@ -64,7 +64,6 @@ import {
   SPONSOR_RESERVATION_SECONDS,
   sponsorClaimWindow,
   KeyedSponsorRefusal,
-  type SponsorBudgetRefusal,
   type SponsorClaimResult,
   type SponsorReservationStore,
 } from "./reservations.ts";
@@ -494,11 +493,6 @@ async function countSponsorBudgets(
   request: Pick<SponsorKindRequest, "caller" | "ip" | "intent">,
   ipCounted: boolean,
 ): Promise<void> {
-  if (request.intent === "bridge_out") {
-    await countSponsorBudget(limits, "mayan_bridge_out_account_daily", { accountId: sponsorAccountKey(request.caller) });
-    await countSponsorBudget(limits, "mayan_bridge_out_global_daily", {});
-    return;
-  }
   if (!ipCounted) {
     await countSponsorBudget(limits, "presale_sponsor_ip", { ip: request.ip });
   }
@@ -522,15 +516,7 @@ async function countSponsorBudget(
       outcome: "budget_refused",
       bucket,
     });
-    throw new DefiniteSponsorBudgetRefusal(bucket, decision.retryAfterSeconds);
-  }
-}
-
-class DefiniteSponsorBudgetRefusal extends PresaleRouteError<"rate_limited"> {
-  readonly bucket: PresaleRateBucket;
-  constructor(bucket: PresaleRateBucket, retryAfterSeconds: number) {
-    super("rate_limited", { retryAfterSeconds });
-    this.bucket = bucket;
+    throw new PresaleRouteError("rate_limited", { retryAfterSeconds: decision.retryAfterSeconds });
   }
 }
 
@@ -539,7 +525,7 @@ class DefiniteSponsorBudgetRefusal extends PresaleRouteError<"rate_limited"> {
  * for the HTTP route and for the social swap path (social feed R3-31), which
  * calls it in-process with the `trade` intent and a kind it built itself from
  * the quote it pinned. Server-built trades accept any contract; the public
- * sponsor route never accepts the trade intent. Trades and withdrawals use
+ * sponsor route never accepts the trade intent. Trades, withdrawals and bridge sends use
  * the request rate and open-reservation limits without a daily limit.
  */
 export function createSponsorService(
@@ -732,7 +718,7 @@ async function presaleDecision(inputs: PolicyInputs, presaleId: string, intent: 
 }
 
 /**
- * A keyed withdrawal's durable first budget attempt: null when this call is the first. A repeat
+ * A keyed bridge's durable first attempt: null when this call is the first. A repeat
  * returns the retained answer when the first completed.
  */
 async function firstKeyedBudgetAttempt(
@@ -744,34 +730,14 @@ async function firstKeyedBudgetAttempt(
   if (await dependencies.reservations.beginBudgetAttempt!(reservationId, at)) return null;
   const completed = await retainedReservation(dependencies, request);
   if (completed) return completed;
-  // Cross-store consumption may have happened before a crash. Never
-  // guess, recount or refund: this identity needs reconciliation unless
+  // The first attempt may still be running or have crashed. Never guess
+  // or start a second: this identity needs reconciliation unless
   // its original owner completes the atomic reservation below.
   recordPresaleMetric("presale.sponsor", { outcome: "reconciliation_required", intent: request.intent });
   throw new PresaleRouteError("service_unavailable", { retryAfterSeconds: 60 });
 }
 
-/** Step 9b's shared budgets. A recorded attempt (`attemptId`) keeps a definite refusal before it answers. */
-async function countBudgets(
-  dependencies: PresaleSponsorServiceDependencies,
-  request: SponsorKindRequest,
-  attemptId: string | undefined,
-  ipCounted: boolean,
-  clock: () => Date,
-): Promise<void> {
-  try {
-    await countSponsorBudgets(dependencies.limits, request, ipCounted);
-  } catch (error) {
-    if (attemptId !== undefined && error instanceof DefiniteSponsorBudgetRefusal) {
-      await dependencies.reservations.refuseBudgetAttempt!(attemptId, error.bucket as SponsorBudgetRefusal, clock());
-      throw new KeyedSponsorRefusal(error.bucket as SponsorBudgetRefusal);
-    }
-    // A thrown limiter error leaves consumption ambiguous; never reset or recount it.
-    throw error;
-  }
-}
-
-/** A recorded attempt whose slot claim failed records the refusal, so its identity never retries the budgets. */
+/** A recorded attempt whose slot claim failed records the refusal, so its identity is never tried again. */
 async function requireKeyedClaim(
   dependencies: PresaleSponsorServiceDependencies,
   attemptId: string,
@@ -902,14 +868,14 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     const budget = gasBudget(simulation, presalePackages, cap, capsNetStorage(body.intent));
 
     checkSigningTime(body.intent, body.validBeforeMs, clock);
-    // Only an intent with shared budgets records its one attempt at them; a boost or a name is keyed by its order alone.
+    // Only a bridge records its one attempt; a boost or a name is keyed by its order alone.
     const attemptId = recordsBudgetAttempt(body.intent) ? request.reservationId : undefined;
     if (attemptId !== undefined) {
       const completed = await firstKeyedBudgetAttempt(dependencies, request, attemptId, clock());
       if (completed) return completed;
     }
     // Step 9b: the shared budgets, only now that the kind is allowed and simulates within the cap.
-    await countBudgets(dependencies, request, attemptId, options.ipCounted, clock);
+    await countSponsorBudgets(dependencies.limits, request, options.ipCounted);
 
     // Legacy flows claim and complete in separate short writes. A keyed
     // request stores its reservation and bytes, and completes its recorded attempt, atomically.

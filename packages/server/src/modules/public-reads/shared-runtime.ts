@@ -18,7 +18,8 @@ import type { PublicReadScope } from "@blast/server/modules/public-reads/namespa
  * reads keep the defaults.
  */
 export const PUBLIC_READ_OPTIONS: Readonly<Partial<Record<PublicReadScope, PublicReadCacheOptions>>> = {
-  social: { waitMs: 3_000, expireFromReadStart: true, snapshotPrefix: "home.trending:" },
+  // Do not start a duplicate ranking while the scheduled reader is still within its seven-second budget.
+  social: { waitMs: key => key === "app_trending.ranked_rows" ? 7_500 : 3_000, expireFromReadStart: true, snapshotPrefix: "home.trending:" },
   market: { waitMs: key => readsHolderHistory(key) ? HOLDER_HISTORY_WAIT_MS.server : undefined },
 };
 

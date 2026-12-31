@@ -31,7 +31,7 @@ export type ShellPrefs = Readonly<{
   amountsHidden: boolean;
   /** Omit holdings below one whole coin from lists, without changing totals. */
   hideSmallBalances: boolean;
-  /** Not a choice: the last coin page's stream answered with buys and sells, so the next one opens with their place over the ticket. */
+  /** Not a choice: the last listed coin's stream answered with buys and sells, so the next one's page opens with their place over the ticket. */
   coinFlow: boolean;
 }>;
 

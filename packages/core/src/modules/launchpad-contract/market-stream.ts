@@ -232,6 +232,7 @@ export const coinStatsFrameSchema = z.object({
   health: coinStatsHealthSchema.optional().catch(undefined),
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
 export type CoinStatsFrame = Readonly<z.infer<typeof coinStatsFrameSchema>>;
+
 export const displayPriceSnapshotSchema = z.object({
   prices: z.array(z.unknown()).max(MARKET_STREAM_BUDGET.maxPriceCoins),
   provenance: z.unknown(),

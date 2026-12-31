@@ -17,10 +17,11 @@ import { minimumOut } from "@blast/core/lib/bps.ts";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
+import { useTradeQuestions } from "#web/components/launchpad/trade/use-open-trade.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
-import { curveQuoteRows, curveRate } from "#web/components/launchpad/trade/curve-quote-rows.ts";
+import { askedMaxFee, curveQuoteRows, curveRate, walletMaxFee } from "#web/components/launchpad/trade/curve-quote-rows.ts";
 import { indicativeEstimate } from "#web/components/launchpad/trade/curve-trade-rail-model.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -135,12 +136,17 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const walletPending = balance === null && (wallet?.pending === true || session.balancesPending === true);
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
+  const questions = useTradeQuestions({
+    last: session.lastTrade ?? null, side: direction, changed: moved || updated, fee: askedMaxFee(state), forgetFee: () => controller.edit({ ...state.input, minimumOut: undefined, maxFeeMist: undefined, beside: undefined }),
+    terms: [wallet?.identity, payType, getType, amount, bps?.toString()],
+  });
+
   const base = curveControls({
     pair, direction, signedIn: viewer.signedIn,
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance, walletPending,
     curve: curveStatus(read),
-    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, lastTrade: session.lastTrade ?? null, moved: moved || updated,
-    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, pays: curvePays(field, amount, direction, pair.pay.symbol) }),
+    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, lastTrade: session.lastTrade ?? null, repeatQuestion: questions.question, moved: moved || updated,
+    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, maxFeeMist: walletMaxFee(state), pays: curvePays(field, amount, direction, pair.pay.symbol) }),
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
@@ -162,13 +168,15 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
       if (!base.cta.enabled || bps === null || !matches || acceptedMinimumOut === undefined) return;
       const current = controller.getState();
       if (!EDITABLE_PHASES.has(current.phase)) return;
+      const agreed = questions.press(acceptedMinimumOut);
+      if (agreed === null) return;
       clearMoved();
       controller.edit({
         ...current.input,
         direction,
         amount,
         slippageBps: bps,
-        minimumOut: acceptedMinimumOut,
+        ...agreed,
       });
       controller.submit({ confirmInWallet: true });
     },
@@ -282,9 +290,9 @@ function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
 }
 
 /** What the trade gives and costs. Without an estimate there is nothing to give, so nothing it pays either. */
-function estimatedRows({ curve, input, slippageBps, estimate, signers, pays }: Readonly<{
+function estimatedRows({ curve, input, slippageBps, estimate, signers, maxFeeMist, pays }: Readonly<{
   curve: Curve | null; input: CurveTradeInput; slippageBps: bigint | null; estimate: CurveEstimate | null;
-  signers: ReturnType<typeof useLaunchpadSigners>; pays: QuoteRows["pays"];
+  signers: ReturnType<typeof useLaunchpadSigners>; maxFeeMist: bigint | undefined; pays: QuoteRows["pays"];
 }>): QuoteRows {
   const { amount, direction } = input;
   const priced = estimate !== null && curve !== null && slippageBps !== null;
@@ -292,7 +300,7 @@ function estimatedRows({ curve, input, slippageBps, estimate, signers, pays }: R
   return {
     ...curveQuoteRows({
       estimate: indicative, asset: curve, direction,
-      rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, priceChanged: false,
+      rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, maxFeeMist, priceChanged: false,
     }),
     pays: priced ? pays : null,
   };

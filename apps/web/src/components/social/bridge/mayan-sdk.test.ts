@@ -409,6 +409,13 @@ test("a browser without Web Locks starts no send", async (t) => {
   assert.equal(ran, false);
 });
 
+test("a Solana wallet with an unsettled send is not asked to sign another", async () => {
+  const address = "11111111111111111111111111111111";
+  rememberSolanaSubmission(address, "signature", { slot: 1, blockhash: "hash", lastValidBlockHeight: 10 });
+  const wallet = { kind: "solana" as const, address, signTransaction: async () => assert.fail("the wallet was asked") };
+  await assert.rejects(mayanSdk().send(fresh(MCTP), { ...REQUEST, chain: "solana" }, wallet, () => undefined, new AbortController().signal), /awaiting confirmation/);
+});
+
 test("closing a stalled Solana status check keeps the signature and frees the wallet for another check", async (t) => {
   const address = "11111111111111111111111111111111";
   rememberSolanaSubmission(address, "signature", { slot: 1, blockhash: "hash", lastValidBlockHeight: 10 });

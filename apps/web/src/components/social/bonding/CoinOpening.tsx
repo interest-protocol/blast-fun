@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { coreCoin, countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, countsHolders, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -37,7 +37,7 @@ export type OpeningChart = typeof OpeningPoolChart;
 /** The frame itself, with what the pressed row knew, and a pool coin's candles once the press's reads are here. */
 export function CoinPicture({ coin, late, cover = false, chart: Chart }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean; chart?: OpeningChart }>) {
   const { address, presaleId } = coin;
-  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
+  return <CoinLoading cover={cover} listed={!presaleId && Boolean(address && indexedPoolCoin(address))} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
     chart={Chart && address ? (waiting) => <Chart coinType={address} presaleId={presaleId} waiting={waiting} /> : undefined} />;
 }
 

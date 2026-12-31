@@ -92,7 +92,7 @@ test("a phone's header keeps its service warning, and no copy of it draws a move
   assert.match(css, /^\.priceChange\[data-held\] \{ visibility: hidden; \}$/m, "held wherever it is drawn, so in the small header too");
   assert.match(css, /\.terminalHeader > :is\(\.headerMetadata, \.headerPromote\) \{ display: none; \}/);
   const row = renderToStaticMarkup(<CoinHeaderRow narrow meta={{ addresses: null, chips: null, status: <em>late</em>, actions: <b>share</b>, promote: <u>promote</u> }} />);
-  assert.match(row, /data-coin-actions=""><em>late<\/em><b>share/);
+  assert.match(row, /<em>late<\/em><\/div><div[^>]*data-coin-actions=""><b>share/);
   assert.doesNotMatch(row, /promote/i);
 });
 
