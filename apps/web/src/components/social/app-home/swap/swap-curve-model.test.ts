@@ -130,7 +130,7 @@ const editing: ActionState<unknown> = { phase: "editing", input: {}, attempt: 0,
 const input: CurveControlsInput = {
   pair: { pay: suiCoin(), get: MOON }, direction: "buy", signedIn: true, refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n, walletPending: false,
   curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290" }, unpriced: false, state: editing, moved: false,
-  lastTrade: null,
+  lastTrade: null, repeatQuestion: null,
   rows: { facts: { minimum: { text: "648,737 MOON", exact: "648,737 MOON" }, blastFee: "1%", network: "Paid by Blast", rate: null, slippage: "0.5%", route: "Blast curve" }, feeLabel: "Curve fee" },
 };
 const pair = input.pair;
@@ -176,9 +176,23 @@ test("in flight: Buying; confirmed: Bought; a lost answer: looked for, then free
   const reloaded = curveControls({ ...input, lastTrade: { side: "sell", now: "checking" } });
   assert.deepEqual([reloaded.locked, reloaded.cta.enabled, actionView(pair, reloaded).action.working], [true, false, "Checking your last sell"]);
   const unsure = actionView(pair, curveControls({ ...input, lastTrade: { side: "buy", now: "unsure" } }));
-  assert.deepEqual([unsure.action, unsure.error, unsure.notice], [{ verb: "Buy MOON", buys: true }, null, "Your last buy may still go through. Check your activity before you buy again."]);
+  assert.deepEqual([unsure.action, unsure.error, unsure.notice], [{ verb: "Buy MOON", buys: true }, null, "Your last buy may still go through. Blast on another device won’t warn you about it. Check your activity before you buy again."]);
   const refused = actionView(pair, curveControls({ ...input, lastTrade: { side: "buy", now: "unsure" }, state: { ...editing, notice: { tone: "caution", message: "The wallet did not connect." } } }));
   assert.deepEqual([refused.error, refused.notice], ["The wallet did not connect.", null], "the warning never hides a problem");
+});
+
+test("a second buy while the last may still go through is asked about on the button, before a moved price", () => {
+  const question = "You may buy twice. Confirm buy";
+  const unsure = { ...input, lastTrade: { side: "buy", now: "unsure" } as const, repeatQuestion: question };
+  assert.equal(actionView(pair, curveControls(unsure)).action.verb, question);
+  const moved = curveControls({ ...unsure, moved: true });
+  assert.deepEqual([actionView(pair, moved).action.verb, moved.rows.priceChanged], [question, true]);
+  assert.equal(curveControls({ ...unsure, balance: 1n }).review, null, "nothing to confirm while the button is off");
+});
+
+test("a network fee Blast cannot pay is a calm question, and Buy stays on", () => {
+  const state: ActionState<unknown> = { phase: "blocked", block: { stage: "simulation", code: "wallet-pays-fee", message: "Blast can’t pay.", details: [], maxFeeMist: 1n }, input: {}, attempt: 1 };
+  assert.deepEqual(actionView(pair, curveControls({ ...input, state })), { action: { verb: "Buy MOON", buys: true }, error: null, notice: "Blast can’t pay." });
 });
 
 test("curve read errors carry a support code; a moved price is confirmed on the button", () => {

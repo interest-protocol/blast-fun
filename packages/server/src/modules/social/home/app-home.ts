@@ -239,7 +239,7 @@ export function curveTradesOf(facts: Candidate["facts"], { sides, kinds }: Pick<
 
 type LiveOptions = Pick<AppHomeOptions, "liveMetrics">;
 
-/** The app Home for one window from its three bases. */
+/** The app Home for one window from its bases. */
 export async function readAppHome(
   db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, options: LiveOptions = {},
 ): Promise<AppHome> {
@@ -261,7 +261,7 @@ export async function readFilteredAppHomes(
 }
 
 /**
- * The app Homes of one window from the same three bases: each column's coins
+ * The app Homes of one window from the same bases: each column's coins
  * assembled from its own base (as a Discover page is; columns of one base together), their links and
  * latest trades in one more round, and their heat (`heat.ts`, the HOT flame)
  * in one more. The read is as fresh as its oldest base: `clock_ms` and
@@ -281,9 +281,9 @@ async function assembleBoards(
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   // A lane's sales, and a paid coin that the lane's own base leaves out, come from the sales base: they are assembled
   // with its commits and trades.
-  const listed = new Set([...bases.curves.candidates, ...bases.all.candidates]);
+  const own = new Map(APP_HOME_COLUMNS.map((column) => [column, new Set(baseOf[column].candidates)]));
   const sourceOf = (column: AppHomeColumn, candidate: Candidate) =>
-    bases.sales !== undefined && !listed.has(candidate) ? bases.sales : baseOf[column];
+    bases.sales !== undefined && !own.get(column)!.has(candidate) ? bases.sales : baseOf[column];
   const assemble = (base: HomeDiscoverBase, candidates: readonly Candidate[], step: string) => {
     const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = base;
     return readStep("app_home", step, () => assembleCoins(db.replica, {

@@ -265,8 +265,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     return value;
   };
   /**
-   * The app Home (`contracts/app-home.ts`): three bases of the window (the
-   * fullest filling curves, the whole list, and that list with its presales and paid coins), cached like Discover's, and one
+   * The app Home (`contracts/app-home.ts`): two bases of the window (the
+   * fullest filling curves, and the whole list with its presales and paid coins), cached like Discover's, and one
    * answer per window, visibility and normalized options for the fleet. Every filtered board shares one base of
    * all filling curves in place of the first, so a new filter costs its own rows only, read two
    * at a time (`FILTERED_READS`), and filters pressed together share one build (`createFilterBatches`). One build carries
@@ -293,13 +293,15 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // A filter is always somebody's, so it never runs in the background.
       const share = filters ? filteredReadSlots : background && backgroundReadSlots;
       const db = share ? limitedReads(turns, share, OWN_READ_WAIT_MS) : turns;
-      const [curves, all, sales] = await Promise.all([
+      const [curves, sales] = await Promise.all([
         filters ? discoverBase(limitedReads(db, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, LANE_CURVES_BASE, ctxRead, readAt),
-        discoverBase(db, window, "all", ctxRead, readAt),
         // Trending's own base with its presales and paid coins (`presales=1&promoted=1`, shared with it): the lanes take the sales
-        // raising now (`raisingSales`) and the coins with a paid place (`paidLaneCoins`). Optional: a failed read leaves the curves' lanes as they were.
+        // raising now (`raisingSales`) and the coins with a paid place (`paidLaneCoins`), and Graduated its coins.
         optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true, includePromoted: promotedSpotsRead() }, readAt), undefined),
       ]);
+      // Without it the lanes hold their curves alone, and Graduated reads the plain list: read only then, and never for a build that failed.
+      // A copy, so Graduated is still assembled apart from the lanes' sales: how deep `readTopHolders` looks depends on the coins read together.
+      const all = sales ? { ...sales } : await discoverBase(db, window, "all", ctxRead, readAt);
       return assemble({ replica: db, primary: ledgerDatabase() }, ctxRead, { curves, all, ...(sales && { sales }) });
     };
     // Equal filters share one normalized key.

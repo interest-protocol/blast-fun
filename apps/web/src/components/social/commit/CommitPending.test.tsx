@@ -153,7 +153,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2700)); render(); });
   const pending = container.querySelector('[data-commit-pending]');
   assert.ok(pending, "the still-open form keeps the recovery information");
-  assert.match(pending.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
+  assert.match(pending.textContent!, /Your last buy may still go through\. Blast on another device won’t warn you about it\. Check your activity before you buy again\./);
   assert.ok(pending.querySelector("a")?.href.endsWith(provider.intents[0]!.digest));
   reads.restore();
   assert.equal(container.querySelector('[data-kind="commit"] [role="alert"]'), null);
@@ -245,7 +245,7 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2700)); render(); });
   const pending = container.querySelector('[data-inline-commit] [data-commit-pending]');
   assert.ok(pending, "inline keeps pending separate from refusal " + container.textContent);
-  assert.match(pending.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
+  assert.match(pending.textContent!, /Your last buy may still go through\. Blast on another device won’t warn you about it\. Check your activity before you buy again\./);
   assert.ok(pending.querySelector("a")?.href.endsWith(provider.intents[0]!.digest));
   assert.equal(container.querySelector('[data-inline-commit] [role="alert"]'), null);
   assert.equal(container.querySelector('input[inputmode="decimal"]'), amount, "pending does not reset the form");

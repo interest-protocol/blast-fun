@@ -4070,6 +4070,46 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     assert.ok(Object.values(legacy.columns).flat().every((coin) => !coin.holder_observation && !coin.holder_baseline_5m && !coin.volume_5m));
   }, { cached: true }));
 
+test("the app Home reads one whole list, and the plain one only when that fails", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance, forget }) => {
+    // Every list reads its own clock first: the curves', then the whole list's.
+    let clocks = 0;
+    let failing = 0;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        if (args[0].includes("AS has_dex_volume") && ++clocks === failing) throw new Error("fixture clock failure");
+        return replica.read(...args);
+      },
+    }));
+    const board = async (query: string) => {
+      const response = await read(query);
+      assert.equal(response.status, 200);
+      return appHomeSchema.parse(await response.json()).columns;
+    };
+    const whole = await board("?window=24h");
+    assert.equal(clocks, 2);
+    assert.ok(whole.graduated.length > 0);
+    assert.ok([...whole.new, ...whole.graduating].some((coin) => coin.symbol === "HALO"), "an open presale is in its lane");
+
+    // Other keys in the fleet's tier, and nothing held in this process: the board is built again.
+    forget();
+    clocks = 0;
+    failing = 2;
+    const without = await board("?window=6h");
+    assert.equal(clocks, 3);
+    failing = 0;
+    forget();
+    const again = await board("?window=6h&live_metrics=1");
+    assert.deepEqual(without.graduated.map((coin) => coin.coin_type), again.graduated.map((coin) => coin.coin_type), "Graduated has the plain list's coins");
+    assert.ok([...without.new, ...without.graduating].every((coin) => coin.symbol !== "HALO"));
+
+    forget();
+    clocks = 0;
+    failing = 1;
+    assert.ok((await read("?window=1h")).status >= 500);
+    assert.equal(clocks, 2, "a build that failed reads no other list");
+  }, { cached: true }));
+
 test("App Home bounds cold filtered builds across thresholds while shared and ordinary reads stay available", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance, forget }) => {
     const entered = Promise.withResolvers<void>();

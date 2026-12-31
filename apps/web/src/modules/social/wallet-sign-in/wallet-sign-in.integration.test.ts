@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import { getZkLoginSignature, toZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
 import type { Pool } from "pg";
 
@@ -34,6 +35,7 @@ import { createSocialWalletSignInRoutes } from "@blast/server/modules/social/wal
 import { liveWalletSession } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { fetchSocialAccount } from "#web/components/social/social-account-client.ts";
 import { installRuntimeConfig } from "../../../../../../packages/server/test/fixtures/config/runtime-config.ts";
+import { aliasNode } from "../../../../../../packages/server/test/fixtures/lib/alias-node.ts";
 
 /**
  * Social UI-08 / OA-16: wallet sign-in (Slush) without Privy, over the
@@ -156,8 +158,11 @@ type Fixture = Readonly<{
   }>;
   clock: { now: Date };
   /** Challenge, sign and prove: answers the 201 response. */
-  signIn(signer: Signer, ip?: string): Promise<Response>;
+  signIn(signer: Signer, ip?: string, address?: string): Promise<Response>;
 }>;
+
+/** Slush's quantum-safe upgrade: the account keeps its address and signs with this key from then on. */
+const QUANTUM_KEY = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(94));
 
 async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<void> {
   const database = await freshTestDatabase();
@@ -199,8 +204,10 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     const challenges = new WalletChallengeService(web, {
       clock: () => clock.now,
       rateLimiter: walletChallengeRateLimiter(limiter),
-      // The real check, with a node that refuses every connection.
-      verifyPersonalMessage: createSuiPersonalMessageVerifier({ baseUrl: "http://127.0.0.1:1" }),
+      // The real check, on a node that knows one account's replacement key and cannot check zkLogin.
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({
+        client: aliasNode({ [syntheticSlushSigner.toSuiAddress()]: [QUANTUM_KEY.toSuiAddress()] }),
+      }),
     });
     const routes = createSocialWalletSignInRoutes({ kit, expectedOrigin: ORIGIN, challenges, clock: () => clock.now });
     await run({
@@ -208,15 +215,15 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       routes,
       social,
       clock,
-      async signIn(signer, ip = nextIp()) {
+      async signIn(signer, ip = nextIp(), address = signer.toSuiAddress()) {
         const issued = await ok<SocialWalletChallengeResponse>(
-          await routes.challenge.POST(...request("challenge", { body: { address: signer.toSuiAddress() }, ip })),
+          await routes.challenge.POST(...request("challenge", { body: { address }, ip })),
           200,
           "wallet-sign-in-challenge-response",
         );
         const { signature } = await signer.signPersonalMessage(new TextEncoder().encode(issued.message));
         return routes.session.POST(...request("session", {
-          body: { challenge_id: issued.challenge_id, address: signer.toSuiAddress(), message: issued.message, signature },
+          body: { challenge_id: issued.challenge_id, address, message: issued.message, signature },
           ip,
         }));
       },
@@ -349,6 +356,19 @@ test("UI-08 (OA-16): a Slush signature starts the web app's own session; it is t
 
     // A secp256k1 wallet signs in the same way.
     assert.equal((await signIn(syntheticEmbeddedSigner)).status, 201);
+  }));
+
+test("regression (Slush quantum-safe key): an account that replaced its key signs in to the same address and account", { skip }, () =>
+  withDatabase(async (fixture) => {
+    const { admin, signIn } = fixture;
+    const address = syntheticSlushSigner.toSuiAddress();
+    const before = await loadAccount(fixture, sessionCookieHeader(await signIn(syntheticSlushSigner)));
+    const created = await signIn(QUANTUM_KEY, nextIp(), address);
+    assert.equal(created.status, 201);
+    assert.deepEqual(await loadAccount(fixture, sessionCookieHeader(created)), before);
+    assert.deepEqual((await sessionRows(admin)).map((row) => row.wallet_address), [address, address]);
+    // The key signs in only where the chain accepts it.
+    await refusal(await signIn(QUANTUM_KEY, nextIp(), syntheticEmbeddedSigner.toSuiAddress()), 400, "wallet_proof_invalid");
   }));
 
 test("UI-08: a challenge works once, for five minutes, for its own address, message and signer", { skip }, () =>

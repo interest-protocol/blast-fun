@@ -45,6 +45,10 @@ for (const direction of ["buy", "sell"] as const) {
     const second = await run();
     assert.equal(second.outcome.status, "ready");
     assert.equal(reservations, 1, "approval must not reserve a second sponsorship");
+    // Astra, 2026-12-31: the same Buy again used the reservation it was sent with, and its "busy" cleared the first one's record.
+    adapter.sending?.();
+    await run();
+    assert.equal(reservations, 2, "one that was sent is never sent with again");
     let sends = 0;
     t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
       sends++;
@@ -71,22 +75,30 @@ for (const direction of ["buy", "sell"] as const) {
   });
 }
 
-test("when sponsorship is unavailable an outside wallet pays its own gas and an embedded wallet is refused", async () => {
+test("when sponsorship is unavailable an outside wallet pays its own gas once its trader agrees, and an embedded wallet is refused", async () => {
   const fixture = createTradeFixtureChain({ quoteType: CREATE_TEST_SUI_QUOTE_TYPE });
   const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "5", slippageBps: 100n };
   const adapter = curveTradeAdapter("buy", undefined, async () => { throw new CurveSponsorshipUnavailable(); });
   const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
 
   const wallet = { ...fixtureWalletSigner(), sponsored: true };
-  const paid = await runFreshPreflight({ chain, signer: wallet, adapter, input, reviewId: "wallet-pays" });
+  const asked = await runFreshPreflight({ chain, signer: wallet, adapter, input, reviewId: "wallet-asked" });
+  if (asked.outcome.status !== "blocked") return assert.fail("the form said Blast pays, so nothing is signed before the trader agrees");
+  assert.equal(asked.outcome.block.code, "wallet-pays-fee");
+  assert.match(asked.outcome.block.message, /Blast can’t pay the network fee right now\. Nothing was sent\. Press again to pay up to 0\.\d+\u00a0SUI\./);
+  const max = asked.outcome.block.maxFeeMist!;
+  const short = await runFreshPreflight({ chain, signer: wallet, adapter, input: { ...input, maxFeeMist: max - 1n }, reviewId: "wallet-agreed-less" });
+  assert.equal(short.outcome.status === "blocked" && short.outcome.block.maxFeeMist, max, "a higher fee than the agreed one is asked about again");
+  const paid = await runFreshPreflight({ chain, signer: wallet, adapter, input: { ...input, maxFeeMist: max }, reviewId: "wallet-pays" });
   assert.equal(paid.outcome.status, "ready", JSON.stringify(paid.outcome));
   if (paid.outcome.status !== "ready") return;
   assert.equal(paid.outcome.review.sponsorReservationId, undefined);
   const data = Transaction.from(paid.outcome.review.transactionBytes).getData();
   assert.equal(data.gasData.owner, wallet.address);
+  assert.equal(BigInt(data.gasData.budget!), max, "the figure shown is the most it can cost");
 
   const embedded = { ...fixturePrivySigner(), accessToken: async () => "fixture-access-token" };
-  const refused = await runFreshPreflight({ chain, signer: embedded, adapter, input, reviewId: "embedded-refused" });
+  const refused = await runFreshPreflight({ chain, signer: embedded, adapter, input: { ...input, maxFeeMist: max }, reviewId: "embedded-refused" });
   assert.equal(refused.outcome.status, "blocked");
 });
 
@@ -95,7 +107,7 @@ test("a routed SUI buy can use its wallet gas coin when sponsorship is unavailab
   const signer = { ...fixtureWalletSigner(), sponsored: true };
   const expiresAtMs = Date.now() + 60_000;
   const input: CurveTradeInput = {
-    launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "1", slippageBps: 100n,
+    launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "1", slippageBps: 100n, maxFeeMist: 50_000_000n,
     payment: { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9, quoteId: "sealed-fixture", quoteAmount: "5000000000", expiresAtMs },
   };
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
