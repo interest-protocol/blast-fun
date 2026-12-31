@@ -36,7 +36,9 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--ticket-(keys|close)$/, "size"],
   // How tall the chart's line of candle prices is: one line, or two on the narrowest phones.
   [/^--readout-prices$/, "size"],
-  [/^--sheet-foot$/, "spacing"],
+  [/^--(sheet-foot|coin-dock-gap)$/, "spacing"],
+  // What the row of chart controls takes under the plot beyond its first 48px.
+  [/^--coin-row-rest$/, "size"],
   // Where the parts of the phone Home's top stand, and how tall its two moving lines are.
   [/^--home-(strip|lead|(bar|strip|tabs|filters)-top)$/, "layout"],
   // Where a window is held: half its usual height over the middle.

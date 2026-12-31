@@ -122,8 +122,8 @@ test("on a phone the header's figures hold their reserved lines and full press a
     rule.walkDecls(/^(--phone-facts-height|block-size|inset)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
   });
   assert.deepEqual(found, [
-    // Two pairs of lines (4rem), the gap between them (.25rem) and the padding under them (.25rem).
-    "--phone-facts-height: 4.5rem",
+    // Two pairs of lines (4rem) and the gap between them (.25rem).
+    "--phone-facts-height: 4.25rem",
     "block-size: 1rem",
     // Its label above and the gap below, clear of the chips: 1rem + 1rem + .75rem is 44px.
     "inset: -1rem -.5rem -.75rem",
@@ -131,13 +131,14 @@ test("on a phone the header's figures hold their reserved lines and full press a
 });
 
 /** On 2026-12-30 the chips took 44px in a 28px line, so a press on "Market cap" or under Follow could open the risk instead. */
-test("under a finger each row of the header is as tall as its controls", () => {
+test("under a finger every control of the header is 44px high and no row takes another's press", () => {
   const found: string[] = [];
-  css.walkRules(/\[data-coin-page\] \.(headerChips|terminalHeader)$/, (rule) => {
+  css.walkRules(/\[data-coin-page\] (\.terminalHeader )?\.(headerChips|terminalHeader)$/, (rule) => {
     if (!/pointer: coarse|^\(max-width: 760px\)$/.test(mediaOf(rule))) return;
-    rule.walkDecls(/^(block-size|margin-block|grid-template-rows)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
+    rule.walkDecls(/^(block-size|align-self|margin-block|grid-template-rows)$/, ({ prop, value }) => { found.push(`${prop}: ${value}`); });
   });
-  assert.deepEqual(found, ["block-size: 2.75rem", "grid-template-rows: 2.75rem 2.75rem auto"]);
+  // The chips' 44px reach 6px over the rows beside them, which stand above them there and answer.
+  assert.deepEqual(found, ["block-size: 2.75rem", "grid-template-rows: 2.75rem 2rem auto", "align-self: center"]);
 });
 
 /** On 2026-12-30 the hidden words of a copy button at the end of the line made a 320px phone's page 443px wide. */

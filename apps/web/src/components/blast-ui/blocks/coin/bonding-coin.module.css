@@ -32,7 +32,7 @@
 .aside { grid-area: aside; }
 
 /* A phone's small header (CoinScrollHeader) and its trade bar, for what sticks or slides between the two. */
-.page { --coin-bar-height: calc(3rem + env(safe-area-inset-top, 0px)); --coin-dock-height: 3rem; --coin-tabs-height: 2.75rem; }
+.page { --coin-bar-height: calc(3rem + env(safe-area-inset-top, 0px)); --coin-dock-height: 2.75rem; --coin-dock-gap: .25rem; --coin-tabs-height: 2.75rem; }
 
 /* The checks: a label and a share per row, and one word for the lot. */
 .market .phoneChecksPreview { display: none; }
@@ -218,7 +218,7 @@
   .phoneTable {
     position: fixed;
     z-index: -2;
-    inset: var(--coin-bar-height) 0 calc(var(--shell-phone-nav-height, 4rem) + .5rem + var(--coin-dock-height) + .25rem + var(--coin-tabs-height));
+    inset: var(--coin-bar-height) 0 calc(var(--shell-phone-nav-height, 4rem) + var(--coin-dock-gap) + var(--coin-dock-height) + .25rem + var(--coin-tabs-height));
     display: flex;
     flex-direction: column;
     padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
@@ -795,7 +795,7 @@
     position: fixed;
     z-index: 39; /* Below the profile menu and its backdrop. */
     inset-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
-    bottom: calc(var(--shell-phone-nav-height, 4rem) + .5rem);
+    bottom: calc(var(--shell-phone-nav-height, 4rem) + var(--coin-dock-gap));
   }
   .page[data-coin-page] .tradeDock {
     display: grid;
@@ -858,16 +858,16 @@
 @media (max-width: 760px) {
   /* Reserve the shell, identity, trade buttons and gap before the measured dock takes over. */
   .marketChart {
-    --coin-heading-height: 5.5rem;
+    --coin-heading-height: 4.75rem;
     /* A note or a warning about the feed stands on the plot's foot, so the plot has its room too. */
     --phone-status-height: 0px;
     --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--coin-heading-height) + var(--phone-facts-height, 0px) + env(safe-area-inset-top, 0px));
-    --coin-plot-estimate: calc(var(--coin-plot-top) + var(--phone-chart-row, 2.75rem) + var(--coin-tabs-height) + .25rem + var(--coin-dock-height) + .5rem + var(--shell-phone-nav-height, 4rem));
+    --coin-plot-estimate: calc(var(--coin-plot-top) + var(--phone-chart-row, 2.75rem) + var(--coin-tabs-height) + .25rem + var(--coin-dock-height) + var(--coin-dock-gap) + var(--shell-phone-nav-height, 4rem));
   }
-  .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 4.5rem; }
+  .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 4.25rem; }
   .marketChart .reconnecting { line-height: 1rem; }
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
-    --coin-heading-height: 7rem;
+    --coin-heading-height: 6.25rem;
   }
   .page[data-coin-page] .marketChart .marketStats .stats > div { padding: 0; grid-column: auto; }
   .page[data-coin-page] .marketChart .marketStats .stats { margin: 0; gap: 1rem .25rem; }
@@ -1387,8 +1387,9 @@
   }
   /* The room of the page's own rows until they land. The server draws a wide chart's row, which is lower than what a phone and a tablet have there. */
   .marketChart:has(.terminalHeader):not(:has(.chartActions)) [data-compact-chart]:not(dialog *) {
-    margin-block-end: calc(3rem + var(--coin-row-rest, 1.1875rem) + var(--coin-history-height, 0px));
+    margin-block-end: calc(3rem + var(--coin-row-rest) + var(--coin-history-height, 0px));
   }
+  .marketChart { --coin-row-rest: 1.1875rem; }
   @media (max-width: 760px) { .marketChart { --coin-row-rest: .5rem; } }
   .chartActions { position: relative; padding: .25rem .5rem 0; min-inline-size: 0; }
   /* Both panels float over the bottom of the plot. Opening one never resizes the canvas. */
@@ -1645,11 +1646,16 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: auto 2.25rem minmax(0, 1fr) auto auto;
     grid-template-areas: "back mark name status actions" "chips chips chips chips chips" "price price price price price";
-    grid-template-rows: 2.75rem 2.75rem auto;
+    grid-template-rows: 2.75rem 2rem auto;
     gap: 0 .5rem;
     min-block-size: calc(var(--coin-heading-height, 5rem) + var(--phone-facts-height, 0px));
-    padding: 0 var(--coin-chart-heading-inset, .5rem) .25rem;
+    padding: 0 var(--coin-chart-heading-inset, .5rem);
   }
+  /* The chips' line takes 32px of the page and stays 44px high for a finger. Where it reaches over the name and the figures, those answer. */
+  .page[data-coin-page] .terminalHeader .headerChips { z-index: 0; align-self: center; }
+  .page[data-coin-page] .terminalHeader > :not(.headerChips), .page[data-coin-page] .terminalHeader .coinName > [data-copy-value] { position: relative; z-index: 1; }
+  /* Holders answers 10px into the plot, over its canvas. */
+  .page[data-coin-page] .terminalHeader { position: relative; z-index: 3; }
   .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
@@ -1698,7 +1704,7 @@ button.headerChecks { cursor: pointer; }
 /* A short phone, by its screen and not its window, which grows as the browser's bars slide away: the figures are one
    row to swipe, so the chart keeps the height. So they are on the narrowest, where three columns would cut a large one. */
 @media (max-width: 760px) and (max-device-height: 43.75rem), (max-width: 359px) {
-  .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 2.75rem; }
+  .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 2.5rem; }
   .page[data-coin-page] .headerPrice .marketPrice {
     grid-template-rows: 1rem 1.5rem; column-gap: .5rem;
     /* Each place holds the largest figure: "$999.95B", "+123456.78% 24h", "$98,765.43". The row scrolls, so none is cut. */
@@ -1706,7 +1712,7 @@ button.headerChecks { cursor: pointer; }
     margin-inline-end: calc(-1 * var(--coin-chart-heading-inset, .5rem)); padding-inline-end: var(--coin-chart-heading-inset, .5rem);
     position: relative; /* Holds what is placed off screen for a screen reader, which would widen the page. */
     overflow: auto hidden; overscroll-behavior-inline: contain; scrollbar-width: none;
-    margin-block-end: -.5rem; padding-block-end: .5rem; /* The header's own last gap and 4px of the chart, where Holders still answers. */
+    margin-block-end: -.5rem; padding-block-end: .5rem; /* 8px of the chart, where Holders still answers. */
   }
   .page[data-coin-page] .headerPrice .quoteLead > :is(strong, .priceHold) { grid-area: 2 / 1; }
   .page[data-coin-page] .headerPrice .priceChange { grid-area: 2 / 2; }
