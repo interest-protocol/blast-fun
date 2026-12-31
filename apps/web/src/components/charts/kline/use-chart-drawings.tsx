@@ -127,6 +127,7 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
   const moved = useEffectEvent((overlay: Overlay, id: DrawTool) => {
     const press = held.current;
     held.current = null;
+    pointer.release();
     if (press && !press.moved) return;
     // Another unit or a touch layout came in halfway: the drop is on another scale than the drawing.
     const drawing = press && kept(overlay, id, press.from);
@@ -201,9 +202,20 @@ export function useChartDrawings({ chart, pointer, scale, rateAt, paint, theme, 
     }
     for (const id of gone) current.removeOverlay({ id });
   });
+  const letGo = useEffectEvent(() => {
+    held.current = null;
+    setPutBack(times => times + 1);
+  });
+  useEffect(() => pointer.onBreakOff(() => letGo()), [pointer]);
   const { dollar, quote, rate, coins } = scale;
   // Before the drawings are brought in line, so the one held is too.
   useLayoutEffect(() => { held.current = null; }, [dollar, quote, coins, locked]);
+  // The next time the tools come out, nothing is picked.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (wasLocked !== locked) {
+    setWasLocked(locked);
+    setPicked(null);
+  }
   useLayoutEffect(() => { draw(); }, [drawings, dollar, quote, rate, coins, theme, locked, putBack]);
 
   const start = useEffectEvent((id: DrawTool) => {

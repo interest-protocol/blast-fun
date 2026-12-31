@@ -238,7 +238,7 @@ export function OverlayChoices({ info, onInfo, ...overlays }: Overlays & Readonl
   return <>
     <TraderChoices info={info} phone {...overlays} />
     {!info && <OverlayFooter visibility={overlays.visibility} reset={overlays.reset} />}
-    {!info && <KitButton block size="lg" variant="text" icon={<InfoIcon />} onClick={onInfo}>What the marks mean</KitButton>}
+    {!info && <KitButton block size="lg" variant="text" icon={<InfoIcon />} data-step="guide" onClick={onInfo}>What the marks mean</KitButton>}
   </>;
 }
 

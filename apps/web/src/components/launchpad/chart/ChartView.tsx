@@ -83,7 +83,7 @@ import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartL
 import { CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, controlsReaching, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import { onPhoneTurn, useTurnedPhone } from "#web/components/charts/turned-phone.ts";
-import { applyStep, NO_HISTORY, stepBetween, withStep, type DrawingStep } from "./drawing-history.ts";
+import { applyStep, stillOurs, NO_HISTORY, stepBetween, withStep, type DrawingStep } from "./drawing-history.ts";
 import { PencilButton, PhoneDrawBar, PhoneFullChartHead } from "./PhoneFullChart.tsx";
 import { AllCandleSizes, CandleSizeRow } from "./CandleSizes.tsx";
 import styles from "./Chart.module.css";
@@ -759,10 +759,16 @@ function LaunchMarks({ children }: Readonly<{ children: ReactNode }>) {
   return <CreatorMarks value={kept.trades}>{children}</CreatorMarks>;
 }
 
+/** A phone's own choices are its own also while it is held sideways, as wide as a tablet. */
+function useOnPhone(): boolean {
+  const upright = usePhoneLayout(), turned = useTurnedPhone();
+  return upright || turned;
+}
+
 /** On phones only draw layers the viewer has explicitly enabled, unless the choice starts `shown` there too. */
 function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades" | "followed-trades", shown = false) {
   const saved = useChartPreference(key);
-  const phone = usePhoneLayout();
+  const phone = useOnPhone();
   const [chosen, setChosen] = useState<boolean>();
   // Only the viewer's own trades sit on the candles until they ask for other people's (Jose, 30 December).
   const others = key === "wallet-tags" || key === "dev-trades" || key === "followed-trades";
@@ -779,7 +785,7 @@ function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades" 
 function useGraduationPreference() {
   const desktop = useShownPreference("key-graduation");
   const phone = useShownPreference("phone-key-graduation");
-  return usePhoneLayout() ? phone : desktop;
+  return useOnPhone() ? phone : desktop;
 }
 
 const NO_KEY_LEVELS = [] as const;
@@ -1113,14 +1119,17 @@ function useDrawings(page: boolean): ChartDrawingChoice | null {
     };
     const back = history.past.at(-1);
     const [again, ...later] = history.future;
-    const undo = back ? () => {
-      save(all => applyStep(all, back, true));
-      setHistory({ coin, past: history.past.slice(0, -1), future: [back, ...history.future] });
-    } : null;
-    const redo = again ? () => {
-      save(all => applyStep(all, again, false));
-      setHistory({ coin, past: [...history.past, again], future: later });
-    } : null;
+    const retake = (step: DrawingStep, goesBack: boolean): DrawingStep[] => {
+      const taken: DrawingStep[] = [];
+      save(all => {
+        const ours = stillOurs(all, step, goesBack);
+        if (ours.length) taken.push(ours);
+        return ours.length ? applyStep(all, ours, goesBack) : all;
+      });
+      return taken.slice(0, 1);
+    };
+    const undo = back ? () => setHistory({ coin, future: [...retake(back, true), ...history.future], past: history.past.slice(0, -1) }) : null;
+    const redo = again ? () => setHistory({ coin, past: [...history.past, ...retake(again, false)], future: later }) : null;
     const setOpen = (next: boolean) => {
       if (!next) pick(null);
       setOpenState(next);
@@ -1129,21 +1138,32 @@ function useDrawings(page: boolean): ChartDrawingChoice | null {
   }, [page, coin, drawings, save, tool, picked, open, made]);
 }
 
+/** Whether the middle of what the screen shows of the plot is the plot itself, not the table or a page over it. */
+function plotInView(chart: Element | null | undefined): boolean {
+  if (!chart || chart.closest("[inert]")) return false;
+  const { top, bottom, left, width } = (chart.querySelector("[data-plot-stage]") ?? chart).getBoundingClientRect();
+  const from = Math.max(0, top), to = Math.min(window.innerHeight, bottom);
+  if (to <= from) return false;
+  const on = document.elementFromPoint?.(left + width / 2, (from + to) / 2);
+  return !on || chart.contains(on);
+}
+
 /** Turning a phone sideways gives the chart in view the whole screen, and turning it back returns to the page. */
 function useTurnToFull(page: boolean, { expanded, trigger, show }: Pick<ReturnType<typeof useFullscreenPanel>, "expanded" | "trigger" | "show">) {
   const byTurning = useRef(false);
   const turn = useEffectEvent((turned: boolean) => {
     if (!turned) {
       if (byTurning.current) show(false);
-      byTurning.current = false;
       return;
     }
-    const plot = trigger.current?.closest("[data-compact-chart]")?.getBoundingClientRect();
-    // A sheet, a card or the Buy form is in use: the phone turns, and nothing else.
-    if (expanded || !plot || plot.bottom <= 0 || plot.top >= window.innerHeight || document.querySelector("dialog[open], [role=dialog]")) return;
+    // A sheet, a card or the Buy form is in use, or a keyboard is out: the phone turns, and nothing else.
+    if (expanded || document.querySelector("dialog[open], [role=dialog]") || document.activeElement?.matches("input, textarea")) return;
+    if (!plotInView(trigger.current?.closest("[data-compact-chart]"))) return;
     byTurning.current = true;
     show(true);
   });
+  // Closed by hand, or opened by hand after it: the next turn back is not its own.
+  useEffect(() => { if (!expanded) byTurning.current = false; }, [expanded]);
   useEffect(() => page ? onPhoneTurn(turn) : undefined, [page]);
 }
 
@@ -1324,7 +1344,7 @@ type OverlayState = Readonly<{
 function useChartOverlays({ visible, setVisible, traders, dev, allVenues, size, own, following, keyLevels }: OverlayState): Overlays & Readonly<{ allVenues: boolean }> {
   const levels = useContext(LevelControls);
   const groups = levels?.groups;
-  const small = usePhoneLayout();
+  const small = useOnPhone();
   function reset() {
     setVisible(true);
     for (const layer of [traders, dev, groups?.smart, following]) layer?.toggle(false);
@@ -1367,7 +1387,7 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
   return <div className={styles.chart} data-compact-chart="" ref={chart}>
     <div className={styles.compactHead} data-coin-panel={tools === null ? undefined : tools ? "open" : "closed"} inert={tools === false} ref={controls}>{head}</div>
     <div className={styles.plotFrame}>
-      <div className={styles.plotStage} ref={plot} {...timing}>{children}<div className={styles.rowNote}>{notices}</div></div>
+      <div className={styles.plotStage} ref={plot} data-plot-stage="" {...timing}>{children}<div className={styles.rowNote}>{notices}</div></div>
     </div>
     {footer}
   </div>;
@@ -1500,7 +1520,7 @@ export function CompactChartLoading({ controls, external }: Readonly<{ controls:
     {thin ? <CandleSizeRow controls={controls} livePreset /> : !coinPage && <IntervalButtons controls={controls} />}
   </div>;
   return <CompactChartFrame head={!(coinPage && phone) && head} timing={{ "data-timing-state": "pending" }}
-    footer={coinPage && <>{phone && <PhoneChartRow controls={controls} livePreset />}<ChartRow active={controls.range} interval={controls.interval} external={external} scale={phone ? undefined : LOADING_SCALE} /></>}>
+    footer={coinPage && <>{phone && <PhoneChartRow controls={controls} livePreset />}<ChartRow below={phone} active={controls.range} interval={controls.interval} external={external} scale={phone ? undefined : LOADING_SCALE} /></>}>
     <CompactPlotLoading />
     {coinPage && <ChartPriceStatus className={styles.alertSlot} state="ready" />}
   </CompactChartFrame>;

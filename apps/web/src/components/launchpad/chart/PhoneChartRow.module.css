@@ -1,4 +1,5 @@
 /* Nine even steps across the phone, 44 px tall: six for the sizes and their arrow, three for the tools. */
 .row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); block-size: 2.75rem; padding-inline: .25rem; }
 .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-inline-size: 0; }
+:global([data-blast-ui]) .tools > button::after { inline-size: 100%; }
 :global([data-blast-ui]) .tools > button { --s: 2.75rem; inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; color: var(--ink-2); }

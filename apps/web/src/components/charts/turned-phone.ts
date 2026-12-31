@@ -9,7 +9,9 @@ function subscribe(onChange: () => void) {
   return () => query?.removeEventListener("change", onChange);
 }
 
-const turned = () => window.matchMedia?.(TURNED_PHONE_QUERY).matches ?? false;
+/** A tablet with its keyboard out leaves as little height, so the screen itself has to be a phone's. */
+const PHONE_SCREEN = 500;
+const turned = () => Math.min(window.screen.width, window.screen.height) <= PHONE_SCREEN && (window.matchMedia?.(TURNED_PHONE_QUERY).matches ?? false);
 
 export function useTurnedPhone(): boolean {
   return useSyncExternalStore(subscribe, turned, () => false);

@@ -10,11 +10,17 @@ const PLACED_MS = 500;
 export function drawingPointer() {
   let held = false;
   let placedAt = -Infinity;
+  let drop = () => {};
   return {
+    /** A second finger or a call broke the press off: the drawing goes back to where it was. */
+    breakOff() { if (held) drop(); held = false; },
+    onBreakOff(tell: () => void) { drop = tell; return () => { drop = () => {}; }; },
     /** A press begins, before the library finds what is under it: a hover can be stale once the wheel moved the plot. */
     press() { held = false; },
     hold() { held = true; },
     placed() { placedAt = performance.now(); },
+    /** Let go, and kept where it was put. */
+    release() { held = false; },
     holds: () => held,
     /** The press was on a drawing, or placed its last point. */
     busy: () => held || performance.now() - placedAt < PLACED_MS,

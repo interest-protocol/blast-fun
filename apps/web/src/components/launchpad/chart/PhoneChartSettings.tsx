@@ -76,6 +76,8 @@ function MainStep({ chartStyle, unit, scale, indicators, overlays, share, source
   const currency = useCoinPriceCurrency();
   const styleItems = CHART_STYLES.filter(({ id }) => ROW_STYLES.includes(id) || id === chartStyle.value)
     .sort((a, b) => rank(a.id) - rank(b.id)).map(({ id, label }) => ({ value: id, label: id === "hollow" ? "Hollow" : label }));
+  // "Auto" is also the way back from a price axis moved by hand, and so is pressing it again.
+  const fit = (picked: PriceScale) => { if (picked === "plain") scale.setAuto(true); };
   return <>
     <h3 className={styles.title}>Candles</h3>
     <Seg aria-label="Chart style" size="lg" className={styles.seg} items={styleItems} value={chartStyle.value} onValueChange={chartStyle.set} />
@@ -84,9 +86,8 @@ function MainStep({ chartStyle, unit, scale, indicators, overlays, share, source
       {unit && <Seg aria-label="Chart unit" size="lg" className={styles.seg} items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]} value={unit.value} onValueChange={unit.onChange} />}
       <Seg aria-label="Price scale" size="lg" className={styles.seg} items={SCALES} value={scale.value} onValueChange={(next: PriceScale) => {
         scale.set(next);
-        // "Auto" is also the way back from a price axis moved by hand.
-        if (next === "plain") scale.setAuto(true);
-      }} />
+        fit(next);
+      }} onRepick={fit} />
     </div>
     <div className={styles.rows}>
       {currency?.quoteType && <div className={styles.row}><CoinsIcon /><span>Currency</span><PriceCurrencySelect /></div>}

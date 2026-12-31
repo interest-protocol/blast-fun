@@ -70,6 +70,7 @@ export function bindChartTouch(
     event.stopPropagation();
     if (!pinching) {
       window.clearTimeout(lifted);
+      drawing?.breakOff();
       cancelChartTouch(container, fingers);
       swipe = null;
       clear();
@@ -127,7 +128,9 @@ export function bindChartTouch(
     }
     if (event.targetTouches.length) return;
     swipe = null;
-    lifted = window.setTimeout(clear);
+    if (event.type === "touchcancel") drawing?.breakOff();
+    // A finger lifted off the plot ends no drag in the library.
+    lifted = window.setTimeout(() => { drawing?.breakOff(); clear(); });
   };
   element.addEventListener("touchstart", touch, { passive: true });
   element.addEventListener("touchstart", beginPinch, { capture: true, passive: false });

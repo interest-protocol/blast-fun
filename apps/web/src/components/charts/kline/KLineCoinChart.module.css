@@ -81,6 +81,11 @@
   :global([data-coin-page]) .readoutStats > :last-child:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
 }
 
+/* Four precise caps on the narrowest phones: closer together, so the close is never cut. */
+@container (width < 22rem) {
+  :global([data-coin-page]) .readoutPrices { gap: 0 .25rem; letter-spacing: -.02em; }
+}
+
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */
 .latest {
   position: absolute;

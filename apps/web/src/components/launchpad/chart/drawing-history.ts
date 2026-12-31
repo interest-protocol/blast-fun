@@ -19,6 +19,12 @@ export function stepBetween(before: readonly ChartDrawing[], after: readonly Cha
 
 export const withStep = ({ past }: DrawingHistory, coin: string | null, step: DrawingStep): DrawingHistory => ({ coin, past: [...past, step].slice(-MOST_STEPS), future: [] });
 
+const same = (a: ChartDrawing | null, b: ChartDrawing | null) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** What of a change can still be made again, or taken `back`: a drawing another tab has moved or removed since stays as it is there. */
+export const stillOurs = (drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): DrawingStep =>
+  step.filter(({ id, before, after }) => same(drawings.find(drawing => drawing.id === id) ?? null, back ? after : before));
+
 /** The drawings with one change made again, or taken `back`. Only the ones it touched: another tab can have drawn since. */
 export function applyStep(drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): readonly ChartDrawing[] {
   const to = new Map(step.map(({ id, before, after }) => [id, back ? before : after]));

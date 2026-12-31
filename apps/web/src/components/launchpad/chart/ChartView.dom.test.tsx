@@ -1177,9 +1177,21 @@ test("turning a phone gives the chart in view the whole screen with its drawing 
     dialog.close = () => { if (dialog.open) { dialog.open = false; queueMicrotask(() => dialog.dispatchEvent(new Event("close"))); } };
     const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
     let top = 900;
-    frame.getBoundingClientRect = () => ({ top, bottom: top + 300, height: 300 }) as DOMRect;
+    frame.querySelector("[data-plot-stage]")!.getBoundingClientRect = () => ({ top, bottom: top + 300, left: 0, width: 300, height: 300 }) as DOMRect;
     await turn(true);
     assert.equal(dialog.open, false, "a chart scrolled out of sight stays");
+    await turn(false);
+    top = 100;
+    let over: Element = document.body;
+    document.elementFromPoint = () => over;
+    await turn(true);
+    assert.equal(dialog.open, false, "a chart under the open table stays");
+    over = frame;
+    await turn(false);
+    container.setAttribute("inert", "");
+    await turn(true);
+    assert.equal(dialog.open, false, "a loading picture stays");
+    container.removeAttribute("inert");
     await turn(false);
     top = 100;
     const card = document.body.appendChild(Object.assign(document.createElement("div"), { role: "dialog" }));
@@ -1205,8 +1217,15 @@ test("turning a phone gives the chart in view the whole screen with its drawing 
     await turn(true);
     await turn(false);
     assert.equal(dialog.open, true, "one opened by hand stays");
+    await pressIn(container, "Exit full screen");
+    await turn(true);
+    await pressIn(container, "Exit full screen");
+    await pressIn(container, "Full screen");
+    await turn(false);
+    assert.equal(dialog.open, true, "also when turning had opened the one before it");
     assert.equal(!!dialog.querySelector("[data-phone-draw]"), false, "the tools were put away");
   } finally {
+    Reflect.deleteProperty(document, "elementFromPoint");
     await act(async () => root.unmount());
     container.remove();
   }
