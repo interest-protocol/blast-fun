@@ -3,13 +3,14 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, socialPricesPath, socialPricesResponseSchema, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/web/contracts/prices.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
+import { HOME_WINDOW_MS } from "@blast/core/web/contracts/home.ts";
 
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { priceCoversHeader, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
-import { statsAfterRead, streamedMove, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { outrunsFrame, statsAfterRead, streamedMove, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { marketRetryDelay, readMarketWithCooldown, retryMarketRead } from "#web/components/social/coin-home/market-refresh.ts";
@@ -53,9 +54,19 @@ export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecima
   return prices.usd ? { usd: prices.price(read.price), close: read, asOfMs } : null;
 }
 
-/** Whether the live close is at least as new as the read. */
-function leads({ close, asOfMs }: LiveUsd, { asOf, clockMs, price }: OpensRead): boolean {
-  return close.provenance.checkpoint === null ? asOfMs >= (price?.price_as_of_ms ?? clockMs) : priceCoversHeader(close, asOf.checkpoint);
+/** Whether the live close is at least as new as an answer of `checkpoint`, whose price is of `priceAsOfMs`. */
+function covers({ close, asOfMs }: LiveUsd, checkpoint: number | null, priceAsOfMs: number): boolean {
+  return close.provenance.checkpoint === null ? asOfMs >= priceAsOfMs : priceCoversHeader(close, checkpoint);
+}
+const leads = (live: LiveUsd, { asOf, clockMs, price }: OpensRead) => covers(live, asOf.checkpoint, price?.price_as_of_ms ?? clockMs);
+
+/** The page's own hour, for tiles whose read has none: its move, the price the hour opened at, and what the move was measured at. `serves`: whether that opening price is good for a price of then. */
+export type HourMove = Readonly<{ bps: number | null; open: string | null; checkpoint: number | null; priceAsOfMs: number | null; serves: (priceAsOf?: number) => boolean }>;
+
+/** That hour at the price now. Its own move ends with the price it was measured at: a newer one is measured from the exact opening price, or has no move. */
+function hourAt(hour: HourMove | undefined, live: LiveUsd | null): number | null | undefined {
+  if (!hour || !live || !covers(live, hour.checkpoint, hour.priceAsOfMs ?? 0)) return hour?.bps;
+  return hour.serves(live.asOfMs) ? changeBps(live.usd, hour.open) : null;
 }
 
 /**
@@ -77,6 +88,13 @@ function useFirstPrice(coinType: string | null, decimals: number | null | undefi
   return perAtom && decimals != null ? (perAtom * 10 ** decimals).toFixed(FIRST_PRICE_DIGITS) : null;
 }
 
+/** The stream's 5m move, for as long as its window: held after a trade that its message does not count yet. */
+function fiveMinutes(stats: LiveCoinStats | null, live: LiveUsd | null, now: number | null): number | null | undefined {
+  const move = streamedMove(stats, stats?.windows["5m"].changeBps, null, Math.max(now ?? 0, live?.asOfMs ?? 0), HOME_WINDOW_MS["5m"]);
+  if (move === null || !live) return move;
+  return outrunsFrame(stats!, live.close) ? undefined : streamedMove(stats, move, live.close, now, HOME_WINDOW_MS["5m"]);
+}
+
 /** Past the longest time between two of their reads (`moveChipPoll`), so that the tiles never go empty in between: 144 s, and up to 45 s that an answer waits in a cache. The page's own day (`lastDay`) and a stream frame newer than the read serve as long, or the tiles would go back to the read. */
 export const TILE_OPENS_MS = 240_000;
 
@@ -93,11 +111,11 @@ function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | nul
  * A coin's move over each period under its chart, the same for a curve, a graduated sale and a listed coin.
  * `day` is the header's 24h move, so the two never disagree. Once the header's time is over, `lastDay` is that move for as
  * long as these tiles serve, and `leadingDay` picks between it and their own read. A stream frame newer than the read leads it, and `hour` is
- * the page's own 1h move, for a read that does not serve. "All" compares with the price the chart opens at.
+ * the page's own hour (`hourAt`), for a read without one that serves. "All" compares with the price the chart opens at.
  * A move is undefined while it is read, and null when it could not be.
  */
 export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDay, hour, stats, live, launchedMs }: Readonly<{
-  coinType: string | null; decimals: number | null | undefined; enabled?: boolean; day: number | null | undefined; lastDay?: DayMove; hour?: number | null;
+  coinType: string | null; decimals: number | null | undefined; enabled?: boolean; day: number | null | undefined; lastDay?: DayMove; hour?: HourMove;
   stats: LiveCoinStats | null; live: LiveUsd | null; launchedMs?: number | null;
 }>): CoinReturns {
   const openedAt = useCoinOpenedAt();
@@ -117,12 +135,13 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
     price: (live && leads(live, data) && live.close.provenance.checkpoint) || data.asOf.checkpoint,
   };
   const known: Partial<Record<PriceOpenWindow, number | null>> = {
-    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hour, "6h": sent("6h"), "24h": day ?? leadingDay(lastDay, ownDay)?.bps,
+    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hourAt(hour, live), "6h": sent("6h"), "24h": day ?? leadingDay(lastDay, ownDay)?.bps,
   };
   const missing = reading ? undefined : null;
   // The last read says which periods began before the coin had a price, even once a refresh fails; before any read, its launch does.
   const early = (window: PriceOpenWindow) => lastOpens ? lastOpens[window] === null : launchedMs != null && openedAt - launchedMs < PRICE_WINDOW_MS[window];
   return {
+    "5m": fiveMinutes(stats, live, clock),
     ...Object.fromEntries(PRICE_OPEN_WINDOWS.map((window) => [window, known[window] ?? move(opens?.[window]) ?? missing])),
     all: move(first) ?? (first === undefined ? undefined : missing),
     // A young coin's header shows its move since launch, which is no 1D.

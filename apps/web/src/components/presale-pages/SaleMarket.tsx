@@ -23,7 +23,7 @@ import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
 import type { DayMove } from "#web/components/social/prices/day-move.ts";
-import { liveUsdPrice, TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
+import { liveUsdPrice, TILE_OPENS_MS, useCoinReturns, type HourMove } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
@@ -349,7 +349,7 @@ function PoolOverview({ claim, facts, inHeader, timing, tradeId }: Readonly<{
 }
 
 /** The moves and trades by window of a coin that graduated from a sale. Others can open pools for it that Blast does not follow. */
-function SaleFlow(known: Readonly<{ stats: LiveCoinStats | null; quote: string; activity: HomeCoin["activity"] | undefined; waiting: boolean }>) {
+function SaleFlow(known: Readonly<{ stats: LiveCoinStats | null; quote: string; activity: HomeCoin["activity"] | undefined; swaps: HomeCoin["dex_swaps"]; waiting: boolean }>) {
   return <CoinFlow tracked model={useCoinFlow(known)} />;
 }
 
@@ -449,7 +449,7 @@ export function SaleMarketView({
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   if (header && chart) return chart({ note, move: dayMove(market), stats: latest }, { ...header, overview, activity: activity?.(holders), facts: poolFacts,
-    flow: <SaleFlow stats={latest} activity={coin?.activity} waiting={joining || loading} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
+    flow: <SaleFlow stats={latest} activity={coin?.activity} swaps={coin?.dex_swaps} waiting={joining || loading} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market), stats: latest }) : note}
@@ -691,7 +691,7 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
  * from before that day is not measured against it: the read's own move stands.
  * `change` is undefined while a move is still on its way (the rate is read, or a day's move waits for the
  * first price, or for a read whose day open still serves), so its slot is held unseen; null when there is none (no
- * day's move, or a zero day open). `current` says whether the read still serves for no price in particular.
+ * day's move, or a zero day open). `hour` is the read's own while it serves.
  */
 function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceMove | null | undefined) {
   const currency = useCoinPriceCurrency();
@@ -705,7 +705,6 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const dollars = poolPrices(market.decimals, market.quote.decimals, currency?.rate);
   const now = useServingClock(true);
   const serves = (priceAsOf?: number | null, forMs?: number) => dayOpenServes({ until: market.windows["24h"].to_ms + OPENS_SERVE_MS, priceAsOf, readAt: readAsOf(readAt, market.as_of), now, forMs });
-  const current = serves();
   const measured = serves(live?.provenance.timestampMs);
   const priceMove = last != null && dollars.usd ? moveOfTheDay(market.windows["24h"], dollars.price(last), live) : null;
   const usd = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, currency, live);
@@ -715,7 +714,13 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const change = presaleChange(market, measured ? lastMove : undefined, last, prices.usd, cap, waiting);
   // The headline keeps the last price's room, out of sight, when a price ends: the market read's own move is the tile's then.
   const day = measured ? (live ? lastMove : move)?.bps : undefined;
-  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, current, day, usd, lastDay: saleLastDay(market, move, priceMove, live, usd !== null, serves) };
+  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, hour: saleHour(market, serves), day, usd, lastDay: saleLastDay(market, move, priceMove, live, usd !== null, serves) };
+}
+
+/** The market read's own hour, while it serves. */
+function saleHour(market: HomeCoinMarket, serves: HourMove["serves"]): HourMove | undefined {
+  const { change_bps: bps, open_usd: open } = market.windows["1h"];
+  return serves() ? { bps, open, checkpoint: market.as_of.checkpoint, priceAsOfMs: market.price_as_of_ms, serves } : undefined;
 }
 
 /** The move from the exact price the day opened at. A price from before that day has none: the market read's own stands. */
@@ -751,7 +756,7 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, stats = null,
   market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; stats?: LiveCoinStats | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, readAt, move);
-  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.current ? market.windows["1h"].change_bps : null, stats, live: headline.usd, launchedMs });
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.hour, stats, live: headline.usd, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;

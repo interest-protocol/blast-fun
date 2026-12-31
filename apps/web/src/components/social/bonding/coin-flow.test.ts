@@ -217,6 +217,24 @@ test("the day is of the later answer, and the shorter windows are the message's"
   assert.equal(flow({ activity, quiet: { checkpoint: 1, atMs: NOW } })["24h"]!.trades?.buys, 0);
 });
 
+// Reviewed at bb56e7329: the last trade left the day, and the older message's net stood over Home's newer answer that there was none.
+test("a newer answer of Home that nobody traded the day ends an older message's net", () => {
+  const none = activityOf({ bought: [], sold: [], latest_ms: null });
+  const stats = message(LISTED, { timestamp_ms: NOW - 5 * MINUTE });
+  const swaps = { ...DAY, count: 0, sides: { buys: 0, sells: 0 }, to_ms: NOW - 2 * MINUTE };
+  const day = (known: Parameters<typeof flow>[0]) => { const { asOf, dollars, trades } = flow({ activity: none, ...known })["24h"]!; return [asOf, dollars?.net?.text, trades]; };
+  const stood = [clock(NOW - 5 * MINUTE), "Net +$99", { buys: 9, sells: 2 }];
+  const empty = (at: number) => [clock(at), "Net $0", { buys: 0, sells: 0 }];
+  assert.deepEqual(day({ stats, onCurve: true }), empty(NOW - MINUTE));
+  assert.deepEqual(day({ stats, swaps }), empty(swaps.to_ms), "a graduated launch, as of the older of Home's two counts");
+  assert.deepEqual(day({ stats, day: swaps }), empty(swaps.to_ms), "a listed coin");
+  // Home's activity can lack a DEX's trades, so alone it proves nothing off the curve.
+  for (const known of [{}, { swaps: { ...swaps, count: null } }, { swaps: DAY }, { swaps: { ...swaps, to_ms: NOW - 6 * MINUTE } }]) assert.deepEqual(day({ stats, ...known }), stood);
+  assert.deepEqual(day({ stats, onCurve: true, activity: activityOf({ bought: [], sold: [], to_ms: NOW - 6 * MINUTE }) }), stood, "an earlier read of Home");
+  assert.equal(day({ stats, onCurve: true, activity: activityOf({ bought: [paid(null)], sold: [] }) })[1], "Net +$99", "a trade without a price is a trade");
+  assert.deepEqual(flow({ activity: none, day: swaps }), { "24h": { trades: { buys: 0, sells: 0 }, asOf: clock(swaps.to_ms) } }, "a listed coin without a message has its day alone");
+});
+
 test("Home's day has a net only with a price on every trade, and is not used without a dollar", () => {
   // Reviewed at 22b0ad39f: $10 bought, some of it without a price, and $15 sold said "Net −$5".
   for (const [over, texts] of [

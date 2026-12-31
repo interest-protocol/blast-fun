@@ -3,8 +3,8 @@ import { formatChange } from "./price-change.ts";
 
 /** Price windows returned by the market data service. */
 export const RETURN_WINDOWS = ["1h", "6h", "24h", "7d", "30d", "all"] as const;
-/** `before`: the periods that began before the coin had a price, which are left out. */
-export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number], number | null>> & { before?: readonly (typeof RETURN_WINDOWS)[number][] }>;
+/** `before`: the periods that began before the coin had a price, which are left out. Only the block of buys and sells has "5m". */
+export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number] | "5m", number | null>> & { before?: readonly (typeof RETURN_WINDOWS)[number][] }>;
 
 /** An undefined reading is on its way and has no figure. A null one shows a dash. Both keep the shortcut usable. */
 export const CoinPageRanges = createContext<CoinReturns | null>(null);

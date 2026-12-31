@@ -126,6 +126,14 @@ for (const frame of ["phone", "desktop"] as const) {
     await block.getByRole("group", { name: "Window" }).waitFor();
     assert.match((await block.innerText()).replaceAll(/\s+/g, " "), / Bought \$\S+ Net \S+ as of \S+ Sold \$\S+$/, "the day keeps its names when the server's count comes");
     assert.deepEqual(await block.boundingBox(), box, "the server's count fills the places that were held");
+    // Reviewed at bb56e7329: after a trade the message does not count yet, the 5m move stood at the price from before it.
+    const five = block.getByRole("button", { name: /^5m/ }).locator("[data-direction]");
+    await five.waitFor();
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "300", trader: wallet(4), move: 0.9, counted: false });
+    await five.waitFor({ state: "detached" });
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "300", trader: wallet(5), move: 0.9 });
+    await five.waitFor();
+    assert.deepEqual(await block.boundingBox(), box, "its place is held meanwhile");
   });
 }
 

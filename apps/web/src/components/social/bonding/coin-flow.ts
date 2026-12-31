@@ -112,12 +112,29 @@ export function quietDay(read: CoinPage["coin"]): QuietDay | null {
 
 const NO_TRADES: LiveWindow = { buyers: null, sellers: null, buys: 0, sells: 0, trades: 0, volumeUsd: null, boughtUsd: "0", soldUsd: "0", ownRates: true, unpriced: 0, changeBps: null };
 /** A day without a trade is four windows without one. */
-const quietWindows = ({ atMs }: QuietDay): Counted => ({ windows: { "5m": NO_TRADES, "1h": NO_TRADES, "6h": NO_TRADES, "24h": NO_TRADES }, asOfMs: atMs });
+const quietWindows = ({ atMs }: Pick<QuietDay, "atMs">): Counted => ({ windows: { "5m": NO_TRADES, "1h": NO_TRADES, "6h": NO_TRADES, "24h": NO_TRADES }, asOfMs: atMs });
 
 const hasWindows = (stats: LiveCoinStats | null): stats is LiveCoinStats => stats !== null && FLOW_WINDOWS.some((window) => stats.windows[window].buys !== null);
 
-/** The answer the four windows are of: the message, or a launch's own newer answer that its day was empty, for which no message comes. */
-function newestWindows({ stats, quiet }: Pick<Known, "stats" | "quiet">): Counted | null {
+/**
+ * Home's answer that nobody traded the coin in its last day: no message comes when the last trade leaves the day. Home's
+ * activity has the curve's trades and may lack a DEX's, so off the curve its own count of those has to say none as well.
+ */
+function homeQuiet({ activity, day, swaps = day, onCurve }: Pick<Known, "activity" | "day" | "swaps" | "onCurve">): Counted | null {
+  if (activity?.window !== "24h" || activity.scope !== "pool" || activity.bought.length + activity.sold.length > 0) return null;
+  if (onCurve) return quietWindows({ atMs: activity.to_ms });
+  return swaps?.count === 0 ? quietWindows({ atMs: Math.min(activity.to_ms, swaps.to_ms) }) : null;
+}
+
+/** The answer the four windows are of: the message, or a newer one that the day was empty, for which no message comes. A listed coin's block waits for a message (`useListedFlowPlace`). */
+function newestWindows(known: Known): Counted | null {
+  const own = ownWindows(known);
+  const home = own || !known.day ? homeQuiet(known) : null;
+  return home && home.asOfMs > (own?.asOfMs ?? 0) ? home : own;
+}
+
+/** The message, or a launch's own newer answer that its day was empty. */
+function ownWindows({ stats, quiet }: Pick<Known, "stats" | "quiet">): Counted | null {
   if (hasWindows(stats) && stats.checkpoint >= (quiet?.checkpoint ?? 0)) return stats;
   return quiet ? quietWindows(quiet) : null;
 }
@@ -141,6 +158,8 @@ type Known = Readonly<{
   activity?: HomeCoin["activity"];
   /** The DEXes' own count of a listed coin's day: it stands alone, and only while no message has windows. */
   day?: HomeCoin["dex_swaps"];
+  /** The same count of a launch, whose block shows the day in dollars alone: only for whether nobody traded it. */
+  swaps?: HomeCoin["dex_swaps"];
   /** The coin trades on its curve alone, so the wallets of a message are all of the coin's. */
   onCurve?: boolean;
   /** A launch's own answer that its last day had no trade. */
@@ -150,8 +169,9 @@ type Known = Readonly<{
 }>;
 
 /** The windows to draw. */
-export function flowOf({ stats, quote, activity, day, onCurve = false, quiet, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
-  const counted = newestWindows({ stats, quiet });
+export function flowOf({ now, ...known }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
+  const { quote, activity, day, onCurve = false, waiting = false } = known;
+  const counted = newestWindows(known);
   const home = now === null ? null : pricedDay(activity, now);
   if (counted && now !== null) {
     const sent = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, onCurve, now, quote)])) as Record<FlowWindow, FlowReading>;
