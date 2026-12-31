@@ -22,7 +22,9 @@ async function change(names: readonly string[], work: () => Promise<boolean>): P
   try {
     return await work();
   } finally {
-    taken.set(new Set([...taken.get()].filter((name) => !names.includes(name))));
+    const left = new Set(taken.get());
+    names.forEach((name) => left.delete(name));
+    taken.set(left);
   }
 }
 

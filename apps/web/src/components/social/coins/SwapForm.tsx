@@ -249,6 +249,7 @@ const pressTerms = (active: boolean, form: string | null, last: LastTrade | null
 const pressedOn = (form: string | null, { terms }: Press) => form !== null && terms.startsWith(JSON.stringify([form]).slice(0, -1));
 
 /** The trade a dropped press was about, as `form` names it. */
+// react-doctor-disable-next-line react-doctor/no-unsafe-json-parse -- pressTerms wrote these terms on this page
 const pressForm = ({ terms }: Press): string | null => (JSON.parse(terms) as [string | null, unknown])[0];
 
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
