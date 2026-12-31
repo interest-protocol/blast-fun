@@ -8,11 +8,13 @@ import { autocommitReader, withTransaction } from "@blast/core/modules/database/
 import { createAdminPromotionsRoute } from "@blast/server/modules/social/promotions/admin-route.ts";
 import { PROMOTION_DEFAULT_PRICE_MIST, PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
 
+import { settleUnansweredPayments } from "./settle-unanswered.ts";
 import {
   claimPromotionSpot,
   extendPromotionHold,
   holdPromotion,
   holdsAvailable,
+  markPromotionRefunded,
   pullPromotion,
   readBuyerPromotions,
   readLivePromotions,
@@ -413,6 +415,69 @@ test("promoted coins: a hold that lapsed with a payment on its way never makes w
     await web.query("UPDATE presale_sponsor_reservations SET state = 'submitted', effects_status = NULL, gas_used = NULL WHERE id = $1::uuid", [id]);
     const fresh = await claim(muchLater);
     assert.ok(fresh.status === "held" && fresh.created, "a payment that never reached Sui does not block the coin for ever");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+test("promoted coins: a refunded payment never becomes a day, and its buyer can buy again", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "promotions-refund-test");
+  const run = <Result>(operation: (orders: PromotedOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-promoted")), { label: "promotions-refund-test" });
+  const price = { amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 24 };
+  const route = createAdminPromotionsRoute(() => web);
+  const refund = (id: string, note = "25 SUI, sent by Jose") => route(new Request("https://blast.test/api/admin/promotions", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "refunded", promotion_id: id, note }),
+  }));
+  try {
+    const now = new Date();
+    const hold = (coinKey: string) => run((orders) => holdPromotion(orders, { coinKey, buyer: BUYER, ...price, now }));
+    const [lost, unpaid, running] = [await hold(CURVE), await hold(`0x${"e5".repeat(32)}`), await hold(COIN_TYPE)];
+    for (const { promotion_id: id } of [lost, unpaid]) await run((orders) => releasePromotionHold(orders, id, now));
+    for (const [{ promotion_id: id }, digest] of [[lost, DIGEST], [running, SECOND_DIGEST]] as const) {
+      await web.query(
+        `INSERT INTO presale_sponsor_reservations
+           (id, privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, effects_status, gas_used)
+         VALUES ($1::uuid, 'did:privy:promotions-refund', $2, NULL, 'promote', 1000, now(), now(), 'executed', '\\x00'::bytea, $3, 'success', 1000)`,
+        [id, BUYER, digest],
+      );
+    }
+    const settle = (id: string, digest: string, spots = 4) => run((orders) => settlePromotion(orders, { id, digest, spots, now }));
+    assert.equal((await settle(running.promotion_id, SECOND_DIGEST)).status, "paid");
+    assert.equal((await settle(lost.promotion_id, DIGEST, 0)).status, "no_spot");
+
+    assert.equal((await refund(unpaid.promotion_id)).status, 400, "nobody paid for it");
+    assert.equal((await refund(running.promotion_id)).status, 400, "its day is running");
+    assert.equal((await refund(lost.promotion_id, " ")).status, 400, "a refund says how");
+    assert.equal((await refund(lost.promotion_id)).status, 200);
+    assert.equal((await refund(lost.promotion_id)).status, 400, "money goes back once");
+    assert.equal(await run((orders) => markPromotionRefunded(orders, { id: lost.promotion_id, note: "again", now })), null);
+
+    // Every way a payment turns into a day, with spots free: the buyer's own ask, and the job that settles payments.
+    assert.equal((await settle(lost.promotion_id, DIGEST)).status, "unchanged");
+    await settleUnansweredPayments({ pool: web, clock: () => new Date(now.getTime() + 60_000), spots: () => 4, ask: () => assert.fail("Sui already answered") });
+    assert.equal((await run((orders) => readPromotion(orders, lost.promotion_id)))?.state, "expired");
+    // An API from before this column does not look at it; the database refuses for it.
+    await assert.rejects(web.query(
+      `UPDATE mission_control_promoted_coin SET state = 'paid', digest = $2, started_at = now(), ends_at = now() + interval '1 day' WHERE id = $1::uuid`,
+      [lost.promotion_id, DIGEST],
+    ), /mission_control_promoted_coin_refund_closed/);
+
+    const { orders } = await (await route(new Request("https://blast.test/api/admin/promotions"))).json() as Readonly<{
+      orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; refunded_at: string | null; refund_note: string | null }>>;
+    }>;
+    const listed = orders.find((order) => order.promotion_id === lost.promotion_id);
+    assert.deepEqual([listed?.owes_attention, listed?.refund_note], [false, "25 SUI, sent by Jose"]);
+    assert.ok(listed?.refunded_at);
+
+    assert.equal(await run((orders) => readOwnLapsedOrder(orders, { coinKey: CURVE, buyer: BUYER })), null, "nothing of theirs is waiting");
+    const again = await run((orders) => claimPromotionSpot(orders, { coinKey: CURVE, buyer: BUYER, ...price, spots: 4, shownEndMs: null, now }));
+    assert.equal(again.status === "held" && again.created, true, "their next boost is a new sale");
   } finally {
     await web.end();
     await database.drop();

@@ -30,7 +30,7 @@ async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[
     pool,
     "launchpad-promoted",
     `SELECT r.id::text AS id, r.intent, r.digest, r.tx_bytes, r.expires_at, r.state = 'executed' AS landed
-       FROM (SELECT id FROM mission_control_promoted_coin WHERE state IN ('held', 'expired')
+       FROM (SELECT id FROM mission_control_promoted_coin WHERE state IN ('held', 'expired') AND refunded_at IS NULL
              UNION ALL
              SELECT id FROM mission_control_coin_name WHERE state IN ('held', 'expired') AND refunded_at IS NULL) o
        JOIN presale_sponsor_reservations r ON r.id = o.id

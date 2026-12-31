@@ -320,7 +320,7 @@ async function lastOrderMayBePaid(orders: PromotedOrders, request: Readonly<{ co
   const { rows } = await orders.read(
     `SELECT 1
        FROM (SELECT id FROM mission_control_promoted_coin
-              WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired'
+              WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired' AND refunded_at IS NULL
               ORDER BY created_at DESC LIMIT 1) last
        JOIN presale_sponsor_reservations r ON r.id = last.id AND r.intent = 'promote'
       WHERE (r.state IN ('submitted', 'unconfirmed') AND r.expires_at > $3::timestamptz)
@@ -422,7 +422,7 @@ export async function settlePromotion(
 /**
  * What the write means. Nothing written and the order still waiting is a full
  * board: money we hold with no day to show for it, which the operator list
- * flags. Anything else -- already a day, pulled, gone -- is unchanged.
+ * flags. Anything else -- already a day, pulled, refunded, gone -- is unchanged.
  */
 async function settled(
   orders: PromotedOrders,
@@ -433,7 +433,9 @@ async function settled(
   if (row) return { status: "paid", order: promotionRecordOf(row) };
   const current = await readPromotion(orders, request.id);
   if (current?.state === "paid" && current.digest === request.digest) return { status: "paid", order: current };
-  return current?.state === "expired" || current?.state === "held" ? { status: "no_spot" } : { status: "unchanged" };
+  if (current?.state !== "expired" && current?.state !== "held") return { status: "unchanged" };
+  const { rows: refunded } = await orders.read("SELECT 1 FROM mission_control_promoted_coin WHERE id = $1::uuid AND refunded_at IS NOT NULL", [request.id]);
+  return { status: refunded.length > 0 ? "unchanged" : "no_spot" };
 }
 
 function settleUpdate(
@@ -455,7 +457,7 @@ function settleUpdate(
           WHERE mine.id = $1::uuid
           GROUP BY mine.coin_key
        ) next
-      WHERE id = $1::uuid AND state IN ('held', 'expired')
+      WHERE id = $1::uuid AND state IN ('held', 'expired') AND refunded_at IS NULL
         AND (
           state = 'held'
           -- A lapsed order is revived only into a spot that is free, because a
@@ -533,7 +535,7 @@ export function owedAction(verdict: SettleVerdict): "sell" | "settle" | "show" {
  * twice for one day. So the buy path looks for this first, and revives the day
  * they have already paid for instead of charging again.
  *
- * Only `expired` rows: a live hold of theirs is already returned by
+ * Only `expired` rows nobody refunded: a live hold of theirs is already returned by
  * `readPromotionOpening`, and a paid day refuses the sale by the coin being
  * taken.
  */
@@ -544,7 +546,7 @@ export async function readOwnLapsedOrder(
   const { rows } = await orders.read<OrderRow>(
     `SELECT ${COLUMNS}
        FROM mission_control_promoted_coin
-      WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired'
+      WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired' AND refunded_at IS NULL
       ORDER BY created_at DESC
       LIMIT 1`,
     [request.coinKey, request.buyer],
@@ -595,4 +597,30 @@ export async function pullPromotion(
   );
   const row = rows.find(({ id }) => id === request.id);
   return row ? promotionRecordOf(row) : null;
+}
+
+/**
+ * An operator closing a paid order that never got its day, to send its money
+ * back by hand. Under the claim's lock, so it is either a day or refunded, never
+ * both. It stays `expired`, so no payment revives it and its buyer can buy again.
+ * Null when nothing is owed for it: it has its day, was refunded already, or its
+ * payment is not known to have landed.
+ */
+export async function markPromotionRefunded(
+  orders: PromotedOrders,
+  request: Readonly<{ id: string; note: string; now: Date }>,
+): Promise<PromotionRecord | null> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [PROMOTION_CLAIM_LOCK.toString()]);
+  await sweepPromotions(orders, request.now);
+  const { rows } = await orders.write<OrderRow>(
+    "mission_control_promoted_coin",
+    `UPDATE mission_control_promoted_coin
+        SET refunded_at = $3::timestamptz, refund_note = $2, updated_at = $3::timestamptz
+      WHERE id = $1::uuid AND state = 'expired' AND refunded_at IS NULL
+        AND EXISTS (SELECT 1 FROM presale_sponsor_reservations r
+                     WHERE r.id = $1::uuid AND r.intent = 'promote' AND r.state = 'executed' AND r.effects_status = 'success')
+      RETURNING ${COLUMNS}`,
+    [request.id, request.note, request.now],
+  );
+  return rows[0] ? promotionRecordOf(rows[0]) : null;
 }

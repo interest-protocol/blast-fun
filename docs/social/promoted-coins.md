@@ -28,10 +28,16 @@ The buyer reads the reason. It leaves the lists within about half a minute.
 
 No route moves money out of the treasury. An operator sends every refund.
 
-`GET /api/admin/promotions` lists orders that were paid but never got a day as `owed`,
-first. The usual cause is that every spot was taken when the payment settled. **Refund only
-an order more than two days old.** For a day after the payment's time, a job still tries to
-give it the first free spot, so an earlier refund can pay the buyer twice.
+`GET /api/admin/promotions` lists orders that were paid but never got a day first, with
+`owes_attention: true`. The usual cause is that every spot was taken when the payment
+settled.
+
+**Close the order first, then send the money.** `POST` `{ "action": "refunded",
+"promotion_id": …, "note": … }` to the same address. If the answer is an error, send
+nothing and read the list again: the order got its day, or `refunded_at` and `refund_note`
+say it was closed before. A closed order never becomes a boost, and its buyer can buy
+again. One left open can still get a free spot for a day after its payment, and at any
+time if its buyer comes back.
 
 ## A payment nobody can confirm
 
@@ -51,4 +57,5 @@ The buyer's next try then gives them what they paid for, or sells it to them.
 ## Roll back
 
 Unset `BLAST_PROMOTION_TREASURY` before you roll the API back, so that an older server sells
-nothing.
+nothing. While a refund is less than a day old, the older server's job that settles payments
+may log an error each minute: the database refuses to turn that order into a boost.
