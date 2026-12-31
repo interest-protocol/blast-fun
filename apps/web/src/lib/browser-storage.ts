@@ -36,6 +36,15 @@ export function removeBrowserStorage(scope: StorageScope, key: string): void {
   }
 }
 
+const ROOM_KEY = "blast:room";
+/** Whether so many more characters fit. A browser that denies its storage keeps nothing at all, so there it is no question of room. */
+export function browserHasRoom(characters: number): boolean {
+  if (!browserStorage("local")) return true;
+  const fits = writeBrowserStorage("local", ROOM_KEY, "0".repeat(Math.max(0, characters - ROOM_KEY.length)));
+  removeBrowserStorage("local", ROOM_KEY);
+  return fits;
+}
+
 /**
  * Lists kept in this browser, by key. While it refuses to store one, this page still knows it. `smaller`: an item
  * without the parts it can do without. A list that does not fit is kept with those; what other lists hold stays as it is.

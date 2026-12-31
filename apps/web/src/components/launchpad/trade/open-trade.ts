@@ -62,18 +62,23 @@ function isOpenTrade(value: unknown): value is OpenTrade {
   return typeof digest === "string" && (side === "buy" || side === "sell") && typeof atMs === "number" && typeof untilMs === "number";
 }
 
+type NewOpenTrade = Omit<OpenTrade, "atMs" | "untilMs"> & Readonly<{ sponsored: boolean }>;
+const openTradeOf = ({ sponsored, ...sent }: NewOpenTrade, atMs: number): OpenTrade => ({ ...sent, objects: sent.objects?.slice(-1), atMs, untilMs: lastMoment(atMs, sponsored) });
+
 /**
  * Written before the trade is sent, so a reload or another tab knows of it. Kept small, because every open trade shares
  * one storage with older tabs: of `objects` only the last, the coin that pays the gas. The wallet's next transaction uses
  * that one up, and one is proof enough.
  */
-export function keepOpenTrade(place: Place, { sponsored, ...sent }: Omit<OpenTrade, "atMs" | "untilMs"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
+export function keepOpenTrade(place: Place, sent: NewOpenTrade, atMs = Date.now()): void {
   attended.add(sent.digest);
   onTime.add(sent.digest);
   const others = openTrades(place).filter(({ digest }) => digest !== sent.digest);
-  kept.write(keyOf(place), [...others, { ...sent, objects: sent.objects?.slice(-1), atMs, untilMs: lastMoment(atMs, sponsored) }]);
+  kept.write(keyOf(place), [...others, openTradeOf(sent, atMs)]);
   changed();
 }
+/** The characters `keepOpenTrade` writes at most. */
+export const openTradeSize = (place: Place, sent: NewOpenTrade, atMs: number): number => keyOf(place).length + JSON.stringify([openTradeOf(sent, atMs)]).length;
 
 /** Its form still waits, and longer than a trade takes: the coin's other forms hear of it. */
 export function lateOpenTrade(digest: string): void {

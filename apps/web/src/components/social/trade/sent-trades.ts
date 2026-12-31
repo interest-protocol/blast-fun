@@ -1,7 +1,7 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade, lateOpenTrade, type Bounds, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
-import { browserLists } from "#web/lib/browser-storage.ts";
+import { dropOpenTrade, keepOpenTrade, lateOpenTrade, openTradeSize, type Bounds, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
+import { browserHasRoom, browserLists } from "#web/lib/browser-storage.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
 export type SentTrade = Readonly<{
@@ -68,15 +68,28 @@ export function leavePress(key: string): void {
   if (digest) lateOpenTrade(digest);
 }
 
+/** What the forms of its coins keep of it. What proves that a trade can never run is in the wallet's record. That one is read for days only, and a trade the wallet pays for may have no end, so the forms keep its proof too. */
+function formRecords(wallet: string, sent: SentTrade) {
+  const { digest, sponsored, objects, lastEpoch } = sent;
+  const proof = sponsored ? {} : { objects, lastEpoch };
+  return placesOf(wallet, sent).map(({ place, side }) => ({ place, trade: { digest, side, sponsored, ...proof, tapped: true } }));
+}
+
+/**
+ * Whether the browser has room for all that `saveSentTrade` writes. With less, a sale of several coins could be known
+ * after a reload for some of them only.
+ */
+export const roomForSentTrade = (wallet: string, sent: SentTrade): boolean => browserHasRoom(
+  formRecords(wallet, sent).reduce((sum, { place, trade }) => sum + openTradeSize(place, trade, sent.sentAt), (prefix + wallet + JSON.stringify([sent])).length),
+);
+
 /** Written before it is sent. */
 export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): void {
-  const { digest, sentAt, sponsored, objects, lastEpoch } = sent;
+  const { digest, sentAt } = sent;
   if (press) pressed.set(press, digest);
   followed.add(digest);
-  // The coins' forms first, for a storage that is nearly full. What proves that a trade can never run is in the wallet's
-  // record. That one is read for days only, and a trade the wallet pays for may have no end, so the forms keep its proof too.
-  const proof = sponsored ? {} : { objects, lastEpoch };
-  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, ...proof, tapped: true }, sentAt);
+  // The coins' forms first, for a storage that is nearly full.
+  for (const { place, trade } of formRecords(wallet, sent)) keepOpenTrade(place, trade, sentAt);
   kept.write(prefix + wallet, [...sentTrades(wallet).filter((one) => one.digest !== digest), sent]);
   if (press && left.has(press)) lateOpenTrade(digest);
 }

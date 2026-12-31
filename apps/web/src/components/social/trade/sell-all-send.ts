@@ -6,9 +6,9 @@ import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib
 
 import { couldRepeat, lookAtTrade } from "../../launchpad/trade/open-trade.ts";
 import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
-import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed, type SignedBatch } from "./batch-send.ts";
+import { askForBatch, batchSigner, BatchStopped, sendBatch, sentBatch, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed, type SignedBatch } from "./batch-send.ts";
 import { boundsOf, readOpenTrade, sentTradeCheck } from "./sent-trade-check.ts";
-import { sentTrades, type SentTrade } from "./sent-trades.ts";
+import { roomForSentTrade, sentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { inTime, inTurn, NotSent, STEP_MS } from "./trade-turns.ts";
 
@@ -74,6 +74,7 @@ export type SaleStop =
 const HELD_UP_MS = 3 * 60_000;
 /** After this many transactions that failed on Sui the trader decides. Each names its coin, which then stays. */
 const FAILURES_MAX = 3;
+const NO_ROOM = "Your browser’s storage is full, so a reload could forget part of this sale. Nothing was sent. Sell the coins one at a time.";
 const NOT_STARTED = "The sale could not start. Check your connection and try again.";
 
 class SaleStopped extends Error {
@@ -178,10 +179,16 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet", kept: new Map(kept) };
   const sells = trades.map(({ coin_type }) => own(coin_type));
   const going = new Set(sells);
+  const shown = sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId }) as const);
+  // One coin has a record for its own forms, which is the first to be written; of several, some would have none.
+  const checkRoom = (bytes: Uint8Array) => {
+    if (sells.length > 1 && !roomForSentTrade(signer.address, sentBatch(bytes, transaction, shown, { sellAll: true }))) throw stoppedBy(NO_ROOM, "storage_full");
+  };
   const twiceIn = async (bytes: Uint8Array): Promise<InTheWay> => new Map([...await inTheWay(bytes)].filter(([coin]) => going.has(coin)));
   const check = async (bytes: Uint8Array) => {
     const twice = await twiceIn(bytes);
     if (twice.size > 0) throw new SellsTwice(twice);
+    checkRoom(bytes);
     // Before the trader's own delay counts down: until it ends the sale can be stopped, so what goes is on screen by then.
     input.onStep?.({ phase: "preparing", ...now });
   };
@@ -197,9 +204,10 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   // A wallet can take its time to sign.
   const [twice] = await twiceIn(batch.bytes);
   if (twice) throw stoppedBy(`Your last sale of ${twice[0].symbol} ${twice[1] === "open_sale" ? "may still go through" : "went through"}. Nothing was sent. Try again.`, "execution_unconfirmed");
+  checkRoom(batch.bytes);
   input.onStep?.({ phase: "selling", ...now });
   const types = sells.map(({ coinType }) => coinType);
-  const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true });
+  const end = await sendBatch(deps, batch, signer.address, shown, { sellAll: true });
   if (end.status === "sent") throw new SaleStopped({ kind: "unsettled", coins: types, digest: end.digest, check: end.check });
   if (end.status === "failed") {
     const failed = { stop: stoppedBy(SALE_FAILED, "execution_failed", end.digest), transaction: end.transaction };

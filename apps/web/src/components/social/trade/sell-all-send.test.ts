@@ -283,6 +283,48 @@ test("a sale the browser had room for once still stays out after a reload, which
   }
 });
 
+// Astra, 2026-12-31: with 1,350 characters left, three coins on their curves were sold, and a reload knew two of them.
+test("a browser without room for every coin's record sells no several at once, says what to do, and still sells one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { address, world, input } = seller("0xea");
+  const sizeOf = () => Object.entries(kept).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+  let room = Infinity;
+  const kept: Record<string, string> = browserStorage(t, {}, (key, value) => sizeOf() - (key in kept ? key.length + kept[key]!.length : 0) + key.length + value.length > room);
+  const curves = input.coins.map((coin, index) => ({ ...coin, launchId: `0x${`${index + 1}a`.repeat(32)}` }));
+  const press = async (coins: SellAllInput["coins"]) => {
+    const selling = sellAllCoins({ batch: async () => world.deps }, { ...input, coins });
+    await pass(t.mock.timers, 50_000);
+    return selling;
+  };
+  world.outcome = () => null;
+  room = 1_350;
+  const full = await press(curves);
+  assert.deepEqual(full.stopped, { kind: "failed", message: "Your browser’s storage is full, so a reload could forget part of this sale. Nothing was sent. Sell the coins one at a time. Code: storage_full." });
+  assert.deepEqual([world.signed, world.sent, kept], [[], [], {}], "the wallet is not asked, and nothing stays behind");
+
+  // The room can go while the wallet asks.
+  room = Infinity;
+  world.sign = async () => { room = 1_350; };
+  assert.deepEqual((await press(curves)).stopped, full.stopped);
+  assert.deepEqual([world.signed.length, world.sent, kept], [1, [], {}]);
+
+  world.sign = async () => undefined;
+  assert.equal((await press(curves.slice(2))).stopped?.kind, "unsettled", "one coin goes");
+  assert.ok(sizeOf() <= room);
+  assert.deepEqual((await press(curves.slice(2))).kept, new Map([[KITE, "open_sale"]]), "and is known afterwards");
+
+  // With room for exactly this sale's records they all fit.
+  const all = async (space: number) => {
+    for (const key of Object.keys(kept)) delete kept[key];
+    room = space;
+    return (await press(curves)).stopped?.kind;
+  };
+  assert.equal(await all(Infinity), "unsettled");
+  assert.equal(Object.keys(kept).length, 7);
+  assert.deepEqual([await all(sizeOf()), await all(sizeOf() - 1)], ["unsettled", "failed"]);
+  assert.deepEqual([sentTrades(address), kept], [[], {}]);
+});
+
 test("a buy of the same coin that Sui does not show yet holds up no sale", async () => {
   const { address, world, sell } = seller("0xd8");
   world.outcome = (digest) => digest === world.signed[0] ? RAN_WELL : null;
