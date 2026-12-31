@@ -217,7 +217,9 @@ export function createSocialWorker({
       if (late) await alerts.raise(`step_late:${step.name}`, late);
       else alerts.clear(`step_late:${step.name}`);
     }
-    await checkSponsorFailures(db, alerts, now());
+    // Its trouble is not the social worker's: a failed read is logged and tried again with the next checks.
+    await checkSponsorFailures(db, alerts, now()).catch((error: unknown) =>
+      log("social.worker.step_error", { step: "sponsor-failures", error: errorLabel(error) }));
     lastChecksMs = now();
   }
 

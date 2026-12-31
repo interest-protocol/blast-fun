@@ -65,7 +65,7 @@ export type PresaleSponsorExecuteDependencies = Readonly<{
   outcomes: Pick<PresaleOutcomeRecorder, "recordSponsoredCommit">;
   /** Reserve before irreversible submission; only the conditional settlement winner attaches. */
   reserveBackground: () => AfterResponseReservation | null;
-  /** Counts wrong signatures per reservation (`presale_sponsor_bad_signature`, keyed by the reservation id). */
+  /** Counts wrong signatures and the first failure per reservation (`presale_sponsor_bad_signature`, `presale_sponsor_failure`). */
   limits: Pick<RateLimitPort, "consume">;
   /** Counts a failed execution for the social worker's Discord alerts (`sponsorFailureReason`). */
   failures: Pick<SponsorReservationStore, "countRefusal">;
@@ -317,7 +317,10 @@ export function createPresaleSponsorExecuteRoute(
     return answer(context, work, current);
   }
 
-  /** Logs a failed execution and counts it for the alerts. A count that fails is logged and changes no answer. */
+  /**
+   * Logs a failed execution and counts its reservation for the alerts, once
+   * however often it fails. A count that fails is logged and changes no answer.
+   */
   async function recordFailure(
     outcome: SponsorFailure,
     row: SponsorExecutionRow,
@@ -329,6 +332,11 @@ export function createPresaleSponsorExecuteRoute(
       ...(cause ? { cause } : {}),
     });
     try {
+      const first = await dependencies.limits.consume(
+        "presale_sponsor_failure",
+        { attemptId: row.id },
+      );
+      if (!first.allowed) return;
       await dependencies.failures.countRefusal(
         sponsorFailureReason(outcome, row.intent),
         clock(),

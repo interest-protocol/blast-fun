@@ -82,6 +82,7 @@ export const PRESALE_RATE_BUCKETS = [
   "presale_sponsor_exec_global",
   "presale_sponsor_account_daily",
   "presale_sponsor_bad_signature",
+  "presale_sponsor_failure",
   "presale_api_key_ip",
 ] as const;
 
@@ -520,6 +521,9 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   // review H2): two are tolerated; the third expires the reservation. The
   // window outlives a reservation (about 140 s).
   presale_sponsor_bad_signature: presalePolicy("presale_sponsor_bad_signature", "attempt", 2, 3_600),
+  // A reservation counts once toward the failed-sponsorship alerts, however
+  // often it is retried.
+  presale_sponsor_failure: presalePolicy("presale_sponsor_failure", "attempt", 1, 3_600),
   // Agent API key lookups per client IP (review M2), counted in memory before
   // the key is read from the primary: a forged key of the right shape passes
   // the API gate. Above an agent's allowlist reads (120 / min per key).

@@ -317,6 +317,7 @@ test("review H2: the third wrong signature expires the reservation; the platform
     "nothing reached the platform cap",
   );
 
+  assert.deepEqual(h.failures, ["execute:invalid_signature:commit"], "one reservation counts once for the alert");
   // Another reservation keeps its own count: two wrong signatures, then the right one executes and counts once.
   const second = await signedReservation();
   h.executions.rows.push(second.reservation);

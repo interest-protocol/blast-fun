@@ -399,5 +399,16 @@ test("three failed sponsored transactions within this hour and the last alert, r
     await pass();
     await pass();
     assert.deepEqual(posted.slice(1), ["sponsor_executions_failing 3 execute:unconfirmed:trade"], "each is sent once an hour");
+
+    // 03:45: over an hour since both were sent, and last hour's failures are still counted, but nothing new failed.
+    clock = Date.parse("2026-12-31T03:45:00.000Z");
+    await pass();
+    assert.equal(posted.length, 2, "old failures never repeat an alert");
+    await fail("2026-12-31T03:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 1);
+    await pass();
+    assert.deepEqual(posted.slice(2), [], "one new failure and one last hour are below three");
+    await fail("2026-12-31T03:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 1);
+    await pass();
+    assert.deepEqual(posted.slice(2), ["sponsor_signatures_refused 3 execute:invalid_signature:trade"]);
     await worker.release();
   }));

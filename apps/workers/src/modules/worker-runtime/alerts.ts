@@ -139,9 +139,9 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
     case "sponsor_executions_failing":
       return [
         "Sponsored transactions are failing",
-        "At least 3 sponsored transactions (swaps, buys or withdrawals) failed after the user signed them in the last two hours.",
+        "At least 3 sponsored transactions (swaps, buys or withdrawals) failed, or could not be confirmed in time, after the user signed them in the last two hours. Unconfirmed ones may still have gone through.",
         "Find topReason in social-worker's social.alert log line. pool_not_reached or unconfirmed: check the gas pool. signature_check_unavailable: check the Sui node. failed_execution: read the failed transactions on chain.",
-        "Critical",
+        "Warning",
       ];
     case "presale_lag":
     case "sale_unreadable":
