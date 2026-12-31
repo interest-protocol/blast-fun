@@ -202,6 +202,30 @@ for (const frame of ["desktop", "phone"] as const) {
     await amount.and(home.page.locator(":focus")).waitFor();
   });
 
+  test(`${frame}: Withdraw is ready to type in after a coin is picked, and after it is changed`, async (t: TestContext) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const { page } = home;
+    await openWallet(home, frame, "Withdraw");
+    const root = panel(page, frame);
+    /** Every place the focus went to, from now until it has rested. */
+    const typed = async (press: () => Promise<void>, text: string) => {
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        document.addEventListener("focusin", ({ target }) => seen.push((target as Element).id));
+        Object.assign(window, { focusSeen: seen });
+      });
+      await press();
+      // The drawer took the focus back in the next frame or the one after it.
+      await page.evaluate(async () => { for (let count = 0; count < 5; count += 1) await new Promise(requestAnimationFrame); });
+      await page.keyboard.type(text);
+      return page.evaluate(() => (window as unknown as { focusSeen: string[] }).focusSeen);
+    };
+    assert.equal((await typed(() => pick(page, frame, "sui"), "2")).at(-1), "ws-wd-amt");
+    assert.equal(await root.locator("#ws-wd-amt").inputValue(), "2");
+    assert.equal((await typed(() => root.getByRole("button", { name: /Change coin$/ }).press("Enter"), "x")).at(-1), "ws-wd-q");
+    assert.equal(await root.locator("#ws-wd-q").inputValue(), "suix", "the search keeps what was searched for");
+  });
+
   test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {
     const home = await openHome(t, { frame, transactionDelay: true, signedIn: true });
     await openWallet(home, frame, "Withdraw");
