@@ -88,11 +88,14 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
 
 const VERB = { buy: "bought", sell: "sold", join: "backed" } as const;
 
-/** The newest trade from before the page opened, for the live line until one lands. */
+/**
+ * The newest trade from before the page opened, for the live line until one lands. Its trader is named by the tape alone,
+ * never by the read that brought the trade: the tape drops a name with the device's switch and when its answer lapses.
+ */
 export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
   const { atMs, coin, id, side } = trade;
-  const who = whoOf(trade, names);
+  const who = whoOf({ ...trade, account: undefined }, names);
   return {
     id, atMs, big: false, verb: VERB[side], worth: worthOf(trade) ?? undefined, details: utc(atMs),
     who: { name: who?.name ?? "A trader", avatar: who?.src ?? null, tone: buyerTone(who?.toneKey ?? "a trader") },
@@ -101,7 +104,7 @@ export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): Phon
 }
 
 /** What the viewer's coins are worth, for the Positions filter, starred like the balance when it is not the whole of it; null while they load, and undefined when nobody can say. */
-export function positionsWorth(portfolio: Pick<Portfolio, "coins" | "hidden" | "holdingsMessage" | "state">): string | null | undefined {
+export function positionsWorth(portfolio: Pick<Portfolio, "coins" | "hidden" | "holdingsCurrent" | "holdingsMessage" | "state">): string | null | undefined {
   const { coins, hidden, holdingsMessage, state } = portfolio;
   if (coins) {
     const { usd, note } = coinsTotal(portfolio);

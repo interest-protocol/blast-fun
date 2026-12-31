@@ -55,6 +55,7 @@ import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
+import { usePinnedFor } from "../use-pinned-for.ts";
 import { useSideRoom } from "../use-side-room.ts";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -141,6 +142,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
+  const pinnedFor = usePinnedFor(tapeNames);
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
@@ -203,7 +205,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     prices: priceStatus,
     buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
     hint,
-    names: tapeNames,
+    pinnedFor,
     railKeys: keys.actions,
     payKey: keys.actions.pay,
     portfolioKey: keys.actions.portfolio,

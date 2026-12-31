@@ -20,6 +20,7 @@ import { lastTickerTrade, tickerTrade } from "./phone-home-model.ts";
 import { useHomeMarketTicker, useHomeTradeHistory } from "./use-home-board.ts";
 import { useKeptTrade } from "./use-kept-trade";
 import { useLastTrade } from "./use-last-trade.ts";
+import { usePinnedFor } from "./use-pinned-for.ts";
 import { useTickerHint } from "./use-ticker-hint.ts";
 import { topTenMove, useTopTen } from "./use-top-ten.ts";
 
@@ -51,8 +52,9 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
   useHomeMarketTicker(tradeHistory, live);
   // A trade by any public Blast account carries their callsign on the ticker.
   const tapeNames = useTapeNames();
-  const trade = useTradesHeld() ? null : tickerTrade(keptTrade, tapeNames);
-  const last = useLastTrade(home?.initial ?? null, live && !!home && !trade);
+  const heard = useTradesHeld() ? null : keptTrade;
+  const last = useLastTrade(home?.initial ?? null, live && !!home, heard);
+  const trade = last ? lastTickerTrade(last, tapeNames) : tickerTrade(heard, tapeNames);
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   // Read even while a trade holds the slot: when its timer runs out the Top 10 is there, and Trending's own read
@@ -64,10 +66,10 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
     onRetry: page.failed ? () => void page.refetch() : undefined,
     pending: page.loading, retrying: page.waiting || page.pending, startHref: page.data ? LAUNCH_PATH : undefined,
   };
-  const line = { hint, names: tapeNames, fresh: tradeHistory.latestTrade !== null, nowMs };
+  const line = { hint, pinnedFor: usePinnedFor(tapeNames), fresh: !last && tradeHistory.latestTrade !== null, nowMs };
   const ticker = <PaidTrending nowMs={promotionClock} until={shown.promoted}>
     {home ? <>
-      <PhoneTicker {...line} buy={trade ?? lastTickerTrade(last, tapeNames)} />
+      <PhoneTicker {...line} buy={trade} />
       <PhoneTopTen {...topTen} onOpen={home.onTopTen} />
     </> : <PhoneTicker {...line} {...topTen} buy={tradeHistory.latestTrade || !leaders.length ? trade : null} />}
   </PaidTrending>;

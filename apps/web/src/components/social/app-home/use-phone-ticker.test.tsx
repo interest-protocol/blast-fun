@@ -9,7 +9,7 @@ import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/so
 const { document } = installTestDom();
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
-const { environmentManager, timeoutManager } = await import("@tanstack/react-query");
+const { environmentManager, onlineManager, timeoutManager } = await import("@tanstack/react-query");
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
@@ -17,6 +17,7 @@ const { usePhoneTicker } = await import("./use-phone-ticker.tsx");
 const { liveTradesQuery } = await import("./use-live-trades.ts");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { ANSWER_TTL_MS, expireTapeNames, forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
 const { SocialAccountContext } = await import("../use-social-account.ts");
 
 // It took this process for a server, where a query sets no timer.
@@ -221,55 +222,144 @@ test("while balances hide, the strip shows no trade until the viewer's account i
   assert.match(page.textContent, /12.SUI/, "it is another trader's");
 });
 
-test("Home's live line starts with the newest trade by someone else, and keeps the Top 10 under it when a trade lands", async (t) => {
-  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
-  const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
+const ME = `0x${"b".repeat(64)}`;
+const wallet = (address: string) => ({ type: "address", address, short: `${address.slice(0, 6)}…${address.slice(-4)}` });
+const MOONCAT = { type: "account", callsign: "mooncat", avatar_url: null, display_name: null, x_handle: null, verified: false, path: "/@mooncat" };
+/** The server's row of a trade, as it comes over the wire. */
+const event = (activity_id: string, ageMs: number, actor: object, over: object = {}) => ({
+  kind: "trade_buy", activity_id, entry_id: `a:${activity_id}`, occurred_at_ms: NOW - ageMs, digest: null, tokens: "1", refund: null, has_why: false, actor,
+  coin: { chain: "sui", network: "mainnet", coin_type: `0x${"c".repeat(64)}::q::QCAT`, presale_id: null, lifecycle: "live", decimals: 9, symbol: "QCAT", name: "Q Cat", icon_url: null },
+  quote: { atoms: "10000000000", usd: "42.00", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 }, ...over,
+});
+const MINUTE = 60_000;
+
+/** Home's live line over a board that knows two old trades. `answer` is the server's list of trades, or its failure. */
+async function homeLine(t: import("node:test").TestContext, { answer, shown = true, account = { callsign: "me", wallets: [{ address: ME }] } }: Readonly<{
+  answer: () => Promise<Response>;
+  shown?: boolean;
+  account?: object | null;
+}>) {
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
+    if (!String(input instanceof Request ? input.url : input).includes("activity-stream")) return new Promise<Response>(() => undefined);
+    reads += 1;
+    return answer();
+  });
+  const visibility = (state: string) => act(async () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+    document.dispatchEvent(testEvent("visibilitychange"));
+  });
+  // The app's own retries, so a test sees whether the line turns them off.
+  const queries = createTestQueryClient({ queries: { gcTime: 600_000, retry: 2, retryDelay: 0 } });
   queries.setQueryData(trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey, pageOf([coin("ONE", 300)]));
   const page = document.body.appendChild(document.createElement("div"));
+  document.body.setAttribute("data-blast-ui", "");
   const root = createRoot(page);
   t.after(async () => {
     await act(async () => root.unmount());
     page.remove();
     queries.clear();
+    forgetTapeNames();
+    setShellPref("amountsHidden", false);
+    document.body.removeAttribute("data-blast-ui");
+    Reflect.deleteProperty(document, "visibilityState");
   });
-  const last = (minutes: number, usd: string) => ({ last_trade: { at_ms: NOW - minutes * 60_000, side: "buy", usd } });
+  await visibility(shown ? "visible" : "hidden");
+  setTapeNamesEnabled(true);
+  const last = (minutes: number, usd: string) => ({ last_trade: { at_ms: NOW - minutes * MINUTE, side: "buy", usd } });
   const initial = { columns: { new: [coin("OLD", 0, last(9, "7")), coin("QCAT", 0, last(5, "42"))], graduating: [], graduated: [] } } as unknown as NonNullable<Parameters<typeof usePhoneTicker>[0]["home"]>["initial"];
   const board: { history?: ReturnType<typeof usePhoneTicker>["tradeHistory"] } = {};
-  let opened = 0;
-  const onTopTen = () => { opened += 1; };
+  const opened: number[] = [];
+  const onTopTen = () => { opened.push(1); };
   function Strip() {
-    const { ticker, tradeHistory } = usePhoneTicker({ nowMs: NOW, live: false, home: { initial, onTopTen } });
+    const { ticker, tradeHistory } = usePhoneTicker({ nowMs: NOW, live: true, home: { initial, onTopTen } });
     useEffect(() => { board.history = tradeHistory; });
     return ticker;
   }
-  const me = `0x${"b".repeat(64)}`;
-  const event = (activity_id: string, minutes: number, actor: object) => ({
-    kind: "trade_buy", activity_id, occurred_at_ms: NOW - minutes * 60_000, actor, tokens: "1", market_cap_usd: null, coin: coin("QCAT", 0),
-    quote: { atoms: "10000000000", usd: "42", quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 },
-  });
   await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
-    <SocialAccountContext value={{ status: "ready", account: { callsign: "me", wallets: [{ address: me }] } } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
+    <SocialAccountContext value={{ status: account ? "ready" : "loading", account } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
       <Strip />
     </SocialAccountContext>
   </AppRouterContext>)));
-  const line = () => page.querySelector("[data-home-live-trade]")!.textContent;
-  const topTen = () => page.querySelector("[data-home-top-ten]")!;
+  const cat = { presale_id: null, launch_id: null, coin_type: "0xa::c::CAT", symbol: "CAT", name: "CAT", icon_url: null, decimals: 9 };
+  return {
+    page, queries, opened, visibility,
+    reads: () => reads,
+    line: () => page.querySelector("[data-home-live-trade]")!.textContent,
+    topTen: () => page.querySelector("[data-home-top-ten]")!,
+    lands: (ageMs = 0) => act(async () => board.history!.setTrade({
+      id: "93:1:0:0", coin: cat, side: "sell", atMs: NOW - ageMs, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", usd: "36.2", big: false, expiresAt: Date.now() + MINUTE,
+    })),
+  };
+}
+
+const list = (...events: readonly object[]) => async () => Response.json({
+  window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, clock_ms: NOW, events, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 },
+});
+const never = () => new Promise<Response>(() => undefined);
+
+test("Home's live line starts with the newest trade by someone else, and keeps the Top 10 under it when a trade lands", async (t) => {
+  let answer: (response: Response) => void = () => undefined;
+  const { line, topTen, page, lands, opened } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
   assert.match(line(), /A traderboughtQCAT\$425m/);
   assert.match(topTen().textContent, /ONE/);
 
-  await act(async () => {
-    queries.setQueryData(liveTradesQuery().queryKey, { events: [event("90:1:0:0", 1, { type: "wallet", address: me }), event("89:1:0:0", 2, { type: "account", callsign: "mooncat", avatar_url: null })] } as never);
-  });
+  // A server from before the market cap leaves it out, a newer one sends it, and a null means it is not known.
+  const rows = [event("90:1:0:0", MINUTE, wallet(ME)), event("89:1:0:0", 2 * MINUTE, MOONCAT, { market_cap_usd: null }), event("88:1:0:0", 3 * MINUTE, MOONCAT, { market_cap_usd: "45000.00" })];
+  await act(async () => answer(await list(...rows)()));
   // The viewer's own newer trade is not news to them.
   await waitFor(() => /mooncatboughtQCAT/.test(line()), "the trade with its trader");
   assert.doesNotMatch(page.querySelector(".tk")!.className, /g-|au-/);
 
-  const cat = { presale_id: null, launch_id: null, coin_type: "0xa::c::CAT", symbol: "CAT", name: "CAT", icon_url: null, decimals: 9 };
-  await act(async () => board.history!.setTrade({
-    id: "93:1:0:0", coin: cat, side: "sell", atMs: NOW, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", usd: "36.2", big: false, expiresAt: Date.now() + 60_000,
-  }));
+  await lands();
   assert.match(line(), /soldCAT\$36/);
   assert.match(topTen().textContent, /ONE/);
   await act(async () => topTen().querySelector<HTMLButtonElement>("button")!.click());
-  assert.equal(opened, 1);
+  assert.equal(opened.length, 1);
+});
+
+test("a report that comes late does not take the live line from a newer trade", async (t) => {
+  const { line, lands } = await homeLine(t, { answer: list(event("95:1:0:0", 5_000, MOONCAT)) });
+  await waitFor(() => /mooncat/.test(line()), "the read's trade");
+  await lands(30_000);
+  assert.match(line(), /mooncatboughtQCAT/);
+  await lands(0);
+  assert.match(line(), /soldCAT/, "a newer one does");
+});
+
+test("the live line's trader goes with the device's names, and once the read is too old to vouch for them", async (t) => {
+  const { line } = await homeLine(t, { answer: list(event("95:1:0:0", 5_000, MOONCAT)) });
+  await waitFor(() => /mooncat/.test(line()), "the trader's name");
+  await act(async () => setTapeNamesEnabled(false));
+  assert.match(line(), /^QA traderbought/);
+  await act(async () => setTapeNamesEnabled(true));
+  assert.match(line(), /^Qmooncat/);
+  await act(async () => { expireTapeNames(Date.now() + ANSWER_TTL_MS); });
+  assert.deepEqual(tapeNamesWanted(), ["95:1:0:0"], "asked about again, as the trade on show");
+  await act(async () => learnTapeName("95:1:0:0", null));
+  assert.match(line(), /^QA traderbought/, "they went private");
+});
+
+test("a focused line lets go of a trade that may be the viewer's when balances hide", async (t) => {
+  const { line, page } = await homeLine(t, { answer: never, account: null });
+  const link = page.querySelector<HTMLAnchorElement>("[data-home-live-trade] a")!;
+  Object.defineProperty(link, "matches", { value: () => true });
+  await act(async () => link.focus());
+  assert.match(line(), /\$42/);
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.doesNotMatch(page.textContent, /\$42/);
+});
+
+test("the live line asks the server once: not from a hidden page, and never again after a failure", async (t) => {
+  const { line, reads, visibility, queries } = await homeLine(t, { answer: async () => new Response("", { status: 503 }), shown: false });
+  assert.equal(reads(), 0);
+  assert.match(line(), /A traderboughtQCAT/, "the board's own trade stands meanwhile");
+  await visibility("visible");
+  const state = () => queries.getQueryCache().find({ queryKey: liveTradesQuery().queryKey })!.state;
+  await waitFor(() => state().status === "error", "the failed read");
+  assert.equal(reads(), 1);
+  await visibility("hidden");
+  await visibility("visible");
+  await act(async () => { onlineManager.setOnline(false); onlineManager.setOnline(true); });
+  assert.deepEqual([reads(), state().fetchStatus], [1, "idle"]);
 });

@@ -9,7 +9,7 @@ import { chipSort, filterLabel, payAtoms, phoneWallet, positionsWorth, quickBuyE
 import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
-import { latestHomeTickerTrade } from "./use-home-board.ts";
+import { latestHomeTickerTrade, type HomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
 const QUICK = { amount: "2", pay: "sui", slippageBps: 100 } as const;
@@ -138,6 +138,21 @@ test("ticker: an alias keeps its animation and a second physical fill can take i
   assert.equal(enriched?.amount, 10);
   const secondFill = { ...aggregate, id: "43:1:4:0", side: "sell" as const, amount: 2, actor };
   assert.equal(latestHomeTickerTrade(enriched, secondFill), secondFill);
+});
+
+test("ticker: a corrected amount brings its own dollars, or none", () => {
+  const early = { id: "43:1:4294967295:0", expiresAt: 8_000, coin: coin(), side: "buy" as const, atMs: 42, actor: null, amount: 10, pay: "SUI", usd: "32", big: false };
+  const position = "43:1:3:0";
+  const after = (...reports: readonly Partial<HomeTickerTrade>[]) => {
+    const { amount, usd } = reports.reduce<HomeTickerTrade>((now, report) => latestHomeTickerTrade(now, { ...early, usd: undefined, ...report })!, early);
+    return [amount, usd];
+  };
+  assert.deepEqual(after({ position, amount: 6, usd: "19.2" }), [6, "19.2"]);
+  assert.deepEqual(after({ position, amount: 6 }), [6, undefined], "the old amount's dollars are not its own");
+  assert.deepEqual(after({ position, amount: 6, usd: null }, { position, amount: 6, usd: "19.2" }), [6, "19.2"], "its dollars can come later");
+  assert.deepEqual(after({ position, usd: "31" }), [10, "31"], "only the dollars were corrected");
+  assert.deepEqual(after({ position }), [10, "32"], "the same amount keeps them");
+  assert.deepEqual(after({ position, amount: 6, usd: "19.2" }, { amount: 10, usd: "32" }), [6, "19.2"], "a preliminary report never undoes the indexed one");
 });
 
 test("pay atoms: decimals per pay coin; junk is null", () => {
@@ -276,11 +291,12 @@ test("the ticker shows a return only for the exact curve sell, never another tra
 test("Positions says what the coins are worth without the dust, holds its room while they load and hides with the balances", () => {
   type Input = Parameters<typeof positionsWorth>[0];
   const coins = [{ value_usd: "1200.4" }, { value_usd: "88.6" }, { value_usd: "0.04" }, { value_usd: null }] as unknown as Input["coins"];
-  const wallet = { coins, hidden: false, holdingsMessage: undefined, state: { status: "ready", summary: {} } } as unknown as Input;
+  const wallet = { coins, hidden: false, holdingsCurrent: true, holdingsMessage: undefined, state: { status: "ready", summary: {} } } as unknown as Input;
   assert.equal(positionsWorth(wallet), "$1.3K*", "one coin has no price");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3) }), "$1.3K");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(3) }), undefined, "nothing priced is unknown, not $0");
   assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), hidden: true }), "••••");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), holdingsCurrent: false }), "$1.3K*", "a balance newer than the coins: they may be sold");
   assert.equal(positionsWorth({ ...wallet, coins: null }), null);
   assert.equal(positionsWorth({ ...wallet, coins: null, holdingsMessage: "Holdings unavailable" }), undefined);
 });

@@ -4,13 +4,13 @@ import { test } from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeActivityStreamEvent } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boardTrades, followedTrades, keepParts, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, readTrades, sideTrade, tickerFill, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
+import { boardTrades, followedTrades, keepParts, landedAfter, landTrade, liveTradeId, LIVE_KEPT, mergeTrades, readTrades, sideTrade, tickerFill, type LiveTrade, type ReadEvent } from "./live-trades-model.ts";
 
 const NOW = 1_800_000_000_000;
 const TYPE = `0x${"a".repeat(64)}::moon::MOON`;
 const WALLET = `0x${"7".repeat(64)}`;
 const coin = { coin_type: TYPE, presale_id: null, symbol: "MOON", name: "Moon", icon_url: null };
-const nobody = { people: new Map(), trades: new Map(), naming: false };
+const nobody = { people: new Map(), trades: new Map(), naming: true };
 const shows = () => false;
 
 const event = (over: Partial<HomeActivityStreamEvent> = {}) => ({
@@ -39,6 +39,8 @@ const quiet = (type: string, atMs: number) => ({
   ...coin, coin_type: type, quote: { type: "0x2::sui::SUI" }, last_trade: { side: "sell", usd: "8.00", at_ms: atMs },
 }) as unknown as AppHomeCoin;
 
+const quietTrade = (atMs: number) => boardTrades([quiet("0xb::b::B", atMs)])[0]!;
+
 test("a transaction that filled in parts is one trade, in dollars or in the coin it was paid in", () => {
   const trades = read([event({ activity_id: "100:4:1:0" }), event(), event({ activity_id: "100:5:0:0", kind: "trade_sell" })]);
   assert.deepEqual(trades.map((trade) => [trade.side, amountOf(trade)]), [["sell", "$30"], ["buy", "$60"]]);
@@ -52,6 +54,28 @@ test("a trade that both feeds bring counts once, at the market cap the server re
     assert.deepEqual([rest.length, amountOf(trade!), trade!.capUsd], [0, "$30", 45_000]);
   }
   assert.equal(read([event()])[0]!.capUsd, null, "no market cap was recorded, so none is made up");
+});
+
+test("trades of one checkpoint keep their order on chain, and a late report is no news over a newer trade", () => {
+  const of = (cursor: string, kind: "trade_buy" | "trade_sell" = "trade_buy") => event({ activity_id: cursor, kind, occurred_at_ms: NOW });
+  const slots = (trades: readonly LiveTrade[]) => trades.map(({ id }) => id.split("|")[0]);
+  const both = read([of("42:9:0:0"), of("42:10:0:0")]);
+  assert.deepEqual(slots(mergeTrades(both, [], [])), ["42:10", "42:9"]);
+  assert.deepEqual(slots(mergeTrades([], [...both].reverse(), [quietTrade(NOW)])), ["42:10", "42:9", "last"], "the board's own has no place to compare");
+  const newest = both.find(({ id }) => id.startsWith("42:10"))!;
+  assert.equal(landedAfter(newest, { id: "42:9:0:0", atMs: NOW }), true);
+  assert.equal(landedAfter(newest, { id: "42:10:0:0", atMs: NOW }), false, "the same trade");
+  assert.equal(landedAfter(newest, { id: "41:3:0:0", atMs: NOW - 30_000 }), true);
+  assert.equal(landedAfter(newest, { id: "43:1:0:0", atMs: NOW + 1 }), false);
+});
+
+test("no trader is named while the device's names are off, and a wallet stays a wallet", () => {
+  const off = { ...nobody, naming: false };
+  const [named] = read([event({ actor: { type: "account", callsign: "mooncat", avatar_url: null } as never })]);
+  assert.equal(sideTrade(named!, nobody, NOW, shows).who!.name, "mooncat");
+  const row = sideTrade(named!, off, NOW, shows);
+  assert.deepEqual([row.who, row.label.includes("mooncat")], [null, false]);
+  assert.equal(sideTrade(read([event()])[0]!, off, NOW, shows).who!.href, `/wallet/${WALLET}`);
 });
 
 test("a presale claim and a coin Home does not list are left out", () => {
@@ -102,6 +126,7 @@ test("parts of a trade that lands add up, each once, and the indexer's rows stan
   assert.equal(total([ticker("100:4", 42), landed(), part]), "$42");
   assert.equal(total([landed(), ticker("100:4", 42), part]), "$42");
   assert.equal(total([ticker("a", 30), ticker("b", 12), ticker("a", 30)]), "$42");
+  assert.equal(total([ticker("a", 32), ticker("a", 19)]), "$19", "the ticker corrected its own trade");
   assert.equal(total([landed({ fills: fills(null) }), landed()]), "$30", "a report with the dollars fills them in");
 });
 

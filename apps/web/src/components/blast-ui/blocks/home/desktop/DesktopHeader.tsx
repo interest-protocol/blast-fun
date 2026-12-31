@@ -84,13 +84,12 @@ export type DesktopHeaderProps = Readonly<{
   /** A market event on its timer (a coin bonding, a big launch, a buy rush): it holds the pill over the buy until it runs out. */
   hint?: TickerHintView | null;
   /**
-   * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
-   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
-   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
-   * any value that stays the same object while the names do. Undefined pins until blur, which is
-   * right for a buy whose name cannot change under it.
+   * What the focused pill was drawn for: the tape's names, whether amounts hide and who is looking. That pill is a pinned
+   * copy, so it has to go when any of them changes: another tab can flip a switch, and a trader can go private, while it
+   * holds focus. Pass a value that stays the same object until then (`use-pinned-for.ts`). Undefined pins until blur, which
+   * is right for a buy that cannot change under it.
    */
-  names?: unknown;
+  pinnedFor?: unknown;
 
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
@@ -133,12 +132,12 @@ export function DesktopHeader({
   switchingWallet = false,
   signIn,
   signInLeads = false,
-  names,
+  pinnedFor,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
   const notifications = useContext(DesktopNotifications);
   const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
-  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, names);
+  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, pinnedFor);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   const shown = ticker.current;

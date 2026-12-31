@@ -104,6 +104,18 @@ export function sameHomeTrade(a: HomeTradeIdentity, b: HomeTradeIdentity) {
   return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
 }
 
+/**
+ * What a trade is worth after another report of it. The indexed fill's figures replace a preliminary report's whole, dollars
+ * included, so a corrected amount never keeps the old one's dollars. Later reports of the same amount only bring their dollars.
+ */
+function reportedQuote(current: HomeTickerTrade, incoming: HomeTickerTrade): Pick<HomeTickerTrade, "amount" | "pay" | "usd"> {
+  const { amount, pay, usd } = current;
+  const first = incoming.position !== undefined && !current.position;
+  if (incoming.amount !== amount || incoming.pay !== pay) return first ? { amount: incoming.amount, pay: incoming.pay, usd: incoming.usd } : { amount, pay, usd };
+  const verified = first || (incoming.position !== undefined && incoming.position === current.position);
+  return { amount, pay, usd: verified ? incoming.usd ?? usd : usd ?? incoming.usd };
+}
+
 export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming: HomeTickerTrade | null): HomeTickerTrade | null {
   if (!incoming) return current;
   if (!current) return incoming;
@@ -112,9 +124,10 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
     const position = incoming.position ?? current.position;
     const venue = (incoming.position ? incoming.venue : current.venue) ?? current.venue ?? incoming.venue;
     const fees = current.fees ?? incoming.fees;
-    if (actor === current.actor && position === current.position && venue === current.venue && fees === current.fees) return current;
     // The verified fill can refine the amount while the cue keeps its original animation.
-    const quote = incoming.position && !current.position ? { amount: incoming.amount, pay: incoming.pay } : {};
+    const quote = reportedQuote(current, incoming);
+    if (actor === current.actor && position === current.position && venue === current.venue && fees === current.fees
+      && quote.amount === current.amount && quote.pay === current.pay && quote.usd === current.usd) return current;
     return { ...current, ...quote, actor, fees, position, venue };
   }
   const order = compareEventCursors(incoming.position ?? incoming.id, current.position ?? current.id);

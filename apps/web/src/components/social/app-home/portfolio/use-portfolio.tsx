@@ -131,6 +131,8 @@ export type Portfolio = Readonly<{
   address: string | undefined;
   retryHoldings: () => void;
   holdingsMessage?: string;
+  /** Whether `coins` are as new as the balance: not while an older read is kept, or the full one lags behind the summary. */
+  holdingsCurrent: boolean;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
@@ -441,6 +443,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     liveMarks,
     retryHoldings,
     holdingsMessage: holdingsMessage ?? holdingsError,
+    holdingsCurrent: holdingsReady,
     desktop,
     phone,
     sellAll,

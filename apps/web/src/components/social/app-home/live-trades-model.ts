@@ -16,6 +16,7 @@ import { isTestQuoteType } from "#web/lib/test-launches.ts";
 import type { TapeNames } from "../buy-alerts/tape-names.ts";
 import { amountText, homeCoinHref } from "../coin-home/home-model.ts";
 import { statKey } from "./app-home-live.ts";
+import type { HomeTickerTrade } from "./use-home-board.ts";
 
 type LiveCoin = Pick<AppHomeCoin, "coin_type" | "presale_id" | "symbol" | "name" | "icon_url">;
 
@@ -112,7 +113,7 @@ export function boardTrades(rows: readonly AppHomeCoin[]): readonly LiveTrade[] 
     const last = row.last_trade;
     if (!last?.side || !listed(row, row.quote.type)) return [];
     return [{
-      id: `last|${statKey(row.coin_type)}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
+      id: `${LAST}${statKey(row.coin_type)}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
       fills: new Map([["last", { usd: last.usd === null ? null : Number(last.usd), quote: null }]]),
     }];
   });
@@ -123,14 +124,19 @@ const TICKER = "~";
 export const tickerFill = (id: string) => `${TICKER}${id}`;
 const byTicker = (key: string) => key.startsWith(TICKER);
 
-/** A trade's parts with one more report. The same part again is that part, and only its missing dollars are filled in. */
+const sameFill = (a: Fill, b: Fill) => a.usd === b.usd && a.quote?.atoms === b.quote?.atoms && a.quote?.quote_type === b.quote?.quote_type;
+
+/**
+ * A trade's parts with one more report. The same part again is that part, and only its missing dollars are filled in. The
+ * ticker's is the exception: it corrects its own trade in place, so its last word stands.
+ */
 function withFills(known: LiveTrade["fills"], report: LiveTrade["fills"]): LiveTrade["fills"] {
   let fills = known;
   for (const [key, fill] of report) {
     const indexed = [...fills.keys()].some((other) => !byTicker(other));
     if (byTicker(key) && indexed) continue;
     const before = fills.get(key);
-    if (before && (before.usd !== null || fill.usd === null)) continue;
+    if (before && (byTicker(key) ? sameFill(before, fill) : before.usd !== null || fill.usd === null)) continue;
     fills = new Map([...byTicker(key) || indexed ? fills : [], [key, fill]]);
   }
   return fills;
@@ -167,6 +173,25 @@ export function landTrade(landed: readonly LiveTrade[], trade: LiveTrade): reado
   return landed.with(at, { ...known, fills, wallet: known.wallet ?? trade.wallet, position: known.position ?? trade.position });
 }
 
+const LAST = "last|";
+/** A trade's place on chain; null for the board's last trade of a coin, which has only its time. */
+const placeOf = ({ id }: Pick<LiveTrade, "id">) => id.startsWith(LAST) ? null : id.split("|", 1)[0]!;
+
+/** Newest first. Trades of one checkpoint share their time, so their place on chain decides. */
+function byNewest(a: LiveTrade, b: LiveTrade): number {
+  if (a.atMs !== b.atMs) return b.atMs - a.atMs;
+  const [first, second] = [placeOf(a), placeOf(b)];
+  if (first === null || second === null) return Number(first === null) - Number(second === null) || (a.id < b.id ? 1 : -1);
+  return compareEventCursors(second, first) || (a.id < b.id ? 1 : -1);
+}
+
+/** Whether `trade` landed after the ticker's: a report that comes late is not news over what the page already knew. */
+export function landedAfter(trade: LiveTrade, ticker: Pick<HomeTickerTrade, "id" | "position" | "atMs">): boolean {
+  if (trade.atMs !== ticker.atMs) return trade.atMs > ticker.atMs;
+  const place = placeOf(trade);
+  return place !== null && compareEventCursors(place, transactionOf(ticker.position ?? ticker.id)) > 0;
+}
+
 /**
  * Every trade the panel knows, newest first. The server's row of a trade wins over the one that landed, which adds the
  * parts that row is missing. One with parts missing that nothing else knows is left out: its amount would be wrong. A coin's last trade from the board stands only where neither has a
@@ -186,7 +211,7 @@ export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTra
     newest.set(key, Math.max(newest.get(key) ?? 0, atMs));
   }
   const older = board.filter(({ coin, atMs }) => (newest.get(statKey(coin.coin_type)) ?? 0) < atMs);
-  return [...trades.values(), ...older].sort((a, b) => b.atMs - a.atMs || (a.id < b.id ? 1 : -1));
+  return [...trades.values(), ...older].sort(byNewest);
 }
 
 export type Followed = Readonly<{ people: TapeNames["people"]; coins: ReadonlySet<string> }>;
@@ -204,8 +229,9 @@ export function followedTrades(trades: readonly LiveTrade[], { people, coins }: 
     || keys.has(statKey(coin.coin_type)) || (coin.presale_id !== null && keys.has(statKey(coin.presale_id))));
 }
 
-/** Named by the server's answer for this trade alone. Who a followed wallet is today says nothing about a trade made before they shared it. */
+/** Named by the server's answer for this trade alone, and by nobody while the device's "Show trader names" is off. Who a followed wallet is today says nothing about a trade made before they shared it. */
 export function whoOf(trade: LiveTrade, names: TapeNames): SideTrade["who"] {
+  if (trade.account && !names.naming) return null;
   const named = trade.account ?? (trade.position === undefined ? undefined : names.trades.get(trade.position));
   if (named) return { name: named.callsign, src: named.avatar, toneKey: named.callsign, href: profilePath(named.callsign) };
   return trade.wallet === undefined ? null : { name: shortAddress(trade.wallet, 4, 4), toneKey: trade.wallet, href: `/wallet/${trade.wallet}` };

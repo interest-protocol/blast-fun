@@ -116,7 +116,10 @@ test("a first wallet read that failed comes back by itself", async (t) => {
 
 test("an answered wallet read behind the summary is asked again every five seconds until it catches up", async (t) => {
   const answers = ["8", "8", "9"];
-  const { reads, pass } = await home(t, () => Response.json(walletAt(answers.shift() ?? "9")), walletAt("1"));
-  await pass(60);
+  const { reads, pass, seen } = await home(t, () => Response.json(walletAt(answers.shift() ?? "9")), walletAt("1"));
+  await pass(1);
+  assert.deepEqual([seen.portfolio?.coins?.length, seen.portfolio?.holdingsCurrent], [1, false], "the coins shown are older than the balance");
+  await pass(59);
+  assert.equal(seen.portfolio?.holdingsCurrent, true);
   assert.deepEqual(reads, [0, 5, 10]);
 });

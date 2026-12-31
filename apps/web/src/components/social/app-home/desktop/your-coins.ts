@@ -14,16 +14,16 @@ const sideCoin = ({ key, symbol, logo, toneKey, href, value, gain }: DesktopPort
 });
 
 /** What the coins add up to, and why that is not the whole of it. Coins that all lack a price have no total: it is unknown, not zero. */
-export function coinsTotal({ coins, holdingsMessage, state }: Pick<Portfolio, "coins" | "holdingsMessage" | "state">): Readonly<{ usd: number | null; note: string | null }> {
+export function coinsTotal({ coins, holdingsCurrent, holdingsMessage, state }: Pick<Portfolio, "coins" | "holdingsCurrent" | "holdingsMessage" | "state">): Readonly<{ usd: number | null; note: string | null }> {
   const worths = coins?.filter((coin) => !smallHolding(coin)).map(heldUsd) ?? [];
   const known = worths.filter((usd) => usd !== null);
   if (worths.length && !known.length) return { usd: null, note: null };
-  const outdated = Boolean(holdingsMessage) || (state.status === "ready" && state.summary.outdated === true);
+  const outdated = !holdingsCurrent || Boolean(holdingsMessage) || (state.status === "ready" && state.summary.outdated === true);
   return { usd: known.reduce((sum, usd) => sum + usd, 0), note: totalNote({ outdated, hasUnpricedAssets: known.length < worths.length }) };
 }
 
 /** What the viewer holds, as Home's side lists it; undefined for a visitor. */
-export function yourCoins(portfolio: Pick<Portfolio, "coins" | "desktop" | "hidden" | "holdingsMessage" | "state" | "toggle">, guest: boolean): SidePanelsProps["coins"] {
+export function yourCoins(portfolio: Pick<Portfolio, "coins" | "desktop" | "hidden" | "holdingsCurrent" | "holdingsMessage" | "state" | "toggle">, guest: boolean): SidePanelsProps["coins"] {
   const { coins, desktop, hidden, holdingsMessage, state } = portfolio;
   // A failed read says so in the header and in the portfolio. Here Live takes the room.
   if (guest || state.status === "unavailable" || (holdingsMessage && !coins)) return undefined;

@@ -45,7 +45,7 @@ test("a name never survives the roll-out when the trader switches names off", as
   document.body.append(host);
   const root = createRoot(host);
   const show = async (buy: PhoneTickerBuy, names: unknown) => {
-    await act(async () => { root.render(<PhoneTicker buy={buy} nowMs={Date.now()} names={names} />); });
+    await act(async () => { root.render(<PhoneTicker buy={buy} nowMs={Date.now()} pinnedFor={names} />); });
   };
   try {
     const on = { naming: true };

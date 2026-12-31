@@ -1,31 +1,72 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useContext, useMemo } from "react";
+import { useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { ANSWER_TTL_MS, holdTapeName, learnTapeName, wantTapeName } from "../buy-alerts/tape-names.ts";
 import { SocialAccountContext } from "../use-social-account";
-import { boardTrades, mergeTrades, readTrades, type LiveTrade } from "./live-trades-model.ts";
+import { boardTrades, landedAfter, mergeTrades, readTrades, type LiveTrade } from "./live-trades-model.ts";
+import type { HomeTickerTrade } from "./use-home-board.ts";
 import { everyonesPage, liveTradesQuery, rowsOf } from "./use-live-trades.ts";
 import { useHidesOwn } from "./use-own-wallets.ts";
 
+const page = {
+  subscribe(listener: () => void) {
+    document.addEventListener("visibilitychange", listener);
+    return () => document.removeEventListener("visibilitychange", listener);
+  },
+  shown: () => document.visibilityState === "visible",
+  server: () => false,
+};
+
+/** The server's list, asked for once in a tab's life and only by a page on screen: an answer or a failure is the end of it. */
+function useOneRead(on: boolean) {
+  const shown = useSyncExternalStore(page.subscribe, page.shown, page.server);
+  return useQuery({
+    ...liveTradesQuery(),
+    enabled: ({ state }) => on && shown && state.dataUpdateCount + state.errorUpdateCount === 0,
+    retry: false, refetchInterval: false, refetchOnReconnect: false, gcTime: Infinity,
+  }, useAppQueryClient());
+}
+
+/**
+ * Hands the read's own answer of who made the trade to the tape, as old as that read, and holds the trade there while it
+ * is on the line. So the name goes with the device's switch and lapses like any other on the tape, which asks for it again.
+ */
+function useNamed(trade: LiveTrade | null, readAtMs: number): void {
+  const position = trade?.position;
+  const callsign = trade?.account?.callsign;
+  const avatarUrl = trade?.account?.avatar ?? null;
+  useLayoutEffect(() => {
+    if (position === undefined || callsign === undefined) return;
+    if (Date.now() - readAtMs < ANSWER_TTL_MS) learnTapeName(position, { callsign, avatarUrl }, readAtMs);
+    else wantTapeName(position, callsign);
+    holdTapeName(position, callsign);
+    return () => holdTapeName(null);
+  }, [position, callsign, avatarUrl, readAtMs]);
+}
+
 /**
  * The newest real trade from before the page opened, by anyone but the viewer: the last one the first board knows of,
- * then the day's newest from the server, which names its trader. `on` false once a trade has landed here, so a tab that
- * hears trades reads it once at most.
+ * then the day's newest from the server, which names its trader. Null once the ticker has one that is as new. `on`: the
+ * line may ask the server, which it does only until a trade lands here.
  */
-export function useLastTrade(initial: AppHome | null, on: boolean): LiveTrade | null {
-  const { data } = useQuery({ ...liveTradesQuery(), enabled: on }, useAppQueryClient());
+export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeTickerTrade | null): LiveTrade | null {
+  const { data, dataUpdatedAt } = useOneRead(on && !ticker);
   const board = useMemo(() => boardTrades(rowsOf(initial?.columns ?? null)), [initial]);
   const trades = useMemo(() => mergeTrades(readTrades(everyonesPage(data)), [], board), [data, board]);
   const own = ownKeys(useContext(SocialAccountContext));
   const hides = useHidesOwn();
-  return trades.find(({ account, wallet }) => {
+  const newest = trades.find(({ account, wallet }) => {
     const who = account?.callsign ?? wallet ?? null;
     return !hides(who) && !(who && own?.has(who));
-  }) ?? null;
+  });
+  const last = newest && !(ticker && !landedAfter(newest, ticker)) ? newest : null;
+  useNamed(last, dataUpdatedAt);
+  return last;
 }

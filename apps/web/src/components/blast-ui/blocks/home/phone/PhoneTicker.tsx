@@ -59,13 +59,12 @@ export type PhoneTickerProps = Omit<PhoneTopTenProps, "onOpen"> & Readonly<{
   /** A market event on its timer: it takes the pill over the trade until it runs out. */
   hint?: TickerHintView | null;
   /**
-   * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
-   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
-   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
-   * any value that stays the same object while the names do. Undefined pins until blur, which is
-   * right for a buy whose name cannot change under it.
+   * What the focused pill was drawn for: the tape's names, whether amounts hide and who is looking. That pill is a pinned
+   * copy, so it has to go when any of them changes: another tab can flip a switch, and a trader can go private, while it
+   * holds focus. Pass a value that stays the same object until then (`use-pinned-for.ts`). Undefined pins until blur, which
+   * is right for a buy that cannot change under it.
    */
-  names?: unknown;
+  pinnedFor?: unknown;
 
   /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill dims. */
   fresh?: boolean;
@@ -83,7 +82,7 @@ function refined(seen: Shown | null, buy: Shown | null): boolean {
 }
 
 /** The trade or event on show, the one it replaced and how many times it changed. */
-function useRoll(buy: Shown | null, fresh: boolean, names?: unknown): Seen {
+function useRoll(buy: Shown | null, fresh: boolean, pinnedFor?: unknown): Seen {
   const [seen, setSeen] = useState<Seen>({ id: buy?.id ?? null, fresh, current: buy, previous: null, count: 0 });
   const id = buy?.id ?? null;
   // The outgoing line is a snapshot as much as the pinned one, and it rolls out over about 0.22 s. So
@@ -91,9 +90,9 @@ function useRoll(buy: Shown | null, fresh: boolean, names?: unknown): Seen {
   // trade the outgoing line, and it faded out still wearing the callsign and picture. There is no
   // roll for that one change -- the new line simply appears -- which is the right way round, because
   // the alternative is showing a name the trader has just asked not to see.
-  const [namesFor, setNamesFor] = useState(names);
-  if (namesFor !== names) {
-    setNamesFor(names);
+  const [drawnFor, setDrawnFor] = useState(pinnedFor);
+  if (drawnFor !== pinnedFor) {
+    setDrawnFor(pinnedFor);
     const next = { id, fresh, current: buy, previous: null, count: seen.count };
     setSeen(next);
     return next;
@@ -121,11 +120,11 @@ function useRoll(buy: Shown | null, fresh: boolean, names?: unknown): Seen {
  * empty board (`TopTenRow`); it keeps the pill's height either way, so the tabs
  * never move. The Top 10 waits under a trade and goes on from where it was.
  */
-export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, names, onHold, ...quiet }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh = true, nowMs, pinnedFor, onHold, ...quiet }: PhoneTickerProps) {
   // A live event holds the pill over the trade; the trade (kept or fresh) comes back when it runs out.
   const latest: Shown | null = hint ?? latestTrade;
   const latestFresh = hint !== null || tradeFresh;
-  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, names);
+  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, pinnedFor);
   // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
   // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
   const [held, setHeld] = useState(false);
@@ -135,7 +134,7 @@ export function PhoneTicker({ buy: latestTrade, hint = null, fresh: tradeFresh =
   };
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
-  const roll = useRoll(buy, fresh, names);
+  const roll = useRoll(buy, fresh, pinnedFor);
   const trade = held ? null : roll.current && buy;
   return (
     <div className={styles.wrap} data-home-live-trade="">
