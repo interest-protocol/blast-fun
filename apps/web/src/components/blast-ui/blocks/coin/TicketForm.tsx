@@ -87,7 +87,7 @@ function PhoneTicket({ side, pay, get, trigger, settings, facts, costs, details 
           {trigger}
         </>}
         dock={(end) => <div className={styles.foot} data-keys={keys || undefined} data-sheet-dock="">
-          {keys ? <Keypad className={styles.keys} disabled={locked} form={() => (held.current ? null : root.current)} /> : null}
+          {keys ? <Keypad className={styles.keys} disabled={locked} types={`${side} ${pay.coinType}`} form={() => (held.current ? null : root.current)} /> : null}
           <div className={styles.fees} hidden={!open} id={list}><FactRows aria-label="Fees and terms" rows={rows} waiting={form.waiting} /></div>
           {choosing ? null : <div className={styles.line}>
             {coin ? <div className={styles.coin}><span>{side === "buy" ? "Pay with" : "Get"}</span>{coin}</div> : null}

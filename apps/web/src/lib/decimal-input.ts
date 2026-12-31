@@ -7,6 +7,13 @@ import { decimalPoint, insertDecimal, isGrouped, type DecimalEdit } from "@blast
  * stay, so the field refuses them instead of paying another number.
  */
 export function decimalText(event: FormEvent<HTMLInputElement>): string {
+  return settled(editedText(event));
+}
+
+/** The space before a comma that reads two ways goes with the comma: what is left reads one way. */
+const settled = (text: string) => (text.includes(",") ? text : text.trimStart());
+
+function editedText(event: FormEvent<HTMLInputElement>): string {
   const input = event.currentTarget;
   const native = event.nativeEvent as InputEvent;
   // React keeps the text it last wrote, the one from before this edit, as the field's default.
@@ -20,14 +27,19 @@ export function decimalText(event: FormEvent<HTMLInputElement>): string {
     const before = own(input.value.slice(0, start));
     return joined(insertDecimal(before + own(input.value.slice(end)), before.length, before.length, typed));
   }
-  if (native.inputType?.startsWith("delete")) return grouped ? input.value.replaceAll(",", "") : input.value;
+  if (native.inputType?.startsWith("delete")) {
+    if (grouped) return input.value.replaceAll(",", "");
+    // What a deletion leaves is no grouping of ours, though it may look like it.
+    return isGrouped(input.value) ? decimalPoint(input.value) : input.value;
+  }
   // The browser does not say what changed. Beside grouping, a comma could be either mark.
-  return grouped && !isGrouped(input.value) ? input.value : decimalPoint(input.value);
+  if (grouped) return isGrouped(input.value) ? input.value.replaceAll(",", "") : input.value;
+  return decimalPoint(input.value);
 }
 
-const joined = ({ before, read, after }: DecimalEdit) => before + read + after;
+const joined = ({ before, read, after }: DecimalEdit) => settled(before + read + after);
 
-/** A paste goes in over the real selection, read on its own: `1,500` over `500` is 1500, and `1,5` over `1,000` is 1.5. */
+/** A paste goes in over the real selection, read on its own: `1,500.00` over `500` is 1500, and `1,5` over `1,000` is 1.5. */
 export function pasteDecimal(event: ClipboardEvent<HTMLInputElement>, apply: (text: string) => void): void {
   const pasted = event.clipboardData.getData("text");
   if (pasted === "") return;

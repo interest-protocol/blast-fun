@@ -69,8 +69,8 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
   const editing = drafts !== null;
 
   function type(at: number, text: string) {
-    // A letter never lands. A decimal mark or a sign does, in red: swallowed, "1.5" would read, and trade, as 15.
-    if (!drafts || !/^[\d.,-]{0,5}$/.test(text)) return;
+    if (!drafts) return;
+    // Whatever is typed or pasted stands there, in red when it is no percent: swallowed, "1.5" would trade as 15, and "12%" would leave the pick before it.
     setDrafts([at === 0 ? text : drafts[0], at === 1 ? text : drafts[1], at === 2 ? text : drafts[2]]);
     const pick = pickOf(text);
     onPick?.(pick && !off?.(pick) ? pick : null);

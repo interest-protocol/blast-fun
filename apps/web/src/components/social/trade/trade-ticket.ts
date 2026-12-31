@@ -4,7 +4,7 @@ import { match } from "ts-pattern";
 import { exactText, groupDigits, isGrouped, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeSide } from "@blast/core/web/contracts/trades.ts";
-import { amountBlock, parseTradeAmount, type AmountRefusal } from "#web/components/launchpad/trade/amount.ts";
+import { amountBlock, parseTradeAmount, U64_MAX, type AmountRefusal } from "#web/components/launchpad/trade/amount.ts";
 import { amountPicks, percentPick, type AmountPick, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 
 /** What a trade spends is what its field says, and nothing beside it. `whole`: Max wrote it. */
@@ -19,9 +19,9 @@ export function typedPlaces(decimals: number): number { return Math.min(decimals
 /** What needs no word of its own: nothing yet and zero are only missing. */
 const MISSING: readonly AmountRefusal[] = ["empty", "zero"];
 
-/** A field's text as atoms, by the one parser every amount goes through: null for anything it cannot read exactly (`typedProblem`), and never another number than the one on screen. */
-export function parseAtoms(text: string, decimals: number): bigint | null {
-  const parsed = parseTradeAmount(text, decimals);
+/** A field's text as atoms, by the one parser every amount goes through: null for anything it cannot read exactly (`typedProblem`), and never another number than the one on screen. `max`: what the chain that sends it can carry. */
+export function parseAtoms(text: string, decimals: number, max = U64_MAX): bigint | null {
+  const parsed = parseTradeAmount(text, decimals, max);
   if (parsed.ok) return parsed.atomic;
   return parsed.reason === "zero" ? 0n : null;
 }

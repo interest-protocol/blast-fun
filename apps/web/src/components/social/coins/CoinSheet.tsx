@@ -302,6 +302,15 @@ function emptyWaitingAmount(outCoin: WalletCoinView, trade: TradeState, setTrade
   if (presaleOf(outCoin) && trade.field.typed !== "") setTrade({ ...trade, field: EMPTY_TRADE_AMOUNT });
 }
 
+/**
+ * The coin that pays is nowhere to be found, so USDC stands in for it: the amount goes, or 100 of that coin would be
+ * paid as 100 USDC (Astra, 2026-12-31).
+ */
+function dropStrandedAmount({ inCoin, outCoin }: Readonly<{ inCoin: WalletCoinView; outCoin: WalletCoinView }>, trade: TradeState, setTrade: (trade: TradeState) => void): void {
+  if (inCoin.key === trade.pair.in) return;
+  setTrade({ ...trade, pair: { in: inCoin.key, out: outCoin.key === inCoin.key ? pairFor(inCoin.key).out : trade.pair.out }, field: EMPTY_TRADE_AMOUNT });
+}
+
 function opensPurchase(props: Pick<CoinSheetProps, "first" | "wallet" | "extraCoins">): boolean {
   const out = props.first.kind === "trade" ? props.first.out : null;
   const coins = [...(props.extraCoins ?? []), ...(props.wallet.status === "ready" ? props.wallet.coins : [])];
@@ -424,6 +433,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const { inCoin, outCoin, purchasePending, onPendingChange } = useTradeCoins(selected.inCoin, selected.outCoin, props.open && screen.kind === "trade");
   usePickerDock(dock, canBack, purchasePending);
   emptyWaitingAmount(outCoin, trade, setTrade);
+  if (!balancePending) dropStrandedAmount(selected, trade, setTrade);
   const { field } = selected;
   const withdrawPicker = (): ReactNode => {
     const list = coins.filter((coin) => !balanceKnown || coin.atoms > ZERO_ATOMS || coinPriority(coin.coinType) < preferredCoins().length);
@@ -1131,7 +1141,8 @@ type TradeState = Readonly<{ pair: SwapPair; field: TradeAmount; detail: boolean
 function tradeView(trade: TradeState, coins: readonly WalletCoinView[], coinOf: (key: string) => WalletCoinView) {
   const inCoin = coins.find((coin) => coin.key === trade.pair.in) ?? coinOf("usdc");
   const outCoin = coins.find((coin) => coin.key === trade.pair.out) ?? coinOf(inCoin.key === "sui" ? "usdc" : "sui");
-  return { inCoin, outCoin, field: trade.field };
+  // Never an amount of one coin beside the name of another, not even while the wallet is read.
+  return { inCoin, outCoin, field: inCoin.key === trade.pair.in ? trade.field : EMPTY_TRADE_AMOUNT };
 }
 
 /** The trade pair of the opening screen; navigation retains later edits. */

@@ -31,8 +31,8 @@ for (const seed of [1, 2, 3, 4]) test(`whatever is typed, pasted, deleted or pic
     const says = `${did}: "${input.value}"`;
     const paid = parseAtoms(input.value, DECIMALS);
     assert.equal(paid, shownAtoms(input.value, DECIMALS), says);
-    // Text that is no amount always has its reason on the button, but for an empty field and a lone point.
-    assert.equal(typedProblem(input.value, DECIMALS) === null, paid !== null || !/[^.,]/.test(input.value) || input.value === "0.", says);
+    // Text that is no amount always has its reason on the button, but for an empty field.
+    assert.equal(typedProblem(input.value, DECIMALS) === null, paid !== null || input.value.trim() === "", says);
     if (text === null) { refused += 1; assert.equal(paid, null, says); continue; }
     good += 1;
     assert.equal(input.value.replaceAll(",", ""), text, says);

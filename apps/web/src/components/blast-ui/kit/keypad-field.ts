@@ -1,3 +1,4 @@
+import { isGrouped } from "@blast/core/web/exact-amount.ts";
 import { createContext } from "react";
 
 /** Whether the form has a keypad of its own (`Keypad`), so its number fields leave the phone's keyboard down. */
@@ -54,7 +55,7 @@ export function typeKey(field: HTMLInputElement, key: KeypadKey): void {
 export function eraseKey(field: HTMLInputElement): void {
   const [start, end] = caret(field);
   if (start === 0 && end === 0) return;
-  const from = start < end ? start : start - (field.value[start - 1] === "," ? 2 : 1);
+  const from = start < end ? start : start - (field.value[start - 1] === "," && isGrouped(field.value) ? 2 : 1);
   write(field, "", Math.max(0, from), end, "deleteContentBackward");
 }
 

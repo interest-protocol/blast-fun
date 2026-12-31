@@ -17,11 +17,12 @@ import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
-import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { customPresetAmount, isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
+import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
@@ -134,6 +135,14 @@ export function quickPercentPresets({ pay, percents }: Pick<PresetPrefs, "pay" |
   });
 }
 
+/** The line under a Quick buy amount that cannot be used: red once something was typed that is no amount. */
+const noAmountNote = (mistyped: boolean) => mistyped
+  ? { text: diagnosticMessage(publicErrorCopy("invalid_preset_amount"), { code: "invalid_preset_amount" }), low: true }
+  : { text: "Enter an amount.", low: false };
+
+/** The line under one the wallet cannot cover. */
+const shortNote = (low: boolean, coin: string) => low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null;
+
 /**
  * The Quick buy sheet's figures for the typed amount: each coin's balance, whether the wallet holds
  * less (by atoms, exact), the line under the presets, and the receipt (what one buy costs at the
@@ -143,19 +152,22 @@ export function quickPercentPresets({ pay, percents }: Pick<PresetPrefs, "pay" |
 export function quickBuySheetView(typed: string, quick: Pick<PresetPrefs, "pay" | "percents">, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
 Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets"> {
   const { pay } = quick;
-  const amount = Number(typed);
-  const want = payAtoms(typed, pay);
+  const text = customPresetAmount(typed);
+  const amount = Number(text);
+  const want = text === null ? null : payAtoms(text, pay);
   const held = atoms?.[pay];
   const low = held !== undefined && want !== null && BigInt(held) < want;
-  const good = typed.trim() !== "" && Number.isFinite(amount) && amount > 0;
+  const good = text !== null;
+  // Nothing yet, and "0." on its way to 0.5, are only missing.
+  const mistyped = !good && !/^[0.]*$/.test(typed.trim());
   const coin = quickPayCoin(pay).symbol;
   const mine = wallet?.[pay] ?? null;
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
     balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
     presets: quickPercentPresets(quick, held),
-    low,
-    note: !good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null,
+    low: low || mistyped,
+    note: good ? shortNote(low, coin) : noAmountNote(mistyped),
     receipt: good && !low && mine ? {
       each: price === null ? null : `$${units(amount * price)}`,
       left: String(Math.floor(mine.units / amount)),

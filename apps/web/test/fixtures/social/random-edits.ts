@@ -1,7 +1,7 @@
 /** Seeded edits of an amount field, as a browser makes them, and a reading of what the field shows that shares nothing with the app's own parser. */
 
 /** Pastes that read one way, with the number they mean, and pastes that read two ways or none. */
-const PASTES = [["1,5", "1.5"], ["0,5", "0.5"], ["1,500", "1500"], ["1.234,56", "1234.56"], ["1,234.5", "1234.5"], ["12", "12"], [" 7 ", "7"], ["1,2,3", null], ["1,2.3", null], ["1 234,56", null], ["1.2.", null], ["-5", null], ["1e3", null], ["abc", null]] as const;
+const PASTES = [["1,5", "1.5"], ["0,5", "0.5"], ["1,500", null], ["1,500,000", "1500000"], ["1.234,56", "1234.56"], ["1,234.5", "1234.5"], ["12", "12"], [" 7 ", "7"], ["1,2,3", null], ["1,2.3", null], ["1 234,56", null], ["1.2.", null], ["-5", null], ["1e3", null], ["abc", null]] as const;
 
 /** Numbers in [0, n), the same for the same seed (mulberry32). */
 export function dice(seed: number): (n: number) => number {
@@ -14,11 +14,11 @@ export function dice(seed: number): (n: number) => number {
   };
 }
 
-/** The atoms a person reads in `text`: digits, whole thousands groups and one point, in at most `decimals` places. Null when it is no such number, or more than Sui counts. */
+/** The atoms a person reads in `text`: digits, whole thousands groups and one point, in at most `decimals` places. Null when it is no such number, ends in its point, or is more than Sui counts. */
 export function shownAtoms(text: string, decimals: number): bigint | null {
-  const parts = /^(\d*|\d{1,3}(?:,\d{3})+)(?:\.(\d*))?$/.exec(text);
+  const parts = /^(\d*|\d{1,3}(?:,\d{3})+)(?:\.(\d*))?$/.exec(text.trimEnd());
   const [whole, places] = [parts?.[1] ?? "", parts?.[2] ?? ""];
-  if (whole + places === "" || places.length > decimals) return null;
+  if (whole + places === "" || parts?.[2] === "" || places.length > decimals) return null;
   const atoms = BigInt(whole.replaceAll(",", "") + places.padEnd(decimals, "0"));
   return atoms < 2n ** 64n ? atoms : null;
 }
@@ -27,9 +27,16 @@ export function shownAtoms(text: string, decimals: number): bigint | null {
 export type Meant = Readonly<{ did: string; text: string | null; behind: number }>;
 
 const plain = (text: string) => text.replaceAll(",", "");
-const readable = (text: string) => /^(\d*|\d{1,3}(,\d{3})+)(\.\d*)?$/.test(text);
+/** A space after the number is nothing yet: only what is typed behind it makes two numbers. */
+const readable = (text: string) => /^(\d*|\d{1,3}(,\d{3})+)(\.\d*)?\s*$/.test(text);
 /** As the field writes it: no idle zero in front, and one before a leading point. */
 const written = (text: string) => (/^\d*(\.\d*)?$/.test(text) ? text.replace(/^0+(?=\d)/, "").replace(/^\./, "0.") : text);
+
+/** What the field shows for `whole`, or null when that is no number. */
+function meant(whole: string): string | null {
+  const text = written(whole.trimStart());
+  return readable(text) ? text : null;
+}
 
 /** Text put over a stretch of the field, as a browser does it. */
 function native(input: HTMLInputElement, text: string, from: number, to: number, inputType: string): void {
@@ -45,7 +52,7 @@ function type(input: HTMLInputElement, key: string, { start, end, before, after,
   // A comma over a grouping comma changes nothing on screen, so no page hears of it.
   const same = key === "," && input.value.slice(start, end) === key;
   native(input, key, start, end, "insertText");
-  return { did: `type ${key} ${at}`, text: written(before + (same ? "" : key.replace(",", ".")) + after), behind: after.length };
+  return { did: `type ${key} ${at}`, text: meant(before + (same ? "" : key.replace(",", ".")) + after), behind: after.length };
 }
 
 /** Backspace beside a comma takes the comma, and the field writes it back. */
@@ -62,8 +69,9 @@ function paste(input: HTMLInputElement, [text, means]: (typeof PASTES)[number], 
   Object.defineProperty(event, "clipboardData", { value: { getData: () => text } });
   input.dispatchEvent(event);
   if (!event.defaultPrevented) native(input, text, start, end, "insertFromPaste");
-  const whole = means === null ? null : written(before + means + after);
-  return { did: `paste "${text}" ${at}`, text: whole !== null && readable(whole) ? whole : null, behind: after.length };
+  // A space beside other digits keeps the two numbers apart.
+  const read = means !== null && /\s/.test(text) && before + after !== "" ? text : means;
+  return { did: `paste "${text}" ${at}`, text: read === null ? null : meant(before + read + after), behind: after.length };
 }
 
 /** Where the next edit goes. Half of them go on at the end, where most typing is. */
@@ -87,5 +95,5 @@ export function randomEdit(input: HTMLInputElement, roll: (n: number) => number)
   if (kind === 6 && !(over.before + over.after).includes(".")) return type(input, roll(2) === 0 ? "," : ".", over);
   if ((kind === 7 || kind === 8) && over.end > 0) return erase(input, over);
   if (kind === 9) return paste(input, PASTES[roll(PASTES.length)]!, over);
-  return type(input, String(roll(10)), over);
+  return type(input, kind === 5 && roll(4) === 0 ? " " : String(roll(10)), over);
 }

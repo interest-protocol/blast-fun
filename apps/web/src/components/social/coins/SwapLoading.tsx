@@ -25,7 +25,7 @@ export function SwapLoading() {
     <div aria-hidden="true" inert>
       <CoinTradeCard id="loading" modes={<OrderModeTabs mode="market" onMode={() => undefined} />} onSide={() => undefined} side="buy" data-trade-dock={phone || undefined}>
         <div role="tabpanel"><TicketForm aria-label="Buy" side="buy" waiting {...quoteRows({ facts: NOTHING })} action={{ verb: "Buy", waiting: true, onPress() {} }}
-          fees={null} pay={{ ...SIDE, amount: <TextField line placeholder="0" readOnly value="" />, label: "You pay", presets: <AmountPresets disabled /> }} get={{ ...SIDE, label: "You get" }} /></div>
+          fees={null} pay={{ ...SIDE, coinType: null, amount: <TextField line placeholder="0" readOnly value="" />, label: "You pay", presets: <AmountPresets disabled /> }} get={{ ...SIDE, label: "You get" }} /></div>
       </CoinTradeCard>
     </div>
   </div>;

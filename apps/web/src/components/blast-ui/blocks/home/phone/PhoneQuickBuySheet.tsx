@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useId } from "react";
 
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { FieldInput, Presets } from "../../../kit/Field.tsx";
 import { AlertCircleIcon, CheckIcon, CoinsIcon, WalletIcon } from "../../../Icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
@@ -31,7 +32,7 @@ export type PhoneQuickBuySheetProps = Readonly<{
   presets: readonly QuickPreset[];
   /** The trader hides amounts: presets are named by their share alone. */
   amountsHidden?: boolean;
-  /** The field's amount is more than the wallet holds. */
+  /** The field's text is no amount, or more than the wallet holds. */
   low: boolean;
   note: QuickBuyNote | null;
   /** What each buy costs in dollars ("$36.20", null without a price) and how many the wallet covers; null hides the receipt. */
@@ -115,7 +116,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             value={presets.find((preset) => preset.amount !== null && Number(amount) === Number(preset.amount))?.label}
           />
           <p className={clsx("qb-msg", styles.note)} data-low={note?.low ? "" : undefined} id={noteId} role="status">
-            {note ? <><AlertCircleIcon size={15} strokeWidth={2} />{note.text}</> : null}
+            {note ? <><AlertCircleIcon size={15} strokeWidth={2} /><DiagnosticText message={note.text} /></> : null}
           </p>
           {receipt ? (
             <div aria-label="Each buy" className="rf-rc qb-rc" role="group">

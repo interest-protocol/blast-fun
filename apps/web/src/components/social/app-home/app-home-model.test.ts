@@ -18,7 +18,6 @@ import {
   TRENDING_WINDOWS,
   liveFigures,
   parseAppHomePrefs,
-  quickAmountOf,
   quickBuyAction,
   ringOf,
   type AppHomePrefs,
@@ -210,10 +209,6 @@ test("lane: the cookie key ignores v1 cookies", () => {
   assert.equal(odd.sort, "trending");
 });
 
-test("quick amount: a comma decimal reads as a point", () => {
-  assert.equal(quickAmountOf(" 2,5 "), "2.5");
-  assert.equal(quickAmountOf("10"), "10");
-});
 
 test("live figures: a newer discovery observation replaces the read's; an older one never does", () => {
   const row = coin("a");

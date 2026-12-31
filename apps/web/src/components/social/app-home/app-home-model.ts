@@ -206,11 +206,6 @@ function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
   return Object.keys(ranges).length === 0 ? NO_TAB_FILTER : { ranges };
 }
 
-/** The amount as typed, with a comma decimal (`2,5`) read as a point. */
-export function quickAmountOf(typed: string): string {
-  return typed.trim().replace(",", ".");
-}
-
 /** The query keys and value of the old Following tab's links: `/?tab=following`, and V1's `/?src=following`. */
 export const FOLLOWING_LINK_KEYS = ["tab", "src"] as const;
 

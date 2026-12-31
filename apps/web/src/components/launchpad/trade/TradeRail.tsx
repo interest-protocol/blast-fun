@@ -33,7 +33,7 @@ import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPreset
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
-import { parseFormattedAtomic, parseTradeAmount } from "./amount";
+import { isMistyped, parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
 import { openSide } from "./open-trade";
@@ -120,7 +120,7 @@ function amountView<Input extends TradeInput>(
     state.phase === "editing" && parsed?.ok === true && balance !== null && !balancesPending
     && parsed.atomic > balance;
   const refusal = parsed && !parsed.ok ? parsed.reason : null;
-  const invalid = over || (refusal !== null && refusal !== "empty");
+  const invalid = over || (refusal !== null && isMistyped(refusal));
   const editable = [
     "editing",
     "review",
@@ -295,6 +295,7 @@ function curvePay<Input extends TradeInput>({ id, field, amount, amountAsset, st
 }>): TicketPay {
   return {
     label: amount.buying ? "You pay" : "You sell", labelFor: `${id}-amount`, value: state.input.amount, symbol: amount.unit,
+    coinType: (amount.buying ? amountAsset?.quote.coinType : amountAsset?.coinType) ?? null,
     dollar: amount.buying && amountAsset !== null && dollarCoin(amountAsset.quote.coinType),
     balance: <AmountHelp id={`${id}-help`} amount={amount} asset={amountAsset} />,
     amount: field,

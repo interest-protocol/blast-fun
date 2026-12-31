@@ -5,7 +5,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { window } = installTestDom();
 Object.assign(globalThis, { InputEvent: window.InputEvent });
-const { act, useRef, useState } = await import("react");
+const { act, useEffect, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { KeypadExample } = await import("./Keypad.example.client.tsx");
 const { FieldBox, FieldBoxInput } = await import("./Field.tsx");
@@ -192,6 +192,29 @@ test("a key types in the field that was in use when it went down, or nowhere", a
   await act(async () => t.mock.timers.tick(500));
   await point("Delete", "pointerup");
   assert.deepEqual(values(), ["50", "9001"], "a held Delete clears neither");
+});
+
+// Astra, 2026-12-31: Buy and Sell share the amount's field, so a digit held over the switch landed on the other side.
+test("a key still down when the form turns to another payment types nothing, by its lift, its click or the next finger", async (t) => {
+  let turn!: (types: string) => void;
+  function Sides() {
+    const root = useRef<HTMLDivElement>(null);
+    const [value, setValue] = useState("50");
+    const [types, setTypes] = useState("buy SUI");
+    useEffect(() => { turn = setTypes; }, []);
+    return <KeypadContext value><div ref={root}><FieldBoxInput aria-label="Amount" inputMode="decimal" value={value} {...decimalFieldProps(setValue)} /><Keypad form={() => root.current} types={types} /></div></KeypadContext>;
+  }
+  const { field, point, click, tap } = await pad(t, false, undefined, <Sides />);
+  await point("7", "pointerdown");
+  await act(async () => turn("sell PIP"));
+  await point("7", "pointerup");
+  await click("7", 1);
+  assert.equal(field.value, "50");
+  await point("8", "pointerdown");
+  await act(async () => turn("buy USDC"));
+  await tap("9");
+  await point("8", "pointerup", { pointerId: 2 });
+  assert.equal(field.value, "509");
 });
 
 test("a key pressed with a keyboard has the focus itself, and types in the field that had it last", async (t) => {

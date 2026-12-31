@@ -37,7 +37,7 @@ const dollars = (value: string, sell: boolean) => `≈ $${(read(value) * 0.56 / 
 
 /** The pay side the trade rail passes in. */
 function payOf({ label, sell, balance, value, onChange }: Readonly<{ label: string; sell: boolean; balance: string; value: string; onChange: (value: string) => void }>): TicketPay {
-  return { label, labelFor: "story-order-amount", value, symbol: sell ? "JOEY" : "SUI",
+  return { label, labelFor: "story-order-amount", value, symbol: sell ? "JOEY" : "SUI", coinType: sell ? "JOEY" : "SUI",
     balance: <TradeBalance figure={balance} unit={sell ? "JOEY" : "SUI"} />,
     amount: <TextField line id="story-order-amount" value={value} placeholder="0" inputMode="decimal" autoComplete="off" {...decimalFieldProps(onChange)} />,
     coin: <TradeCoin coin={sell ? JOEY : SUI} />, usd: value ? dollars(value, sell) : null,
