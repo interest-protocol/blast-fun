@@ -22,6 +22,7 @@ export const SOCIAL_HOME_HANDLERS = {
   "social.home.trades": (request, { client }) => socialHomeRoutes().TRADES(request, client),
   "social.home.my_trades": (request, { client }) => socialHomeRoutes().MY_TRADES(request, client),
   "social.home.theses": (request, { client }) => socialCoinThesesRoutes().LIST(request, client),
+  "social.home.theses.holdings": (request, { client }) => socialCoinThesesRoutes().HOLDINGS(request, client),
   "social.home.theses.eligibility": (request, { client }) => socialCoinThesesRoutes().ELIGIBILITY(request, client),
   "social.home.theses.create": (request, { client }) => socialCoinThesesRoutes().CREATE(request, client),
   "social.home.theses.following": (request, { client }) => socialCoinThesesRoutes().FOLLOWING(request, client),

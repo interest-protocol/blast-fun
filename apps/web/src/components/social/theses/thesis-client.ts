@@ -1,19 +1,23 @@
 import {
   SOCIAL_COIN_THESIS_CREATE_PATH,
   SOCIAL_COIN_THESIS_ELIGIBILITY_PATH,
+  THESIS_HOLDINGS_MAX,
   coinThesisEligibilitySchema,
   socialCoinThesisEligibilityPath,
   socialThesesFollowingPath,
   socialThesisFeedPath,
+  socialThesisHoldingsPath,
   socialThesisPath,
   socialThesisReportsPath,
   thesisFeedSchema,
+  thesisHoldingsSchema,
   thesisPostedSchema,
   thesisReportedSchema,
   thesisTurnSchema,
   type CoinThesisEligibility,
   type ThesisFeed,
   type ThesisFeedOrder,
+  type ThesisHoldings,
   type ThesisPosted,
   type ThesisTurn,
 } from "@blast/core/web/contracts/coin-theses.ts";
@@ -31,6 +35,13 @@ export function fetchThesisFeed(order: ThesisFeedOrder, options: Readonly<{ coin
 /** A page of the theses by the people the signed-in viewer follows, over every coin or on one. */
 export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, options: Readonly<{ coin?: string; before?: string }>, signal: AbortSignal): Promise<ThesisFeed> {
   return unwrapApiResult(await callSocialApi<ThesisFeed>({ getAccessToken, signal }, socialThesesFollowingPath(options), { method: "GET" }, thesisFeedSchema));
+}
+
+/** What these theses' authors have in the coin and made on it, as far as they share it with this viewer, signed in or not. */
+export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], signal: AbortSignal): Promise<ThesisHoldings["holdings"]> {
+  const asked = Array.from({ length: Math.ceil(thesisIds.length / THESIS_HOLDINGS_MAX) }, (_, n) => thesisIds.slice(n * THESIS_HOLDINGS_MAX, (n + 1) * THESIS_HOLDINGS_MAX));
+  const answers = await Promise.all(asked.map(async (ids) => unwrapApiResult(await callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(ids), { method: "GET" }, thesisHoldingsSchema))));
+  return Object.assign({}, ...answers.map(({ holdings }) => holdings));
 }
 
 /** When the signed-in viewer may post their next thesis. */

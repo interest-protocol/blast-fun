@@ -11,6 +11,7 @@ import {
 } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { padTradersSchema } from "@blast/core/modules/launchpad-contract/pad-people.ts";
 import { MARKET_BODY_LIMIT_BYTES, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
 const TIMEOUT_MS = 2_500;
@@ -31,7 +32,11 @@ export type PadReader = Readonly<{
 /** The most traders one answer holds. */
 const PROFITS_MAX = 100;
 
+/** Ours: how long a coin's launch, or that it has none on Blast, is remembered. */
+const LAUNCH_TTL_MS = 10 * 60_000;
+
 export function createPadReader(upstream: () => MarketUpstream): PadReader {
+  const launches = createReadCache<string | null>(LAUNCH_TTL_MS, 1_024);
   async function read(path: string, init: RequestInit = {}): Promise<unknown> {
     const { origin, fetch } = upstream();
     const response = await fetch(new URL(path, origin), { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS), ...init });
@@ -40,11 +45,13 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
     return JSON.parse(text);
   }
 
-  /** A presale's coin is launched under the presale's id; a curve's coin is looked up. */
+  /** A presale's coin is launched under the presale's id; a curve's coin is looked up, and never changes its launch. */
   async function blastLaunch({ coin_type, presale_id }: Readonly<{ coin_type: string; presale_id: string | null }>): Promise<string | null> {
     if (presale_id !== null) return presale_id;
-    const page = await read(padCoinsPath(new Map([["pad", "blast"], ["coin_type", coin_type], ["limit", "1"]])));
-    return padCoinsSchema.parse(page).coins.find((coin) => coin.coin_type === coin_type)?.launch_id ?? null;
+    return launches.read(coin_type, async () => {
+      const page = await read(padCoinsPath(new Map([["pad", "blast"], ["coin_type", coin_type], ["limit", "1"]])));
+      return padCoinsSchema.parse(page).coins.find((coin) => coin.coin_type === coin_type)?.launch_id ?? null;
+    });
   }
 
   return {

@@ -1,9 +1,8 @@
 import { exactDecimal, unitsAt } from "@blast/core/lib/exact-amount.ts";
-import type { ThesisCard, ThesisHolding } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import type { ThesisHolding } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { PadProfit, PadReader } from "../pads/read.ts";
-import type { PositionEvidence } from "./position.ts";
 
 /** Dollars, gains and losses together, in millionths. Null when any is not known. */
 function micros(amounts: readonly (string | null)[]): bigint | null {
@@ -22,36 +21,48 @@ function micros(amounts: readonly (string | null)[]): bigint | null {
 const dollars = (amount: bigint) => (Number(amount) / 1e6).toFixed(2).replace(/^-0\.00$/, "0.00");
 
 /**
- * What the author has in the coin now, beside a position that is shown and never without one. `profits` are the coin's
- * traders among the authors' wallets: a wallet of theirs that is not in it never traded, and adds nothing.
+ * What the author has in the coin now: `held` by the `wallets` whose position is shown. `profits` are the coin's traders
+ * among them: a wallet that is not in it never traded, and adds nothing.
  */
-export function thesisHoldingOf(position: ThesisCard["position"], evidence: PositionEvidence | undefined, wallets: readonly string[], profits: ReadonlyMap<string, PadProfit> | null): ThesisHolding | null {
-  if (!position || !evidence) return null;
+export function thesisHoldingOf(held: string, wallets: readonly string[], profits: ReadonlyMap<string, PadProfit> | null): ThesisHolding {
   const traded = wallets.flatMap((wallet) => profits?.get(wallet) ?? []);
   const [profit, bought] = traded.length ? [micros(traded.map((row) => row.profitUsd)), micros(traded.map((row) => row.boughtUsd))] : [null, null];
   return {
-    balance_atoms: evidence.held,
+    balance_atoms: held,
     profit_usd: profit === null ? null : dollars(profit),
     profit_bps: profit !== null && bought ? Math.round(Number(profit) / Number(bought) * 10_000) : null,
   };
 }
 
-/**
- * Ours: every feed names much the same authors, so what they made on a coin is read once a minute for all of them,
- * and a page over many coins reads a few at a time.
- */
-export const THESIS_PROFITS_TTL_MS = 60_000;
+/** Ours: a card can do without its profit, so a slow read leaves it out and never holds the answer. */
+export const PROFITS_BUDGET_MS = 1_500;
+/** What a wallet made on a coin, by address and of nobody by name, is reused this long beside a balance read now. */
+export const THESIS_PROFITS_TTL_MS = 10_000;
+/** Ours: how many coins this process asks blast-infra about at once. A read still waiting when its answer's budget ends is never made. */
 const PROFITS_AT_ONCE = 6;
 
 export function createThesisProfits(read: PadReader["profits"], now = Date.now): PadReader["profits"] {
-  const cache = createReadCache<ReadonlyMap<string, PadProfit> | null>(THESIS_PROFITS_TTL_MS, 1_024, now, { ms: THESIS_PROFITS_TTL_MS, label: "social.thesis-profits" });
+  const cache = createReadCache<PadProfit | null>(THESIS_PROFITS_TTL_MS, 4_096, now);
   const slots = createSemaphore(PROFITS_AT_ONCE);
-  return (coin, wallets) => cache.read(JSON.stringify([coin.coin_type, [...wallets].sort()]), async () => {
-    const release = await slots.acquire(THESIS_PROFITS_TTL_MS);
-    try {
-      return await read(coin, wallets);
-    } finally {
-      release();
-    }
-  });
+  return async (coin, wallets) => {
+    const missing: string[] = [];
+    let batch: ReturnType<PadReader["profits"]> | undefined;
+    // The cache starts every load before the first of them goes on, so one read asks for all that are missing.
+    const readMissing = async () => {
+      const release = await slots.acquire(PROFITS_BUDGET_MS);
+      try {
+        return await read(coin, missing);
+      } finally {
+        release();
+      }
+    };
+    const rows = await Promise.all(wallets.map(async (wallet) => {
+      const profit = await cache.read(JSON.stringify([coin.coin_type, wallet]), async () => {
+        missing.push(wallet);
+        return (await (batch ??= Promise.resolve().then(readMissing)))?.get(wallet) ?? null;
+      });
+      return [wallet, profit] as const;
+    }));
+    return new Map(rows.flatMap(([wallet, profit]) => profit ? [[wallet, profit] as const] : []));
+  };
 }

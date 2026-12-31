@@ -32,6 +32,7 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.my_trades", method: "GET", path: "/api/social/me/home/trades", maxBodyBytes: 0 },
   // Theses on a coin (`contracts/coin-theses.ts`).
   { id: "social.home.theses", method: "GET", path: "/api/social/home/theses", maxBodyBytes: 0 },
+  { id: "social.home.theses.holdings", method: "GET", path: "/api/social/home/theses/holdings", maxBodyBytes: 0 },
   { id: "social.home.theses.eligibility", method: "GET", path: "/api/social/me/home/theses/eligibility", maxBodyBytes: 0 },
   { id: "social.home.theses.create", method: "POST", path: "/api/social/me/home/theses", maxBodyBytes: 4096 },
   { id: "social.home.theses.following", method: "GET", path: "/api/social/me/home/theses", maxBodyBytes: 0 },
