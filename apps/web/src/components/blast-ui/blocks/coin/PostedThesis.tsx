@@ -15,7 +15,7 @@ export type ThesisResult = Readonly<{ text: string; tone: "up" | "down" | null }
 export type ThesisHold = Readonly<{ text: string; tone?: "up" | "sold" }>;
 
 /** What the author has in the coin now, and what they made on it. `value` is null once they sold it all. */
-export type ThesisBag = Readonly<{ value: string | null; profit: Readonly<{ text: string; tone?: "up" | "down" }> | null }>;
+export type ThesisBag = Readonly<{ value: string | null; profit: Readonly<{ usd: string; /** Null where what it cost is not known. */ share: string | null; tone?: "up" | "down" }> | null }>;
 
 export type PostedThesisView = Readonly<{
   id: string;
@@ -24,7 +24,7 @@ export type PostedThesisView = Readonly<{
   /** "3d". */
   ago: string;
   hold: ThesisHold | null;
-  /** Only on one coin's list, and never for somebody who keeps it private. */
+  /** Null for somebody who keeps it private. */
   bag?: ThesisBag | null;
   /** Null while either price is unknown. */
   result: ThesisResult | null;
@@ -35,7 +35,7 @@ export type PostedThesisView = Readonly<{
 
 /**
  * A person's words about a coin. Over every coin: who and when, what became of their position, what the price did since
- * on the right edge, the words, large, and the coin in a well. Without `coin`, on its own page: who, when and at what
+ * on the right edge, the words, large, and the coin in a well with what they have in it and made on it. Without `coin`, on its own page: who, when and at what
  * market cap; what they have in it now and made on it on the right edge; the words; then what the coin did since and
  * what they did.
  */
@@ -54,7 +54,8 @@ export function PostedThesis({ thesis, avatar, author, verified, role, coin, pre
   buy?: ReactNode;
   observe?: ThesisObserver;
 }>) {
-  const { symbol, from, to, hold } = thesis;
+  const { symbol, from, to, hold, bag } = thesis;
+  const has = bag ? bag.value ?? "Closed" : null, made = bag?.profit;
   if (!coin) return <OnItsCoin thesis={thesis} avatar={avatar} author={author} verified={verified} role={role} actions={actions} observe={observe} />;
   return (
     <ThesisPost
@@ -63,8 +64,11 @@ export function PostedThesis({ thesis, avatar, author, verified, role, coin, pre
       stamp={<Result result={thesis.result} />}
       body={thesis.text} press={press} actions={actions} buy={buy}
       well={
-        <PositionWell compact href={coin.href} label={[`$${symbol}`, from && `posted at ${from}`, to && `now ${to}`].filter(Boolean).join(", ")}
+        <PositionWell compact href={coin.href} label={[`$${symbol}`, has && `their position ${has}`, made && `profit ${made.usd}`, from && `posted at ${from}`, to && `now ${to}`].filter(Boolean).join(", ")}
           position={{ mark: coin.mark, title: <span className={styles.ticker}>{`$${symbol}`}</span>, stats: [
+            // Both columns stay, empty, for one kept private: every thesis's figures line up.
+            { label: "Position", value: has && <RollText text={has} /> },
+            { label: "Profit", value: made ? made.usd : null, tone: made?.tone },
             { label: "Posted at", value: from },
             { label: "Now", value: to && <RollText text={to} /> },
           ] }} />
@@ -100,6 +104,6 @@ function Bag({ bag }: Pick<PostedThesisView, "bag">) {
   return <span className={clsx(styles.bag, "num")}>
     <span className="sr-only">Their position now: </span>
     {bag.value === null ? <span className={styles.closed}>Closed</span> : <b><RollText text={bag.value} /></b>}
-    {bag.profit && <span className={styles.profit} data-tone={bag.profit.tone} title="Profit on all their trades of this coin">{bag.profit.text}</span>}
+    {bag.profit && <span className={styles.profit} data-tone={bag.profit.tone} title="Profit on all their trades of this coin">{bag.profit.share ?? bag.profit.usd}</span>}
   </span>;
 }

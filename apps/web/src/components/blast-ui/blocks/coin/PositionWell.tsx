@@ -17,15 +17,15 @@ export type ThesisPosition = Readonly<{
   title: ReactNode;
   sub?: ReactNode;
   mark?: ReactNode;
-  /** At most three figures, right-aligned in columns of one width so rows line up. */
+  /** At most four figures, right-aligned in columns of one width so rows line up. */
   stats: readonly ThesisStat[];
 }>;
 
 /**
- * A thesis's well: what the position or coin is on the left, up to three figures in columns of one
+ * A thesis's well: what the position or coin is on the left, up to four figures in columns of one
  * width on the right, so the figures of every thesis line up. `href` makes the whole well the coin's
  * link (its `label` speaks the figures). `compact`
- * narrows the figure columns for a feed, where a phone keeps the figures beside the coin.
+ * narrows the figure columns for a feed, where a phone keeps two figures beside the coin and has more of them under it.
  */
 export function PositionWell({ position, href, label, compact }: Readonly<{
   position: ThesisPosition;
@@ -35,7 +35,7 @@ export function PositionWell({ position, href, label, compact }: Readonly<{
 }>) {
   const className = clsx(styles.well, compact && styles.compact);
   const body = (
-    <span className={styles.row} data-stats={Math.min(position.stats.length, 3)}>
+    <span className={styles.row} data-stats={Math.min(position.stats.length, 4)}>
       <span className={styles.lead}>
         {position.mark ? <span className={styles.mark}>{position.mark}</span> : null}
         <span className={styles.leadText}>
@@ -43,7 +43,7 @@ export function PositionWell({ position, href, label, compact }: Readonly<{
           {position.sub ? <small>{position.sub}</small> : null}
         </span>
       </span>
-      {position.stats.slice(0, 3).map((stat) => stat.value === null ? <span key={stat.label} className={styles.stat} /> : (
+      {position.stats.slice(0, 4).map((stat) => stat.value === null ? <span key={stat.label} className={styles.stat} /> : (
         <span key={stat.label} className={styles.stat}>
           <small>{stat.label}</small>
           <b className={clsx("num", stat.tone && stat.tone !== "flat" && styles[stat.tone])}>{stat.value}</b>

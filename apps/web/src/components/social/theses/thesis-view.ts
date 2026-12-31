@@ -74,7 +74,7 @@ function bagOf(card: HeldThesis, priceUsd: string | null, hidden: boolean): Thes
   const profit = profitText({ profitUsd: holding.profit_usd, profitBps: holding.profit_bps });
   const value = closed || held === null || !priceUsd ? null : dollars(numberDecimal(held * Number(priceUsd)));
   if (!closed && value === null) return null;
-  return { value, profit: profit && { text: profit.share ?? profit.text, tone: profit.tone } };
+  return { value, profit: profit && { usd: profit.text, share: profit.share, tone: profit.tone } };
 }
 
 /**

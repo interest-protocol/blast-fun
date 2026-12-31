@@ -37,9 +37,9 @@ export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, op
   return unwrapApiResult(await callSocialApi<ThesisFeed>({ getAccessToken, signal }, socialThesesFollowingPath(options), { method: "GET" }, thesisFeedSchema));
 }
 
-/** What these theses' authors did since and, with `bags`, have in the coin and made on it, as far as they share it with this viewer, signed in or not. At most `THESIS_HOLDINGS_MAX`. Null from a server without the route. */
-export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], bags: boolean, signal: AbortSignal): Promise<ThesisHoldings | null> {
-  const result = await callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(thesisIds, bags ? undefined : "positions"), { method: "GET" }, thesisHoldingsSchema);
+/** What these theses' authors did since, have in the coin and made on it, as far as they share it with this viewer, signed in or not. At most `THESIS_HOLDINGS_MAX`. Null from a server without the route. */
+export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], signal: AbortSignal): Promise<ThesisHoldings | null> {
+  const result = await callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(thesisIds), { method: "GET" }, thesisHoldingsSchema);
   return result.status === "refused" && result.httpStatus !== 401 && refusesRoute(result.code) ? null : unwrapApiResult(result);
 }
 

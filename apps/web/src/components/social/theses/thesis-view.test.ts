@@ -46,11 +46,11 @@ test("a card follows the live figures, and both ends of it are in one measure", 
 test("what they have now is worth its live price, sold is Closed, and a private or moved one says nothing", () => {
   const bag = ({ holding, ...card }: Partial<HeldThesis>, live?: Parameters<typeof postedThesisView>[1]) => postedThesisView({ ...thesisCard(1, "mika", card), holding }, live, THESES_NOW).bag;
   const holding = { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 };
-  assert.deepEqual(bag({ holding }), { value: "$41.2K", profit: { text: "+78%", tone: "up" } });
+  assert.deepEqual(bag({ holding }), { value: "$41.2K", profit: { usd: "+$812.50", share: "+78%", tone: "up" } });
   assert.deepEqual(bag({ holding }, { priceUsd: "0.0001", marketCapUsd: null })?.value, "$14.4K", "the live price");
   assert.equal(bag({ holding }, { priceUsd: null, marketCapUsd: null }), null, "no price is no value, never an old one");
-  assert.deepEqual(bag({ position: { state: "sold", sold_at_ms: null }, holding: { balance_atoms: "0", profit_usd: "-31.40", profit_bps: -1_240 } }), { value: null, profit: { text: "−12%", tone: "down" } });
-  assert.deepEqual(bag({ holding: { ...holding, profit_bps: null } })?.profit?.text, "+$812.50", "what it cost is not known: the dollars");
+  assert.deepEqual(bag({ position: { state: "sold", sold_at_ms: null }, holding: { balance_atoms: "0", profit_usd: "-31.40", profit_bps: -1_240 } }), { value: null, profit: { usd: "−$31.40", share: "−12%", tone: "down" } });
+  assert.deepEqual(bag({ holding: { ...holding, profit_bps: null } })?.profit, { usd: "+$812.50", share: null, tone: "up" }, "what it cost is not known: the dollars alone");
   assert.deepEqual(bag({ holding: { ...holding, profit_usd: null, profit_bps: null } }), { value: "$41.2K", profit: null });
   assert.deepEqual([bag({ position: null, holding }), bag({ position: { state: "moved" }, holding }), bag({})], [null, null, null]);
   const crumb = { position: { state: "sold", sold_at_ms: null } as const, holding: { ...holding, balance_atoms: "1000000000" } };

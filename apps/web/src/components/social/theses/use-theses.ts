@@ -100,11 +100,11 @@ export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) 
 export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
 
 /**
- * The theses with what each author did since and, with `bags`, has in the coin and made on it. Both come only from this
+ * The theses with what each author did since, has in the coin and made on it. All of it comes only from this
  * viewer's own answer, and together: a list says one thing to everybody, so it can't know who blocked whom or stopped
  * sharing. Until that answer is here, when it failed, and once nobody has confirmed it for as long as a name stands
- * (`useSure`), a thesis shows no position. It is asked again as often as a name, or on a coin's own page, the one with
- * `bags`, as its list, and none is kept for a return to its list.
+ * (`useSure`), a thesis shows no position. It is asked again as often as a name, or with `eachMinute`, on a coin's own
+ * page, as its list, and none is kept for a return to its list.
  *
  * Each time one question of at most `THESIS_HOLDINGS_MAX` theses, however far the reader took the list (`askedOf`).
  *
@@ -166,13 +166,13 @@ async function askHoldings(client: QueryClient, ...question: Parameters<typeof f
 }
 
 /** Asks about the theses a list shows, for `useHeldTheses`. */
-function useTold(listed: Listed, bags: boolean) {
+function useTold(listed: Listed, eachMinute: boolean) {
   const { ids, seen, all } = listed;
   const viewer = useSocialViewer();
   const scope = scopeOf(viewer);
   const client = useAppQueryClient();
   // In one order, so a list that only moved is not a new question.
-  const queryKey = queryKeys.me.thesisHoldings(scope, bags, useMemo(() => ids.toSorted(), [ids]));
+  const queryKey = queryKeys.me.thesisHoldings(scope, useMemo(() => ids.toSorted(), [ids]));
   // As they are when the question goes out: the query can be told to ask again long after the render it came from.
   const now = useRef<Listed & Readonly<{ told?: Told }>>(listed);
   const read = useQuery({
@@ -182,7 +182,7 @@ function useTold(listed: Listed, bags: boolean) {
       const said = new Map(told?.said);
       const asked = askedOf(list, said);
       try {
-        const answer = asked.length ? await askHoldings(client, viewer.getAccessToken ?? signedOut, asked, bags, signal) : NOTHING_ASKED;
+        const answer = asked.length ? await askHoldings(client, viewer.getAccessToken ?? signedOut, asked, signal) : NOTHING_ASKED;
         const atMs = Date.now();
         if (!answer) return { ...NOTHING_TOLD, byList: true, atMs };
         const posted = client.getQueryData<OwnTheses>(queryKeys.me.ownTheses(scope))?.posted?.card.thesis_id;
@@ -205,8 +205,8 @@ function useTold(listed: Listed, bags: boolean) {
     gcTime: 0,
     refetchInterval: (query) => {
       const { data, error } = query.state;
-      if (data && !error && waits(listed, data, bags ? FEED_FRESH_MS : NAME_MS)) return ASK_NOW_MS;
-      return bags && !data?.byList ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query);
+      if (data && !error && waits(listed, data, eachMinute ? FEED_FRESH_MS : NAME_MS)) return ASK_NOW_MS;
+      return eachMinute && !data?.byList ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query);
     },
     refetchOnWindowFocus: true,
   }, client);
@@ -216,10 +216,10 @@ function useTold(listed: Listed, bags: boolean) {
 }
 
 /** `all`: every one of them has to be known, also off screen. `observe` goes on each row. */
-export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0, bags = false, all = false) {
+export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0, eachMinute = false, all = false) {
   const ids = useMemo(() => (theses ?? []).map(({ thesis_id }) => thesis_id), [theses]);
   const [seen, observe] = useRowsInView(true, SEEN_MS);
-  const read = useTold({ ids, seen, all }, bags);
+  const read = useTold({ ids, seen, all }, eachMinute);
   const viewer = useSocialViewer();
   const { posted } = useOwnTheses(scopeOf(viewer));
   const { said, byList, atMs: toldMs } = read.data ?? NOTHING_TOLD;
@@ -235,8 +235,8 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
     const told = said.get(card.thesis_id);
     const answer = told && !signingOut && lasts(told.atMs) ? told : undefined;
     const position = answer?.position ?? (own === card ? card.position : null);
-    return { ...card, position, holding: bags && position ? answer?.holding : undefined };
-  }), [said, byList, stands, signingOut, lasts, own, theses, bags]);
+    return { ...card, position, holding: position ? answer?.holding : undefined };
+  }), [said, byList, stands, signingOut, lasts, own, theses]);
   const known = byList ? stands : read.data !== undefined && ids.every((id) => sure(said.get(id)?.atMs ?? 0));
   return { theses: held, read, observe, listOld, known };
 }
