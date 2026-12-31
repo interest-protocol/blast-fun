@@ -1,4 +1,5 @@
 import { FEEDBACK_BODY_LIMIT } from "../social/contracts/feedback.ts";
+import { SOCIAL_WALLET_PROOF_BODY_BYTES } from "../social/contracts/wallet-sign-in.ts";
 import { DEVELOP_PRIVATE_ROUTES } from "./private/develop-contracts.ts";
 import { ANALYTICS_PRIVATE_ROUTES } from "./private/analytics-contracts.ts";
 import { VIEWER_THESES_PRIVATE_ROUTES } from "./private/viewer-theses-contracts.ts";
@@ -95,7 +96,7 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     id: "social.wallet.link",
     method: "POST",
     path: "/api/social/me/wallets",
-    maxBodyBytes: 4096,
+    maxBodyBytes: SOCIAL_WALLET_PROOF_BODY_BYTES,
   },
   {
     id: "social.wallet.session",
@@ -107,7 +108,7 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     id: "social.wallet.unlink",
     method: "DELETE",
     path: "/api/social/me/wallets",
-    maxBodyBytes: 4096,
+    maxBodyBytes: SOCIAL_WALLET_PROOF_BODY_BYTES,
   },
   {
     id: "social.sign-in.challenge",
@@ -119,7 +120,7 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     id: "social.sign-in.session",
     method: "POST",
     path: "/api/social/sign-in/session",
-    maxBodyBytes: 12288,
+    maxBodyBytes: SOCIAL_WALLET_PROOF_BODY_BYTES,
   },
   {
     id: "social.sign-in.logout",

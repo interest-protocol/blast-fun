@@ -21,7 +21,8 @@ import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 export type SocialAlertOutcome = "sent" | "logged" | "held" | "failed";
 
 export type SocialAlerts = Readonly<{
-  raise(key: string, details?: AlertDetails, options?: Readonly<{ graceMs?: number }>): Promise<SocialAlertOutcome>;
+  /** With `repeat: false` a key already sent stays quiet however long it holds; an unsent one is still sent. */
+  raise(key: string, details?: AlertDetails, options?: Readonly<{ graceMs?: number; repeat?: boolean }>): Promise<SocialAlertOutcome>;
   clear(key: string): void;
   /** Keys whose condition currently holds (for tests and the pass metric). */
   active(): readonly string[];
@@ -68,12 +69,12 @@ export function createSocialAlerts({
   }
 
   return Object.freeze({
-    async raise(key: string, details: AlertDetails = {}, options: Readonly<{ graceMs?: number }> = {}) {
+    async raise(key: string, details: AlertDetails = {}, options: Readonly<{ graceMs?: number; repeat?: boolean }> = {}) {
       if (!ALERT_KEY.test(key)) throw new TypeError("An alert key is <kind> or <kind>:<subject>.");
       const at = now();
       const entry = state.get(key) ?? { since: at, sentAt: null };
       state.set(key, entry);
-      const due = at - entry.since >= (options.graceMs ?? 0) && (entry.sentAt === null || at - entry.sentAt >= WORKER_ALERT_REPEAT_MS);
+      const due = at - entry.since >= (options.graceMs ?? 0) && (entry.sentAt === null || (options.repeat !== false && at - entry.sentAt >= WORKER_ALERT_REPEAT_MS));
       if (!due) return "held";
       if (await post(key, details, entry.since, at)) {
         entry.sentAt = at;

@@ -5,6 +5,7 @@ import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
+import { needsNode } from "@blast/server/lib/sui-signature.ts";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import type { PrivySession } from "@blast/core/lib/privy-adapter/types.ts";
 import type { RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
@@ -74,10 +75,12 @@ const encoder = new TextEncoder();
 const FULLNODE_INVALID_INPUT = new Set(["INVALID_ARGUMENT", "FAILED_PRECONDITION", "OUT_OF_RANGE"]);
 
 /**
- * Only plain zkLogin proofs report a verifier outage to launchpad callers.
+ * A multisig with a zkLogin member never reports a verifier outage to launchpad
+ * callers. For every other signature a throw means the fullnode was asked and
+ * could not answer.
  */
 function reportFullnodeOutage(parsed: ReturnType<typeof parseSerializedSignature>): boolean {
-  return parsed.signatureScheme === "ZkLogin";
+  return parsed.signatureScheme === "ZkLogin" || !needsNode(parsed);
 }
 
 function fullnodeRejectedInput(error: unknown): boolean {
@@ -91,13 +94,12 @@ function fullnodeRejectedInput(error: unknown): boolean {
  *
  * - A signature that does not decode, has the wrong length or names an
  *   unknown scheme is invalid.
- * - Ed25519, secp256k1, secp256r1, passkey and ordinary multisig verify
- *   locally. A multisig with a submitted zkLogin partial uses a fullnode.
- *   A verification failure for any of these signatures counts as invalid.
- * - A plain zkLogin signature needs a fullnode. A fullnode that rejects the
- *   input (`INVALID_ARGUMENT`,
+ * - A key signing for its own address verifies locally. A key that replaced the
+ *   account's own (`createSuiSignatureVerifier`) and a zkLogin proof need a
+ *   fullnode. One that rejects the input (`INVALID_ARGUMENT`,
  *   `FAILED_PRECONDITION`, `OUT_OF_RANGE`) or answers "not valid" makes it
  *   invalid; any other status or a network failure is an outage and throws.
+ * - A multisig with a zkLogin member counts any failure as invalid.
  */
 export async function verifyLaunchpadSignature(
   message: Uint8Array,
