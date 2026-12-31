@@ -26,7 +26,7 @@ export function LiveLane({ pick, rows, following, onFollowing, onRetry, onHold }
     empty={onRetry
       ? <EmptyState action={<KitButton onClick={onRetry} size="sm">Retry</KitButton>} compact role="alert" title="Trades did not load" />
       : <HomeEmpty title={following ? "No trades yet from who you follow" : "No trades yet"} />}
-    filters={<Seg aria-label="Trades by" items={[{ value: "all", label: "All" }, { value: "following", label: "Following" }]}
+    filters={<Seg aria-label="Trades by" className={styles.by} items={[{ value: "all", label: "All" }, { value: "following", label: "Following" }]}
       onValueChange={(value) => onFollowing(value === "following")} size="sm" tight value={following ? "following" : "all"} />}>
     {rows?.length ? <div {...whileRead(onHold)}>
       <RankMotion as="ul" className={styles.trades} group={following ? "following" : "all"} order={rows.map(({ id }) => id).join()}>

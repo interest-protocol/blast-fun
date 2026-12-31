@@ -554,7 +554,7 @@ test("desktop: Back from a coin finds each column where it was left", async (t) 
   const left = await places();
   assert.ok(left[0]![1]! > 300, "the last column is in view");
   assert.deepEqual([left[1]![0], left[6]![0]], [144, 216]);
-  await column("Movers").locator("[data-list-row] a.lr2-lnk").nth(4).click();
+  await column("Movers").locator("[data-list-row] a.lr2-lnk").nth(4).click({ position: { x: 85, y: 20 } });
   await page.waitForURL(/\/coin\//);
   await page.goBack({ waitUntil: "commit" });
   await eventually(async () => JSON.stringify(await places()) === JSON.stringify(left), async () => `${JSON.stringify(await places())} is not ${JSON.stringify(left)}`);

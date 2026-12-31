@@ -229,6 +229,12 @@
   [data-blast-ui] [data-desktop-home] .row :global(.lr-mc) { font-size: 1rem; }
 }
 
+/* Four columns or more: a graph that does not fit beside the name is left out. Under the words it crowds the rows. */
+@container (width < 24.75rem) {
+  :global([data-layout]) .row:global(.lr2.lr2) > [data-signals] { display: none; }
+  :global([data-layout]) .row:global(.lr2.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
+}
+
 /* What the reader took out of this column's rows (`ColumnParts`). */
 :global([data-hide~="graph"]) .row:global(.lr2) > [data-signals],
 :global([data-hide~="cap"]) .row :global(.lr-end) > :global(.lr-mc),
