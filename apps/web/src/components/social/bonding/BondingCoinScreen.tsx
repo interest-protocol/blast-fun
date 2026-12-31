@@ -1080,7 +1080,7 @@ function PoolAddresses({ coinType, dev, promoted }: Readonly<{ coinType: string;
 }
 
 function PoolChips({ coinType, launchedMs, links, ...where }: Readonly<{
-  coinType: string; launchedMs: number | null | undefined; venue?: string; graduated: boolean; links: LaunchPageDetails["links"]; children?: ReactNode;
+  coinType: string; launchedMs: number | null | undefined; ageless?: boolean; venue?: string; graduated: boolean; links: LaunchPageDetails["links"]; children?: ReactNode;
 }>) {
   return <CoinHeaderChips {...where} launchedMs={launchedMs} now={useCommitClock()} links={<CoinProjectLinks links={links} coinType={coinType} />} />;
 }
@@ -1806,7 +1806,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const listed = { untracked: !holderMap, homeMarket, major, venue };
   const meta: CoinHeaderMeta = {
     addresses: <PoolAddresses coinType={coinType} dev={dev} promoted={promoted} />,
-    chips: <PoolChips coinType={coinType} venue={venue} graduated={graduated} launchedMs={homeMarket.launchPending ? undefined : homeMarket.launchedAt}
+    chips: <PoolChips coinType={coinType} ageless={major} venue={venue} graduated={graduated} launchedMs={homeMarket.launchPending ? undefined : homeMarket.launchedAt}
       links={poolCoinMetadata(discovery.market?.description).links}>
       {graduated && <LegacyCheckVerdict inHeader {...checkProps} />}
     </PoolChips>,

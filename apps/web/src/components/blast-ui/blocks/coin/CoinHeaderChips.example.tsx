@@ -14,7 +14,7 @@ const examples: KitExample[] = [
     render: () => <div className={styles.headerChips}><CoinHeaderChips launchedMs={NOW - 768 * 86_400_000} now={NOW} venue="cetus" links={links} /></div> },
   { id: "coin-header-chips-checks", title: "The checks on their way", frame: "both",
     render: () => <div className={styles.headerChips}><CoinHeaderChips launchedMs={NOW - 3_600_000} now={NOW} links={links}><CheckVerdict inHeader verdict="pending" /></CoinHeaderChips></div> },
-  { id: "coin-header-chips-ageless", title: "Nobody knows its age", frame: "both",
+  { id: "coin-header-chips-ageless", title: "Nobody knows its age: a dash holds its place", frame: "both",
     render: () => <div className={styles.headerChips}><CoinHeaderChips launchedMs={null} now={NOW} venue="bluefin" links={links} /></div> },
 ];
 

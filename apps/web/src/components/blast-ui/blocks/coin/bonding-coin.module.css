@@ -1761,6 +1761,8 @@
 }
 .headerActions { grid-area: actions; align-self: center; justify-self: end; display: flex; align-items: center; gap: .5rem; }
 .headerPromote { grid-area: promote; align-self: center; }
+/* Only a phone has a service warning here. */
+.headerStatus { display: none; }
 .headerActions .coinActions { flex-wrap: nowrap; gap: .25rem; margin: 0; }
 .headerActions .projectLink { color: var(--ink-2); }
 
@@ -1778,6 +1780,8 @@
 .headerChip button { display: inline-flex; align-items: center; min-block-size: 1.5rem; padding: 0; font: inherit; color: inherit; }
 .headerChecks { padding: 0; border: 0; border-radius: var(--rd-xs); background: none; font: inherit; color: inherit; }
 button.headerChecks { cursor: pointer; }
+/* Room for the usual age, so an answer moves nothing after it. */
+.headerChip[data-chip="age"] > :last-child { min-inline-size: 2rem; }
 .headerChecks { gap: 0; }
 .headerChips > :is(.headerChip, .headerChecks, .coinLinks) + :is(.headerChip, .headerChecks, .coinLinks)::before, .headerCheck + .headerCheck::before {
   content: ""; flex: none; inline-size: 1px; block-size: .875rem; margin-inline: .5rem .25rem; background: var(--hair);
@@ -1917,8 +1921,8 @@ button.headerChecks { cursor: pointer; }
   /* The mark alone names the venue, so the level, Dev and Top 10 stand on the first screen. A venue without a mark keeps its name. */
   .headerChip[data-chip="venue"] img + span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .page[data-coin-page] .terminalHeader {
-    grid-template-columns: auto 2.25rem minmax(0, 1fr) auto;
-    grid-template-areas: "back mark name actions" "chips chips chips chips" "price price price price";
+    grid-template-columns: auto 2.25rem minmax(0, 1fr) auto auto;
+    grid-template-areas: "back mark name status actions" "chips chips chips chips chips" "price price price price price";
     grid-template-rows: 2.75rem 2.75rem auto;
     gap: 0 .5rem;
     min-block-size: calc(var(--coin-heading-height, 5rem) + var(--phone-facts-height, 0px));
@@ -1928,7 +1932,9 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
   .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1.0625rem; line-height: 1.5rem; }
   .page[data-coin-page] .terminalHeader .coinName > [data-copy-value] { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
-  .headerActions { margin-inline-end: -.75rem; }
+  .headerStatus { display: block; grid-area: status; align-self: center; }
+  /* It takes back the gap of the status, which is empty nearly always. */
+  .headerActions { margin-inline: -.5rem -.75rem; }
   .headerActions .projectLink { color: var(--ink); }
   /* The market cap leads over the day's move, and the other six stand beside it, three over three. */
   .page[data-coin-page] .headerPrice .marketPrice {

@@ -1441,7 +1441,7 @@ The coin header's line under the name: how old the coin is, where it trades, its
 | --- | --- | --- |
 | `coin-header-chips` | Age, venue and links | both |
 | `coin-header-chips-checks` | The checks on their way | both |
-| `coin-header-chips-ageless` | Nobody knows its age | both |
+| `coin-header-chips-ageless` | Nobody knows its age: a dash holds its place | both |
 
 ### CoinHistoryEmpty
 

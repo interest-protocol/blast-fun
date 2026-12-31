@@ -302,7 +302,7 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
   assert.deepEqual([header("pending").promote, header(offer).promote, header(null).promote], ["held", "shown", null]);
-  assert.equal(header(offer, "missing").age, undefined, "a coin nobody knows the age of has no chip for it");
+  assert.equal(header(offer, "missing").age, "Launch time not known\u2014", "a dash holds the place of an age nobody knows");
   assert.match(header(offer, "listed").age!, /^\d+d|^\d+mo|^\d+y|^00d/);
   // Only a first-launchpad coin names its dev, last in the row, so a late name moves nothing.
   const dev = header(offer, "listed", { callsign: "nova", avatarUrl: null }).dev;
