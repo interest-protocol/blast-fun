@@ -78,11 +78,12 @@ export const TRADES_PAGE = 100;
 /** How many pages back the facts go for a reader who scrolls on. */
 const FACTS_PAGES = 30;
 
-type ListedTrade = Readonly<{ position: string; digest: string | null; side: "buy" | "sell"; wallet: string | null; atoms: string | null }>;
+/** `wallet` is null where the list names a person instead. */
+type ListedTrade = Readonly<{ digest: string | null; side: "buy" | "sell"; wallet: string | null; atoms: string | null }>;
 
-/** What makes two rows the same swap where their places differ: all of it, or it is not said. */
-const swapKey = (digest: string | null, side: string, wallet: string | null, atoms: string | null) =>
-  digest && wallet && atoms ? [digest, side, wallet.toLowerCase(), atoms].join() : null;
+/** Whether a row is the listed trade. Its place does not say: another list can put the same trade one event apart, where this one has the next. */
+const isTrade = ({ side, coin_amount: atoms, trader }: PadTradeRow, listed: ListedTrade) =>
+  side === listed.side && atoms === listed.atoms && (listed.wallet === null || trader?.toLowerCase() === listed.wallet.toLowerCase());
 
 /**
  * What the listed trades were to the wallets that made them. `oldest`: the last trade in view, as far back as anybody
@@ -97,16 +98,11 @@ export function useTradeFacts(launchId: string | null | undefined, enabled: bool
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (behind) load?.(); }, [behind, next]);
   return useMemo(() => {
-    const byPosition = new Map<string, PadTradeRow>(), bySwap = new Map<string, PadTradeRow | null>();
-    for (const row of rows ?? []) {
-      byPosition.set(row.position, row);
-      // Another list can place the same trade one event apart. A transaction with two such trades cannot say which is meant.
-      const swap = swapKey(row.digest, row.side, row.trader, row.coin_amount);
-      if (swap) bySwap.set(swap, bySwap.has(swap) ? null : row);
-    }
-    return ({ position, digest, side, wallet, atoms }: ListedTrade): TradeFacts | null => {
-      const row = byPosition.get(position) ?? bySwap.get(swapKey(digest, side, wallet, atoms) ?? "");
-      return row ? factsOf(row, decimals) : null;
+    const byDigest = Map.groupBy(rows ?? [], row => row.digest);
+    return (listed: ListedTrade): TradeFacts | null => {
+      const [row, twin] = (listed.digest && byDigest.get(listed.digest) || NO_ROWS).filter(row => isTrade(row, listed));
+      // A transaction with two such trades cannot say which is meant.
+      return row && !twin ? factsOf(row, decimals) : null;
     };
   }, [rows, decimals]);
 }

@@ -38,7 +38,7 @@ export default function AuthorTheses({ callsign }: Readonly<{ callsign: string }
 
 /** The theses with their coins' live figures and Home's own one-tap buy. */
 function TradedTheses({ read, theses: listed }: Readonly<{ read: ThesesRead; theses: readonly ThesisCard[] }>) {
-  const theses = useHeldTheses(listed).theses ?? listed;
+  const theses = useHeldTheses(listed, read.data?.readAtMs).theses ?? listed;
   const frame = usePhoneLayout() ? "phone" : "desktop";
   const nowMs = useNow(read.dataUpdatedAt, 30_000);
   const coins = useThesisCoins(theses);

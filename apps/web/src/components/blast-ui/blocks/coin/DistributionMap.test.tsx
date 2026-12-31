@@ -170,6 +170,11 @@ test("balance bubbles separate grouped profiles from addresses without invented 
   assert.match(profile.querySelector("svg title")?.textContent ?? "", /Member · 2.5%/);
   assert.equal(profile.querySelector('a')?.getAttribute("href"), "/@member");
   assert.doesNotMatch(profile.body.innerHTML, /\/wallet\//);
+  // Fails if the map says of the viewer's own wallet what they hide.
+  const mine = renderToStaticMarkup(<CurrentHolderMap units={units} hides={who => who === "member"} holders={[person, { ...wallet, share_bps: 700 }] as never} />);
+  assert.doesNotMatch(mine, /2\.5%|80K|80,000/);
+  assert.match(mine, /Member · ••••/);
+  assert.match(mine, /7%/, "everybody else's stand");
   const large = inspect([{ ...wallet, share_bps: 1489 }]);
   assert.match(large.querySelector("svg title")?.textContent ?? "", /14\.8%/);
   assert.match(large.querySelector("option")?.textContent ?? "", /14\.8%/);

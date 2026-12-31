@@ -95,6 +95,12 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     assert.deepEqual([await followed(), await followed("holdings")], [[walletOf("friend")], []]);
     await share(true);
     assert.deepEqual(await followed("holdings"), [walletOf("friend")]);
+    // The one who was blocked still follows them, and is told nothing of theirs any more.
+    for (const [blocker, blocked] of [["friend", "viewer"], ["viewer", "friend"]] as const) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [idOf(blocker), idOf(blocked)]);
+      assert.deepEqual([await followed(), await followed("holdings")], [[], []], `${blocker} blocked ${blocked}`);
+      await admin.query("DELETE FROM social_account_blocks");
+    }
 
     let padsDown = false;
     const padTrade = (person: Person, at: number, place: number, extra = {}) => ({

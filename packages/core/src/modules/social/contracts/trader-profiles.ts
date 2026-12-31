@@ -52,7 +52,8 @@ const profile = z.object({
   callsign: z.string().refine(isSocialCallsign), avatarUrl: z.string().nullable(),
   /**
    * The account shows its portfolio too. Without it this name is for a trade alone: never put it beside what the wallet
-   * holds or made. An older server does not say, which reads as not shown.
+   * holds or made. Left out, nobody said: an older server never does, nor does the answer about one trade, which a shared
+   * cache keeps.
    */
   sharesPortfolio: z.boolean().optional(),
 });

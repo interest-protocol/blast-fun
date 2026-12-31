@@ -44,6 +44,8 @@ export type PersonRow = Person & Readonly<{
    * `listed`: the list came with the names it may show, so a row without one is nobody's.
    */
   namedFrom?: "launch" | "never" | "listed";
+  /** When the server last said the name that the row came with. */
+  namedMs?: number;
   /** With `launch`: when the first thing told beside the name happened, where that may be before the coin's launch. */
   firstMs?: number;
   /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */
@@ -84,10 +86,11 @@ export function latelyText({ action, actionMs }: Pick<PersonRow, "action" | "act
 export const isHalf = (bps: number) => bps >= 4_950 && bps < 5_050;
 
 /** Whether a trader is still in: what is left of all it ever bought. */
-export function stillHolds({ heldBps, received, valueUsd }: Pick<PersonRow, "heldBps" | "received" | "valueUsd">): string | null {
+export function stillHolds({ heldBps, received, valueUsd, action }: Pick<PersonRow, "heldBps" | "received" | "valueUsd" | "action">): string | null {
   // The older ranking knows what is left in dollars alone. Rounded to the cent, a zero is not said to be nothing.
   if (heldBps === null) return valueUsd === null ? null : "Holds " + dollars(valueUsd);
-  if (heldBps <= 0) return received ? "Still holds" : "Sold all";
+  // Coins also leave without a sale.
+  if (heldBps <= 0) return received ? "Still holds" : action === "sell_all" ? "Sold all" : "Holds none";
   if (heldBps >= 10_000) return "Holds all";
   if (isHalf(heldBps)) return "Holds half";
   return heldBps < 100 ? "Holds under 1%" : `Holds ${Math.floor(heldBps / 100)}%`;

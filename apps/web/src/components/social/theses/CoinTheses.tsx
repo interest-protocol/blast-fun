@@ -37,7 +37,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
 }>) {
   const { signedIn } = useSocialViewer();
   const { order, pick, read, theses: listed, late } = useOrderedTheses(coinType, signedIn);
-  const { theses, read: held } = useHeldTheses(listed, true);
+  const { theses, read: held, known } = useHeldTheses(listed, read.data?.readAtMs, true);
   const [holding, setHolding] = useState(false);
   const author = useDevProfile(dev);
   if (!theses && order === "top") {
@@ -48,7 +48,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   const none = theses?.length === 0 && !filtered && !late;
   const shown = holding ? theses?.filter(stillIn) : theses;
   // Nobody is said to have sold before it is known who still holds.
-  const unknown = holding && theses?.length && shown?.length === 0 && (held.isPlaceholderData || held.data === undefined) ? held : null;
+  const unknown = holding && theses?.length && shown?.length === 0 && !known ? held : null;
   return <>
     {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { allInView } from "../../../../test/fixtures/lib/in-view.testing.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -22,11 +23,13 @@ function Table({ head }: Readonly<{ head: string }>) {
   return useSearchesTrades() ? <FoundTrades headOf={() => head} units={units} explorer={null} sample={[]} /> : <p>The page’s own trades</p>;
 }
 
-async function open(t: TestContext, answer: (query: URLSearchParams) => Response) {
+/** `whose`: who made each trade, by the server; a refusal where it cannot say. */
+async function open(t: TestContext, answer: (query: URLSearchParams) => Response, whose: () => Response = () => Response.json(null)) {
   askTradesAgain();
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
+    if (url.pathname.endsWith("/trader")) return whose();
     if (!url.pathname.endsWith("/trades")) return Response.json({}, { status: 404 });
     asked.push(url.search);
     return answer(url.searchParams);
@@ -51,6 +54,7 @@ async function open(t: TestContext, answer: (query: URLSearchParams) => Response
 }
 
 test("a filter is answered from the coin's whole history, with what each trade was to its wallet", async t => {
+  allInView(t);
   const { asked, press, rows, text } = await open(t, query => Response.json(query.get("label") === "dev" ? { trades: [trade(3), trade(1)], next_before: null } : { trades: [], next_before: null }));
   assert.match(text(), /own trades/);
   assert.equal(asked.length, 0, "nothing is read before a filter is on");
@@ -58,9 +62,19 @@ test("a filter is answered from the coin's whole history, with what each trade w
   assert.match(asked[0]!, /label=dev/);
   assert.match(asked[0]!, /min_usd=1&|min_usd=1$/);
   assert.deepEqual(rows(), ["3:1:0:0", "1:1:0:0"]);
-  assert.match(text(), /Sold half holds \$50/);
+  await waitFor(() => /Sold half holds \$50/.test(text()), "what it was to a wallet nobody has a name for");
   await press("Dev");
   assert.match(text(), /own trades/);
+});
+
+// Fails if a trade whose maker could not be looked up says what that wallet holds or made.
+test("a trade nobody could say whose it is shows its wallet and the trade, and nothing they hold", async t => {
+  allInView(t);
+  const { press, rows, text } = await open(t, () => Response.json({ trades: [trade(3)], next_before: null }), () => Response.json({}, { status: 503 }));
+  await press("Dev");
+  assert.equal(rows().length, 1);
+  assert.match(text(), /0x1111…1111Sell\$50/);
+  assert.doesNotMatch(text(), /Sold half|holds/);
 });
 
 test("older trades that match are read page by page until the first rows are full", async t => {

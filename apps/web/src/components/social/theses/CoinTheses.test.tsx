@@ -254,6 +254,38 @@ for (const [name, holdings] of [["without that request", refused("read_forbidden
   });
 }
 
+test("with an older server's list, a position and a profit nobody has confirmed for six minutes go", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const holdings = { [THESES[0]!.thesis_id]: { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 } };
+  const { container, routes, client } = await tab(t, { theses: { body: { ...thesisFeed(), theses: THESES } }, holdings: { body: { holdings } } });
+  await waitFor(() => /Their position now/.test(text(rowsOf(container)[0])), "the first one's bag");
+  assert.match(text(rowsOf(container)[1]), /Added 38%/);
+  // The list fails from here on, and the author's own answer still comes.
+  routes.theses = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(5 * 60_000); });
+  await act(() => client.refetchQueries());
+  await act(async () => { t.mock.timers.tick(61_000); });
+  assert.match(text(rowsOf(container)[0]), /Their position now.*Still holds/, "said again a minute ago");
+  assert.doesNotMatch(text(rowsOf(container)[1]), /Added/, "the list said it six minutes ago");
+  // Then neither does.
+  routes.holdings = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(5 * 60_000); });
+  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds|Their position now/);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+});
+
+test("what an author did goes when nobody has said it for six minutes, and Still holding then says it can't tell", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const { container, routes } = await tab(t);
+  await waitFor(() => /Still holds/.test(text(rowsOf(container)[0])), "the positions");
+  routes.holdings = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(361_000); });
+  assert.doesNotMatch(rowsOf(container).map(text).join(), /Still holds|Added|Sold/);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+  await act(async () => button(container, "Still holding")!.click());
+  assert.doesNotMatch(text(container), /No author here still holds/);
+});
+
 test("a visitor is offered no Following, and a coin nobody wrote about no filter", async (t) => {
   const { container } = await tab(t);
   await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
@@ -343,4 +375,20 @@ test("a live price that redraws the list before its next page is read leaves the
   assert.ok(document.activeElement === more);
   await draw(false);
   assert.ok(document.activeElement === container.querySelector("article"));
+});
+
+// Fails if a holder's name stands on beside what they hold and made while the holders cannot be read again.
+test("an older thesis keeps its words and loses its name once the holders could not be read for six minutes", async (t) => {
+  const { container, routes } = await tab(t, { theses: { body: thesisFeed([]) }, holders: { body: HOLDERS } });
+  const kaito = () => /Kaito/.test(text(container));
+  await waitFor(kaito, "who wrote it");
+  const kept = [...container.querySelectorAll("li")].find(row => /Kaito/.test(row.textContent!))!;
+  assert.match(kept.textContent!, /\$\d/);
+  routes.holders = refused("unavailable", 503);
+  const at = Date.now() + 361_000;
+  t.mock.method(Date, "now", () => at);
+  await waitFor(() => !kaito(), "the name to go");
+  assert.match(text(container), /Unknown holder.*Volume keeps coming back/);
+  assert.doesNotMatch(kept.textContent!, /\$\d/, "nor what they hold");
+  assert.doesNotMatch(kept.innerHTML, /kaito/i);
 });

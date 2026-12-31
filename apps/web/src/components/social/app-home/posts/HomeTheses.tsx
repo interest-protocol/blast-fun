@@ -29,7 +29,7 @@ export function useHomeTheses(order: ThesisOrder) {
   const [open, setOpen] = useState({ order, count: STEP });
   const count = open.order === order ? open.count : STEP;
   const listed = useMemo(() => theses?.slice(0, count) ?? [], [theses, count]);
-  const rows = useHeldTheses(listed).theses ?? listed;
+  const rows = useHeldTheses(listed, read.data?.readAtMs).theses ?? listed;
   const loaded = theses?.length ?? 0;
   const guest = order === "following" && !signedIn;
   return {

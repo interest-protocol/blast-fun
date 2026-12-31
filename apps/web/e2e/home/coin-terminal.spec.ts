@@ -350,6 +350,11 @@ for (const frame of ["phone", "desktop"] as const) test(frame + " the newest tra
   await olderTrade(panel, rows.nth(loaded));
   await panel.locator("[data-trade-page]").waitFor({ state: "detached" });
   assert.equal(await top(), before);
+  // A pointer on a row holds the rows, never the way to the older ones.
+  if (frame === "phone") return;
+  await rows.first().hover();
+  await panel.getByRole("button", { name: "Show more", exact: true }).waitFor({ state: "attached" });
+  assert.equal(await top(), before);
 });
 
 for (const frame of ["phone", "desktop"] as const) {

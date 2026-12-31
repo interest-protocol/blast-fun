@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { queryOptions, skipToken, useInfiniteQuery, useIsMutating, useMutation, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import type { ThesisCard, ThesisFeed, ThesisPosted, ThesisTurn } from "@blast/core/web/contracts/coin-theses.ts";
+import { askNameAgain, useSure } from "#web/components/launchpad/activity/name-age.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -100,30 +101,35 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
 
 /**
  * The theses with what each author did since and, with `bags`, has in the coin and made on it. No list carries that: it is
- * asked for one viewer at a time because an author can stop sharing it at any moment. On a coin's own page, the one with
- * `bags`, it is asked again as often as the list.
+ * asked for one viewer at a time, because an author can stop sharing it at any moment, and again as often as a name, or
+ * on a coin's own page, the one with `bags`, as its list. So it stands as long as a name does after the server last said
+ * it (`useSure`). An older server says the position in its list, read at `listedAtMs`, and that stands as long, or while
+ * this answer still has the thesis. `known`: the answer is there, for these theses, and stands.
  */
-export function useHeldTheses(theses: readonly ThesisCard[] | undefined, bags = false) {
+export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0, bags = false) {
   const viewer = useSocialViewer();
   // In one order, so a list that only moved is not a new question.
   const ids = useMemo(() => (theses ?? []).map(({ thesis_id }) => thesis_id).toSorted(), [theses]);
   const scope = scopeOf(viewer);
   const read = useQuery({
     queryKey: queryKeys.me.thesisHoldings(scope, bags, ids),
-    queryFn: ({ signal }) => fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal),
+    queryFn: async ({ signal }) => ({ ...await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal), atMs: Date.now() }),
     enabled: ids.length > 0 && !viewer.sessionPending,
     // While a longer list is asked about, the rows it had keep what they said. Never what another viewer was told.
     placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
     staleTime: FEED_FRESH_MS,
-    refetchInterval: (query) => bags && !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && pollInterval(FEED_FRESH_MS, query),
+    refetchInterval: (query) => !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && (bags ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query)),
     refetchOnWindowFocus: true,
   }, useAppQueryClient());
   const { data } = read;
-  // A server from before `positions` says them in its lists, and the answer to a post has its own.
-  const held = useMemo((): readonly HeldThesis[] | undefined => data ? theses?.map((card) => ({
-    ...card, position: data.positions?.[card.thesis_id] ?? card.position, ...(bags && { holding: data.holdings[card.thesis_id] }),
-  })) : theses, [data, theses, bags]);
-  return { theses: held, read };
+  const sure = useSure([listedAtMs, data?.atMs ?? 0]);
+  const listed = sure(listedAtMs);
+  const said = data && sure(data.atMs) ? data : undefined;
+  const held = useMemo(() => theses?.map((card): HeldThesis => {
+    const holding = bags ? said?.holdings[card.thesis_id] : undefined;
+    return { ...card, holding, position: said?.positions?.[card.thesis_id] ?? (listed || holding ? card.position : null) };
+  }), [said, listed, theses, bags]);
+  return { theses: held, read, known: said !== undefined && !read.isPlaceholderData };
 }
 
 /** What this viewer did to their theses on this visit. */
