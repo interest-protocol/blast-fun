@@ -21,7 +21,7 @@ export function forgetPeople(storage: Pick<Storage, "getItem" | "setItem" | "rem
   } catch {
     picks = null;
   }
-  const coins = Array.isArray(picks) ? picks.filter((pick) => typeof pick?.key === "string" && pick.key.startsWith("c:")) : [];
+  const coins = Array.isArray(picks) ? picks.filter((pick) => String(pick?.key).startsWith("c:") && pick.face?.kind === "coin") : [];
   if (!Array.isArray(picks) || coins.length < picks.length) storage.setItem(PICKS_KEY, JSON.stringify(coins));
 }
 
@@ -29,7 +29,7 @@ export function forgetPeople(storage: Pick<Storage, "getItem" | "setItem" | "rem
  * On every page, and again whenever a tab still open on an older version writes them back. Both can go once no such tab
  * is left.
  */
-export function useForgetPeople(): void {
+export function ForgetPeople(): null {
   useEffect(() => {
     const forget = () => {
       try {
@@ -42,4 +42,5 @@ export function useForgetPeople(): void {
     window.addEventListener("storage", forget);
     return () => window.removeEventListener("storage", forget);
   }, []);
+  return null;
 }
