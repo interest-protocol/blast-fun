@@ -424,7 +424,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     <span className="vh" ref={announcement} role="status" />
     <div>{personal.notice}</div>
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-      hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
+      hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} partly={status.partly} stale={status.stale} />
     {personal.failed ? <div>{retry}</div> : <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
       <HeldNews news={ranks[lane].news} />
       <PhoneListCard
@@ -624,6 +624,8 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
   motionVersion?: number;
 }>) {
   const { rows: shown, controls, inactive, anchor, news } = useRankHold(rows, homeCoinKey, rankGroup, { read });
+  // Its place now, also while the rows wait under a finger. A row that left the list keeps the one it stands on.
+  const places = new Map(rows.map((row, index) => [homeCoinKey(row), index + 1]));
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string, rank: number) {
     if (!("activity" in row)) {
@@ -643,7 +645,7 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
   const nodes = shown.map((row, index) => {
     const key = homeCoinKey(row);
     return <div data-list-row={key} data-stat={observe ? statKey(row.coin_type) : undefined}
-      ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key, index + 1)}</div>;
+      ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key, places.get(key) ?? index + 1)}</div>;
   });
   return <><HeldNews news={news} /><PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     empty: !shown.length && !empty ? settledEmpty : null,

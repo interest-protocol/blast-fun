@@ -428,7 +428,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
       <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(lane, home.choice(lane), (next) => home.setChoice(lane, next))} />
       {personal.notice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
+        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} partly={status.partly} stale={status.stale} />
       {state === "rows" ? <PaidPlaces keys={paidKeys}>
         <HeldNews news={ranks[lane].news} />
         <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: ranks[lane].controls }}>{cards}</DesktopCoinGrid>
@@ -479,7 +479,7 @@ export function LaunchesPanel({ streaming, portfolio, signIn, personal: selectio
               lane={column}
               pick={pick}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
-                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
+                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} partly={status.partly} stale={status.stale} />}
             >
               {rows.length ? <><HeldNews news={ranks[column].news} /><RankMotion {...rank(column, rows)} {...ranks[column].controls}>
                 {rowsOf(column, "list", rows).map((node, index) => {
