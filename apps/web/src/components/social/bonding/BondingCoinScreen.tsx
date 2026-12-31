@@ -120,7 +120,7 @@ import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import type { HolderRead } from "#web/components/launchpad/coin/frame-evidence.ts";
 import { usePriceDelay } from "#web/components/launchpad/coin/price-delay.ts";
-import { statsAfterRead, streamedMove, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
+import { statsAfterRead, outrunsFrame, streamedMove, useLiveCoin, type LiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { dayVolume, type MarketVolume } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { marketClock } from "#web/components/social/coin-home/market-batch.ts";
@@ -1285,7 +1285,9 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
     const sent = streamedMove(moveStats, moveStats?.changeBps, price, now, forMs);
     const measured = measure(tile && (sent !== null || price && !priceCoversHeader(price, priceCheckpoint)) ? null : price);
     const ofStream = measured == null ? sent : null;
-    const own = measured === null && coin && serves() ? coin.change_24h_bps : waiting ? undefined : null;
+    // After a trade that the stream does not count yet, Home's move is older still: the slot waits for the message.
+    const outrun = moveStats?.changeBps != null && outrunsFrame(moveStats, price);
+    const own = measured === null && coin && serves() && !outrun ? coin.change_24h_bps : waiting ? undefined : null;
     const answer = checkpoint ?? -1;
     const confirmed = liveUsdPrice(units, currency, price)?.close ?? null;
     return {

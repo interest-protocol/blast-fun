@@ -123,7 +123,7 @@ function spoken(window: FlowWindow, reading: FlowReading): string {
  * How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells. Every
  * figure keeps its place while it is read and shows a dash when it is not known, so nothing around the block moves. A coin
  * with a count of its day alone has the day's name where the buttons stand, at their height. One nobody counts has no block.
- * A move is the page's own for that period where it has one (`CoinPageRanges`), so the header, the tiles and the block say one figure.
+ * On a coin's page an hour, 6 and 24 hours have the page's own move (`CoinPageRanges`), so the header, the tiles and the block say one figure.
  * `tracked`: the coin can trade in pools Blast does not follow, so the counts are of the ones it does.
  */
 export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowModel; tracked?: boolean }>) {
@@ -140,14 +140,14 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const note = flowNote(picked, reading, tracked);
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
     {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window">
-      {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={(window === "5m" ? undefined : page?.[window]) ?? model[window]!.move} /></MetricButton>)}
+      {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={page && window !== "5m" ? page[window] : model[window]!.move} /></MetricButton>)}
     </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>
         <Side label={up.label} side="up" trades={up.count} dollars={dollars?.boughtText} />
         <span className={styles.middle}>
-          <span>{dollars?.net ? dollars.net.text : share !== null && "By trades"}</span>
-          <span>{windows.length > 1 ? time : reading.partial && "Some unpriced"}</span>
+          <span>{dollars?.net ? dollars.net.text : share !== null ? "By trades" : reading.partial && "Some unpriced"}</span>
+          <span>{windows.length > 1 && time}</span>
         </span>
         <Side label={down.label} side="down" trades={down.count} dollars={dollars?.soldText} />
         <Bar share={share} />

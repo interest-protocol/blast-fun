@@ -136,14 +136,14 @@ for (const [checkpoint, day] of [[6, 5_000], [5, 5_000], [4, 10_000]] as const) 
   assert.equal(text(), `${day} 10000`);
 });
 
-// This fails if the hour's tile takes a trade's price in the quote coin alone, or another rate than the one the page writes that price at.
+// This fails if the hour's tile keeps a frame's move beside a newer trade, takes that trade's price in the quote coin alone, or at another rate than the page writes it at.
 for (const published of [1, -1]) test(`a trade newer than the frame moves a period in dollars at the page's rate, published ${published > 0 ? "after" : "before"} the frame's`, async (t) => {
   const { show, pass, text } = await tiles(t, (count) => count === 1 ? { aged: 0 } : "pending", {
     stats: { checkpoint: 6, asOfMs: NOW, price: "0.5005", poolKey: "bluefin:0x1", quoteUsd: { rate: "1.998", rateAsOf: NOW }, windows: { "1h": { changeBps: 10 }, "6h": { changeBps: 10 } } } as unknown as LiveCoinStats,
     currency: { rate: "2.002", rateAsOf: NOW + published * 1_000 },
   });
   await show(close("0.4995", 7));
-  await pass(230, () => assert.equal(text(), "10 10"));
+  await pass(230, () => assert.equal(text(), "10000 10000", "from the exact opening price"));
   await pass(20);
   assert.equal(text(), "— —");
 });

@@ -22,6 +22,8 @@ const MINUTE = 60_000;
 /** An answer stands, with its time, for as long as its window is long: after that it has no trade in common with now. */
 const WINDOW_MS: Readonly<Record<FlowWindow, number>> = { "5m": 5 * MINUTE, "1h": 60 * MINUTE, "6h": 360 * MINUTE, "24h": 1_440 * MINUTE };
 
+/** The windows that only a message has. */
+const SHORTER = ["5m", "1h", "6h"] as const;
 const READING: FlowReading = { move: undefined, trades: undefined };
 const NOT_KNOWN: FlowReading = { move: null, trades: null };
 
@@ -120,18 +122,24 @@ function newestWindows({ stats, quiet }: Pick<Known, "stats" | "quiet">): Counte
   return quiet ? quietWindows(quiet) : null;
 }
 
+/** Whether Home's day, which sends cents, and an answer's have the same dollars on both sides: up to half a cent off for each coin paid with. */
+function sameDollars({ dollars }: FlowReading, day: FlowDollars | null, amounts: number): boolean {
+  const [home, sent] = [dollars?.net, day?.net];
+  if (!home || !sent) return false;
+  return [home.bought - sent.bought, home.sold - sent.sold].every((off) => Math.round(Math.abs(off) * 200) <= amounts);
+}
+
 /**
- * Whether Home's day stands in place of an answer. The one that knows the newest trade does: Home is read again on a timer,
- * so the time of the read alone would take a quiet coin's windows away. Of the same trades, the one with every dollar of the
- * day does. Neither has them all where a trade has no price, and then a server that prices each trade by itself says which side is short.
+ * Whether Home's day stands in place of an answer's. The later of the two does: trades leave a day without a new one coming.
+ * Where they say the same, the answer stays, since it counts the trades as well. An older one of Home stands only for a day
+ * that the answer has no dollars for; a server that prices each trade by itself then says which side is short.
  */
-function homeLeads(home: FlowReading, { latest_ms: latest, to_ms: to }: HomeCoin["activity"], { windows, asOfMs }: Counted, now: number): boolean {
+function homeLeads(home: FlowReading, { bought, sold, to_ms: to }: HomeCoin["activity"], { windows, asOfMs }: Counted, now: number): boolean {
   const day = windows["24h"];
-  if (day.buys === null || day.sells === null || now - asOfMs > WINDOW_MS["24h"] || (latest ?? 0) > asOfMs) return true;
-  // Home counted trades in a pool that this answer does not follow.
-  if (day.buys + day.sells === 0) return to > asOfMs;
-  if (dollarsOf(day, false, "")?.net) return false;
-  return !home.partial || !day.ownRates;
+  if (day.buys === null || day.sells === null || now - asOfMs > WINDOW_MS["24h"]) return true;
+  const dollars = dollarsOf(day, false, "");
+  if (to > asOfMs) return !sameDollars(home, dollars, bought.length + sold.length);
+  return day.buys + day.sells > 0 && !dollars?.net && (!home.partial || !day.ownRates);
 }
 
 type Known = Readonly<{
@@ -139,7 +147,7 @@ type Known = Readonly<{
   stats: LiveCoinStats | null;
   /** The symbol of the coin it is priced in. */
   quote: string;
-  /** Home's activity of the coin's day. It stands alone, in place of the windows and never among them, until an answer has a whole day (`homeLeads`). */
+  /** Home's activity of the coin's day. It stands for the day while it is the later answer (`homeLeads`), and alone where no other window is known since the newest trade. */
   activity?: HomeCoin["activity"];
   /** The DEXes' own count of a listed coin's day: it stands alone, and only while no message has windows. */
   day?: HomeCoin["dex_swaps"];
@@ -155,11 +163,13 @@ type Known = Readonly<{
 export function flowOf({ stats, quote, activity, day, onCurve = false, quiet, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
   const counted = newestWindows({ stats, quiet });
   const home = now === null ? null : pricedDay(activity, now);
-  if (home && (!counted || homeLeads(home, activity!, counted, now!))) return { "24h": home };
   if (counted && now !== null) {
-    // All four are of this one answer, also a day it lacks: beside a count of another time, 24 hours could hold fewer trades than 6.
-    return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, onCurve, now, quote)]));
+    const sent = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, counted, onCurve, now, quote)])) as Record<FlowWindow, FlowReading>;
+    if (!home || !homeLeads(home, activity!, counted, now)) return sent;
+    // Each window says its own time. Those of an answer from before the newest trade are out of date. The day keeps the message's move, for a page that has none of its own.
+    if ((activity!.latest_ms ?? 0) <= counted.asOfMs && SHORTER.some((window) => sent[window].trades)) return { ...sent, "24h": { ...home, move: sent["24h"].move } };
   }
+  if (home) return { "24h": home };
   if (day?.sides && now !== null) return { "24h": countedDay(day, now) };
   const reading = now === null || waiting;
   return Object.fromEntries(FLOW_WINDOWS.map((window) => [window, reading ? READING : NOT_KNOWN]));

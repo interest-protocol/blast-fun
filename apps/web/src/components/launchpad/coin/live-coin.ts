@@ -179,13 +179,18 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
+/** Whether a price is of a trade that the frame does not count yet: its moves are of the price before. */
+export function outrunsFrame(stats: LiveCoinStats, shown: ChartPriceUpdate | null): boolean {
+  return shown !== null && (shown.provenance.checkpoint ?? -1) > stats.checkpoint && shown.price !== stats.price;
+}
+
 /**
  * The stream's move over a period (`changeBps`, of `stats`) as the server says it: a frame does not carry the price the
- * period opened at, and one worked out from the rounded move can have the wrong sign. Null once the stats are `forMs` old,
- * since the period has rolled on, and beside another pool's price.
+ * period opened at, and one worked out from the rounded move can have the wrong sign. Null beside the price of a newer
+ * trade (`outrunsFrame`) or of another pool, and once the stats are `forMs` old, since the period has rolled on.
  */
 export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
-  if (!stats || changeBps == null || (shown && shown.poolKey !== stats.poolKey)) return null;
+  if (!stats || changeBps == null || (shown && shown.poolKey !== stats.poolKey) || outrunsFrame(stats, shown)) return null;
   return Math.max(now ?? 0, shown?.provenance.timestampMs ?? 0) - stats.asOfMs < forMs ? changeBps : null;
 }
 

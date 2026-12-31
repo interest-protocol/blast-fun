@@ -86,11 +86,13 @@ test("the stream's move over a period is the server's own and ends two minutes a
   const stats = liveCoinStats(frame(7, { price: "0.30004", market: { change_24h_bps: "-7000" } }));
   const price = (checkpoint: number, price: string, more = {}) => ({ poolKey: POOL, price, cursor: null, provenance: { checkpoint, timestampMs: 1 }, ...more }) as never;
   const move = (shown: Parameters<typeof streamedMove>[2], now = 1) => streamedMove(stats, stats.changeBps, shown, now);
-  for (const shown of [null, price(7, "0.4"), price(8, "1.00006")]) assert.equal(move(shown), -7_000);
+  for (const shown of [null, price(7, "0.4"), price(8, "0.30004")]) assert.equal(move(shown), -7_000);
+  // Reviewed at c0a4848b6: +10% stood beside a trade that made it −10%, until the message that counts it.
+  assert.equal(move(price(8, "1.00006")), null, "a trade that the frame does not count");
   for (const at of [7, 8]) assert.equal(move(price(at, "0.30004", { poolKey: "cetus:0x2" })), null, "another pool's price");
   assert.equal(move(null, 120_000), -7_000);
   assert.equal(move(null, 120_001), null);
-  assert.equal(move(price(8, "0.5", { provenance: { checkpoint: 8, timestampMs: 120_001 } })), null, "a price from two minutes later");
+  assert.equal(move(price(8, "0.30004", { provenance: { checkpoint: 8, timestampMs: 120_001 } })), null, "a price from two minutes later");
   assert.equal(streamedMove(stats, null, null, 1), null);
 });
 

@@ -184,30 +184,39 @@ const HOME_DAY = { "24h": { trades: null, partial: false, asOf: clock(NOW - MINU
 } } };
 
 // Reviewed at 51ab8b09c: the page lost the day's dollars that blast.fun shows, until a trade brought the first message.
-test("Home's day stands alone until an answer has as much, and then goes whole", () => {
+test("the day is of the later answer, and the shorter windows are the message's", () => {
   const activity = activityOf();
   for (const known of [{}, { waiting: true }, { stats: message(null) }]) assert.deepEqual(flow({ activity, ...known }), HOME_DAY);
+  const besides = (sent: ReturnType<typeof message>) => ({ ...flow({ stats: sent }), "24h": { ...HOME_DAY["24h"], move: sent.windows["24h"].changeBps } });
   assert.deepEqual(flow({ activity, stats: message(LAUNCH) }), flow({ stats: message(LAUNCH) }), "a launch's message has the dollars");
   // On a graduated launch an older server counts the pool's trades, and has no dollars for them.
   const undollared = { ...LAUNCH, buy_quote: "0", sell_quote: "0" };
-  assert.deepEqual(flow({ activity, stats: message(undollared, { lifecycle: "migrated" }) }), HOME_DAY);
+  assert.deepEqual(flow({ activity, stats: message(undollared, { lifecycle: "migrated" }) }), besides(message(undollared)));
   // Reviewed at 22b0ad39f: each of these took the figures Home has off the page.
   for (const [why, sent] of [
     ["one known side", { ...LAUNCH, buys: 1, sells: 0, buy_quote: "0", sell_quote: "0" }], ["a side without a price", { ...LISTED, sell_usd: null, unpriced: 1 }],
     ["no day among its windows", { "5m": LAUNCH, "24h": null }],
-  ] as const) assert.deepEqual(flow({ activity, stats: message(sent) }), HOME_DAY, why);
+  ] as const) assert.deepEqual(flow({ activity, stats: message(sent) }), besides(message(sent)), why);
   const empty = { ...LAUNCH, buys: 0, sells: 0, buy_quote: "0", sell_quote: "0" };
-  assert.deepEqual(flow({ activity, stats: message(empty, { timestamp_ms: NOW - HOUR }) }), HOME_DAY, "an empty day from before the trades");
+  assert.deepEqual(flow({ activity, stats: message(empty, { timestamp_ms: NOW - HOUR }) }), besides(message(empty, { timestamp_ms: NOW - HOUR })), "an empty day from before the trades");
   assert.equal(flow({ activity, stats: message(empty) })["24h"]!.trades?.buys, 0, "a newer empty day stands");
   const short = activityOf({ sold: [paid("142.36"), paid(null)] });
   assert.deepEqual(Object.keys(flow({ activity: short, stats: message({ ...LISTED, sell_usd: null, unpriced: 1 }) })), [...FLOW_WINDOWS], "where Home lacks a price too, the server that says which side is short");
-  assert.deepEqual(Object.keys(flow({ activity: short, stats: message(undollared, { lifecycle: "migrated" }) })), ["24h"], "not one without dollars");
+  assert.equal(flow({ activity: short, stats: message(undollared, { lifecycle: "migrated" }) })["24h"]!.partial, true, "not one without dollars");
   assert.deepEqual(flow({ activity: activityOf({ to_ms: NOW }), stats: message(LAUNCH, { timestamp_ms: NOW - 25 * HOUR }) })["24h"]!.asOf, clock(NOW), "nor behind a message that is over");
   // Reviewed at 61fb0238f: $10 bought and $15 sold went back to an older message's $10 and $1, a net of +$9.
   const traded = activityOf({ latest_ms: NOW - HOUR + 1 });
   assert.deepEqual(flow({ activity: traded, stats: message(LISTED, { timestamp_ms: NOW - HOUR }) }), HOME_DAY, "a trade after the message");
-  assert.deepEqual(Object.keys(flow({ activity, stats: message(LISTED, { timestamp_ms: NOW - HOUR }) })), [...FLOW_WINDOWS], "without one, a later read takes no window away");
-  assert.deepEqual(flow({ activity, quiet: { checkpoint: 1, atMs: NOW - HOUR } }), HOME_DAY, "traded after the launch's own empty day");
+  // Reviewed at c0a4848b6: a $20 buy left the day at 12:05 without a new trade, and the noon message's +$15 stood over Home's −$5.
+  const noon = message({ ...LISTED, buy_usd: "30.004", sell_usd: "15.001" }, { timestamp_ms: NOW - 5 * MINUTE });
+  const later = (bought: string, sold = "15.00", to_ms = NOW - MINUTE) => flow({ activity: activityOf({ bought: [paid(bought)], sold: [paid(sold)], to_ms }), stats: noon });
+  const rolled = later("10.00");
+  assert.deepEqual([rolled["24h"]!.dollars!.net!.text, rolled["24h"]!.asOf], ["Net \u2212$5", clock(NOW - MINUTE)]);
+  assert.deepEqual({ ...rolled, "24h": undefined }, { ...flow({ stats: noon }), "24h": undefined }, "the other windows stay, with their own time");
+  assert.deepEqual(later("10.00", "15.00", NOW - 6 * MINUTE), flow({ stats: noon }), "an earlier read of Home");
+  assert.deepEqual(later("30.00"), flow({ stats: noon }), "the same dollars: the message counts the trades too");
+  assert.equal(later("30.02")["24h"]!.trades, null, "a cent and more is another day");
+  assert.deepEqual(flow({ activity: traded, quiet: { checkpoint: 1, atMs: NOW - HOUR } }), HOME_DAY, "traded after the launch's own empty day");
   assert.equal(flow({ activity, quiet: { checkpoint: 1, atMs: NOW } })["24h"]!.trades?.buys, 0);
 });
 

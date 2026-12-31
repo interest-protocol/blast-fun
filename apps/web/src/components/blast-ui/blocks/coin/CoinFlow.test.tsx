@@ -4,6 +4,7 @@ import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CoinFlow, CoinFlowSkeleton } from "./CoinFlow.tsx";
+import { CoinPageRanges } from "./coin-returns.ts";
 import type { CoinFlowModel, FlowDollars, FlowReading } from "./flow-windows.ts";
 
 const UNKNOWN: FlowReading = { move: null, trades: null };
@@ -22,6 +23,13 @@ test("the block opens on the day, with every window's move in reach", () => {
   assert.deepEqual(windows.map((one) => one.textContent), ["5m−1.38%", "1h−1.38%", "6h−1.38%", "24h+0.35%"]);
   assert.deepEqual(windows.map((one) => one.getAttribute("aria-pressed")), ["false", "false", "false", "true"]);
   assert.deepEqual([...block.querySelectorAll("[data-direction]")].map((one) => one.getAttribute("data-direction")), ["down", "down", "down", "up"]);
+});
+
+// Reviewed at c0a4848b6: +10% from before a trade stood in the block while the page had withheld it.
+test("on a coin's page an hour, 6 and 24 hours have the page's move, or its dash, and never the message's instead", () => {
+  const reading: FlowReading = { move: 1_000, trades: { buys: 7, sells: 10 } };
+  const html = renderToStaticMarkup(<CoinPageRanges value={{ "1h": -1_000, "6h": null, "24h": 50 }}><CoinFlow model={{ "5m": reading, "1h": reading, "6h": reading, "24h": reading }} /></CoinPageRanges>);
+  assert.deepEqual([...JSDOM.fragment(html).querySelectorAll('[role="group"] button')].map((one) => one.textContent), ["5m+10.00%", "1h−10.00%", "6h—", "24h+0.50%"]);
 });
 
 test("the bar weighs dollars when every trade has them, and trades otherwise, and the line says which", () => {
