@@ -83,6 +83,8 @@ const LANE_EMPTY: Readonly<Record<DesktopLaneKey, string>> = {
   graduated: "No graduated coins",
 };
 
+const PICK: ColumnPick = { onPick: () => undefined, onReset: () => undefined };
+
 /** A lane with its rows, filters held here, buying on press like `RowsExample`. */
 export function LaneExample({ lane, coins, pick, initialFilter = {}, open = false, loading = false, hidden }: Readonly<{
   lane: DesktopLaneKey;
@@ -91,7 +93,8 @@ export function LaneExample({ lane, coins, pick, initialFilter = {}, open = fals
   open?: boolean;
   loading?: boolean;
   hidden?: readonly ChipField[];
-  pick?: ColumnPick;
+  /** Its name opens the list of lists. */
+  pick?: boolean;
 }>) {
   const [filter, setFilter] = useState<DesktopLaneFilter>(initialFilter);
   const [filtersOpen, setFiltersOpen] = useState(open);
@@ -99,7 +102,7 @@ export function LaneExample({ lane, coins, pick, initialFilter = {}, open = fals
   return (
     <div className={styles.lane}>
       <KitDefs />
-      <DesktopLane empty={LANE_EMPTY[lane]} lane={lane} loading={loading} pick={pick}
+      <DesktopLane empty={LANE_EMPTY[lane]} lane={lane} loading={loading} pick={pick ? PICK : undefined}
         filters={<LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={setFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="lane" />}>
         {coins.map((coin) => (
           <DesktopCoinRow busy={buying === coin.key} coin={coin} key={coin.key} lane={lane} quickBuy={QUICK_BUY_2_SUI}

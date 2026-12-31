@@ -104,7 +104,7 @@ const examples: KitExample[] = [
     title: "New lane, its name puts another list here",
     frame: "desktop",
     height: 420,
-    render: () => <LaneExample coins={NEW_LANE.slice(0, 4)} lane="new" pick={{ onPick: () => undefined, onReset: () => undefined }} />,
+    render: () => <LaneExample coins={NEW_LANE.slice(0, 4)} lane="new" pick />,
   },
 ];
 

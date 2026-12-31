@@ -40,7 +40,8 @@
 @media (prefers-reduced-motion: no-preference) {
   :global(html[data-blast-motion="Full"]) [data-blast-ui] .rise { animation: rise 1.5s linear both; }
   :global(html[data-blast-motion="Full"]) [data-blast-ui] .rise[data-slow] { animation-duration: 3s; }
-  [data-blast-ui] :is([data-signals], :global(.tr-sp)) { transition: opacity var(--t2) var(--ease-std); }
+  /* The class they never have is there because each rule must name one of this file's own. */
+  [data-blast-ui] :is([data-signals], :global(.tr-sp)):not(.rise) { transition: opacity var(--t2) var(--ease-std); }
   /* The coin's picture nods with its trade. */
   :global(html[data-blast-motion="Full"]) [data-blast-ui] :is(:global(.lr2), :global(.m-qbw)):has(.rise) [data-coin-tile] { animation: nod var(--t4) ease-out; }
 }

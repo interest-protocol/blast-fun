@@ -324,10 +324,6 @@
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
     "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
-  "desktop-lane-worst-title": [
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
-    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
-  ],
   "desktop-sort": [
     "1440px, a pressed choice moves: button \"Sort: Market cap\""
   ],

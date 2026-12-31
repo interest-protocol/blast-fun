@@ -1,8 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { SidePanels, type SideCoin, type SideTrade } from "./SidePanels.tsx";
-import styles from "./example-home.module.css";
-
-const noop = () => undefined;
+import { SidePanelsExample } from "./SidePanels.example.client.tsx";
+import type { SideCoin, SideTrade } from "./SidePanels.tsx";
 
 const COINS: readonly SideCoin[] = [
   { key: "a", symbol: "AUG", toneKey: "0xaug::august::AUGUST", href: "#aug", value: "$212.40", gain: { amount: "14.10", dir: "up" } },
@@ -20,36 +18,34 @@ const TRADES: readonly SideTrade[] = [
   { id: "5", side: "sell", who: who("deepblue"), amount: null, cap: "$4.6M", age: "4d", coin: COINS[3]!, label: "deepblue sold of AVERYLONGTICKERNAME at $4.6M market cap, 4d ago" },
 ];
 
-const trades = { rows: TRADES, following: false, onFollowing: noop, onHold: noop };
-
 const examples: KitExample[] = [
   {
     id: "side-panels",
     title: "Your coins above Live",
     frame: "desktop",
     height: 760,
-    render: () => <div className={styles.side}><SidePanels coins={{ rows: COINS, total: "$494.20", more: 3, onMore: noop }} onHide={noop} trades={trades} /></div>,
+    render: () => <SidePanelsExample coins={{ rows: COINS, total: "$494.20", more: 3 }} trades={TRADES} />,
   },
   {
     id: "side-panels-visitor",
     title: "Signed out: Live takes the whole side",
     frame: "desktop",
     height: 760,
-    render: () => <div className={styles.side}><SidePanels onHide={noop} trades={trades} /></div>,
+    render: () => <SidePanelsExample trades={TRADES} />,
   },
   {
     id: "side-panels-loading",
     title: "Loading",
     frame: "desktop",
     height: 760,
-    render: () => <div className={styles.side}><SidePanels coins={{ rows: null, total: null, more: 0, onMore: noop }} onHide={noop} trades={{ ...trades, rows: null }} /></div>,
+    render: () => <SidePanelsExample coins={{ rows: null, total: null, more: 0 }} trades={null} />,
   },
   {
     id: "side-panels-empty",
     title: "No coins yet, and nobody you follow traded",
     frame: "desktop",
     height: 760,
-    render: () => <div className={styles.side}><SidePanels coins={{ rows: [], total: null, more: 0, onMore: noop }} onHide={noop} trades={{ ...trades, rows: [], following: true }} /></div>,
+    render: () => <SidePanelsExample coins={{ rows: [], total: null, more: 0 }} following trades={[]} />,
   },
 ];
 

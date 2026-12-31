@@ -1,3 +1,5 @@
+"use client";
+
 import { SellReturn } from "../../SellReturn.tsx";
 import { popView, type TradePop } from "./desktop/coin.ts";
 import styles from "./TradeRise.module.css";
