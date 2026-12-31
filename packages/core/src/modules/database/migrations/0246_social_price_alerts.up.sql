@@ -12,19 +12,22 @@ CREATE TABLE social_price_alerts (
   unit text NOT NULL CHECK (unit IN ('market_cap_usd', 'price_usd', 'price_quote')),
   direction text NOT NULL CHECK (direction IN ('above', 'below')),
   level numeric NOT NULL CHECK (level > 0),
+  -- The coins that the level is the worth of: 1 for a price, and for a market cap those there were when it was set.
+  coin_count numeric NOT NULL CHECK (coin_count > 0),
   -- When it was set or last moved. Only prices from then on count.
   armed_ms bigint NOT NULL,
   -- Every trade before this is judged.
   checked_ms bigint NOT NULL,
   reached_ms bigint,
   seen_ms bigint,
+  CHECK (unit = 'market_cap_usd' OR coin_count = 1),
   CHECK (checked_ms >= armed_ms),
   CHECK (reached_ms >= armed_ms),
   CHECK (seen_ms IS NULL OR reached_ms IS NOT NULL)
 );
 CREATE INDEX social_price_alerts_account_idx ON social_price_alerts (account_id);
--- The watch asks for the coins that alerts wait on, and for the alerts of some coins, every few seconds.
-CREATE INDEX social_price_alerts_waiting_idx ON social_price_alerts (coin_type) WHERE reached_ms IS NULL;
+-- The watch asks for the coins that alerts wait on, and for the alerts of one coin, in pages.
+CREATE INDEX social_price_alerts_waiting_idx ON social_price_alerts (coin_type, alert_id) WHERE reached_ms IS NULL;
 
 REVOKE ALL ON social_price_alerts FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON social_price_alerts TO blast_web;

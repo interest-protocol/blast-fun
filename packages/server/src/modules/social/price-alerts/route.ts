@@ -1,3 +1,4 @@
+import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import {
@@ -8,6 +9,7 @@ import {
   priceAlertPutSchema,
   priceAlertsSeenSchema,
   type PriceAlert,
+  type PriceAlertPut,
   type PriceAlerts,
 } from "@blast/core/modules/social/contracts/price-alerts.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -32,14 +34,26 @@ export type PriceAlertRoutesDependencies = Readonly<{
   now?: () => number;
 }>;
 
+/** How many coins a level is the worth of, from the moment it is set. Refuses a level that the coin's trades cannot be held against. */
+function coinCountOf({ unit }: PriceAlertPut, { card, circulating }: ListedCoinMarket): string {
+  if (unit === "price_quote") return "1";
+  // blast-infra gives a finished sale's trades their dollar value, cut off at 18 decimals, and not the rate it used. A rate worked
+  // out from that can be off by enough to miss a touch or make one up. Goes once these trades carry `usd` like all others.
+  if (card.presale_id !== null) throw new SocialRouteError("price_alert_no_dollars");
+  if (unit === "price_usd") return "1";
+  const coins = exactAtoms(circulating, card.decimals);
+  if (!coins?.n) throw new SocialRouteError("price_alert_no_supply");
+  return exactText(coins);
+}
+
 function answerOf(alert: StoredAlert, coin: ListedCoinMarket | undefined): PriceAlert {
-  const { coin_type, unit, direction, level, alertId, armedMs, reachedMs, seen } = alert;
+  const { coin_type, unit, direction, level, coin_count, alertId, armedMs, reachedMs, seen } = alert;
   // A coin that is no longer listed keeps its alert, so its owner can still remove it.
   const { symbol, name } = coin?.card ?? coinLabel({ coinType: coin_type, symbol: null, name: null });
   return {
     alert_id: alertId,
     coin: { coin_type, presale_id: coin?.card.presale_id ?? null, symbol, name, icon_url: coin?.card.icon_url ?? null },
-    unit, direction, level, armed_ms: armedMs, reached_ms: reachedMs, seen,
+    unit, direction, level, coin_count, armed_ms: armedMs, reached_ms: reachedMs, seen,
   };
 }
 
@@ -72,7 +86,7 @@ export function createPriceAlertRoutes({ kit, database, coinsOf, now = Date.now 
       const put = await readSocialJsonWithSchema(context.request, priceAlertPutSchema);
       const coin = (await coinsOf([put.coin_type])).get(put.coin_type);
       if (!coin || !tradeSourceOf(coin)) throw new SocialRouteError("not_found");
-      const alert = await context.transaction((social) => putAlert(social, context.account!.account_id, alertId, put, now()), { label: "social.price_alert" });
+      const alert = await context.transaction((social) => putAlert(social, context.account!.account_id, alertId, put, () => coinCountOf(put, coin), now()), { label: "social.price_alert" });
       return context.json(answerOf(alert, coin));
     }),
     remove: kit.route(spec(`DELETE ${PRICE_ALERT_PATH}`, "social_price_alert"), async (context) => {

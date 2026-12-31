@@ -160,9 +160,9 @@ export type TradeSource = Readonly<{ coinType: string } | { poolKey: string }>;
 /**
  * A source's newest trades of at least the size asked for, and how far back that list is complete: no such trade since
  * `reachMs` is missing. Null when it goes back to the source's first trade. `quoteUsd` is what one whole quote coin was worth at a trade,
- * which the live stream does not say.
+ * which the live stream does not say. `archivedBefore` is the cursor the engine keeps every trade from, when the page went back to it.
  */
-export type SizedTradesPage = Readonly<{ trades: readonly (PoolTrade & Readonly<{ poolKey: string; quoteUsd?: string | null }>)[]; reachMs: number | null }>;
+export type SizedTradesPage = Readonly<{ trades: readonly (PoolTrade & Readonly<{ poolKey: string; quoteUsd?: string | null }>)[]; reachMs: number | null; archivedBefore?: string }>;
 
 export type CandleRequest = Readonly<{ interval: CandleInterval; from?: number; to?: number; limit?: number }>;
 export type TradeRequest = Readonly<{ before?: string; limit?: number; minUsd?: TradeMinUsd }>;
@@ -508,7 +508,10 @@ export function parseSizedTradesPage(source: TradeSource, request: TradeRequest,
     const poolKey = "poolKey" in source ? source.poolKey : named;
     return { ...parseTrade(row, poolKey, splitKey(poolKey)[0], field), poolKey, quoteUsd: quoteValueUsd({ n: 1n, scale: 0 }, usd) };
   });
-  return { trades, reachMs: tradesReach(answer, trades, boundedLimit(request.limit, TRADE_PAGE)) };
+  return {
+    trades, reachMs: tradesReach(answer, trades, boundedLimit(request.limit, TRADE_PAGE)),
+    ...(answer.archived_before === undefined ? {} : { archivedBefore: contractValue(cursorSchema, answer.archived_before, "archived_before", "must be a cursor") }),
+  };
 }
 
 /** Reads one page of a pool's candles from blast-infra, validated, with its provenance. */

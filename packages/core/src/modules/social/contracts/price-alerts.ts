@@ -10,6 +10,14 @@ import { socialCoinTypeSchema, socialCountSchema, socialRequestIdSchema } from "
  * the quote coin's dollar price moved, the alert waits for the next trade: its line can sit on the other side of the price
  * for a while, and a page must not call it reached before `reached_ms` says so.
  *
+ * Every alert waits for one fixed price, also one on a market cap: that cap divided by the coins in circulation at the moment
+ * it was set or moved (`coin_count`). Burns and unlocks since then change the market cap at that price, not the price. So a
+ * page draws the line at `level / coin_count`, which on a market cap scale is that price times the coins the chart uses. While
+ * nothing was burned or unlocked, that is `level` itself.
+ *
+ * Coins of a finished sale take only `price_quote` for now, because their trades do not say their exact dollar rate: the other
+ * units answer `price_alert_no_dollars`. A market cap answers `price_alert_no_supply` while the coins in circulation are unknown.
+ *
  * The API reads the trades of a coin with a waiting alert within seconds of them, whether Blast is open or not. A single
  * trade that touched the level counts, and one from while Blast was closed is in the list on the next visit. A page reads
  * once on load and on return, then every 30 s while it is visible and an alert waits. When its own chart sees a trade
@@ -59,6 +67,8 @@ export const priceAlertSchema = z.object({
   unit: priceAlertUnitSchema,
   direction: priceAlertDirectionSchema,
   level: priceAlertLevelSchema,
+  /** The coins that `level` is the worth of: "1" for a price, and for a market cap those in circulation when it was set. A positive decimal. */
+  coin_count: z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/).regex(/[1-9]/),
   /** When it was set or last moved. Only prices from then on count. */
   armed_ms: socialCountSchema,
   /** The time of the first trade that reached the level; null while it waits. */

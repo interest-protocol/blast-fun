@@ -49,7 +49,7 @@ export function createPriceAlertJob({ redis, namespace, visible, coinsAtOnce }: 
 }>) {
   const watch = createPriceAlertWatch({
     waitingCoins: () => readWaitingCoins(database()),
-    waitingAlerts: (coinTypes) => readWaitingAlerts(database(), coinTypes),
+    waitingAlerts: (coinType) => readWaitingAlerts(database(), coinType),
     coinOf: readCoin,
     replica: socialFeedDatabase,
     market: defaultMarketDataDependencies,

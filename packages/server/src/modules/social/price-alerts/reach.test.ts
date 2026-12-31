@@ -3,30 +3,28 @@ import test from "node:test";
 
 import { createCheck, TradesUnclear, type AlertTrade, type CheckInputs, type WaitingAlert } from "./reach.ts";
 
-const SUI = 10n ** 9n;
-const INPUTS: CheckInputs = { through: 1_000, decimals: 6, quoteDecimals: 9, circulating: String(1_000n * 10n ** 6n) };
+const INPUTS: CheckInputs = { through: 1_000, decimals: 6, quoteDecimals: 9 };
 
-/** One SUI at a price in SUI atoms per coin atom, when a SUI was worth `quoteUsd`. */
-const trade = (timestampMs: number, price: string | null, quoteUsd: string | null = "2"): AlertTrade => ({ timestampMs, price, quoteUsd, volumeUsd: quoteUsd, quoteAmount: SUI });
-/** A trade that only says what all of it was worth. */
-const worth = (volumeUsd: string, quoteAmount = SUI): AlertTrade => ({ timestampMs: 5, price: "1000", quoteUsd: null, volumeUsd, quoteAmount });
+/** A trade at a price in SUI atoms per coin atom, when a SUI was worth `quoteUsd`. */
+const trade = (timestampMs: number, price: string | null, quoteUsd: string | null = "2", cursor = `${timestampMs}:0:0:0`): AlertTrade => ({ cursor, timestampMs, price, quoteUsd });
+const waiting = (alert: Partial<WaitingAlert> = {}): WaitingAlert => ({ alertId: "a", unit: "price_quote", direction: "above", level: "1", coin_count: "1", checkedMs: 0, ...alert });
 
-/** What one alert's check finds in trades listed oldest first; undefined when it cannot be judged. */
-function judged(alert: Partial<WaitingAlert>, trades: readonly AlertTrade[], inputs: Partial<CheckInputs> = {}) {
-  const check = createCheck([{ alertId: "a", unit: "price_quote", direction: "above", level: "1", checkedMs: 0, ...alert }], { ...INPUTS, ...inputs });
-  trades.toReversed().forEach(check.trade);
-  return check.done()[0];
+/** When one alert's level was reached, in the whole list of a coin's trades, the oldest first. */
+function reachedAt(alert: Partial<WaitingAlert>, trades: readonly AlertTrade[]) {
+  const check = createCheck([waiting(alert)], INPUTS);
+  check.trades(trades.toReversed());
+  check.allSince(0);
+  return check.take()[0]!.reachedMs;
 }
-const reachedAt = (...check: Parameters<typeof judged>) => judged(...check)!.reachedMs;
 
 test("a price is told in whole coins, dollars and market cap", () => {
   // 1,000 SUI atoms per coin atom is one SUI per coin: $2, and $2,000 for the thousand coins there are.
   const trades = [trade(5, "1000")];
-  for (const [unit, level] of [["price_quote", "1"], ["price_usd", "2"], ["market_cap_usd", "2000"]] as const) {
-    assert.equal(reachedAt({ unit, level }, trades), 5);
-    assert.equal(reachedAt({ unit, level: `${level}.000000000000000000000001` }, trades), null);
-    assert.equal(reachedAt({ unit, level, direction: "below" }, trades), 5);
-    assert.equal(reachedAt({ unit, level: `${Number(level) - 1}.999999999999999999999999`, direction: "below" }, trades), null);
+  for (const [unit, level, coin_count] of [["price_quote", "1", "1"], ["price_usd", "2", "1"], ["market_cap_usd", "2000", "1000"]] as const) {
+    assert.equal(reachedAt({ unit, level, coin_count }, trades), 5);
+    assert.equal(reachedAt({ unit, level: `${level}.000000000000000000000001`, coin_count }, trades), null);
+    assert.equal(reachedAt({ unit, level, coin_count, direction: "below" }, trades), 5);
+    assert.equal(reachedAt({ unit, level: `${Number(level) - 1}.999999999999999999999999`, coin_count, direction: "below" }, trades), null);
   }
 });
 
@@ -34,25 +32,8 @@ test("a level a hair from the price is not reached", () => {
   assert.equal(reachedAt({ level: "1.000000000000005" }, [trade(5, "1000")]), null);
   assert.equal(reachedAt({ level: "1" }, [trade(5, "1000.000000000005")]), 5);
   assert.equal(reachedAt({ level: "1", direction: "below" }, [trade(5, "1000.000000000005")]), null);
-  // The rate of a trade that does not divide evenly: $1 for 3 SUI.
-  const third = [worth("1", 3n * SUI)];
-  assert.equal(reachedAt({ unit: "price_usd", level: "0.333333333333333333333333" }, third), 5);
-  assert.equal(reachedAt({ unit: "price_usd", level: "0.333333333333333333333334" }, third), null);
-});
-
-test("a level that a trade touches exactly at its own rate is reached, however its value was cut", () => {
-  // One atom of a SUI worth $1.9999999999: its value is cut to 18 places, its rate is not.
-  const tiny = { ...worth("0.000000001999999999", 1n), quoteUsd: "1.9999999999" };
-  assert.equal(reachedAt({ unit: "price_usd", level: "1.9999999999" }, [tiny]), 5);
-  assert.equal(reachedAt({ unit: "price_usd", level: "1.9999999999", direction: "below" }, [tiny]), 5);
-  // Without the rate it says $1.999999999 to $2, and only what is certain counts.
-  const cut = [{ ...tiny, quoteUsd: null }];
-  assert.equal(reachedAt({ unit: "price_usd", level: "1.999999999" }, cut), 5);
-  assert.equal(reachedAt({ unit: "price_usd", level: "1.9999999991" }, cut), null);
-  assert.equal(reachedAt({ unit: "price_usd", level: "2", direction: "below" }, cut), 5);
-  assert.equal(reachedAt({ unit: "price_usd", level: "1.9999999999", direction: "below" }, cut), null);
-  assert.equal(reachedAt({ unit: "price_usd", level: "2", direction: "below" }, [worth("0", 1n)]), 5, "less than the least it can say");
-  assert.equal(reachedAt({ unit: "price_usd", level: "0.0000000001", direction: "below" }, [worth("0", 1n)]), null);
+  assert.equal(reachedAt({ unit: "price_usd", level: "1.9999999999" }, [trade(5, "1000", "1.9999999999")]), 5);
+  assert.equal(reachedAt({ unit: "price_usd", level: "2" }, [trade(5, "1000", "1.9999999999")]), null);
 });
 
 test("the first crossing counts, from the time the alert was last checked", () => {
@@ -62,37 +43,54 @@ test("the first crossing counts, from the time the alert was last checked", () =
   assert.equal(reachedAt({ level: "2", checkedMs: 8 }, trades), null);
 });
 
-test("each trade counts at its own dollar rate, and one without a rate reaches no level in dollars", () => {
-  const usd = (level: string, trades: readonly AlertTrade[]) => reachedAt({ unit: "price_usd", level }, trades);
+test("each trade counts at its own dollar rate, and one without a rate, or with one of zero, reaches no level in dollars", () => {
+  const usd = (level: string, trades: readonly AlertTrade[], direction: "above" | "below" = "above") => reachedAt({ unit: "price_usd", level, direction }, trades);
   assert.equal(usd("4", [trade(4, "3000", "1"), trade(6, "1000", "2"), trade(8, "1000", "4")]), 8, "never one trade's price at another's rate");
-  assert.equal(usd("1", [trade(4, "3000", null)]), null);
-  assert.equal(reachedAt({ level: "3" }, [trade(4, "3000", null)]), 4, "its price in SUI is known");
-  assert.equal(usd("1", [trade(4, null)]), null);
+  for (const none of [null, "0", "0.00"]) {
+    assert.equal(usd("1", [trade(4, "3000", none)]), null);
+    assert.equal(usd("1", [trade(4, "3000", none)], "below"), null);
+    assert.equal(reachedAt({ level: "3" }, [trade(4, "3000", none)]), 4, "its price in SUI is known");
+  }
+  assert.equal(usd("1", [trade(4, null), trade(5, "0")], "below"), null, "no price");
 });
 
-test("an alert is checked as far as the trades go, and a market cap only while the coins in circulation are known", () => {
-  const trades = [trade(4, "3000"), trade(700, "1000")];
-  const known = (inputs: Partial<CheckInputs>) => (["price_quote", "price_usd", "market_cap_usd"] as const).map((unit) => judged({ unit, level: "9000000" }, trades, inputs)?.checkedMs);
-  assert.deepEqual(known({}), [1_000, 1_000, 1_000]);
-  assert.deepEqual(known({ circulating: null }), [1_000, 1_000, undefined]);
-  assert.deepEqual(known({ circulating: "0" }), [1_000, 1_000, undefined]);
-  assert.equal(judged({ checkedMs: 2_000 }, trades)!.checkedMs, 2_000, "never back");
+test("a market cap is one fixed price, whatever the other alerts on the coin were set at", () => {
+  // The same $2,000 set when there were 1,000 coins and when there were 500: $2 a coin and $4 a coin.
+  const check = createCheck([waiting({ alertId: "early", unit: "market_cap_usd", level: "2000", coin_count: "1000" }), waiting({ alertId: "late", unit: "market_cap_usd", level: "2000", coin_count: "500" }), waiting({ alertId: "price", unit: "price_usd", level: "3" })], INPUTS);
+  check.trades([trade(9, "2000"), trade(7, "1500"), trade(5, "1000"), trade(3, "999")]);
+  check.allSince(0);
+  assert.deepEqual(check.take().map(({ alert, reachedMs }) => [alert.alertId, reachedMs]), [["early", 5], ["late", 9], ["price", 7]]);
 });
 
-test("trades must come newest first, and none after the time they are served to", () => {
-  const check = () => createCheck([{ alertId: "a", unit: "price_quote", direction: "above", level: "1", checkedMs: 5 }], INPUTS);
-  const backwards = check();
-  backwards.trade(trade(7, "1"));
-  assert.throws(() => backwards.trade(trade(8, "1")), TradesUnclear);
-  assert.throws(() => check().trade(trade(1_001, "1")), TradesUnclear);
-  // Those within the alert's first millisecond are all needed.
-  const back = check();
-  assert.deepEqual([5, 5, 4].map((at) => { back.trade(trade(at, "1")); return back.whole(); }), [false, false, true]);
+test("each alert is judged as soon as all it needs was handed over, whatever the others need", () => {
+  const check = createCheck([10, 7, 6, 2_000].map((checkedMs) => waiting({ alertId: String(checkedMs), checkedMs })), INPUTS);
+  const taken = () => check.take().map(({ alert, checkedMs, reachedMs }) => [alert.alertId, checkedMs, reachedMs]);
+  assert.deepEqual(taken(), [["2000", 2_000, null]], "no trade is as late as its start, and it never goes back");
+  check.trades([trade(12, "3000"), trade(9, "1")]);
+  assert.deepEqual(taken(), [["10", 1_000, 12]]);
+  check.trades([trade(7, "1000", "2", "7:2:0:0"), trade(7, "1", "2", "7:1:0:0")]);
+  assert.deepEqual(taken(), [], "others of that millisecond may follow");
+  check.keep(({ alertId }) => alertId === "6");
+  check.allSince(7);
+  assert.deepEqual([taken(), check.open().size], [[], 1], "7 no longer stands, and 6 needs more");
+  check.allSince(0);
+  assert.deepEqual([taken(), check.open().size], [[["6", 1_000, 7]], 0]);
+});
+
+test("trades must go back one by one, from the time they are served to", () => {
+  const check = createCheck([waiting({ checkedMs: 5 })], INPUTS);
+  assert.throws(() => check.trades([trade(1_001, "1000")]), TradesUnclear);
+  check.trades([trade(9, "1"), trade(8, "1")]);
+  for (const wrong of [[trade(9, "1"), trade(8, "1")], [trade(8, "1")], [trade(7, "1000"), trade(8, "1", "2", "6:0:0:0")], [trade(9, "1000", "2", "7:0:0:0")]]) assert.throws(() => check.trades(wrong), TradesUnclear);
+  // Nothing of a page that cannot be right was taken, so the right one goes on from the same place.
+  check.trades([trade(4, "1")]);
+  assert.deepEqual(check.take().map(({ reachedMs }) => reachedMs), [null]);
 });
 
 test("many levels on one coin are each reached at their own time", () => {
-  const alerts = Array.from({ length: 6 }, (_, index) => ({ alertId: String(index), unit: "price_quote" as const, direction: index % 2 ? "below" as const : "above" as const, level: String(index + 1), checkedMs: 0 }));
+  const alerts = Array.from({ length: 6 }, (_, index) => waiting({ alertId: String(index), direction: index % 2 ? "below" : "above", level: String(index + 1) }));
   const check = createCheck(alerts, INPUTS);
-  [trade(1, "2500"), trade(2, "3500"), trade(3, "1500"), trade(4, "5500")].reverse().forEach(check.trade);
-  assert.deepEqual(check.done().map(({ reachedMs }) => reachedMs), [1, 3, 2, 1, 4, 1]);
+  check.trades([trade(4, "5500"), trade(3, "1500"), trade(2, "3500"), trade(1, "2500")]);
+  check.allSince(0);
+  assert.deepEqual(check.take().map(({ reachedMs }) => reachedMs), [1, 3, 2, 1, 4, 1]);
 });
