@@ -201,6 +201,23 @@ test("gasless USDC builds from coins or address balances, signs and executes dir
   }
 });
 
+test("USDC that would leave less than a cent is refused before the wallet signs, with the amounts that work", async (t) => {
+  t.mock.method(Transaction.prototype, "build", nativeBuild);
+  const small = { core: {
+    ...client.core,
+    getCurrentSystemState: async () => ({ systemState: { epoch: "100" } }),
+    getChainIdentifier: async () => ({ chainIdentifier: DIGEST }),
+    getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: "1005000", coinBalance: "1005000", addressBalance: "0" } }),
+    listCoins: async ({ coinType }: { coinType: string }) => ({ objects: [{ objectId: `0x${"d0".repeat(32)}`, version: "11", digest: OBJECT_DIGEST, balance: "1005000", type: `0x2::coin::Coin<${coinType}>` }], hasNextPage: false, cursor: null }),
+  } } as unknown as ClientWithCoreApi;
+  const sign = t.mock.fn<WithdrawSigner["signTransaction"]>(async () => { throw new Error("never asked"); });
+  const { fetch } = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)] });
+  const result = await runWithdraw({ api: { getAccessToken: async () => null, fetch }, client: small, signer: { fee: "sponsored", address: SENDER, signTransaction: sign } }, { ...request, coinType: USDC_COIN_TYPE, atoms: 1_000_000n });
+  assert.equal(result.status, "failed");
+  assert.match(result.status === "failed" ? result.message : "", /Withdraw 1\.005 or 0\.995 USDC\. Nothing was sent\./);
+  assert.equal(sign.mock.callCount(), 0);
+});
+
 test("switching during a gasless withdrawal preserves its digest so the original account can retry without sending twice", async (t) => {
   const key = "privy-withdrawal";
   const stored = new Map<string, string>();
