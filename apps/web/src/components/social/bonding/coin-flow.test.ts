@@ -211,6 +211,8 @@ test("Home's day has a net only with a price on every trade, and is not used wit
   // Reviewed at 22b0ad39f: $10 bought, some of it without a price, and $15 sold said "Net −$5".
   for (const [over, texts] of [
     [{ bought: [paid("10.00", false)], sold: [paid("15.00")] }, ["$10", "$15"]], [{ sold: [paid("142.36"), paid(null)] }, ["$127.29", "$142.36"]], [{ sold: [paid(null)] }, ["$127.29", null]],
+    // An amount without dollars is not priced, whatever it says of itself.
+    [{ sold: [paid("142.36"), paid(null, true)] }, ["$127.29", "$142.36"]],
   ] as const) {
     const { partial, dollars } = flow({ activity: activityOf(over) })["24h"]!;
     assert.deepEqual([partial, dollars!.net, dollars!.boughtText, dollars!.soldText], [true, null, ...texts]);
