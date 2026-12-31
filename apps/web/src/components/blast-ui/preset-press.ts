@@ -1,3 +1,16 @@
+// The rule, tested row by row in `preset-press.test.ts`. "Changed" is what the ⚡ preset spends, between the press and its click.
+//
+// | The click's press                          | Unchanged                  | Changed | Changed back                                 |
+// | ------------------------------------------ | -------------------------- | ------- | -------------------------------------------- |
+// | Seen, on this button and coin              | Buys                       | Nothing | Buys what was pressed; nothing if a tab did it |
+// | Seen, on another button or coin            | Nothing                    | Nothing | Nothing                                      |
+// | Began before the page watched              | Nothing, however often     | Nothing | Nothing                                      |
+// | None, and clicked as a pointer does        | Nothing, then the same one a second later buys | Starts over | Starts over          |
+// | None, clicked by a tool without a pointer  | Buys what it shows         | Buys what it shows, a second after another tab changed it | Same |
+//
+// A click that names no pointer, in a browser that never does, may belong to any press just let go. It buys only if none of
+// them is an old one and one of them was on this button.
+
 /** Less than this between a new amount and a press on it: the trader pressed for the one before. */
 const READ_MS = 1_000;
 
@@ -10,25 +23,28 @@ let replacedAt = -Infinity;
 /** Each press on its way, by its pointer or its key: another finger or key in between is a press of its own. */
 const held = new Map<number | string, Press>();
 /** Pointer presses let go of, until the click of each, which can come late. Null: this page never saw it begin. */
-const released = new Map<number, Press | null>();
-/** Releases that got no click (a drag, a swipe) are forgotten beyond this many; a click after that counts as unknown. */
+const released = new Map<number, Readonly<{ at: number; press: Press | null }>>();
+/** Releases that got no click (a drag, a swipe) are forgotten beyond this many. */
 const MOST_RELEASED = 10;
+/** A browser clicks well within this after a release. Only where clicks name no pointer: one let go this long before another gets no click any more. */
+const CLICK_MS = 1_000;
 /** The key press whose click the browser makes in this very turn. Null: this page never saw it begin. */
 let typed: Press | null | undefined;
-/** What the browser reports now, a release or a click: whether it answers an old press, or the click itself when nobody knows its press. */
+/** What the browser reports now, a release or a click: whether it answers an old press, or the click itself when it had none. */
 let answered: boolean | Press | undefined;
-/** The last click refused because nobody knew its press. The same one again, once its trader could read why, buys. */
+/** The last click refused because it had no press. The same one again, once its trader could read why, buys, unless the ⚡ spent something else in between. */
 let refused: Press | undefined;
 
 /** What one tap of the ⚡ preset spends from now on. */
 export function presetSpends(now: string): void {
+  if (now !== spends) refused = undefined;
   spends = now;
 }
 
 /** The same, changed without this tab's trader doing it: another tab's choice, or the stored one after a page that came without it. */
 export function presetReplaced(now: string): void {
   replacedAt = performance.now();
-  spends = now;
+  presetSpends(now);
 }
 
 const buttonOf = (target: EventTarget | null) => target instanceof Element ? target.closest("button") : null;
@@ -44,14 +60,22 @@ function pressOn(target: EventTarget | null): Press {
 const unread = (at: number) => at - replacedAt < READ_MS;
 const outdated = (press: Press) => press.spends !== spends || unread(press.at);
 
-/** The press a pointer's click belongs to. A browser that gives the click no pointer of its own means the last one let go. */
+/** The press a pointer's click belongs to. Null: it began before this page watched. Undefined: there was none. */
 function pressOf(click: MouseEvent): Press | null | undefined {
   const { pointerId } = click as Partial<PointerEvent>;
-  const id = pointerId !== undefined && released.has(pointerId) ? pointerId : [...released.keys()].at(-1);
-  if (id === undefined) return undefined;
-  const press = released.get(id);
-  released.delete(id);
-  return press;
+  if (pointerId !== undefined) {
+    const own = released.get(pointerId);
+    released.delete(pointerId);
+    return own?.press;
+  }
+  const all = [...released];
+  const newest = all.at(-1)?.[1].at ?? 0;
+  const possible = all.filter(([, { at }]) => newest - at < CLICK_MS);
+  const its = possible.find(([, { press }]) => !press || outdated(press))
+    ?? possible.findLast(([, { press }]) => press?.button === buttonOf(click.target)) ?? possible.at(-1);
+  if (!its) return undefined;
+  released.delete(its[0]);
+  return its[1].press;
 }
 
 /** Remembers what each press was made on, until its own click. */
@@ -74,7 +98,7 @@ export function watchPresses(): () => void {
     const press = held.get(event.pointerId) ?? null;
     held.delete(event.pointerId);
     released.delete(event.pointerId);
-    released.set(event.pointerId, press);
+    released.set(event.pointerId, { at: performance.now(), press });
     if (released.size > MOST_RELEASED) released.delete([...released.keys()][0]!);
     // Blast mode buys here, before any click, and checks its coin itself.
     answered = !press || outdated(press);
@@ -95,8 +119,9 @@ export function watchPresses(): () => void {
     const press = event.detail === 0 ? typed : pressOf(event);
     if (event.detail === 0) typed = undefined;
     if (press) answered = outdated(press) || press.button !== click.button || press.name !== click.name;
+    else if (press === null) answered = true;
     // Most assistive tools click without a pointer or a key: there was no press that could be old.
-    else answered = press === undefined && event.detail === 0 ? unread(click.at) : click;
+    else answered = event.detail === 0 ? unread(click.at) : click;
   });
   return () => {
     for (const stop of stops) stop();
@@ -106,18 +131,14 @@ export function watchPresses(): () => void {
   };
 }
 
-/**
- * Whether the press being answered was made on another button, coin or amount, or before its trader could read the amount.
- * A click whose press nobody saw (it began before the page ran, or an assistive tool made it as a pointer would) is refused
- * once. The same click again buys, when a second has passed and nothing changed.
- */
+/** Whether the press being answered buys nothing: see the table above. */
 export function pressedForOldPreset(): boolean {
   const click = answered ?? unread(performance.now());
   answered = undefined;
   if (typeof click === "boolean") return click;
-  const same = refused && refused.button === click.button && refused.name === click.name && refused.spends === click.spends && replacedAt < refused.at;
-  if (!same) refused = click;
-  if (!same || click.at - refused!.at < READ_MS) return true;
+  const again = refused?.button === click.button && refused.name === click.name;
+  if (!again) refused = click;
+  if (!again || click.at - refused!.at < READ_MS) return true;
   refused = undefined;
   return false;
 }
