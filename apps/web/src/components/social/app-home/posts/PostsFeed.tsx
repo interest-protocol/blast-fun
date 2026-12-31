@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FeedTrades } from "#web/components/blast-ui/blocks/home/posts/FeedTrades.tsx";
@@ -20,6 +20,7 @@ import { homeFeed, landedOver, shownRun, type TradeRun } from "./home-feed.ts";
 import styles from "./HomePosts.module.css";
 import { GuestFollowing, NoTheses, useHomeTheses } from "./HomeTheses.tsx";
 import { boardCoinKey } from "./posts-model.ts";
+import { useFeedHold } from "./use-feed-hold.ts";
 import { useCoinMarket, type CoinMarketInput } from "./use-coin-market.ts";
 import { useBoardCoins, useBoardRead, useThesisCoins, useThesisRows } from "./use-post-coins.ts";
 
@@ -36,12 +37,6 @@ export type PostsFeedProps = HomePostsProps & Readonly<{
   /** The line a thesis is written from. */
   write: ReactNode;
 }>;
-
-const onScroll = (notify: () => void) => {
-  window.addEventListener("scroll", notify, { passive: true });
-  return () => window.removeEventListener("scroll", notify);
-};
-const useScrolled = () => useSyncExternalStore(onScroll, () => window.scrollY > 0, () => false);
 
 const NO_TRADES: readonly LiveTrade[] = [];
 
@@ -67,15 +62,8 @@ export function PostsFeed({ frame, view, bar, write, latest, ...input }: PostsFe
   // Following is the signed-in reader's own, trades too.
   const following = order === "following";
   const traded = !home.thesesOnly && (!following || signedIn);
-  // The feed holds still while somebody is on it or down the page. On a phone a touch holds it until the top is reached again.
-  const [reading, setReading] = useState(false);
-  const scrolled = useScrolled();
-  const [wasScrolled, setWasScrolled] = useState(scrolled);
-  if (wasScrolled !== scrolled) {
-    setWasScrolled(scrolled);
-    if (frame === "phone" && !scrolled) setReading(false);
-  }
-  const still = board !== null && (reading || scrolled);
+  const hold = useFeedHold(frame);
+  const still = board !== null && hold.still;
   const live = useShownTrades({ board, latest, on: traded, following, still, nowMs });
   const trades = traded ? live.trades : NO_TRADES;
   const fresh = useFresh(trades);
@@ -117,10 +105,10 @@ export function PostsFeed({ frame, view, bar, write, latest, ...input }: PostsFe
       </ThesisPages>
     </>;
   };
-  return <PostsFrame bar={bar} frame={frame} grid={grid} onHold={setReading} waiting={traded && live.trades && live.now ? landedOver(live.trades, live.now) : 0} write={write}
+  return <PostsFrame bar={bar} frame={frame} grid={grid} reader={hold.reader} waiting={traded && live.trades && live.now ? landedOver(live.trades, live.now) : 0} write={write}
     onShowNew={() => {
       live.showNew();
-      if (frame === "phone") setReading(false);
+      hold.letGo();
       window.scrollTo({ top: 0 });
     }}>
     {feed()}

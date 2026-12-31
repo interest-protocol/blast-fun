@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 import fadeCard from "../../../FadeCard.module.css";
 import { ArrowUpIcon } from "../../../Icons.tsx";
@@ -9,7 +9,6 @@ import { BoardAction } from "../../../kit/BoardAction.tsx";
 import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import thesis from "../../coin/ThesisPost.module.css";
-import { onceTouched, whileRead } from "../while-read.ts";
 import type { PostFrame } from "./PostParts.tsx";
 import styles from "./PostsFrame.module.css";
 
@@ -17,7 +16,7 @@ import styles from "./PostsFrame.module.css";
  * Where the Theses tab puts its parts: the line a thesis is written from, then one feed of theses and trades, and the
  * pill for the trades that landed since. On a phone the order switch stands over them; on a desktop it is in the tabs row.
  */
-export function PostsFrame({ frame, grid, bar, write, waiting = 0, onShowNew, onHold, children }: Readonly<{
+export function PostsFrame({ frame, grid, bar, write, waiting = 0, onShowNew, reader, children }: Readonly<{
   frame: PostFrame;
   grid: boolean;
   /** The phone's order switch. */
@@ -26,8 +25,8 @@ export function PostsFrame({ frame, grid, bar, write, waiting = 0, onShowNew, on
   /** Trades that landed while the reader was on the feed. */
   waiting?: number;
   onShowNew?: () => void;
-  /** The feed stays as it is while the reader is on it. */
-  onHold?: (held: boolean) => void;
+  /** Says when the reader is on the feed (`while-read.ts`): it stays as it is meanwhile. */
+  reader?: HTMLAttributes<HTMLDivElement>;
   children: ReactNode;
 }>) {
   const phone = frame === "phone";
@@ -36,7 +35,7 @@ export function PostsFrame({ frame, grid, bar, write, waiting = 0, onShowNew, on
   </div>;
   return <>
     {phone && <h2 className="vh">Theses</h2>}
-    <div aria-label="Theses" className={clsx(styles.panel, phone && ["hp-list", styles.phoneList, thesis.flat])} role="tabpanel" {...(onHold && (phone ? onceTouched : whileRead)(onHold))}>
+    <div aria-label="Theses" className={clsx(styles.panel, phone && ["hp-list", styles.phoneList, thesis.flat])} role="tabpanel" {...reader}>
       {bar}
       {pill}
       <PostSurface frame={frame} grid={grid}>

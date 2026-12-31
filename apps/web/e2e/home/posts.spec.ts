@@ -12,6 +12,13 @@ import { stub } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 
+/** One finger on the glass, as the page hears it: it lands on a line, or lifts from it. */
+const touch = (line: Locator, type: "touchstart" | "touchend") => line.evaluate((node, type) => {
+  const finger = new Touch({ identifier: 1, target: node });
+  node.dispatchEvent(new PointerEvent(type === "touchstart" ? "pointerdown" : "pointerup", { bubbles: true, pointerType: "touch" }));
+  node.dispatchEvent(new TouchEvent(type, { bubbles: true, changedTouches: [finger], touches: type === "touchstart" ? [finger] : [] }));
+}, type);
+
 /** Home on the Theses tab, its feed read and its socket fresh. */
 async function openTheses(t: TestContext, frame: Frame, options: HomeOptions = {}) {
   const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true, ...options });
@@ -91,7 +98,7 @@ for (const frame of FRAMES) {
     await trades.first().getByRole("link", { name: /sold \$32 of PICO/ }).waitFor();
     assert.equal(await pill.count(), 0);
     if (frame === "desktop") await trades.first().hover();
-    else await trades.first().dispatchEvent("pointerdown", { pointerType: "touch" });
+    else await touch(trades.first(), "touchstart");
     const before = await words(trades.first());
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 37.5, usd: 120 });
     await pill.waitFor();
@@ -118,6 +125,16 @@ for (const frame of FRAMES) {
     await eventually(() => page.evaluate(() => window.scrollY === 0), "back on top");
     await stub.emitTrade({ symbol: "MINT", side: "buy", sui: 5, usd: 17 });
     await trades.first().getByRole("link", { name: /bought \$17 of MINT/ }).waitFor();
+    // Not before the finger that brought them there has lifted.
+    await touch(trades.first(), "touchstart");
+    await page.mouse.wheel(0, 700);
+    await eventually(() => page.evaluate(() => window.scrollY > 300), "down the page");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await eventually(() => page.evaluate(() => window.scrollY === 0), "back on top");
+    await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 5, usd: 18 });
+    await pill.waitFor();
+    await touch(trades.first(), "touchend");
+    await trades.first().getByRole("link", { name: /bought \$18 of PICO/ }).waitFor();
   });
 
   test(`${frame}: a thesis's result follows its coin, and its rocket counts the press`, async (t) => {

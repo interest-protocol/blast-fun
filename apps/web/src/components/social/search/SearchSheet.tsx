@@ -29,7 +29,6 @@ import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
-import { takeEarlySearch } from "#web/components/blast-ui/early-search.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
@@ -46,6 +45,7 @@ import { priceQuery } from "../prices/price-client";
 import { useSocialViewer } from "../SignInGate";
 
 import { createSearchClient, exactCoinSearchTerm, type SearchClient } from "./search-client";
+import { openHomeSearch, useEarlySearch } from "./open-search.ts";
 import { useListedMarkets } from "./use-listed-markets.ts";
 import {
   coinPriceAsk,
@@ -282,9 +282,9 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   const labels = searchLabels(topic);
   useShellAction("openSearch", (next) => {
     if (!next && trading !== undefined) {
+      if (rail || openHomeSearch()) return;
       // Loaded code skips `lazy`: React holds back what a lazy part draws late for 300 ms, even when its code is here.
-      // The press that opened it early is heard once more when React catches up: the open one stays as it is.
-      setRail((now) => now ?? { opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
+      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
       return;
     }
     setTopic(next);
@@ -295,7 +295,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     setOpen(true);
   });
   const run = useShellActions();
-  useEffect(() => { if (takeEarlySearch()) run("openSearch"); }, [run]);
+  useEarlySearch("elsewhere", () => run("openSearch"));
   const { read, loading, failed, ready, answered, coinOnly, retry } = useSearch(client, raw, open && !composing, peopleOnly);
   const busy = loading || openingCoin;
   // The answer on screen is for the text typed, or the last one while the next is read.

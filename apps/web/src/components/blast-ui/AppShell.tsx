@@ -277,9 +277,9 @@ function moreMenuPlacement(): BlastMenuPlacement {
   return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
 }
 
-function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
+function shellActionHandlers(run: ReturnType<typeof useShellActions>) {
   return {
-    onSearch: () => { if (!home || !run("openHomeSearch")) run("openSearch"); },
+    onSearch: () => run("openSearch"),
     onSwap: () => { if (!run("openHomeSwap")) run("openEarlySwap"); },
   };
 }
@@ -334,7 +334,7 @@ function ShellFrame({
     const onKey = (event: KeyboardEvent) => {
       if (isSearchCommand(event)) {
         event.preventDefault();
-        shellActionHandlers(run, home).onSearch();
+        shellActionHandlers(run).onSearch();
         return;
       }
       if (homeKeys) return;
@@ -347,7 +347,7 @@ function ShellFrame({
     return () => document.removeEventListener("keydown", onKey);
   }, [home, homeKeys, run]);
 
-  const { onSearch, onSwap } = shellActionHandlers(run, home);
+  const { onSearch, onSwap } = shellActionHandlers(run);
   const guest = !signedIn && !viewerLoading;
 
   return (

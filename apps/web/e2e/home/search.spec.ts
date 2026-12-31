@@ -238,16 +238,23 @@ test("desktop: Enter before the answer opens the top match when it lands; closin
 });
 
 for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: Search pressed before the page's code has arrived opens once it has, and closes for good`, async (t) => {
+  for (const own of frame === "desktop" ? [false, true] : [false]) test(`${frame}: ${own ? "Home's own Search" : "Search"} pressed before the page's code has arrived opens one window, and closes for good`, async (t) => {
     const { page } = await openHome(t, { frame, path: SEARCH_PATH });
     let arrive = () => {};
     const arrived = new Promise<void>((resolve) => { arrive = resolve; });
     await page.route(/\/_next\/static\/.*\.js/, async (route) => { await arrived; await route.continue(); });
     await page.reload({ waitUntil: "commit" });
-    await page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" }).click();
+    await (own ? page.locator("[data-home-search-trigger]")
+      : page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" }).getByRole("button", { name: "Search" })).click();
     arrive();
-    const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
-    await panel.waitFor({ timeout: 40_000 });
+    const panel = page.locator("[role=dialog]").filter({ has: page.locator("[role=combobox]") });
+    await panel.first().waitFor({ timeout: 40_000 });
+    await page.waitForTimeout(1_000);
+    assert.equal(await panel.count(), 1);
+    if (frame === "desktop") {
+      const listId = await page.locator("[data-home-search-trigger]").getAttribute("data-home-search-trigger");
+      assert.equal(await panel.locator("[role=combobox]").getAttribute("aria-controls"), listId, "the window Home itself has");
+    }
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
     await page.waitForTimeout(1_000);

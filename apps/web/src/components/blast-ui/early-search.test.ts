@@ -10,7 +10,8 @@ function pageBeforeCode() {
   const { window } = new JSDOM(`<button data-opens-search><svg></svg></button><button id="other"></button>`, { runScripts: "outside-only" });
   window.eval(EARLY_SEARCH_SCRIPT);
   const press = (selector: string) => window.document.querySelector(selector)!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
-  return { press, take: () => (window as unknown as Window).__blastEarlySearch!(), again: () => window.eval(EARLY_SEARCH_SCRIPT) };
+  const on = (type: string) => window.dispatchEvent(new window.Event(type));
+  return { on, window, press, take: () => (window as unknown as Window).__blastEarlySearch!(), again: () => window.eval(EARLY_SEARCH_SCRIPT) };
 }
 
 test("a press on Search ahead of the page's code is kept, once", () => {
@@ -28,4 +29,22 @@ test("a later press on anything else forgets it", () => {
   press("svg");
   press("#other");
   assert.equal(take(), false);
+});
+
+for (const later of ["keydown", "popstate"]) test(`a ${later} after it forgets it`, () => {
+  const { press, on, take } = pageBeforeCode();
+  press("svg");
+  on(later);
+  assert.equal(take(), false);
+});
+
+test("five seconds forget it", () => {
+  for (const [waited, kept] of [[4_900, true], [5_000, false]] as const) {
+    const { press, window, take } = pageBeforeCode();
+    let now = 1_000_000;
+    (window as unknown as { Date: { now: () => number } }).Date.now = () => now;
+    press("svg");
+    now += waited;
+    assert.equal(take(), kept, `${waited} ms later`);
+  }
 });

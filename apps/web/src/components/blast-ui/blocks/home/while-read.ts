@@ -1,10 +1,22 @@
-import type { FocusEvent, PointerEvent } from "react";
+import type { FocusEvent, PointerEvent, TouchEvent } from "react";
 
-/** The same on a phone: a finger on the list holds it, and lifting it does not let go. Whoever holds it does, back at the top. */
-export const onceTouched = (onHold: (held: boolean) => void) => ({
-  onFocus: (event: FocusEvent) => { if (event.target.matches(":focus-visible")) onHold(true); },
-  onPointerDown: () => onHold(true),
-});
+/** What keeps a phone's reader on a list: a finger on the glass or the keyboard inside. */
+export type PhoneHold = Readonly<{ finger?: boolean; focus?: boolean }>;
+
+/**
+ * The same on a phone, where lifting the finger is no sign of having read: whoever holds the list says when it lets go.
+ * Touches and not pointers: a pointer is over once the page starts to scroll, with the finger still down.
+ */
+export const whileTouched = (onHold: (change: PhoneHold) => void) => {
+  const lifted = (event: TouchEvent) => { if (!event.touches.length) onHold({ finger: false }); };
+  return {
+    onBlur: (event: FocusEvent) => { if (!event.currentTarget.contains(event.relatedTarget)) onHold({ focus: false }); },
+    onFocus: (event: FocusEvent) => { if (event.target.matches(":focus-visible")) onHold({ focus: true }); },
+    onTouchCancel: lifted,
+    onTouchEnd: lifted,
+    onTouchStart: () => onHold({ finger: true }),
+  };
+};
 
 /** Says when the reader is on a live list, by mouse or by keyboard, so that nothing moves under them meanwhile. */
 export const whileRead = (onHold: (held: boolean) => void) => ({
