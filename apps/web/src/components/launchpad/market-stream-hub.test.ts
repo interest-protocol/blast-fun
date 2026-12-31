@@ -1481,7 +1481,7 @@ test("coin stats with a 24h change, as blast-infra sends them, reach the screen'
   // decoded away here, along with the per-window flow and the health block; they arrive now.
   const empty = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: null };
   assert.deepEqual(seen, [{
-    poolKey: CURVE, checkpoint: 20, asOfMs: NOW + 20, price: "0.000088098231292", lifecycle: "live", holders: 412, holdersUnavailable: false,
+    poolKey: CURVE, checkpoint: 20, asOfMs: NOW + 20, price: "0.000088098231292", quoteUsd: "3.42000000", lifecycle: "live", holders: 412, holdersUnavailable: false,
     holderRead: { holders: 412, checkpoint: 20, atMs: NOW + 20 }, tradedSinceMs: NOW + 20 - 86_400_000,
     fdvUsd: "5230.75", marketCapUsd: "4120.5", progressBps: 7250, curveUsd: "1060.20000000000000000",
     health: { top10Bps: null, devBps: null, devSold: null, devBoughtBps: null, devSoldBps: null, sniperBps: null, insiderBps: null, bundledBps: null, top25Bps: null, curveBps: null },
