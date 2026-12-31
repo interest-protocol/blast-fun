@@ -24,7 +24,9 @@ the order shows as owed:
    a new random id that you keep to yourself: only it records the payment. This closes the
    order, so it never turns into a name. After an error or no answer, send nothing and ask
    again with the same claim.
-2. **Send the refund** from the treasury, in the coin the order was paid in. An order whose
+2. **Send the refund,** only after a success. First look at what the buyer's wallet received on
+   Sui since the order was made: if the refund is there already, send nothing and record that
+   one. Send it from the treasury, in the coin the order was paid in. An order whose
    `mission_control_coin_name.currency` is USDC is refunded in USDC.
 3. **Record it:** `POST` `{ "action": "refund_sent", "order_id": …, "digest": …, "claim": … }`
    with the refund's transaction, one transaction for each order. Blast looks it up on Sui, as
@@ -33,31 +35,36 @@ the order shows as owed:
 
 Until step 3 the order stays on top of the list with `refund_due: true`. The admin website
 shows it as refunded, with a note that starts "Not sent yet", so that nobody pays it twice.
-Before sending the money of an order closed earlier, look in the treasury's transactions
-whether it went out already.
 
-The website's own button marks an order refunded in one step, for money that was sent
-before. Until it is pressed, the order can still turn into a name. When its note names a
-whole transaction id, Blast checks and records that one too, and closes the order only if it
-paid the buyer and no other refund to them misses its transaction. Without one, the order stays on top of the list with
+**No money leaves without a claim, and no refund is done without a transaction that Sui
+confirms.** So the admin website's own button for refunds no longer closes an order: it came
+after the money, and two people could each send it. It answers `REFUND_CLAIM_FIRST` and
+changes nothing. If somebody sent money without a claim after all, send no more: take the
+refund on with a note that says so, and record that transaction.
+
+A name closed by an earlier release has no transaction. It stays on top of the list with
 `refund_transaction_missing: true` and a note that starts "Transaction missing", until step 3
-is done for it. Meanwhile no other refund to that buyer can be recorded. If several miss
-theirs, start with the one closed first.
+is done for it, without a claim. Meanwhile no other refund to that buyer can be recorded. If
+several miss theirs, start with the one closed first.
 
-**Before the first refund is recorded,** do that for the names closed in earlier releases.
-They are on the same list, or read them with this query, which changes nothing:
+**Before the first refund,** sort out every order from before, as for
+[boosts](promoted-coins.md#refund-by-hand). This query lists them and changes nothing:
 
 ```sql
-SELECT o.id, o.name, o.amount_units, o.currency, o.refunded_at, o.refund_note
+SELECT o.id, o.name, o.buyer_address, o.amount_units, o.currency, o.created_at, o.refunded_at, o.refund_note
   FROM mission_control_coin_name o
- WHERE o.refunded_at IS NOT NULL AND NOT o.refund_announced
+  JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
+ WHERE r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked')
    AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)
- ORDER BY o.refunded_at;
+ ORDER BY o.refunded_at NULLS LAST, o.created_at;
 ```
 
-Find each payment in the treasury's transactions. If there is none, or it paid less than the
-order cost, leave the order on the list and ask Jose. If Jose wants it paid, Jose names the one
-person who sends it; nobody else does.
+- **Closed (`refunded_at` is set):** find its payment and do step 3 with it. If there is none,
+  or it paid less than the order cost, leave the order on the list and ask Jose. If Jose wants
+  it paid, Jose names the one person who sends it; nobody else does.
+- **Open, and its money went out already:** do step 1 with a note that says so, skip step 2,
+  and do step 3 with that transaction.
+- **Open, and no wallet sent its money:** it is owed. Do the three steps.
 
 Record refunds only while every API server knows these steps: not in the middle of a release,
 and not after going back. An older API checks no transaction, and its list shows a closed

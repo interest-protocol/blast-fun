@@ -440,7 +440,7 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   }));
   const mine = crypto.randomUUID();
-  const refund = (id: string, note = "25 SUI, sent by Jose", claim = mine) => post({ action: "refund", promotion_id: id, note, claim });
+  const refund = (id: string, note = "25 SUI, sent by Jose", claim: string = mine) => post({ action: "refund", promotion_id: id, note, claim });
   const sent = (id: string, digest: string, replaces?: string, claim: string | undefined = mine) => post({ action: "refund_sent", promotion_id: id, digest, claim, replaces });
   const listed = async (id: string) => {
     const { orders } = await (await route(new Request("https://blast.test/api/admin/promotions"))).json() as Readonly<{
@@ -489,6 +489,8 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
        SELECT '0x' || lpad(to_hex(n), 64, '0'), $1, 1, 'v', 24, 'expired', now() - interval '1 day' FROM generate_series(1, 101) n`, [OTHER]);
     assert.equal((await refund(lost.promotion_id)).status, 200);
     assert.equal((await refund(lost.promotion_id)).status, 200, "a lost answer can be asked for again");
+    assert.equal((await refund(lost.promotion_id.toUpperCase(), undefined, mine.toUpperCase())).status, 200, "nor do capitals make it another claim, or another order");
+    assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST.slice(4))).status, 400, "a transaction id that isn't whole");
     const second = await refund(lost.promotion_id, "me too", crypto.randomUUID());
     assert.equal(second.status, 409, "only one operator is told to send the money");
     assert.match(await second.text(), /REFUND_CLAIMED.*Send no money/);

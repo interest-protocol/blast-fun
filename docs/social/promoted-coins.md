@@ -26,7 +26,10 @@ The buyer reads the reason. It leaves the lists within about half a minute.
 
 ## Refund by hand
 
-No route moves money out of the treasury. An operator sends every refund.
+No route moves money out of the treasury. An operator sends every refund. One rule covers
+boosts and [coin names](coin-names.md#refund-by-hand): **no money leaves without a claim, and
+no refund is done without a transaction that Sui confirms.** A boost that was pulled had its
+spot, so it isn't on this list and has no steps: send no money for one without asking Jose.
 
 `GET /api/admin/promotions` lists orders that were paid but never got a day first, with
 `owes_attention: true`. The usual cause is that every spot was taken when the payment
@@ -41,7 +44,9 @@ to give the order a free spot, and a refund is refused.
    This closes the order, so it never becomes a boost, and its buyer can buy again.
 2. **Send the money,** only after a success. Of several people only one gets it. After an
    error or no answer, send nothing and ask again with the same claim. `REFUND_CLAIMED` means
-   that somebody else took it on: `refund_note` says who.
+   that somebody else took it on: `refund_note` says who. Before sending, look at what the
+   buyer's wallet received on Sui since the order was made: if the refund is there already,
+   send nothing and record that one.
 3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": …,
    "claim": … }` with the refund's transaction, one transaction for each order. Blast looks it
    up on Sui: it has to have succeeded after the order was made, and to have paid the buyer at
@@ -76,8 +81,11 @@ Then the new person sends the money and records it with that claim. The note kee
 name. If the first person can't be reached, wait: their payment may still be on its way. If
 they lost the claim, wait too, and ask Jose: only a change in the database ends it.
 
-**Before the first refund,** compare the boosts of earlier releases with the treasury's
-transactions. Nothing recorded a boost that was paid back by hand, so it still shows as owed.
+**Before the first refund,** compare the boosts of earlier releases with what was already paid
+back. Nothing recorded that, so such a boost still shows as owed. First ask Jose for every
+wallet that ever sent a refund: the treasury and any other. Then, for each boost, look in the
+transactions of all of them, and at what the buyer's wallet received on Sui since the order was
+made. Settle or stop any payment that is still waiting for signatures first.
 This query lists them and changes nothing:
 
 ```sql
@@ -91,13 +99,13 @@ SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.created_at
 
 For each one whose money went back already, do step 1 with a note that says so, skip step 2,
 and do step 3 with that old transaction. Until all are compared, nobody sends a refund.
+If the list of wallets isn't complete, wait.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
 enough and made after the order, passes too. So copy the id from the refund itself.
 
 Until step 3 the order stays on top of the list with `refund_due: true`, and
-`owes_attention` is false so that nobody starts a second refund. Before sending the money of
-an order closed earlier, look in the treasury's transactions whether it went out already.
+`owes_attention` is false so that nobody starts a second refund.
 
 ## A payment nobody can confirm
 

@@ -9,9 +9,9 @@ import { COIN_NAME_DEFAULT_DAYS, coinNameSchema } from "@blast/core/modules/soci
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { isReservedCoinName } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
-import { claimRefund, oneRefundAtATime, recordRefundPayment, refundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
+import { claimRefund, recordRefundPayment, refundDigest, refundId, refundPayment } from "@blast/server/modules/social/promotions/refund-payment.ts";
 import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
-import { isValidTransactionDigest, normalizeSuiAddress } from "@mysten/sui/utils";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { coinNameCoin } from "./coin.ts";
 import {
@@ -34,7 +34,7 @@ import {
  * own; and refund a paid order that lost its name: `refund` closes it, then the
  * operator sends the money, then `refund_sent` names the transaction, which has to
  * have paid the buyer on Sui. Until then the order stays on top of the list.
- * `refunded` closes one whose money was sent before. The price is `/api/admin/prices`. Stopping sales is configuration
+ * `refunded`, the admin website's button from before, only says so. The price is `/api/admin/prices`. Stopping sales is configuration
  * (`BLAST_COIN_NAMES_PAUSED=1`). No route moves money out of the treasury.
  */
 const HEADERS = { "Cache-Control": "no-store" };
@@ -42,11 +42,10 @@ const BANNED_LIMIT = 500;
 const COIN_KEY = /^0x[0-9a-f]{64}$|^0x[0-9a-f]{1,64}::[A-Za-z0-9_]+::[A-Za-z0-9_]+$/;
 const nameSchema = coinNameSchema.refine((name) => !name.startsWith("0x"));
 const reasonSchema = z.string().trim().min(1).max(200).refine((value) => !/[\u0000-\u001f\u007f]/.test(value));
-const digestSchema = z.string().refine(isValidTransactionDigest);
 const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("revoke"),
-    order_id: z.uuidv4(),
+    order_id: refundId,
     reason: reasonSchema,
     /** Also bans the name, so nobody can buy it again. */
     ban: z.boolean().default(false),
@@ -55,19 +54,18 @@ const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("unban"), name: nameSchema, reason: reasonSchema }),
   z.strictObject({
     action: z.literal("refund"),
-    order_id: z.uuidv4(),
+    order_id: refundId,
     /** Who sends the refund. */
     note: z.string().trim().min(1).max(200),
     /** A random id they choose and keep: only it records the money they send. */
-    claim: z.uuidv4(),
+    claim: refundId,
     /** The record of a transaction that was another order's: the refund is opened again. */
-    replaces: z.uuidv4().optional(),
+    replaces: refundId.optional(),
   }),
-  z.strictObject({ action: z.literal("refund_sent"), order_id: z.uuidv4(), digest: digestSchema, claim: z.uuidv4().optional(), replaces: z.uuidv4().optional() }),
+  z.strictObject({ action: z.literal("refund_sent"), order_id: refundId, digest: refundDigest, claim: refundId.optional(), replaces: refundId.optional() }),
   z.strictObject({
     action: z.literal("refunded"),
-    order_id: z.uuidv4(),
-    /** How it was refunded: "returned 50 SUI, tx 8vk…". A whole transaction id in it is checked on Sui. */
+    order_id: refundId,
     note: z.string().trim().min(1).max(200),
   }),
   z.strictObject({
@@ -104,14 +102,14 @@ async function list(pool: Pool): Promise<Response> {
     id: string; name: string; coin_key: string; buyer_address: string; amount_units: string; currency: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; revoked_reason: string | null;
     assigned_by: string | null; payment_status: string | null; owed: boolean; untold: boolean;
-    refunded_at: Date | null; refund_note: string | null; refund_announced: boolean; refund_digest: string | null; refund_record: string | null;
+    refunded_at: Date | null; refund_note: string | null; refund_claimed: boolean; refund_digest: string | null; refund_record: string | null;
   }>(
     `SELECT * FROM (
        SELECT owing.*, row_number() OVER (PARTITION BY owed OR untold ORDER BY (state = 'paid') DESC, created_at DESC) AS place
          FROM (
            SELECT o.id, o.name, o.coin_key, o.buyer_address, o.amount_units, o.currency, o.state, o.digest,
                   o.started_at, o.ends_at, o.revoked_reason, o.assigned_by, r.effects_status AS payment_status,
-                  o.refunded_at, o.refund_note, o.refund_announced, f.digest AS refund_digest, f.record_id AS refund_record, o.created_at,
+                  o.refunded_at, o.refund_note, f.order_id IS NOT NULL AS refund_claimed, f.digest AS refund_digest, f.record_id AS refund_record, o.created_at,
                   ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) AS owed,
                   (o.refunded_at IS NOT NULL AND f.digest IS NULL) AS untold
              FROM mission_control_coin_name o
@@ -126,7 +124,7 @@ async function list(pool: Pool): Promise<Response> {
   );
   const [{ rows }, banned] = await Promise.all([orders, readBannedCoinNames(reader, BANNED_LIMIT)]);
   return publicJson({
-    orders: rows.map((row) => ({ ...row, due: row.untold && row.refund_announced })).map((row) => ({
+    orders: rows.map((row) => ({ ...row, due: row.untold && row.refund_claimed })).map((row) => ({
       order_id: row.id,
       name: row.name,
       coin_key: row.coin_key,
@@ -144,11 +142,11 @@ async function list(pool: Pool): Promise<Response> {
       owes_attention: row.owed,
       /** Closed for a refund whose money is not known to be sent, by whom `refund_note` says. */
       refund_due: row.due,
-      /** Closed as refunded before, and no transaction shows it: nobody else's refund to this buyer can be recorded until one does. */
-      refund_transaction_missing: row.untold && !row.refund_announced,
+      /** Closed as refunded by an API from before claims, and no transaction shows it: nobody else's refund to this buyer can be recorded until one does. */
+      refund_transaction_missing: row.untold && !row.refund_claimed,
       refunded_at: row.refunded_at?.toISOString() ?? null,
       // The admin website shows a closed order as refunded, with this note.
-      refund_note: row.untold ? `${row.refund_announced ? "Not sent yet" : "Transaction missing"}: ${row.refund_note}` : row.refund_note,
+      refund_note: row.untold ? `${row.refund_claimed ? "Not sent yet" : "Transaction missing"}: ${row.refund_note}` : row.refund_note,
       refund_digest: row.refund_digest,
       /** What a correction names in `replaces`. */
       refund_record: row.refund_digest === null ? null : row.refund_record,
@@ -191,13 +189,11 @@ const refundMetric = (action: string, order: Readonly<{ order_id: string; name: 
 
 const NOT_OWED = "That order isn't owed a refund, so send no money: only a successful payment that didn't get its name is, once.";
 
-type Close = (transaction: TransactionContext) => ReturnType<typeof closeCoinNameForRefund>;
-
 /** One operator takes on sending the money: the order closes, or its refund is opened again. */
 async function takeOnRefund(pool: Pool, { order_id: id, note, claim, replaces }: Action<"refund">, now: Date): Promise<Response> {
   const taken = await withTransaction(pool, async (transaction) => {
     const orders: CoinNameOrders = transaction.forModule("launchpad-coin-names");
-    const claimed = await claimRefund(transaction, { id, claim, replaces, now }, async () => await closeCoinNameForRefund(orders, { id, note, due: true, now }) !== null);
+    const claimed = await claimRefund(transaction, { id, claim, replaces, now }, async () => await closeCoinNameForRefund(orders, { id, note, now }) !== null);
     return claimed === "claimed" ? { order: await noteCoinNameRefund(orders, id, note) } : claimed;
   }, { label: "admin.coin_name_refund" });
   if (!taken) return invalid(NOT_OWED);
@@ -207,44 +203,21 @@ async function takeOnRefund(pool: Pool, { order_id: id, note, claim, replaces }:
 }
 
 /**
- * Closes an order whose money was sent before. A transaction named in the note is
- * checked first, and recorded with it, or nothing changes. Without one the order is
- * closed and stays on the list for its transaction.
+ * The admin website's button from before. It came after the money, so two operators
+ * could each send it: the order was open until somebody pressed. It changes nothing now.
  */
-async function closeRefunded(pool: Pool, { order_id: id, note }: Action<"refunded">, now: Date, paid: typeof refundPayment): Promise<Response> {
-  const close: Close = (transaction) => closeCoinNameForRefund(transaction.forModule("launchpad-coin-names"), { id, note, due: false, now });
-  const digest = note.split(/[^0-9A-Za-z]+/).findLast(isValidTransactionDigest);
-  if (digest) {
-    const recorded = await recordCoinNameRefund(pool, { id, digest, now }, paid, close);
-    return recorded ? recordedAnswer("refunded", recorded, { digest }) : invalid(NOT_OWED);
-  }
-  const closed = await withTransaction(pool, async (transaction) => {
-    // Not while a payment to the same buyer is being recorded for another order: it may be this one's.
-    await oneRefundAtATime(transaction);
-    return close(transaction);
-  }, { label: "admin.coin_name_refunded" });
-  if (!closed) return invalid(NOT_OWED);
-  refundMetric("refunded", closed, { note });
-  return publicJson({ refunded: closed }, { headers: HEADERS });
-}
-
-/** With `close` the order is still open, and closes only together with the record. */
-const recordCoinNameRefund = (pool: Pool, request: Parameters<typeof recordRefundPayment>[1], paid: typeof refundPayment, close?: Close) => recordRefundPayment(
-  pool, request, (transaction) => readCoinNameRefund(transaction.forModule("launchpad-coin-names"), request.id, close === undefined), paid,
-  close && (async (transaction) => await close(transaction) !== null),
-);
-
-function recordedAnswer(action: "refund_sent" | "refunded", recorded: NonNullable<Awaited<ReturnType<typeof recordCoinNameRefund>>>, detail: Readonly<Record<string, string>>): Response {
-  if ("problem" in recorded) return publicJson({ error: { code: recorded.problem.code, message: recorded.problem.message } }, { status: recorded.problem.status, headers: HEADERS });
-  refundMetric(action, recorded.owed.order, detail);
-  return publicJson({ [action]: recorded.owed.order }, { headers: HEADERS });
-}
+const claimFirst = () => publicJson({ error: {
+  code: "REFUND_CLAIM_FIRST",
+  message: "Nothing changed. If you have not sent the money, send none: take the refund on first (refund, with a claim). If you have, send no more: take it on now with a note that says so, and record the transaction (refund_sent).",
+} }, { status: 409, headers: HEADERS });
 
 /** Records the transaction that sent the money, once Sui says that it did. */
 async function recordRefund(pool: Pool, { order_id: id, digest, claim, replaces }: Action<"refund_sent">, now: Date, paid: typeof refundPayment): Promise<Response> {
-  const recorded = await recordCoinNameRefund(pool, { id, digest, claim, replaces, now }, paid);
-  if (!recorded) return invalid("Nothing changed. That order was never closed: close it first, and send no money before.");
-  return recordedAnswer("refund_sent", recorded, { digest, ...(replaces && { replaces }) });
+  const recorded = await recordRefundPayment(pool, { id, digest, claim, replaces, now }, (transaction) => readCoinNameRefund(transaction.forModule("launchpad-coin-names"), id), paid);
+  if (!recorded) return invalid("Nothing changed. Nobody took that refund on: do that first, and send no money before.");
+  if ("problem" in recorded) return publicJson({ error: { code: recorded.problem.code, message: recorded.problem.message } }, { status: recorded.problem.status, headers: HEADERS });
+  refundMetric("refund_sent", recorded.owed.order, { digest, ...(replaces && { replaces }) });
+  return publicJson({ refund_sent: recorded.owed.order }, { headers: HEADERS });
 }
 
 async function act(request: Request, pool: Pool, paid: typeof refundPayment): Promise<Response> {
@@ -254,7 +227,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     const owner = parsed.error.issues.find(({ code, path }) => code === "custom" && path[0] === "owner");
-    return invalid(owner?.message ?? "Send a revoke (order id and a note), a refund (order id, a note and a claim, a random id you keep; with the refund_record it replaces when its transaction was another order's), a refunded (order id and a note), a refund_sent (order id, the digest and your claim, or the refund_record it replaces to correct a mistake), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
+    return invalid(owner?.message ?? "Nothing changed. Send a revoke (order id and a note), a refund (order id, a note and a claim, a random id you keep; with the refund_record it replaces when its transaction was another order's), a refund_sent (order id, the whole digest and your claim, or the refund_record it replaces to correct a mistake), an assign (name, coin, owner wallet and a note), or a ban or unban (name and a reason).");
   }
   const body = parsed.data;
   const now = new Date();
@@ -271,7 +244,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
     return publicJson({ revoked }, { headers: HEADERS });
   }
   if (body.action === "refund") return takeOnRefund(pool, body, now);
-  if (body.action === "refunded") return closeRefunded(pool, body, now, paid);
+  if (body.action === "refunded") return claimFirst();
   if (body.action === "refund_sent") return recordRefund(pool, body, now, paid);
   // Stored under the key the coin page reads, so the page shows the name.
   const coin = await coinNameCoin(body.coin_key, now.getTime());

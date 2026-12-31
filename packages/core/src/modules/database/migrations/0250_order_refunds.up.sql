@@ -7,7 +7,7 @@
 -- A boost is closed by `refund_started_at`, with who sends the money in
 -- `refund_note`. Its last rule also stops an older API from turning a closed order
 -- into a day. A coin name is closed by `refunded_at`, as before (0220), which older
--- APIs respect; `refund_announced` says that it was closed before its money was sent.
+-- APIs respect. One without a row below was closed by such an API.
 --
 -- `mission_control_order_refund` holds the transactions of both, so one transaction
 -- pays back one order, whichever it is. An order's id is its gas pool
@@ -21,7 +21,7 @@
 -- while it holds a refund: a reset script from before it would.
 --
 -- Runs before the API that reads it. Lock impact: the rules are checked under an
--- exclusive lock, on two tables with one row per order; both waits are bounded, and
+-- exclusive lock, on one table with one row per order; both waits are bounded, and
 -- running out of either changes nothing.
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '3s';
@@ -30,9 +30,6 @@ ALTER TABLE mission_control_promoted_coin
   ADD COLUMN refund_note TEXT CHECK (length(refund_note) BETWEEN 1 AND 200),
   ADD CONSTRAINT mission_control_promoted_coin_refund_note CHECK ((refund_started_at IS NULL) = (refund_note IS NULL)),
   ADD CONSTRAINT mission_control_promoted_coin_refund_closed CHECK (refund_started_at IS NULL OR state = 'expired');
-ALTER TABLE mission_control_coin_name
-  ADD COLUMN refund_announced BOOLEAN NOT NULL DEFAULT false,
-  ADD CONSTRAINT mission_control_coin_name_refund_announced CHECK (NOT refund_announced OR refunded_at IS NOT NULL);
 
 CREATE TABLE mission_control_order_refund (
   order_id UUID PRIMARY KEY,

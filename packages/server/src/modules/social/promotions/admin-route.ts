@@ -1,5 +1,4 @@
 import type { Pool } from "pg";
-import { isValidTransactionDigest } from "@mysten/sui/utils";
 import { z } from "zod";
 
 import { publicJson } from "@blast/core/lib/http-errors.ts";
@@ -15,7 +14,7 @@ import {
   startPromotionRefund,
   type PromotedOrders,
 } from "./orders.ts";
-import { claimRefund, recordRefundPayment, refundPayment } from "./refund-payment.ts";
+import { claimRefund, recordRefundPayment, refundDigest, refundId, refundPayment } from "./refund-payment.ts";
 
 /**
  * The operator's view of paid promotions, and two remedies: taking a promotion
@@ -29,21 +28,20 @@ import { claimRefund, recordRefundPayment, refundPayment } from "./refund-paymen
  * nothing more can be bought, while the days already paid for run on, because
  * the money arrived. This route stops one of those.
  *
- * What is owed back after a pull is sent by hand. No route moves money out of
- * the treasury, and a refund signed by a key this process holds is not a thing
+ * A pulled day has no refund here, so money back for one is Jose's to decide.
+ * No route moves money out of the treasury, and a refund signed by a key this process holds is not a thing
  * we are building to stop abuse of a 25 SUI product.
  */
 const HEADERS = { "Cache-Control": "no-store" };
 const text = z.string().trim().min(1).max(200);
-const pullSchema = z.strictObject({ promotion_id: z.uuidv4(), reason: text });
+const pullSchema = z.strictObject({ promotion_id: refundId, reason: text });
 /**
  * `note` is for operators: who sends the refund and why. The buyer never sees it.
  * `claim` is a random id they choose and keep: only it records the money they send.
  * `replaces` is the record of a transaction that was another order's.
  */
-const refundSchema = z.strictObject({ action: z.literal("refund"), promotion_id: z.uuidv4(), note: text, claim: z.uuidv4(), replaces: z.uuidv4().optional() });
-const digest = z.string().refine(isValidTransactionDigest);
-const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest, claim: z.uuidv4().optional(), replaces: z.uuidv4().optional() });
+const refundSchema = z.strictObject({ action: z.literal("refund"), promotion_id: refundId, note: text, claim: refundId, replaces: refundId.optional() });
+const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: refundId, digest: refundDigest, claim: refundId.optional(), replaces: refundId.optional() });
 const actionSchema = z.union([refundSchema, refundSentSchema, pullSchema]);
 
 function invalid(message: string) {
@@ -154,7 +152,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
     return publicJson({ error: { code: "CONTENT_TYPE_INVALID", message: "Expected JSON." } }, { status: 415, headers: HEADERS });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id, a note and a claim, a random id you keep; with the refund_record it replaces when its transaction was another order's), or a refund_sent (promotion id, the digest and your claim, or the refund_record it replaces to correct a mistake). Each text is 1 to 200 characters.");
+  if (!parsed.success) return invalid("Nothing changed. Send a promotion id and a reason, a refund (promotion id, a note and a claim, a random id you keep; with the refund_record it replaces when its transaction was another order's), or a refund_sent (promotion id, the whole digest and your claim, or the refund_record it replaces to correct a mistake). Each text is 1 to 200 characters.");
   const now = new Date();
   const body = parsed.data;
   if ("action" in body) return body.action === "refund" ? takeOnRefund(pool, body, now) : recordRefund(pool, body, now, paid);

@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { isValidTransactionDigest, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+import { z } from "zod";
 
 import { withTransaction, type TransactionContext, type ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import type { TransferLookup } from "@blast/server/modules/social/coins/route.ts";
 import { fullnodeTransferLookup } from "@blast/server/modules/social/coins/runtime.ts";
 import { socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+
+/** The id of an order, a claim or a record, spelled as the database spells it: one sent in capitals is the same one. */
+export const refundId = z.uuidv4().toLowerCase();
+export const refundDigest = z.string().refine(isValidTransactionDigest);
 
 /** What an operator still owes for an order that never got what it paid for. */
 export type RefundOwed = Readonly<{ buyer: string; coinType: string; amount: bigint; orderedAt: Date }>;
@@ -44,14 +49,16 @@ type RefundRequest = Readonly<{
   now: Date;
 }>;
 
-/** Refunds are closed and recorded one at a time, whichever orders they are for, so what a recording looked up still holds when it writes. */
-export async function oneRefundAtATime(transaction: TransactionContext): Promise<ModuleTransaction<"launchpad-refunds">> {
+/** Refunds are taken on and recorded one at a time, whichever orders they are for, so what a recording looked up still holds when it writes. */
+async function oneRefundAtATime(transaction: TransactionContext): Promise<ModuleTransaction<"launchpad-refunds">> {
   const refunds = transaction.forModule("launchpad-refunds");
   await refunds.read("SELECT pg_advisory_xact_lock(hashtext('mission_control_order_refund'))");
   return refunds;
 }
 
 /**
+ * No money leaves without a claim, and no refund is done without a transaction that Sui confirms.
+ *
  * One operator takes on sending the money of a refund: a first one, which `close`
  * closes, or with `replaces` one whose recorded transaction wasn't its own.
  *
@@ -98,10 +105,10 @@ async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, {
   if (other) return problem(400, "REFUND_USED", `That transaction is already recorded for the refund of order ${other.order_id}. If it isn't that order's, correct that one first.`);
   // A correction waits for nothing: a payment on the wrong order could never leave it if it did.
   if (own?.digest) return null;
-  // It may be what paid this buyer back for a name whose refund names no transaction. Of those, the one closed first comes first.
+  // It may be what paid this buyer back for a name that an API from before claims closed, without a transaction. Of those, the one closed first comes first.
   const { rows: [oldest] } = await refunds.read<{ id: string; name: string }>(
     `SELECT o.id, o.name FROM mission_control_coin_name o
-      WHERE o.buyer_address = $1 AND o.refunded_at IS NOT NULL AND NOT o.refund_announced
+      WHERE o.buyer_address = $1 AND o.refunded_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)
       ORDER BY o.refunded_at, o.id LIMIT 1`, [buyer]);
   return !oldest || oldest.id === id ? null
@@ -112,15 +119,13 @@ async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, {
  * Records the transaction that sent back the money of the order `owed` finds, once
  * Sui says that it did: one transaction for one order, of a boost or a coin name.
  * Asking again with the same one answers the same, also while Sui can't be read.
- * `close` closes an order that still was open, together with the record. Null when
- * there is no such order, or it can't be closed.
+ * Null when nobody took that refund on.
  */
 export async function recordRefundPayment<Owed extends RefundOwed>(
   pool: Pool,
   request: RefundRequest,
   owed: (transaction: TransactionContext) => Promise<Owed | null>,
   paid: typeof refundPayment,
-  close: (transaction: TransactionContext) => Promise<boolean> = async () => true,
 ): Promise<Readonly<{ problem: RefundProblem }> | Readonly<{ owed: Owed }> | null> {
   const label = { label: "admin.refund_sent" };
   const order = await withTransaction(pool, async (transaction) => {
@@ -142,7 +147,6 @@ export async function recordRefundPayment<Owed extends RefundOwed>(
     const refunds = await oneRefundAtATime(transaction);
     const known = await refundRecorded(refunds, request, order.owed.buyer);
     if (known !== null) return known;
-    if (!await close(transaction)) return "gone";
     await refunds.write(
       "mission_control_order_refund",
       `INSERT INTO mission_control_order_refund (order_id, digest, record_id, recorded_at) VALUES ($1::uuid, $2, $3::uuid, $4::timestamptz)
@@ -151,6 +155,5 @@ export async function recordRefundPayment<Owed extends RefundOwed>(
     );
     return null;
   }, label);
-  if (recorded === "gone") return null;
   return recorded === null || recorded === "recorded" ? { owed: order.owed } : { problem: recorded };
 }
