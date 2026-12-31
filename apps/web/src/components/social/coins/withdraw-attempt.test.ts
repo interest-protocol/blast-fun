@@ -119,6 +119,27 @@ test("a receipt from before this version is still read, and let go", async (t) =
   assert.equal(window.sessionStorage.length, 0);
 });
 
+test("a withdrawal is asked after again when a late answer does not know its end, unless it was sent for certain", async (t) => {
+  await browser(t);
+  const reservation = { id: "reservation", sendByMs: 1 };
+  for (const [name, result, asks] of [
+    ["sent", { status: "sent", digest: DIGEST, transfer: null }, null],
+    ["failed", { status: "failed", message: "Failed", digest: DIGEST }, DIGEST],
+    ["never sent", { status: "failed", message: "Not sent", digest: null, neverSent: true }, DIGEST],
+  ] as const) {
+    const key = `viewer|wallet|sui|6|${name}`;
+    const first = withdrawAttempt(key, null);
+    rememberWithdrawDigest(first, DIGEST, reservation);
+    const look = withdrawAttempt(key, null);
+    endWithdrawal(first, result);
+    assert.equal(withdrawAttempt(key, null).digest, null, `${name}: the window that heard it sends anew`);
+    assert.equal(withdrawAttempt(key, look).digest, asks, `${name}: the window that still asks`);
+    rememberWithdrawDigest(look, DIGEST);
+    assert.deepEqual([withdrawAttempt(key, null).digest, withdrawAttempt(key, null).reservation], [asks, asks ? reservation : undefined], `${name}: after a late answer`);
+    clearWithdrawReceipt(key);
+  }
+});
+
 test("a refused request is never used again, and its late answers leave a newer withdrawal alone", async (t) => {
   await browser(t);
   const key = "viewer|wallet|sui|2|friend";
@@ -145,7 +166,7 @@ test("a look at a refused withdrawal never touches the one sent after it", async
   // The form is opened again while the first answer is out, and its press only asks after the first.
   const look = withdrawAttempt(key, first);
   rememberWithdrawDigest(first, null);
-  const next = withdrawAttempt(key, look);
+  const next = withdrawAttempt(key, first);
   assert.equal(next.digest, null);
   rememberWithdrawDigest(next, newer);
   assert.deepEqual([look.requestId === next.requestId, look.digest], [false, DIGEST]);

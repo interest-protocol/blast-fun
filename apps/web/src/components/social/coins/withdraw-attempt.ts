@@ -118,13 +118,13 @@ export type SentWithdrawal = WithdrawAttempt & { digest: string };
 
 /**
  * The attempt this press continues, as its own copy: a refusal gives the first press's attempt another request
- * while a later one may still ask after the old one. A withdrawal that was sent goes by its receipt alone,
- * which any window of this page may have written or let go since `last`.
+ * while a later one may still ask after the old one. The receipt comes first, which any window of this page may have
+ * written since. Without one, a digest that this window still remembers is asked after, unless it was sent for certain.
  */
 export function withdrawAttempt(key: string, last: WithdrawAttempt | null): WithdrawAttempt {
   const receipt = readWithdrawReceipt(key);
   if (receipt) return { key, ...receipt };
-  return last?.key === key && last.digest === null ? { ...last } : { key, requestId: crypto.randomUUID(), digest: null };
+  return last?.key === key && endOf(last) === null ? { ...last } : { key, requestId: crypto.randomUUID(), digest: null };
 }
 
 export const STILL_SENDING = "Your earlier withdrawal is still being sent, so nothing new was sent. If this stays, reload the page.";
@@ -149,9 +149,10 @@ export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: (
 /** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent, and the next press is another request. */
 export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, reservation = attempt.reservation): void {
   if (digest !== null && digest === attempt.digest) {
-    // Known since before it was sent. What the trader cleared from the storage is kept again, for a reload. A receipt that this page let go went with its end.
-    const known = receipts.get(attempt.key);
-    if (known && isSameSend(known, attempt)) saveWithdrawReceipt(attempt.key, known);
+    // Known since before it was sent, and kept again, also when the trader cleared the storage or an earlier answer let it go:
+    // the next press then asks once more. Not one that was sent for certain, nor over the receipt of an equal one sent since.
+    const known = readWithdrawReceipt(attempt.key);
+    if (known ? isSameSend(known, attempt) : endOf(attempt) === null) saveWithdrawReceipt(attempt.key, known ?? { requestId: attempt.requestId, digest, reservation });
     return;
   }
   if (digest === null) {
@@ -173,16 +174,23 @@ function dropReceipt(attempt: WithdrawAttempt): void {
   if (isSameSend(readWithdrawReceipt(attempt.key), attempt)) clearWithdrawReceipt(attempt.key);
 }
 
-/** How each send ended that this page heard the end of. */
+/** `rememberWithdrawDigest` for a window that keeps its `last` attempt: after a refusal that is the new request, also where it held a later look at the refused one. */
+export function recordDigest(last: { current: WithdrawAttempt | null }, attempt: WithdrawAttempt, digest: string | null, reservation?: SendReservation): void {
+  const isLast = isSameSend(last.current, attempt);
+  rememberWithdrawDigest(attempt, digest, reservation);
+  if (isLast && digest === null) last.current = attempt;
+}
+
+/** The sends that this page heard were sent. */
 const ends = new Map<string, WithdrawResult>();
 
-/** Lets go of a withdrawal that has ended, for good: `knownEnd` tells whoever still waits for it. */
+/** Lets go of a withdrawal that has ended. One that was sent is over for good: `knownEnd` tells whoever still waits for it. */
 export function endWithdrawal(attempt: WithdrawAttempt, result: WithdrawResult): void {
-  ends.set(`${attempt.requestId}:${attempt.digest}`, result);
+  if (result.status === "sent") ends.set(`${attempt.requestId}:${attempt.digest}`, result);
   dropReceipt(attempt);
 }
 
-/** How this send ended already, as far as this page heard. */
+/** That this send was sent, when this page heard so. */
 export const endOf = ({ requestId, digest }: Sent): WithdrawResult | null => ends.get(`${requestId}:${digest}`) ?? null;
 
 /** The same, when an answer that comes late says that nobody knows yet. */

@@ -129,7 +129,6 @@ async function missingOnSui(client: ClientWithCoreApi, digest: string, sendByMs:
  * A send that never left the browser (the page closed first) would otherwise look pending for ever.
  * Sui must not have it, no other tab may have sent this request, and its reservation must have ended
  * unused: the gas pool may still hold one that was submitted, and a new withdrawal would pay twice.
- * One without gas has no reservation, so it stays until Sui says how it ended.
  */
 async function neverSent({ api, client, knownDigest, reservation }: WithdrawDependencies, request: WithdrawRequest): Promise<boolean> {
   if (!knownDigest || !reservation || !await missingOnSui(client, knownDigest, reservation.sendByMs)) return false;
@@ -236,9 +235,7 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
 }
 
 /** After a send: a failure on chain is reported at once; anything else is settled by its digest. */
-async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, sent: Sent, digest: string, signed: Uint8Array): Promise<WithdrawResult> {
-  // The bytes prove the digest to the server, which then counts it as sent for good: only what reached Sui for certain is proven so.
-  const bytes = sent.status === "executed" && sent.executed === "unknown" ? undefined : signed;
+async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, sent: Sent, digest: string, bytes: Uint8Array): Promise<WithdrawResult> {
   if (sent.status === "executed" && sent.executed === "failure") {
     await settle(deps, request, digest, bytes);
     return { status: "failed", message: FAILED_ON_SUI, digest };
@@ -250,9 +247,7 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {
   if (deps.api.signal?.aborted) return Promise.resolve(null);
   const body = { ...transferRecord(request), digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
-  // Without its bytes the server knows it only once Sui shows it, and answers that it cannot say until then.
-  const unseen = (answer: ApiResult<unknown>) => bytes === undefined && answer.status === "refused" && answer.code === "service_unavailable";
-  return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted", unseen);
+  return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted");
 }
 
 function settledResult(transfer: SocialTransfer | null, digest: string): WithdrawResult {
