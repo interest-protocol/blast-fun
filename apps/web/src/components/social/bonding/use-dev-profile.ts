@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
-import { anyAbort } from "#web/lib/any-abort.ts";
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 /** The server refuses a moment after its own clock, so a device whose clock runs a little fast still gets an answer. */
@@ -23,7 +23,7 @@ export function useDevProfile(address: string | null, at: "now" | number | null 
     queryFn: async ({ signal }) => {
       if (!known) return null;
       const dev = { address, timestampMs: at === "now" ? Date.now() - CLOCK_MARGIN_MS : at };
-      const profiles = await loadTraderProfiles([dev], anyAbort([signal, AbortSignal.timeout(15_000)]).signal);
+      const profiles = await withAnyAbort([signal], 15_000, (deadline) => loadTraderProfiles([dev], deadline));
       return profiles[traderProfileKey(dev)] ?? null;
     },
     staleTime: 60_000,

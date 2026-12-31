@@ -16,7 +16,7 @@
  * 20 s), against the plan the person reviewed: the same coin pays each routed payment, a payment
  * paid directly must still be, and a routed payment may cost at most 3% more than reviewed.
  */
-import { anyAbort } from "#web/lib/any-abort.ts";
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { BLAST_TRADE_FEE_ESTIMATE_RATE } from "@blast/core/lib/blast-trade-fee.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { QUICK_COMMIT_MAX_IMPACT_BPS } from "@blast/core/modules/social/commit/quote.ts";
@@ -221,7 +221,7 @@ async function askQuote(input: LaunchPayInput, coin: WalletCoinView, lands: PayC
   const request: SocialTradeQuoteRequest = { in_coin: coin.coinType, out_coin: lands.coinType, side: tradeSide(coin.coinType, lands.coinType), slippage_bps: LAUNCH_ROUTE_SLIPPAGE_BPS, ...amount };
   let answer;
   try {
-    answer = await input.read(request, anyAbort([input.signal, AbortSignal.timeout(QUOTE_TIMEOUT_MS)]).signal);
+    answer = await withAnyAbort([input.signal], QUOTE_TIMEOUT_MS, (signal) => input.read(request, signal));
   } catch (error) {
     if (input.signal?.aborted) throw error;
     return { failed: "transient" };

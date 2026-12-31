@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { anyAbort } from "./any-abort.ts";
+import { anyAbort, withAnyAbort } from "./any-abort.ts";
 
 test("it ends with the first signal that ends, for that one's reason", () => {
   const [one, two] = [new AbortController(), new AbortController()];
@@ -41,4 +41,18 @@ test("every one that listens to a signal hears its end", () => {
   const listening = [anyAbort([account.signal]), anyAbort([account.signal], 60_000), anyAbort([new AbortController().signal, account.signal])];
   account.abort("switched");
   assert.deepEqual(listening.map(({ signal }) => signal.reason), ["switched", "switched", "switched"]);
+});
+
+test("the work's signals are let go of once it has its answer, or none", async (t) => {
+  const page = new AbortController();
+  const added = t.mock.method(page.signal, "addEventListener");
+  const removed = t.mock.method(page.signal, "removeEventListener");
+  const parsed = Promise.withResolvers<string>();
+  const read = withAnyAbort([page.signal], 60_000, () => parsed.promise);
+  assert.deepEqual([added.mock.callCount(), removed.mock.callCount()], [1, 0], "still listening while the answer is read");
+  parsed.resolve("answer");
+  assert.equal(await read, "answer");
+  assert.equal(removed.mock.callCount(), 1);
+  await assert.rejects(withAnyAbort([page.signal], 60_000, () => Promise.reject(new Error("network"))), /network/);
+  assert.equal(removed.mock.callCount(), 2);
 });

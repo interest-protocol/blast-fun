@@ -24,3 +24,13 @@ export function anyAbort(given: readonly (AbortSignal | null | undefined)[], tim
   }
   return { signal: controller.signal, release };
 }
+
+/** Runs `work`, the reading of its answer included, until such an end, and lets go of the signals once it is over. */
+export async function withAnyAbort<Answer>(given: readonly (AbortSignal | null | undefined)[], timeoutMs: number, work: (signal: AbortSignal) => Promise<Answer>): Promise<Answer> {
+  const { signal, release } = anyAbort(given, timeoutMs);
+  try {
+    return await work(signal);
+  } finally {
+    release();
+  }
+}
