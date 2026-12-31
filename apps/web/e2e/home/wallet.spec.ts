@@ -320,10 +320,11 @@ for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: a coin whose details Sui does not have is sent as a whole; until Sui answers, the button offers Try again`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });
     const { page } = home;
+    const bare = "MOON";
     await page.route("**/api/social/me/wallet*", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
-      for (const coin of body.coins ?? []) if (coin.symbol === "MOON") Object.assign(coin, { decimals: null, usd_price: null, value_usd: null });
+      for (const coin of body.coins ?? []) if (coin.symbol === bare) Object.assign(coin, { decimals: null, usd_price: null, value_usd: null });
       await route.fulfill({ response, json: body });
     });
     let status = "14";

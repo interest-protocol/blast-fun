@@ -66,6 +66,8 @@ test("lists cash first, then held coins by value, and finds them by ticker or na
   assert.deepEqual(heldCoins([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
   assert.deepEqual(heldCoins([SUI, AUG], "nope"), []);
   assert.equal(heldCoinRow(AUG, false, "Withdraw").aria, "AUG, 29.04M, worth $4,298.42. Withdraw");
+  const unknown = heldCoinRow({ ...AUG, value: null, metadataAvailable: false }, false, "Withdraw");
+  assert.deepEqual([unknown.amount, unknown.usd, unknown.aria], ["", "", "AUG. Withdraw"], "no amount without the coin's decimals");
   assert.equal(heldCoinRow({ ...AUG, verifiedTeam: true }, false, "Withdraw").aria, "AUG, Verified, 29.04M, worth $4,298.42. Withdraw");
   assert.equal(heldCoinRow({ ...AUG, coinType: listedType("BELL") }, false, "Withdraw").aria, "AUG, Verified community, 29.04M, worth $4,298.42. Withdraw");
 });

@@ -70,7 +70,7 @@ test("wallet coins: USDC and SUI by type, a sale coin by its presale; exact amou
   const unknown = coinView({ coin_type: `0x${"9".repeat(64)}::coin::TOKEN`, symbol: "TOKEN", name: "TOKEN", decimals: null, atoms: "123", usd_price: null, value_usd: null, icon_url: null, presale: null });
   assert.equal(unknown.amount, 123);
   assert.equal(unknown.metadataAvailable, false);
-  assert.equal(unknown.name, "TOKEN (base units)");
+  assert.deepEqual([unknown.name, coinAmt(unknown, unknown.amount), coinSub(unknown, unknown.amount)], ["TOKEN", "—", "TOKEN"], "no amount that would be wrong");
 });
 
 // Fails if a real holding under fifty cents reads $0, or a coin priced at zero is given a value.

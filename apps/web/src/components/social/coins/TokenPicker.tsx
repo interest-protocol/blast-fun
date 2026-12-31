@@ -28,6 +28,7 @@ import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balan
 import type { CoinSheetTrading } from "./SwapForm";
 import type { HoldingsLoader, HoldingsPage } from "./CoinBrowser";
 import {
+  amountsUnknown,
   rowMarks,
   withPreferredCoins,
   type WalletCoinCatalogPage,
@@ -639,8 +640,8 @@ function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: Walle
   if (!known && pending) return <b className="num"><SkeletonText>0.00</SkeletonText></b>;
   if (!known) return <span>Balance unavailable</span>;
   if (hidden) return <b className="num"><span aria-hidden="true">{HIDDEN_AMOUNT}</span><span className="sr-only">Balance hidden</span></b>;
-  const exact = formatVestingAmount(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals);
-  return <b className="num" role="group" aria-label={`Exact balance: ${exact} ${coin.symbol}`}>{compactAmount.format(coin.amount)}</b>;
+  const exact = formatVestingAmount(coin.atoms, amountsUnknown(coin) ? null : coin.decimals);
+  return <b className="num" role="group" aria-label={`Exact balance: ${exact} ${coin.symbol}`}>{amountsUnknown(coin) ? "—" : compactAmount.format(coin.amount)}</b>;
 }
 
 function usePickerHoldings(

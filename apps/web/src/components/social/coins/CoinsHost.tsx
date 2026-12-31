@@ -332,6 +332,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
     // Only the account and wallet that sent it can ask after it.
     if (check && check.key !== key) return check;
+    const onPage = pressOnPage(press, wallet.signer);
     const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
     if (!check) attempt.current = current;
     const earlier = isEarlier(current, check);
@@ -346,7 +347,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return runWithdraw(
         {
           api: { ...api, signal: accountSwitchSignal },
-          press: pressOnPage(press, wallet.signer),
+          press: onPage,
           client: client.current,
           signer,
           knownDigest: current.digest,

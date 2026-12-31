@@ -250,6 +250,18 @@ test("a sale waits for the wallet's trade before it, and its prices are asked on
 });
 
 // Astra, 2026-12-31: Sell all went on by itself after its page was closed.
+// Astra, 2026-12-31: the first window still opened, and a window approved after the close still sold.
+test("Sell all closed before the first window opens, or while it is open, sells nothing from a wallet that asks", async () => {
+  for (const [wallet, when, signed] of [["0xf5", "prices", 0], ["0xf6", "window", 1]] as const) {
+    const { world, input } = seller(wallet, "wallet");
+    let open = true;
+    world.answer = (build) => { open = when !== "prices"; return build; };
+    const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, isOpen: () => open, onStep: (step) => { if (step.phase === "signing" && when === "window") open = false; } });
+    assert.deepEqual([end.sold, world.signed.length, world.sent], [[], signed, []], when);
+    assert.deepEqual(end.stopped, { kind: "cancelled", message: "Sell all was closed. Nothing was sent." }, when);
+  }
+});
+
 test("once its page is closed, also while the next prices are asked, a wallet that asks opens no second window, and a Blast wallet sells the rest", async () => {
   for (const [wallet, signer, sold] of [["0xf1", "wallet", [MOON, NOVA]], ["0xf2", "privy", [MOON, NOVA, KITE]]] as const) {
     const { world, input } = seller(wallet, signer);
@@ -262,7 +274,7 @@ test("once its page is closed, also while the next prices are asked, a wallet th
     const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, isOpen: () => open });
     assert.deepEqual(end.sold, sold, signer);
     assert.equal(world.signed.length, signer === "wallet" ? 1 : 2);
-    assert.deepEqual(end.stopped, signer === "wallet" ? { kind: "cancelled", message: "Sell all was closed, so your wallet did not open again. Nothing was sent." } : null);
+    assert.deepEqual(end.stopped, signer === "wallet" ? { kind: "cancelled", message: "Sell all was closed, so nothing more was sent." } : null);
   }
 });
 

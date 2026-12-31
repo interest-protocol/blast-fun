@@ -1063,7 +1063,8 @@ function WithdrawForm({
     busy={busy}
     restoringSession={trading.sessionPending === true}
     checking={checking}
-    retryDetails={details === "failed" ? retryDetails : undefined}
+    details={details}
+    retryDetails={retryDetails}
     retryBalance={retryBalance}
     failed={failed}
     onSend={() => void send()}
@@ -1113,6 +1114,7 @@ function WithdrawActions({
   busy,
   restoringSession,
   checking,
+  details,
   retryDetails,
   retryBalance,
   failed,
@@ -1124,8 +1126,9 @@ function WithdrawActions({
   busy: boolean;
   restoringSession: boolean;
   checking: boolean;
-  /** Set while the coin's details did not load: the button then loads them again. */
-  retryDetails: (() => void) | undefined;
+  /** While these did not load the button loads them again. */
+  details: CoinDetails;
+  retryDetails: () => void;
   retryBalance: (() => void) | null;
   failed: string | null;
   onSend: () => void;
@@ -1136,7 +1139,7 @@ function WithdrawActions({
       {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
-      <MainAction block={action.disabled && !restoringSession ? { reason: action.label, fix: retryDetails } : null} onPress={onSend} terms={terms} verb={action.label}
+      <MainAction block={action.disabled && !restoringSession ? { reason: action.label, fix: details === "failed" ? retryDetails : undefined } : null} onPress={onSend} terms={terms} verb={action.label}
         waiting={restoringSession && "Restoring session"} working={busy ? working : null} />
     </>
   );

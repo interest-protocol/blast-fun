@@ -99,6 +99,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     /** Another account takes this page over. */
     switchAccount: () => render(`did:privy:new-${accounts += 1}`),
     close: () => act(async () => closeWallet("sheet")),
+    readAgain: () => act(async () => { await client.refetchQueries(); }),
     timeUp: (ms = WAIT_MS) => act(async () => timers.get(ms)?.()),
     text: () => document.body.textContent ?? "",
     retry: () => button(page === "bridge" ? "Try again" : "Retry"),
@@ -241,6 +242,47 @@ test("a withdrawal that was never sent is let go, so the next press is a new one
   await close();
 });
 
+// Astra, 2026-12-31: a wallet whose last read failed could still be asked to sign, from what was read before.
+const unread = (t: TestContext) => t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
+test("Withdraw sends nothing from a wallet whose last read failed", async (t) => {
+  const { button, close, readAgain, text } = await withdrawal(t);
+  const before = presses.length;
+  unread(t);
+  await readAgain();
+  await act(async () => button().click());
+  await waitFor(() => /Your wallet could not be read again, so nothing was sent\. Try again\./.test(text()), "why nothing was sent");
+  assert.equal(presses.length, before);
+  await close();
+});
+
+test("a wallet read that fails ends a press that waits for a signature", async (t) => {
+  answers.push(() => new Promise(() => undefined));
+  early.on = true;
+  t.after(() => { early.on = false; });
+  const { close, press, readAgain } = await withdrawal(t);
+  await press();
+  assert.equal(signals.at(-1)!.aborted, false);
+  unread(t);
+  await readAgain();
+  await waitFor(() => signals.at(-1)!.aborted, "the end of the press");
+  await close();
+});
+
+test("what a stopped withdrawal said goes once the next one starts", async (t) => {
+  const answer = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => answer.promise);
+  const { close, fill, press } = await withdrawal(t);
+  await press();
+  await close();
+  await act(async () => answer.resolve({ status: "failed", message: "Cancelled.", digest: null, cancelled: true }));
+  const said = () => toasts().some(({ id }) => id === "withdraw:not-sent");
+  assert.equal(said(), true);
+  await fill();
+  await press();
+  assert.equal(said(), false);
+  await close();
+});
+
 test("a withdrawal ends with its page, and not when another wallet hides it to ask", async (t) => {
   answers.push(() => new Promise(() => undefined));
   const { close, press } = await withdrawal(t);
@@ -258,7 +300,7 @@ for (const [how, result, words] of [
   ["was refused", { status: "failed", message: "Withdrawals are paused.", digest: null }, /Withdrawals are paused\./],
   ["was stopped by that", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, /Cancelled\./],
 ] as const satisfies readonly (readonly [string, WithdrawResult, RegExp])[]) {
-  test(`a withdrawal that ${how} after its window closed says so until it is read`, async (t) => {
+  test(`a withdrawal that ${how} after its window closed says so`, async (t) => {
     const answer = Promise.withResolvers<WithdrawResult>();
     answers.push(() => answer.promise);
     const { close, press } = await withdrawal(t);
@@ -268,7 +310,7 @@ for (const [how, result, words] of [
     await act(async () => answer.resolve(result));
     const said = await waitFor(() => toasts().find(({ id }) => !before.has(id)), "the message");
     assert.match(renderToString(said.jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), words);
-    assert.equal(said.duration, Infinity);
+    assert.equal(said.duration === Infinity, how !== "was stopped by that", "one the trader stopped goes by itself");
   });
 }
 

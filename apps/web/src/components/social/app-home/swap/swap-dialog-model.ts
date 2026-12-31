@@ -21,7 +21,7 @@ import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, Swap
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import { canTrade, openPresaleOf, presaleOf, spendableAtoms } from "../../coins/pay-route.ts";
-import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
+import { amountsUnknown, coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
 /** A coin and the figures its row shows. */
@@ -219,7 +219,7 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
   const check = checkWords(swapCoin);
   if (own) {
     const figures = pickerFigures(own, input.hidden);
-    const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
+    const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : amountsUnknown(own) ? own.symbol : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
     return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
   if (openPresaleOf(coin)) return { coin: swapCoin, top: null, sub: "", dir: "flat", presale: true, label: `${coin.symbol}, ${coin.name}, in presale${check}`, current };
@@ -433,5 +433,5 @@ export function canPress({ block, waiting, working, done }: SwapDialogView["acti
 /** The pay balance as the board shows it: hidden, the amount, or nothing while it is not read (never a dash). */
 export function payBalance(coin: WalletCoinView, known: boolean, hidden: boolean): string | null {
   if (hidden) return HIDDEN_AMOUNT;
-  return known ? balanceFigure(coin.atoms, coin.decimals) : null;
+  return known && !amountsUnknown(coin) ? balanceFigure(coin.atoms, coin.decimals) : null;
 }

@@ -192,7 +192,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
     key,
     coinType: coin.coin_type,
     symbol: display.symbol,
-    name: decimals === null ? `${display.name} (base units)` : display.name,
+    name: display.name,
     decimals: decimals ?? 0,
     metadataAvailable: decimals !== null,
     atoms,
@@ -226,7 +226,8 @@ export function walletCoinViews(wallet: SocialWallet | null): WalletCoinView[] {
 export const amountWith = (amount: string, symbol: string) => `${amount}\u00a0${symbol}`;
 
 /** `412.38 SUI`, `100 USDC` (the design's `coinAmt`). */
-export function coinAmt(coin: Pick<WalletCoinView, "symbol">, amount: number): string {
+export function coinAmt(coin: Pick<WalletCoinView, "symbol" | "metadataAvailable">, amount: number): string {
+  if (amountsUnknown(coin)) return "—";
   return amountWith(coinQuantity(amount), coin.symbol);
 }
 
@@ -241,7 +242,8 @@ export function exactCoinAmt(coin: Pick<WalletCoinView, "symbol" | "decimals" | 
  * amount, and the ticker only when the name is not already the ticker — so
  * USDC reads `860`, not `USDC · 860 USDC`, and Lumen reads `100,000 LUMN`.
  */
-export function coinSub(coin: Pick<WalletCoinView, "symbol" | "name">, amount: number): string {
+export function coinSub(coin: Pick<WalletCoinView, "symbol" | "name" | "metadataAvailable">, amount: number): string {
+  if (amountsUnknown(coin)) return coin.symbol;
   return coin.name === coin.symbol ? coinQuantity(amount) : coinAmt(coin, amount);
 }
 

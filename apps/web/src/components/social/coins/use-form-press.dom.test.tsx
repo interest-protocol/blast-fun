@@ -29,6 +29,13 @@ test("a press ends when its form closes or its wallet is gone or another, and a 
   }
 });
 
+test("a press of the Blast wallet on a page that is already hidden has ended before anything is waited for", (t) => {
+  t.mock.getter(document, "hidden", () => true);
+  const form = new AbortController();
+  assert.deepEqual(["privy", "wallet"].map((signer) => pressOnPage(form.signal, signer).aborted), [true, false]);
+  form.abort();
+});
+
 test("hiding the page ends a press of the Blast wallet, not of a wallet that may hide it to ask, and leaving it ends both", () => {
   const listeners = () => document.listeners.count() + window.listeners.count();
   const before = listeners();

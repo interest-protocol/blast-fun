@@ -62,8 +62,9 @@ type Press = Readonly<{
   run: Act["run"] | null;
   /** The button's words then, without the figures a live quote moves, and its terms. */
   offer: string;
-  /** Where the button stood then. */
+  /** Where the button stood then, and how far what holds it was scrolled. */
   place: DOMRect;
+  scrolled: number;
   at: number;
   down: boolean;
   /** Its click is overdue. It may still come, until the button is pressed again. */
@@ -72,14 +73,19 @@ type Press = Readonly<{
 
 const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textContent.replace(/[\d.,]+/g, "")} ${terms}`;
 
-/** A button may move this far under a finger that is never quite still. The finger itself lifts on the button, or it does not press. */
+/** A button may move this far under a finger that is never quite still, and what holds it may scroll this far. The finger itself stays on the button, or it does not press. */
 const DRIFT_PX = 8;
+const scrollOf = (button: Element) => {
+  let scrolled = 0;
+  for (let at = button.parentElement; at; at = at.parentElement) scrolled += at.scrollTop;
+  return scrolled;
+};
 /** What a sheet or dialog is marked with while it leaves, and a part that is put away. A dialog opened again before it was gone keeps `data-ending-style` for a frame. */
 const LEAVING = "[data-closing], [data-closed], [data-ending-style]:not([data-open]), [inert]";
 
 /** Whether a finger or mouse is on `place`. A page that is not drawn has no places to miss. */
-const isOn = ({ left, right, top, bottom, width }: DOMRect, { clientX, clientY }: PointerEvent, drift = 0) =>
-  width === 0 || (clientX >= left - drift && clientX <= right + drift && clientY >= top - drift && clientY <= bottom + drift);
+const isOn = ({ left, right, top, bottom, width }: DOMRect, { clientX, clientY }: PointerEvent) =>
+  width === 0 || (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom);
 
 /** A second finger never clicks, nor does a mouse's right button. */
 const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
@@ -99,12 +105,19 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // One that lifted may still wait for its click, and the next touch can carry the same number.
     keep((press) => !press.late && (press.id !== id || !press.down));
-    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), place: event.currentTarget.getBoundingClientRect(), at: event.nativeEvent.timeStamp, down: true }];
+    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), place: event.currentTarget.getBoundingClientRect(), scrolled: scrollOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
-  /** The finger or mouse is no longer where it pressed, or the button went from under it: a way out, so its click does nothing. A finger's events stay with the button wherever it goes, and a sheet that is pulled takes the button along. */
+  /**
+   * The finger or mouse left the button, the button moved, or the press became a scroll: a way out, so its click does
+   * nothing, also when everything is back in place by then. A finger's events stay with the button wherever it goes,
+   * and a sheet that is pulled takes the button along.
+   */
   function voidIfOff(event: PointerEvent<HTMLButtonElement>) {
-    const now = event.currentTarget.getBoundingClientRect();
-    presses.current = presses.current.map((press) => press.id !== event.pointerId || !press.down || (isOn(press.place, event, DRIFT_PX) && isOn(now, event)) ? press : { ...press, kind: null });
+    if (!isDown(event.pointerId)) return;
+    const button = event.currentTarget;
+    const now = button.getBoundingClientRect();
+    const stays = ({ place, scrolled }: Press) => isOn(now, event) && [now.left - place.left, now.top - place.top, scrollOf(button) - scrolled].every((moved) => Math.abs(moved) <= DRIFT_PX);
+    presses.current = presses.current.map((press) => press.id !== event.pointerId || !press.down || stays(press) ? press : { ...press, kind: null });
   }
   /** The click comes next, within `clickDelay`. On a slow page it can come later: terms are compared at the click, so the last press may wait for it. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
@@ -143,6 +156,7 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (canClick(event)) begin(event.pointerId, event);
     },
+    onPointerMove: voidIfOff,
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
       voidIfOff(event);
       if (canClick(event)) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);

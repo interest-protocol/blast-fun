@@ -50,6 +50,8 @@ export type WithdrawalPreference =
 export type WalletWithdrawInput = Readonly<{
   /** False once the wallet closes or leaves Withdraw: an Undo window still open then sends nothing. */
   active: boolean;
+  /** False as well while the wallet's last read failed: what waits for a signature then ends. */
+  canSign: boolean;
   preference: WithdrawalPreference;
   /** Every coin of the Blast wallet; null while the read is out. */
   coins: readonly WalletCoinView[] | null;
@@ -113,7 +115,7 @@ const pressTerms = (ready: Pick<Ready, "atoms" | "recipient"> | null, from: read
  * wallet's open, so each open starts fresh; closing or leaving Withdraw (`active` false) cancels an
  * Undo window still open, and the amount and address hold still while it counts.
  */
-export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onDone, preference }: WalletWithdrawInput): WalletWithdrawView {
+export function useWalletWithdraw({ active, canSign, coins, fee, own, send, onResult, onDone, preference }: WalletWithdrawInput): WalletWithdrawView {
   const { amountsHidden } = useShellPrefs();
   const undoAccount = preference.status === "ready" ? preference.undoAccount : undefined;
   const [query, setQuery] = useState("");
@@ -129,7 +131,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
-  const pressOf = useFormPress(active, own);
+  const pressOf = useFormPress(canSign, own);
   const captureViewer = useCaptureViewerScope();
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */

@@ -592,9 +592,10 @@ function lostSend(t: TestContext, key: string, coinType = SUI_COIN_TYPE) {
     const [status, answer] = route.endsWith("/execute") ? (says.send ?? says.reservation)() : route.endsWith("/sponsor") ? sponsor()(body) : body.digest ? unknown() : says.record(body);
     return Response.json(answer, { status });
   };
-  const press = () => {
+  const press = (left?: AbortSignal) => {
     const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
     return runWithdraw({
+      press: left,
       api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed),
       client: { core: { ...walletClient(async () => { throw new Error("connection lost"); }).core, getTransaction: () => says.node() } } as unknown as ClientWithCoreApi,
       knownDigest: attempt.digest, reservation: attempt.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(attempt, digest, reservation),
@@ -674,6 +675,23 @@ test("a send that Blast was too busy for, and refused when repeated, does not st
   assert.equal(asked.length, 2, "asked again after the busy answer");
   assert.ok(puts.some((body) => body.digest), "the server is asked after the digest");
   assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to it that a digest nobody saw was sent");
+  says.send = null;
+  says.node = nodeWithoutAt(SETTLED_MS + 1);
+  const ended = await press();
+  assert.equal(ended.status === "failed" && ended.neverSent, true);
+  assert.equal(signed.length, 1);
+});
+
+// Astra, 2026-12-31: closing the form then left a withdrawal that was never sent on "Sending" for good.
+test("a form closed while Blast is too busy leaves nothing that stays unconfirmed for good", async (t) => {
+  const key = "viewer|wallet|sui|closed-while-busy";
+  const { asked, press, puts, refused, says, signed } = lostSend(t, key);
+  const form = new AbortController();
+  says.send = () => { form.abort(); return refused(503, "service_unavailable")(); };
+  const closed = await press(form.signal);
+  assert.equal(asked.length, 1, "it is not sent again once the form is closed");
+  assert.ok(puts.every((body) => body.transaction_bytes === undefined), "nothing proves to the server that it was sent");
+  assert.equal(closed.status, "pending", "a busy answer does not say that it was not sent");
   says.send = null;
   says.node = nodeWithoutAt(SETTLED_MS + 1);
   const ended = await press();

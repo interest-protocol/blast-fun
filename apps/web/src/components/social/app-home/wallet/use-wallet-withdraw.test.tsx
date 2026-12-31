@@ -37,15 +37,15 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   let view!: WalletWithdrawView;
   const sui: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
     atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
-  function Form({ active, preference, own, coins, fee }: Pick<WalletWithdrawInput, "active" | "preference" | "own" | "coins" | "fee">) {
-    view = useWalletWithdraw({ preference, own, coins, active, fee, send, onResult: told, onDone: () => undefined });
+  function Form({ active, walletKnown, preference, own, coins, fee }: Readonly<{ walletKnown: boolean }> & Pick<WalletWithdrawInput, "active" | "preference" | "own" | "coins" | "fee">) {
+    view = useWalletWithdraw({ preference, own, coins, active, canSign: active && walletKnown, fee, send, onResult: told, onDone: () => undefined });
     return <WalletWithdraw view={view} />;
   }
   let identity = "did:privy:alice";
   let drawn: Parameters<typeof render>;
-  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins: WalletWithdrawInput["coins"] = sui, fee: WalletWithdrawInput["fee"] = "sponsored", active = true) => {
-    drawn = [preference, own, coins, fee, active];
-    return act(async () => root.render(<SocialViewerProvider getAccessToken={async () => null} sessionIdentity={identity} signedIn><Form active={active} coins={coins} fee={fee} own={own} preference={preference} /></SocialViewerProvider>));
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins: WalletWithdrawInput["coins"] = sui, fee: WalletWithdrawInput["fee"] = "sponsored", active = true, walletKnown = true) => {
+    drawn = [preference, own, coins, fee, active, walletKnown];
+    return act(async () => root.render(<SocialViewerProvider getAccessToken={async () => null} sessionIdentity={identity} signedIn><Form active={active} coins={coins} fee={fee} own={own} preference={preference} walletKnown={walletKnown} /></SocialViewerProvider>));
   };
   /** The same page and wallet for whoever is signed in now. */
   const signIn = (next: string) => {
@@ -87,7 +87,7 @@ test("the withdraw list draws and says the check of a verified coin, with amount
   const held = { key: "a", coinType: "0x1::a::A", symbol: "AAA", name: "Coin A", decimals: 9, atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: false, presale: null };
   const coins = [{ ...held, verifiedTeam: true as const }, { ...held, key: "b", coinType: "0x1::b::B", symbol: "BBB", value: 10 }];
   function List() {
-    return <WalletWithdraw view={useWalletWithdraw({ preference: { status: "ready" }, own: "0x" + "a".repeat(64), active: true, fee: "sponsored", send: async () => ({ status: "sent", digest: "" }), onResult: () => undefined, onDone: () => undefined, coins })} />;
+    return <WalletWithdraw view={useWalletWithdraw({ canSign: true, preference: { status: "ready" }, own: "0x" + "a".repeat(64), active: true, fee: "sponsored", send: async () => ({ status: "sent", digest: "" }), onResult: () => undefined, onDone: () => undefined, coins })} />;
   }
   await act(async () => root.render(<List />));
   const rows = () => [...host.querySelectorAll('[aria-label="Your coins"] button')].map((row) => [row.getAttribute("aria-label"), row.querySelectorAll(".k-vb").length]);
@@ -274,15 +274,17 @@ test("Undo stays, and works, when the wallet is read again without the coin", as
   }
 });
 
-test("leaving Withdraw ends the press, so a signature that comes after sends nothing", async (t) => {
-  const { press, render, send } = await ready(t);
-  send.mock.mockImplementationOnce(() => new Promise(() => undefined));
-  await press();
-  const signal = send.mock.calls[0]!.arguments[3];
-  assert.equal(signal.aborted, false);
-  await render({ status: "ready" }, undefined, undefined, undefined, false);
-  assert.equal(signal.aborted, true);
-});
+for (const [why, active, walletKnown] of [["leaving Withdraw", false, true], ["a wallet read that failed", true, false]] as const) {
+  test(`${why} ends the press, so a signature that comes after sends nothing`, async (t) => {
+    const { press, render, send } = await ready(t);
+    send.mock.mockImplementationOnce(() => new Promise(() => undefined));
+    await press();
+    const signal = send.mock.calls[0]!.arguments[3];
+    assert.equal(signal.aborted, false);
+    await render({ status: "ready" }, undefined, undefined, undefined, active, walletKnown);
+    assert.equal(signal.aborted, true);
+  });
+}
 
 for (const [who, own] of [["another wallet", "0x" + "c".repeat(64)], ["none", ""]] as const) {
   test(`a press ends when the form's wallet becomes ${who}`, async (t) => {
@@ -299,14 +301,15 @@ for (const [who, own] of [["another wallet", "0x" + "c".repeat(64)], ["none", ""
 // Astra, 2026-12-31: a result came in after another account had signed in, and its message showed there.
 test("nobody but the account that sent it hears of a withdrawal", async (t) => {
   for (const [identity, heard] of [["did:privy:alice", 1], ["did:privy:bob", 0]] as const) {
-    const { form, press, send, signIn, told } = await ready(t);
+    const { form, press, send, signIn, told, view } = await ready(t);
     const answer = Promise.withResolvers<Awaited<ReturnType<WalletWithdrawInput["send"]>>>();
     send.mock.mockImplementationOnce(() => answer.promise);
     await press();
     await signIn(identity);
     await act(async () => answer.resolve({ status: "failed", message: "Withdrawals are paused.", digest: null }));
     assert.equal(told.mock.callCount(), heard, identity);
-    assert.equal(form().action.working ?? null, null, "the button is free again");
+    if (heard) assert.equal(form().action.working ?? null, null, "the button is free again");
+    else assert.equal(view().step, "list", "the next account starts anew");
   }
 });
 

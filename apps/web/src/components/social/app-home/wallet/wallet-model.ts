@@ -94,7 +94,7 @@ export function presetText(coin: Pick<WalletCoinView, "key" | "decimals">, max: 
 }
 
 /** What a list of held coins shows of one. */
-export type HeldCoin = Pick<WalletCoinView, "key" | "coinType" | "symbol" | "name" | "atoms" | "amount" | "value" | "iconUrl" | "verifiedTeam">;
+export type HeldCoin = Pick<WalletCoinView, "key" | "coinType" | "symbol" | "name" | "atoms" | "amount" | "value" | "iconUrl" | "verifiedTeam" | "metadataAvailable">;
 
 /* Cash leads, then the biggest holding: the same order as the portfolio drawer's list. */
 const CASH_FIRST: Readonly<Record<string, number>> = { sui: 0, usdc: 1 };
@@ -120,9 +120,9 @@ export function heldCoinRow(coin: HeldCoin, hidden: boolean, action: string): He
   const said = check === null ? coin.symbol : `${coin.symbol}, ${check}`;
   const face = { key: coin.key, mark: heldCoinMark(coin), name: coin.name, verified: check !== null };
   if (hidden) return { ...face, usd: HIDDEN_AMOUNT, amount: "", aria: `${said}. ${action}` };
-  const amount = kfmt(coin.amount);
   const worth = coin.value === null ? "" : shortUsd(coin.value);
-  return { ...face, usd: worth, amount: `${amount} ${coin.symbol}`, aria: `${said}, ${amount}${worth && `, worth ${worth}`}. ${action}` };
+  const amount = amountsUnknown(coin) ? "" : kfmt(coin.amount);
+  return { ...face, usd: worth, amount: amount && `${amount} ${coin.symbol}`, aria: `${[said, amount, worth && `worth ${worth}`].filter(Boolean).join(", ")}. ${action}` };
 }
 
 /** The list's line when no row shows: a search with no match, or nothing in it yet. */

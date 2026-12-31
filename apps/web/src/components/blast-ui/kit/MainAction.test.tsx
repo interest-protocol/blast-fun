@@ -328,6 +328,29 @@ test("sliding off the button and lifting is a way out, on every way the button o
     await go("out to the side", [620, 390]);
     await go("pulling the sheet down, the button under the finger", [720], 100);
     await go("the button gone from under a still finger", [620], 100);
+    await go("the button moved under a finger that is still on it", [630], 16);
+  }
+  // It is a way out for good, also when everything is back in place at the lift.
+  top = 600;
+  let scrolled = 0;
+  await view.draw({});
+  Object.defineProperty(view.button().parentElement!, "scrollTop", { get: () => scrolled });
+  const moves: Record<string, [act: () => void, y: number, ran: string[]]> = {
+    "a finger that rolls a little": [() => { top = 604; }, 624, ["trade"]],
+    "off the button": [() => undefined, 500, []],
+    "the button away": [() => { top = 616; }, 626, []],
+    "a scroll the browser did not take the finger for": [() => { scrolled = 30; }, 620, []],
+  };
+  for (const [name, [move, y, ran]] of Object.entries(moves)) {
+    await view.send(at(620)(down()));
+    move();
+    await view.send(at(y)(["pointermove", { pointerId: 1, isPrimary: true, button: -1 }]));
+    top = 600;
+    scrolled = 0;
+    await view.send(...up().map(at(620)));
+    assert.deepEqual(view.ran.splice(0), ran, `${name} and back`);
+    await view.settle(1_000);
+    view.pause();
   }
 });
 
