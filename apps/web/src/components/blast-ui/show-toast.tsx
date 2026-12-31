@@ -47,8 +47,8 @@ function soundResult({ tone, transaction }: ToastOptions): void {
 
 /**
  * Shows one toast in the shell's region, from an event handler or code outside React; a component
- * calls `useToast()`, which a `ToastRoute` can redirect. `dismissible: false` turns off sonner's
- * swipe to dismiss; the dismiss button and the timer still close it.
+ * calls `useToast()`, which a `ToastRoute` can redirect. A swipe closes it (sonner's `dismissible`),
+ * as the dismiss button and the timer do. Work in progress has neither: its toast stays until it settles.
  */
 export const showToast: ShowToast = (title, given = {}) => {
   const options = {
@@ -59,7 +59,7 @@ export const showToast: ShowToast = (title, given = {}) => {
   const returnFocus = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   sonner.custom((id) => <ToastBody id={id} options={options} returnFocus={returnFocus} title={title} />, {
     className: toastClass(options),
-    dismissible: false,
+    dismissible: options.tone !== "pending",
     duration: toastLife(options),
     id: options.id,
   });

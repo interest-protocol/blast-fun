@@ -4,7 +4,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import clsx from "clsx";
 import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 
-import { EASE_OUT, T2 } from "../motion-tokens.ts";
+import { EASE_OUT, T1, T2 } from "../motion-tokens.ts";
 import { prefersReducedMotion } from "../../ui-libraries/browser-prefs.ts";
 import { RouteLink } from "../NavigationLink.tsx";
 import type { SegLink } from "./Seg.tsx";
@@ -62,7 +62,7 @@ function useUnderline(tab: string, motion?: TabMotion, instant?: boolean) {
       // Desktop keeps its buttons and their CSS transitions. A new phone screen
       // picks up the outgoing colors for the same transition.
       from.colors?.forEach((color, index) => {
-        buttons[index]?.animate([{ color }, {}], { duration: 140, easing: EASE_OUT });
+        buttons[index]?.animate([{ color }, {}], { duration: T1, easing: EASE_OUT });
       });
     }
     return () => {

@@ -384,3 +384,8 @@
   .withStats .otherMove { display: inline; }
 }
 
+/* The first change column leads the eye: each move on a light tint of its own colour. Not on Home's rows or the coin page, where
+   a filled figure beside Buy and Sell reads as a button. */
+.leadChange :global(.k-delta) { padding-inline: .25rem; border-radius: var(--rd-xs); background-color: var(--chip); }
+.leadChange :global(.k-delta[data-dir="up"]) { background-color: var(--up-tint-12); }
+.leadChange :global(.k-delta[data-dir="down"]) { background-color: var(--down-tint-12); }

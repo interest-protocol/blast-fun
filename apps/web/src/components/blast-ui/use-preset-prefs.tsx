@@ -13,6 +13,7 @@ import {
   type PresetPrefs,
   type QuickPercents,
 } from "./preset-prefs.ts";
+import { presetReplaced, watchPresses } from "./preset-press.ts";
 
 function cookieValue(name: string): string | undefined {
   const pair = document.cookie.split("; ").find((part) => part.startsWith(`${name}=`));
@@ -71,6 +72,9 @@ function writePrefs(prefs: PresetPrefs): void {
  */
 const keyOf = (prefs: PresetPrefs) => JSON.stringify([prefs.pay, prefs.amount, prefs.amounts.sui, prefs.amounts.usdc, prefs.slippageBps, prefs.percents]);
 
+/** What one tap of a ⚡ spends, and at what price. */
+const spendOf = (prefs: PresetPrefs) => [prefs.pay, prefs.amount, prefs.slippageBps].join();
+
 export type PresetStore = readonly [PresetPrefs, (change: (now: PresetPrefs) => PresetPrefs) => void];
 
 /**
@@ -95,11 +99,13 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     if (key === seen.current) return;
     seen.current = key;
     if (key === keyOf(now)) return;
+    if (spendOf(stored) !== spendOf(now)) presetReplaced();
     latest.current = stored;
     setPrefs(stored);
   };
   const adoptStored = useEffectEvent(() => adopt(latest.current));
   const moveFromHome = useEffectEvent(() => migrateFromHome(latest.current));
+  useEffect(watchPresses, []);
   useEffect(() => {
     // The move happens first, so the read below sees the preset cookie rather than Home's figures.
     moveFromHome();
@@ -122,6 +128,7 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     if (keyOf(stored) !== seen.current) next = ownPercents ? change(stored) : { ...changed, percents: stored.percents };
     // Nothing changed. Percents always store: ones that read the same here can be news to another tab.
     if (keyOf(changed) === keyOf(now) && !ownPercents) return;
+    if (spendOf(next) !== spendOf(changed)) presetReplaced();
     latest.current = next;
     setPrefs(next);
     const before = seen.current;

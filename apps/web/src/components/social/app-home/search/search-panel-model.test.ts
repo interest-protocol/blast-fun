@@ -18,7 +18,6 @@ import {
   panelGroups,
   panelRowIds,
   personRow,
-  PICKS_KEY,
   postMatches,
   postRow,
   readPicks,
@@ -28,6 +27,8 @@ import {
   standingCoins,
   topicKey,
 } from "./search-panel-model.ts";
+import { PICKS_KEY } from "../../search/forget-people.ts";
+import { shownHotCoins } from "#web/components/blast-ui/blocks/home/search/shown-hot-coins.ts";
 
 function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
   return {
@@ -222,8 +223,8 @@ test("groups: nothing typed shows Recent, People, Theses and never Home's coins;
   assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Theses", 3]]);
   const coinsOnly = panelGroups({ raw: "s", topic: "coins", ...input });
   assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 4]]);
-  const people = panelGroups({ raw: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });
-  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["Recent", 1], ["People", 8]], "Recent keeps the topic's own picks");
+  const people = panelGroups({ raw: "", topic: "people", ...input, recents: [homeCoinRow(SNOW)] });
+  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["People", 8]], "Recent holds coins only");
   assert.deepEqual(panelGroups({ raw: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [], answered: true }), [], "nothing matched");
   assert.equal(panelRowIds(idle).length, 9);
 });
@@ -270,6 +271,16 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
 });
 
+test("a person is never kept on the device", () => {
+  const kai = personRow({ callsign: "kai", display_name: "Kai", avatar_url: "https://pictures.example/kai.webp" });
+  const storage = store({ [PICKS_KEY]: JSON.stringify([kai, homeCoinRow(SNOW)]) });
+  const picks = readPicks(storage);
+  assert.deepEqual(picks.map((pick) => pick.key), [homeCoinRow(SNOW).key]);
+  assert.deepEqual(rememberPick(storage, picks, kai), picks);
+  rememberPick(storage, picks, homeCoinRow(SNOW));
+  assert.doesNotMatch(storage.getItem(PICKS_KEY)!, /kai/i);
+});
+
 test("a picked coin shows Home's live figures, or the market read's when Home does not list it", () => {
   const stale = rememberPick(store(), [], homeCoinRow(SNOW))[0]!;
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
@@ -309,6 +320,12 @@ test("a Home coin pasted without its leading zeros still matches its Home row", 
   const padded = coin("PAD", "Padded", { address: `0x${"0".repeat(8)}${"ab".repeat(28)}::moon::MOON` });
   const pasted = `0x${"ab".repeat(28)}::moon::MOON`;
   assert.deepEqual(homeCoinMatches([padded], coinSearchQuery(pasted).toLowerCase()).map((c) => c.symbol), ["PAD"]);
+});
+
+test("a phone's Search keeps five hot coins above other groups, for the eye and the arrow keys alike", () => {
+  const cards = hotCoinCards(Array.from({ length: 9 }, (_, n) => coin(`C${n}`, `Coin ${n}`, { address: `0x${n}` })));
+  const count = (phone: boolean, alone: boolean) => panelRowIds([], shownHotCoins(cards, { phone, alone })).length;
+  assert.deepEqual([count(true, false), count(true, true), count(false, false)], [5, 8, 8]);
 });
 
 test("hotCoinCards keeps Home's order, drops a repeat, and carries the line and figures", () => {

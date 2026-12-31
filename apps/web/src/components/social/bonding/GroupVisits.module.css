@@ -1,6 +1,6 @@
 .visit { flex: 0 0 9rem; min-inline-size: 0; }
 .visit button { padding-inline: .5rem; }
-.period { margin: 0; margin-inline: 1.25rem; justify-self: start; color: var(--ink-2); font-size: .9375rem; }
+.period { margin: 0; margin-inline: 1rem; justify-self: start; color: var(--ink-2); font-size: .9375rem; }
 .empty { text-align: center; padding-block: 1.5rem; font-size: 1.125rem; font-weight: 600; }
 .evidence {
   display: grid;
@@ -8,14 +8,14 @@
   min-inline-size: 0;
   max-block-size: 62svh;
   overflow: auto;
-  padding: .5rem 1.25rem 1.25rem;
+  padding: .5rem 1rem 1rem;
   gap: .75rem;
   color: var(--ink);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .evidence :is(p, ul) { margin: 0; }
-.headline { font-size: 1.25rem; line-height: 1.5; font-weight: 600; }
+.headline { font-size: 1.25rem; line-height: 2rem; font-weight: 600; }
 .note, .wallet span, .trade time { color: var(--ink-2); font-size: .9375rem; }
 .evidence :is([data-kind="trade_buy"], [data-kind="transfer_in"]) { color: var(--up); }
 .evidence :is([data-kind="trade_sell"], [data-kind="transfer_out"]) { color: var(--down); }

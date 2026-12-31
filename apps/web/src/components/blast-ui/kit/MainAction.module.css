@@ -4,7 +4,7 @@
  */
 button:global(.k-btn).main:global(:is([data-blast-ui] *)) {
   padding-block: .25rem;
-  transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform .16s var(--ease-std);
+  transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
 }
 
 /* A reason takes the room at the sides that only the ring needs, to stay on one line. */

@@ -6,7 +6,7 @@ import type { Pool, QueryResultRow } from "pg";
 
 import type { SponsorTransactionLookup } from "./chain.ts";
 
-/** A payment not on chain this long after its sponsored bytes ran out counts as never sent. */
+/** How long after its sponsored bytes ran out a missing payment holds back the next. Sui could still run it for a day or two, which is longer than a sale can make its buyer wait. */
 export const PAYMENT_SETTLES_WITHIN_MS = SEND_SETTLES_WITHIN_MS;
 /** The longest one question to Sui about an earlier buy may take. */
 const EARLIER_BUY_TIMEOUT_MS = 2_000;

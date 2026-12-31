@@ -21,7 +21,7 @@ function headAsGet(handler: (request: Request, client: ClientAddress) => Promise
     );
 }
 
-function devBridge(handler: (request: Request, client: ClientAddress) => Promise<Response>): PrivateHandler {
+function bridgeOut(handler: (request: Request, client: ClientAddress) => Promise<Response>): PrivateHandler {
   return (request, context) => mayanBridgeOutAllowed(context.proof)
     ? headAsGet(handler)(request, context)
     : Promise.resolve(new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } }));
@@ -32,9 +32,9 @@ export const FINANCIAL_HANDLERS = {
   "social.vesting.history": headAsGet(myVestingHistoryRoute),
   "social.vesting.attempt.read": headAsGet(vestingAttemptRoute),
   "social.vesting.attempt.prepare": headAsGet(vestingAttemptRoute),
-  "social.bridge.out.recent": devBridge((request, client) => mayanBridgeOutRoutes().recent(request, client)),
-  "social.bridge.out.settle": devBridge((request, client) => mayanBridgeOutRoutes().settle(request, client)),
-  "social.bridge.out.prepare": devBridge((request, client) => mayanBridgeOutRoutes().prepare(request, client)),
+  "social.bridge.out.recent": bridgeOut((request, client) => mayanBridgeOutRoutes().recent(request, client)),
+  "social.bridge.out.settle": bridgeOut((request, client) => mayanBridgeOutRoutes().settle(request, client)),
+  "social.bridge.out.prepare": bridgeOut((request, client) => mayanBridgeOutRoutes().prepare(request, client)),
   "social.promotions.mine": headAsGet((request, client) => promotionRoutes().mine(request, client)),
   "social.promotions.buy": headAsGet((request, client) => promotionRoutes().buy(request, client)),
   "social.promotions.settle": headAsGet((request, client) => promotionRoutes().settle(request, client)),

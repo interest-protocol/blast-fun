@@ -80,6 +80,8 @@ export const SOCIAL_ERRORS = {
   message_refused: { status: 403, retryAfter: false },
   message_blocked: { status: 403, retryAfter: false },
   message_conflict: { status: 409, retryAfter: false },
+  // The iPhone app's Trending: the order that a cursor belongs to is gone.
+  list_expired: { status: 409, retryAfter: false },
   message_limit: { status: 429, retryAfter: false },
   // Whys (T-021): the text rules, the author and window checks, the per-item limits.
   why_empty: { status: 422, retryAfter: false },
@@ -225,6 +227,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   message_refused: "You can send one message until this person accepts it, follows you or answers.",
   message_blocked: "You blocked this person. Unblock them to write.",
   message_conflict: "This message was already sent differently. Write it again.",
+  list_expired: "This list is too old. Load it again.",
   message_limit: "That’s all the messages you can send for now. Try again tomorrow.",
   why_empty: "Write your why first.",
   why_too_long: "Keep it to 280 characters.",

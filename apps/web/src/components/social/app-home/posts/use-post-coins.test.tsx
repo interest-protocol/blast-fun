@@ -18,6 +18,7 @@ test("every coin off the board is read, past one read's limit, and a read that f
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+  const { settleQueries } = await import("#web/lib/query/test-client.ts");
   const { usePostCoins } = await import("./use-post-coins.ts");
   const client = new QueryClient();
   const asked: string[][] = [];
@@ -44,7 +45,7 @@ test("every coin off the board is read, past one read's limit, and a read that f
   down = saleId(52);
   await draw(posts(52));
   await waitFor(() => asked.some((ids) => ids.includes(saleId(52))), "the 52nd coin's read");
-  await waitFor(() => client.isFetching() === 0, "the reads to end");
+  await act(async () => settleQueries(client));
   assert.equal(coins.size, 51);
   await act(async () => root.unmount());
   client.clear();

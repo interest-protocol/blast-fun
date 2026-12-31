@@ -21,7 +21,7 @@ export function launchVerb(state: LaunchState): string {
 
 /** Launch stays in view while the page scrolls, above the bar at the bottom, also while the form loads. */
 export function launchPageDock(end: ReactNode): ReactNode {
-  return <div className={styles.dock}>{end}</div>;
+  return <div className={styles.dock} data-toast-clear="">{end}</div>;
 }
 
 type LaunchEnd = Pick<TransactionFormProps, "facts" | "error"> & Readonly<{ action: Omit<MainActionProps, "onPress"> & Partial<Pick<MainActionProps, "onPress">> }>;

@@ -1,0 +1,6 @@
+/* Kerning is off in both forms, as NumberFlow sets each digit in a box of its own: the text must not change width when it takes over. */
+.figure { font-kerning: none; white-space: nowrap; }
+
+/* NumberFlow fades its digits in room it adds twice above and twice below them. Take that room back, so the line keeps its height. */
+.turning { --number-flow-mask-height: 0.25em; position: relative; }
+.turning > number-flow-react { margin-block: calc(round(nearest, var(--number-flow-mask-height) / 2, 1px) * -2); }

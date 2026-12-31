@@ -10,7 +10,7 @@ import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TradeBalance, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
-import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
@@ -25,6 +25,8 @@ import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.t
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { parseTradeAmount, type ParsedAmount } from "../amount.ts";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
+import { lookForOpenTrades, openSide, refuseRepeat, sendOpenTrade } from "../open-trade.ts";
+import { useOpenTrade, useTradeQuestions, type Agreed } from "../use-open-trade.ts";
 import { pickedTradePreset, tradePresetAmount } from "../trade-display.ts";
 import {
   capAway,
@@ -36,6 +38,7 @@ import {
   dcaRequest,
   everySpan,
   keeperSui,
+  leastAgreed,
   legs,
   limitBlock,
   limitFunded,
@@ -53,6 +56,7 @@ import {
   recipientBlock,
   spanText,
   swappedOrderAmount,
+  swapFloor,
   swappedSpend,
   swapShortBlock,
   typedAmountBlock,
@@ -65,6 +69,7 @@ import {
   type OrderSide,
 } from "./order-math.ts";
 import { useIsFetching } from "@tanstack/react-query";
+import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { PaymentCoinSelector } from "#web/components/social/commit/PaymentCoinSelector.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
@@ -73,10 +78,13 @@ import { refreshWalletCoinBalance, useWalletCoinBalance, walletCoinBalanceReader
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
 import { defaultPayCoin } from "#web/components/social/coins/pay-route.ts";
+import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
+import { checkingLast, lastMayLand, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
+import { inStep, NotSent, SIGNING_MS } from "#web/components/social/trade/trade-turns.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
-import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
-import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
+import { sameCoin, SUI_TYPE, type OrderSteps } from "./aftermath-orders.ts";
+import { PaySwapError, PaySwapLessError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
 import { orderFee } from "./order-fee.ts";
 import { checkOrderPrice, type SignedCap } from "./order-price.ts";
 import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
@@ -97,7 +105,7 @@ const UNITS = [[String(MINUTE), "min"], [String(HOUR), "hour"], [String(DAY), "d
 const options = (list: readonly (readonly [string, string])[]) => list.map(([value, label]) => ({ value, label }));
 
 /** `step`: what the wallet is asked for now, a swap first when paying with another coin. */
-type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort; /** A no in the wallet, before anything was sent. */ declined?: boolean }>;
+type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort; /** A no in the wallet, before anything was sent. */ declined?: boolean; /** What the swap before the order brings now, when that is less than the press agreed to. */ brings?: bigint }>;
 const IDLE: Phase = { kind: "idle" };
 
 /** A swap refused for bringing too little for a limit order: who was to pay with what, and whether an amount would do at the price it was quoted. */
@@ -215,8 +223,8 @@ function signedCaps(mode: OrderMode, { limit, limitDraft, dca, dcaDraft }: Order
 export type Placing = Readonly<{
   /** The market the order was read at, while it is placed; null once that is over. */
   hold: (market: OrderMarket | null) => void;
-  /** Whether the trader still has the ticket in front of them. */
-  watched: () => boolean;
+  /** The trader's visit to the ticket now. It ends for good when they leave it, so a press takes it once and never goes on after it. */
+  visit: () => AbortSignal;
 }>;
 
 const NOT_READY = "Your wallet is not ready. Try again.";
@@ -234,25 +242,35 @@ class WalletDeclinedError extends Error {
   }
 }
 
+/** The ticket closed before the order went out: nothing more is asked of the trader, and nothing is sent, until they press again. */
+class OrderLeftError extends Error {
+  constructor() {
+    super("The order was closed. Nothing was sent.");
+  }
+}
+
+/** The trader stopped it: news, and never an error. */
+const ownChoice = (error: unknown) => error instanceof WalletDeclinedError || error instanceof OrderLeftError;
+
 /** Throws when `signer` is not the wallet the order on screen was read from, or no longer the one in use. */
 type CheckWallet = (signer: LaunchpadSigner) => void;
 
-/** The wallet that signs, checked now and right before each signature: the reads and builds in between take seconds. */
-async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): Promise<LaunchpadSigner> {
+/** The wallet that signs. `check` runs now, and right before and after each signature: the reads and builds in between take seconds, and the wallet can stay open for minutes. */
+async function connectWallet(signers: SignerSource, check: CheckWallet): Promise<LaunchpadSigner> {
   // The wallet's own code loads at the first press.
   const kind = signers.kinds[0]!;
-  const signer = signers.current() ?? await signers.connect(kind).catch((error: unknown) => {
+  const signer = signers.current() ?? await inStep(() => signers.connect(kind), SIGNING_MS).catch((error: unknown) => {
     throw kind === "wallet" && isWalletRejection(error) ? new WalletDeclinedError() : new OrderSignError(NOT_READY);
   });
-  checkWallet(signer);
+  check(signer);
   // Only what the wallet itself answers is a no: a server or a node uses the same words for a failure.
   const ask = async <Signed,>(sign: () => Promise<Signed>): Promise<Signed> => {
-    checkWallet(signer);
-    try {
-      return await sign();
-    } catch (error) {
+    check(signer);
+    const signed = await inStep(sign, SIGNING_MS).catch((error: unknown) => {
       throw isWalletRejection(error) ? new WalletDeclinedError() : error;
-    }
+    });
+    check(signer);
+    return signed;
   };
   return {
     ...signer,
@@ -266,7 +284,7 @@ async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): P
  * orders. The button runs `submit` as it was when the press began: the figures and the wallet then on screen.
  * `showPressed`: puts those back on the ticket, over anything picked while the button was down.
  */
-function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phase; showPressed: () => void }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount">) {
+function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phase; showPressed: () => void }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount" | "launchId">) {
   const { form } = order;
   const freshBalance = useFreshPayBalance();
   const signers = useLaunchpadSigners();
@@ -275,7 +293,7 @@ function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phas
   const queries = useAppQueryClient();
   const { queryKey: activeWallet } = useActiveWalletQuery();
   const owner = useActiveWallet().wallet?.address ?? undefined;
-  return async () => {
+  return async (agreed: Agreed) => {
     if (phase.kind === "signing" || form.block || form.unread) return;
     const checkWallet = (signer: LaunchpadSigner) => {
       const problem = walletProblem(owner, [queries.getQueryData(activeWallet)?.address, signers.current()?.address, signer.address]);
@@ -287,7 +305,7 @@ function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phas
       void invalidateAfter(queries, { kind: "balances" });
     };
     showPressed();
-    await submitOrder({ ...order, signers, freshBalance, toast, reread, checkWallet });
+    await submitOrder({ ...order, agreed, signers, freshBalance, toast, reread, checkWallet });
   };
 }
 
@@ -307,13 +325,34 @@ type SubmitOrder = Readonly<{
   reread: () => void;
   placing: Placing;
   checkWallet: CheckWallet;
+  /** What the press agreed to: the least the swap may bring, and the open trades it was asked about. */
+  agreed: Agreed;
+  /** The curve the coin is on, whose market form asks about an order too. */
+  launchId: string | undefined;
 }>;
 
+/** Runs each, whatever another one does: what the trader is shown cannot change what was sent. */
+function show(...steps: readonly (() => void)[]) {
+  for (const step of steps) {
+    try {
+      step();
+    } catch { /* The next one is still shown. */ }
+  }
+}
+
 /**
- * The press: the wallet, the swap when paying with another coin, then the order. A plain function,
- * outside the hook, so the React Compiler never compiles its try/catch.
+ * The press: the wallet, the swap when paying with another coin, then the order, and only then what came of it. A plain
+ * function, outside the hook, so the React Compiler never compiles its try/catch.
  */
-async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, setPhase, clearAmount, freshBalance, toast, reread, placing, checkWallet }: SubmitOrder) {
+async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, setPhase, clearAmount, freshBalance, toast, reread, placing, checkWallet, launchId, agreed }: SubmitOrder) {
+  const visit = placing.visit();
+  /** Before anything is asked of the wallet, after its answer, and before anything is sent. */
+  const check = (signer: LaunchpadSigner) => {
+    if (placing.visit().aborted) throw new OrderLeftError();
+    checkWallet(signer);
+    // Opened again since, or used with another wallet meanwhile: still not the ticket that was pressed.
+    if (visit.aborted) throw new OrderLeftError();
+  };
   const fee = orderFee();
   const { swapping, keeper } = form.funds;
   let swapped: bigint | null = null;
@@ -325,76 +364,95 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
    * `unsure`: the order or the swap may have landed after all, so nothing is said to be left over.
    * `declined`: the trader's own no, which is news to nobody and never an error.
    */
-  const fail = (message: string, { unsure = false, declined = false, short }: Readonly<{ unsure?: boolean; declined?: boolean; short?: SwapShort }> = {}) => {
-    setPhase({ kind: "failed", message, short, declined });
+  const fail = (message: string, { unsure = false, ...why }: Readonly<{ unsure?: boolean; declined?: boolean; short?: SwapShort; brings?: bigint }> = {}) => {
+    const { declined = false } = why;
     const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
-    if (held) {
-      const kept = { sub: `You now have ${held} in your wallet.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" } } as const;
-      if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
-      else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
-    } else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
+    show(() => setPhase({ kind: "failed", message, ...why }), () => {
+      if (held) {
+        const kept = { sub: `You now have ${held} in your wallet.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" } } as const;
+        if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
+        else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
+      } else if (placing.visit().aborted) toast(message, { tone: declined ? "neutral" : "error" });
+    });
     if (swapped === null && !unsure) return;
     // The coin is spent, or may be: the next order starts from an empty amount, paid with what the wallet holds now.
-    if (swapped !== null) onSwapped();
-    clearAmount();
-    reread();
+    if (swapped !== null) show(onSwapped);
+    show(clearAmount, reread);
   };
-  const checkPrice = () => checkOrderPrice(market, signedCaps(mode, form));
+  const succeed = (digest: string, allocated: bigint) => show(
+    () => setPhase(IDLE),
+    clearAmount,
+    // Another wallet is chosen for one order, never carried into the next.
+    () => form.setDca((current) => ({ ...current, recipient: undefined })),
+    reread,
+    // Aftermath lists a new order a few seconds after it lands; read once more then.
+    () => setTimeout(reread, 6_000),
+    () => toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, allocated, keeper), transaction: { digest, status: "confirmed" } }),
+  );
+  /** The last checks before each signature and before each send: the ticket, the wallet, and what another form or tab sent meanwhile. */
+  const stepsOf = (signer: LaunchpadSigner): OrderSteps => {
+    const { address } = signer;
+    const checkOpen = async () => {
+      check(signer);
+      await refuseRepeat({ coin: market.coinType, address }, side, agreed.beside);
+      check(signer);
+    };
+    return {
+      async checkPrice() {
+        await checkOpen();
+        await checkOrderPrice(market, signedCaps(mode, form));
+      },
+      beforeSend: checkOpen,
+      sent(bytes, send) {
+        const places = [market.coinType, ...(launchId ? [launchId] : [])].map((coin) => ({ coin, address }));
+        return sendOpenTrade(places, { digest: TransactionDataBuilder.getDigestFromBytes(bytes), side }, send);
+      },
+    };
+  };
   const covers = (received: bigint) => orderFunded(mode, market, form, swappedOrderAmount(market, received, keeper));
-  setPhase({ kind: "signing", step: swapping ? "swap" : "order" });
-  placing.hold(market);
-  try {
-    const signer = await connectWallet(signers, checkWallet);
+  /** Places it, and answers what there is to show. */
+  const place = async (): Promise<() => void> => {
+    const signer = await connectWallet(signers, check);
+    const steps = stepsOf(signer);
     if (swapping) {
       // The balance on screen may be old: the swap is checked against the wallet as it is now.
-      const balance = await freshBalance(signer.address, pay.type);
+      const balance = await inStep(() => freshBalance(signer.address, pay.type));
       const short = orderBlock(mode, market, form, { ...form.funds, balance, spendable: orderSpendable(side, balance, form.reserve) });
-      if (short) {
-        fail("Your balance changed. Check the amount. Nothing was sent.");
-        return;
-      }
+      if (short) return () => fail("Your balance changed. Check the amount. Nothing was sent.");
       const fits = (received: bigint) => {
         const amount = swappedOrderAmount(market, received, keeper);
         return orderTakes(mode, market, form, amount) === amount;
       };
-      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits, checkPrice });
+      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, agreed: agreed.minimumOut, covers, fits, ...steps });
       swapped = swap.received;
       swapDigest = swap.digest;
-      checkWallet(signer);
-      setPhase({ kind: "signing", step: "order" });
+      check(signer);
+      show(() => setPhase({ kind: "signing", step: "order" }));
     }
     // Proceeds in SUI also pay the keeper's gas and the network fee: the order allocates the rest.
     const amount = orderTakes(mode, market, form, swapped === null ? paidAtoms : swappedOrderAmount(market, swapped, keeper));
-    if (!orderFunded(mode, market, form, amount)) {
-      fail("The swap brought too little to place the order.");
-      return;
-    }
+    if (!orderFunded(mode, market, form, amount)) return () => fail("The swap brought too little to place the order.");
     const order = mode === "limit"
       ? { kind: mode, request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) }
       : { kind: mode, request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) };
-    const placed = await placeOrder(signer, order, checkPrice);
-    if (!placed.ok) {
-      fail("The order transaction failed on chain. Only the network fee was spent.");
-      return;
-    }
-    setPhase(IDLE);
-    clearAmount();
-    // Another wallet is chosen for one order, never carried into the next.
-    form.setDca((current) => ({ ...current, recipient: undefined }));
-    reread();
-    // Aftermath lists a new order a few seconds after it lands; read once more then.
-    setTimeout(reread, 6_000);
-    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), transaction: { digest: placed.digest, status: "confirmed" } });
-  } catch (error) {
+    const placed = await placeOrder(signer, order, steps);
+    return placed.ok
+      ? () => succeed(placed.digest, order.request.allocateCoinAmount)
+      : () => fail("The order transaction failed on chain. Only the network fee was spent.");
+  };
+  const stopped = (error: unknown) => {
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
-    fail(orderFailure(error, swapped !== null), {
+    fail(orderFailure(error, swapped !== null, market), {
+      brings: error instanceof PaySwapLessError ? error.brings : undefined,
       unsure: error instanceof OrderUncertainError || error instanceof PaySwapUnsureError,
-      declined: error instanceof WalletDeclinedError,
+      declined: ownChoice(error),
       short,
     });
-  } finally {
-    placing.hold(null);
-  }
+  };
+  setPhase({ kind: "signing", step: swapping ? "swap" : "order" });
+  placing.hold(market);
+  const ended = await place().catch((error: unknown) => () => stopped(error));
+  show(ended, () => placing.hold(null));
 }
 
 const placedTitle = (mode: OrderMode, side: OrderSide) => (mode === "limit" ? `Limit ${side} placed` : side === "buy" ? "DCA started" : "DCA sell started");
@@ -415,7 +473,7 @@ const amountLabel = (mode: OrderMode, side: OrderSide) => (mode === "dca" ? (sid
  * (the first order also signs Aftermath's terms once, free); the wallet pays the network fee and the
  * order's keeper gas.
  */
-export function useOrderTicket({ id, mode, side, market, placing, balances: listed, payUnit, iconUrl }: Readonly<{
+export function useOrderTicket({ id, mode, side, market, placing, balances: listed, payUnit, iconUrl, launchId }: Readonly<{
   id: string;
   mode: OrderMode;
   side: OrderSide;
@@ -427,6 +485,7 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   payUnit: ReactNode;
   /** The traded coin's own logo, beside its amounts. */
   iconUrl: string | null;
+  launchId?: string;
 }>): ComponentProps<typeof OrderTicket> {
   const [typed, setTyped] = useState("");
   const [last, setPhase] = useState<Phase>(IDLE);
@@ -446,8 +505,9 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
     form.asPressed();
   };
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
-  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed });
-  const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
+  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed, launchId });
+  const { question, checking, mayLand, stopped, press } = useOrderQuestion({ mode, side, market, typed, form, pay, phase, submit: (agreed) => void submit(agreed) });
+  const action = useOrderAction(question ?? actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol) ?? checking, press);
   const signing = phase.kind === "signing";
   const refused = action.block?.field === "amount" && action.block.wrong === true;
   return {
@@ -458,13 +518,57 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
     facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(mode, market, form, pay)],
-    failure: phase.kind === "failed" && !phase.declined ? phase.message : null,
-    cancelled: phase.kind === "failed" && phase.declined ? phase.message : null,
+    ...ticketSays(phase, stopped, mayLand),
     action,
   };
 }
 
+/** What came of the last press, a problem or not, else that the last trade may still go through. */
+function ticketSays(phase: Phase, stopped: boolean, mayLand: string | null): Readonly<{ failure: string | null; cancelled: string | null }> {
+  if (phase.kind !== "failed" || (phase.brings !== undefined && !stopped)) return { failure: null, cancelled: phase.kind === "signing" ? null : mayLand };
+  const asks = phase.declined || phase.brings !== undefined;
+  return asks ? { failure: null, cancelled: phase.message } : { failure: phase.message, cancelled: null };
+}
+
 type OrderForm = ReturnType<typeof useOrderForm>;
+
+/**
+ * What Market asks too (`useTradeQuestions`): while the wallet's last trade or order of the coin may still go through, the
+ * first press only asks. A swap before the order may bring no less than the press showed: `floor`, or `brings` once the
+ * form said what it is now.
+ */
+function useOrderQuestion({ mode, side, market, typed, form, pay, phase, submit }: Readonly<{
+  mode: OrderMode; side: OrderSide; market: OrderMarket; typed: string; form: OrderForm; pay: PayCoin; phase: Phase; submit: (agreed: Agreed) => void;
+}>) {
+  const terms = [mode, pay.type, typed, JSON.stringify([form.limit, form.dca])];
+  const brings = phase.kind === "failed" ? phase.brings : undefined;
+  const floor = form.funds.swapping ? swapFloor(form.limitDraft.amount, pay, market, form.funds.feeBps) : null;
+  const queries = useAppQueryClient();
+  const refreshOrders = useRefreshOrders();
+  const captureViewer = useCaptureViewerScope();
+  const address = useActiveWallet().wallet?.address ?? null;
+  const last = useOpenTrade({
+    coin: market.coinType, wallet: { address }, here: true,
+    look: (owner) => lookForOpenTrades({ coin: market.coinType, address: owner }, (digest) => readTradeSettlement(createMainnetClient(), digest), captureViewer(), () => {}),
+    onOver: () => {
+      if (address) void refreshOrders(address);
+      void invalidateAfter(queries, { kind: "balances" });
+    },
+  });
+  const { question, stopped, press } = useTradeQuestions({ last, side, terms: [address, market.coinType, ...terms], fee: undefined, forgetFee() {}, changed: brings !== undefined });
+  const less = stopped ? brings : undefined;
+  return {
+    /** The swap brings less, and that is still about the order on screen. */
+    stopped,
+    question: question ?? (less === undefined ? null : `Price changed. Confirm ${side}`),
+    checking: last?.now === "checking" ? checkingLast(last.side) : null,
+    mayLand: last?.now === "unsure" ? lastMayLand(openSide(last, side)) : null,
+    press: () => {
+      const agreed = press(less === undefined ? floor ?? undefined : leastAgreed(less));
+      if (agreed) submit(agreed);
+    },
+  };
+}
 
 const suiFigure = (atoms: bigint) => Number(atoms) / 1e9;
 
@@ -695,8 +799,11 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 }
 
 /** `swapped`: the swap that pays for the order already landed, so something was sent. */
-function orderFailure(error: unknown, swapped: boolean): string {
+function orderFailure(error: unknown, swapped: boolean, market: OrderMarket): string {
+  if (error instanceof PaySwapLessError) return `The swap now brings about ${balanceFigure(error.brings, market.quoteDecimals)}\u00a0${market.quoteSymbol}. Nothing was sent. Press again to go on.`;
   if (error instanceof OrderUncertainError || error instanceof OrderSignError || error instanceof PaySwapError) return error.message;
+  if (error instanceof NotSent) return swapped ? `The swap went through, but the order was not placed. ${error.message}` : error.message;
+  if (error instanceof OrderLeftError) return swapped ? "The swap went through. The order was closed before it was placed." : error.message;
   const declined = error instanceof WalletDeclinedError;
   if (swapped) return declined ? "The swap went through. You declined the order." : "The swap went through, but the order was not placed.";
   if (declined) return error.message;

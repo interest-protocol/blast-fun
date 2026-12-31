@@ -7,7 +7,6 @@ import { toast as sonner } from "sonner";
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 
 import { installTestDom, isOff, setInputValue, recordAnimations, testEvent, waitFor, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
-import type { ProfileEditField } from "./edit-profile.ts";
 import type { ProfileEditDraft } from "./EditProfileSheet";
 
 /**
@@ -19,7 +18,7 @@ import type { ProfileEditDraft } from "./EditProfileSheet";
  * and still stage their change for the save.
  */
 
-const { document, window } = installTestDom();
+const { document } = installTestDom();
 const motion = recordAnimations();
 // React decides at load whether the browser has `input` events (`'oninput' in document`); this one does.
 Object.defineProperty(document, "oninput", { value: null, writable: true, configurable: true });
@@ -35,7 +34,7 @@ const EDIT: SocialProfileEdit = { display_name: "Kai Moreno", picture: "upload",
 
 type Calls = { saves: ProfileEditDraft[]; closes: number };
 
-async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, field?: ProfileEditField, onReload?: () => void, more: Partial<ComponentProps<typeof EditSheetView>> = {}): Promise<Calls> {
+async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, onReload?: () => void, more: Partial<ComponentProps<typeof EditSheetView>> = {}): Promise<Calls> {
   const calls: Calls = { saves: [], closes: 0 };
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -47,7 +46,6 @@ async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, a
         <EditSheetView
           avatarUrl={avatarUrl}
           callsign="kaimoreno"
-          field={field}
           initial={initial}
           loadError={loadError}
           onClose={() => void calls.closes++}
@@ -216,16 +214,12 @@ test("the bio field explains its limit and an empty draft clears a saved bio", a
 });
 
 test("the links take a name or a pasted address, send only what changed, and say which one no site would open", async (t) => {
-  const shown: unknown[] = [];
-  t.mock.method(window.HTMLElement.prototype, "scrollIntoView", function (this: HTMLElement) { shown.push(this.id); });
-  const calls = await mount(t, { ...EDIT, links: { telegram: "kai_old", pump: "pump.fun", fomo: "kai" } }, null, undefined, undefined, undefined, "links");
+  const calls = await mount(t, { ...EDIT, links: { telegram: "kai_old", pump: "pump.fun", fomo: "kai" } }, null);
   const field = (kind: string) => sheet().querySelector<HTMLInputElement>("#edit-profile-" + kind)!;
   const type = (kind: string, value: string) => act(async () => {
     setInputValue(field(kind), value);
     field(kind).dispatchEvent(testEvent("input", { bubbles: true }));
   });
-  assert.equal(document.activeElement, field("telegram"), "Add links opens the sheet on the first link");
-  assert.deepEqual(shown, ["edit-profile-telegram"], "and brings it into view");
   assert.equal(field("fomo").value, "kai");
   assert.equal(field("pump").getAttribute("aria-invalid"), null, "a saved name that reads like an address is left alone");
 
@@ -358,7 +352,7 @@ test("a handle refused at Save is checked again, so its field no longer says Ava
 
 for (const display_name of [null, "Kai   Moreno"]) {
   test(`a name left alone (${display_name}) neither blocks a save nor goes with it`, async (t) => {
-    const calls = await mount(t, { ...EDIT, display_name }, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
+    const calls = await mount(t, { ...EDIT, display_name }, null, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
     await click(hideX());
     await click(save());
     assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, hideX: true }]);
@@ -375,7 +369,7 @@ test("double spaces in a saved name can be taken out", async (t) => {
 const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]');
 
 test("Hide my X is saved with the rest, and turning it back leaves nothing to save", async (t) => {
-  const calls = await mount(t, { ...EDIT, hide_x: false }, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
+  const calls = await mount(t, { ...EDIT, hide_x: false }, null, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
   assert.equal(hideX()!.getAttribute("aria-label"), "Hide my X, @kai_x");
   assert.equal(hideX()!.getAttribute("aria-checked"), "false");
   await click(hideX());
@@ -392,7 +386,7 @@ test("an account without X has nothing to hide", async (t) => {
 });
 
 test("while its read loads, the sheet holds every row's place", async (t) => {
-  await mount(t, null, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x", coverUrl: null });
+  await mount(t, null, null, undefined, undefined, undefined, undefined, { xHandle: "kai_x", coverUrl: null });
   assert.ok(isOff(buttonNamed("Add cover")!));
   assert.ok(sheet().querySelector("#blast-callsign"));
   assert.ok(isOff(hideX()!));
@@ -408,7 +402,7 @@ test("a failed profile read shows its diagnostic without enabling a save", async
 
 test("a profile that did not load is read again from the button", async (t) => {
   let reads = 0;
-  await mount(t, null, null, undefined, "Your profile could not load.", undefined, undefined, () => void reads++);
+  await mount(t, null, null, undefined, "Your profile could not load.", undefined, () => void reads++);
   blockedBy("Your profile didn’t load. Try again");
   await click(main());
   assert.equal(reads, 1);

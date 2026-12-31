@@ -4,8 +4,9 @@
  * portfolio drawer.
  * A module store, so an opener needs no provider: `openWallet` from anywhere, `useWalletSheetOpen` for `aria-expanded`.
  */
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
+import { rememberListOrigin, type Position } from "#web/components/blast-ui/list-restoration.ts";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import type { WalletPage } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 
@@ -17,13 +18,17 @@ export type WalletView = MoneyView | WalletPage;
 /** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
 export type WalletPlace = "sheet" | "drawer";
 
-type WalletState = Readonly<{ view: WalletView; place: WalletPlace }>;
+type WalletState = Readonly<{ view: WalletView; place: WalletPlace; returnPosition?: Position }>;
 
 let state: WalletState = { view: null, place: "sheet" };
 const listeners = new Set<() => void>();
 
 function set(next: WalletState) {
-  if (next.view === state.view && next.place === state.place) return;
+  if (next.view === state.view && next.place === state.place && next.returnPosition === state.returnPosition) return;
+  // An explicit dismissal ends this visit. Forward leaves the marker on the previous entry for another Back.
+  if (state.returnPosition && !next.returnPosition && window.history.state?.blastWallet?.from === window.location.href) {
+    window.history.replaceState({ ...window.history.state, blastWallet: undefined }, "");
+  }
   state = next;
   for (const listener of listeners) listener();
 }
@@ -69,4 +74,32 @@ export function useWalletView(): WalletView {
 export function useWalletSheetOpen(): boolean {
   const { place, view } = useWallet();
   return place === "sheet" && view !== null;
+}
+
+/** Only the history entry behind a holding should reopen the sheet. No balance or account data goes into history. */
+export function openHolding(href: string | null, position?: Position) {
+  closeWallet("sheet");
+  if (href) {
+    rememberListOrigin(href, "wallet");
+    window.history.replaceState({ ...window.history.state, blastWallet: { from: window.location.href, position } }, "");
+  }
+}
+
+export function useWalletReturn(enabled: boolean) {
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const returnToWallet = () => {
+      const entry = window.history.state;
+      const saved = entry?.blastWallet;
+      if (saved?.from !== window.location.href || entry.blastOpening) {
+        if (state.returnPosition) closeWallet("sheet");
+        return;
+      }
+      set({ view: "wallet", place: "sheet", returnPosition: saved.position });
+    };
+    // The destination's signed-in phone header can mount after the router handles popstate.
+    returnToWallet();
+    window.addEventListener("popstate", returnToWallet, true);
+    return () => window.removeEventListener("popstate", returnToWallet, true);
+  }, [enabled]);
 }

@@ -98,7 +98,7 @@ export function refusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok
     case "dry_run_failed":
       return diagnosticMessage("This withdrawal would fail on Sui. Check the amount. Nothing was sent.", result);
     case "invalid_recipient":
-      return diagnosticMessage("Send to an address other than your Blast wallet.", result);
+      return diagnosticMessage("Send to a wallet other than your Blast wallet.", result);
     case "blast_wallet_missing":
     case "not_embedded_wallet":
       return diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", result);

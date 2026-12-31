@@ -26,7 +26,7 @@ import {
   type SocialWalletUnlinkSigner,
   type SocialWalletSwitched,
 } from "@blast/core/modules/social/contracts/wallets.ts";
-import { SOCIAL_WALLET_SESSION_TTL_MS } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
+import { SOCIAL_WALLET_PROOF_BODY_BYTES, SOCIAL_WALLET_SESSION_TTL_MS } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
 import {
   createWalletSession,
   createWalletSessionToken,
@@ -162,7 +162,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
     }),
     unlink: Object.freeze({
       DELETE: kit.route(spec(SOCIAL_WALLET_UNLINK_ROUTE), async (context) => {
-        const body = await readSocialJsonWithSchema(context.request, socialWalletUnlinkRequestSchema);
+        const body = await readSocialJsonWithSchema(context.request, socialWalletUnlinkRequestSchema, SOCIAL_WALLET_PROOF_BODY_BYTES);
         if (body.account_id !== context.account!.account_id) {
           throw new SocialRouteError("wallet_unlink_changed");
         }
@@ -246,7 +246,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
     }),
     link: Object.freeze({
       POST: kit.route(spec(SOCIAL_WALLET_LINK_ROUTE), async (context) => {
-        const body = await readSocialJsonWithSchema(context.request, socialWalletLinkRequestSchema);
+        const body = await readSocialJsonWithSchema(context.request, socialWalletLinkRequestSchema, SOCIAL_WALLET_PROOF_BODY_BYTES);
         const { challenge_id: challengeId, message, signature, wallet: kind = "external", wallet_app: walletApp } = body;
         const address = addressOf(body.address);
         const accountId = context.account!.account_id;

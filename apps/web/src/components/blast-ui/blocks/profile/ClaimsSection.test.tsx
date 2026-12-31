@@ -43,13 +43,13 @@ test("a read that failed is never a zero: the line, and that row, say it was not
 test("a claim that was found counts even when another read failed", async () => {
   assert.equal(claimCount(2, false), 2);
   const container = await render({ presale: claimCount(2, false), fees: "unknown" });
-  assert.match(container.querySelector('[aria-live="polite"]')!.textContent!, /2 ready to claim/);
+  assert.match(container.querySelector('[aria-live="polite"]')!.textContent!, /2 ready so far/);
   assert.match(container.textContent!, /feesNot checked/);
 });
 
 test("a known claim remains visible while other sections are pending", async () => {
   const container = await render({ presale: 1, fees: undefined });
-  assert.match(container.textContent!, /1 ready to claim/);
+  assert.match(container.textContent!, /1 ready so far/);
 });
 
 test("with nothing to claim, the top line says it once and each row only shows its 0", async () => {

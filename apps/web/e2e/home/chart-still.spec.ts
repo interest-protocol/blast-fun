@@ -324,6 +324,8 @@ test("a drawing tool in hand takes a click on a mark, and the marks take theirs 
   await page.getByRole("menuitem", { name: /measure/i }).first().click();
   await page.locator("[data-kline-plot] [data-drawing]").first().waitFor();
   assert.equal(await pressable(), 0);
+  // While the menu fades it still has the keyboard, and Escape is its own.
+  await page.getByRole("menu", { includeHidden: true }).waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   await page.locator("[data-kline-plot] [data-drawing]").first().waitFor({ state: "detached" });
   assert.equal(await pressable(), before);

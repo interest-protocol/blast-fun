@@ -32,6 +32,8 @@ import {
   claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, newRows, personWeek, roleOf, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
   type SignalFace, type SignalFacts, type SignalItem, type SignalKind, type SignalRow, type ToDo, type YouPlace,
 } from "./signals-model.ts";
+import { useUnlocksShown } from "#web/components/vesting/unlocks-shown.ts";
+import { UNLOCK_KEY } from "./claims-to-do.ts";
 import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./SignalsView.tsx";
 import { claimView, claimWord, useClaimsToDo } from "./use-claims-to-do.ts";
 import { NO_WALLET, useOwnSignals } from "./use-own-signals.ts";
@@ -292,7 +294,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
       case "claim": {
         const view = claimView(claims, press.target);
         const word = claimWord(view);
-        return <DoButton claim busy={view.state === "claiming"} done={word === "Claimed" || word === "Sent"} label={word} name={say(word)} onPress={() => claims.run(press.target)} />;
+        return <DoButton busy={view.state === "claiming"} done={word === "Claimed" || word === "Sent"} label={word} name={say(word)} onPress={() => claims.run(press.target)} />;
       }
       case "wallet": return <DoButton label="Set up" name="Set up your wallet to claim" onPress={() => { run("openFund"); }} />;
       case "open": return <DoButton href={href} label="View" name={say("View claim")} />;
@@ -310,6 +312,13 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
     return buy ? <Bolt buy={buy} href={row.href} store={store} symbol={row.mark.symbol} tap={tap} /> : null;
   };
   return { act, bolt };
+}
+
+/** The unlocks this page names by itself: Do now stands on All and over You. Null while nobody knows yet. */
+function unlocksListed(mode: SignalsViewProps["mode"], kind: SignalKind, todo: readonly ToDo[]): string[] | null {
+  if (mode === "loading") return null;
+  if (mode !== "ready" || (kind !== "all" && kind !== "you")) return [];
+  return todo.flatMap(({ key }) => key.startsWith(UNLOCK_KEY) ? [key.slice(UNLOCK_KEY.length)] : []);
 }
 
 /** The page the bell opens, with its data. A sign-out or a switch of account starts it again. */
@@ -348,6 +357,8 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
 
   const { act, bolt } = useRowActions({ claims, market, now });
+  const mode = pageMode(viewer, { status, account }, pages.status, opened !== null);
+  useUnlocksShown(unlocksListed(mode, kind, todo));
 
   return <>
     <SignalsView
@@ -357,7 +368,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       hasOlder={pages.cursor !== null}
       kind={kind}
       message={pages.message}
-      mode={pageMode(viewer, { status, account }, pages.status, opened !== null)}
+      mode={mode}
       now={now}
       older={next}
       onKind={next => choose({ kind: next })}

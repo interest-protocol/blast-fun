@@ -18,7 +18,7 @@
   opacity: 1;
   visibility: visible;
   transition:
-    opacity 0.18s cubic-bezier(0.23, 1, 0.32, 1),
+    opacity var(--t2) cubic-bezier(0.23, 1, 0.32, 1),
     visibility 0s;
 }
 

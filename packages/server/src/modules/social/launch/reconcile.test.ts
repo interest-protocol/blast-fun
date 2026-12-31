@@ -126,7 +126,7 @@ test("worker replacement requires the missing transaction and its retention wind
   const terms = { worker: signer.toSuiAddress(), fee_mist: "10000000" };
   const headers = { "x-sui-chain-id": validity.chain, "x-sui-epoch": "1335", "x-sui-lowest-available-checkpoint": "100" };
   const missing = { oneofKind: "error", error: { code: 5 } };
-  function publisher(readHeaders: Record<string, string>, result: object = missing) {
+  function publisher(readHeaders: Record<string, string>, result: object = missing, epochChain = validity.chain) {
     const client = {
       ledgerService: {
         batchGetTransactions: ({ digests }: { digests: string[] }) => {
@@ -136,7 +136,7 @@ test("worker replacement requires the missing transaction and its retention wind
             response: Promise.resolve({ transactions: [{ result }] }),
           };
         },
-        getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: 200n } } }),
+        getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: 200n } }, headers: { "x-sui-chain-id": epochChain } }),
       },
     } as unknown as SuiGrpcClient;
     return createPostQuantumPublisher(client, signer, terms);
@@ -148,6 +148,7 @@ test("worker replacement requires the missing transaction and its retention wind
   assert.equal(await publisher({ ...headers, "x-sui-epoch": "1333" }).expiredWithoutExecution(executable, signal), false);
   assert.equal(await publisher({ ...headers, "x-sui-chain-id": OTHER }).expiredWithoutExecution(executable, signal), false);
   assert.equal(await publisher(headers, { oneofKind: "transaction" }).expiredWithoutExecution(executable, signal), false);
+  assert.equal(await publisher(headers, missing, OTHER).expiredWithoutExecution(executable, signal), false, "another chain's epoch says nothing about this window");
 });
 
 test("a fence keeps what proves bytes dead, and nothing that could sign them", async () => {

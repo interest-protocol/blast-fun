@@ -7,6 +7,11 @@ export function logBackendListening(role: "api" | "hints"): void {
   info("backend.listening", { role });
 }
 
+/** Only the number: a node's address may carry a provider's key. */
+export function logSignatureNodes(count: number): void {
+  info("backend.signature_nodes", { count });
+}
+
 /** One line a minute per hints process: the live socket count against its configured cap. */
 export function logLiveSockets(fields: {
   sockets: number;

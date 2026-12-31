@@ -104,7 +104,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
     signIn,
     switchingWallet,
   };
-  if (home) return <DesktopHeader {...header} money={extras.money} />;
+  if (home) return <DesktopHeader {...header} money={extras.money} signInLeads />;
   const ready = header.accountState === "signed-in" && !switchingWallet && !accountFailure;
   if (live && ready && !extras.money) return <ShellMoney header={header} trading={trading} />;
   return <>

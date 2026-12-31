@@ -16,6 +16,7 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
+import { viewerLeft } from "./viewer-left.ts";
 import { ViewerStateProvider } from "./ViewerState";
 import { viewerSession } from "./viewer-session";
 
@@ -130,6 +131,7 @@ function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionI
     const principalChanged = before.sessionIdentity !== undefined && sessionIdentity !== undefined && before.sessionIdentity !== sessionIdentity;
     if (before.signedIn !== signedIn || switched || principalChanged) generation.current += 1;
     if (signedOut || switched || principalChanged) {
+      viewerLeft();
       // The first confirmed Privy principal can already have its own account query.
       const keepAccount = !signedOut && !switched && before.sessionIdentity === "" &&
         signedIn && viewerSession({ sessionIdentity }) === "privy";

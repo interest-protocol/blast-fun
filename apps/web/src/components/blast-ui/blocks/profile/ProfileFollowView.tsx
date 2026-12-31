@@ -49,9 +49,11 @@ export function ProfileFollowView({
   readFailed?: boolean;
   onRetryRead?: () => void;
 }>) {
+  // In a list Follow stands on every row, so only the page's own is filled.
+  const unfollowed = size === "lg" ? "primary" : "default";
   if (signInHref !== null) {
     return (
-      <KitButtonLink className={styles.follow} data-gated="sign-in" data-main="" href={signInHref} onClick={onSignIn} prefetch={false} size={size} variant="primary">
+      <KitButtonLink className={styles.follow} data-gated="sign-in" data-main="" href={signInHref} onClick={onSignIn} prefetch={false} size={size} variant={unfollowed}>
         Follow<span className="sr"> @{callsign}</span>
       </KitButtonLink>
     );
@@ -68,7 +70,7 @@ export function ProfileFollowView({
         data-state={on ? "following" : "not-following"}
         onClick={onToggle}
         size={size}
-        variant={on ? "line" : "primary"}
+        variant={on ? "line" : unfollowed}
       >
         {undo ? "Undo" : on ? (
           <>

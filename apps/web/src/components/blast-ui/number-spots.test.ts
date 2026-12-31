@@ -15,9 +15,13 @@ import test from "node:test";
  *   change nothing.
  * - **roll** — `roll(el, text, up)`: the whole figure slides out and the new one
  *   in (±100 %, opacity, 280 ms `cubic-bezier(.16,1,.3,1)`). The app draws the
- *   same keyframes in CSS. NumberFlow is not used: it spins only the digits that
+ *   same keyframes in CSS. NumberFlow is not used for it: it spins only the digits that
  *   changed under a gradient mask, and cannot draw the rocket's empty zero, so it
  *   would not be the gate's roll (OA-28 M3's deviation from OA-30's wording).
+ *
+ * One figure a page is about turns its digits with NumberFlow, by Jose's decision of 2026-12-28 that replaced the
+ * instant rule for it: the coin page's market cap and price, and the wallet's total, all through `RollingFigure`.
+ * Lists, counts and the spots below keep changing at once.
  *
  * Everything else the gate writes with `textContent`/`innerHTML` at once:
  * **static**. This table is the record; the tests below hold each component to
@@ -136,4 +140,17 @@ test("no hand-built number tween is left: no rAF loop eases a figure and the old
     if (/use-tweened-number|useTweenedNumber|RevealedAmount|tweenFigures/.test(source)) offenders.push(`${file}: an old tween`);
   }
   assert.deepEqual(offenders, []);
+});
+
+test("NumberFlow has one door, and only the figures a page is about go through it", () => {
+  const files = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.(test|example|example\.client)\.tsx?$/.test(file) && !/\.gen\.ts$/.test(file))
+    .map((file) => `src/${file}`);
+  const using = (pattern: RegExp) => files.filter((file) => pattern.test(read(file))).sort();
+  assert.deepEqual(using(/from "@?number-flow/), ["src/components/blast-ui/RollingFigure.tsx"]);
+  assert.deepEqual(using(/import \{[^}]*Rolling(Figure|Total)[^}]*\} from/), [
+    "src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx",
+    "src/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx",
+    "src/components/social/bonding/CoinHeaderParts.tsx",
+  ]);
 });

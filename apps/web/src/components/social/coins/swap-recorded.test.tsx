@@ -48,7 +48,7 @@ test("R3-33-AC-1: 0.1 SUI → BEE, every figure on screen is the recorded respon
   assert.deepEqual([facts.slippage, facts.network], ["0.5%", "Paid by Blast"]);
   assert.equal(typeof facts.route === "string" ? facts.route : facts.route?.label, "SUI → BEE · Cetus");
   assert.equal(amtExact({ n: BigInt(embedded.min_out!), scale: 9 }), "330,341,965");
-  const cta = swapCta({ signedIn: true, inCoin: SUI, outCoin: RECORDED_BEE, atoms: 100_000_000n, snapshot, nowMs: embedded.quoted_at_ms, busy: false, failed: false });
+  const cta = swapCta({ signedIn: true, inCoin: SUI, outCoin: RECORDED_BEE, atoms: 100_000_000n, snapshot, nowMs: embedded.quoted_at_ms, busy: false });
   assert.deepEqual(cta, { label: "Swap", enabled: true, action: "trade", busy: false });
   // No float anywhere: the amount the screen writes is the atoms' own digits.
   assert.equal(Math.floor(atomsValue(embedded.amount_out!, 9)!).toLocaleString("en-US"), "332,001,975");
@@ -62,7 +62,7 @@ test("R3-33-AC-7: the same route for a wallet session reads `Paid by Blast` (own
   const snapshot = answered(visitor, SUI, RECORDED_BEE);
   assert.equal(swapPanels({ inCoin: SUI, outCoin: RECORDED_BEE, snapshot, hidden: false }).out.text, "332,001,975", "a visitor sees the price");
   assert.equal(coinQuoteFacts({ inCoin: SUI, outCoin: RECORDED_BEE, quote: visitor, walletFee: "sponsored" }).impact, null, "no dry run, no impact (OA-29 no_dry_run)");
-  assert.equal(swapCta({ signedIn: true, inCoin: SUI, outCoin: RECORDED_BEE, atoms: 100_000_000n, snapshot, nowMs: visitor.quoted_at_ms, busy: false, failed: false }).label, "Sign in");
+  assert.equal(swapCta({ signedIn: true, inCoin: SUI, outCoin: RECORDED_BEE, atoms: 100_000_000n, snapshot, nowMs: visitor.quoted_at_ms, busy: false }).label, "Sign in");
 });
 
 test("R3-33-AC-5: a pair no pool reaches shows the quote's unavailable line, no number, and the button off", async () => {
@@ -72,7 +72,7 @@ test("R3-33-AC-5: a pair no pool reaches shows the quote's unavailable line, no 
   const snapshot = answered(noRoute, SUI, aye);
   assert.deepEqual(swapPanels({ inCoin: SUI, outCoin: aye, snapshot, hidden: false }).out, { text: "—", muted: true, pending: false });
   assert.equal(coinQuoteFacts({ inCoin: SUI, outCoin: aye, quote: noRoute, walletFee: "sponsored" }).minimum, null);
-  assert.deepEqual(swapCta({ signedIn: true, inCoin: SUI, outCoin: aye, atoms: 100_000_000n, snapshot, nowMs: 0, busy: false, failed: false }), {
+  assert.deepEqual(swapCta({ signedIn: true, inCoin: SUI, outCoin: aye, atoms: 100_000_000n, snapshot, nowMs: 0, busy: false }), {
     label: "Swap", enabled: false, action: null, busy: false, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" },
   });
   // The recorded three-leg route keeps its own string.

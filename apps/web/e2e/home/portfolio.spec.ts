@@ -17,7 +17,7 @@ import { listedType } from "../../../../packages/core/test/fixtures/modules/soci
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { Locator, Page, Request } from "playwright-core";
 
-import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
+import { aggregatorDown, COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const totalButton = (page: Page) => page.locator('[data-header-balance="ready"]');
@@ -161,7 +161,8 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   const slot = await loadingCash.evaluate(el => el.getBoundingClientRect().toJSON());
   assert.equal(await dock.getByRole("button", { name: /Open portfolio/ }).count(), 0);
   assert.equal(pending.length, 2);
-  assert.equal(await money.locator("button, a, [tabindex]").count(), 0);
+  // Launch needs no wallet, so it already works there.
+  assert.equal(await money.locator("button, a, [tabindex]").and(page.locator(":not([data-header-launch])")).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
   assert.equal(await balance.count(), 1);
@@ -187,7 +188,7 @@ test("desktop: wallet actions wait for a verified wallet identity", async (t) =>
   }
   await page.keyboard.press("p");
   await sheet(page).getByRole("button", { name: "Deposit", exact: true }).click();
-  await sheet(page).getByRole("button", { name: "Copy your Sui address" }).click();
+  await sheet(page).getByRole("button", { name: "Copy address" }).click();
   await sheet(page).getByRole("button", { name: "Address copied" }).waitFor();
   assert.equal(await home.readClipboard(), home.wallet.address);
 });
@@ -266,7 +267,7 @@ test("desktop: wallet without holdings shows the empty state", async (t) => {
   await balance.click();
   await sheet(home.page).locator(".pf-list").getByText("No coins yet", { exact: true }).waitFor({ timeout: 10_000 });
   await sheet(home.page).getByRole("button", { name: "Deposit", exact: true }).click();
-  await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await sheet(home.page).getByRole("button", { name: "Copy address" }).waitFor();
 });
 
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
@@ -328,7 +329,7 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.getByRole("button", { name: "Account", exact: true }).waitFor();
   assert.equal(await page.locator("button[data-header-wallet]:visible").count(), 0);
   await unavailable.click();
-  await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await page.locator("#wal-sheet").getByRole("button", { name: "Copy address" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#wal-sheet").waitFor({ state: "hidden" });
   await openQuickBuySettings(page);
@@ -356,8 +357,36 @@ test("desktop: each holding shows its value, what went in and its gain", async (
   }
 });
 
+for (const [symbol, type] of [["SUI", SUI_COIN_TYPE], ["USDC", USDC_COIN_TYPE]] as const) {
+  test(`desktop: ${symbol} opens its own page beside Swap`, async (t) => {
+    const { page, wallet } = await openHome(t, { frame: "desktop", signedIn: true });
+    await aggregatorDown(page);
+    await openSheet(page);
+    const row = holding(page, symbol);
+    await row.getByRole("button", { name: `Swap ${symbol}`, exact: true }).waitFor();
+    await row.getByRole("link").click();
+    await page.waitForURL(url => decodeURIComponent(url.pathname) === `/coin/${type}`);
+    assert.equal(wallet.requests().length, 0);
+  });
+
+  test(`phone: ${symbol} opens its own page and Back refocuses the balance`, async (t) => {
+    const { page, wallet } = await openHome(t, { frame: "phone", signedIn: true });
+    await aggregatorDown(page);
+    await page.locator("header .mp").tap();
+    const row = page.locator("#wl-sheet .wl-bal").filter({ has: page.getByText(symbol, { exact: true }) });
+    await row.locator(".wl-val").tap();
+    await page.waitForURL(url => decodeURIComponent(url.pathname) === `/coin/${type}`);
+    await page.locator("#wl-sheet").waitFor({ state: "hidden" });
+    await page.goBack();
+    await row.waitFor();
+    await assertEventually(() => row.evaluate(el => el === document.activeElement), "cash balance focus");
+    assert.equal(wallet.requests().length, 0);
+  });
+}
+
 test("desktop: tapping a holding opens its coin page", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await aggregatorDown(home.page);
   await openSheet(home.page);
   await holding(home.page, "SNOW").locator("a.pf-c").click({ timeout: 10_000 });
   await home.page.waitForURL((url) => decodeURIComponent(url.pathname).includes(COINS.SNOW!.coinType), { timeout: 15_000 });
@@ -985,6 +1014,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
+  await aggregatorDown(home.page);
   await home.page.setViewportSize({ width: 320, height: 844 });
   await home.page.locator("header[data-shell-topbar] .mp-d").waitFor();
   assert.equal(await home.page.locator("header [data-header-wallet]:visible").count(), 0);
@@ -1020,10 +1050,60 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
-  assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);
+  // The turning digits are a picture in a shadow root; the total is the text a screen reader gets.
+  assert.match(await wallet.locator(".wl-v").evaluate((total) => total.textContent!), /^\$[\d,]+\.\d\d$/);
   assert.deepEqual((await wallet.locator(".wl-sym").allInnerTexts()).slice(0, 2), ["SUI", "USDC"]);
   assert.match(await wallet.locator(".wl-tot").innerText(), /% 24h/);
   assert.equal(await wallet.getByRole("link", { name: "Portfolio", exact: true }).count(), 0);
+});
+
+test("phone: a holding opens its own coin and Back restores the wallet at that row", async (t) => {
+  const { page, wallet } = await openHome(t, { frame: "phone", signedIn: true });
+  await aggregatorDown(page);
+  await page.setViewportSize({ width: 404, height: 617 });
+  const sheet = page.locator("#wl-sheet");
+  const list = sheet.locator(".wl-bals");
+  const snow = sheet.locator(".wl-bal").filter({ hasText: "SNOW" });
+  await page.locator("header .mp").click();
+  await snow.waitFor();
+  assert.equal(await snow.getAttribute("href"), `/coin/${encodeURIComponent(COINS.SNOW!.coinType)}`);
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  // Playwright may scroll the row past the vesting notice before touching it.
+  // Back should return to the position the trader saw at the instant of the tap.
+  const [top] = await Promise.all([
+    list.evaluate(el => new Promise<number>(resolve => {
+      el.addEventListener("pointerdown", () => resolve(el.scrollTop), { once: true });
+    })),
+    snow.locator(".wl-val").tap(),
+  ]);
+  assert.ok(top > 0);
+  for (const via of ["tap", "forward", "keyboard"]) {
+    if (via === "forward") await page.goForward();
+    if (via === "keyboard") await snow.press("Enter");
+    await page.waitForURL(url => decodeURIComponent(url.pathname) === `/coin/${COINS.SNOW!.coinType}`);
+    await sheet.waitFor({ state: "hidden" });
+    const dock = page.locator("[data-coin-trade-dock]");
+    await dock.getByRole("button", { name: "Buy", exact: true }).waitFor();
+    await dock.getByRole("button", { name: "Sell", exact: true }).waitFor();
+    if (via === "keyboard") {
+      const entry = await page.evaluate(() => window.history.length);
+      await page.locator("header .mp").tap();
+      await snow.tap();
+      await sheet.waitFor({ state: "hidden" });
+      assert.equal(await page.evaluate(() => window.history.length), entry, "already on this coin");
+      await page.getByRole("link", { name: "Back to Wallet", exact: true }).click();
+    } else await page.goBack();
+    await snow.waitFor();
+    await assertEventually(() => snow.evaluate(el => el === document.activeElement), "holding focus");
+    assert.ok(Math.abs((await list.evaluate(el => el.scrollTop)) - top) <= 1);
+  }
+  assert.equal(wallet.requests().length, 0);
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  await page.goForward();
+  await page.goBack();
+  await page.locator("header .mp").waitFor();
+  assert.equal(await sheet.isVisible(), false, "closing the wallet clears the return");
 });
 
 test("phone: the wallet total moves on a stub tick", async (t) => {

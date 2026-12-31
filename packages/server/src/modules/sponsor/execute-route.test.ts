@@ -20,6 +20,7 @@ import {
 import {
   executeHarness,
   executeRequest,
+  fakeClock,
   NET_GAS_USED,
   poolEffects,
   reservedRow,
@@ -151,20 +152,38 @@ test("a retired reservation cannot submit, but an already executed reservation r
   const guarded = executeHarness({
     async authorizeSubmission(row) {
       authorizations++;
-      if (row.deploymentFingerprint !== fingerprint)
-        throw new PresaleRouteError("reservation_expired");
+      return row.deploymentFingerprint === fingerprint;
     },
   });
-  guarded.executions.rows.push(reservation);
+  guarded.executions.rows.push({ ...reservation });
   const execute = () => guarded.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
   await assertError(await execute(), "reservation_expired");
   assert.equal(guarded.pool.state.submissions.length, 0);
-  assert.equal(guarded.executions.rows[0]?.state, "reserved");
+  assert.equal(guarded.executions.rows[0]?.state, "expired", "no process, of any version, can send it any more");
   guarded.executions.rows[0] = { ...reservation, deploymentFingerprint: fingerprint };
   await successBody(await execute());
   await successBody(await execute());
   assert.equal(guarded.pool.state.submissions.length, 1);
   assert.equal(authorizations, 2);
+});
+
+test("a refusal that another request got ahead of never says expired: the row's own state answers", async () => {
+  const { reservation, signature } = await signedReservation();
+  for (const [state, code] of [["submitted", "execution_unconfirmed"], ["reserved", "service_unavailable"]] as const) {
+    for (const late of [false, true]) {
+      const h = executeHarness({ authorizeSubmission: async () => false });
+      h.executions.rows.push({ ...reservation });
+      // The other request holds the row while this one ends it, and is still sending or could not reach Sui.
+      const ahead = async () => {
+        Object.assign(h.executions.rows[0]!, { state, submittedAt: state === "submitted" ? h.time.clock() : null });
+        return false;
+      };
+      Object.assign(h.executions.store, { revoke: ahead, expire: ahead });
+      if (late) h.time.advance(reservation.expiresAt.getTime() - h.time.clock().getTime());
+      await assertError(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()), code);
+      assert.equal(h.pool.state.submissions.length, 0);
+    }
+  }
 });
 
 test("T-018-AC-1: a signature from another key, over other bytes, or malformed is invalid_signature and submits nothing", async () => {
@@ -186,6 +205,7 @@ test("T-018-AC-1: a signature from another key, over other bytes, or malformed i
     assert.equal(h.executions.rows[0]?.state, "reserved", label);
   }
   assert.equal(h.consumed(), 0);
+  assert.deepEqual(h.failures, Array(4).fill("execute:invalid_signature:commit"), "each one is counted for the alert");
   // Review H2: a wrong signature never spends the platform's daily cap; each one is counted for this reservation.
   assert.equal(
     (h.limiter as MemoryLimiter).calls.filter(
@@ -237,6 +257,55 @@ test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unav
     0,
     "never counted toward the three wrong signatures",
   );
+  assert.deepEqual(h.failures, ["execute:signature_check_unavailable:commit"]);
+});
+
+test("each failed execution is counted for the alert, a success is not, and a failed count changes no answer", async () => {
+  for (const [mode, failures] of [
+    ["success", []],
+    ["failure", ["execute:failed_execution:trade"]],
+    ["pool_error", ["execute:unconfirmed:trade"]],
+  ] as const) {
+    const { h, reservation, signature } = await reserved({ mode }, { intent: "trade", presaleId: null });
+    await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+    assert.deepEqual(h.failures, failures, mode);
+  }
+  // An unconfirmed execution that later turns out to have failed was already counted.
+  const late = await reserved({}, { intent: "trade", presaleId: null, state: "unconfirmed" });
+  late.h.pool.state.chain.set(late.reservation.digest, { digest: late.reservation.digest, status: "failure", gasUsed: 1n });
+  await late.h.route(executeRequest(late.reservation.id, { user_signature: late.signature }), testClient());
+  assert.equal(late.h.executions.rows[0]?.state, "failed_execution");
+  assert.deepEqual(late.h.failures, []);
+  const h = executeHarness({
+    failures: { countRefusal: () => Promise.reject(new Error("database down")) },
+  });
+  const { reservation } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(
+    await h.route(
+      executeRequest(reservation.id, { user_signature: await signed(reservation.txBytes, otherKey) }), testClient()
+    ),
+    "invalid_signature",
+  );
+});
+
+test("a reservation that expires while the node checks its signature submits nothing and spends no budget", async () => {
+  const time = fakeClock();
+  const h = executeHarness({
+    async verifySignature() {
+      time.advance(10 * 60_000);
+      return true;
+    },
+  }, { time });
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(
+    await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()),
+    "reservation_expired",
+  );
+  assert.equal(h.pool.state.submissions.length, 0);
+  assert.equal(h.executions.rows[0]?.state, "expired");
+  assert.ok(!(h.limiter as MemoryLimiter).calls.includes("presale_sponsor_exec_global"));
 });
 
 test("review H2: the third wrong signature expires the reservation; the platform cap counts only a valid, unexpired one", async () => {
@@ -272,6 +341,7 @@ test("review H2: the third wrong signature expires the reservation; the platform
     "nothing reached the platform cap",
   );
 
+  assert.deepEqual(h.failures, ["execute:invalid_signature:commit"], "one reservation counts once for the alert");
   // Another reservation keeps its own count: two wrong signatures, then the right one executes and counts once.
   const second = await signedReservation();
   h.executions.rows.push(second.reservation);

@@ -1,6 +1,6 @@
 /* The board's inline values on Home's list. */
 [data-blast-ui] .list.list {
-  margin-top: 16px;
+  margin-top: .25rem;
 }
 
 [data-blast-ui] .flush.flush {
@@ -17,6 +17,11 @@
 .pager { flex: 1 0 auto; }
 .under { grid-column: 1 / -1; }
 .under:empty { display: none; }
+
+/* A coin still loading stands where PhoneCoinRow puts it: the same height, picture and edges. */
+[data-blast-ui] .rows :global(.k-sk-visual > .k-row) { min-height: var(--launch-height, 4rem); padding-inline: .25rem; gap: .5rem; }
+[data-blast-ui] .rows :global(.k-sk-tile) { width: 2.75rem; height: 2.75rem; margin-inline: .25rem 0; }
+[data-blast-ui] [data-density="focus"] .rows :global(.k-sk-tile) { width: 2.5rem; height: 2.5rem; margin-inline: .25rem; }
 
 /* Keep neighboring lanes swipeable without letting their rows set the pager height. */
 [data-blast-ui] .pager > [inert] {

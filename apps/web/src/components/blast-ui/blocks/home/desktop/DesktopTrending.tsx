@@ -279,7 +279,7 @@ const TrendingRow = memo(function TrendingRow({ row, liquidity, onQuickBuy, time
         {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
         {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
       </Figure>
-      <ChangeCell change={row.c1} className="tr-n" pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
+      <ChangeCell change={row.c1} className={clsx("tr-n", styles.leadChange)} pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
       <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
       <VolumeCell onQuickBuy={onQuickBuy} notable={notable?.volume} row={row} timeframe={timeframe} />
       <HoldersCell change={coin.holderChange} count={coin.holders} notable={notable?.holders} pending={pending} text={row.holders} />

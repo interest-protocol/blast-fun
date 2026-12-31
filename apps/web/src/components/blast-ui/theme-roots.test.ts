@@ -31,7 +31,7 @@ test("the primary action has one flat fill, stated once", () => {
     postcss.parse(read(path)).walkDecls((declaration) => {
       const selector = (declaration.parent as postcss.Rule).selector ?? "";
       if (declaration.prop === "--action-fill") fills.push(`${selector}: ${declaration.value}`);
-      if (/\.k-btn\.pri$|\.btn-primary$|\.k-sw::before$|\.tab-ln-c$/.test(selector) && declaration.prop === "background") {
+      if (/\.k-btn\.pri$|\.btn-primary$|\.k-sw::before$/.test(selector) && declaration.prop === "background") {
         assert.match(declaration.value, /^var\(--action-fill[,)]/, `${path} ${selector}`);
         assert.doesNotMatch(declaration.value, /gradient/, `${path} ${selector}`);
       }

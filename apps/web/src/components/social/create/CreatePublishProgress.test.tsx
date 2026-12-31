@@ -35,9 +35,9 @@ test("the signing sheet shows every step at its natural height: the whole sheet 
   // Paused, the scene scales under .8, so its words (tickers, the venue's name) hide; the venue keeps its mark.
   assert.match(css, /\.cr-launch\[data-paused="true"\] :is\(\.cr-launch-ticker, \.cr-launch-venue > span > span\) \{ display: none; \}/);
   const short = css.slice(css.indexOf("@media (max-height: 900px)"));
-  assert.match(short, /\.cr-launch:has\(> \.cr-launch-error\) \{ gap: 0\.625rem; \}/);
+  assert.match(short, /\.cr-launch:has\(> \.cr-launch-error\) \{ gap: 0\.5rem; \}/);
   assert.match(short, /\.cr-launch\[data-paused="true"\] :is\(\.cr-launch-registry, \.cr-launch-spark\) \{ display: none; \}/);
-  assert.match(css, /\.cr-sheet:has\(> \.cr-launch\) > \.cr-cta \{ position: sticky; bottom: 0; background: linear-gradient\(to bottom, transparent, var\(--card\) 1\.3125rem\); \}/);
+  assert.match(css, /\.cr-sheet:has\(> \.cr-launch\) > \.cr-cta \{ position: sticky; bottom: 0; background: linear-gradient\(to bottom, transparent, var\(--card\) 1\.5rem\); \}/);
 });
 
 test("creation advances only with real operations and never reports the future pool as created", () => {
