@@ -8,7 +8,7 @@ import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts"
 import type { Portfolio } from "./use-portfolio.tsx";
 
 const { document } = installTestDom();
-const { act, useLayoutEffect } = await import("react");
+const { act, useLayoutEffect, useReducer } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { environmentManager, timeoutManager } = await import("@tanstack/react-query");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -28,12 +28,13 @@ const walletAt = (checkpoint: string) => ({
   wallet_sync: { status: "ready", checkpoint, as_of_ms: 1 }, prices_as_of_ms: 1,
 }) satisfies SocialPortfolio;
 
-// The signed-in wallet comes from the sign-in provider, which a test does not have. Its summary is at checkpoint 9.
+// The signed-in wallet comes from the sign-in provider, which a test does not have. Its summary is at checkpoint 9 until `movedOn`.
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier !== "../use-trading-portfolio" || !context.parentURL?.endsWith("/use-portfolio.tsx")) return next(specifier, context);
     const stub = `const held = { accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: ${JSON.stringify(walletAt("9"))}, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() { globalThis.askedAgain?.(); } };
-      export const useHomeWalletPortfolio = () => held;
+      export const useHomeWalletPortfolio = () => globalThis.movedOn ?? held;
+      globalThis.moveOn = (portfolio) => { globalThis.movedOn = portfolio && { ...held, portfolio, summaryUpdatedAt: Date.now() }; };
       export const homeWallet = (address) => ({ address, label: "me" });`;
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
   },
@@ -70,13 +71,14 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   const quickBuys = createQuickBuys();
-  const seen: { portfolio?: Portfolio } = {};
+  const seen: { portfolio?: Portfolio; draw?: () => void } = {};
   const board = () => livePrice === undefined ? null : {
     board: { new: [{ coin_type: COIN }], graduating: [], graduated: [] }, nowMs: Date.now(), figuresOf: () => ({ priceUsd: livePrice, priceAtMs: Date.now(), priceUndated: false }),
   } as unknown as Parameters<typeof usePortfolio>[0]["board"];
   function Home() {
+    const [, draw] = useReducer((drawn: number) => drawn + 1, 0);
     const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: board(), balances: null, trading: true, rowTrades: true, filterPositions });
-    useLayoutEffect(() => { seen.portfolio = portfolio; });
+    useLayoutEffect(() => { Object.assign(seen, { portfolio, draw }); });
     return null;
   }
   await act(async () => root.render(withQueryClient(client, <ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Home /></ShellPortfolioProvider>)));
@@ -86,7 +88,13 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
       await act(async () => { t.mock.timers.tick(1_000); for (let turn = 0; turn < 20; turn += 1) await Promise.resolve(); });
     }
   };
-  return { reads, pass, seen };
+  /** The header hears of something newer in the wallet than any full read so far. */
+  const moveOn = async (checkpoint: string) => {
+    const { moveOn: tell } = globalThis as unknown as { moveOn: (wallet: SocialPortfolio | null) => void };
+    t.after(() => tell(null));
+    await act(async () => { tell(walletAt(checkpoint)); seen.draw!(); });
+  };
+  return { reads, pass, seen, moveOn };
 }
 
 const failed = (headers?: HeadersInit) => Response.json({ error: { code: "service_unavailable", message: "Try again." } }, { status: 503, headers });
@@ -185,4 +193,22 @@ test("a balance the wallet no longer confirms leaves its worth two minutes after
   up = true;
   await pass(60);
   assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "and an answer brings it back");
+});
+
+test("answers that are behind the wallet make its old balance no younger: the worth goes two minutes after the wallet moved on", async (t) => {
+  let checkpoint = "9";
+  const coin = { ...walletAt("9").coins[0], value_usd: "42.00", basis_usd: "50.00", pnl_usd: "-8.00", basis_complete: true };
+  const { pass, seen, reads, moveOn } = await home(t, () => Response.json({ ...walletAt(checkpoint), coins: [coin], prices_as_of_ms: START }), undefined, true, "10");
+  await pass(300);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "a quiet wallet keeps it");
+  const asked = reads.length;
+  await moveOn("10");
+  await pass(100);
+  assert.ok(reads.length > asked + 5, `it goes on asking: ${reads}`);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "a trade's own refresh takes nothing away");
+  await pass(25);
+  assert.deepEqual(seen.portfolio!.heldOf(COIN), { usd: 50, worth: "", gain: null });
+  checkpoint = "10";
+  await pass(10);
+  assert.equal(seen.portfolio!.heldOf(COIN).worth, "$50.00", "and an answer that caught up brings it back");
 });

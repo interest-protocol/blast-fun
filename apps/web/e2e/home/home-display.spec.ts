@@ -671,6 +671,24 @@ test("desktop: with the keyboard a column is changed, moved and removed, and the
   await focused("New");
   await press("Graduated", "Remove column");
   await focused("New");
+  await press("New", "Back to Blast’s columns");
+  await focused("New");
+});
+
+test("desktop: a column moved along the row comes into view, and the page stays where it is", async (t) => {
+  const { page, lanes, column } = await openColumns(t, { columns: SIX, top: false }, { width: 1470, height: 650 });
+  const seen = (name: string) => column(name).evaluate((lane) => { const { x, right } = lane.getBoundingClientRect(); return x >= 0 && right <= innerWidth; });
+  assert.equal(await seen("Positions"), false);
+  await lanes.getByRole("button", { name: "Graduated, change this column" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Move right" }).press("Enter");
+  await eventually(() => seen("Graduated"), "the moved column is on the screen");
+  assert.equal(await page.evaluate(() => scrollY), 0);
+});
+
+test("desktop: one or two columns take the whole width between them", async (t) => {
+  const { lanes } = await openColumns(t, { columns: ["new", "movers"], top: false }, { width: 1470, height: 650 });
+  const share = () => lanes.locator("[data-scrolls=board]").evaluate((board) => [...board.children].map((lane) => Math.round(lane.getBoundingClientRect().width / board.clientWidth * 100)));
+  assert.deepEqual(await share(), [50, 50]);
 });
 
 test("desktop: a list that did not load says so in its column, beside Retry", async (t) => {
