@@ -71,6 +71,39 @@ function locate(row: HTMLElement) {
   return { logo, x: x - bounds.left, y: y - bounds.top };
 }
 
+/**
+ * While a coin crosses the page, a press where it is drawn does nothing. Its own place is moving, and the coin under it
+ * is not the one the reader sees. A press counts from its start: one that began on the crossing coin ends as nothing,
+ * also when that coin has moved on by then. Returns the call for when it has landed.
+ */
+function guardCrossing(row: HTMLElement): () => void {
+  const guard = new AbortController();
+  let crossing = true;
+  let began = false;
+  const covered = ({ clientX, clientY }: MouseEvent) => {
+    if (!crossing) return false;
+    const box = row.getBoundingClientRect();
+    return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+  };
+  const onPress = (event: PointerEvent | MouseEvent) => {
+    const starts = event.type === "pointerdown";
+    // The keyboard and a screen reader press the coin they are on, wherever it is drawn.
+    if (!starts && event.detail === 0) return;
+    const hit = covered(event) || (!starts && began);
+    began = starts && hit;
+    if (!crossing && !began) guard.abort();
+    // Only a coin's controls: a menu or a heading over the crossing coin keeps its press.
+    if (!hit || !(event.target instanceof Element) || !event.target.closest("[data-list-row]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  for (const type of ["pointerdown", "click"] as const) window.addEventListener(type, onPress, { capture: true, signal: guard.signal });
+  return () => {
+    crossing = false;
+    if (!began) guard.abort();
+  };
+}
+
 /** A graduate stays gold where it stood in Bonding, then crosses to its place in Graduated. */
 function travel(row: HTMLElement, effects: Animation[]) {
   const from = takeDeparture(row.dataset.listRow ?? "");
@@ -79,13 +112,15 @@ function travel(row: HTMLElement, effects: Animation[]) {
   // The rank motion may have the row part of the way in already.
   const { x, y } = rankOffset(row);
   const there = `${from.left - to.left + x}px ${from.top - to.top + y}px`;
-  // A press on a row it passes over belongs to that row.
+  // The pointer passes through it, so no list takes a coin on the move as the one being pointed at.
   const above = { opacity: 1, zIndex: 3, pointerEvents: "none" };
-  effects.push(row.animate([
+  const crossing = row.animate([
     { ...above, translate: there },
     { ...above, translate: there, offset: .35, easing: EASE_IN_OUT },
     { ...above, translate: "0 0" },
-  ], { duration: MOTION.highlight }));
+  ], { duration: MOTION.highlight });
+  crossing.onfinish = crossing.oncancel = guardCrossing(row);
+  effects.push(crossing);
 }
 
 /** Lights the name of a lane that took a coin the reader can't see land: a phone's Graduated button, or a column's heading. */
@@ -117,7 +152,7 @@ function shine(overlay: HTMLElement, cue: CoinCue, opacity: number) {
 }
 
 /** Attach only the lifetime of a live event to the current DOM. No persistent row prop.
- * `stay`: a graduate lights up in its new place without crossing over, because a press on it would reach the coin below.
+ * `stay`: a graduate lights up in its new place without crossing over, because Blast mode trades on a press anywhere on a coin.
  * Return visibility separately from motion intensity so sound follows its own preference. */
 export function playCoinCue(row: HTMLElement, cue: CoinCue, threshold = 0, stay = false) {
   if (document.hidden || behindModal(row) || row.closest("[inert]")) return false;

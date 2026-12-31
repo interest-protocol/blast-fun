@@ -4,7 +4,7 @@ import { queryOptions, useQuery, type QueryState } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { SOCIAL_HOME_ACTIVITY_STREAM_PATH, type HomeActivityStreamPage } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_TAPE_LIMIT, SOCIAL_HOME_ACTIVITY_STREAM_PATH, type HomeActivityStreamPage } from "@blast/core/modules/social/contracts/home.ts";
 import { homeActivityStreamReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -17,7 +17,7 @@ import type { FreshnessHint } from "../home/feed-freshness.ts";
 import { useSocialViewer } from "../SignInGate";
 import { useWatchlistSnapshot } from "../watchlist/Watchlist.tsx";
 import { statKey, type Board } from "./app-home-live.ts";
-import { boardTrades, followedTrades, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, tickerFill, type LiveTrade } from "./live-trades-model.ts";
+import { boardTrades, followedTrades, keepParts, landTrade, LIVE_SHOWN, liveTradeId, mergeTrades, readTrades, tickerFill, type LiveTrade, type ReadPage } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 
 /** The first page of the day's trades: more than the panel lists, since a transaction can fill several rows. */
@@ -94,6 +94,19 @@ function useLandedTrades(rows: readonly AppHomeCoin[], latest: HomeTickerTrade |
   return landed;
 }
 
+/** The server's trades. An answer that stops in the middle of a transaction keeps the parts the last one had. */
+function useReadTrades(everyone: HomeActivityStreamPage | undefined, followed: ReadPage["events"] | undefined): readonly LiveTrade[] {
+  const answer = useMemo(() => readTrades(
+    { events: everyone?.events ?? [], more: everyone?.next_cursor != null },
+    { events: followed ?? [], more: followed?.length === HOME_TAPE_LIMIT },
+  ), [everyone, followed]);
+  const [known, setKnown] = useState({ answer, trades: answer });
+  if (known.answer === answer) return known.trades;
+  const trades = keepParts(known.trades, answer);
+  setKnown({ answer, trades });
+  return trades;
+}
+
 type LiveRead = Readonly<{ state: Pick<QueryState, "status" | "error" | "dataUpdatedAt" | "errorUpdatedAt" | "errorUpdateCount"> }>;
 
 /** How long until the server's list may be read again: a while after the last answer or failure, and never inside the wait a refusal asked for. */
@@ -146,11 +159,11 @@ export function useLiveTrades({ board, latest, on, following }: Readonly<{
 
   const rows = useMemo(() => rowsOf(board), [board]);
   const landed = useLandedTrades(rows, latest, on, useReadAgain(on));
+  const answered = useReadTrades(read.data, mine ? tape.data?.events : undefined);
   const trades = useMemo(() => {
-    const events = [...read.data?.events ?? [], ...(mine ? tape.data?.events ?? [] : [])];
-    const all = mergeTrades(readTrades(events), landed, boardTrades(rows));
+    const all = mergeTrades(answered, landed, boardTrades(rows));
     return (mine ? followedTrades(all, { people: names.people, coins: ids }) : all).slice(0, LIVE_SHOWN);
-  }, [rows, read.data, tape.data, landed, mine, names.people, ids]);
+  }, [rows, answered, landed, mine, names.people, ids]);
 
   const settled = !read.isPending && (!mine || !tape.isPending);
   return {

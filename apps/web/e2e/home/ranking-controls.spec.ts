@@ -350,6 +350,74 @@ for (const reducedMotion of [false, true]) {
   });
 }
 
+/** Graduates STONE and stops it where it first lies over another coin's Buy: which, and where that is. */
+async function stopOverBuy(page: Page) {
+  await page.evaluate(() => {
+    const play = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args) {
+      const animation = play.apply(this, args);
+      const frames = args[0] as Keyframe[];
+      if (this.classList.contains("blast-energy")) animation.pause();
+      if (Array.isArray(frames) && frames[0]?.zIndex === 3) {
+        animation.pause();
+        Object.assign(window, { crossing: { animation, row: this } });
+      }
+      return animation;
+    };
+  });
+  await stub.graduate("STONE");
+  const over = await page.waitForFunction(() => {
+    const { crossing } = window as unknown as { crossing?: { animation: Animation; row: Element } };
+    if (!crossing) return null;
+    for (let ms = 0; ms < 1000; ms += 20) {
+      crossing.animation.currentTime = ms;
+      const box = crossing.row.getBoundingClientRect();
+      for (const buy of document.querySelectorAll('[data-list-lane="graduating"] [data-quick-buy]')) {
+        const { left, top, width, height } = buy.getBoundingClientRect();
+        const [x, y] = [left + width / 2, top + height / 2];
+        if (x > box.left && x < box.right && y > box.top && y < box.bottom) return { x, y, name: buy.getAttribute("aria-label")! };
+      }
+    }
+    return null;
+  });
+  return (await over.jsonValue())!;
+}
+
+for (const pointer of ["mouse", "touch"] as const) {
+  test(`desktop: a ${pointer} press on a crossing graduate buys nothing, and the coin under it can be bought once it has passed`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
+    const { page } = home;
+    await home.row("STONE").waitFor();
+    for (const scope of ["home:new", "home:graduating", "home:graduated"] as const) await home.live({ scope });
+    await home.live();
+    const cdp = await page.context().newCDPSession(page);
+    const down = async (x: number, y: number) => {
+      if (pointer === "touch") return void await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    };
+    const up = () => pointer === "mouse" ? page.mouse.up() : cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const { x, y, name } = await stopOverBuy(page);
+    await page.evaluate(() => {
+      Object.assign(window, { pressed: [] });
+      document.addEventListener("click", ({ target }) => {
+        (window as unknown as { pressed: unknown[] }).pressed.push((target as Element).closest("[data-quick-buy]")?.getAttribute("aria-label"));
+      }, { capture: true });
+    });
+    const pressed = () => page.evaluate(() => (window as unknown as { pressed: unknown[] }).pressed);
+    await down(x, y);
+    await up();
+    await down(x, y);
+    await page.evaluate(() => (window as unknown as { crossing: { animation: Animation } }).crossing.animation.finish());
+    await up();
+    assert.deepEqual(await pressed(), [], `neither reaches ${name}, also when the graduate moves on before the press ends`);
+    await down(x, y);
+    await up();
+    await eventually(async () => (await pressed()).length > 0, `a press on ${name}`);
+    assert.deepEqual(await pressed(), [name]);
+  });
+}
+
 test("phone: a graduation lights the Graduated button and moves no row", async (t) => {
   const home = await openHome(t, { frame: "phone", reducedMotion: false, autoTicker: false });
   const { page } = home;

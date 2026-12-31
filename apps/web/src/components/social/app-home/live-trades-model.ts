@@ -33,8 +33,6 @@ export type LiveTrade = Readonly<{
   /** The trader's public account, or the wallet when no account names it; neither on a trade nobody reported a trader for. */
   account?: Readonly<{ callsign: string; avatar: string | null }>;
   wallet?: string;
-  /** The server read this trade, so it has said whether its trader was public when they made it. */
-  answered?: true;
   /** The viewer's own Following read has it. */
   followed?: true;
   /** The indexer's own row for this trade, which a name read asks by. */
@@ -42,18 +40,25 @@ export type LiveTrade = Readonly<{
   coin: LiveCoin;
   /** The coin's market cap right after that trade, as the server recorded it. Nothing on this page can work it out. */
   capUsd: number | null;
+  /** The server's page ended inside this transaction, so parts of it may be missing. */
+  cut?: true;
 }>;
 
 /** What the panel keeps of the trades that landed: more than it lists, so Following has older ones to show. */
 export const LIVE_KEPT = 200;
 export const LIVE_SHOWN = 40;
 /** A row of either read: everyone's newest trades, or the ones by people the viewer follows. */
-type ReadEvent = HomeActivityStreamEvent | Extract<HomeFollowingResponse, { mode: "tape" }>["events"][number];
+export type ReadEvent = HomeActivityStreamEvent | Extract<HomeFollowingResponse, { mode: "tape" }>["events"][number];
+/** One answer of the server, newest first. `more`: it stopped at its limit, with older rows left out. */
+export type ReadPage = Readonly<{ events: readonly ReadEvent[]; more: boolean }>;
 const SIDES = { trade_buy: "buy", trade_sell: "sell", presale_commit: "join" } as const;
 
-/** `checkpoint:slot` of an event cursor, with the coin and the side. */
+/** `checkpoint:slot` of an event cursor: its transaction. */
+const transactionOf = (cursor: string) => cursor.split(":", 2).join(":");
+
+/** The transaction, with the coin and the side. */
 export function liveTradeId(cursor: string, coinType: string, side: LiveTrade["side"]): string {
-  return `${cursor.split(":", 2).join(":")}|${statKey(coinType)}|${side}`;
+  return `${transactionOf(cursor)}|${statKey(coinType)}|${side}`;
 }
 
 /** Whether Home lists the coin at all, as its lanes decide it. */
@@ -71,16 +76,25 @@ function distinctRows(events: readonly ReadEvent[]): readonly ReadEvent[] {
 const fillsOf = ({ activity_id, quote }: ReadEvent): LiveTrade["fills"] =>
   new Map([[activity_id, { usd: quote?.usd == null ? null : Number(quote.usd), quote }]]);
 
+/** The transactions a page may have stopped in the middle of, unless another page goes past them. */
+function cutTransactions(pages: readonly ReadPage[]): ReadonlySet<string> {
+  const ends = pages.map(({ events, more }) => more && events.length ? transactionOf(events.at(-1)!.activity_id) : null);
+  const passed = (end: string) => pages.some(({ events }, i) => ends[i] !== end && events.some(({ activity_id }) => transactionOf(activity_id) === end));
+  return new Set(ends.flatMap((end) => end === null || passed(end) ? [] : [end]));
+}
+
 /** The server's trades: each transaction once, with each of its parts once. */
-export function readTrades(events: readonly ReadEvent[]): readonly LiveTrade[] {
+export function readTrades(...pages: readonly ReadPage[]): readonly LiveTrade[] {
   const trades = new Map<string, LiveTrade>();
-  for (const event of distinctRows(events)) {
+  const cut = cutTransactions(pages);
+  for (const event of distinctRows(pages.flatMap(({ events }) => events))) {
     if (event.kind === "presale_claim" || !listed(event.coin, event.quote?.quote_type)) continue;
     const side = SIDES[event.kind];
     const id = liveTradeId(event.activity_id, event.coin.coin_type, side);
     // The last part carries the row: its market cap is the one the whole trade left behind.
     const last = trades.get(id) ?? {
-      id, side, atMs: event.occurred_at_ms, position: event.activity_id, fills: new Map(), answered: true, coin: event.coin,
+      id, side, atMs: event.occurred_at_ms, position: event.activity_id, fills: new Map(), coin: event.coin,
+      ...(cut.has(transactionOf(event.activity_id)) && { cut: true }),
       ...("market_cap_usd" in event
         ? { followed: true, capUsd: event.market_cap_usd === null ? null : Number(event.market_cap_usd) } : { capUsd: null }),
       ...(event.actor.type === "account"
@@ -121,6 +135,27 @@ function withFills(known: LiveTrade["fills"], report: LiveTrade["fills"]): LiveT
   return fills;
 }
 
+/**
+ * The parts known of a trade, with the server's in place of its own rows. The ticker's report can stand for the whole
+ * transaction, so it gives way to rows that are all there, and not to a `cut` answer.
+ */
+function serverFills(known: LiveTrade["fills"], { fills, cut }: LiveTrade): LiveTrade["fills"] {
+  const rows = [...known].filter(([key]) => !byTicker(key));
+  if (cut && !rows.length && known.size) return known;
+  const joined = new Map(rows);
+  for (const [key, fill] of fills) joined.set(key, fill.usd === null ? joined.get(key) ?? fill : fill);
+  return joined;
+}
+
+/** The server's newest answer. A transaction it stops in the middle of keeps the parts the answer before it had. */
+export function keepParts(before: readonly LiveTrade[], now: readonly LiveTrade[]): readonly LiveTrade[] {
+  const known = new Map(before.map((trade) => [trade.id, trade]));
+  return now.map((trade) => {
+    const whole = trade.cut && known.get(trade.id);
+    return whole ? { ...trade, fills: serverFills(whole.fills, trade), cut: whole.cut } : trade;
+  });
+}
+
 /** A new trade at the front of what has landed. A later report of the same trade can only add a part or its trader. */
 export function landTrade(landed: readonly LiveTrade[], trade: LiveTrade): readonly LiveTrade[] {
   const at = landed.findIndex(({ id }) => id === trade.id);
@@ -132,8 +167,8 @@ export function landTrade(landed: readonly LiveTrade[], trade: LiveTrade): reado
 }
 
 /**
- * Every trade the panel knows, newest first. The server's row of a trade wins over the one that landed: it
- * names the trader and adds up every part. A coin's last trade from the board stands only where neither has a
+ * Every trade the panel knows, newest first. The server's row of a trade wins over the one that landed, which adds the
+ * parts that row is missing. One with parts missing that nothing else knows is left out: its amount would be wrong. A coin's last trade from the board stands only where neither has a
  * trade of that coin at least as new.
  */
 export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTrade[], board: readonly LiveTrade[]): readonly LiveTrade[] {
@@ -141,7 +176,8 @@ export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTra
   for (const trade of landed) trades.set(trade.id, trade);
   for (const trade of read) {
     const live = trades.get(trade.id);
-    trades.set(trade.id, { ...trade, wallet: trade.wallet ?? live?.wallet });
+    if (!live && trade.cut) continue;
+    trades.set(trade.id, live ? { ...trade, fills: serverFills(live.fills, trade), wallet: trade.wallet ?? live.wallet } : trade);
   }
   const newest = new Map<string, number>();
   for (const { coin, atMs } of trades.values()) {
@@ -155,14 +191,15 @@ export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTra
 export type Followed = Readonly<{ people: TapeNames["people"]; coins: ReadonlySet<string> }>;
 
 /**
- * Only the trades of people the viewer follows, and of coins the viewer follows. A wallet speaks for a person only on a
- * trade that just landed: once the server has read the trade, its own answer says who may be known by it.
+ * Only the trades of people the viewer follows, and of coins the viewer follows. Whose a trade is comes from the server's
+ * answer for that trade: the viewer's own Following read, or the account on its row. A wallet never says it, because its
+ * owner may have been anonymous when they made the trade. So a trade that just landed joins at the next answer.
  */
 export function followedTrades(trades: readonly LiveTrade[], { people, coins }: Followed): readonly LiveTrade[] {
   const names = new Set([...people.values()].map(({ callsign }) => callsign));
   const keys = new Set([...coins].map(statKey));
-  return trades.filter(({ wallet, account, answered, followed, coin }) =>
-    followed || (!answered && wallet !== undefined && people.has(wallet)) || (account !== undefined && names.has(account.callsign))
+  return trades.filter(({ account, followed, coin }) =>
+    followed || (account !== undefined && names.has(account.callsign))
     || keys.has(statKey(coin.coin_type)) || (coin.presale_id !== null && keys.has(statKey(coin.presale_id))));
 }
 

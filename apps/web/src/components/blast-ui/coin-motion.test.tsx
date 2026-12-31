@@ -101,7 +101,11 @@ test("a graduate stays in its new place while a press buys", async (t) => {
   const previous = motionMode();
   setMotionMode("Full");
   const moves: unknown[] = [];
-  row.animate = ((frames: Keyframe[]) => { moves.push(frames[0]!.translate); return { cancel() {} }; }) as never;
+  row.animate = ((frames: Keyframe[]) => {
+    moves.push(frames[0]!.translate);
+    const animation = { cancel() { animation.oncancel?.(); }, oncancel: null as (() => void) | null };
+    return animation;
+  }) as never;
   t.after(() => {
     cancelCoinMotion();
     row.remove();
@@ -129,6 +133,25 @@ test("a graduate stays in its new place while a press buys", async (t) => {
   };
   assert.deepEqual(await graduate(true), [], "it lights up where it now is");
   assert.deepEqual(await graduate(false), ["-630px -30px"], "it crosses over from Bonding");
+
+  let bought = 0;
+  bonding.addEventListener("click", () => bought++);
+  const under = bonding.querySelector("[data-list-row]")!;
+  const send = (type: string, x: number, detail = 1) => under.dispatchEvent(
+    new window.MouseEvent(type, { bubbles: true, cancelable: true, detail: type === "click" ? detail : 0, clientX: x, clientY: 40 }));
+  const press = (x: number) => { send("pointerdown", x); send("click", x); };
+  press(640);
+  assert.equal(bought, 0, "a press where the crossing coin is drawn is not the coin's under it");
+  press(100);
+  assert.equal(bought, 1, "a press beside it is");
+  send("click", 640, 0);
+  assert.equal(bought, 2, "the keyboard presses the coin it is on");
+  send("pointerdown", 640);
+  cancelCoinMotion();
+  send("click", 640);
+  assert.equal(bought, 2, "a press that began on it ends as nothing after it has landed");
+  press(640);
+  assert.equal(bought, 3);
 });
 
 test("a remounted shell reads the choice made in another tab while away", () => {
