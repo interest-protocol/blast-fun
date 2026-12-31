@@ -6,7 +6,7 @@ import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { answers, DIGEST, early, presses, refuse, sent } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, DIGEST, early, presses, publish, refuse, sent } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import type { WithdrawResult } from "./withdraw-flow.ts";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -443,24 +443,35 @@ function hangNextSend(t: TestContext) {
   return () => act(async () => answer.resolve(SENT));
 }
 
-test("the wallet sheet never sends a withdrawal beside itself, also closed and opened again", async (t) => {
-  const { close, fill, press, said } = await sheetWithdrawal(t);
-  const end = hangNextSend(t);
-  await fill();
-  const before = presses.length;
-  await press();
-  await waitFor(() => presses.length === before + 1, "the first one");
-  await close();
-  await fill();
-  await press();
-  await waitFor(() => presses.length > before + 1 || STILL_SENDING.test(said()), "an answer to the second press");
-  assert.equal(presses.length, before + 1, "nothing was sent beside the first");
-  await end();
-  answers.push(() => SENT);
-  await fill();
-  await press();
-  await waitFor(() => presses.length === before + 2, "a new one, once the first has ended");
-});
+// Astra, 2026-12-31: the press that sent nothing left the first one's request behind, and the next withdrawal asked after that one.
+for (const [how, ended] of [["is sent", SENT], ["fails on Sui", { status: "failed", message: "It failed on Sui.", digest: DIGEST }]] as const) {
+  test(`the wallet sheet never sends a withdrawal beside itself, also closed and opened again, and sends an equal one once the first ${how}`, async (t) => {
+    const { close, fill, press, said } = await sheetWithdrawal(t);
+    const answer = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => answer.promise);
+    early.on = true;
+    t.after(() => { early.on = false; });
+    await fill();
+    const before = presses.length;
+    await press();
+    await waitFor(() => presses.length === before + 1, "the first one");
+    await close();
+    await fill();
+    await press();
+    await waitFor(() => presses.length > before + 1 || STILL_SENDING.test(said()), "an answer to the second press");
+    assert.equal(presses.length, before + 1, "nothing was sent beside the first");
+    await act(async () => {
+      publish.last?.();
+      answer.resolve(ended);
+    });
+    answers.push(() => SENT);
+    await fill();
+    await press();
+    await waitFor(() => presses.length === before + 2, "a new one, once the first has ended");
+    assert.equal(presses[before + 1]!.knownDigest, null);
+    assert.notEqual(presses[before + 1]!.requestId, presses[before]!.requestId, "it is another request");
+  });
+}
 
 const NEWER = "3dGmKpXv3uRbT7wYc2LhNq5sDfE8jZa4oiP6Bt1Vy3nW";
 const PENDING = { status: "pending", digest: DIGEST, transfer: null } as const;
