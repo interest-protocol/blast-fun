@@ -150,6 +150,12 @@ for (const late of [false, true]) test(`the tiles' moves follow SUI both ways wh
     await show(close(price, checkpoint));
     assert.equal(text(), `${figure} ${figure}`, `${price} SUI at $${rate}`);
   }
+  // Reviewed at 470fd9b94: without a rate, the last move stayed beside the same price in SUI.
+  Object.assign(currency, { rate: null });
+  await show(close("0.5", 9));
+  assert.equal(text(), "— —", "no dollar rate");
+  currency.rate = "2.06";
+  await show(close("0.49", 9));
   await pass(230, () => assert.equal(text(), "94 94"));
   await pass(20);
   assert.equal(text(), "— —");
@@ -158,7 +164,7 @@ for (const late of [false, true]) test(`the tiles' moves follow SUI both ways wh
 // Reviewed at bb56e7329: without the tiles' own opening prices, +10% from before a trade stayed where the price was now 10% down.
 for (const exact of [true, false]) test(`the page's own hour and the stream's 5m move are measured at the price on screen, ${exact ? "from the hour's exact opening price" : "without one too"}`, async (t) => {
   const stats = { checkpoint: 6, asOfMs: NOW, price: "1.1", quoteUsd: "1", poolKey: "bluefin:0x1", windows: { "5m": { changeBps: 700 }, "1h": { changeBps: null }, "6h": { changeBps: null } } } as unknown as LiveCoinStats;
-  const hour = { bps: 1_000, usd: "1.1", open: exact ? "1" : null, serves: (at = 0) => at < NOW + 60_000 };
+  const hour = { fromMs: NOW - 3_600_000, bps: 1_000, usd: "1.1", open: exact ? "1" : null, serves: (at = 0) => at < NOW + 60_000 };
   const currency = { rate: "1", rateAsOf: NOW };
   const { show, pass, text } = await tiles(t, () => "pending", { stats, hour, currency });
   assert.equal(text(), "700 1000");
@@ -173,6 +179,13 @@ for (const exact of [true, false]) test(`the page's own hour and the stream's 5m
     await show(close("0.9", 7, { provenance: { ...close("0.9", 7).provenance, timestampMs: NOW + 60_000 } }));
     assert.equal(text(), "505 —", "a price from after what the opening price is good for");
   }
+  // Reviewed at 470fd9b94: a price from before the period still made a move, whatever SUI did since.
+  for (const [ago, rate, figures] of [[299, "1.1", "-370 -100"], [301, "1.3", "— 1700"], [3_599, "0.9", "— -1900"], [3_601, "1.4", "— —"]] as const) {
+    currency.rate = rate;
+    await show(close("0.9", 4, { behindFence: true, provenance: { ...close("0.9", 4).provenance, timestampMs: NOW - ago * 1_000 } }));
+    assert.equal(text(), figures, `a price of ${ago} s ago that waits for proof, at $${rate}`);
+  }
+  await show(close("0.9", 7));
   await pass(300);
   assert.match(text()!, /^— /, "the 5m move ends with its window");
 });

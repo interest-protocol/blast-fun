@@ -877,7 +877,9 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await waitFor(() => move() === "−74.98%", "the move of the price in dollars", 5_000);
   // Reviewed at 61fb0238f: a price from before a young coin's day was measured from that day's later opening. The stream's day opened before it.
   await act(async () => publishChartPrice(CURVE_POOL_KEY, null));
-  await publish(day.change_24h_from_ms - 1, homeAt + 10, "0.4");
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, {
+    provenance: { ...read.provenance, checkpoint: homeAt + 10, timestampMs: day.change_24h_from_ms - 1 }, poolKey: CURVE_POOL_KEY, cursor: null, price: "0.4", behindFence: true,
+  }));
   await waitFor(() => move() === "−79.37%", "the stream's at that price", 5_000);
   // Reviewed at 22b0ad39f: the curve's money came back from Home's older read once the coin graduated.
   const liquidity = () => container.querySelector('[data-header-facts] [data-market-fact="Liquidity"] dd')!.textContent;

@@ -16,10 +16,10 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readOnReturn } from "#web/lib/query/polling.ts";
-import { leadingDay, type DayMove } from "./day-move.ts";
+import { leadingDay, measuredAt, type DayMove } from "./day-move.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "./day-open.ts";
 import { readAsOf } from "./read-as-of.ts";
-import { moveAt, type ShownPrice } from "./shown-price.ts";
+import { inPeriod, moveAt, type ShownPrice } from "./shown-price.ts";
 
 /** One coin's opening prices, for the period tiles under its chart. Two points: the tiles draw no line. */
 export function coinOpensQuery(coinType: string) {
@@ -42,11 +42,12 @@ export function coinOpensQuery(coinType: string) {
 type PriceOpenWindow = (typeof PRICE_OPEN_WINDOWS)[number];
 export type OpensRead = Readonly<{ clockMs: number; asOf: SocialPricesResponse["as_of"]; price: SocialPriceHistory | null }>;
 
-/** The page's own hour, for tiles whose read has none: its move, the price it was measured at and the one the hour opened at. `serves`: whether that opening price is good for a price of then. */
-export type HourMove = Readonly<{ bps: number | null; usd: string | null; open: string | null; serves: (priceAsOf?: number) => boolean }>;
+/** The page's own hour, for tiles whose read has none: when it began, its move, the price that was measured at and the one the hour opened at. `serves`: whether that opening price is good for a price of then. */
+export type HourMove = Readonly<{ fromMs: number; bps: number | null; usd: string | null; open: string | null; serves: (priceAsOf?: number) => boolean }>;
 
 /** That hour at the price on screen, from its exact opening price where there is one. */
 function hourAt(hour: HourMove | undefined, shown: ShownPrice | null): number | null | undefined {
+  if (hour && !inPeriod(shown, hour.fromMs)) return null;
   if (!hour || !shown || hour.open === null) return hour && moveAt(shown, hour.bps, hour.usd);
   return hour.serves(shown.asOfMs) ? changeBps(shown.usd, hour.open) : null;
 }
@@ -95,26 +96,25 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   const lastOpens = data?.price?.opens;
   const opens = serves ? lastOpens : undefined;
   const now = shown ? shown.usd : readPrice(data, serves);
-  const move = (open: string | null | undefined) => changeBps(now, open ?? null);
+  const move = (window: PriceOpenWindow, open: string | null | undefined) => data && inPeriod(shown, data.clockMs - PRICE_WINDOW_MS[window]) ? changeBps(now, open ?? null) : null;
   const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
-  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, shown, clock, TILE_OPENS_MS);
+  const sent = (window: "1h" | "6h") => streamedMove(newer, newer?.windows[window].changeBps, PRICE_WINDOW_MS[window], shown, clock, TILE_OPENS_MS);
   // An answer can come without its opening prices (their read gave up): the price a day before it came with the price itself.
   const dayOpen = lastOpens ? lastOpens["24h"] : data?.price?.price_24h_usd;
   // One that ended says no day, but still stands before the older ones it stood before.
   const ownDay: DayMove | undefined = data && {
-    bps: serves ? move(dayOpen) : null, answer: data.asOf.checkpoint,
-    price: Math.max(data.asOf.checkpoint, shown?.close.provenance.checkpoint ?? -1),
+    bps: serves ? move("24h", dayOpen) : null, answer: data.asOf.checkpoint, price: measuredAt(shown, data.asOf.checkpoint),
   };
   const known: Partial<Record<PriceOpenWindow, number | null>> = {
-    "1h": sent("1h") ?? move(opens?.["1h"]) ?? hourAt(hour, shown), "6h": sent("6h"), "24h": day ?? leadingDay(lastDay, ownDay)?.bps,
+    "1h": sent("1h") ?? move("1h", opens?.["1h"]) ?? hourAt(hour, shown), "6h": sent("6h"), "24h": day ?? leadingDay(lastDay, ownDay)?.bps,
   };
   const missing = reading ? undefined : null;
   // The last read says which periods began before the coin had a price, even once a refresh fails; before any read, its launch does.
   const early = (window: PriceOpenWindow) => lastOpens ? lastOpens[window] === null : launchedMs != null && openedAt - launchedMs < PRICE_WINDOW_MS[window];
   return {
-    "5m": streamedMove(stats, stats?.windows["5m"].changeBps, shown, clock, HOME_WINDOW_MS["5m"]),
-    ...Object.fromEntries(PRICE_OPEN_WINDOWS.map((window) => [window, known[window] ?? move(opens?.[window]) ?? missing])),
-    all: move(first) ?? (first === undefined ? undefined : missing),
+    "5m": streamedMove(stats, stats?.windows["5m"].changeBps, HOME_WINDOW_MS["5m"], shown, clock, HOME_WINDOW_MS["5m"]),
+    ...Object.fromEntries(PRICE_OPEN_WINDOWS.map((window) => [window, known[window] ?? move(window, opens?.[window]) ?? missing])),
+    all: changeBps(now, first ?? null) ?? (first === undefined ? undefined : missing),
     // A young coin's header shows its move since launch, which is no 1D.
     before: PRICE_OPEN_WINDOWS.filter((window) => early(window) && (window === "24h" || known[window] == null)),
   };

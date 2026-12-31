@@ -22,8 +22,8 @@ import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
-import type { DayMove } from "#web/components/social/prices/day-move.ts";
-import { moveAt, shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
+import { measuredAt, type DayMove } from "#web/components/social/prices/day-move.ts";
+import { inPeriod, moveAt, shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { TILE_OPENS_MS, useCoinReturns, type HourMove } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
@@ -717,26 +717,26 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
 
 /** The market read's own hour, while it serves. */
 function saleHour(market: HomeCoinMarket, serves: HourMove["serves"]): HourMove | undefined {
-  const { change_bps: bps, open_usd: open } = market.windows["1h"];
-  return serves() ? { bps, usd: market.price_usd, open, serves } : undefined;
+  const { from_ms: fromMs, change_bps: bps, open_usd: open } = market.windows["1h"];
+  return serves() ? { fromMs, bps, usd: market.price_usd, open, serves } : undefined;
 }
 
 /** The day's move at the price on screen: from the exact price the day opened at, else the market read's own (`own`) taken to it. A price from before that day has none. */
 function moveOfTheDay({ windows: { "24h": day }, price_usd: usd }: HomeCoinMarket, own: PriceMove | null | undefined, shown: ShownPrice | null): PriceMove | null | undefined {
   if (!shown) return own;
-  if (shown.asOfMs < day.from_ms) return null;
+  if (!inPeriod(shown, day.from_ms)) return null;
   const bps = own ? moveAt(shown, own.bps, usd) : null;
   return liveDayMove(shown.usd, day.open_usd) ?? (bps === null ? null : { bps });
 }
 
 /**
  * The last move for the 1D tile once the headline's time is over, which serves as long as the tiles' own read and is
- * compared with it (`leadingDay`). A price on screen from before the market read makes that read no older.
+ * compared with it (`leadingDay`).
  */
 function saleLastDay(market: HomeCoinMarket, move: PriceMove | null | undefined, shown: ShownPrice | null, serves: (priceAsOf?: number | null, forMs?: number) => boolean): DayMove | undefined {
   const answer = market.as_of.checkpoint;
   if (!serves(shown?.asOfMs, TILE_OPENS_MS)) return undefined;
-  return { bps: move?.bps, answer, price: Math.max(answer, shown?.close.provenance.checkpoint ?? answer) };
+  return { bps: move?.bps, answer, price: measuredAt(shown, answer) };
 }
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */

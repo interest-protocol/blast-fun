@@ -326,28 +326,54 @@ for (const [name, venue] of COINS) {
     }
   });
 
-  // This fails if a frame's move leads an exact opening price at a trade that the frame does not know, or stays what it was at the frame's own price.
-  test(`${name}'s frame before a newer trade gives way to the tiles, which measure that trade`, async (t) => {
+  // Reviewed at 470fd9b94: after a newer trade the tiles' older day came back, −6.36% where the newer opening price says +3.00%.
+  test(`${name}'s day keeps the newest opening price after a newer trade, while SUI moves, and has none without a rate or from before the day`, async (t) => {
+    const { page, tiles, chart, frame, rate, rateGone, aged, day } = await mount(t, venue());
+    await page(1, { open: "0.5", price: "1", exact: false });
+    await tiles(100, "1.045", "1.10");
+    await frame(110, 200, "1.02");
+    await aged(PAST_HEADER);
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    for (const [usd, figure] of [["1", "+3.00%"], ["0.95", "−2.15%"], ["1.05", "+8.15%"]] as const) {
+      await rate(usd);
+      assert.equal(day(), figure, `SUI at ${usd}`);
+    }
+    const before = Date.now() - 86_400_000 - 200_000;
+    await chart(120, "1.03", { behindFence: true, at: before });
+    assert.equal(day(), null, "a price from before the day");
+    await rate("0.95");
+    assert.equal(day(), null, "and SUI moves");
+    // The frame's own price, so that only the rate is missing.
+    await chart(120, "1.02");
+    assert.equal(day(), "−3.10%");
+    await rateGone();
+    assert.equal(day(), null, "no dollar rate");
+    await rate("1.05");
+    assert.equal(day(), "+7.10%");
+  });
+
+  // This fails if an older opening price than the frame's measures a newer trade, or a frame's move stays what it was at the frame's own price.
+  test(`${name}'s frame before a newer trade gives way to the tiles only where their opening price is the newer`, async (t) => {
     const { page, tiles, chart, frame, aged, day } = await mount(t, venue());
     await page(1, { open: "1", price: "1" });
     await tiles(4, "0.4", "0.532");
     await aged(PAST_HEADER);
-    for (const [checkpoint, figure] of [[2, "+50%"], [5, "+50%"], [7, "+100%"]] as const) {
+    for (const [checkpoint, figure] of [[2, "+50%"], [5, "+100%"], [7, "+100%"]] as const) {
       await frame(checkpoint, 0, "0.399");
       await chart(7, "0.798");
       assert.equal(day(), figure, `a frame of ${checkpoint}`);
     }
   });
 
-  // This fails if Home's price, read after its page, counts as old as that page: the tiles' opening price would make it −8.18%.
-  test(`${name} keeps Home's newer price before a read from after its page`, async (t) => {
+  // This fails if Home's price, read after its page, makes its older opening price lead beside a price on screen: that would be +1.00%.
+  test(`${name} measures an older price on screen from the read that came after Home's page`, async (t) => {
     const { page, tiles, chart, aged, day } = await mount(t, venue());
     const at = Date.now() - 1_000;
     await page(100, { open: "1", price: "0.90", market: 102, at });
     await tiles(101, "1.01", "1.10");
     await chart(101, "1.01", { at: at - 1_000 });
     await aged(PAST_HEADER);
-    assert.equal(day(), "+1.00%");
+    assert.equal(day(), "−8.18%");
   });
 
   // This fails if the rule between a frame and Home changes with the one between the page and the tiles.

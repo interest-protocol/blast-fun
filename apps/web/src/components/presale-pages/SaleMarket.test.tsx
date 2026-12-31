@@ -947,8 +947,8 @@ test("a graduated sale's move is measured from its day's exact opening, not from
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
   await act(async () => root.render(withQueryClient(client, <LiveScreen enabled><SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} /></LiveScreen>)));
-  const publish = (price: string, checkpoint: number, at = FIXTURE_NOW + checkpoint) => act(async () => publishChartPrice(poolKey, {
-    poolKey, cursor: null, price,
+  const publish = (price: string, checkpoint: number, at = FIXTURE_NOW + checkpoint, behindFence?: true) => act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price, behindFence,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: at, observedAt: at, lagMs: 0 } as never,
   }));
   const moves = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
@@ -965,7 +965,7 @@ test("a graduated sale's move is measured from its day's exact opening, not from
   await waitFor(() => /\+106\.9% 24h/.test(moves()), "the move at the next trade's price", 5_000);
   assert.equal(tile(), "1D+106%", "the tile says the header's, a digit shorter");
   // Reviewed at 61fb0238f: a price from before the day was measured from that day's later opening.
-  await publish("0.0008254", 23, market.windows["24h"].from_ms - 1);
+  await publish("0.0008254", 23, market.windows["24h"].from_ms - 1, true);
   await waitFor(() => moves() === "", "no move", 5_000);
 });
 

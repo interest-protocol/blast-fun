@@ -82,11 +82,12 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
 
 // This fails if the stream's move stands for ever, or is of another moment or another dollar rate than the price on screen.
 test("the stream's move over a period is taken to the price on screen and ends two minutes after its frame", () => {
+  const DAY = 86_400_000;
   // From $1 to 0.5 SUI at $2.02.
   const stats = liveCoinStats(frame(7, { price: "0.5", quote_usd: { price: "202", expo: -2, publish_time: 1, age_ms: 0 }, market: { change_24h_bps: "100" } }));
   assert.equal(stats.quoteUsd, "2.02");
   const shown = (price: string, rate: string | null, more = {}, timestampMs = 1) => ({ rate, usd: rate, asOfMs: timestampMs, close: { poolKey: POOL, price, cursor: null, provenance: { checkpoint: 8, timestampMs }, ...more } }) as never;
-  const move = (at: Parameters<typeof streamedMove>[2], now = 1) => streamedMove(stats, stats.changeBps, at, now);
+  const move = (at: Parameters<typeof streamedMove>[3], now = 1) => streamedMove(stats, stats.changeBps, DAY, at, now);
   assert.equal(move(null), 100);
   assert.equal(move(shown("0.5", "2.02")), 100);
   // Reviewed at eeb7f45fd: $0.99 stood beside +1%, because the coin's price in SUI was the same.
@@ -94,14 +95,18 @@ test("the stream's move over a period is taken to the price on screen and ends t
   assert.equal(move(shown("0.5", "2.06")), 300, "SUI rose");
   assert.equal(move(shown("0.49", "2.02")), -102, "a trade");
   assert.equal(move(shown("0.505", "2")), 100, "a trade and a rate that cancel out");
-  assert.equal(move(shown("0.5", null)), 100, "the frame's own price without a rate");
-  assert.equal(move(shown("0.4", null)), null, "another price without a rate");
+  assert.equal(move(shown("0.5", null)), null, "no dollar rate");
+  for (const rate of ["1.98", "2.06"]) {
+    assert.equal(move(shown("0.5", rate, { behindFence: true }, -DAY)), null, `a price from before the day, at $${rate}`);
+    assert.notEqual(move(shown("0.5", rate, { behindFence: true }, 1 - DAY)), null, "one from its start");
+    assert.notEqual(move(shown("0.5", rate, {}, -DAY)), null, "a confirmed price is the price now");
+  }
   assert.equal(move(shown("0.5", "2.02", { poolKey: "cetus:0x2" })), null, "another pool's price");
-  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, shown("0.5", "2.02"), 1), null, "a frame without its rate");
+  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, DAY, shown("0.5", "2.02"), 1), null, "a frame without its rate");
   assert.equal(move(null, 120_000), 100);
   assert.equal(move(null, 120_001), null);
   assert.equal(move(shown("0.5", "2.02", {}, 120_001)), null, "a price from two minutes later");
-  assert.equal(streamedMove(stats, null, null, 1), null);
+  assert.equal(streamedMove(stats, null, DAY, null, 1), null);
 });
 
 test("a curve's money is what buyers paid in, in dollars", () => {

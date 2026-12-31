@@ -130,8 +130,8 @@ import { frameLeadsMove, lastDexCount, marketValuesAt, marketValuesCheckpoint, v
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { frameMeasuredWith } from "#web/components/social/prices/day-move.ts";
-import { moveAt, shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
+import { measuredAt } from "#web/components/social/prices/day-move.ts";
+import { inPeriod, moveAt, shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { TILE_OPENS_MS, useCoinReturns, type HourMove } from "#web/components/social/prices/use-coin-returns.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -1236,16 +1236,17 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
 }
 
 /**
- * The move from the exact price Home's day opened at to a dollar price of `asOf`. Null without such an opening price: Home's
- * own move is taken to that price then. Undefined for a price from before the day, one the day no longer serves
- * (`dayOpenServes`), or one from after a young coin's first day.
+ * The move from the exact price Home's day opened at to the one on screen, in dollars (`usd`). Null without such an opening
+ * price: Home's own move is taken to the price on screen then. Undefined for a price from before the day, one the day no
+ * longer serves (`dayOpenServes`), or one from after a young coin's first day.
  */
-function changeSinceDayOpen(coin: HomeCoin, usdPrice: string, asOf: number, readTo: number, serves: (priceAsOf: number) => boolean): number | null | undefined {
+function changeSinceDayOpen(coin: HomeCoin, shown: ShownPrice, usd: string, readTo: number, serves: (priceAsOf: number) => boolean): number | null | undefined {
   const dayMs = HOME_WINDOW_MS["24h"];
   const open = coin.live_inputs?.open_24h_usd;
-  if (asOf < (coin.change_24h_from_ms ?? readTo - dayMs)) return undefined;
+  if (!inPeriod(shown, coin.change_24h_from_ms ?? readTo - dayMs)) return undefined;
   if (open == null || coin.change_24h_bps === null) return null;
-  return serves(asOf) && asOf < (coin.change_24h_from_ms ?? asOf) + dayMs ? changeSince(usdPrice, open) : undefined;
+  const asOf = shown.asOfMs;
+  return serves(asOf) && asOf < (coin.change_24h_from_ms ?? asOf) + dayMs ? changeSince(usd, open) : undefined;
 }
 
 /** Whether Home's last answer still measures a move for this page, and for a price of `priceAsOf` (`dayOpenServes`). */
@@ -1255,10 +1256,10 @@ function homeServes(coin: HomeCoin | null, readAt: number, now: number | null, f
 }
 
 /** Home's own hour of the coin while its answer serves: the move, and what it was measured with. */
-function useHomeHour({ coin, readAt }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "readAt">): HourMove | undefined {
+function useHomeHour({ coin, readAt, asOf }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "readAt" | "asOf">): HourMove | undefined {
   const serves = homeServes(coin, readAt, useServingClock(coin !== null));
-  if (!coin || !serves()) return undefined;
-  return { bps: coin.mobile_market?.change_1h_bps ?? null, usd: coin.price_usd, open: coin.live_inputs?.open_1h_usd ?? null, serves };
+  if (!coin || asOf === undefined || !serves()) return undefined;
+  return { fromMs: asOf - HOME_WINDOW_MS["1h"], bps: coin.mobile_market?.change_1h_bps ?? null, usd: coin.price_usd, open: coin.live_inputs?.open_1h_usd ?? null, serves };
 }
 
 /**
@@ -1275,11 +1276,11 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   const now = useServingClock(coin !== null || streamed !== null);
   const serves = homeServes(coin, readAt, now, forMs);
   const measure = (shown: ShownPrice | null) => coin && homeAsOf !== undefined && shown?.usd != null && serves()
-    ? changeSinceDayOpen(coin, shown.usd, shown.asOfMs, homeAsOf, serves) : null;
+    ? changeSinceDayOpen(coin, shown, shown.usd, homeAsOf, serves) : null;
   // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
   const waiting = coin ? !failed && !("retainedMarketAsOf" in coin) : isLoading || (streamJoining && !stats);
   return (shown: ShownPrice | null) => {
-    const sent = streamedMove(moveStats, moveStats?.changeBps, shown, now, forMs);
+    const sent = streamedMove(moveStats, moveStats?.changeBps, HOME_WINDOW_MS["24h"], shown, now, forMs);
     const measured = tile && sent !== null ? null : measure(shown);
     const ofStream = measured == null ? sent : null;
     const own = measured === null && coin && serves() ? moveAt(shown, coin.change_24h_bps, coin.price_usd) : waiting ? undefined : null;
@@ -1288,9 +1289,8 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
       bps: measured ?? ofStream ?? own,
       /** What that move covers, "24h" or less. The stream only sends full days. */
       period: shortPeriod(coin && homeAsOf !== undefined && ofStream === null ? movePeriod(coin, "24h", homeAsOf) : undefined),
-      // A price from before Home's makes its answer no older.
-      ...(ofStream !== null && moveStats ? frameMeasuredWith(moveStats, shown?.close ?? null)
-        : { answer, price: Math.max(priceCheckpoint ?? answer, shown?.close.provenance.checkpoint ?? -1) }),
+      ...(ofStream !== null && moveStats ? { answer: moveStats.checkpoint, price: measuredAt(shown, moveStats.checkpoint) }
+        : { answer, price: measuredAt(shown, priceCheckpoint ?? answer) }),
     };
   };
 }

@@ -17,6 +17,12 @@ export function shownPrice(units: Readonly<{ memeDecimals: number; quoteDecimals
   return { usd: prices.usd ? prices.price(read.price) : null, rate, close: read, asOfMs };
 }
 
+/**
+ * Whether the price on screen belongs to a period that began at `fromMs`: a later opening price measures none from before it.
+ * A confirmed price is the price now, however long ago its last trade was. One that waits for proof is of its own time.
+ */
+export const inPeriod = (shown: ShownPrice | null, fromMs: number): boolean => !shown?.close.behindFence || shown.asOfMs >= fromMs;
+
 /** Ours: a move this small either way, in basis points, is written as none (0.00%). */
 const NO_MOVE_BPS = 2;
 

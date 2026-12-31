@@ -9,7 +9,7 @@ import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import { newestAnswer } from "#web/lib/newest-answer.ts";
-import { carriedMove, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
+import { carriedMove, inPeriod, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
@@ -182,17 +182,16 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
 }
 
 /**
- * The stream's move over a period (`changeBps`, of `stats`) at the price on screen (`shown`): the server measured it at the
- * frame's own price and rate (`carriedMove`). Null beside another pool's price, beside a price without a rate that is not the
- * frame's, and once the stats are `forMs` old, since the period has rolled on.
+ * The stream's move over the last `periodMs` (`changeBps`, of `stats`) at the price on screen (`shown`): the server measured it
+ * at the frame's own price and rate (`carriedMove`). Null beside another pool's price, a price without a rate or one from before
+ * the period, and once the stats are `forMs` old, since the period has rolled on.
  */
-export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ShownPrice | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
+export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, periodMs: number, shown: ShownPrice | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
   if (!stats || changeBps == null || Math.max(now ?? 0, shown?.asOfMs ?? 0) - stats.asOfMs >= forMs) return null;
   if (!shown) return changeBps;
   const { close, rate } = shown;
-  if (close.poolKey !== stats.poolKey || stats.price === null) return null;
-  if (rate === null) return close.price === stats.price ? changeBps : null;
-  return carriedMove(changeBps, stats.quoteUsd === null ? null : (Number(close.price) / Number(stats.price)) * (Number(rate) / Number(stats.quoteUsd)));
+  if (close.poolKey !== stats.poolKey || !inPeriod(shown, stats.asOfMs - periodMs)) return null;
+  return carriedMove(changeBps, rate === null || stats.price === null || stats.quoteUsd === null ? null : (Number(close.price) / Number(stats.price)) * (Number(rate) / Number(stats.quoteUsd)));
 }
 
 export type LiveCoin = Readonly<{
