@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
+import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
 import { autocommitRead, autocommitWrite, type ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import {
   SOCIAL_WALLET_HINT_COOKIE,
@@ -15,6 +16,10 @@ type Social = ModuleTransaction<"social">;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** A live session records its use at most this often (one write per page load at most). */
 const TOUCH_INTERVAL_MS = 10 * 60_000;
+/** How often the chain is asked whether the key that opened a session may still sign for its wallet. */
+const SIGNER_CHECK_INTERVAL_MS = 24 * 60 * 60_000;
+/** When to ask again after no node could say. */
+const SIGNER_CHECK_RETRY_MS = 10 * 60_000;
 /** Expired rows a new session sweeps, oldest first. */
 const SWEEP_BATCH = 100;
 
@@ -67,6 +72,9 @@ export function clearedWalletSessionCookies(): readonly string[] {
 
 export type WalletSession = Readonly<{ sessionId: string; address: string; expiresAt: Date }>;
 
+/** Whether the chain still lets the key `signer` sign for `address`; rejects when no node can say. */
+export type WalletSignerCheck = (signer: string, address: string) => Promise<boolean>;
+
 /** Recheck revocation of an authenticated session in the same snapshot as account ownership. */
 export const WALLET_SESSION_ACTIVE_SQL = `(
   $2::uuid IS NULL OR EXISTS (
@@ -80,11 +88,13 @@ export const WALLET_SESSION_ACTIVE_SQL = `(
  * passes the challenge it consumed, so a challenge makes at most one session
  * (`challenge_id` UNIQUE); a linked wallet opened from a Privy session
  * (`POST /api/social/me/wallets/session`) consumed none and passes a fresh
- * random id. Answers the session; the caller sets the cookie.
+ * random id. `signer` is the address of the key that signed in, checked again
+ * every day; null when no key did, or it cannot be named, and then nothing is
+ * checked. Answers the session; the caller sets the cookie.
  */
 export async function createWalletSession(
   social: Social,
-  input: Readonly<{ token: string; address: string; challengeId: string; now: Date; sessionId?: string }>,
+  input: Readonly<{ token: string; address: string; challengeId: string; signer: string | null; now: Date; sessionId?: string }>,
 ): Promise<WalletSession> {
   const sessionId = input.sessionId ?? randomUUID();
   const expiresAt = new Date(input.now.getTime() + SOCIAL_WALLET_SESSION_TTL_MS);
@@ -99,9 +109,13 @@ export async function createWalletSession(
   await social.write(
     "social_wallet_sessions",
     `INSERT INTO social_wallet_sessions (
-       session_id, token_hash, wallet_address, challenge_id, created_at, expires_at, last_used_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $5)`,
-    [sessionId, walletSessionTokenHash(input.token), input.address, input.challengeId, input.now, expiresAt],
+       session_id, token_hash, wallet_address, challenge_id, created_at, expires_at, last_used_at,
+       signer_address, signer_check_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $5, $7, $8)`,
+    [
+      sessionId, walletSessionTokenHash(input.token), input.address, input.challengeId, input.now, expiresAt,
+      input.signer, input.signer === null ? null : new Date(input.now.getTime() + SIGNER_CHECK_INTERVAL_MS),
+    ],
   );
   return { sessionId, address: input.address, expiresAt };
 }
@@ -109,12 +123,14 @@ export async function createWalletSession(
 /**
  * The live session a token names, or null: unknown, revoked, past its 30
  * days, or idle for 7. A live session older than ten minutes since its last
- * use records this use (which keeps it from going idle).
+ * use records this use (which keeps it from going idle). Once a day the chain
+ * is asked about the key that opened it: a replaced key ends the session, and
+ * no answer keeps it.
  */
-export async function liveWalletSession(pool: Pool, token: string, now: Date): Promise<WalletSession | null> {
-  const { rows } = await autocommitRead<{ session_id: string; wallet_address: string; expires_at: Date; last_used_at: Date }>(
+export async function liveWalletSession(pool: Pool, token: string, now: Date, signerAllowed: WalletSignerCheck): Promise<WalletSession | null> {
+  const { rows } = await autocommitRead<{ session_id: string; wallet_address: string; expires_at: Date; last_used_at: Date; signer_address: string | null; signer_check_at: Date | null }>(
     pool, "social",
-    `SELECT session_id, wallet_address, expires_at, last_used_at
+    `SELECT session_id, wallet_address, expires_at, last_used_at, signer_address, signer_check_at
      FROM social_wallet_sessions
      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 AND last_used_at > $3`,
     [walletSessionTokenHash(token), now, new Date(now.getTime() - SOCIAL_WALLET_SESSION_IDLE_MS)],
@@ -122,6 +138,8 @@ export async function liveWalletSession(pool: Pool, token: string, now: Date): P
   );
   const row = rows[0];
   if (!row) return null;
+  if (row.signer_address !== null && row.signer_check_at !== null && row.signer_check_at <= now &&
+    !(await signerStillAllowed(pool, row.session_id, row.signer_address, row.wallet_address, now, signerAllowed))) return null;
   if (now.getTime() - row.last_used_at.getTime() >= TOUCH_INTERVAL_MS) {
     // Revalidate in the write itself: a concurrent revocation or expiry must not be revived.
     const touched = await autocommitWrite(
@@ -134,6 +152,35 @@ export async function liveWalletSession(pool: Pool, token: string, now: Date): P
     if (touched.rowCount !== 1) return null;
   }
   return { sessionId: row.session_id, address: row.wallet_address, expiresAt: row.expires_at };
+}
+
+/** The daily check of a session's key. Of the requests that find it due, one asks; the others go on. */
+async function signerStillAllowed(
+  pool: Pool, sessionId: string, signer: string, address: string, now: Date, signerAllowed: WalletSignerCheck,
+): Promise<boolean> {
+  const claimed = await autocommitWrite(
+    pool, "social", "social_wallet_sessions",
+    "UPDATE social_wallet_sessions SET signer_check_at = $3 WHERE session_id = $1 AND revoked_at IS NULL AND signer_check_at <= $2",
+    [sessionId, now, new Date(now.getTime() + SIGNER_CHECK_RETRY_MS)],
+  );
+  if (claimed.rowCount !== 1) return true;
+  let allowed: boolean;
+  try {
+    allowed = await signerAllowed(signer, address);
+  } catch (error) {
+    recordMetric("social.wallet_session_signer", { outcome: "unavailable", error: errorLabel(error) });
+    return true;
+  }
+  if (!allowed) recordMetric("social.wallet_session_signer", { outcome: "ended" });
+  // A sign-out while the node was asked stands.
+  const recorded = await autocommitWrite(
+    pool, "social", "social_wallet_sessions",
+    allowed
+      ? "UPDATE social_wallet_sessions SET signer_check_at = $2 WHERE session_id = $1 AND revoked_at IS NULL"
+      : "UPDATE social_wallet_sessions SET revoked_at = $2 WHERE session_id = $1 AND revoked_at IS NULL",
+    [sessionId, allowed ? new Date(now.getTime() + SIGNER_CHECK_INTERVAL_MS) : now],
+  );
+  return allowed && recorded.rowCount === 1;
 }
 
 /** Revokes the session a token names; false when there was no live one. */

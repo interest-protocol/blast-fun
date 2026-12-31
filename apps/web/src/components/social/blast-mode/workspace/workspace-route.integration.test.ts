@@ -38,7 +38,7 @@ const kit = web ? createSocialRouteKit({
   verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
   limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: "workspace-fixture-pepper-0123456789", clock: () => RATE_NOW }),
   accounts: new PostgresSocialAccounts(() => web),
-  walletSessions: { live: (token) => liveWalletSession(web, token, new Date()) },
+  walletSessions: { live: (token) => liveWalletSession(web, token, new Date(), async () => true) },
   primary: () => web,
   metricSampleRate: 1,
 }) : null;

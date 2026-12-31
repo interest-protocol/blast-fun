@@ -63,6 +63,9 @@ const signer = (seed: number) => Ed25519Keypair.fromSecretKey(Uint8Array.from({ 
 const REKEYED = signer(91).toSuiAddress();
 const QUANTUM_KEY = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(92));
 
+/** The chain still accepts the key that opened a session. */
+const SIGNER_KEPT = async () => true;
+
 const KAI = { id: uuid(0xb1), did: "did:privy:wallets-kai", callsign: "wal_kai" };
 const NOVA = { id: uuid(0xb2), did: "did:privy:wallets-nova", callsign: "wal_nova" };
 const NOBODY_DID = "did:privy:wallets-nobody";
@@ -127,7 +130,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       limiter,
       accounts,
       primary: () => web,
-      walletSessions: { live: (sessionToken) => liveWalletSession(web, sessionToken, new Date()) },
+      walletSessions: { live: (sessionToken) => liveWalletSession(web, sessionToken, new Date(), SIGNER_KEPT) },
     });
     await run({
       admin,
@@ -286,7 +289,7 @@ test("the last Slush wallet requires confirmation, retains a deleted account, an
     const read = await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, { headers: { ...headers, origin: ORIGIN, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" } }), testClient()), 200, "me-response");
     assert.equal(read.account?.x_or_google_sign_in, false);
     await refusal(await unlink(false), 409, "wallet_unlink_changed");
-    assert.equal((await liveWalletSession(web, walletToken, new Date()))?.sessionId, sessionId);
+    assert.equal((await liveWalletSession(web, walletToken, new Date(), SIGNER_KEPT))?.sessionId, sessionId);
     const closed = await unlink(true);
     // The ended session's cookie and hint are cleared in the same answer.
     assert.equal(closed.headers.getSetCookie().filter((cookie) => /Max-Age=0/i.test(cookie)).length, 2);
@@ -302,7 +305,7 @@ test("the last Slush wallet requires confirmation, retains a deleted account, an
     await resetLimits(admin);
     const issued = await challenge(routes, NOVA.did, address);
     await json(await routes.link.POST(...post("/api/social/me/wallets", NOVA.did, linkBody(issued, await signed(slush, issued), { wallet: "slush" }))), 201, "wallet-link-response");
-    assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
+    assert.equal(await liveWalletSession(web, walletToken, new Date(), SIGNER_KEPT), null);
     const accounts = new PostgresSocialAccounts(() => web);
     await assert.rejects(accounts.resolveWallet(address, sessionId), { code: "unauthorized" });
     const destination = await accounts.resolveWallet(address);
@@ -754,8 +757,10 @@ test("a Privy caller opens a linked wallet with no signature; the session resolv
     const walletToken = sessionToken(response);
     assert.ok((await json<{ expires_at_ms: number }>(response, 201, "wallet-switch-response")).expires_at_ms > Date.now());
     assert.equal(response.headers.getSetCookie().length, 2);
-    const live = await liveWalletSession(web, walletToken, new Date());
+    const live = await liveWalletSession(web, walletToken, new Date(), SIGNER_KEPT);
     assert.equal(live?.address, slush);
+    const { rows: [opened] } = await admin.query("SELECT signer_address, signer_check_at FROM social_wallet_sessions WHERE session_id = $1", [live!.sessionId]);
+    assert.deepEqual(opened, { signer_address: null, signer_check_at: null }, "no wallet key opened it, so none is checked");
     const accounts = new PostgresSocialAccounts(() => web);
     assert.equal((await accounts.resolveWallet(slush, live!.sessionId))?.account_id, KAI.id);
     // The wallet session sees the account's X sign-in, so Settings never offers to close it.
@@ -771,7 +776,7 @@ test("a Privy caller opens a linked wallet with no signature; the session resolv
     );
     assert.deepEqual(unlinked.headers.getSetCookie(), [], "an X caller's wallet cookies are not touched");
     await json(unlinked, 200, "wallet-unlink-response");
-    assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
+    assert.equal(await liveWalletSession(web, walletToken, new Date(), SIGNER_KEPT), null);
     await refusal(await routes.session.POST(...switchRequest(slush, bearer)), 409, "wallet_unlink_changed");
   }));
 
@@ -797,7 +802,7 @@ test("an outside wallet unlinks like Slush and ends its sessions; the Blast wall
       testClient(),
     );
     assert.deepEqual(await json(await unlink, 200, "wallet-unlink-response"), { account_deleted: false, signed_out: false });
-    assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
+    assert.equal(await liveWalletSession(web, walletToken, new Date(), SIGNER_KEPT), null);
     assert.deepEqual((await meWallets(me, KAI.did)).map(({ address }) => address).sort(), [backup, embedded].sort());
   }));
 

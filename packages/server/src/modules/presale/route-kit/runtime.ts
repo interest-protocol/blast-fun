@@ -7,6 +7,7 @@ import { instanceRouteLimiter } from "@blast/core/modules/web-security/route-lim
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { liveWalletSession } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
+import { walletSignerCheck } from "@blast/server/modules/social/wallet-sign-in/signer-check.ts";
 import { presaleDeploymentGate } from "@blast/server/modules/presale/deployment/runtime.ts";
 import type { AgentApiKeyVerifier } from "@blast/core/modules/presale/route-kit/contracts.ts";
 import { createPresaleRouteKit, type PresaleRouteKit } from "@blast/core/modules/presale/route-kit/route.ts";
@@ -36,7 +37,7 @@ export function presaleRouteKit(
     // API key lookups per client IP, counted in this instance's memory (review M2).
     apiKeyLimiter: instanceRouteLimiter(),
     walletSessions: {
-      live: (token) => liveWalletSession(primaryPool(), token, new Date()),
+      live: (token) => liveWalletSession(primaryPool(), token, new Date(), walletSignerCheck),
     },
     // Failed wallet-session lookups per client IP, in this instance's memory.
     authFailures: instanceRouteLimiter(),

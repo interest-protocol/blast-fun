@@ -83,15 +83,29 @@ function needsNode(parsed: ParsedSignature): boolean {
   );
 }
 
+function keyOf(parsed: ParsedSignature) {
+  return parsed.signatureScheme === "MultiSig"
+    ? new MultiSigPublicKey(parsed.multisig.multisigPk)
+    : publicKeyFromRawBytes(parsed.signatureScheme, parsed.publicKey);
+}
+
 /** Whether the signature's own public key is `address` (for zkLogin, in its new or legacy form). */
 function signsFor(parsed: ParsedSignature, address: string): boolean {
   try {
-    const key =
-      parsed.signatureScheme === "MultiSig"
-        ? new MultiSigPublicKey(parsed.multisig.multisigPk)
-        : publicKeyFromRawBytes(parsed.signatureScheme, parsed.publicKey);
-    return key.verifyAddress(address);
+    return keyOf(parsed).verifyAddress(address);
   } catch {
     return false;
   }
+}
+
+/**
+ * The address of the key behind a signature the verifier accepted for
+ * `address`: `address` itself for its own key. Null for a zkLogin key of
+ * another address: it has two forms, and the signature does not say which one
+ * the chain accepts.
+ */
+export function signerAddress(signature: string, address: string): string | null {
+  const parsed = parseSerializedSignature(signature);
+  if (signsFor(parsed, address)) return address;
+  return parsed.signatureScheme === "ZkLogin" ? null : keyOf(parsed).toSuiAddress();
 }

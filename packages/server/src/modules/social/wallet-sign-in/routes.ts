@@ -18,6 +18,7 @@ import {
   type SocialWalletSessionResponse,
   type SocialWalletSignOutResponse,
 } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
+import { signerAddress } from "@blast/server/lib/sui-signature.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialBody, readSocialJsonWithSchema, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import {
@@ -135,7 +136,10 @@ export function createSocialWalletSignInRoutes(dependencies: SocialWalletSignInD
         const token = createToken();
         const session = await context.transaction(
           (social) =>
-            createWalletSession(social, { token, address: verified.address, challengeId: verified.challengeId, now: clock() }),
+            createWalletSession(social, {
+              token, address: verified.address, challengeId: verified.challengeId,
+              signer: signerAddress(proof.signature, verified.address), now: clock(),
+            }),
           { label: "social.wallet_session_create" },
         );
         metric("session", "created");

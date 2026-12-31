@@ -20,6 +20,9 @@ type Asked = Readonly<{
 export function aliasNode(aliases: Readonly<Record<string, readonly string[]>> = {}): ClientWithCoreApi {
   return {
     core: {
+      async getAddressAliases({ address }: Readonly<{ address: string }>) {
+        return { addressAliases: { address, enabled: address in aliases, aliases: [...(aliases[address] ?? [address])] } };
+      },
       async verifySignature({ signature, address, checkAddressAliases, personalMessage, transaction }: Asked) {
         const parsed = parseSerializedSignature(signature);
         if (parsed.signatureScheme === "ZkLogin" || parsed.signatureScheme === "MultiSig") throw new Error("node unreachable");

@@ -6,6 +6,7 @@ import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import { MultiSigPublicKey } from "@mysten/sui/multisig";
 import { isValidTransactionSignature } from "@mysten/sui/verify";
 import { getZkLoginSignature, toZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
+import { signerAddress } from "@blast/server/lib/sui-signature.ts";
 import { createSponsorSignatureVerifier } from "./signature.ts";
 
 const ISSUER = "https://synthetic-issuer.test";
@@ -118,4 +119,19 @@ test("a zkLogin or multisig signature asks about aliases only for another addres
     assert.equal(await verify(TX_BYTES, proof, OTHER_ADDRESS), false);
     assert.deepEqual(asked.asked.map((input) => input.checkAddressAliases), [false, true]);
   }
+});
+
+test("the key behind an accepted signature is named by its own address", async () => {
+  const own = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(51));
+  const replacement = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(52));
+  const { signature } = await own.signTransaction(TX_BYTES);
+  const multisig = MultiSigPublicKey.fromPublicKeys({ threshold: 1, publicKeys: [{ publicKey: own.getPublicKey(), weight: 1 }] });
+  assert.equal(signerAddress(signature, own.toSuiAddress()), own.toSuiAddress());
+  assert.equal(signerAddress((await replacement.signTransaction(TX_BYTES)).signature, own.toSuiAddress()), replacement.toSuiAddress());
+  assert.equal(signerAddress(multisig.combinePartialSignatures([signature]), OTHER_ADDRESS), multisig.toSuiAddress());
+  const google = zkLogin();
+  const legacy = toZkLoginPublicIdentifier(1n, ISSUER, { legacyAddress: true }).toSuiAddress();
+  assert.equal(signerAddress(google.signature, google.address), google.address);
+  assert.equal(signerAddress(google.signature, legacy), legacy);
+  assert.equal(signerAddress(google.signature, OTHER_ADDRESS), null, "two forms, and the signature doesn't say which one the chain lists");
 });
