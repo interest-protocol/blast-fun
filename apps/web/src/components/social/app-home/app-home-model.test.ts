@@ -83,7 +83,7 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   const mine = back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", myCoins: true });
   assert.equal(mine.myCoins, true);
   assert.equal(mine.following, false);
-  assert.equal(withFollowingLink(mine).myCoins, false);
+  assert.equal(withFollowingLink(mine).myCoins, undefined);
   assert.equal(back({ ...mine, following: true }).myCoins, undefined);
   assert.equal(parseAppHomePrefs(JSON.stringify({ tab: "following", myCoins: true })).myCoins, undefined);
   assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: ["private"] })).myCoins, undefined);
