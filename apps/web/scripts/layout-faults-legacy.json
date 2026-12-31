@@ -423,10 +423,6 @@
     "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
-  "lane-pill-arrivals": [
-    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
-    "390px, a pressed choice moves: tab \"Trending\""
-  ],
   "lane-pill-graduated-fresh": [
     "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
