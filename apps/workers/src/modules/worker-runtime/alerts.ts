@@ -129,6 +129,20 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
         "Check topReason in the details and the gas-pool logs. Verify target access and deployment identity; fix the rejected request or allowlist entry.",
         "Warning",
       ];
+    case "sponsor_signatures_refused":
+      return [
+        "Blast is refusing users' signatures",
+        "At least 3 sponsored transactions (swaps, buys or withdrawals) were refused in the last two hours because Blast did not accept the wallet's signature. Those users cannot trade.",
+        "Search blast-backend-api's logs for invalid_signature to find the times. If one wallet repeats, check on chain how it signs: a new key type or a replaced key is the likely cause.",
+        "Warning",
+      ];
+    case "sponsor_executions_failing":
+      return [
+        "Sponsored transactions are failing",
+        "At least 3 sponsored transactions (swaps, buys or withdrawals) failed after the user signed them in the last two hours.",
+        "Find topReason in social-worker's social.alert log line. pool_not_reached or unconfirmed: check the gas pool. signature_check_unavailable: check the Sui node. failed_execution: read the failed transactions on chain.",
+        "Critical",
+      ];
     case "presale_lag":
     case "sale_unreadable":
       return [

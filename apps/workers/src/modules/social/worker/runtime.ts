@@ -13,6 +13,7 @@ import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 import type { SocialAlerts } from "./alerts.ts";
 import type { SocialWorkerConfig } from "./config.ts";
+import { checkSponsorFailures } from "./sponsor-failures.ts";
 import {
   readStepCursor,
   SOCIAL_WORKER_COUNTS,
@@ -27,7 +28,7 @@ import {
  * The social worker runtime (social-feed T-025): one active instance per
  * deployment through the operational worker's lease table, one pass every
  * `intervalMs`, each step bounded by its pipeline's watermark, per-pass
- * metrics and the four alerts.
+ * metrics and the alerts below.
  *
  * Lease: job `social-worker`, key `main`, TTL `leaseTtlMs` (30 s), renewed
  * at the start of every pass. A standby tries to acquire it every pass, so it
@@ -43,7 +44,9 @@ import {
  * - `wallet_conflict:<address>`: an address two accounts' wallet sources claim, once per newly seen address;
  * - `defaults_incomplete`: fewer than `SOCIAL_DEFAULT_ACCOUNT_COUNT` default accounts (hourly while it holds);
  * - `step_late:<step>`: a step with a deadline of its own (`health`, the daily
- *   portfolio snapshot) is behind it, checked with the others once a minute.
+ *   portfolio snapshot) is behind it, checked with the others once a minute;
+ * - `sponsor_signatures_refused`, `sponsor_executions_failing`: sponsored
+ *   transactions users signed keep failing (`sponsor-failures.ts`).
  *
  * Metrics: one `social.worker.pass` line per pass (`outcome` ok, error or
  * standby; `durationMs`; `lagMs`; every `SOCIAL_WORKER_COUNTS` field),
@@ -214,6 +217,7 @@ export function createSocialWorker({
       if (late) await alerts.raise(`step_late:${step.name}`, late);
       else alerts.clear(`step_late:${step.name}`);
     }
+    await checkSponsorFailures(db, alerts, now());
     lastChecksMs = now();
   }
 

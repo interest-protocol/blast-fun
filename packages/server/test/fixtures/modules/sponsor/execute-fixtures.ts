@@ -349,6 +349,7 @@ export function executeHarness(
     PresaleOutcomeRecorder["recordSponsoredCommit"]
   >[0][] = [];
   const background: Promise<unknown>[] = [];
+  const failures: string[] = [];
   const route = createPresaleSponsorExecuteRoute({
     kit: fixtureKit(limiter),
     executions: executions.store,
@@ -386,6 +387,11 @@ export function executeHarness(
     sleep: time.sleep,
     // The same limiter as the kit's: one list of counts, in order.
     limits: limiter,
+    failures: {
+      async countRefusal(reason) {
+        failures.push(reason);
+      },
+    },
     ...overrides,
   });
   /** The budget units execute consumed. */
@@ -401,6 +407,7 @@ export function executeHarness(
     recorded,
     background,
     limiter,
+    failures,
     consumed,
   };
 }
