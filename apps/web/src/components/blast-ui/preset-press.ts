@@ -1,68 +1,93 @@
 /** Less than this between a new amount and a press on it: the trader pressed for the one before. */
 const READ_MS = 1_000;
 
-let changedAt = -Infinity;
-let pressedAt: number | null = null;
-/** What is held down and buys when it is let go: fingers and mouse buttons by their pointer, and the space bar. */
-const held = new Set<number | "space">();
-/** The trader changed the preset while something was held: letting go is a press for the one before. */
-let changedWhileHeld = false;
+/** What a press was made on: the button, the coin and amount its name says, and what the ⚡ preset spent then. */
+type Press = Readonly<{ at: number; spends: string | null; button: Element | null; name: string | null }>;
 
-/** The ⚡ preset on screen changed without this tab's trader doing it: another tab's choice, or the stored one after a page that came without it. */
-export function presetReplaced(): void {
-  changedAt = performance.now();
+/** What one ⚡ spends now. */
+let spends: string | null = null;
+let replacedAt = -Infinity;
+/** Each press on its way, by its pointer, or the space bar: another finger or key in between is a press of its own. */
+const held = new Map<number | "space", Press>();
+/** The pointer press that was just let go: the click after it is its own. */
+let released: Press | undefined;
+/** The key press whose click the browser makes in this very turn. */
+let typed: Press | undefined;
+/** Whether what the browser reports now, a release or a click, answers an old press. Null once a buy has asked. */
+let old: boolean | null = null;
+
+/** What one tap of the ⚡ preset spends from now on. */
+export function presetSpends(now: string): void {
+  spends = now;
 }
 
-/** The trader changed the ⚡ preset here. */
-export function presetChosen(): void {
-  if (held.size > 0) changedWhileHeld = true;
+/** The same, changed without this tab's trader doing it: another tab's choice, or the stored one after a page that came without it. */
+export function presetReplaced(now: string): void {
+  replacedAt = performance.now();
+  spends = now;
 }
 
-/** Notes when each press begins, and what is still held. Returning to a tab by pressing a Buy brings the other tab's amount first, then the press. */
+const buttonOf = (target: EventTarget | null) => target instanceof Element ? target.closest("button") : null;
+/** A ⚡ says the coin and the amount in its name ("Quick buy 10 SUI of Paper Moon"). */
+const nameOf = (button: Element | null) => button?.hasAttribute("data-quick-buy") ? button.getAttribute("aria-label") : null;
+
+function pressOn(target: EventTarget | null): Press {
+  const button = buttonOf(target);
+  return { at: performance.now(), spends, button, name: nameOf(button) };
+}
+
+/** Returning to a tab by pressing a Buy brings the other tab's amount first, then the press. */
+const unread = (at: number) => at - replacedAt < READ_MS;
+const outdated = (press: Press) => press.spends !== spends || unread(press.at);
+
+/** Remembers what each press was made on, until its own click. */
 export function watchPresses(): () => void {
   const stops: (() => void)[] = [];
   const listen = <Type extends keyof WindowEventMap>(type: Type, note: (event: WindowEventMap[Type]) => void) => {
     window.addEventListener(type, note, true);
     stops.push(() => window.removeEventListener(type, note, true));
   };
-  // A key or a second finger during a press doesn't begin another one.
-  const began = () => {
-    if (held.size > 0) return;
-    pressedAt = performance.now();
-    changedWhileHeld = false;
+  const clicksNow = (press: Press | undefined) => {
+    typed = press;
+    setTimeout(() => { if (typed === press) typed = undefined; });
   };
-  const letGo = (event: PointerEvent) => held.delete(event.pointerId);
-  listen("pointerdown", (event) => {
-    // A mouse has one id, so its last press is over, even one let go where the page couldn't see it.
+  listen("pointerdown", (event) => held.set(event.pointerId, pressOn(event.target)));
+  listen("pointercancel", (event) => held.delete(event.pointerId));
+  listen("pointerup", (event) => {
+    released = held.get(event.pointerId);
     held.delete(event.pointerId);
-    began();
-    held.add(event.pointerId);
+    // Blast mode buys here, before any click, and checks its coin itself.
+    old = released ? outdated(released) : null;
   });
-  listen("pointerup", letGo);
-  listen("pointercancel", letGo);
   listen("keydown", (event) => {
     if (event.repeat) return;
-    began();
-    if (event.key === " ") held.add("space");
+    if (event.key === "Enter") clicksNow(pressOn(event.target));
+    if (event.key === " ") held.set("space", pressOn(event.target));
   });
   listen("keyup", (event) => {
-    if (event.key === " ") held.delete("space");
+    if (event.key !== " ") return;
+    clicksNow(held.get("space"));
+    held.delete("space");
   });
-  listen("blur", (event) => {
-    if (event.target === window) held.clear();
+  listen("click", (event) => {
+    // A key's click counts no presses, and neither does an assistive tool's, which has no press before it.
+    const press = event.detail === 0 ? typed : released;
+    if (event.detail === 0) typed = undefined;
+    else released = undefined;
+    const button = buttonOf(event.target);
+    old = press ? outdated(press) || press.button !== button || press.name !== nameOf(button) : null;
   });
   return () => {
     for (const stop of stops) stop();
     held.clear();
+    released = typed = undefined;
+    old = null;
   };
 }
 
-/** Whether the press being answered began before its trader could read the amount it would spend. */
+/** Whether the press being answered was made on another button, coin or amount, or before its trader could read the amount. */
 export function pressedForOldPreset(): boolean {
-  // Assistive tools click without a press before it.
-  const began = pressedAt ?? performance.now();
-  const old = changedWhileHeld || began - changedAt < READ_MS;
-  pressedAt = null;
-  changedWhileHeld = false;
-  return old;
+  const answer = old ?? unread(performance.now());
+  old = null;
+  return answer;
 }

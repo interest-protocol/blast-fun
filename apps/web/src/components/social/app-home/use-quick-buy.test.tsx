@@ -13,7 +13,7 @@ import type { QuickBuys } from "./use-home-controller";
 import type { QuickBuyTap } from "./use-quick-buy";
 
 const { document } = installTestDom();
-const { act, useLayoutEffect } = await import("react");
+const { act, useLayoutEffect, useState } = await import("react");
 const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -28,6 +28,7 @@ const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
 const { PresetPrefsProvider, usePresetPrefs } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
 const { MOST_BUYS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
+const { dismissToast } = await import("#web/components/blast-ui/toast-actions.ts");
 const { setDevicePref } = await import("#web/components/blast-ui/device-prefs.ts");
 
 const NOVA = "0xc01::nova::NOVA";
@@ -70,6 +71,13 @@ async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]
   await page(true);
   return { busy, page, quickBuys, taps };
 }
+/** What the browser reports for a pointer. Letting go on a button is a pointerup, then its click. */
+const point = (type: "pointerdown" | "pointerup" | "pointercancel", on: Element, pointerId = 1) =>
+  on.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerId }));
+const letGo = (on: Element, pointerId = 1) => {
+  point("pointerup", on, pointerId);
+  on.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+};
 const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
 
 test("from the press to its result a buy always shows a sign: Buying at once, and a busy button until the result is on the page", async (t) => {
@@ -259,10 +267,9 @@ test("regression: a press never buys an amount another tab set while the old one
     document.cookie = presetPrefsCookieLine(prefs, false);
     window.dispatchEvent(new window.Event("focus"));
   });
-  const down = () => button().dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
   const press = async (name = "buy") => {
-    button(name).dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
-    await act(async () => button(name).click());
+    point("pointerdown", button(name));
+    await act(async () => letGo(button(name)));
   };
   const bought = async (count: number, why: string) => {
     await waitFor(() => quotes === count, why);
@@ -272,17 +279,17 @@ test("regression: a press never buys an amount another tab set while the old one
   await back(preset("50"));
   assert.equal(button().textContent, "Buy 50");
   await press();
-  await waitFor(() => true, "the press that brought the tab back says why");
+  await waitFor(() => words().includes("Your Quick Buy just changed. Check it, then press again."), "the press that brought the tab back says why");
   assert.equal(quotes, 0, "and buys nothing");
   now += 1_000;
   await press();
   await bought(1, "the next one buys what it shows");
 
   // The amount changes between the press and its release, however long the finger stays down.
-  down();
+  point("pointerdown", button());
   await back(preset("70"));
   now += 5_000;
-  await act(async () => button().click());
+  await act(async () => letGo(button()));
   assert.equal(quotes, 1);
   // A click with no press before it, as assistive tools send.
   await act(async () => button().click());
@@ -302,21 +309,28 @@ test("regression: a press never buys an amount another tab set while the old one
   assert.equal(quoted.at(-1), "tap 9");
 });
 
-test("regression: the currency changed while a Buy is held down never becomes what its release spends", async (t) => {
+test("regression: letting go of a Buy buys only the coin and amount that were on it when it was pressed", async (t) => {
   const preset = (pay: PresetPrefs["pay"]): PresetPrefs => ({ ...PRESET_DEFAULT_PREFS, pay, amount: PRESET_DEFAULT_PREFS.amounts[pay] });
   const store = createQuickBuys();
+  let swap = () => {};
   function Row() {
     const [{ pay, amount }, update] = usePresetPrefs();
     const { tap } = useQuickBuy(store);
+    const [coin, setCoin] = useState("NOVA");
     const toggle = () => update((now) => preset(now.pay === "sui" ? "usdc" : "sui"));
     // Home's own key for the currency.
     useLayoutEffect(() => {
+      swap = () => setCoin((now) => now === "NOVA" ? "ORBIT" : "NOVA");
       const key = (event: KeyboardEvent) => { if (event.key === "u") toggle(); };
       document.addEventListener("keydown", key);
       return () => document.removeEventListener("keydown", key);
     });
+    const press = () => tap({ ...buy, pay, amount, pill: { ...buy.pill, amount } } as RowBuy, at);
     return <>
-      <button data-testid="buy" onClick={() => tap({ ...buy, pay, amount, pill: { ...buy.pill, amount } } as RowBuy, at)}>Buy {amount} {pay}</button>
+      <button data-testid="buy" data-quick-buy="" aria-label={`Quick buy ${amount} ${pay} of ${coin}`} onClick={press}>Buy</button>
+      {/* Another coin with the same name. */}
+      <button data-testid="next" data-quick-buy="" aria-label={`Quick buy ${amount} ${pay} of ${coin}`} onClick={press}>Buy</button>
+      <button data-testid="signal" onClick={press}>Buy</button>
       <button data-testid="pay" onClick={toggle}>Currency</button>
     </>;
   }
@@ -327,59 +341,70 @@ test("regression: the currency changed while a Buy is held down never becomes wh
   // One moment for everything: which press began first is known without a clock.
   t.mock.method(performance, "now", () => 1_000_000);
   const button = (name = "buy") => document.querySelector<HTMLButtonElement>(`[data-testid=${name}]`)!;
-  const pointer = (type: string, id = 1, name = "buy") => act(async () => {
-    button(name).dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerId: id }));
-  });
-  const key = (type: string, name: string) => act(async () => { button().dispatchEvent(new window.KeyboardEvent(type, { key: name, bubbles: true })); });
-  const click = (name = "buy") => act(async () => button(name).click());
-  const stopped = async (why: string) => {
+  const down = (id = 1, name = "buy") => act(async () => { point("pointerdown", button(name), id); });
+  const up = (id = 1, name = "buy") => act(async () => letGo(button(name), id));
+  const type = (kind: "keydown" | "keyup", key: string) => button().dispatchEvent(new window.KeyboardEvent(kind, { key, bubbles: true }));
+  const key = (kind: "keydown" | "keyup", name: string) => act(async () => { type(kind, name); });
+  // The browser clicks the focused button in the same turn: on Enter going down, and on the space bar coming up.
+  const enter = () => act(async () => { type("keydown", "Enter"); button().click(); });
+  const spaceUp = () => act(async () => { type("keyup", " "); button().click(); });
+  const stopped = async (release: () => Promise<void>, why: string) => {
+    dismissToast("quick-buy-amount");
+    await waitFor(() => !words().includes("just changed"), "the last message has gone");
     const before = quotes;
-    await click();
+    await release();
     await waitFor(() => words().includes("Your Quick Buy just changed. Check it, then press again."), why);
     assert.equal(quotes, before, why);
   };
-  const buys = async (why: string) => {
+  const buys = async (release: () => Promise<void>, why: string) => {
     const before = quotes;
-    await click();
+    await release();
     await waitFor(() => quotes === before + 1, why);
-    await waitFor(() => !words().includes("Buying"), "its end");
+    await waitFor(() => !store.read().busy.has(at.key), "its end");
   };
+  const press = async () => { await down(); await up(); };
 
-  await pointer("pointerdown");
+  await down();
   await key("keydown", "u");
-  await key("keyup", "u");
   await key("keydown", "Shift");
-  await pointer("pointerup");
-  await stopped("a mouse button held through U");
-  await pointer("pointerdown");
-  await pointer("pointerup");
-  await buys("the next press buys what it shows, however soon");
+  await stopped(up, "a mouse button held through U");
+  await buys(press, "the next press buys what it shows, however soon");
+  await down(1, "signal");
+  await key("keydown", "u");
+  await stopped(() => up(1, "signal"), "a Buy whose name doesn't say the amount");
+
+  await down();
+  await key("keydown", "u");
+  await buys(enter, "Enter is a press of its own, on the new amount");
+  await stopped(up, "and doesn't answer for the button still held");
 
   await key("keydown", " ");
   await key("keydown", "u");
-  await key("keyup", " ");
-  await stopped("the space bar held through U");
+  await stopped(spaceUp, "the space bar held through U");
+  await key("keydown", " ");
+  await buys(spaceUp, "the space bar alone");
 
-  await pointer("pointerdown", 1);
-  await pointer("pointerdown", 2, "pay");
-  await pointer("pointerup", 2, "pay");
-  await click("pay");
-  await pointer("pointerup", 1);
-  await stopped("one finger on Buy while another changes the currency");
+  await down(1);
+  await down(2, "pay");
+  await up(2, "pay");
+  await stopped(() => up(1), "one finger on Buy while another changes the currency");
 
-  // The trader's own change, then a press: also from an assistive tool, whose clicks come without a press.
+  await down();
   await key("keydown", "u");
-  await key("keyup", "u");
-  await pointer("pointerdown");
-  await pointer("pointerup");
-  await buys("U, then a press");
-  await click("pay");
-  await buys("clicks alone");
-
-  // The mouse button was let go outside the window, which never says so.
-  await pointer("pointerdown");
-  await act(async () => { window.dispatchEvent(new window.Event("blur")); });
   await key("keydown", "u");
-  await click();
-  await waitFor(() => quotes === 4, "a press that ended elsewhere holds nothing back");
+  await buys(up, "the currency is back to what it was");
+
+  await down();
+  await stopped(() => up(1, "next"), "let go on the button of another coin");
+  await down();
+  await act(async () => swap());
+  await stopped(up, "the button became another coin's");
+
+  // A press the browser canceled says nothing about the next click, which an assistive tool makes without one.
+  await down();
+  await key("keydown", "u");
+  await act(async () => { point("pointercancel", button()); });
+  await buys(() => act(async () => button().click()), "a click alone after a canceled press");
+  await act(async () => button("pay").click());
+  await buys(() => act(async () => button().click()), "clicks alone");
 });
