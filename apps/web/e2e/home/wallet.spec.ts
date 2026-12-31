@@ -309,8 +309,9 @@ for (const frame of ["desktop", "phone"] as const) {
     const atoms = (1_000_400_000n).toString(16).padStart(16, "0").match(/../g)!.reverse().join("");
     assert.ok(Buffer.from(request.bytes, "base64").toString("hex").includes(atoms), "what the wallet is asked to sign");
     await page.keyboard.press("Escape");
-    await root.waitFor({ state: "detached" });
+    // The message first: it goes by itself after a few seconds.
     await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
+    await root.waitFor({ state: "detached" });
     await home.wallet.approve();
     await page.evaluate(async () => { for (let count = 0; count < 10; count += 1) await new Promise(requestAnimationFrame); });
     assert.deepEqual(sends, []);
