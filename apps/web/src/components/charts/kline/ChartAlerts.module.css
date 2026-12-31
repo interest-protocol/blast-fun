@@ -1,0 +1,25 @@
+.panel {
+  display: grid; gap: .75rem; padding: 1rem; outline: none;
+  background: var(--card); color: var(--ink); font-size: .875rem; font-variant-numeric: tabular-nums;
+}
+/* Beside the axis and under the readout, so the line and its price stay in view. */
+.window { position: absolute; inset-block-start: 3rem; inset-inline-end: 5rem; z-index: 5; inline-size: 18rem; border: 1px solid var(--hair-2); border-radius: var(--rd-l); box-shadow: var(--sh-pop); }
+.layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.sheet { position: absolute; inset-inline: 0; inset-block-end: 0; padding-block-end: max(1rem, env(safe-area-inset-bottom)); border-radius: var(--rd-l) var(--rd-l) 0 0; box-shadow: var(--sh-pop); pointer-events: auto; }
+.head { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
+.title { flex: 1 1 auto; min-inline-size: 0; margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.25rem; }
+.change { font-weight: 600; color: var(--muted); }
+.change[data-dir="up"] { color: var(--up); }
+.change[data-dir="down"] { color: var(--down); }
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
+.steps > button { min-inline-size: 0; padding-inline: 0; }
+.sheet .steps > button { min-block-size: 2.75rem; }
+.note { margin: 0; color: var(--muted); font-size: .8125rem; text-align: center; }
+.list { display: grid; max-block-size: 6.75rem; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; border-block-start: 1px solid var(--hair-2); }
+.list > li { display: flex; align-items: center; gap: .5rem; min-block-size: 2.25rem; }
+.sheet .list > li { min-block-size: 2.75rem; }
+.list > li > span { flex: 1 1 auto; font-weight: 600; }
+.list small { color: var(--warn); font-size: .75rem; }
+.here { position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 4; }
+.here[hidden] { display: none; }
+.here > button { --s: 1.5rem; background: var(--raised); color: var(--warn); }

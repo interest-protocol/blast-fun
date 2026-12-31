@@ -92,6 +92,7 @@ const renderAfterBuy = (props: AfterBuyProps) => <AfterBuy {...props} />;
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
 
 const CreatorCapAlerts = dynamic(() => import("./notifications/creator-cap-notices").then(module => module.CreatorCapAlerts), { ssr: false });
+const PriceAlertNews = dynamic(() => import("./price-alerts/PriceAlertNews.tsx").then(module => module.PriceAlertNews), { ssr: false });
 const VestingAlerts = dynamic(() => import("#web/components/vesting/use-unlocks.ts").then(module => module.VestingAlerts), { ssr: false });
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
@@ -226,6 +227,7 @@ function SocialShellContent({
     <ShellPortfolioProvider value={shared}>
     <UnreadNotificationsProvider value={unread}>
     {accountId ? <VestingAlerts /> : null}
+    {accountId ? <PriceAlertNews /> : null}
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <CreatorAlerts viewer={shellViewer} enabled={Boolean(claim.claimPath)} />

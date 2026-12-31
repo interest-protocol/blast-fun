@@ -33,7 +33,10 @@ import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { LandedRows, TradeFloats, type FloatAnchor } from "./TradeFloats.tsx";
 import { floatRoom } from "./trade-floats.ts";
+import { signal, useSignal, type Signal } from "./signal.ts";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
+import { ChartAlerts } from "./ChartAlerts.tsx";
+import { registerAlerts, type AlertPaint } from "./alert-studies.ts";
 import { candleGlide, type CandleGlide } from "./candle-glide.ts";
 import { chipPlace, chipRows, chipStart } from "./last-trade-chip.ts";
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
@@ -401,6 +404,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     /** Where Live's newest candle ends: its right side and the price now. */
     head: signal<FloatAnchor | null>(null),
     priceRange: signal<ManualPriceAxis | null>(null),
+    /** Where a price alert was last put by a tap: the axis holds it, also past the candles. */
+    alertReach: signal<number | null>(null),
     /** The decimals the axis writes its market caps with: the readout's caps have as many. */
     capPlaces: signal(1),
   }));
@@ -558,6 +563,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!element) return;
     registerStudies();
     registerDrawings();
+    registerAlerts();
     registerPriceAxes();
     const created = init(element, { decimalFold: { threshold: 4, format: foldZeros }, styles: themeStyles(palette(element)), ...(desktopChartInput() && { layout: { barSpaceLimit: { min: MIN_BAR_SPACE } } }) });
     if (!created) return;
@@ -822,7 +828,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         const now = newestInView(current) ? tag.current : null;
         // A candle on its way counts as it will stand, so the range moves once with a trade and not with every frame.
         const going = newestInView(current) ? arriving() : null;
-        const range = view.priceRange.get()?.range ?? steadyAxisRange([now, going?.high ?? null, going?.low ?? null].reduce(axisWith, defaultRange), seconds ? LIVE_AXIS_SHARE : undefined);
+        const range = view.priceRange.get()?.range ?? steadyAxisRange([now, going?.high ?? null, going?.low ?? null, view.alertReach.get()].reduce(axisWith, defaultRange), seconds ? LIVE_AXIS_SHARE : undefined);
         const { base, lowest } = pricesInView(current, scale, shown.current, [now, going?.high, going?.low]);
         const scaled = scaledRange(range, scale, base, lowest);
         // The library writes the numbers again when the prices at both ends change. The same prices from another start are other percents.
@@ -850,6 +856,13 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     readMarksAfterLayout();
   }, [priceHeight, floor, marketCap, axisName, scale, precision, interval, seconds, view, arriving]);
   useAxisControl(chart, axis, view.priceRange);
+  useEffect(() => view.alertReach.subscribe(() => {
+    const built = axis.current, reach = view.alertReach.get();
+    if (!built) return;
+    // An axis moved by hand gives way only to an alert it would hide.
+    if (reach !== null && built.range && !onAxis(built.range, reach)) view.priceRange.set(null);
+    built.build();
+  }), [view]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
@@ -959,6 +972,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={legendFoot - 4} axis={priceAxis ?? 64} />}
         {drawingNote}
+        <ChartAlerts chart={chart} pointer={pointer} plot={{ ...drawingScale(units, dollar, coins), marketCap }} now={tagAt} anchor={bars[0]?.timestamp} reach={view.alertReach} theme={theme} touch={mobile} paint={() => alertPaint(host.current)} />
         <LatestButton away={view.away} priceRange={view.priceRange} onLatest={() => returnToLatest()} />
       </BubbleStage>
     </div>
@@ -1203,19 +1217,6 @@ function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivE
     return () => { drawn.current = { of: layout, heights: paneHeights(current, [VOLUME_PANE]) }; };
   }, [chart, host, layout, theme]);
 }
-
-/** A value the chart's canvas callbacks set and a small part of the page reads, without re-rendering the whole chart. */
-type Signal<T> = Readonly<{ get: () => T; set: (next: T) => void; subscribe: (listener: () => void) => () => void }>;
-function signal<T>(initial: T): Signal<T> {
-  let value = initial;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => value,
-    set: (next) => { if (next === value) return; value = next; for (const listener of listeners) listener(); },
-    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-  };
-}
-const useSignal = <T,>(value: Signal<T>) => useSyncExternalStore(value.subscribe, value.get, value.get);
 
 type PrintAnchor = Readonly<{ timestamp: number; x: number; y: number }>;
 
@@ -1586,6 +1587,12 @@ function drawingScale({ quoteType, quoteSymbol, tradeUsd }: MarkerUnits, dollar:
 function useVwapFrom(interval: CandleInterval): number {
   const firstFullDay = useContext(FirstFullDay);
   return dailyCandles(interval) ? Infinity : firstFullDay;
+}
+
+function alertPaint(element: HTMLElement | null): AlertPaint | null {
+  if (!element) return null;
+  const { warn, card, family } = palette(element);
+  return { line: warn, chip: faded(warn, .2), text: card, card, family };
 }
 
 function drawingPaint(element: HTMLElement | null): DrawingPaint | null {

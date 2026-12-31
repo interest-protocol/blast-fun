@@ -12,11 +12,11 @@ export function drawingPointer() {
   // Until the next press: a double click tells of itself once its second press is already let go.
   let hit = false;
   let placedAt = -Infinity;
-  let drop = () => {};
+  const drops = new Set<() => void>();
   return {
     /** A second finger or a call broke the press off: the drawing goes back to where it was. */
-    breakOff() { if (held) drop(); held = false; },
-    onBreakOff(tell: () => void) { drop = tell; return () => { drop = () => {}; }; },
+    breakOff() { if (held) for (const drop of drops) drop(); held = false; },
+    onBreakOff(tell: () => void) { drops.add(tell); return () => { drops.delete(tell); }; },
     /** A press begins, before the library finds what is under it: a hover can be stale once the wheel moved the plot. */
     press() { held = hit = false; },
     hold() { held = hit = true; },

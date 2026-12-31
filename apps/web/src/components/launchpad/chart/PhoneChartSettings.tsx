@@ -6,12 +6,13 @@ import { CHART_STYLES, type ChartStyleChoice } from "#web/components/blast-ui/bl
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { OverlayChoices, type Overlays } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
-import { CameraIcon, CoinsIcon, IndicatorsIcon, NextIcon, PeopleIcon, SlidersIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BellIcon, CameraIcon, CoinsIcon, IndicatorsIcon, NextIcon, PeopleIcon, SlidersIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import type { PriceScale } from "#web/components/charts/kline/price-scale.ts";
+import type { ChartAlertChoice } from "#web/components/charts/kline/chart-coin.ts";
 import { useChartAbove } from "../trade/chart-above.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import type { ScaleChoice } from "./ChartRow.tsx";
@@ -30,6 +31,8 @@ type Settings = Readonly<{
   share?: () => void;
   /** Which of the coin's pools are drawn, where there is more than one. */
   sources?: ReactNode;
+  /** The viewer's price alerts on the coin, where one can be set. */
+  alerts?: Pick<ChartAlertChoice, "alerts" | "setOpen"> | null;
 }>;
 
 /**
@@ -63,7 +66,10 @@ export function PhoneChartSettings({ full, ...settings }: Settings & Readonly<{ 
     <KitSheetPopup aria-label="Chart settings" className={overChart ? `${styles.sheet} ${styles.overChart}` : styles.sheet}>
       {step !== "main" && <KitSheetHeader title={STEP_TITLES[step]} onBack={() => go(step === "guide" ? "trades" : "main")} />}
       <div className={styles.body} ref={findSheet} key={step}>
-        {step === "main" && <MainStep {...settings} go={go} />}
+        {step === "main" && <MainStep {...settings} go={go} onAlert={() => {
+          setOpen(false);
+          settings.alerts?.setOpen(true);
+        }} />}
         {step === "indicators" && <IndicatorRows kind="price" choice={settings.indicators} touch />}
         {(step === "trades" || step === "guide") && <OverlayChoices {...settings.overlays} info={step === "guide"} onInfo={() => go("guide")} />}
       </div>
@@ -72,7 +78,7 @@ export function PhoneChartSettings({ full, ...settings }: Settings & Readonly<{ 
   </KitSheet>;
 }
 
-function MainStep({ chartStyle, unit, scale, indicators, overlays, share, sources, go }: Settings & Readonly<{ go: (step: Step) => void }>) {
+function MainStep({ chartStyle, unit, scale, indicators, overlays, share, sources, alerts, go, onAlert }: Settings & Readonly<{ go: (step: Step) => void; onAlert: () => void }>) {
   const currency = useCoinPriceCurrency();
   const styleItems = CHART_STYLES.filter(({ id }) => ROW_STYLES.includes(id) || id === chartStyle.value)
     .sort((a, b) => rank(a.id) - rank(b.id)).map(({ id, label }) => ({ value: id, label: id === "hollow" ? "Hollow" : label }));
@@ -93,6 +99,7 @@ function MainStep({ chartStyle, unit, scale, indicators, overlays, share, source
       {currency?.quoteType && <div className={styles.row}><CoinsIcon /><span>Currency</span><PriceCurrencySelect /></div>}
       <StepRow icon={<IndicatorsIcon />} label="Indicators" now={indicators.on.length ? `${indicators.on.length} on` : "None"} step="indicators" go={go} />
       <StepRow icon={<PeopleIcon />} label="Trades on candles" now={whoseTrades(overlays)} step="trades" go={go} />
+      {alerts && <KitButton variant="text" className={styles.row} onClick={onAlert}><BellIcon /><span>Price alert</span><span className={styles.now}>{alerts.alerts.length ? `${alerts.alerts.length} set` : "None"}</span><NextIcon /></KitButton>}
       <KitButton variant="text" className={styles.row} disabled={!share} onClick={share}><CameraIcon size={20} /><span>Save picture</span></KitButton>
       {sources}
     </div>

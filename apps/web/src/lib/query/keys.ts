@@ -281,6 +281,8 @@ export const queryKeys = {
       /** What a visit read past them, for one group (null: of every one). */
       olderSignals: (accountId: string, group: string | null = null) => [ROOT, "me", "notifications", "older-signals", accountId, ...group === null ? [] : [group]] as const,
     },
+    /** `GET /api/social/me/price-alerts`: the account's price alerts, on every coin. */
+    priceAlerts: (accountId: string) => [ROOT, "me", "price-alerts", accountId] as const,
     /** The watchlist: the saved keys and the saved sales' page. */
     watchlist: {
       all: [ROOT, "me", "watchlist"] as const,

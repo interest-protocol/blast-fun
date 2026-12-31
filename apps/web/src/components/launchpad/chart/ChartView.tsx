@@ -1144,6 +1144,26 @@ function useDrawings(page: boolean): ChartDrawingChoice | null {
   }, [page, coin, drawings, save, tool, picked, open, made]);
 }
 
+/** The viewer's price alerts on the page's coin. Null for a visitor, and until the server answered with their list. */
+function useAlertChoice(page: boolean): ChartAlertChoice | null {
+  const coin = useContext(ChartCoin);
+  const list = usePriceAlerts();
+  const calls = usePriceAlertCalls();
+  const [open, setOpen] = useState(false);
+  return useMemo(() => {
+    if (!page || coin === null || !list || !calls) return null;
+    const type = normalizeStructTag(coin);
+    return { ...calls, coin: type, alerts: list.alerts.filter(alert => waits(alert) && alert.coin.coin_type === type), open, setOpen };
+  }, [page, coin, list, calls, open]);
+}
+
+function AlertBell({ alerts }: Readonly<{ alerts: ChartAlertChoice | null }>) {
+  if (!alerts) return null;
+  const count = alerts.alerts.length;
+  return <IconButton tone="muted" size="sm" dot={count > 0} className={styles.phoneTraders} title="Price alert" aria-label={count ? `Price alert, ${count} on this coin` : "Price alert"}
+    aria-expanded={alerts.open} onClick={() => alerts.setOpen(!alerts.open)}><BellIcon /></IconButton>;
+}
+
 /** Whether the middle of what the screen shows of the plot is the plot itself, not the table or a page over it. */
 function plotInView(chart: Element | null | undefined): boolean {
   if (!chart || chart.closest("[inert]")) return false;
@@ -1248,6 +1268,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const indicators = { ...useIndicatorChoice(phone), missing: { BLAST_VWAP: vwapMissing(view) } };
   const styleFor = useChartStyles();
   const drawing = useDrawings(pageRanges);
+  const alerts = useAlertChoice(pageRanges);
   const { source } = view;
   const { retained, plotted, choose, reset } = useIntervalTransition(view);
   // Of the chart on screen: while the next interval loads, that is still the last one.
@@ -1259,15 +1280,15 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const choices = { visible, setVisible, traders, dev: creator, allVenues, size: minTrade, own, following, keyLevels };
   const expand = <ExpandChartButton phone={phone} row={below} expanded={full} trigger={trigger} toggle={toggle} />;
   const phoneControls = { below, view, onControls: date.pick, expand, settings: {
-    choices, full, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share,
+    choices, full, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share, alerts,
   } };
-  return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
+  return <AlertsOnChart value={alerts}><DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
     <CompactChartFrame head={below ? <PhoneHead full={full} drawing={drawing} controls={phoneControls} /> : <>
       <CompactChartTitle view={view} />
       <CompactTools ranges={ranges} phone={phone}>
         <CompactFilters view={{ ...view, onControls: date.pick }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={styleFor(view.controls)} picture={picture} />
         <PageChartTools page={pageRanges} phone={phone}
-          draw={<DrawMenu drawing={drawing} />}
+          draw={<><DrawMenu drawing={drawing} /><AlertBell alerts={alerts} /></>}
           picture={<ChartPictureMenu download={picture.download} copy={picture.copy} disabled={!plotted.geometry} className={styles.phoneTraders} />}
           expand={expand}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
@@ -1284,7 +1305,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
       label={source.symbol + " chart"} onClose={() => { drawing?.setOpen?.(false); closed(); }} />}
-  </CoinChartToolsOpen></DrawnOnChart>;
+  </CoinChartToolsOpen></DrawnOnChart></AlertsOnChart>;
 }
 
 /**

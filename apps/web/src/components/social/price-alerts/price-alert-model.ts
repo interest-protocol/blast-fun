@@ -1,0 +1,75 @@
+import type { PriceAlert, PriceAlertPut, PriceAlerts } from "@blast/core/web/contracts/price-alerts.ts";
+
+import { levelDecimal, levelFigure } from "#web/lib/market-format.ts";
+import { plotValue, type PlotScale } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
+
+/** What the chart shows, for an alert's line: the scale of its drawings, and whether that is a market cap. */
+export type AlertPlot = PlotScale & Readonly<{ marketCap: boolean }>;
+
+/** The amounts one tap moves the line to, in percent of the price now. */
+export const ALERT_STEPS = [-10, -5, 5, 10, 25] as const;
+
+/** What an alert waits for, as the page says it: "$4.9623M", "$0.0050123" or "0.0021 SUI". */
+export function alertLevelText({ unit, level }: Pick<PriceAlert, "unit" | "level">, quoteSymbol: string | null): string {
+  if (unit !== "price_quote") return levelFigure(level, true);
+  return `${levelFigure(level, false)} ${quoteSymbol ?? ""}`.trimEnd();
+}
+
+/** A value in plain digits as the server takes it: at most 18 before the point and 24 after. Null for one it would refuse. */
+export function alertLevel(value: number): string | null {
+  if (!Number.isFinite(value) || value < 1e-19 || value >= 1e17) return null;
+  return levelDecimal(value);
+}
+
+/** The alert for a line at `value` on the plot, with the price at `now`. Null where the line has no price, or stands on the price itself. */
+export function alertAt(value: number, now: number, plot: AlertPlot, coinType: string): PriceAlertPut | null {
+  const level = alertLevel(value);
+  if (level === null || Number(level) === now) return null;
+  return {
+    coin_type: coinType,
+    unit: plot.marketCap ? "market_cap_usd" : plot.dollar ? "price_usd" : "price_quote",
+    direction: Number(level) > now ? "above" : "below",
+    level,
+  };
+}
+
+/**
+ * Where an alert's line stands on the plot; null when this view cannot tell. One on a market cap waits for a fixed price,
+ * that cap over the coins there were when it was set, so its line follows the coins in circulation.
+ */
+export function alertValue({ unit, level, coin_count, coin }: PriceAlert, plot: AlertPlot): number | null {
+  const price = Number(level) / Number(coin_count);
+  return plotValue({ at: 0, price, unit: unit === "price_quote" ? "quote" : "usd", quote: coin.quote_symbol ?? plot.quote }, plot);
+}
+
+/** An alert no trade has reached yet. */
+export const waits = ({ reached_ms }: PriceAlert) => reached_ms === null;
+
+/** Whether a price that went from `before` to `now` met an alert that waits at `value`. */
+export function crosses({ direction }: PriceAlert, value: number, before: number, now: number): boolean {
+  return direction === "above" ? before < value && now >= value : before > value && now <= value;
+}
+
+/** Alerts that were reached and that no page of the account has shown yet, the oldest crossing first. */
+export function unseenAlerts({ alerts }: PriceAlerts): PriceAlert[] {
+  return alerts.filter((alert) => !waits(alert) && !alert.seen).sort((a, b) => a.reached_ms! - b.reached_ms!);
+}
+
+/** The list with this alert as the server now has it: in its place, or first. */
+export function withAlert(held: PriceAlerts, alert: PriceAlert): PriceAlerts {
+  const known = held.alerts.some(({ alert_id }) => alert_id === alert.alert_id);
+  return { ...held, alerts: known ? held.alerts.map((item) => item.alert_id === alert.alert_id ? alert : item) : [alert, ...held.alerts] };
+}
+
+export function withoutAlert(held: PriceAlerts, alertId: string): PriceAlerts {
+  return { ...held, alerts: held.alerts.filter(({ alert_id }) => alert_id !== alertId) };
+}
+
+/** The list after a page showed these crossings. One set again meanwhile has another number and stays unseen. */
+export function withSeen(held: PriceAlerts, shown: readonly Pick<PriceAlert, "alert_id" | "set_no">[]): PriceAlerts {
+  const told = new Set(shown.map(crossingKey));
+  return { ...held, alerts: held.alerts.map((alert) => told.has(crossingKey(alert)) ? { ...alert, seen: true } : alert) };
+}
+
+/** Names one crossing: an alert set again has another. */
+export const crossingKey = ({ alert_id, set_no }: Pick<PriceAlert, "alert_id" | "set_no">) => `${alert_id} ${set_no}`;

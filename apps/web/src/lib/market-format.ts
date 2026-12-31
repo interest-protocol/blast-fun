@@ -72,6 +72,20 @@ export function readablePrice(raw: string): string {
   return subscriptZeros(rounded);
 }
 
+const LEVEL_DIGITS = 5;
+const LEVEL_DOLLARS = new Intl.NumberFormat("en-US", { notation: "compact", style: "currency", currency: "USD", maximumSignificantDigits: LEVEL_DIGITS });
+
+/** A chosen price or market cap in the digits `levelFigure` shows of it, as a plain decimal: what is set is what is read. */
+export function levelDecimal(value: number): string {
+  return numberDecimal(Number(value.toPrecision(LEVEL_DIGITS)));
+}
+
+/** The words for a `levelDecimal`: `$4.9623M`, `$0.0050123`, or `0.0021` in the coin it trades in. */
+export function levelFigure(raw: string, dollars: boolean): string {
+  if (!dollars) return readablePrice(raw);
+  return Number(raw) >= 1_000 ? LEVEL_DOLLARS.format(Number(raw)) : `$${readablePrice(raw)}`;
+}
+
 /** Cents take two places or none: `101.4` reads `101.40`, while `5`, `0.36` and `0.0125` stay as they are. */
 export function wholeCents(amount: string): string {
   return /\.\d$/.test(amount) ? `${amount}0` : amount;

@@ -6,6 +6,8 @@ import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coi
 import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawings.ts";
 import type { OlderCandles } from "#web/components/launchpad/chart/use-older-seconds.ts";
 import { createContext, useContext, type RefObject } from "react";
+import type { PriceAlert } from "@blast/core/web/contracts/price-alerts.ts";
+import type { PriceAlertCalls } from "#web/components/social/price-alerts/use-price-alerts.ts";
 import type { PersonTrade } from "./people-bubbles.ts";
 import type { PriceScale } from "./price-scale.ts";
 
@@ -80,4 +82,10 @@ export type ChartDrawingChoice = Readonly<{
   open?: boolean; setOpen?: (open: boolean) => void; picked?: string | null; setPicked?: (id: string | null) => void;
   undo?: (() => void) | null; redo?: (() => void) | null;
 }>;
+/** The viewer's price alerts that wait on the coin, and the panel that sets one. Null where none can be set. */
+export type ChartAlertChoice = Pick<PriceAlertCalls, "save" | "remove" | "read"> & Readonly<{
+  coin: string; alerts: readonly PriceAlert[]; open: boolean; setOpen: (open: boolean) => void;
+}>;
+export const AlertsOnChart = createContext<ChartAlertChoice | null>(null);
+
 export const DrawnOnChart = createContext<ChartDrawingChoice | null>(null);
