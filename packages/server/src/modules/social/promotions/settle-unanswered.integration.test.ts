@@ -5,7 +5,7 @@ import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
-import { claimCoinName, readCoinNameOrder } from "@blast/server/modules/social/coin-names/orders.ts";
+import { claimCoinName, markCoinNameRefunded, readCoinNameOrder } from "@blast/server/modules/social/coin-names/orders.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
@@ -42,15 +42,15 @@ test("a sent payment is settled within minutes without its buyer, so a node that
   const boost = (coinKey: string, now: Date) => withTransaction(pool, (transaction) => claimPromotionSpot(transaction.forModule("launchpad-promoted"), {
     coinKey, buyer: BUYER, amountMist: 1_000_000_000n, priceVersion: "test", hours: 24, spots: 4, shownEndMs: null, now,
   }));
-  const name = (now: Date) => withTransaction(pool, (transaction) => claimCoinName(transaction.forModule("launchpad-coin-names"), {
-    name: "x69", coinKey: BOOSTED, buyer: BUYER, priceMist: 1_000_000n, priceVersion: "test", days: 365, now,
+  const name = (now: Date, text = "x69") => withTransaction(pool, (transaction) => claimCoinName(transaction.forModule("launchpad-coin-names"), {
+    name: text, coinKey: BOOSTED, buyer: BUYER, priceMist: 1_000_000n, priceVersion: "test", days: 365, now,
   }));
   /** The payment as execute leaves it when Sui's answer never came. */
-  const sent = (id: string, intent: "promote" | "coin_name", digest: string) => pool.query(
+  const sent = (id: string, intent: "promote" | "coin_name", digest: string, at = bought) => pool.query(
     `INSERT INTO presale_sponsor_reservations
        (id, privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest)
      VALUES ($1::uuid, 'did:privy:settle-unanswered', $2, NULL, $3, 1000, $5, $5, 'unconfirmed', '\\x00'::bytea, $4)`,
-    [id, BUYER, intent, digest, new Date(bought.getTime() + 60_000)],
+    [id, BUYER, intent, digest, new Date(at.getTime() + 60_000)],
   );
   const boostState = (id: string) => withTransaction(pool, async (transaction) => (await readPromotion(transaction.forModule("launchpad-promoted"), id))?.state);
   const nameState = (id: string) => withTransaction(pool, async (transaction) => (await readCoinNameOrder(transaction.forModule("launchpad-coin-names"), id))?.state);
@@ -81,14 +81,39 @@ test("a sent payment is settled within minutes without its buyer, so a node that
     assert.equal(await nameState(named.order.order_id), "paid");
     assert.equal(await reservation(named.order.order_id), "executed");
 
-    const over = new Date(bought.getTime() + 60_000 + PAYMENT_SETTLES_WITHIN_MS + 60_000);
+    const [first, over] = [new Date(soon.getTime() + 60_000), new Date(soon.getTime() + PAYMENT_SETTLES_WITHIN_MS + 180_000)];
+    const late = await name(first, "x69late");
+    assert.ok(late.status === "held");
+    const again = { lateName: "5vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", boost: "6vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", name: "7vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3" };
+    await sent(late.order.order_id, "coin_name", again.lateName, first);
     await pass(over, { has: [], atMs: over.getTime() });
     assert.equal(await reservation(unsent.order.promotion_id), "unconfirmed", "its signed bytes can still run");
-    const dead = new Date(bought.getTime() + 2 * DAY_MS);
+    const [secondBoost, secondName] = [await boost(UNSENT, over), await name(over, "x69late")];
+    assert.ok(secondBoost.status === "held" && secondBoost.created && secondName.status === "held" && secondName.created, "but its buyer does not wait for that");
+    await sent(secondBoost.order.promotion_id, "promote", again.boost, over);
+    await sent(secondName.order.order_id, "coin_name", again.name, over);
+
+    // Hours later both the first and the second payment of each turn out to be on Sui.
+    const hours = new Date(over.getTime() + DAY_MS / 2);
+    await pass(new Date(over.getTime() + 120_000), { has: [again.boost, again.name], atMs: over.getTime() });
+    await pass(hours, { has: [digests.unsent, again.lateName], atMs: hours.getTime() });
+    const days = await withTransaction(pool, async (transaction) => Promise.all([secondBoost, unsent].map(({ order }) => readPromotion(transaction.forModule("launchpad-promoted"), order.promotion_id))));
+    assert.deepEqual(days.map((day) => day?.state), ["paid", "paid"]);
+    assert.equal(days[1]!.started_at_ms, days[0]!.ends_at_ms, "two payments are two days, one after the other");
+    assert.equal(await nameState(secondName.order.order_id), "paid");
+    assert.deepEqual([await nameState(late.order.order_id), await reservation(late.order.order_id)], ["expired", "executed"], "one name is not sold twice");
+    const refund = (id: string) => withTransaction(pool, (transaction) => markCoinNameRefunded(transaction.forModule("launchpad-coin-names"), { id, note: "paid twice", now: hours }));
+    assert.equal(await refund(secondName.order.order_id), null);
+    assert.equal((await refund(late.order.order_id))?.order_id, late.order.order_id, "the other payment is the operator's to refund");
+
+    const never = await name(hours, "x69never");
+    assert.ok(never.status === "held");
+    await sent(never.order.order_id, "coin_name", "9vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", hours);
+    const dead = new Date(hours.getTime() + 2 * DAY_MS);
+    await pass(dead, { has: [], atMs: dead.getTime() });
+    assert.equal(await reservation(never.order.order_id), "unconfirmed");
     await pass(dead, { has: [], atMs: dead.getTime(), epochsOver: true });
-    assert.equal(await reservation(unsent.order.promotion_id), "expired", "it never reached Sui");
-    const again = await boost(UNSENT, dead);
-    assert.ok(again.status === "held" && again.created, "so the buyer can buy it again");
+    assert.equal(await reservation(never.order.order_id), "expired", "it never reached Sui");
 
     asked.length = 0;
     await pass(new Date(bought.getTime() + 13 * DAY_MS), { has: [], atMs: bought.getTime() + 13 * DAY_MS });

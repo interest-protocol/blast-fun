@@ -167,7 +167,7 @@ function refusePayment(error: unknown): unknown {
  * Before charging again: this buyer's lapsed orders, any name and any coin. A
  * payment that landed after its hold ran out becomes the name it paid for when
  * that name is still free; a payment still confirming stops a second
- * charge until it settles. A paid order whose name was taken since does not
+ * charge for ten minutes (`ChainPayment`). A paid order whose name was taken since does not
  * block a new purchase, but the buyer was told so when it settled, and the
  * order is on the operator list for a refund. Null when the sale may go ahead.
  */
@@ -231,9 +231,9 @@ async function settlePayment(context: SocialRequestContext, request: Readonly<{
   store: PostgresSponsorExecutions;
 }>): Promise<CoinNameSettleResponse | null> {
   const { id, order, verdict, reservation, store } = request;
-  const paid = reservation !== null &&
-    (verdict === "pay_out" || (verdict === "ask_chain" && await chainPayment({ signal: context.request.signal, store, reservation }) === "paid"));
-  if (!paid) return verdict === "ask_chain" && order.state === "expired" ? { status: "refused", reason: "payment_pending" } : null;
+  if (reservation === null || (verdict !== "pay_out" && verdict !== "ask_chain")) return null;
+  const payment = verdict === "pay_out" ? "paid" : await chainPayment({ signal: context.request.signal, store, reservation });
+  if (payment !== "paid") return payment === "unknown" && order.state === "expired" ? { status: "refused", reason: "payment_pending" } : null;
   const settled = await orders(context)((named) => settleCoinName(named, { id, digest: reservation.digest, now: new Date() }), "social.coin_name_settle");
   if (settled.status === "paid") return record(settled.order);
   return settled.status === "taken" ? { status: "refused", reason: "paid_name_taken" } : null;

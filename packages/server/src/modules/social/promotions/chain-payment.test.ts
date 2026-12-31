@@ -56,8 +56,11 @@ test("a payment is only called unpaid when it failed on Sui, or when a node past
 });
 
 test("regression: a missing payment is unpaid only once Sui can no longer run it", async () => {
-  assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => false), ["unknown"]);
-  assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => { throw new Error("no answer"); }), ["unknown"]);
+  assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => false), ["missing"], "the buyer may pay again, and it stays open");
+  assert.deepEqual(await ask({ missingAtMs: over + 1 }, async () => { throw new Error("no answer"); }), ["missing"]);
+  const days = (count: number) => ({ missingAtMs: expiresAt.getTime() + count * 86_400_000 });
+  assert.deepEqual(await ask(days(4), async () => false), ["missing"]);
+  assert.deepEqual(await ask(days(4.1), async () => false), ["unpaid", "abandoned"], "a node that never says which epochs it holds keeps nobody waiting for good");
 
   // Without a stand-in it is the payment's own epochs that say so, on the node the server reads.
   let epoch = "1333";
@@ -70,7 +73,7 @@ test("regression: a missing payment is unpaid only once Sui can no longer run it
       getEpoch: async () => ({ headers: { "x-sui-chain-id": CHAIN }, response: { epoch: { epoch: 1332n, firstCheckpoint: 200n } } }),
     },
   }));
-  assert.deepEqual(await ask({ missingAtMs: over + 1 }, "by its epochs"), ["unknown"], "ten minutes on, it can still land");
+  assert.deepEqual(await ask({ missingAtMs: over + 1 }, "by its epochs"), ["missing"], "ten minutes on, it can still land");
   epoch = "1335";
   assert.deepEqual(await ask({ missingAtMs: over + 1 }, "by its epochs"), ["unpaid", "abandoned"]);
 });

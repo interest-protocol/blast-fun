@@ -283,7 +283,7 @@ async function beforeSelling(
  * confirmed from the reservation, or from the chain while it is still in
  * flight, and the day is revived on the order that paid for it.
  *
- * A payment still in flight returns the order untouched rather than selling a
+ * For ten minutes (`ChainPayment`) a payment still in flight returns the order untouched rather than selling a
  * new one. The buyer sees the order they have, and settling it is what they do
  * next -- signing again while the first payment may yet land is the one thing
  * that must not happen here.
