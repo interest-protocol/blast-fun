@@ -38,9 +38,13 @@ export function bindChartTouch(
   let pinching = false;
   // Where the finger that drags a drawing last was on the prices. The library ends a press only there.
   let grip: Touch | null = null;
+  const divided = () => {
+    const panes = chart.getPaneOptions();
+    return Array.isArray(panes) && panes.some(({ id }) => id !== "candle_pane" && id !== "x_axis_pane");
+  };
   const onPrices = ({ clientX, clientY }: Touch) => {
     const plot = chart.getDom("candle_pane", "main")?.getBoundingClientRect();
-    return !!plot && clientX >= plot.left && clientX < plot.right && clientY >= plot.top && clientY < plot.bottom - SEPARATOR;
+    return !!plot && clientX >= plot.left && clientX < plot.right && clientY >= plot.top && clientY < plot.bottom - (divided() ? SEPARATOR : 0);
   };
   /** Puts a dragged drawing back, and ends its press in the library as well: it would follow the next finger. */
   const breakOff = () => {
