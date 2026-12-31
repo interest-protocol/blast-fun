@@ -438,8 +438,9 @@ test("failed holder pagination offers retry at the bottom and keeps the previous
   const { page } = await openHome(t, { frame: "desktop", path });
   const holders = page.locator('[data-activity-panel="holders"]');
   const rows = holders.locator("li[data-stat]");
+  // A busy answer is asked for once more by itself, so the second is the one that shows.
   await page.route(url => url.pathname.endsWith("/holders") && url.searchParams.get("offset") === "50",
-    route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    route => route.fulfill({ status: 503, json: {} }), { times: 2 });
   await page.getByRole("tab", { name: /^Holders/ }).click();
   await rows.nth(49).waitFor({ state: "attached" });
   await holders.getByRole("button", { name: "Show more", exact: true }).click();
@@ -469,7 +470,9 @@ test("signed-out fees show both assets, distributions and actual burns without a
   await details.getByText("Sold on the curve", { exact: true }).waitFor();
   await details.getByRole("heading", { name: "Launch history" }).waitFor();
   assert.equal(await details.getByText("August on the stub").count(), 0);
+  // The open table covers the page behind it, and Chart puts it away.
   await page.getByRole("tab", { name: /^Trades/ }).click();
+  await page.getByRole("button", { name: "Chart", exact: true }).click();
   await details.getByRole("tab", { name: "Fees", exact: true }).click();
   const totals = details.getByRole("region", { name: "Fee allocation" });
   await totals.getByText("0.5 SUI", { exact: true }).waitFor();
