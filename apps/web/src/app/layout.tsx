@@ -57,12 +57,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // layouts), under which this resolves without making them dynamic, so the
   // CDN serves them; the proxy gives them the nonce-free CSP.
   await connection();
-  const [{ social }, covered] = await Promise.all([requestLaunchFlags(), coveredPicturesNow(), keepListedCoins()]);
+  const [{ social }] = await Promise.all([requestLaunchFlags(), keepListedCoins()]);
+  const covered = coveredPicturesNow();
   return (
     <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
       <body>
         <PageCoins>
-          {covered?.pictures.length ? (
+          {covered ? (
             <script id={PAGE_COVERED_ID} type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(covered).replace(/</g, "\\u003c") }} />
           ) : null}
           <GateAwareFetch />

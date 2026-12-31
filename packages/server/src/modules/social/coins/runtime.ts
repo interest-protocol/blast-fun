@@ -8,7 +8,7 @@ import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules
 import type { SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialCoinsRoutes, type SocialCoinsRoutes, type TransferLookup } from "@blast/server/modules/social/coins/route.ts";
 import { createListedCoins, startListedCoins, type ListedCoinsDependencies } from "@blast/core/modules/social/coins/listed-coins.ts";
-import { createCoveredPicturesRoute } from "./covered-route.ts";
+import { createCoveredPictures, createCoveredPicturesRoute, startCoveredPictures } from "./covered-route.ts";
 import { createListedCoinsRoute } from "./listed-route.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 
@@ -58,11 +58,17 @@ export function listedCoinsRoute() {
   return processSingleton("social.listed-coins-route", () => createListedCoinsRoute(sharedSocialRouteKit()));
 }
 
+function coveredPictures() {
+  return processSingleton("social.covered-pictures", () =>
+    createCoveredPictures(() => autocommitReader(primaryPool(), "social", { label: "social.covered_pictures" })));
+}
+
 export function coveredPicturesRoute() {
-  return processSingleton("social.covered-pictures-route", () => createCoveredPicturesRoute({
-    kit: sharedSocialRouteKit(),
-    database: () => autocommitReader(primaryPool(), "social", { label: "social.covered_pictures" }),
-  }));
+  return processSingleton("social.covered-pictures-route", () => createCoveredPicturesRoute(sharedSocialRouteKit(), coveredPictures()));
+}
+
+export function startApiCoveredPictures() {
+  return startCoveredPictures(coveredPictures());
 }
 
 /** The API's own loop: it reads blast-infra's list and leaves the copy the hints service lives on. */

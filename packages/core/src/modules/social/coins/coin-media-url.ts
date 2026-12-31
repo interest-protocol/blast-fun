@@ -5,6 +5,16 @@ const launchStores = new Set([
   "p7ns5xeckaua4oov.public.blob.vercel-storage.com",
 ]);
 
+/**
+ * A picture Blast stored itself, and what names it: the first half of its file's name, which comes from the picture's
+ * bytes alone (`square-image.ts`, `launch/media.ts`), so nothing else can appear at its address. Postgres reads it too
+ * (`pictures/step.ts`).
+ */
+export const STORED_PICTURE = `^https://(?:${[...launchStores].map((host) => host.replaceAll(".", "\\.")).join("|")})/create-logos/(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/)?([a-f0-9]{32})[a-f0-9]{32}(?:\\.poster)?\\.webp$`;
+const storedPicture = new RegExp(STORED_PICTURE);
+
+export const storedPictureId = (url: string): string | null => storedPicture.exec(url)?.[1] ?? null;
+
 /** Only launch posters carry this convention. Never probe arbitrary images for a sibling. */
 export function loopUrl(url: string) {
   // Launch stores each pair under its draft UUID. Create uses the shared folder.

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { coverPictures, COVERED_PICTURES_PATH, pictureCovered, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coverPictures, COVERED_PICTURES_PATH, pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { PAGE_COVERED_ID } from "#web/lib/page-coins.ts";
 
 /** The CDN answers it. A new coin's check takes seconds, and this is how long an open page may show it before it hears. */
@@ -10,6 +10,8 @@ const shown = new Set<string>();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let pageRead = false;
+/** The page came without a list: its server had just started, or could not read one. */
+let unheard = false;
 
 function tell(): void {
   for (const listener of listeners) listener();
@@ -20,7 +22,7 @@ async function refresh(): Promise<void> {
   try {
     const response = await fetch(COVERED_PICTURES_PATH);
     if (!response.ok) return;
-    coverPictures(await response.json() as CoveredPicturesResponse);
+    coverPictures(await response.json());
     tell();
   } catch { /* The next minute asks again; the list this page has stays. */ }
 }
@@ -28,6 +30,10 @@ async function refresh(): Promise<void> {
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
   timer ??= setInterval(() => void refresh(), REFRESH_MS);
+  if (unheard) {
+    unheard = false;
+    void refresh();
+  }
   return () => {
     listeners.delete(notify);
     if (listeners.size) return;
@@ -42,7 +48,8 @@ export function pictureStartsCovered(url: string | null | undefined): boolean {
     pageRead = true;
     // The root layout wrote the list into the page, so the first picture drawn is already right.
     const written = document.getElementById(PAGE_COVERED_ID)?.textContent;
-    if (written) coverPictures(JSON.parse(written) as CoveredPicturesResponse);
+    if (written) coverPictures(JSON.parse(written));
+    else unheard = true;
   }
   return pictureCovered(url);
 }

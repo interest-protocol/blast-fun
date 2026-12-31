@@ -23,7 +23,7 @@ import { FEED_STORY_PRESALES, FEED_STORY_WALLETS, seedFeedStory } from "../../..
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { COVERED_PICTURES_PATH, pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
-import { createCoveredPicturesRoute } from "@blast/server/modules/social/coins/covered-route.ts";
+import { createCoveredPictures, createCoveredPicturesRoute } from "@blast/server/modules/social/coins/covered-route.ts";
 import { createSocialCoinsRoutes, type TransferLookup } from "@blast/server/modules/social/coins/route.ts";
 import type { ExecutedTransfer } from "@blast/server/modules/social/coins/transfers.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
@@ -120,7 +120,7 @@ function stub(): Stub {
 }
 
 type Fixture = Readonly<{
-  covered(): Promise<Response>;
+  covered: Readonly<{ refresh(): Promise<void>; ask(): Promise<Response> }>;
   admin: Pool;
   fullnode: Stub;
   wallet(headers?: Record<string, string>, query?: string): Promise<Response>;
@@ -166,11 +166,13 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       fullnodeTimeoutMs: 300,
     });
     const base = { "x-forwarded-for": "203.0.113.14" };
+    const pictures = createCoveredPictures(() => primary);
+    const coveredRoute = createCoveredPicturesRoute(kit, pictures);
     await run({
       admin,
       fullnode,
       wallet: (headers = {}, query = "") => routes.wallet(new Request(`${ORIGIN}/api/social/me/wallet${query}`, { headers: { ...base, ...headers } }), testClient()),
-      covered: () => createCoveredPicturesRoute({ kit, database: () => primary })(new Request(ORIGIN + COVERED_PICTURES_PATH, { headers: base }), testClient()),
+      covered: { refresh: pictures.refresh, ask: () => coveredRoute(new Request(ORIGIN + COVERED_PICTURES_PATH, { headers: base }), testClient()) },
       transfer: (id, body, headers = {}) =>
         routes.transfer(new Request(`${ORIGIN}/api/social/me/transfers/${id}`, {
           method: "PUT",
@@ -415,15 +417,22 @@ test("an empty wallet still offers all three preferred coins with exact zero bal
   });
 });
 
-test("anyone is told which pictures start covered, and nothing about the others", { skip }, async () => {
+test("anyone is told which pictures start covered, from this process's one copy, and nothing about the others", { skip }, async () => {
   await withFixture(async ({ admin, covered }) => {
-    const picture = (name: string) => `https://pictures.example/${name}.webp`;
-    await admin.query(`INSERT INTO social_coin_pictures (url, covered, checked_at) VALUES
-      ($1, true, now() - interval '1 hour'), ($2, true, now()), ($3, false, now()), ($4, null, null)`, ["old", "new", "fine", "unread"].map(picture));
-    const response = await covered();
+    const [old, fresh, fine, unread] = ["a", "b", "c", "d"].map((letter) => letter.repeat(32));
+    const address = (id: string) => `https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/${id}${"0".repeat(32)}.webp`;
+    await admin.query(`INSERT INTO social_coin_pictures (picture, covered, checked_at) VALUES
+      ($1, true, now() - interval '1 hour'), ($2, true, now()), ($3, false, now()), ($4, null, null)`, [old, fresh, fine, unread]);
+    assert.equal((await covered.ask()).status, 503, "before the first read a page keeps the list it has");
+    await covered.refresh();
+    const response = await covered.ask();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { pictures: [picture("new"), picture("old")] });
+    assert.deepEqual(await response.json(), { pictures: [fresh, old] });
     assert.match(response.headers.get("cache-control") ?? "", /^public, .*s-maxage=/, "the CDN answers every open tab");
-    assert.equal(pictureCovered(picture("new")), true, "pictures this process draws follow the same list");
+    assert.deepEqual([address(fresh!), address(fine!)].map(pictureCovered), [true, false], "pictures this process draws follow the same list");
+    // Whoever asks while the table is locked is answered from memory.
+    await admin.query("ALTER TABLE social_coin_pictures RENAME TO away");
+    await covered.refresh();
+    assert.deepEqual(await (await covered.ask()).json(), { pictures: [fresh, old] });
   });
 });

@@ -1,12 +1,12 @@
--- Whether a published coin's picture starts blurred, by its address (Jose, 2026-12-30: nude and violent pictures stay
--- covered until someone asks). The social worker asks OpenAI's moderation service once per picture; the website reads
+-- Whether a published coin's picture starts blurred (Jose, 2026-12-30: nude and violent pictures stay covered until
+-- someone asks). Only pictures Blast stores, by the first half of their file's name (`storedPictureId`). The social worker asks OpenAI's moderation service once per picture; the website reads
 -- the covered ones. A person corrects an answer by updating `covered`: the worker never touches a row that has one.
 CREATE TABLE social_coin_pictures (
-  url text PRIMARY KEY CHECK (url ~ '^https://' AND char_length(url) <= 2048),
+  picture text PRIMARY KEY CHECK (picture ~ '^[a-f0-9]{32}$'),
   -- Null until the service has answered.
   covered boolean,
   checked_at timestamptz,
-  -- Pictures the service could not read, so one that never loads is not asked about for ever.
+  -- How often it was asked about, so one that never gets an answer is not asked about for ever.
   attempts smallint NOT NULL DEFAULT 0,
   retry_at timestamptz,
   CONSTRAINT social_coin_pictures_checked CHECK ((covered IS NULL) = (checked_at IS NULL))

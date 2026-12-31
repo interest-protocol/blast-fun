@@ -20,13 +20,16 @@ and a saved day is final. On the same UTC day only, delete the `portfolio-snapsh
 `social_worker_state` to restart the sweep. It values only the accounts still missing.
 
 **Correct a coin picture's cover.** The worker's `check-pictures` step asks OpenAI once about each
-published picture and never touches a row that has an answer, so a person's correction stays. Open
-pages follow within about a minute and a half.
+published picture that Blast stores, and never touches a row that has an answer, so a person's
+correction stays. Open pages follow within about two minutes. A picture is named by the first 32
+characters of its file's name, after `create-logos/` and the folder that may follow.
 
 ```sql
-INSERT INTO social_coin_pictures (url, covered, checked_at) VALUES ('<icon address>', <true or false>, now())
-ON CONFLICT (url) DO UPDATE SET covered = EXCLUDED.covered, checked_at = now();
+INSERT INTO social_coin_pictures (picture, covered, checked_at) VALUES ('<32 characters>', <true or false>, now())
+ON CONFLICT (picture) DO UPDATE SET covered = EXCLUDED.covered, checked_at = now();
 ```
 
 The step is off without `OPENAI_MODERATION_API_KEY`. With it, every picture launched before is
-checked once too, newest first.
+checked once too, newest first, at most 1,000 a day. A picture without an answer is asked about six
+times over almost six hours. `social.worker.pictures_away` with `PictureKeyRefused` means that
+OpenAI refused the key: nothing more is asked until the worker starts again with another one.

@@ -19,7 +19,12 @@ export class PictureUnreadable extends Error {
   override name = "PictureUnreadable";
 }
 
-/** Whether a published coin's picture shows nudity, gore or self-harm. Throws `PictureUnreadable`, or anything else while the service is away. */
+/** The service does not take the key: no picture gets an answer until someone sets another one. */
+export class PictureKeyRefused extends Error {
+  override name = "PictureKeyRefused";
+}
+
+/** Whether a published coin's picture shows nudity, gore or self-harm. Throws one of the two above, or anything else while the service is away. */
 export type PictureCheck = (url: string) => Promise<boolean>;
 
 /** A moving picture's first, middle and last frames, as the service reads a still one only. */
@@ -58,6 +63,7 @@ export function openAiPictureCheck(apiKey: string, fetcher: typeof fetch = fetch
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 400) throw new PictureUnreadable("moderation 400");
+      if (response.status === 401 || response.status === 403) throw new PictureKeyRefused(`moderation ${response.status}`);
       throw new Error(`moderation ${response.status}`);
     }
     return Object.values(answer.parse(await response.json()).results[0]!.categories).some(Boolean);

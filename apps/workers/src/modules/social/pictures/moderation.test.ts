@@ -3,7 +3,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { openAiPictureCheck, PictureUnreadable } from "./moderation.ts";
+import { openAiPictureCheck, PictureKeyRefused, PictureUnreadable } from "./moderation.ts";
 
 const STORE = "https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/";
 const STILL = `${STORE}${"a".repeat(64)}.webp`;
@@ -44,10 +44,11 @@ test("a moving picture is judged by its first, middle and last frames, and one b
   assert.equal(await service(() => said(), loop).check(`${LOOP}.poster.webp`), false);
 });
 
-test("a picture the service cannot read is told apart from the service being away", async () => {
+test("a picture the service cannot read, a refused key and the service being away are told apart", async () => {
   await assert.rejects(service(() => new Response(null, { status: 400 })).check(STILL), PictureUnreadable);
-  for (const status of [401, 429, 503]) {
-    await assert.rejects(service(() => new Response(null, { status })).check(STILL), (error) => error instanceof Error && !(error instanceof PictureUnreadable));
+  for (const status of [401, 403]) await assert.rejects(service(() => new Response(null, { status })).check(STILL), PictureKeyRefused);
+  for (const status of [429, 503]) {
+    await assert.rejects(service(() => new Response(null, { status })).check(STILL), (error) => error instanceof Error && !(error instanceof PictureUnreadable) && !(error instanceof PictureKeyRefused));
   }
   await assert.rejects(service(() => said(), Buffer.from("not a picture")).check(`${LOOP}.poster.webp`), PictureUnreadable);
 });
