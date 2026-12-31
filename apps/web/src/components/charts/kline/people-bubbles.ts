@@ -1,7 +1,8 @@
 import { dollarsText, servedUsd, shortAddress } from "@blast/core/lib/format.ts";
 import { isActivityTrade, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { traderProfilesSchema, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { TRADER_PROFILES_LIMIT, traderProfilesSchema, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { NAME_MS, SURE_MS } from "#web/components/launchpad/activity/name-age.ts";
 import { tradeWalletLabels, WALLET_LABELS, type WalletLabel } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -675,8 +676,11 @@ export function mousePress(press: Readonly<{ pointerType: string; width: number;
   return press.pointerType === "mouse" && !(press.width <= 1 && press.height <= 1 && press.pressure === 0 && press.buttons === 0);
 }
 
-/** A profile the lookup returned for a wallet, true from `sinceMs` (the earliest trade it was asked about) on. */
-export type SeenProfile = Readonly<{ profile: TraderProfile; sinceMs: number }>;
+/** One answer of the trade list's lookup, and when it came. */
+export type NameAnswer = Readonly<{ data: unknown; dataUpdatedAt: number }>;
+
+/** A profile the lookup returned for a wallet, true from `sinceMs` (the earliest trade it was asked about) on. `readMs`: when the server last said so. */
+export type SeenProfile = Readonly<{ profile: TraderProfile; sinceMs: number; readMs: number }>;
 
 /**
  * Folds trader-profile answers (keyed `address:timestampMs`) into what is known per
@@ -685,10 +689,11 @@ export type SeenProfile = Readonly<{ profile: TraderProfile; sinceMs: number }>;
  * time the profile covered says the trader took their name back: it is forgotten. `answers`
  * come oldest first. Returns `seen` itself when nothing changed.
  */
-export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers: readonly unknown[]): ReadonlyMap<string, SeenProfile> {
+export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers: readonly NameAnswer[]): ReadonlyMap<string, SeenProfile> {
   const next = new Map(seen);
-  for (const answer of answers) for (const { address, sinceMs, profile } of namedTimes(answer)) {
-    if (profile) next.set(address, mergeProfile(next.get(address), profile, sinceMs));
+  for (const { address, ...said } of answers.flatMap(namedTimes)) {
+    const { profile, sinceMs, readMs } = said;
+    if (profile) next.set(address, mergeProfile(next.get(address), { profile, sinceMs, readMs }));
     else if (profileAt(next, address, sinceMs)) next.delete(address);
   }
   // An answer still cached can name a trader a later one forgets, so compare where it ended.
@@ -696,7 +701,7 @@ export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers
 }
 
 /** Who the naming rule said made each trade it was asked about (`address:timestampMs`), or nobody. */
-export type TradeNames = ReadonlyMap<string, TraderProfile | null>;
+export type TradeNames = ReadonlyMap<string, Readonly<{ profile: TraderProfile | null; readMs: number }>>;
 export const tradeNameKey = (address: string, timestampMs: number) => `${address.toLowerCase()}:${timestampMs}`;
 
 /**
@@ -704,37 +709,52 @@ export const tradeNameKey = (address: string, timestampMs: number) => `${address
  * unlinked and linked again between two. An answer of nobody takes the name off the wallet's earlier trades too.
  * `answers` come oldest first. Returns `names` itself when nothing changed.
  */
-export function rememberNames(names: TradeNames, answers: readonly unknown[]): TradeNames {
+export function rememberNames(names: TradeNames, answers: readonly NameAnswer[]): TradeNames {
   const next = new Map(names);
-  for (const { address, sinceMs, profile } of answers.flatMap(namedTimes)) {
+  for (const { address, sinceMs, profile, readMs } of answers.flatMap(namedTimes)) {
     const key = tradeNameKey(address, sinceMs), known = next.get(key);
     if (!profile) takeBack(next, address, sinceMs);
-    next.set(key, sameProfile(known, profile) ? known! : profile);
+    next.set(key, known && sameProfile(known.profile, profile) && (!profile || known.readMs === readMs) ? known : { profile, readMs });
   }
   return next.size === names.size && [...next].every(([key, name]) => names.get(key) === name) ? names : next;
 }
 
-const sameProfile = (one: TraderProfile | null | undefined, other: TraderProfile | null) => !!one && one.callsign === other?.callsign && one.avatarUrl === other.avatarUrl;
+const sameProfile = (one: TraderProfile | null, other: TraderProfile | null) =>
+  one?.callsign === other?.callsign && one?.avatarUrl === other?.avatarUrl && one?.sharesPortfolio === other?.sharesPortfolio;
 
-function takeBack(names: Map<string, TraderProfile | null>, address: string, untilMs: number) {
-  for (const key of names.keys()) if (key.startsWith(`${address}:`) && Number(key.slice(address.length + 1)) <= untilMs) names.set(key, null);
+function takeBack(names: Map<string, Readonly<{ profile: TraderProfile | null; readMs: number }>>, address: string, untilMs: number) {
+  for (const [key, { profile, readMs }] of names) if (profile && key.startsWith(`${address}:`) && Number(key.slice(address.length + 1)) <= untilMs) names.set(key, { profile: null, readMs });
 }
 
 /** One answer's wallets, each with the time asked about and who the naming rule says it was then. */
-function namedTimes(answer: unknown) {
+function namedTimes({ data: answer, dataUpdatedAt: readMs }: NameAnswer) {
   const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);
   return Object.entries(parsed.data ?? {}).flatMap(([key, profile]) => {
     const split = key.lastIndexOf(":");
     const sinceMs = Number(key.slice(split + 1));
-    return split < 0 || !Number.isSafeInteger(sinceMs) ? [] : [{ address: key.slice(0, split).toLowerCase(), sinceMs, profile }];
+    return split < 0 || !Number.isSafeInteger(sinceMs) ? [] : [{ address: key.slice(0, split).toLowerCase(), sinceMs, profile, readMs }];
   });
 }
 
-/** One wallet after a new answer: `known` itself when it adds nothing. A changed profile (new avatar, new callsign) replaces the old one from its own time. */
-function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, sinceMs: number): SeenProfile {
-  const same = known?.profile.callsign === profile.callsign;
-  if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return known;
-  return { profile, sinceMs: known && same ? Math.min(known.sinceMs, sinceMs) : sinceMs };
+/**
+ * One wallet after a new answer: `known` itself when it adds nothing. A new callsign replaces the old one from its own time.
+ * An answer about a later trade says nothing of the earlier ones, since a wallet can be unlinked and linked again in between:
+ * it renews no name that began before it, and takes its place once that name is too old to stand.
+ */
+function mergeProfile(known: SeenProfile | undefined, said: SeenProfile): SeenProfile {
+  if (!known || known.profile.callsign !== said.profile.callsign) return said;
+  const { sinceMs, readMs } = said.sinceMs <= known.sinceMs || said.readMs - known.readMs >= SURE_MS ? said : known;
+  if (known.sinceMs === sinceMs && known.readMs === readMs && sameProfile(known.profile, said.profile)) return known;
+  return { profile: said.profile, sinceMs, readMs };
+}
+
+/**
+ * The names to ask for again, of those `held` that show: once the oldest is due, the others that will be soon go in the
+ * same read. A name nobody confirms leaves the chart (`useSure`).
+ */
+export function dueAgain(held: readonly Readonly<{ ask: TraderProfileRequest; readMs: number }>[], nowMs: number): TraderProfileRequest[] {
+  if (!held.some(({ readMs }) => nowMs - readMs >= NAME_MS)) return [];
+  return held.filter(({ readMs }) => nowMs - readMs >= NAME_MS / 2).slice(0, TRADER_PROFILES_LIMIT).map(({ ask }) => ask);
 }
 
 /** Cached profiles must cover every trade on the candle. Public history can explicitly withhold a name. */
@@ -758,6 +778,16 @@ export function unnamedFaces(faces: readonly Person[], seen: ReadonlyMap<string,
     asks.set(address, Math.min(asks.get(address) ?? Infinity, first.timestampMs));
   }
   return [...asks].map(([address, timestampMs]) => ({ address, timestampMs }));
+}
+
+/** The names these people wear, each wallet once, with the question that gave it: the same one renews it for all the wallet's trades. */
+export function namedFaces(faces: readonly Person[], seen: ReadonlyMap<string, SeenProfile>): Parameters<typeof dueAgain>[0] {
+  const held = new Map<string, Parameters<typeof dueAgain>[0][number]>();
+  for (const face of faces) {
+    const known = face.address === null || face.own ? undefined : seen.get(face.address.toLowerCase());
+    if (known && bubbleProfile(face, seen, null)) held.set(face.address!, { ask: { address: face.address!, timestampMs: known.sinceMs }, readMs: known.readMs });
+  }
+  return [...held.values()];
 }
 
 /**

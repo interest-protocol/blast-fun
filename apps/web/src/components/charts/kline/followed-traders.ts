@@ -9,7 +9,7 @@ import { useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CandlesOnly } from "./chart-coin.ts";
-import { tradeNameKey, type PersonTrade, type TradeNames } from "./people-bubbles.ts";
+import { tradeNameKey, type dueAgain, type PersonTrade, type TradeNames } from "./people-bubbles.ts";
 
 /** The people the viewer follows: their wallets in lower case and, for trades that come with a name in place of a wallet, their public names. */
 export type Followed = ReadonlySet<string>;
@@ -48,16 +48,29 @@ export function useFollowedNames(followed: Followed, trades: readonly PersonTrad
 export function followedTrader(trade: PersonTrade, followed: Followed, names: TradeNames): TraderProfile | null {
   if (trade.anonymous) return null;
   if (trade.address === null) return followed.has(trade.profile.callsign) ? trade.profile : null;
-  return followed.has(trade.address.toLowerCase()) ? names.get(tradeNameKey(trade.address, trade.timestampMs)) ?? null : null;
+  return followed.has(trade.address.toLowerCase()) ? names.get(tradeNameKey(trade.address, trade.timestampMs))?.profile ?? null : null;
 }
 
-/** The trades to ask about: the newest by followed wallets, one read's worth. The places are counted before the answers, so an answer never starts another read. */
-export function followedAsks(trades: readonly PersonTrade[], followed: Followed, names: TradeNames): TraderProfileRequest[] {
+/** The newest trades by followed wallets, one read's worth. */
+function newestFollowed(trades: readonly PersonTrade[], followed: Followed): (readonly [key: string, ask: TraderProfileRequest])[] {
   const asks = new Map<string, TraderProfileRequest>();
   for (const { address, anonymous, timestampMs } of trades) {
     if (address !== null && !anonymous && followed.has(address.toLowerCase())) asks.set(tradeNameKey(address, timestampMs), { address, timestampMs });
   }
-  return [...asks].sort(([, a], [, b]) => b.timestampMs - a.timestampMs).slice(0, TRADER_PROFILES_LIMIT).flatMap(([key, ask]) => names.has(key) ? [] : ask);
+  return [...asks].sort(([, a], [, b]) => b.timestampMs - a.timestampMs).slice(0, TRADER_PROFILES_LIMIT);
+}
+
+/** The trades to ask about. The places are counted before the answers, so an answer never starts another read. */
+export function followedAsks(trades: readonly PersonTrade[], followed: Followed, names: TradeNames): TraderProfileRequest[] {
+  return newestFollowed(trades, followed).flatMap(([key, ask]) => names.has(key) ? [] : ask);
+}
+
+/** Those of them the server gave a name, to be asked again in time (`dueAgain`). */
+export function followedNamed(trades: readonly PersonTrade[], followed: Followed, names: TradeNames): Parameters<typeof dueAgain>[0] {
+  return newestFollowed(trades, followed).flatMap(([key, ask]) => {
+    const name = names.get(key);
+    return name?.profile ? { ask, readMs: name.readMs } : [];
+  });
 }
 
 /** Asks who made them. The answers land beside the trade list's and the faces', where the chart reads them all. */

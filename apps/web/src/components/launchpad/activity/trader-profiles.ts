@@ -15,6 +15,7 @@ import { batched } from "#web/lib/batched.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import { NAME_MS } from "./name-age.ts";
 import { recentTrades } from "./recent-trades";
 import { listDisplay, type ListState } from "./activity-model";
 
@@ -89,7 +90,7 @@ export function askTraderNames(client: QueryClient, traders: readonly TraderProf
   const nameless = named ? NO_WALLETS : namelessWallets(client);
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
-    client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
+    client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: NAME_MS / 2, gcTime: Infinity, retry: false })
       .catch(() => { resting.set(client, Date.now() + FAILED_REST_MS); });
   }
 }

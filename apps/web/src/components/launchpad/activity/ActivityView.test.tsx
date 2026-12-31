@@ -759,7 +759,7 @@ for (const { kind, title, older, fresh, minuteOld } of [
   await waitFor(() => names()[5] === "dev", "the dev's name");
   assert.deepEqual(requests, [4, ...older], "one read for the newest, then the rest on screen");
   assert.equal(names()[4], shortAddress(actorOf(5)), "a wallet nobody is named by keeps its address");
-  const seen = rememberProfiles(new Map(), client.getQueryCache().findAll({ queryKey: ["trader-profiles"] }).map((query) => query.state.data));
+  const seen = rememberProfiles(new Map(), client.getQueryCache().findAll({ queryKey: ["trader-profiles"] }).map((query) => query.state));
   assert.equal(profileAt(seen, dev.actor, dev.timestampMs)?.callsign, "dev", "the chart reads the same answer");
   await show({ ...shown, view: { ...shown.view, rows: [{ ...buy, position: "21:0:1:0" }, ...rows] } });
   await act(async () => settleQueries(client));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { followedAsks, followedTrader } from "./followed-traders.ts";
+import { followedAsks, followedNamed, followedTrader } from "./followed-traders.ts";
 import { barPeople, bubbleProfile, rememberNames, rememberProfiles, type PersonTrade } from "./people-bubbles.ts";
 import type { Bar } from "./kline-model.ts";
 
@@ -9,8 +9,10 @@ const wallet = (digit: string) => `0x${digit.repeat(64)}`;
 const [FRIEND, STRANGER] = [wallet("a"), wallet("b")];
 const maya = { callsign: "maya", avatarUrl: null };
 const followed = new Set([FRIEND, "maya"]);
+const READ = 1_000_000;
 /** The server's answers for these trades: the friend's by name, or nobody's. */
-const answered = (...asked: (readonly [timestampMs: number, profile: typeof maya | null])[]) => asked.map(([timestampMs, profile]) => ({ [`${FRIEND}:${timestampMs}`]: profile }));
+const answered = (...asked: (readonly [timestampMs: number, profile: typeof maya | null])[]) =>
+  asked.map(([timestampMs, profile]) => ({ data: { [`${FRIEND}:${timestampMs}`]: profile }, dataUpdatedAt: READ }));
 const names = (...asked: Parameters<typeof answered>) => rememberNames(new Map(), answered(...asked));
 const trade = (address: string, timestampMs: number, extra: Partial<Pick<PersonTrade, "labels" | "anonymous">> = {}): PersonTrade =>
   ({ id: `${address}:${timestampMs}`, address, timestampMs, side: "buy", usd: 20, labels: [], ...extra });
@@ -39,6 +41,11 @@ test("the newest trades by followed wallets are asked about, one read's worth, a
   const many = Array.from({ length: 30 }, (_, at) => trade(FRIEND, at));
   assert.deepEqual(followedAsks(many, followed, new Map()).map(ask => ask.timestampMs), Array.from({ length: 20 }, (_, i) => 29 - i));
   assert.deepEqual(followedAsks(many, followed, names([29, maya], [28, maya])).length, 18, "answers start no further reads");
+});
+
+test("the names a followed wallet's newest trades have are asked for again, and nobody's are not", () => {
+  const trades = [trade(FRIEND, 300), trade(STRANGER, 250), trade(FRIEND, 200), trade(FRIEND, 100)];
+  assert.deepEqual(followedNamed(trades, followed, names([300, maya], [200, null])), [{ ask: { address: FRIEND, timestampMs: 300 }, readMs: READ }]);
 });
 
 test("a mark is a followed trader's only by a trade that is theirs, and its face is still the biggest trader's", () => {
