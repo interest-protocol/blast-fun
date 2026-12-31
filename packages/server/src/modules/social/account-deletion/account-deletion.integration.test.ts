@@ -293,16 +293,16 @@ test("regression: an erasure leaves the session of an address somebody else has 
       VALUES (gen_random_uuid(), $1, 'slush', $2, $3, true, now())`, [profile, hex(`a${n}`), `ref-${n}`]);
   }
   await admin.query("INSERT INTO social_accounts (account_id, profile_id) VALUES (gen_random_uuid(), $1)", [withAccount]);
-  // Ada linked both addresses, and one that only an account deleted before hers has too.
-  await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) SELECT address, $1, 'slush', now() FROM unnest($2::text[]) address", [ada, [hex("a0"), hex("a1"), hex("a2")]]);
+  // Ada linked both addresses, one that only an account deleted before hers has too, and the presale wallet of somebody with neither account nor profile.
+  await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) SELECT address, $1, 'slush', now() FROM unnest($2::text[]) address", [ada, [hex("a0"), hex("a1"), hex("a2"), hex("a4")]]);
   await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign, privacy, sharing_since, portfolio_public, deleted_at) VALUES ($1, 'did:privy:gone', 'gone', 'private', NULL, false, now())", [deleted]);
-  await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ('did:privy:gone', $1), ('did:privy:friend', $2)", [hex("a2"), hex("a3")]);
+  await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ('did:privy:gone', $1), ('did:privy:friend', $2), ('did:privy:stranger', $3)", [hex("a2"), hex("a3"), hex("a4")]);
   // Ada's own embedded wallet at an address that is the friend's too.
   await admin.query("UPDATE presale_embedded_wallets SET address = $1 WHERE privy_did = 'did:privy:ada'", [hex("a3")]);
-  for (const n of [0, 1, 2, 3]) await openSession(admin, "abcd"[n]!, hex(`a${n}`));
+  for (const n of [0, 1, 2, 3, 4]) await openSession(admin, "abcde"[n]!, hex(`a${n}`));
   assert.equal((await deletion("ada", "POST")).body.status, "scheduled");
   assert.equal(await erase(), 1, JSON.stringify((await admin.query("SELECT last_error FROM social_account_deletions")).rows));
-  assert.deepEqual((await openSessions(admin)).sort(), [hex("a0"), hex("a1"), hex("a3")]);
+  assert.deepEqual((await openSessions(admin)).sort(), [hex("a0"), hex("a1"), hex("a3"), hex("a4")]);
   assert.equal((await admin.query("SELECT 1 FROM social_account_wallets WHERE account_id = $1", [ada])).rowCount, 0);
 }));
 

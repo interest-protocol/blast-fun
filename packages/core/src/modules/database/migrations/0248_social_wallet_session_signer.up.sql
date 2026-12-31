@@ -44,8 +44,8 @@ EXECUTE FUNCTION social_wallet_sessions_forget_signer();
 
 -- 0241 ends the sessions of the wallets in `social_account_wallets` only. An account's other addresses (the sources
 -- `readAccountAddresses` reads) would keep a session, and the key that opened it, after the account is erased.
--- An address that somebody else has too, an account that isn't deleted or a Mission Control profile without one yet
--- (`HOLDERS_BY_ADDRESS`), may be that person's session, so it goes on.
+-- An address that somebody else has too (`HOLDERS_BY_ADDRESS`) may be that person's session, so it goes on: an account
+-- that isn't deleted, or a Mission Control profile or a presale wallet's Privy sign-in without an account yet.
 CREATE FUNCTION social_end_wallet_sessions(target uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -88,7 +88,6 @@ BEGIN
     LEFT JOIN mission_control_account_identities i ON i.provider = 'privy' AND i.provider_subject = e.privy_did
     LEFT JOIN social_accounts member ON member.profile_id = i.profile_id
     WHERE e.address = ANY(theirs) AND own.deleted_at IS NULL AND member.deleted_at IS NULL
-      AND (own.account_id IS NOT NULL OR i.profile_id IS NOT NULL)
   ) others;
   UPDATE social_wallet_sessions SET revoked_at = GREATEST(statement_timestamp(), created_at)
     WHERE revoked_at IS NULL AND wallet_address = ANY(theirs) AND wallet_address <> ALL(COALESCE(shared, '{}'));
