@@ -112,10 +112,10 @@ function useChartMoment(uncover: () => void) {
 /**
  * What a coin page's chart, tabs and trade box share: the filters of its trades, the trade shown on the chart, and the
  * trader who is open. `coin`: Blast has every wallet's whole history of it. `launch`: the launch or sale behind it.
- * `type`: the coin itself, where `coin` is null. `page`: where a link can open on one trade.
+ * `launchedMs`: when that began. `type`: the coin itself, where `coin` is null. `page`: where a link can open on one trade.
  */
-export function TradeInspection({ coin, type = coin, launch = null, dev, page = null, children }: Readonly<{
-  coin: string | null; type?: string | null; launch?: string | null; dev: string | null; page?: string | null; children: ReactNode;
+export function TradeInspection({ coin, type = coin, launch = null, launchedMs = null, dev, page = null, children }: Readonly<{
+  coin: string | null; type?: string | null; launch?: string | null; launchedMs?: number | null; dev: string | null; page?: string | null; children: ReactNode;
 }>) {
   const filters = useTradeFilters(launch ?? coin);
   const { trader, loaded, publishLoaded, dismiss, closeTrader, select } = useOpenTrader();
@@ -140,8 +140,8 @@ export function TradeInspection({ coin, type = coin, launch = null, dev, page = 
   const audience = useMemo(() => ({
     mine: profile ? new Set([...wallets, profile.callsign]) : wallets, following, smart, dev: dev?.toLowerCase() ?? null,
   }), [wallets, profile, following, smart, dev]);
-  const view = useMemo(() => ({ ...filters, ...watching, audience, coin, type, launch, page, feedPlace: feed, trader, loaded, publishLoaded, closeTrader, mark, supply, seeSupply }),
-    [filters, watching, audience, coin, type, launch, page, feed, trader, loaded, publishLoaded, closeTrader, supply, seeSupply]);
+  const view = useMemo(() => ({ ...filters, ...watching, audience, coin, type, launch, launchedMs, page, feedPlace: feed, trader, loaded, publishLoaded, closeTrader, mark, supply, seeSupply }),
+    [filters, watching, audience, coin, type, launch, launchedMs, page, feed, trader, loaded, publishLoaded, closeTrader, supply, seeSupply]);
   const inspect = useMemo(() => ({ address: trader?.address ?? "", select }), [trader, select]);
   const side = useMemo(() => ({
     panel: trader ? <TraderSidePanel key={trader.address} trader={trader} /> : null, place, close: dismiss,

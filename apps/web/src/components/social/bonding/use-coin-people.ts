@@ -17,6 +17,7 @@ import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts
 import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
 import { useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
 import { findsTrader } from "#web/components/launchpad/activity/inspection.ts";
+import { useLaunchNames } from "#web/components/launchpad/activity/trader-names.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { usePersonProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
@@ -207,16 +208,19 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
 
 /**
  * A name finds only the wallets that may be shown holding something under it. The wallet's own page says so, by the rule
- * for a portfolio; the search itself knows everybody who trades in the open. An address or a `.sui` name names nobody here.
+ * for a portfolio; the search itself knows everybody who trades in the open. Among traders the row is all the wallet did in
+ * the coin, so it must have been theirs all along. An address or a `.sui` name names nobody here.
  */
-function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>) {
+function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>, kind: "holders" | "traders") {
   const { owns } = useOwnAmounts();
   const asked = byName ? wallets.filter(wallet => !owns(wallet)) : [];
   const reads = useQueries({ queries: asked.map(wallet => ({ ...walletPageQuery(wallet), refetchInterval: false as const, refetchOnWindowFocus: false })) }, useAppQueryClient());
   const shown = new Set(reads.flatMap(({ data }) => data?.callsign ? [data.address] : []));
+  const launch = useLaunchNames(kind === "traders" ? asked : []);
+  const named = (wallet: string) => shown.has(wallet) && (kind === "holders" || launch.nameOf(wallet) !== null);
   return {
-    wallets: byName ? wallets.filter(wallet => owns(wallet) || shown.has(wallet)) : wallets,
-    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }),
+    wallets: byName ? wallets.filter(wallet => owns(wallet) || named(wallet)) : wallets,
+    ...together([launch, { pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }) }]),
   };
 }
 
@@ -252,7 +256,7 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   // A server that can only list everybody offers no choice, so one kept from before narrows nothing.
   const { who, find } = list.whole ? narrowing : EVERYBODY;
   const found = useFoundWallets(find);
-  const shown = useShownByName(found);
+  const shown = useShownByName(found, kind);
   const named = useNamed(kind, coin, sorting, period, shown.wallets, filter);
   const looks = looksUp(find, who, found);
   // Snipers are the server's own answer. So are the people followed, but a list read before an unfollow still has them.
@@ -266,21 +270,25 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
 }
 
 /**
- * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about. A row of recent
- * swaps stays an address: they may be from before its wallet was linked to who has it now.
+ * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about, each by the rule
+ * for what it tells (`namedFrom`).
  */
 export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<string> | null): readonly PersonRow[] {
   const viewer = useContext(SocialAccountContext);
   const audience = useInspection()?.audience;
   const vested = useContext(VestedWallets);
-  const asked = useMemo(() => rows.flatMap(row => row.wallet && !row.profile && !row.service && !row.recent && visible?.has(row.key) ? [row.wallet] : []), [rows, visible]);
-  const { profiles, nameless } = usePersonProfiles(asked);
-  const suiNames = useSuiNames(nameless);
+  const [now, launch] = useMemo(() => {
+    const asked = rows.filter(row => row.wallet && !row.profile && !row.service && visible?.has(row.key)), of = (from: PersonRow["namedFrom"]) => asked.flatMap(row => row.wallet && row.namedFrom === from ? [row.wallet] : []);
+    return [of(undefined), of("launch")];
+  }, [rows, visible]);
+  const { profiles, nameless } = usePersonProfiles(now), all = useLaunchNames(launch);
+  const allAlong = (wallet: string) => { const name = all.nameOf(wallet); return name?.sharesPortfolio ? name : null; };
+  const suiNames = useSuiNames([...nameless, ...all.pending ? [] : launch.filter(wallet => !allAlong(wallet))]);
   const own = ownKeys(viewer), account = viewer?.account;
   return rows.map(row => {
-    const { wallet } = row;
-    const mine = wallet !== null && !row.recent && account?.wallets.some(({ address }) => address === wallet);
-    const profile = row.profile ?? (wallet && !row.recent && profiles.get(wallet)) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
+    const { wallet, namedFrom } = row;
+    const mine = wallet !== null && namedFrom !== "never" && account?.wallets.some(({ address }) => address === wallet);
+    const profile = row.profile ?? (wallet && (namedFrom === undefined ? profiles.get(wallet) : namedFrom === "launch" && allAlong(wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
     const tags = new Set<WalletConcept>(row.tags);
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");

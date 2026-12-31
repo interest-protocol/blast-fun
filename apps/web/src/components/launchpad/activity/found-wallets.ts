@@ -13,6 +13,11 @@ const PEOPLE = 3;
 /** Part of an address, which only the rows themselves can answer. */
 export const partOfAddress = (find: string) => /^(0x)?[0-9a-f]*((…|\.\.\.)[0-9a-f]*)?$/i.test(find.trim());
 
+/** What was typed, as a name on Blast is written. */
+const typedName = (find: string) => find.trim().toLowerCase().replace(/^@/, "");
+/** Whether somebody's name is one that a search for it finds. */
+export const goesBy = (callsign: string | null, find: string) => callsign !== null && callsign.includes(typedName(find));
+
 type Search = Pick<ReturnType<typeof createSearchClient>, "search">;
 
 /** The public wallets behind what was typed: an address, a `.sui` name, or a name on Blast, whole or in part. */
@@ -23,7 +28,7 @@ export async function findWallets(find: string, search: Search, signal: AbortSig
     const wallet = await resolveSuiName(find);
     return wallet ? [wallet] : [];
   }
-  const name = find.trim().toLowerCase().replace(/^@/, "");
+  const name = typedName(find);
   if (name.length < 2 || name.startsWith("0x")) return [];
   const answer = await search.search(name, signal);
   if (!answer) throw new Error("Names could not load");

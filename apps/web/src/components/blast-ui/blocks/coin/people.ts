@@ -38,6 +38,11 @@ export type PersonRow = Person & Readonly<{
   actionMs: number | null;
   /** What it did in the coin's latest swaps alone, where Blast has no older ones. */
   recent?: Readonly<{ volumeUsd: string; trades: number }>;
+  /**
+   * From when the wallet must have been somebody's for this row to carry their name. Left out: it is theirs now, which is
+   * enough for what it holds. `launch`: the row tells all it did in the coin. `never`: nobody said whose those trades were.
+   */
+  namedFrom?: "launch" | "never";
   /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */
   group?: Readonly<{ shareBps: number | null; others: readonly PersonRow[] }>;
 }>;

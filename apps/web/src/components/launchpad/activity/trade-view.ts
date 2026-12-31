@@ -31,6 +31,8 @@ export type TradeView = Readonly<{
   type: string | null;
   /** The launch or sale whose every trade blast-infra keeps; null for a coin launched elsewhere. */
   launch: string | null;
+  /** When that began, so before anybody's first trade in it; null while it is not known. */
+  launchedMs: number | null;
   /** The page where `?activity=` opens on one trade; null where nothing does. */
   page: string | null;
   feedPlace: FeedPlace;

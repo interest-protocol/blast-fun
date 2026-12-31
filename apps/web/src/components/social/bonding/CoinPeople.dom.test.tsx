@@ -150,6 +150,22 @@ test("an API from before the traders' route still gives the older ranking, with 
   assert.match(rows()[0]!.textContent!, /Sold all/);
 });
 
+// Fails if a purchase from before a wallet was linked stands beside the name of who has it now.
+test("the older ranking never looks up today's name for a wallet it did not name", async t => {
+  // Every row is in view: only those are ever asked about.
+  t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {
+    readonly report: IntersectionObserverCallback;
+    constructor(report: IntersectionObserverCallback) { super(report); this.report = report; }
+    override observe(target: Element) { queueMicrotask(() => this.report([{ target, isIntersecting: true } as IntersectionObserverEntry], this)); }
+  });
+  const { rows, named } = await open(t, <CoinTraders coin={coin} />, url => url.pathname === SOCIAL_HOME_HOLDERS_PATH
+    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, holders: [],
+      insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor: { type: "address", address: wallet(1), short: "0x7771…7771" }, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } })
+    : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 }));
+  assert.equal(rows().length, 1);
+  assert.deepEqual(named, []);
+});
+
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.
 test("a coin launched elsewhere ranks its latest swaps by volume, and says how many", async t => {
   const swap = (n: number, trader: number, kind: string, usd: string | null) => ({ position: `${n}:1:0:0`, actor: wallet(trader), kind, volumeUsd: usd, amounts: { quote: "1", token: "1" } });

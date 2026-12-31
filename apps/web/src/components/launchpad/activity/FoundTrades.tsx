@@ -6,6 +6,7 @@ import { walletTags, inOrder } from "#web/components/blast-ui/blocks/coin/person
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
 import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -14,7 +15,7 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { CompactTradeList } from "./CompactTradeList.tsx";
-import { useFoundWallets } from "./found-wallets.ts";
+import { goesBy, useFoundWallets } from "./found-wallets.ts";
 import { CLEAR, matchesFill } from "./inspection.ts";
 import { dollarsOf, factsOf, tradeSearch, type PadTradeRow } from "./pad-trades.ts";
 import { PAGE_ROWS, PoolHistoryMore } from "./PoolHistoryMore.tsx";
@@ -23,6 +24,7 @@ import { useInspection, usePublishTrades, useSmartWallets, type TradeView } from
 import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, type TradeRowState } from "./TradeRow.tsx";
 import { tradeWorth, filledAt } from "./trade-worth.ts";
 import { useSettledSuiName } from "./settled-sui-name.ts";
+import { useTradeNames } from "./trader-names.ts";
 import { useTraderProfile } from "./trader-profiles.ts";
 import { TooManyFollowed, useFollowingList } from "./following-lists.ts";
 import { TRADES_PAGE, useKeepsTrades, useTradePages } from "./use-pad-trades.ts";
@@ -99,8 +101,26 @@ type ListProps = Readonly<{
   sample: readonly (string | null)[];
 }>;
 
+const NO_ROWS: readonly PadTradeRow[] = [];
+
+/**
+ * Of the trades that a name's wallets made, those the server says were made under it, and the viewer's own. Its wallets
+ * may have traded before they were that person's, so until the server says, a trade is left out.
+ */
+function useUnderName(rows: readonly PadTradeRow[], { byName, failed, retry, pending, nobody }: ReturnType<typeof useFoundWallets>, find: string) {
+  const { owns } = useOwnAmounts();
+  const trades = (byName ? rows : NO_ROWS).filter(row => !owns(row.trader)).map(row => ({ position: row.position, wallet: row.trader, timestampMs: row.timestamp_ms }));
+  const names = useTradeNames(trades);
+  const theirs = new Set(trades.filter(trade => goesBy(names.callsignOf(trade), find)).map(({ position }) => position));
+  return {
+    rows: rows.filter(row => !byName || owns(row.trader) || theirs.has(row.position)),
+    /** The search as a whole: who has the name, and which trades are theirs. */
+    found: { nobody, failed: failed || names.failed, retry: failed ? retry : names.retry, pending: pending || names.pending },
+  };
+}
+
 /** Whether the search failed, and whether what is on screen still answers another one. */
-function stateOf(found: ReturnType<typeof useFoundWallets>, { rows, standIn, pending, error, retry }: Pick<ReturnType<typeof useTradePages>, "rows" | "standIn" | "pending" | "error" | "retry">) {
+function stateOf(found: Pick<ReturnType<typeof useFoundWallets>, "failed" | "retry" | "nobody" | "pending">, { rows, standIn, pending, error, retry }: Pick<ReturnType<typeof useTradePages>, "rows" | "standIn" | "pending" | "error" | "retry">) {
   if (found.failed) return { failure: { retry: found.retry, error: null }, switching: false };
   if (error && !rows) return { failure: { retry, error }, switching: false };
   return { failure: undefined, switching: !found.nobody && (found.pending || pending || standIn) };
@@ -127,9 +147,9 @@ function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   if (shown.of !== view.filters) setShown({ of: view.filters, limit: PAGE_ROWS });
   const { limit } = shown;
   const [seen, observe] = useRowsInView(true, SEEN_MS);
-  const rows = found.nobody ? [] : (read ?? []).filter(row => matches(row, standIn));
+  const under = useUnderName(found.nobody ? NO_ROWS : (read ?? NO_ROWS).filter(row => matches(row, standIn)), found, filters.find), { rows } = under;
   usePublishTrades(standIn ? null : read ?? null, row => foundFacts(row, { units, supply, smart, explorer, profile: null }));
-  const { failure, switching: reading } = stateOf(found, pages);
+  const { failure, switching: reading } = stateOf(under.found, pages);
   // Whose wallets the viewer has is not read yet: that is no answer, least of all everybody's trades.
   const switching = reading || (filters.cohort === "mine" && !search.sources.length && ownUnread);
   if (switching && !rows.length) return <TradeListSkeleton />;

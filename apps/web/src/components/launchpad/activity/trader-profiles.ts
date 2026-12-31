@@ -63,7 +63,7 @@ const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly Tr
   return (trader) => oneAnswer(trader, answers);
 });
 
-const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+export const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
   if (refusesMany) return loadFaceInFours;
   try {
     const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));

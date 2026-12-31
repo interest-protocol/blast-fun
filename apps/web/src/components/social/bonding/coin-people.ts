@@ -145,7 +145,7 @@ export function passes({ profit_usd: profit, history_known: known, trend, labels
 
 export function padTraderRow(row: PadTrader, units: Units): PersonRow {
   return {
-    ...fromPad(row, units), rank: row.rank, valueUsd: null, shareBps: null, received: false,
+    ...fromPad(row, units), namedFrom: "launch", rank: row.rank, valueUsd: null, shareBps: null, received: false,
     sellCapUsd: row.history_known ? row.avg_sell_market_cap_usd : null, heldSinceMs: null, heldBps: heldOf(row),
   };
 }
@@ -185,11 +185,11 @@ export function countedHolderRow(row: HomeHolderPosition, rank: number, supply: 
 
 type RankedTrader = NonNullable<NonNullable<HomeHoldersPage["insights"]>["public_traders"]>[number];
 
-/** The older all-time ranking: it knows what is still held only in dollars. */
+/** The older all-time ranking: it knows what is still held only in dollars, and names whom it may. A wallet without a name traded before it was linked or shared. */
 export function rankedTraderRow(row: RankedTrader, rank: number): PersonRow {
   const bought = Number(row.bought_usd);
   return {
-    ...UNKNOWN_PERSON, ...actorOf(row.actor, null), rank, valueUsd: row.holding_usd, profitUsd: row.pnl_usd,
+    ...UNKNOWN_PERSON, ...actorOf(row.actor, null), namedFrom: "never", rank, valueUsd: row.holding_usd, profitUsd: row.pnl_usd,
     profitBps: bought > 0 ? Math.round(Number(row.pnl_usd) / bought * 10_000) : null, boughtUsd: row.bought_usd, soldUsd: row.sold_usd,
   };
 }
