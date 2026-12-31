@@ -30,14 +30,19 @@ export const TRADE_TRADER_ROUTE = `GET ${TRADE_TRADER_PREFIX}{activity_id}${TRAD
  * that overflows; a cursor outside this is not a row any reader holds.
  */
 export const ACTIVITY_ID_PATTERN = /^(0|[1-9][0-9]{0,17}):(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9})$/;
+/** The newest trades a list names together, and the sell results one read computes. */
 export const RECENT_TRADES_LIMIT = 4;
+/** Traders one read names at most: every face on a chart's view. */
+export const TRADER_PROFILES_LIMIT = 20;
 
 const trader = z.object({
   position: z.string().regex(ACTIVITY_ID_PATTERN).optional(),
   address: z.string().regex(SUI_OBJECT_ID_PATTERN),
   timestampMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 }).strict();
-const request = z.array(trader).min(1).max(RECENT_TRADES_LIMIT);
+const request = z.array(trader).min(1).max(TRADER_PROFILES_LIMIT)
+  // A trade's own id asks for its sell result, a second and heavier read.
+  .refine((traders) => traders.filter(({ position }) => position).length <= RECENT_TRADES_LIMIT);
 /**
  * Not `.strict()`: a response schema rejects a *wrong* field, never an unknown one. The server
  * deploys from `main` ahead of the web, so a strict parse here would make a tab already open throw on

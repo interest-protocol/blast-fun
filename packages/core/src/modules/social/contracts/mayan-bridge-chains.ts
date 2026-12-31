@@ -1,4 +1,10 @@
-export const MAYAN_BRIDGE_OUT_DEV_ORIGIN = "https://dev.blast.fun";
+const BRIDGE_OUT_ORIGINS: readonly string[] = ["https://www.blast.fun", "https://dev.blast.fun"];
+
+/** The sites that may send from Sui. Each also needs its own web flag, and the API its switch. */
+export function isMayanBridgeOutOrigin(origin: string): boolean {
+  return BRIDGE_OUT_ORIGINS.includes(origin);
+}
+
 const NATIVE_CONTRACT = "0x0000000000000000000000000000000000000000";
 
 type Network = Readonly<{

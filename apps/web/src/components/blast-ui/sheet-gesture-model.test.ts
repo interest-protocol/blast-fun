@@ -147,13 +147,13 @@ test("OA-31: the spring is the gate's critically damped one, 60 fps keyframes, n
   assert.ok(still.length > 20 && still.length < 40, String(still.length));
 });
 
-test("OA-31: every exit leaves from where the sheet is: at the finger's speed after a fling (140–360 ms), 160 ms otherwise", () => {
+test("OA-31: every exit leaves from where the sheet is: at the finger's speed after a fling (140–360 ms), 120 ms otherwise", () => {
   for (const [h, y0, v] of [[640, 300, 1_200], [640, 20, 600], [640, 600, 4_000], [844, 0, 9_000], [400, 380, 600]] as const) {
     const gate = gateExit(true, v, h, y0);
     assert.deepEqual(exitTiming(v, h, y0, true), { durationMs: gate.dur, easing: gate.ease });
   }
-  assert.deepEqual(exitTiming(0, H, 120, true), { durationMs: 160, easing: "cubic-bezier(.23,1,.32,1)" });
-  assert.deepEqual(exitTiming(1_000, H, 120, false), { durationMs: 160, easing: "cubic-bezier(.23,1,.32,1)" }, "wider screens never fling");
+  assert.deepEqual(exitTiming(0, H, 120, true), { durationMs: 120, easing: "cubic-bezier(.23,1,.32,1)" });
+  assert.deepEqual(exitTiming(1_000, H, 120, false), { durationMs: 120, easing: "cubic-bezier(.23,1,.32,1)" }, "wider screens never fling");
   assert.equal(exitTiming(600, 640, 20, true).durationMs, 360, "a slow pull is capped at 360 ms");
   assert.equal(exitTiming(9_000, 844, 0, true).durationMs, 281.3333333333333);
   assert.equal(exitTiming(90_000, 844, 0, true).durationMs, 140, "a hard flick is never under 140 ms");

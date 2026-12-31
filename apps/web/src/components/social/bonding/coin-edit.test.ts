@@ -78,7 +78,7 @@ test("coin metadata is one SDK transaction with only the changed setters", async
   }
   const nameless = adapter.eligibility(value, { ...context, input: { before, after: { ...after, name: " " } } });
   assert.equal(nameless.eligible ? null : nameless.message, "Enter a coin name.");
-  assert.equal(editProblem({ before: { ...before, iconUrl: "https://example.com/a.png" }, after: { ...after, iconUrl: "" } })?.action, "Add a logo link");
+  assert.equal(editProblem({ before: { ...before, iconUrl: "https://example.com/a.png" }, after: { ...after, iconUrl: "" } })?.action, "Add a logo");
 });
 
 test("only the correct checkpointed metadata event confirms the reviewed values", () => {

@@ -7,6 +7,7 @@ import { JSDOM } from "jsdom";
 
 import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
+import { UntrackedCoinScreen } from "../coins/UntrackedCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
@@ -52,6 +53,11 @@ test("bonding and graduated coins omit Promote while sales are deferred", () => 
   }
 });
 
+/** The row under the chart as a desktop shows it: the stylesheet hides there the figures its header carries. */
+function desktopRow(overview: Element): string {
+  return [...overview.querySelectorAll("[data-market-fact]:not([data-in-header])")].map((cell) => cell.textContent).join("");
+}
+
 test("graduated page leads with venue economics instead of the emptied curve", () => {
   const page = coinScreenFixture();
   const doc = render(page);
@@ -61,8 +67,10 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   // Volume and holders ride the desktop header beside the cap and the price; the row under the chart keeps the rest,
   // with FDV last: Supply left it for the Tokenomics card.
   assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^24h volume.*Holders.*USD high/);
-  assert.match(overview.textContent!, /^Liquidity.*Buyers.*Top.*FDV/);
-  assert.doesNotMatch(overview.textContent!, /24h volume|Holders/);
+  assert.match(desktopRow(overview), /^Liquidity.*Buyers.*Top.*FDV/);
+  assert.doesNotMatch(desktopRow(overview), /24h volume|Holders/);
+  // The server cannot know it draws for a phone, whose row has all six from the first frame.
+  assert.match(overview.textContent!, /^Liquidity.*24h volume.*Holders.*Buyers.*Top.*FDV/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector('[data-coin-chart-header] button[aria-label$="Copy full coin address"]')?.parentElement;
@@ -264,6 +272,7 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
     const client = createTestQueryClient();
     if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
     client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    client.setQueryData(["coin-name", coin.coinType], { sale: null, offer: null, name: null });
     if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
     });
@@ -283,6 +292,33 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
   if (!dev) return;
   assert.doesNotMatch(date(row(offer, "listed", "pending")), /Promote/, "it waits for the dev's profile");
   assert.match(row(offer, "listed", { callsign: "nova", avatarUrl: null })[1]!, /^Dev @nova/, "the dev's Blast profile shows, whenever the wallet was linked");
+});
+
+for (const symbol of ["OLDIE", "SUI", "vaultBTC"]) test(`the listed coin ${symbol} sells its name, and a boost only where Home lists it`, () => {
+  const coin = indexedPoolCoin(listedType(symbol))!;
+  const client = createTestQueryClient();
+  const sale = { price_mist: "100000000000", price_version: "test", days: 365 };
+  client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer: { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null } });
+  const named = (name: string | null) => {
+    client.setQueryData(["coin-name", coin.coinType], { sale, offer: null, name: name && { name, coin_key: coin.coinType, ends_at_ms: Date.now() + 86_400_000 } });
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />)));
+  };
+  const card = named(null).querySelector("#promote")!;
+  assert.ok(named(symbol.toLowerCase()).querySelector(`button[aria-label="${symbol.toLowerCase()}. Copy coin link"]`), "the header copies the bought name's link");
+  client.clear();
+  assert.match(card.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year.*Get a name 100`));
+  assert.equal(card.textContent!.includes("Boost on Home"), !coin.major);
+});
+
+test("a listed coin without a pool sells its name, and an outside coin sells nothing", () => {
+  const client = createTestQueryClient();
+  const card = (coinType: string, symbol: string) => {
+    client.setQueryData(["coin-name", coinType], { sale: { price_mist: "100000000000", price_version: "test", days: 365 }, offer: null, name: null });
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <UntrackedCoinScreen coinType={coinType} name={symbol} symbol={symbol} trading={false} />))).querySelector("#promote");
+  };
+  for (const symbol of ["HARBOR", "USDC"]) assert.match(card(listedType(symbol), symbol)!.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year`));
+  assert.equal(card(`0x${"9".repeat(64)}::harbor::HARBOR`, "HARBOR"), null);
+  client.clear();
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
@@ -417,7 +453,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   // The desktop header carries the day's volume and Holders beside the cap; the row keeps the rest.
   // The high stays empty without an indexed USD observation.
   assert.equal(doc.querySelector("[data-header-facts]")!.textContent, "24h volume\u2014No figureHolders212USD high00.0K");
-  assert.equal(overview.textContent, "Buyers\u2014No figureTop 10\u2014No figure");
+  assert.equal(desktopRow(overview), "Buyers\u2014No figureTop 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });

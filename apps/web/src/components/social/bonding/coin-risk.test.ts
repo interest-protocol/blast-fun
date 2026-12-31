@@ -166,6 +166,11 @@ describe("coinRiskModel", () => {
     assert.equal(model?.facts[0]?.value, "1,284");
   });
 
+  it("states no market cap the page only keeps from before its tab was away", () => {
+    const model = coinRiskModel({ share: { ...share, capPending: true, capLate: true }, ...judgedChecks(stats, "watch"), ...none });
+    assert.deepEqual(model?.facts, [{ label: "Market cap", value: "—" }]);
+  });
+
   it("puts the few holders beside the headline in the warning's colour, and Top 10 in plain ink", () => {
     const warned = { top10: share10(0), holders: { text: "Only 1", value: 1, say: "" }, trades: { text: "None", value: 0, say: "" }, liq: { text: "$913", value: 913, say: "" } };
     const model = coinRiskModel({ share, ...judgedChecks(warned, "none"), ...none, holders: 1, liquidity: "$913" });

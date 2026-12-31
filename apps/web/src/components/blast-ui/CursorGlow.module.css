@@ -13,7 +13,7 @@
   opacity: 0;
   pointer-events: none;
   /* The browser moves it between two mouse events, and nothing runs once it has caught up. */
-  transition: transform 160ms var(--ease-std), opacity var(--t2) ease;
+  transition: transform var(--t1) var(--ease-std), opacity var(--t2) ease;
   will-change: transform;
 }
 

@@ -131,7 +131,7 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Claim
   return <ClaimsSection id="presale" title="Presale claims" ready={known || data.holdingsFailed ? claimCount(positions.length + ready.length, known) : undefined}>
     {positions.length ? <ReadyPositions claims={claims} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
     {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
-    {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">Locked allocations unlock below.</EmptyState> : null}
+    {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} icon={<WalletIcon />} title="No presale claims ready">{holdings?.vestings.length ? "Locked allocations unlock below." : null}</EmptyState> : null}
     {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} retry={data.retryHoldings} />}
   </ClaimsSection>;
 }

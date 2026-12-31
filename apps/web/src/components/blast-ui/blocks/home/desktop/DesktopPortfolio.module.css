@@ -85,11 +85,11 @@
 .page:not([data-open]) { transform: translateX(100%); opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer.drawer { transition: opacity 150ms linear; }
+  .drawer.drawer { transition: opacity var(--t1) linear; }
   .drawer.drawer[data-starting-style],
   .drawer.drawer[data-ending-style] { transform: none; opacity: 0; }
   .coins,
-  .page { transition: opacity 150ms linear; }
+  .page { transition: opacity var(--t1) linear; }
   .coins[data-behind],
   .page:not([data-open]) { transform: none; }
 }
@@ -168,11 +168,14 @@
 /* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
 .noGain { cursor: var(--blast-cursor-arrow, default); }
 
-@container home-header (width < 32rem) {
-  [data-blast-ui] .pill .tokens { display: none; }
-  [data-blast-ui] .pill.pill, .pillSkeleton { min-inline-size: 8.5rem; }
-}
-
 [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { min-inline-size: 12.75rem; }
 [data-shell-desk-header] .pill .tokens { display:none; }
 [data-shell-desk-header] .pill .move::after { content:"24h"; margin-left:.375rem; color:var(--muted); font-size:.75rem; }
+/* Where large text leaves the header no room, the balance gives way: its 24h move first, then its icon, and only then the end of the figure. */
+@container home-header (width < 33rem) {
+  [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { inline-size: 13.25rem; min-inline-size: 2.25rem; max-inline-size: 100%; }
+  [data-shell-desk-header] .pill.pill { flex-shrink: 1; padding-inline: .25rem; container: header-balance / inline-size; }
+  .total { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@container header-balance (width < 12rem) { [data-shell-desk-header] .pill .move { display: none; } }
+@container header-balance (width < 6.75rem) { .pill .drawerIcon { display: none; } }

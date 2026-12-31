@@ -54,6 +54,17 @@
 [data-blast-ui] .money [data-header-wallet] { justify-content: center; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
 .ticker { position: relative; }
+.launch { flex: none; }
+.launch > * { color: var(--pink-text); }
+/* In a narrow bar, or at large text sizes, the plus stands alone; its spoken name stays. */
+@container home-header (width < 45rem) {
+  [data-blast-ui] .money .launch.launch { --px: 0px; inline-size: var(--header-action-height); }
+  .launchWord { display: none; }
+}
+/* At twice the text size a page's way back and the balance need the room. Home has no way back and a guest no balance: they keep Launch. */
+@container home-header (width < 24rem) {
+  .lead:has(> :nth-child(2)) ~ .actions .money:has([data-header-balance]) .launch { display: none; }
+}
 /* Blast mode kept on, on a page without its coins. */
 [data-blast-ui] .actions .kept { color: var(--pink-text); }
 
@@ -159,7 +170,7 @@
    because a callsign is not an address, so it fades rather than snapping under the reader's eye.
    Reduce Motion gets the swap with no fade. */
 [data-blast-ui] .who {
-  animation: headerWhoIn 160ms ease-out both;
+  animation: headerWhoIn var(--t1) ease-out both;
 }
 
 @keyframes headerWhoIn {
@@ -173,18 +184,27 @@
   }
 }
 
-/* At large text sizes the rail leaves less room than a viewport query predicts.
-   Keep the account reachable even with a long wallet balance. */
-[data-home] .bar { container: home-header / inline-size; }
-@container home-header (width < 32rem) {
+/* At large text sizes the rail leaves less room than a viewport query predicts. The logo, a page's way back, the bell
+   and the account keep theirs; the balance gives way (DesktopPortfolio.module.css). */
+.bar { container: home-header / inline-size; }
+/* Blast mode kept on gives its words first: the bolt, its spoken name and its tip stay. */
+@container home-header (width < 45rem) {
+  [data-blast-ui] .actions .kept.kept { --px: 0px; }
+  .keptWords { display: none; }
+}
+@container home-header (width < 40rem) {
   [data-blast-ui] .bar .in {
     padding-inline: .25rem;
     column-gap: 0;
-    grid-template-columns: minmax(0, 1fr) 0 auto;
+    grid-template-columns: minmax(min-content, 1fr) 0 minmax(0, auto);
   }
+  .lead { min-inline-size: 2.25rem; }
+  .lead:has(> :nth-child(2)) { min-inline-size: 5.75rem; }
   .trigger [data-ui-label]:has(.suffix) .label { display: none; }
   .trigger .suffix { display: block; }
-  [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-inline: 6.75rem; }
+  [data-blast-ui] .actions:global(.hd-r) { --header-gap: .25rem; --header-address-inline: 6.75rem; justify-self: stretch; justify-content: flex-end; }
+  .money, .money > * { min-inline-size: 0; }
+  .money [data-header-wallet] { flex: none; }
 }
 
 /* Keep the trade and amount visible beside wallet controls on smaller desktops.
@@ -200,8 +220,8 @@
 /* Blast mode takes the helmet off its bolt, and puts it back on. Both stay in the logo's own box, and a change halfway
    turns round from where it is. Under reduced motion the kit's rule keeps only the fades. */
 .lead a[aria-label="Blast home"] [data-part] { transform-box: fill-box; transform-origin: center; }
-.lead a[aria-label="Blast home"] [data-part="helmet"] { transition: transform .32s cubic-bezier(.34, 1.4, .64, 1), opacity .16s var(--ease-std); }
-.lead a[aria-label="Blast home"] [data-part="bolt"] { opacity: 0; transition: transform .26s var(--ease-std), opacity .12s linear .1s; }
-.lead a[data-blast-mode] [data-part="helmet"] { opacity: 0; transform: translateY(-60%) rotate(-14deg); transition: transform .36s var(--ease-std), opacity .2s linear; }
-.lead a[data-blast-mode] [data-part="bolt"] { opacity: 1; transform: scale(2.1); transition: transform .42s cubic-bezier(.34, 1.56, .64, 1), opacity .06s linear; }
+.lead a[aria-label="Blast home"] [data-part="helmet"] { transition: transform var(--t4) cubic-bezier(.34, 1.4, .64, 1), opacity var(--t1) var(--ease-std); }
+.lead a[aria-label="Blast home"] [data-part="bolt"] { opacity: 0; transition: transform var(--t3) var(--ease-std), opacity var(--t1) linear .1s; }
+.lead a[data-blast-mode] [data-part="helmet"] { opacity: 0; transform: translateY(-60%) rotate(-14deg); transition: transform var(--t4) var(--ease-std), opacity var(--t2) linear; }
+.lead a[data-blast-mode] [data-part="bolt"] { opacity: 1; transform: scale(2.1); transition: transform var(--t4) cubic-bezier(.34, 1.56, .64, 1), opacity var(--t1) linear; }
 .bar .in { padding-top:.5rem; }

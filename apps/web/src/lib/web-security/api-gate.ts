@@ -12,6 +12,8 @@ import {
 import { bearerMatches } from "@blast/server/lib/bearer.ts";
 import { isPresaleApiKey } from "@blast/server/modules/presale/api-keys/keys.ts";
 
+import { APP_SESSION_PATH } from "@blast/core/modules/social/contracts/app-wallet.ts";
+
 import type { GateConfig } from "../web-config.ts";
 
 /**
@@ -59,6 +61,11 @@ function sameOriginFetch(request: Request): boolean {
 function agentKey(request: Request): boolean {
   const key = request.headers.get("x-blast-api-key");
   return key !== null && isPresaleApiKey(key);
+}
+
+/** A Bearer token with a JWT's shape. The backend verifies it. */
+function bearerToken(request: Request): boolean {
+  return /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(request.headers.get("authorization") ?? "");
 }
 
 /**
@@ -131,6 +138,13 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     path: new RegExp(`^${GATE_REFRESH_PATH.replaceAll("/", "\\/")}$`),
     when: sameOriginFetch,
     why: "Re-issues an expired cookie for a long-lived tab; same-origin only and rate limited.",
+  },
+  {
+    name: "app-session",
+    methods: ["POST"],
+    path: routePattern(APP_SESSION_PATH),
+    when: bearerToken,
+    why: "The iPhone app loads no page. The backend verifies its Privy token and answers with the gate cookie.",
   },
 ]);
 

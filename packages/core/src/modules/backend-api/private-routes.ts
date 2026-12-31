@@ -1,4 +1,5 @@
 import { FEEDBACK_BODY_LIMIT } from "../social/contracts/feedback.ts";
+import { SOCIAL_WALLET_PROOF_BODY_BYTES } from "../social/contracts/wallet-sign-in.ts";
 import { DEVELOP_PRIVATE_ROUTES } from "./private/develop-contracts.ts";
 import { ANALYTICS_PRIVATE_ROUTES } from "./private/analytics-contracts.ts";
 import { VIEWER_THESES_PRIVATE_ROUTES } from "./private/viewer-theses-contracts.ts";
@@ -17,6 +18,7 @@ import { LAUNCHPAD_IDENTITY_PRIVATE_ROUTES } from "./private/launchpad-identity-
 import { ASSET_PRIVATE_ROUTES } from "./private/asset-contracts.ts";
 import { LAUNCHPAD_TELEMETRY_PRIVATE_ROUTES } from "./private/launchpad-telemetry-contracts.ts";
 import { COIN_PAGE_PRIVATE_ROUTES } from "./private/coin-page-contracts.ts";
+import { SOCIAL_APP_PRIVATE_ROUTES } from "./private/social-app-contracts.ts";
 import { SOCIAL_CLAIMS_PRIVATE_ROUTES } from "./private/social-claims-contracts.ts";
 import { PRESALE_PRIVATE_ROUTES } from "./private/presale-contracts.ts";
 import { VESTING_PRIVATE_ROUTES } from "./private/vesting-contracts.ts";
@@ -94,7 +96,7 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     id: "social.wallet.link",
     method: "POST",
     path: "/api/social/me/wallets",
-    maxBodyBytes: 4096,
+    maxBodyBytes: SOCIAL_WALLET_PROOF_BODY_BYTES,
   },
   {
     id: "social.wallet.session",
@@ -106,7 +108,7 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     id: "social.wallet.unlink",
     method: "DELETE",
     path: "/api/social/me/wallets",
-    maxBodyBytes: 4096,
+    maxBodyBytes: SOCIAL_WALLET_PROOF_BODY_BYTES,
   },
   {
     id: "social.sign-in.challenge",
@@ -118,7 +120,7 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     id: "social.sign-in.session",
     method: "POST",
     path: "/api/social/sign-in/session",
-    maxBodyBytes: 12288,
+    maxBodyBytes: SOCIAL_WALLET_PROOF_BODY_BYTES,
   },
   {
     id: "social.sign-in.logout",
@@ -161,6 +163,7 @@ export const PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object.freeze([
   ...SOCIAL_COINS_PRIVATE_ROUTES,
   ...SOCIAL_INTENTS_PRIVATE_ROUTES,
   ...SOCIAL_CLAIMS_PRIVATE_ROUTES,
+  ...SOCIAL_APP_PRIVATE_ROUTES,
   ...IDENTITY_ROUTES,
   ...IDENTITY_ROUTES.filter((route) => route.method === "GET").map((route) => ({
     ...route,

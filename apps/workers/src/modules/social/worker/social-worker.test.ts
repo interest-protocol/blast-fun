@@ -89,7 +89,7 @@ test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the default worker registers w
       "intent-resolve", "intent-expiry", "claim-settle", "claim-vesting-settle", "claim-creator-settle", "claim-launch-settle",
       "claim-expiry",
       "milestone-commits", "milestone-holders", "notify-curve-trades", "notify-graduations", "notify-bond-buyers", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls", "notify-retention",
-      "portfolio-snapshot",
+      "erase-accounts", "portfolio-snapshot",
     ]);
   } finally {
     await close();
@@ -190,4 +190,24 @@ test("Discord social alerts show impact and operator guidance without account da
     },
   });
   assert.equal(await alerts.raise("wallet_conflict:private-wallet", { account: "private-account" }), "sent");
+});
+
+test("the sponsored-failure alerts reach Discord with their own title, severity and next step", async () => {
+  const cards: Array<{ title: string; severity: string; action: string }> = [];
+  const alerts = createSocialAlerts({
+    webhookUrl: "https://discord.com/api/webhooks/123/fixture", log: () => {}, fetcher: async (_target, init) => {
+      const [embed] = JSON.parse(String(init?.body)).embeds as [{ title: string; fields: { name: string; value: string }[] }];
+      const field = (name: string) => embed.fields.find((entry) => entry.name === name)?.value ?? "";
+      cards.push({ title: embed.title, severity: field("Severity"), action: field("What to do") });
+      return new Response(null, { status: 204 });
+    },
+  });
+  await alerts.raise("sponsor_signatures_refused", { count: 3 });
+  await alerts.raise("sponsor_executions_failing", { count: 3 });
+  assert.deepEqual(cards.map(({ title, severity }) => [title, severity]), [
+    ["Blast is refusing users' signatures", "Warning"],
+    ["Sponsored transactions are failing", "Warning"],
+  ]);
+  assert.match(cards[0]!.action, /invalid_signature/);
+  assert.match(cards[1]!.action, /topReason/);
 });

@@ -58,6 +58,8 @@ export type Ran = {
   error: { description: string; abort: Abort | null } | null;
   events: ChainEvent[];
   changed: { objectId: string; objectType: string; inputVersion: bigint; outputVersion: bigint; initialSharedVersion: bigint }[];
+  /** What the sender's wallet gained or gave, by coin. */
+  moved: { coinType: string; amount: bigint }[];
   checkpoint: bigint | null;
   timestampMs: number;
   /** A curve trade's coin, side and SUI amount, for the live socket's activity line. */
@@ -196,7 +198,7 @@ function aborted(fn: string, code: number, command: number) {
 }
 const move = (coinType: string, amount: bigint) => walletDelta.set(normalizeStructTag(coinType), (walletDelta.get(normalizeStructTag(coinType)) ?? 0n) + amount);
 
-type Outcome = Pick<Ran, "error"> & Partial<Pick<Ran, "events" | "changed" | "trade">>;
+type Outcome = Pick<Ran, "error"> & Partial<Pick<Ran, "events" | "changed" | "trade" | "moved">>;
 
 /** A curve buy or sell under the contract's checks; `commit` applies it. */
 function curveTrade(board: Board, data: Data, sender: string, balance: Balances, commit: boolean): Outcome | null {
@@ -229,38 +231,38 @@ function curveBuy({ launch, at, amount, minimum, balance, commit, changed, event
   if (balance(SUI_TYPE) < amount) return failure("InsufficientCoinBalance: the coin cannot cover this purchase.");
   const p = previewBuy(launch.curve, amount);
   if (p.memeOutNet < minimum) return aborted("buy", 16, at);
+  const moved = [{ coinType: SUI_TYPE, amount: -(p.quoteInGross - p.quoteRefund) }, { coinType: launch.memeType, amount: p.memeOutNet }];
   if (commit) {
     launch.curve = { ...launch.curve, memeReserve: p.memeReserveAfter, realQuoteReserve: p.realQuoteReserveAfter };
     if (p.crossedThreshold) launch.lifecycle = "MigrationReady";
     launch.version += 1n;
-    move(SUI_TYPE, -(p.quoteInGross - p.quoteRefund));
-    move(launch.memeType, p.memeOutNet);
+    for (const { coinType, amount: by } of moved) move(coinType, by);
   }
   const contents = launchpadEventBcs.Bought.serialize({
     launch_id: launch.id, quote_in: p.quoteInGross, meme_out_gross: p.memeOutGross, meme_out_net: p.memeOutNet, quote_refund: p.quoteRefund,
     protocol_meme_fee: 0n, creator_meme_fee: p.memeFee, protocol_quote_fee: p.quoteFee, creator_quote_fee: 0n,
     meme_reserve: p.memeReserveAfter, real_quote_reserve: p.realQuoteReserveAfter,
   }).toBytes();
-  return { error: null, events: [event("Bought", contents)], changed, trade: { symbol: launch.coin.symbol, side: "buy", sui: Number(p.quoteInGross - p.quoteRefund) / 1e9 } };
+  return { error: null, events: [event("Bought", contents)], changed, moved, trade: { symbol: launch.coin.symbol, side: "buy", sui: Number(p.quoteInGross - p.quoteRefund) / 1e9 } };
 }
 
 function curveSell({ launch, at, amount, minimum, balance, commit, changed, event }: CurveTrade): Outcome {
   if (balance(launch.memeType) < amount) return failure("InsufficientCoinBalance: the coin cannot cover this sale.");
   const p = previewSell(launch.curve, amount, launch.sellBurnBps);
   if (p.quoteOutNet < minimum) return aborted("sell", 16, at);
+  const moved = [{ coinType: launch.memeType, amount: -amount }, { coinType: SUI_TYPE, amount: p.quoteOutNet }];
   if (commit) {
     launch.curve = { ...launch.curve, memeReserve: p.memeReserveAfter, realQuoteReserve: p.realQuoteReserveAfter };
     launch.pendingBurn += p.pendingBurnDelta;
     launch.version += 1n;
-    move(launch.memeType, -amount);
-    move(SUI_TYPE, p.quoteOutNet);
+    for (const { coinType, amount: by } of moved) move(coinType, by);
   }
   const contents = launchpadEventBcs.Sold.serialize({
     launch_id: launch.id, meme_in_gross: p.memeInGross, pending_burn: p.pendingBurnDelta, quote_out_gross: p.quoteOutGross,
     protocol_meme_fee: p.memeFee, creator_meme_fee: 0n, protocol_quote_fee: p.quoteFee, creator_quote_fee: 0n,
     meme_reserve: p.memeReserveAfter, real_quote_reserve: p.realQuoteReserveAfter,
   }).toBytes();
-  return { error: null, events: [event("Sold", contents)], changed, trade: { symbol: launch.coin.symbol, side: "sell", sui: Number(p.quoteOutNet) / 1e9 } };
+  return { error: null, events: [event("Sold", contents)], changed, moved, trade: { symbol: launch.coin.symbol, side: "sell", sui: Number(p.quoteOutNet) / 1e9 } };
 }
 
 /** `0x2::balance::send_funds<T>(balance, recipient)`: the gasless transfer from the sender's address balance. */
@@ -275,14 +277,23 @@ function sendFunds(data: Data, balance: Balances, commit: boolean): Outcome | nu
   return { error: null };
 }
 
+/** Trades through pools, by digest. The chain has no pools: the stub backend says what each brings. */
+type PoolTrade = Pick<Ran, "moved"> & { trade: NonNullable<Ran["trade"]> };
+const poolTrades = new Map<string, PoolTrade>();
+export const expectPoolTrade = (digest: string, trade: PoolTrade) => void poolTrades.set(digest, trade);
+
 function run(board: Board, bytes: Uint8Array, sender: string, balanceOf: (owner: string, coinType: string) => bigint, commit: boolean): Ran {
   const data = Transaction.from(bytes).getData();
   const balance: Balances = (coinType) => balanceOf(sender, coinType);
-  const outcome = curveTrade(board, data, sender, balance, commit) ?? sendFunds(data, balance, commit)
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const pool = poolTrades.get(digest);
+  if (pool && commit) for (const { coinType, amount } of pool.moved) move(coinType, amount);
+  const outcome = (pool && { error: null, ...pool }) ?? curveTrade(board, data, sender, balance, commit) ?? sendFunds(data, balance, commit)
     ?? failure("The e2e chain runs curve buys and sells and gasless balance transfers only.");
   return {
-    digest: TransactionDataBuilder.getDigestFromBytes(bytes), sender, bytes, error: outcome.error,
+    digest, sender, bytes, error: outcome.error,
     events: outcome.error ? [] : outcome.events ?? [], changed: outcome.error ? [] : outcome.changed ?? [],
+    moved: outcome.error ? [] : outcome.moved ?? [],
     checkpoint: null, timestampMs: Date.now(), trade: outcome.error ? null : outcome.trade ?? null,
   };
 }

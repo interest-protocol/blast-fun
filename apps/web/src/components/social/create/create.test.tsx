@@ -29,6 +29,7 @@ import { presaleReviewGroups } from "./create-review-rows.tsx";
 
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
+import { CrSwitch } from "./fields";
 import { CreateLoading } from "./CreateLoading";
 
 import { COVER_GUIDE, coverHint, walletLabel, fieldText, parseField, parseStartField, saleDayOptions, startFieldText } from "./create-field-model";
@@ -524,8 +525,10 @@ test("disabled words, the current step and the switch's off edge stay readable",
   // The current step is ink with the page colour inside and no edge, never pink.
   assert.match(create, /\[data-active="true"\] \.cr-launch-step-icon \{ background: var\(--ink\); color: var\(--bg\); border-color: transparent; \}/);
   // The off switch carries a muted edge against the card (5.62:1 light, 6.52:1 dark); on, the ink fill is enough.
-  assert.match(create, /\.switch \{[^}]*box-shadow: inset 0 0 0 1px var\(--muted\);/);
-  assert.match(create, /\.switch\[aria-checked="true"\] \{ background: var\(--ink\); box-shadow: none; \}/);
+  const kit = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
+  assert.match(kit, /\.k-sw\.settings\[aria-checked="false"\]::before \{\s*box-shadow: inset 0 0 0 1px var\(--muted\);/);
+  assert.match(kit, /\.k-sw\.settings\[aria-checked="true"\]::before \{ background: var\(--ink\); \}/);
+  assert.match(renderToStaticMarkup(<CrSwitch checked={false} label="Limits" onChange={() => {}} />), /class="k-sw settings"/);
 });
 
 test("Review's last group lists the three signatures, with the ticker as Launch writes it", () => {
@@ -696,9 +699,9 @@ test("R3-86-AC-2: the grouped list's geometry is oa41's (8306–8322)", () => {
     assert.ok(at >= 0, selector);
     return css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at)).trim();
   };
-  assert.equal(rule(".qp-group"), "display: flex; flex-direction: column; border-radius: var(--r-sm); background: var(--raised); overflow: hidden;");
-  assert.match(rule(".qp-row"), /gap: 13px; min-height: 64px; padding: 12px 16px;/);
-  assert.match(rule(".qp-row + .qp-row::before"), /left: 63px; right: 0; height: 1px; background: var\(--hair-2\);/);
+  assert.equal(rule(".qp-group"), "display: flex; flex-direction: column; border-radius: var(--rd-l); background: var(--raised); overflow: hidden;");
+  assert.match(rule(".qp-row"), /gap: 12px; min-height: 64px; padding: 12px 16px;/);
+  assert.match(rule(".qp-row + .qp-row::before"), /left: calc\(16px \+ 34px \+ 12px\); right: 0; height: 1px; background: var\(--hair-2\);/);
   assert.equal(rule(".qp-row .t b"), "font-size: 16px; font-weight: 600; letter-spacing: -.01em;");
   assert.equal(rule(".qp-row .t span"), "font-size: 13px; color: var(--muted);");
   assert.match(rule(".qp-check"), /width: 22px; height: 22px; .*color: var\(--ink\); opacity: 0; transform: scale\(\.6\);/);
@@ -707,7 +710,7 @@ test("R3-86-AC-2: the grouped list's geometry is oa41's (8306–8322)", () => {
   assert.match(css, /\.qp-row:hover \{ background: color-mix\(in oklab, var\(--ink\) 3%, var\(--raised\)\); \}/);
   assert.equal(rule(".qp-row:active"), "background: color-mix(in oklab, var(--ink) 8%, var(--raised)); transition-duration: 0s;");
   assert.match(rule(".qp-group .qp-row:focus-visible"), /box-shadow: inset 0 0 0 2px var\(--focus-color,var\(--ink\)\);/);
-  assert.equal(rule(".qp-foot"), "margin: -8px 4px 0; font-size: 13px; line-height: 1.45; color: var(--muted); text-wrap: pretty;");
+  assert.equal(rule(".qp-foot"), "margin: -8px 4px 0; font-size: 13px; line-height: 20px; color: var(--muted); text-wrap: pretty;");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ :global\(\[data-blast-ui\]\) \.qp-check \{ transition: none; transform: none; \} \}/);
 });
 
@@ -768,7 +771,7 @@ test("the blank form keeps its placeholders", () => {
   const raise = view(ready({ step: "raise" }));
   assert.match(raise, /Maximum participating wallets/);
   // A recipient's vesting is the same switch as the buyers'.
-  assert.match(raise, /aria-checked="false" aria-label="Token split: Vesting for [^"]+" class="[^"]*switch[^"]*" role="switch"/);
+  assert.match(raise, /<button(?=[^>]*aria-checked="false")(?=[^>]*role="switch")[^>]*aria-label="Token split: Vesting for [^"]+"/);
   assert.doesNotMatch(raise, /Vesting off|all slots must reach the target/);
 });
 
@@ -887,14 +890,14 @@ test("buyer vesting controls and review identify the claim-relative start", () =
   const draft = filledSample();
   const on = { ...draft, buyer_vesting: { ...draft.buyer_vesting, vest: true } };
   const html = view(ready({ draft: on, step: "raise" }));
-  assert.match(html, /aria-checked="true" aria-label="Presale buyers vesting"[^>]*role="switch"/);
-  assert.match(html, /data-f="buyer_vesting.vest"[^>]*aria-controls="([^"]+)"/);
+  assert.match(html, /<button(?=[^>]*aria-checked="true")(?=[^>]*role="switch")[^>]*aria-label="Presale buyers vesting"/);
+  assert.match(html, /<button(?=[^>]*data-f="buyer_vesting.vest")[^>]*aria-controls="([^"]+)"/);
   assert.match(html, /Vests 12 mo from each claim/);
   assert.doesNotMatch(html, /cr-vest-chart/, "the schedule is said by the row, the inputs and one sentence; no chart repeats it (TS-2)");
   const review = reviewGroup(ready({ draft: on }), "Token split").facts;
   assert.deepEqual([review["Buyers vest"], review["Vesting starts"]], ["12 mo", "At each buyer’s claim"]);
   const off = view(ready({ draft, step: "raise" }));
-  assert.match(off, /aria-checked="false" aria-label="Presale buyers vesting"[^>]*role="switch"/);
+  assert.match(off, /<button(?=[^>]*aria-checked="false")(?=[^>]*role="switch")[^>]*aria-label="Presale buyers vesting"/);
   // The team's schedule in one sentence, the cliff spelled as everywhere else.
   assert.match(off, /Vests 12 mo from launch, 3-mo cliff/);
 });

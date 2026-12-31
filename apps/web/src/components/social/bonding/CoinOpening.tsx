@@ -11,6 +11,7 @@ import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.ts
 import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import type { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
 
@@ -20,19 +21,24 @@ import styles from "./CoinOpening.module.css";
  * picture of the page, so nothing in it can be pressed or read out; the route status says which coin is opening. Only
  * the picture is inert: an inert cover would let a second tap through to the Buy button of the row under it.
  */
-export function CoinOpening({ coin, late = false }: Readonly<{ coin: OpeningCoin; late?: boolean }>) {
+export function CoinOpening({ coin, late = false, chart }: Readonly<{ coin: OpeningCoin; late?: boolean; chart?: OpeningChart }>) {
   const cover = useRef<HTMLDivElement>(null);
   // A phone turned to desktop width, or back, brings other lists under the frame.
   const phone = usePhoneLayout();
   useLayoutEffect(() => holdPage(cover.current?.parentElement), [phone]);
   return <div className={styles.cover} data-opening-coin="" ref={cover}>
-    <div className={styles.column} inert><CoinPicture coin={coin} cover late={late} /></div>
+    <div className={styles.column} inert><CoinPicture coin={coin} cover late={late} chart={chart} /></div>
   </div>;
 }
 
-/** The frame itself, with what the pressed row knew. */
-export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean }>) {
-  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />;
+/** Draws a listed coin's or a graduated sale's candles once its code is here. */
+export type OpeningChart = typeof OpeningPoolChart;
+
+/** The frame itself, with what the pressed row knew, and a pool coin's candles once the press's reads are here. */
+export function CoinPicture({ coin, late, cover = false, chart: Chart }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean; chart?: OpeningChart }>) {
+  const { address, presaleId } = coin;
+  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />}
+    chart={Chart && address ? (waiting) => <Chart coinType={address} presaleId={presaleId} waiting={waiting} /> : undefined} />;
 }
 
 /**
@@ -80,15 +86,13 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   const { marketCap, priceUsd, holders, activity } = coin;
-  const listed = coin.address ? indexedPoolCoin(coin.address) : null;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
     cap={{ figure: marketCap ?? undefined }} change={dayMove(coin)}
-    // A major's page (SUI) names none of them.
-    facts={listed?.major ? null : <HeaderFacts waiting facts={[
+    facts={<HeaderFacts waiting facts={[
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
       // A listed coin's page has no high: its chart starts when we began to follow it.
-      { label: "USD high", value: listed ? null : undefined },
+      { label: "USD high", value: coin.address && indexedPoolCoin(coin.address) ? null : undefined },
     ]} />} />;
 }

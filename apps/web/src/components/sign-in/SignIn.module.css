@@ -1,40 +1,40 @@
 /* The sign-in sheet (FEATURE-MAP §8.2): mark tile, title, methods, fine print. */
 
 .mark {
-  width: 3.4375rem;
-  height: 3.4375rem;
-  border-radius: 1.0625rem;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--rd-l);
   background: var(--pink-soft);
   display: grid;
   place-items: center;
 }
-.mark svg { width: 2.125rem; height: 1.4375rem; }
+.mark svg { --artwork: 2.125rem; width: var(--artwork); height: 1.4375rem; }
 @media (max-width: 760px) { .mark { align-self: center; } }
 
 .methods { display: flex; flex-direction: column; gap: 0.5rem; }
-.walletGroup { --wallet-tile-height: 5rem; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.3125rem 0; }
+.walletGroup { --wallet-tile-height: 5rem; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.25rem 0; }
 /* Two tile rows stay reserved, so the four skeletons, one wallet, or a notice all keep the same height. */
 .walletBody { display: flex; flex-direction: column; gap: 0.5rem; min-height: calc(2 * var(--wallet-tile-height) + 0.5rem); }
 .walletGroup:focus { outline: none; }
 .walletMethods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .walletMethods .walletSkeleton {
   height: var(--wallet-tile-height);
-  border-radius: var(--r-button-lg);
+  border-radius: var(--rd-l);
 }
 .groupLabel { margin: 0; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
 .methods button.method {
-  height: 3.4375rem;
+  height: 3.5rem;
   justify-content: flex-start;
-  padding: 0 1.3125rem;
-  gap: 0.8125rem;
+  padding: 0 1rem;
+  gap: 0.75rem;
   font-size: 0.9375rem;
-  border-radius: var(--r-button-lg);
+  border-radius: var(--rd-l);
 }
 .methods button.method svg { width: 1.1875rem; height: 1.1875rem; flex: none; }
 .methods button.method img { width: 1.5rem; height: 1.5rem; flex: none; }
 .methods button.method[disabled] { cursor: default; }
 .methodLabel { min-width: 0; white-space: normal; }
-.walletMethods button.method { height: auto; min-height: var(--wallet-tile-height); min-width: 0; flex-direction: column; justify-content: center; gap: 0.5rem; padding: 0.5rem; font-size: 0.8125rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.walletMethods button.method { height: auto; min-height: var(--wallet-tile-height); min-width: 0; flex-direction: column; justify-content: center; gap: 0.5rem; padding: 0.5rem; font-size: 0.8125rem; line-height: 1.25rem; text-align: center; overflow-wrap: anywhere; }
 
 .message {
   margin: -0.5rem 0 0;
@@ -62,24 +62,27 @@
 .page {
   display: grid;
   justify-items: center;
-  padding: 3.4375rem 0 2.125rem;
+  padding: 3.5rem 0 2rem;
 }
 .card {
-  --sheet-px: 1.75rem;
+  --sheet-px: 1.5rem;
   width: min(27.5rem, 100%);
   background: var(--card);
-  border-radius: var(--r-lg);
+  border-radius: var(--rd-f);
   box-shadow: var(--sh-pop);
-  padding: 2.125rem var(--sheet-px) 1.75rem;
+  padding: 2rem var(--sheet-px) 1.5rem;
   display: flex;
   flex-direction: column;
-  gap: 1.3125rem;
+  gap: 1rem;
 }
 .card > * { flex-shrink: 0; }
-.back { margin-top: 0.5625rem; }
+/* No close button here, so the mark and the title stand on the card's middle at every width. */
+.card > .mark { align-self: center; }
+:global([data-blast-ui]) .page .card > div > h2 { padding-inline: 0; text-align: center; }
+.back { margin-top: 0.5rem; }
 @media (max-width: 760px) {
-  .page { padding: 1.3125rem 0; }
-  .card { --sheet-px: 1.3125rem; padding: 1.75rem var(--sheet-px) 1.3125rem; }
+  .page { padding: 1rem 0; }
+  .card { --sheet-px: 1rem; padding: 1.5rem var(--sheet-px) 1rem; }
 }
 /* The smallest phones keep "Ethereum & Solana wallets" on one line. */
 @media (max-width: 374px) {

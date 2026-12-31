@@ -47,15 +47,28 @@ export type SellAllSource = Readonly<{
  * amount there is. `unread`: its price could not be read;
  * `serverMay`: the browser has no route for it, and our server may. `share`: the part of its worth the sale pays
  * (0.98), null when either has no dollars. `impactBps`: how much the trader loses, to the price or to fees and burns.
+ * `routeBps`: the part of it that is the price impact of the route or curve, known without any dollars.
  * `dustUsd`: it was dust when it was priced, and this was its worth.
  */
 export type SellAllEstimate =
-  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; dustUsd?: number; launchId?: string }>
+  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; routeBps?: number | null; dustUsd?: number; launchId?: string }>
   | Readonly<{ status: "none"; small?: true }>
   | Readonly<{ status: "unread"; serverMay?: true }>;
 
 /** How far below its worth a coin sells. */
 export const lossBps = (share: number | null) => share === null ? null : Math.max(0, Math.round((1 - share) * 10_000));
+
+/** A sale signs what its quote pays. Past this the dollars have moved under it: a tenth is all a coin may lose and stay ticked. */
+const QUOTE_DRIFT = 0.03;
+/** Whether what the quote pays is worth less of the coin than when it was asked for, as when SUI alone has fallen since: by much, or past what a ticked coin may lose. */
+export function quoteDrifted({ usd }: SellAllCoin, estimate: SellAllEstimate | undefined, payout: QuickPay, payoutUsd: number | null): boolean {
+  if (estimate?.status !== "priced" || estimate.share === null || !usd || usd < DUST_USD) return false;
+  const paid = payoutDollars(estimate.out, payout, payoutUsd);
+  if (paid === null) return false;
+  const share = paid / usd;
+  const past = (part: number) => lossBps(part)! > SELL_ALL_MAX_IMPACT_BPS;
+  return share < estimate.share * (1 - QUOTE_DRIFT) || (past(share) && !past(estimate.share));
+}
 
 export type SellAllRow = Readonly<{
   coin: SellAllCoin;
@@ -65,6 +78,8 @@ export type SellAllRow = Readonly<{
   estimate: SellAllEstimate | undefined;
   /** Why it stays, in a word or three. */
   note?: string;
+  /** Nobody can say what the sale loses, so only the trader ticks it. */
+  unknown?: true;
 }>;
 
 /** Kinds of catalog coins an exit from memes sells. A coin outside the catalog is one too. */
@@ -132,8 +147,8 @@ type SellAllTick = Readonly<{
   pick?: boolean;
   /** Why the last sale kept it. */
   refused?: TradeBatchReason;
-  /** The list it was put in when the prices came: a coin does not tick itself after that. */
-  sold?: boolean;
+  /** It was put in the list of coins to sell when the prices came. */
+  sold?: true;
 }>;
 
 const noBuyerWords = (coin: SellAllCoin, { small }: Extract<SellAllEstimate, { status: "none" }>) => small && isDust(coin) ? "Too small" : REASON_WORDS.no_market;
@@ -153,12 +168,12 @@ export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }:
   if (estimate?.status === "none") return stays(noBuyerWords(coin, estimate));
   if (estimate?.status === "unread") return stays("No price");
   const kind = keptKind(coin.coinType);
-  // Nobody can say whether an unpriced coin sells at a fair price, so the trader decides.
-  const unknown = estimate?.impactBps === null;
+  // The coin or the payout coin has no dollars, so its sale was never held against its worth. Dust sells at any loss.
+  const unknown = coin.usd === null || (estimate?.share === null && !isDust(coin));
   const risky = unknown || losesTooMuch(coin, estimate);
   const picked = pick ?? ((sold ?? kind === null) && !risky && !refused);
   const note = picked ? undefined : refused ? REASON_WORDS[refused] : kind ?? (unknown ? "Value unknown" : null);
-  return { coin, picked, estimate, ...(note ? { note } : {}) };
+  return { coin, picked, estimate, ...(note ? { note } : {}), ...(unknown && kind === null && !refused ? { unknown } : {}) };
 }
 
 /** The coins to sell and the ones that stay, by coin type. */
@@ -208,20 +223,19 @@ export function saleDollars(usd: number | null): string | null {
 
 /**
  * Whether a coin the list may sell has no price here. The list asks our server too for one the browser cannot price.
- * A coin nobody prices does not count: one worthless coin sent to a wallet would take the button's figure away.
  */
-function lacksPrice({ coin, estimate }: SellAllRow): boolean {
-  return !estimate || (estimate.status === "unread" && coin.usd !== null);
-}
+const lacksPrice = ({ estimate }: SellAllRow): boolean => !estimate || estimate.status === "unread";
 
 /**
  * The button's figure: what the list behind it says you get before a tick is changed. Null until every coin it ticks
  * has its price. What the coins are worth is no stand-in: a coin nobody buys still has a price. Dust is not asked for,
- * so with enough of it there is no figure. Between two asks a coin's live price moves its part of the figure.
+ * so with enough of it there is no figure. Nor is a coin whose value is unknown, which the list does not tick: one worthless
+ * coin sent to a wallet would take the figure away. Without the payout coin's rate the list ticks nothing it could promise. Between two asks a coin's live price moves its part of the figure.
  */
 export function sellAllFigure({ coins, estimates, payout, payoutUsd }: Readonly<{ coins: readonly SellAllCoin[]; estimates: ReadonlyMap<string, SellAllEstimate>; payout: QuickPay; payoutUsd: number | null }>): string | null {
+  if (payoutUsd === null) return null;
   const ticked = coins.filter(tickedFirst);
-  const rows = ticked.filter((coin) => !isDust(coin)).map((coin) => sellAllRow(coin, { estimate: estimates.get(coin.coinType) }));
+  const rows = ticked.filter((coin) => coin.usd !== null && !isDust(coin)).map((coin) => sellAllRow(coin, { estimate: estimates.get(coin.coinType) }));
   if (rows.some(lacksPrice)) return null;
   let usd = 0;
   for (const { coin, estimate } of sellAllPicks(rows)) {

@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { idleCode } from "../idle-code.ts";
-import { useEffect, useId, type MouseEventHandler, type ReactNode } from "react";
+import { useContext, useEffect, useId, useState, type MouseEventHandler, type ReactNode } from "react";
 
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
@@ -13,8 +13,9 @@ import { BoltIcon } from "../Icons.tsx";
 import { hearBuy } from "./early-quick-buy.ts";
 import { PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
-import { useQuickBuyWait } from "./quick-buy-wallet.ts";
+import { QuickBuyGuest, useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
+import { PATIENT_TOOLTIP_DELAY_MS, TOOLTIP_DELAY_MS, TooltipGroup } from "../TooltipGroup.tsx";
 
 /** The desktop ⚡'s hover and focus tip: what one tap does ("Buy 5 SUI in one tap"), and a quieter second line. */
 export type QuickBuyTip = HoverTipWords;
@@ -71,7 +72,9 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
   const wait = useQuickBuyWait(signs);
   const warm = wait || disabled || busy ? undefined : onIntent;
   useEffect(() => signs && warm ? idleCode(warm) : undefined, [signs, warm]);
-  const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
+  const now = useInsteadOfBuy(wait, { busy, presale });
+  const name = useSentName(label, busy);
+  const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait, now, busy);
   const button = (
     <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
@@ -80,7 +83,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       onOffClick={hearBuy}
       {...pressLook({ signs, busy, disabled, waiting: wait !== null })}
       aria-haspopup={presale ? "dialog" : undefined}
-      aria-label={label}
+      aria-label={name}
       className={quickBuyClass(form, amount)}
       onClick={onClick}
       title={title}
@@ -92,7 +95,16 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       </>}
     </ActionButton>
   );
-  return shown ? <><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip>{hint}</> : button;
+  // Another coin may pay for it, which only the tip says, so that one never waits.
+  const saysItAll = now === null && !disabled && !routed && namesAmount(amount, presale);
+  return shown ? <><TooltipGroup delay={saysItAll ? PATIENT_TOOLTIP_DELAY_MS : TOOLTIP_DELAY_MS}><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip></TooltipGroup>{hint}</> : button;
+}
+
+/** The button's spoken name. A buy on its way keeps the one it was sent with: the preset can change meanwhile. */
+function useSentName(label: string, busy: boolean): string {
+  const [name, setName] = useState(label);
+  if (!busy && name !== label) setName(label);
+  return busy ? name : label;
 }
 
 /** What the button and the mouse over it show of a press now: a buy, or none. */
@@ -109,13 +121,34 @@ function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) 
   return form === "phone-card" ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button);
 }
 
-/** Desktop uses a styled tip. Phone keeps the title. Both say the wallet wait first, then what the press spends. */
-function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>) {
+/** The tip only repeats a button that names its amount, so there it stays out of the way of a pointer going down the list. */
+const namesAmount = (amount: string | undefined, presale: boolean) => !presale && amount !== undefined && buyAmountText(amount) !== null;
+
+/** What the tip says while a press would not buy: the wallet's wait, the buy on its way, or a guest's sign-in. Null when it buys. */
+function useInsteadOfBuy(wait: ReturnType<typeof useQuickBuyWait>, { busy, presale }: Readonly<{ busy: boolean; presale: boolean }>): string | null {
+  const guest = useContext(QuickBuyGuest);
+  if (wait) return wait.text;
+  // The preset can change while a buy is on its way, so its amount is not named.
+  if (busy) return presale ? "Opening presale…" : "Buying…";
+  if (!guest) return null;
+  return presale ? "Sign in to join" : "Sign in to buy";
+}
+
+/** A buy on its way names no amount here either. A guest's title still says what the press is for. */
+function phoneTitle(label: string, wait: ReturnType<typeof useQuickBuyWait>, busy: boolean, now: string | null) {
+  if (busy) return now ?? undefined;
+  return wait ? `${wait.text}. ${label}` : label;
+}
+
+/** Desktop uses a styled tip. Phone keeps the title. Both say the wallet wait first, then what the press spends; `now` is what stands in its place. */
+function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>, now: string | null, busy: boolean) {
   const hintId = useId();
-  if (form !== "desktop") return { title: wait ? `${wait.text}. ${label}` : label, description: wait?.id };
+  if (form !== "desktop") return { title: phoneTitle(label, wait, busy, now), description: wait?.id };
   const spends: QuickBuyTip = tip ?? { say: label };
-  const shown: QuickBuyTip = wait ? { say: wait.text, hint: spends.say } : spends;
-  const hint = shown.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
+  const shown: QuickBuyTip = wait ? { say: wait.text, hint: busy ? undefined : spends.say } : now === null ? spends : { say: now };
+  // The tip is for the eyes only: what a press does other than its label says is spoken too.
+  const described = wait ? undefined : now ?? shown.hint;
+  const hint = described ? <span hidden id={hintId}>{described}</span> : null;
   return { shown, hint, description: wait?.id ?? (hint ? hintId : undefined) };
 }
 

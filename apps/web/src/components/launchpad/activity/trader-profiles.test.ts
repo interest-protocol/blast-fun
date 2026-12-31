@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadTradeDetails, loadTraderOfTrade, loadTraderProfiles } from "./trader-profiles.ts";
+import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { dropTakenBack, TRADER_PROFILES_QUERY, loadTradeDetails, loadTraderOfTrade, loadTraderProfiles } from "./trader-profiles.ts";
 import { parseTraderProfilesRequest, traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 const trader = { address: `0x${"a".repeat(64)}`, timestampMs: 10 };
 const key = traderProfileKey(trader);
@@ -10,6 +11,21 @@ test("profile reads accept exact keys, omit credentials and never cache", async 
     return Response.json({ [key]: { callsign: "alice", avatarUrl: null } });
   };
   assert.deepEqual(await loadTraderProfiles([trader], new AbortController().signal, request), { [key]: { callsign: "alice", avatarUrl: null } });
+});
+test("an answer of nobody takes the wallet's earlier named answers with it, and nobody else's", () => {
+  const client = createTestQueryClient();
+  const other = `0x${"b".repeat(64)}`, alice = { callsign: "alice", avatarUrl: null };
+  const asks = [[trader.address, 5], [trader.address, 10], [trader.address, 20], [other, 5]] as const;
+  for (const [address, timestampMs] of asks) {
+    const at = traderProfileKey({ address, timestampMs });
+    client.setQueryData([TRADER_PROFILES_QUERY, "trade", at], { [at]: alice });
+  }
+  const left = () => client.getQueryCache().findAll({ queryKey: [TRADER_PROFILES_QUERY] }).map(({ queryKey }) => queryKey[2]);
+  dropTakenBack(client, { [key]: alice });
+  assert.equal(left().length, 4);
+  dropTakenBack(client, { [key]: null });
+  assert.deepEqual(left(), [traderProfileKey({ address: trader.address, timestampMs: 20 }), traderProfileKey({ address: other, timestampMs: 5 })]);
+  client.clear();
 });
 test("profile errors and invalid or mismatched responses reject for neutral fallback", async () => {
   for (const response of [new Response(null, { status: 503 }), Response.json({}), Response.json({ [key]: { callsign: "!", avatarUrl: null } }), Response.json({ wrong: null })]) {

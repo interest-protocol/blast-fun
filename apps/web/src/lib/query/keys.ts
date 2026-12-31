@@ -22,6 +22,7 @@ export const queryKeys = {
   },
   /** The account ranking, by search and page. */
   leaderboard: (search: string, page: number) => [ROOT, "public", "leaderboard", search, page] as const,
+  leaderboardFigure: (place: number) => [ROOT, "public", "leaderboard-figure", place] as const,
   workspace: {
     activity: (window: string, rows: number, cursor: string | null) => [ROOT, "public", "workspace-activity", window, rows, cursor] as const,
     feed: (rows: number, cursor: string | null) => [ROOT, "public", "workspace-feed", rows, cursor] as const,
@@ -217,9 +218,10 @@ export const queryKeys = {
     /** Sell all: how a held coin trades, and what all of it sells for now. */
     sellAllPlan: (coinType: string) => [ROOT, "me", "sell-all", "plan", coinType] as const,
     sellAllPrices: () => [ROOT, "me", "sell-all", "price"] as const,
-    sellAllPrice: (shownOn: "button" | "list", payout: string, slippageBps: number, coinType: string, atoms: string) => [ROOT, "me", "sell-all", "price", shownOn, payout, slippageBps, coinType, atoms] as const,
+    /** `rated`: the coin and the payout coin had dollars to judge the price by; dust needs none. */
+    sellAllPrice: (shownOn: "button" | "list", payout: string, rated: boolean | "dust", slippageBps: number, coinType: string, atoms: string) => [ROOT, "me", "sell-all", "price", shownOn, payout, rated, slippageBps, coinType, atoms] as const,
     sellAllServerPrices: (opening: number, coinType: string) => [ROOT, "me", "sell-all", "server-price", opening, coinType] as const,
-    sellAllServerPrice: (opening: number, coinType: string, payout: string, slippageBps: number, atoms: string) => [ROOT, "me", "sell-all", "server-price", opening, coinType, payout, slippageBps, atoms] as const,
+    sellAllServerPrice: (opening: number, coinType: string, payout: string, rated: boolean | "dust", slippageBps: number, atoms: string) => [ROOT, "me", "sell-all", "server-price", opening, coinType, payout, rated, slippageBps, atoms] as const,
     /** PnL since launch shares the portfolio prefix so completed transactions invalidate it. */
     portfolioRead: (workspaceScope?: string, summary = true) => [ROOT, "me", "portfolio", ...(workspaceScope ? ["workspace", workspaceScope] : []), ...(summary ? [] : ["holdings"])] as const,
     accountHistory: (scope: string) => [ROOT, "me", "portfolio", "activity", scope] as const,

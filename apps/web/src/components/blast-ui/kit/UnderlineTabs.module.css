@@ -39,7 +39,7 @@
   .list .tab:not([aria-selected="true"], [aria-current="page"], [aria-disabled="true"]):hover { color: var(--tab-hover); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .list .tab { transition: color 140ms var(--ease-std); }
+  .list .tab { transition: color var(--t1) var(--ease-std); }
 }
 
 .label { position: relative; display: flex; align-items: center; }

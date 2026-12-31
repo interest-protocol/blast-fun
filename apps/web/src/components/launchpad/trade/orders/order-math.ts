@@ -25,6 +25,8 @@ export type OrderMarket = Readonly<{
   quoteType: string;
   quoteSymbol: string;
   quoteDecimals: number;
+  /** The pool the page's price comes from, `<venue>:<object id>`: where the price is checked before an order is signed. */
+  poolKey: string;
   /** The coin's market cap now, in dollars. */
   cap: number;
   /** Quote coins per one coin now (SUI per token). */
@@ -182,6 +184,9 @@ export function swapEstimate(amount: bigint, pay: Readonly<{ decimals: number; p
   const quote = (Number(amount) / 10 ** pay.decimals) * pay.price / market.quoteUsd;
   return Number.isFinite(quote) ? BigInt(Math.floor(quote * 10 ** market.quoteDecimals)) : null;
 }
+
+/** The least a swap may be quoted at after it was shown to bring `shown`: a price that moves by itself asks nothing within the slippage. */
+export const leastAgreed = (shown: bigint) => (shown * BigInt(10_000 - SWAP_SLIPPAGE_BPS)) / 10_000n;
 
 /** The least a swap of `amount` brings: the wallet-price estimate less the swap's slippage and Blast's fee. Null without both prices. */
 export function swapFloor(amount: bigint, pay: Readonly<{ decimals: number; price?: number | null }>, market: Pick<OrderMarket, "quoteUsd" | "quoteDecimals">, feeBps: number): bigint | null {

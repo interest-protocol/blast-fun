@@ -38,5 +38,5 @@ export function exactChartScale(values: readonly string[]) {
     const rounded = ((positive + unit / 2n) / unit) * unit;
     return chartPrice(exactText({ n: rounded, scale }), precision);
   };
-  return { coordinate, format, valueAt, flat };
+  return { coordinate, format, valueAt, flat, domain: { low, span, scale } };
 }

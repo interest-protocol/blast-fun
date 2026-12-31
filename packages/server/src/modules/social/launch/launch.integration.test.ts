@@ -31,6 +31,7 @@ import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/rou
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
 import { creatorClaimSigner } from "@blast/server/modules/social/creator-claims/signer.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
+import { createSocialDataClient } from "@blast/server/modules/social/social-data/client.ts";
 import { readPublishedLaunch, resolveSupersededPlan, type LandedPlan, type LandedPlanRead, type ReadPublishedLaunch, type SupersededVerdict } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
@@ -38,6 +39,7 @@ import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/soc
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
+import { publicationDraftId, readCreatorLinks, writeCreatorBanner } from "@blast/server/modules/social/creator-claims/links.ts";
 import { abandonLaunchDraft, claimSupersededPlans, pruneSupersededPlans, recordLaunchPublished, recordSupersededPlan, saveLaunchPublication, saveWorkerHandoff, SUPERSEDED_DUE_SQL, type SupersededPlanRow } from "@blast/server/modules/social/launch/store.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
@@ -1562,6 +1564,26 @@ test("the existing deployment builds the coin, registration and launch with a 0x
     assert.ok(details);
     assert.deepEqual(Object.keys(details).sort(),["cover","iconUrl","links","tagline"]);
     assert.equal(details.iconUrl, published.logo_url);
+    // Its creator changes the live coin's banner: the page shows it, the replaced file waits an hour, the draft stays as it was.
+    const row = async () => (await admin.query("SELECT version, updated_at, body, logo_url FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0];
+    const untouched = await row();
+    const banner = (digit: string) => {
+      const key = `launch-draft-covers/${id}/${digit.repeat(64)}.webp`;
+      return { key, url: `https://blob.example/${key}`, width: 1536, height: 512, source: { width: 900, height: 600 } };
+    };
+    const setBanner = (cover: ReturnType<typeof banner> | null, launchId = OBJECT("1a")) =>
+      withTransaction(admin, (tx) => writeCreatorBanner(tx.forModule("social"), launchId, cover));
+    assert.equal(await publicationDraftId(detailsDb, OBJECT("1a")), id);
+    assert.equal(await setBanner(banner("a")), true);
+    assert.equal(await setBanner(banner("b")), true);
+    assert.deepEqual((await readLaunchDetails(OBJECT("1a"), detailsDb))?.cover, { url: banner("b").url, width: 1536, height: 512 });
+    assert.deepEqual((await readCreatorLinks(detailsDb, OBJECT("1a")))?.cover?.source, { width: 900, height: 600 });
+    const waiting = await admin.query("SELECT url, retry_after > clock_timestamp() + INTERVAL '59 minutes' AS kept FROM social_launch_retired_media WHERE draft_id = $1 AND url LIKE '%aaaa.webp'", [id]);
+    assert.deepEqual(waiting.rows, [{ url: banner("a").url, kept: true }]);
+    assert.equal(await setBanner(null), true);
+    assert.equal((await readLaunchDetails(OBJECT("1a"), detailsDb))?.cover, null);
+    assert.equal(await setBanner(banner("c"), OBJECT("1b")), false);
+    assert.deepEqual(await row(), untouched);
     const beforeLegacy = await readLaunchDetails(OBJECT("1a"), detailsDb);
     await admin.query("UPDATE social_launch_drafts SET body=body - 'pool_bps' WHERE draft_id=$1", [id]);
     assert.deepEqual(await readLaunchDetails(OBJECT("1a"), detailsDb), beforeLegacy);
@@ -1719,12 +1741,12 @@ test("a published X assignment recovers after a closed tab and only the assigned
     const createDigest = "11111111111111111111111111111111";
     let lookups = 0;
     let preparedCommitment: string | undefined;
-    const resolveCreatorX = creatorXLookup("fixture-token", 1, async (url, request) => {
+    const resolveCreatorX = creatorXLookup(createSocialDataClient({ token: "fixture-token", fetch: async (url, request) => {
       lookups += 1;
       assert.equal(url, "https://api.socialdata.tools/twitter/user/mira");
       assert.equal(new Headers(request?.headers).get("authorization"), "Bearer fixture-token");
       return Response.json({ id: Number(subject), id_str: subject, screen_name: "Mira" });
-    });
+    } }), 1);
     const launchpad = launchpadDeployment(DEPLOYMENT).originalPackageId;
     const client = {
       core: {

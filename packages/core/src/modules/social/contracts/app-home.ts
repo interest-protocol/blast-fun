@@ -21,18 +21,20 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  *
  * - `new`: open presales first, at most `APP_HOME_NEW_PRESALES` (Jose,
  *   2026-12-24), then every coin under `APP_HOME_BONDING_MIN_BPS`; each part
- *   fullest first, then newest launch (`appHomeNewRows`).
+ *   fullest first, then newest launch (`appHomeNewRows`). The
+ *   `APP_HOME_NEWEST_SEATS` newest launches are always among its rows, however
+ *   empty.
  * - `graduating` (Bonding): live curves from that line, and curves ready to
  *   migrate, fullest first (`compareBondingProgress`).
- * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
- *   Trending score (`sort=relevant`) for the window.
+ * - `graduated`: coins that graduated on Blast and trade on a DEX, and the
+ *   listed meme coins (`listedMeme`), by the Trending score (`sort=relevant`) for the window.
  *
  * Curves in neither curve column: a curve in its opening round (its price is
  * not public until the round closes), a curve whose graduation target is
  * unknown (no progress), a test-SUI curve, and in Bonding a dust curve
  * (target or FDV under the dust line, as Discover's Graduating).
- * Each curve column reads the 40 fullest curves on its side of the line, so
- * Bonding ends short of 20 only when fewer than 20 of its 40 pass the dust test.
+ * Each curve column reads the 40 fullest curves on its side of the line, and
+ * New the newest ones too, so Bonding ends short of 20 only when fewer than 20 of its 40 pass the dust test.
  *
  * A presale raising now is a lane row too (Jose, 2026-12-17): open and
  * started, or funded and waiting for its pool; one that ended short of its
@@ -74,8 +76,8 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  * with Trending's own rule (`promotedOrder`), in a column nobody filtered or
  * sorted, until each row's `promoted_until_ms`. A filtered read has none.
  *
- * `clock_ms` and `as_of` are those of the oldest of the three reads behind
- * the columns. Each column is built from its own read, so a newer column can
+ * `clock_ms` and `as_of` are those of the oldest of the reads behind
+ * the columns. New and Bonding are built from one, Graduated from another, so a newer column can
  * hold activity after `clock_ms`; the stamp is not a common cutoff.
  *
  * Public and the same for every caller: a 200 is cached
@@ -113,9 +115,12 @@ export function compareBondingProgress(a: Omit<LanePosition, "launchedMs">, b: O
 /** Seats New and Bonding keep for presales: only Home lists them, and one that nobody has backed yet ranks last. */
 export const APP_HOME_SALE_SEATS = 5;
 
-/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. */
-export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean): Row[] {
-  const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
+/** Seats New keeps for its newest launches: a coin just launched is empty, and a list called New that leaves it out is not new. */
+export const APP_HOME_NEWEST_SEATS = 5;
+
+/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales, and the rows to `keep`, among them. */
+export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean, keep: readonly Row[] = []): Row[] {
+  const seated = [...ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS), ...keep];
   const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
   return ranked.filter((row) => shown.has(row));
 }
@@ -123,10 +128,14 @@ export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) 
 /** The open presales that stand first in New: a fresh one is the emptiest coin of the lane, and only Home lists it. */
 export const APP_HOME_NEW_PRESALES = 3;
 
-/** New's rows from its ranked ones (`compareNewProgress`): its fullest open presales first, then every other row in its order. */
-export function appHomeNewRows<Row>(ranked: readonly Row[], isOpenSale: (row: Row) => boolean): Row[] {
+/**
+ * New's rows from its ranked ones (`compareNewProgress`): its fullest open presales first, then every other row in its
+ * order, the newest launches (`launchedMs`, null for a sale) always among them.
+ */
+export function appHomeNewRows<Row>(ranked: readonly Row[], isOpenSale: (row: Row) => boolean, launchedMs: (row: Row) => number | null): Row[] {
   const first = ranked.filter(isOpenSale).slice(0, APP_HOME_NEW_PRESALES);
-  return appHomeLaneRows([...new Set([...first, ...ranked])], isOpenSale);
+  const newest = ranked.filter((row) => !isOpenSale(row) && launchedMs(row) !== null).toSorted((a, b) => launchedMs(b)! - launchedMs(a)!).slice(0, APP_HOME_NEWEST_SEATS);
+  return appHomeLaneRows([...new Set([...first, ...ranked])], isOpenSale, newest);
 }
 
 /** The column a row belongs to, by its own read. */

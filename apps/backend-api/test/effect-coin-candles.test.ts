@@ -269,6 +269,42 @@ const MARKET_READS = [
     LINKS_CACHE_CONTROL,
   ],
   [
+    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
+    `pads/coins?sort=active&q=cat&coin_type=${encodeURIComponent(COIN)}`,
+    "launchpad_market_coin",
+    MARKET_CACHE_CONTROL,
+  ],
+  ...["", "?offset=0&limit=20&sort=volume&status=graduated&pad=suipump"].map(
+    (query) =>
+      [
+        `pads/coins${query}`,
+        `pads/coins${query && "?pad=suipump&status=graduated&sort=volume&limit=20&offset=0"}`,
+        "launchpad_market_coin",
+        MARKET_CACHE_CONTROL,
+      ] as const,
+  ),
+  ...[
+    "limit=20&offset=20",
+    "q=cat",
+    `sort=graduation&cursor=0-5-9-${CURVE.id}`,
+    "q=cat&ungraduated=blast%2Csuipump",
+    `coin_types=${encodeURIComponent(COIN)}&line=1`,
+  ].map(
+    (query) =>
+      [
+        `pads/coins?${query}`,
+        `pads/coins?${query}`,
+        "launchpad_market_coin",
+        MARKET_CACHE_CONTROL,
+      ] as const,
+  ),
+  [
+    `pads/coins/${CURVE.id}/trades?limit=10`,
+    `pads/coins/${CURVE.id}/trades?limit=10`,
+    "launchpad_market_trades",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
     `launches/${CURVE.id}/activity?view=classified&wallet_labels=true&limit=00001`,
     `launches/${CURVE.id}/activity?view=classified&limit=1&wallet_labels=true`,
     "launchpad_market_activity",

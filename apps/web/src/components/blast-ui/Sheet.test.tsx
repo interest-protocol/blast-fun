@@ -198,13 +198,13 @@ test("OA-28 M2: in the browser it is base-ui's dialog, portalled into the Blast 
   assert.ok(document.activeElement === $("[data-open]"), "focus is back on Deposit");
 });
 
-test("OA-31: wider than a phone it pops in (scrim 180 ms, sheet 200 ms from 6 px below) and leaves in 160 ms", async (t) => {
+test("OA-31: wider than a phone it pops in (200 ms, the sheet from 6 px below) and leaves in 120 ms", async (t) => {
   const calls = await mount(t);
   await open();
   const [fadeIn] = started(scrim());
   const [pop] = started(sheet()!);
   assert.deepEqual(fadeIn!.keyframes, [{ opacity: 0 }, { opacity: 1 }]);
-  assert.deepEqual(timing(fadeIn!), [180, "cubic-bezier(.23,1,.32,1)"]);
+  assert.deepEqual(timing(fadeIn!), [200, "cubic-bezier(.23,1,.32,1)"]);
   assert.deepEqual(pop!.keyframes, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }]);
   assert.deepEqual(timing(pop!), [200, "cubic-bezier(.23,1,.32,1)"]);
   await settle();
@@ -213,7 +213,7 @@ test("OA-31: wider than a phone it pops in (scrim 180 ms, sheet 200 ms from 6 px
   assert.equal(calls.requests.length, 1);
   const out = latest(dialog);
   assert.deepEqual(out.keyframes, [{ opacity: 1, transform: "translateY(0px)" }, { opacity: 0, transform: "translateY(6px)" }]);
-  assert.deepEqual([...timing(out), out.fill], [160, "cubic-bezier(.23,1,.32,1)", "forwards"]);
+  assert.deepEqual([...timing(out), out.fill], [120, "cubic-bezier(.23,1,.32,1)", "forwards"]);
   await settle();
   assert.equal(calls.closed.length, 1);
 });
@@ -231,7 +231,7 @@ test("OA-31: on a phone it rises 200 ms from the bottom edge, and leaves from wh
   scrim().style.opacity = "0.6";
   await act(async () => $('[aria-label="Close"]').click());
   assert.deepEqual(latest(dialog).keyframes, [{ transform: "translateY(37px)" }, { transform: OFF_SCREEN }]);
-  assert.deepEqual(timing(latest(dialog)), [160, "cubic-bezier(.23,1,.32,1)"]);
+  assert.deepEqual(timing(latest(dialog)), [120, "cubic-bezier(.23,1,.32,1)"]);
   assert.deepEqual(latest(scrim()).keyframes, [{ opacity: 0.6 }, { opacity: 0 }], "the scrim fades from where it was");
   await settle();
 });
@@ -248,13 +248,13 @@ test("on a phone a sheet that rests in the middle, as Home's search does, leaves
   await settle();
 });
 
-test("reduced motion: the sheet and scrim fade over 160 ms where they stand; step changes are immediate", async (t) => {
+test("reduced motion: the sheet and scrim fade over 120 ms where they stand; step changes are immediate", async (t) => {
   await mount(t, { phone: true, reduce: true });
   await open();
   const dialog = sheet()!;
   assert.deepEqual(latest(dialog).keyframes, [{ opacity: 0 }, { opacity: 1 }]);
-  assert.deepEqual(timing(latest(dialog)), [160, "cubic-bezier(.23,1,.32,1)"]);
-  assert.equal(timing(latest(scrim()))[0], 160);
+  assert.deepEqual(timing(latest(dialog)), [120, "cubic-bezier(.23,1,.32,1)"]);
+  assert.equal(timing(latest(scrim()))[0], 120);
   await settle();
   const before = started(dialog).length;
   await act(async () => $("[data-step]").click());
@@ -264,8 +264,8 @@ test("reduced motion: the sheet and scrim fade over 160 ms where they stand; ste
   const leave = latest(dialog);
   assert.deepEqual([leave.keyframes[0]!.opacity, leave.keyframes[1]!.opacity], [1, 0]);
   assert.equal(leave.keyframes[0]!.transform, leave.keyframes[1]!.transform, "no movement");
-  assert.deepEqual(timing(leave), [160, "cubic-bezier(.23,1,.32,1)"]);
-  assert.equal(timing(latest(scrim()))[0], 160);
+  assert.deepEqual(timing(leave), [120, "cubic-bezier(.23,1,.32,1)"]);
+  assert.equal(timing(latest(scrim()))[0], 120);
   await settle();
 });
 
@@ -286,14 +286,14 @@ for (const reduce of [false, true]) {
   });
 }
 
-test("OA-31: a step swap slides out left 8 px (60 ms) and in from the right (120 ms)", async (t) => {
+test("OA-31: a step swap slides out left 8 px (120 ms) and in from the right (120 ms)", async (t) => {
   await mount(t);
   await open();
   await settle();
   const dialog = sheet()!;
   await act(async () => $("[data-step]").click());
   assert.deepEqual(latest(dialog).keyframes, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-8px)" }]);
-  assert.deepEqual(timing(latest(dialog)), [60, "cubic-bezier(.23,1,.32,1)"]);
+  assert.deepEqual(timing(latest(dialog)), [120, "cubic-bezier(.23,1,.32,1)"]);
   await settle();
   const swapIn = started(dialog).find((animation) => animation.keyframes[0]?.transform === "translateX(8px)")!;
   assert.deepEqual(timing(swapIn), [120, "cubic-bezier(.23,1,.32,1)"]);

@@ -1,5 +1,5 @@
 // Spot Buy and Sell on a Live bonding curve, as adapters of the shared
-// transaction boundary (`docs/launchpad/transactions.md`). Each review reads
+// transaction boundary. Each review reads
 // the launch and balances fresh, previews with the SDK (`previewBuy`,
 // `previewSell`), and builds with the SDK (`LaunchpadTransactions.buy`,
 // `sell`); success needs the completed `Bought` or `Sold` event.
@@ -36,6 +36,10 @@ export type CurveTradeInput = Readonly<{
   slippageBps: bigint;
   /** Minimum shown when Buy/Sell was clicked; fresh reads must never lower it. */
   minimumOut?: bigint;
+  /** Blast cannot pay the network fee, and the trader agreed to pay up to this much of it. */
+  maxFeeMist?: bigint;
+  /** The open trades the trader was asked about before this one (`refuseRepeat`). */
+  beside?: readonly string[];
   /** A sealed, wallet-bound swap funds this buy in the same transaction. */
   payment?: Readonly<{ coinType: string; symbol: string; decimals: number; quoteId: string; quoteAmount: string; expiresAtMs: number }>;
 }>;
@@ -263,14 +267,18 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       } catch (error) {
         // Only an outside wallet can cover an unavailable sponsor with its own gas.
         if (signer.kind !== "wallet" || !(error instanceof CurveSponsorshipUnavailable)) throw error;
+        const maxFeeMist = input.maxFeeMist ?? 0n;
         if (input.payment && fresh.routed?.payment_type === SUI_COIN_TYPE) {
           const walletPaid = await readRoutedPayment(context, fresh.curve, input.payment, true);
-          return { transaction: Transaction.fromKind(walletPaid.transaction_kind_bytes) };
+          return { transaction: Transaction.fromKind(walletPaid.transaction_kind_bytes), maxFeeMist };
         }
-        return { transaction: buildTrade(fresh, context, true) };
+        return { transaction: buildTrade(fresh, context, true), maxFeeMist };
       }
       sponsored = { key, ...checkedSponsorship(response, kind, signer.address) };
       return sponsored;
+    },
+    sending() {
+      sponsored = null;
     },
     expiresAtMs: (fresh) => fresh.routed?.expires_at_ms,
     completion: { kind: "event", source: "launchpad", event: direction === "buy" ? "Bought" : "Sold" },

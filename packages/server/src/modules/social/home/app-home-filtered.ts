@@ -42,7 +42,8 @@ export type HomeBoardColumns = Readonly<{
 
 /**
  * What a board picks from: the filling curves (the fullest of each lane, `LANE_CURVES_BASE`; for a filtered board all of
- * them, `FILLING_CURVES_BASE`), Discover's whole list, and that list with the presales raising now and the coins with a paid place.
+ * them, `FILLING_CURVES_BASE`), and Discover's whole list with the presales raising now and the coins with a paid place.
+ * `all` is that same list, or the plain one when it could not be read.
  */
 export type AppHomeBases<Base = HomeDiscoverBase> = Readonly<{ curves: Base; all: Base; sales?: Base }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds"> & Partial<Pick<HomeDiscoverBase, "promotions">>;
@@ -122,7 +123,7 @@ export function appHomeColumns(
     lastTradeMs: lastTrades?.get(candidate.coinType) ?? null,
   }, bounds.clockMs));
   return {
-    new: appHomeNewRows(lanes.new.toSorted(compareNewProgress), isSale),
+    new: appHomeNewRows(lanes.new.toSorted(compareNewProgress), isSale, ({ launchedMs }) => launchedMs),
     graduating: appHomeLaneRows(lanes.graduating.toSorted(compareBondingProgress), isSale),
     graduated: selectHomeDiscoverPage({ ...bases.all, candidates: lanes.graduated }, {
       ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,

@@ -4,6 +4,7 @@ import { BoardAction } from "./kit/BoardAction.tsx";
 import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
 import { DockSkeleton } from "./DockSkeleton.tsx";
 import dockStyles from "./HomeDock.module.css";
+import { QuickBuyGuest } from "./kit/quick-buy-wallet.ts";
 import { HomeAppearance } from "./Appearance.tsx";
 import { AudioMenu, SoundGlyph, useSoundState } from "./AudioMenu.tsx";
 import { IconButtonLink } from "./kit/IconButton.tsx";
@@ -21,10 +22,10 @@ import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { BellIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
+import { BellIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, isSearchCommand, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
@@ -174,10 +175,7 @@ function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
-      <div className={dockStyles.dock}>
-        <Link href={LAUNCH_PATH} data-header-launch="" aria-label="Launch" className={dockStyles.launch}><PlusIcon size={16} strokeWidth={3} /> Launch</Link>
-        {!guest && <DockSkeleton />}
-      </div>
+      {!guest && <div className={dockStyles.dock} data-dock-pending=""><DockSkeleton /></div>}
       <div className={styles.homeHeaderPhone} data-kit="">
         <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
       </div>
@@ -319,6 +317,7 @@ function ShellFrame({
 }: AppShellProps) {
   const pathname = usePublicPathname();
   const pageRef = useShellPageRestoration(pathname);
+  usePageStart(pathname);
   const navigated = useHasNavigated(pathname);
   const run = useShellActions();
   useToastAfterReload();
@@ -333,6 +332,11 @@ function ShellFrame({
   const homeKeys = useHeaderExtras().railKeys;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (isSearchCommand(event)) {
+        event.preventDefault();
+        shellActionHandlers(run, home).onSearch();
+        return;
+      }
       if (homeKeys) return;
       const action = shortcutFor(event, isEditable(event.target) ? event.target : null, shortcutBlocked(event.target));
       if (!action) return;
@@ -341,12 +345,14 @@ function ShellFrame({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [homeKeys, run]);
+  }, [home, homeKeys, run]);
 
   const { onSearch, onSwap } = shellActionHandlers(run, home);
+  const guest = !signedIn && !viewerLoading;
 
   return (
     <HomeAppearance>
+    <QuickBuyGuest value={guest}>
     <DesktopNotifications value={
       <NotificationsIconLink
         hotkey={homeKeys?.notifications}
@@ -356,12 +362,12 @@ function ShellFrame({
         href={notificationsHref}
       />
     }>
-      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} {...shellRouteAttributes(home, homeHeader, noAside)}>
+      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} data-guest={guest || undefined} {...shellRouteAttributes(home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={onSearch} onSwap={onSwap} />
         </nav>
 
-        {homeHeader && <StreamingHomeHeader guest={!signedIn && !viewerLoading} onSearch={onSearch} onSwap={onSwap} />}
+        {homeHeader && <StreamingHomeHeader guest={guest} onSearch={onSearch} onSwap={onSwap} />}
         {desktopHeader && <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div>}
         {!homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>}
 
@@ -378,6 +384,7 @@ function ShellFrame({
     </DesktopNotifications>
       <FeedbackSheet finalFocus={moreRef} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
+    </QuickBuyGuest>
     </HomeAppearance>
   );
 }
@@ -473,6 +480,29 @@ function ShellAside({ pathname, children }: Readonly<{ pathname: string | null; 
       <div className={styles.asideCards} key={pathname}>{children}</div>
     </aside>
   );
+}
+
+/**
+ * A page that a link opens starts at its top. Next leaves the scroll alone while the page's first pixel is on screen, and
+ * does not know that the fixed header covers it there: a page left a few pixels down opened with its top cut off. It also
+ * leaves Home alone at any place, because Home's outer element draws no box to scroll to. Back and Forward keep their
+ * place. Delete this once `e2e/home/page-start.spec.ts` passes without it.
+ */
+function usePageStart(pathname: string) {
+  const shown = useRef(pathname);
+  const stepped = useRef(false);
+  useLayoutEffect(() => {
+    const step = () => { stepped.current = window.location.pathname !== shown.current; };
+    window.addEventListener("popstate", step, true);
+    return () => window.removeEventListener("popstate", step, true);
+  }, []);
+  useLayoutEffect(() => {
+    const opened = shown.current !== pathname && !stepped.current && !window.location.hash;
+    shown.current = pathname;
+    stepped.current = false;
+    const top = document.getElementById("view")?.getBoundingClientRect().top ?? -1;
+    if (opened && window.scrollY > 0 && (top >= 0 || isHomePath(pathname))) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
 }
 
 function useShellPageRestoration(pathname: string) {

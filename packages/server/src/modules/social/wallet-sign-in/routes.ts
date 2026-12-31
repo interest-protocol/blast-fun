@@ -7,6 +7,7 @@ import {
   type WalletChallengeService,
 } from "@blast/server/modules/mission-control/wallet-challenges/index.ts";
 import {
+  SOCIAL_WALLET_PROOF_BODY_BYTES,
   SOCIAL_WALLET_SIGN_IN_CHALLENGE_ROUTE,
   SOCIAL_WALLET_SESSION_CREATE_ROUTE,
   SOCIAL_WALLET_SESSION_DELETE_ROUTE,
@@ -28,8 +29,6 @@ import {
   walletSessionCookies,
 } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 
-/** The proof body may carry a zkLogin or passkey signature: up to 12 KiB. */
-const SESSION_BODY_LIMIT_BYTES = 12 * 1_024;
 const ATTEMPT_LINE = /(?:^|\n)Attempt: (sign-in-[0-9a-f-]{36})(?:\n|$)/;
 
 export type SocialWalletSignInDependencies = Readonly<{
@@ -186,7 +185,7 @@ type Proof = Readonly<{ challengeId: string; address: string; attemptId: string;
  */
 async function readProof(request: Request): Promise<Proof> {
   const { challenge_id: challengeId, address, message, signature } =
-    await readSocialJsonWithSchema(request, socialWalletSessionRequestSchema, SESSION_BODY_LIMIT_BYTES);
+    await readSocialJsonWithSchema(request, socialWalletSessionRequestSchema, SOCIAL_WALLET_PROOF_BODY_BYTES);
   let canonical: string;
   try {
     canonical = canonicalSuiAddress(address);

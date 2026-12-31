@@ -66,7 +66,7 @@ const answered = (quote: SocialTradeQuote, extra: Partial<TradeQuoteSnapshot> = 
 });
 
 const cta = (input: Partial<Parameters<typeof swapCta>[0]>) =>
-  swapCta({ signedIn: true, inCoin: SUI, outCoin: USDC, atoms: 100_000_000_000n, snapshot: answered(quoteOf()), nowMs: NOW, busy: false, failed: false, ...input });
+  swapCta({ signedIn: true, inCoin: SUI, outCoin: USDC, atoms: 100_000_000_000n, snapshot: answered(quoteOf()), nowMs: NOW, busy: false, ...input });
 
 const factsOf = (quote: SocialTradeQuote | null, walletFee: SwapWalletFee = "sponsored", inCoin = SUI, outCoin = USDC) =>
   coinQuoteFacts({ inCoin, outCoin, quote, walletFee });
@@ -313,9 +313,8 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   // AC-9: a visitor's button signs in.
   assert.deepEqual(cta({ signedIn: false }), { label: "Sign in", enabled: true, action: "sign-in", busy: false });
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "sign_in", quote_id: null })) }), { label: "Sign in", enabled: true, action: "sign-in", busy: false });
-  // AC-8 and the gate's errors: `Swapping`, then off while the line above says what failed.
+  // AC-8: `Swapping`.
   assert.deepEqual(cta({ busy: true }), { label: "Swapping", enabled: false, action: null, busy: true });
-  assert.deepEqual(cta({ failed: true }), { label: "Swap", enabled: false, action: null, busy: false, block: CANT_TRADE });
 });
 
 test("a coin that no quote can come for says why on the button, and never waits for a price", () => {

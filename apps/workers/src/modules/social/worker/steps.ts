@@ -37,6 +37,7 @@ export const SOCIAL_WORKER_COUNTS = [
   "notifications_deleted",
   "snapshots_written",
   "snapshots_skipped",
+  "accounts_erased",
 ] as const;
 export type SocialWorkerCount = (typeof SOCIAL_WORKER_COUNTS)[number];
 export type SocialWorkerStepReport = Readonly<Partial<Record<SocialWorkerCount, number>>>;
@@ -59,6 +60,8 @@ export type SocialWorkerStep = Readonly<{
   name: string;
   /** The pipeline whose watermark bounds the step; null for a step that reads no chain data (retention). */
   pipeline: SocialWorkerPipeline | null;
+  /** The step's transaction, REPEATABLE READ unless it says otherwise. */
+  isolationLevel?: "READ COMMITTED";
   /** Additional projections that must cover the same cut (portfolio uses both). */
   requiredPipelines?: readonly SocialWorkerPipeline[];
   run(tx: ModuleTransaction<"social">, bounds: SocialWorkerBounds | null, context: SocialWorkerStepContext): Promise<SocialWorkerStepReport>;

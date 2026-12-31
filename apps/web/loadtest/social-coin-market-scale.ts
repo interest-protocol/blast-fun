@@ -35,7 +35,7 @@ import { BIG_TRADES_SQL, MY_TRADES_SQL, readChartTrades } from "@blast/server/mo
 import { HOLDER_LEDGER_SQL, HOLDER_WHYS_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { CALL_WHYS_SQL, readCalls } from "@blast/server/modules/social/profiles/calls.ts";
 import { readStatusCounts } from "@blast/server/modules/social/presales/summary.ts";
-import { MARKET_COIN_SQL, MARKET_TRADES_SQL, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
+import { MARKET_COIN_SQL, MARKET_TRADES_SQL, POOL_PRICE_MARKET_COIN_SQL, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import { BACKER_SAMPLE_SQL, readBackerSamples } from "@blast/server/modules/social/presales/backer-sample.ts";
 
 const URL_ = process.env.SOCIAL_SCALE_DATABASE_URL ?? "";
@@ -107,6 +107,12 @@ async function seed() {
      SELECT ${saleToken("n")}, $2, ${presaleId("n")}, '0x' || lpad('9001' || to_hex(n), 64, '0'),
        CASE WHEN n % 2 = 0 THEN 'cetus' ELSE 'bluefin' END, 900000000000000 + n, 45000000000 + n, 1, $1::bigint - 60000
      FROM generate_series(0, ${PRESALES - 1}) n`,
+    [NOW, USDC],
+  );
+  await admin.query(
+    `INSERT INTO blast_infra_fixture.presale_pool_prices
+     SELECT ${presaleId("n")}, ${saleToken("n")}, $2, 'USDC', (0.0001 + (n % 97) * 0.00007)::numeric, $1::bigint - 60000
+     FROM generate_series(0, ${PRESALES - 1}) n WHERE n % 10 BETWEEN 5 AND 8`,
     [NOW, USDC],
   );
   // 1M rows over about 25 days: commits, claims, and trades of migrated sales' coins, each with its sale.
@@ -320,6 +326,7 @@ async function bench() {
   const marketCp = 100_000_000;
   timings.push(await explained(replicaPool, "market trades statement, the hot coin (60,000 trades in its day)", MARKET_TRADES_SQL, [hotCoin, clock, marketCp, ["trade_buy", "trade_sell"]], plans));
   timings.push(await explained(replicaPool, "market coin statement (price, four opening prices, vesting, pool reserves)", MARKET_COIN_SQL, [hotCoin, clock], plans));
+  timings.push(await explained(replicaPool, "market coin statement with the pool's own price", POOL_PRICE_MARKET_COIN_SQL, [hotCoin, clock], plans));
   timings.push(await explained(replicaPool, "holders' ledger statement, the hot coin's 100 largest (400 rows each)", HOLDER_LEDGER_SQL, [holderWallets, hotPresale, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, marketCp, marketCp, hotCoin], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 24 h", BIG_TRADES_SQL, [hotCoin, clock - DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 30 days", BIG_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));

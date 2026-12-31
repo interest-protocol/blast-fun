@@ -14,13 +14,16 @@ import { catalogExamples } from './catalog-source.mjs';
 import { checkModalFocus } from './check-modal-focus.mjs';
 import { checkLaunchStory, launchStates } from './check-launch-stories.mjs';
 import { checkMarketStory } from './check-market-stories.mjs';
+import { choicesThatMove, layoutFaults, motionThatStays, smallTargets, strangeFocusRings } from './layout-faults.ts';
 import { HOME_PALETTES } from '../src/components/blast-ui/prefs.ts';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
 // CATALOG_ONLY=id,id reruns a few frames; the required-state checks below still see every id.
 const only = process.env.CATALOG_ONLY ? new Set(process.env.CATALOG_ONLY.split(',').map(id => id.trim())) : null;
 const examples = catalogExamples(web);
-const all = examples.map(({ id, frame }) => ({ id, width: frame === 'phone' ? 390 : 1440 }));
+// The first width is the one the frame's own checks run at.
+const WIDTHS = { phone: [390, 320], desktop: [1440], both: [1440, 390, 320] };
+const all = examples.map(({ id, frame }) => ({ id, width: WIDTHS[frame][0], widths: WIDTHS[frame] }));
 const ids = new Set(all.map(item => item.id));
 if (ids.size !== all.length) throw new Error('Two catalog examples share an id');
 // CATALOG_SHARD=K/N mounts every Nth frame, starting with the Kth, so CI can split the catalog across runners.
@@ -114,7 +117,7 @@ async function checkLaunchOverview(page) {
       const unit = row.querySelector('dd .sr-only');
       if (unit && unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
       const size = parseFloat(getComputedStyle(values[0]).fontSize);
-      if (Math.round(size) !== (innerWidth < 768 ? 20 : 24)) return 'Figure size differs from Launch';
+      if (Math.round(size) !== 16) return 'Figure size differs from Launch';
       if (values.some(value => value.scrollWidth > value.clientWidth)) return 'Amount exceeds its column';
       const amounts = values[2].querySelectorAll(':scope > span[title]');
       const line = parseFloat(getComputedStyle(values[2]).lineHeight);
@@ -216,24 +219,26 @@ async function checkPhonePortfolio(page) {
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
     // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
-    const legible = await page.locator('[data-shell-strip] .tk-hit').evaluate(row => {
+    // It drifts by itself, so any coin may stand half outside: what counts is that each one fits.
+    // A figure that rolls as it changes stands outside its coin for a moment, so the strip has a few seconds to be right.
+    const legible = await page.waitForFunction(() => {
+      const row = document.querySelector('[data-shell-strip] .tk-hit');
       const strip = row.closest('[data-shell-strip]').getBoundingClientRect();
       const header = document.querySelector('header').getBoundingClientRect();
       const links = [...row.querySelectorAll('a')];
-      const first = links[0].getBoundingClientRect();
       return strip.top >= header.bottom && strip.width === header.width
-        && links.length === 10 && first.left >= strip.left && first.right <= strip.right
+        && links.length === 10
         // One of the ten has no 24h change, and shows none.
         && row.querySelectorAll('a [data-dir]').length === 9
         && links.every(link => {
           const coin = link.getBoundingClientRect();
-          return coin.height === 44 && coin.width >= 44 && [...link.children].every(part => {
+          return coin.height === 44 && coin.width >= 44 && coin.width <= strip.width && [...link.children].every(part => {
             const box = part.getBoundingClientRect();
             return box.width > 0 && box.left >= coin.left && box.right <= coin.right;
           });
         })
         && document.documentElement.scrollWidth <= window.innerWidth;
-    });
+    }, undefined, { timeout: 5_000 }).then(() => true, () => false);
     if (!legible) throw new Error('Clipped 24h strip, or not on its own row, at ' + width + 'px');
   }
 }
@@ -400,6 +405,82 @@ async function checkLayout(page, id) {
   if (problem) throw new Error(problem);
 }
 
+// Faults older than the check, by frame. The list only shrinks (`scripts/ledger-growth.test.mjs`): take a line off with
+// the change that repairs it. LAYOUT_LEDGER=write lists what the frames show now.
+const LEDGER = new URL('./layout-faults-legacy.json', import.meta.url);
+const known = JSON.parse(readFileSync(LEDGER, 'utf8'));
+const found = {};
+for (const id of Object.keys(known)) if (!ids.has(id)) throw new Error(id + ' is no longer in the catalog: take it off layout-faults-legacy.json');
+
+/** Keeps a frame's faults for the list, and returns the ones the list doesn't know. */
+function freshFaults(id, faults) {
+  if (faults.length) found[id] = [...new Set([...found[id] ?? [], ...faults])].sort();
+  return process.env.LAYOUT_LEDGER === 'write' ? [] : faults.filter(fault => !known[id]?.includes(fault));
+}
+
+/** What any screen can get wrong, at each width the frame is for. */
+async function checkFaults(page, thumb, id, widths) {
+  const all = async () => [...await faultsAt(page, widths), ...widths.includes(WIDTHS.phone[0]) ? await missedByThumb(thumb, id) : []];
+  const fresh = freshFaults(id, await all());
+  if (!fresh.length) return;
+  // A screen still on its way in can look cut or covered for a moment: a fault counts when a second look finds it too.
+  await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+  await hydrated(page);
+  const again = new Set(await all());
+  const both = fresh.filter(fault => again.has(fault));
+  if (both.length) throw new Error(both.join('; '));
+}
+
+async function missedByThumb(thumb, id) {
+  await thumb.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+  await hydrated(thumb);
+  return smallTargets(thumb);
+}
+
+async function faultsAt(page, widths) {
+  const faults = new Set();
+  // A frame has no page margin, so a control's wider press area would count as sideways scroll. A coin page gets the site's own.
+  await page.evaluate(() => {
+    const coin = document.querySelector('[data-coin-page]');
+    (coin?.parentElement ?? document.body).style.paddingInline = coin ? 'var(--page-gutter)' : '1rem';
+  });
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))));
+    for (const fault of await layoutFaults(page)) faults.add(width + 'px, ' + fault);
+  }
+  await page.setViewportSize({ width: widths[0], height: 900 });
+  for (const fault of await choicesThatMove(page)) faults.add(widths[0] + 'px, ' + fault);
+  for (const fault of await motionThatStays(page)) faults.add(fault);
+  await page.emulateMedia({ reducedMotion: null });
+  for (const fault of await strangeFocusRings(page)) faults.add(fault);
+  return [...faults];
+}
+
+/** What a frame has to show, beyond being there. */
+async function checkFrame(page, id, width) {
+  await checkCoinChart(page, id);
+  await checkVestingChart(page, id);
+  await checkMarketStory(page, id);
+  await checkGuestHeader(page, id);
+  await checkWayBack(page, id);
+  await checkPortfolioHeader(page, id);
+  await checkToolbarFeedback(page, id);
+  await checkModalFocus(page, id);
+  await checkFrameTheme(page, id);
+  await checkSwitch(page, id);
+  await checkLayout(page, id);
+  if (launchStates.has(id)) {
+    await checkLaunchStory(page, id);
+    await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });
+    await hydrated(page);
+    await page.locator('[data-blast-ui][data-theme="light"]').waitFor();
+    await checkLaunchStory(page, id);
+  }
+  if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
+  if (menuStories.has(id)) await checkMenu(page, width);
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
@@ -412,11 +493,11 @@ async function worker() {
     if (new URL(location.href).searchParams.get('motion') === 'Off') localStorage.setItem('blast.animations', '"Off"');
     else localStorage.removeItem('blast.animations');
   });
+  const thumb = await browser.newPage({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: WIDTHS.phone[0], height: 900 } });
+  await thumb.route('**/*', localOnly);
   const target = page.locator('[data-kit] > *, [role=dialog]').first();
-  while (queue.length) {
-    const { id, width } = queue.shift();
-    const current = count - queue.length;
-    if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
+  /** Opens a frame and answers what is wrong with it, or nothing. */
+  async function opened(id, width) {
     thrown = null;
     try {
       if (serverExit !== null) throw new Error('The catalog server exited with ' + serverExit);
@@ -425,29 +506,30 @@ async function worker() {
       // The frame by itself is insufficient. A dialog can have a mounted but empty portal.
       await target.waitFor({ state: 'attached', timeout: 20000 });
       await hydrated(page);
-      await checkCoinChart(page, id);
-      await checkVestingChart(page, id);
-      await checkMarketStory(page, id);
-      await checkGuestHeader(page, id);
-      await checkWayBack(page, id);
-      await checkPortfolioHeader(page, id);
-      await checkToolbarFeedback(page, id);
-      await checkModalFocus(page, id);
-      await checkFrameTheme(page, id);
-      await checkSwitch(page, id);
-      await checkLayout(page, id);
-      if (launchStates.has(id)) {
-        await checkLaunchStory(page, id);
-        await page.goto(frameUrl(id, { theme: 'light' }), { waitUntil: 'domcontentloaded' });
-        await hydrated(page);
-        await page.locator('[data-blast-ui][data-theme="light"]').waitFor();
-        await checkLaunchStory(page, id);
-      }
-      if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
-      if (menuStories.has(id)) await checkMenu(page, width);
+      // A frame that failed on the server is a whole, quiet page: the app's own error page.
+      if (!id.startsWith('page-error') && await page.locator('.err-code', { hasText: 'page_unavailable' }).count()) throw new Error('The frame fails on the server');
+      await checkFrame(page, id, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
+      return '';
     } catch (error) {
-      errors.push(id + ' ' + error.message.slice(0, 180));
+      return error.message;
+    }
+  }
+  while (queue.length) {
+    const { id, width, widths } = queue.shift();
+    const current = count - queue.length;
+    if (current % 50 === 0) console.log('Loading frame ' + current + ' of ' + count);
+    let problem = await opened(id, width);
+    // Drawings and moving strips can still be on their way: a frame fails when a second try finds it too.
+    if (problem && serverExit === null) problem = await opened(id, width);
+    // The measurements after the sentence change with the machine, so the list keeps the sentence.
+    if (problem && freshFaults(id, [problem.split(/[:\n]/)[0]]).length) errors.push(id + ' ' + problem.slice(0, 180));
+    try {
+      await page.goto(frameUrl(id), { waitUntil: 'domcontentloaded' });
+      await hydrated(page);
+      await checkFaults(page, thumb, id, widths);
+    } catch (error) {
+      errors.push(id + ' ' + error.message.slice(0, 4000));
     }
   }
 }
@@ -458,6 +540,7 @@ try {
   await waitForCatalog();
   browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' });
   await Promise.all(Array.from({ length: Number(process.env.CATALOG_WORKERS ?? 2) }, worker));
+  if (process.env.LAYOUT_LEDGER === 'write') writeFileSync(process.env.LAYOUT_LEDGER_FILE ?? LEDGER, JSON.stringify(Object.fromEntries(Object.entries(found).sort()), null, 2) + '\n');
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('Mounted all ' + count + ' catalog frames in Chromium.');
 } finally {

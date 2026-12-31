@@ -89,7 +89,10 @@ test("a held coin wears its check in the drawer, in the phone's sheet and in Sel
         coins: [{ ...cat, value: "$20", href: "/coin/cat" }, { ...stone, value: "$24", href: "/coin/stone" }],
         page: null, onPage: noop, onSell: noop, onBuy: noop,
       }} />
-      <PortfolioWallet balances={[{ ...cat, gain: undefined, amount: "12", usd: "$20.00" }, { ...stone, gain: undefined, amount: "9", usd: "$24.00" }]} today={null} total="$44.00" />
+      <PortfolioWallet balances={[
+        { ...cat, gain: undefined, amount: "12", usd: "$20.00", href: "/coin/cat" },
+        { ...stone, gain: undefined, amount: "9", usd: null, href: "/coin/stone" },
+      ]} today={null} total="$44.00" />
       <SellAllForm action={{ verb: "Sell 2 coins", onPress: noop }} facts={[]} kept={[]} loading={false} onPick={noop} sold={[cat, stone].map((coin) => ({ ...coin, logo: null, picked: true, gets: "12 SUI", note: null }))} />
     </>));
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
@@ -97,8 +100,24 @@ test("a held coin wears its check in the drawer, in the phone's sheet and in Sel
     assert.deepEqual(drawer.map((row) => row?.getAttribute("aria-label")), ["Paper Cat, Verified community, worth $20. Open coin", "Stone Cut, worth $24. Open coin"]);
     assert.deepEqual(drawer.map((row) => row?.querySelectorAll(".k-vb").length), [1, 0]);
     const sheet = [...container.querySelectorAll(".wl-bal")];
+    assert.deepEqual(sheet.map(row => row.getAttribute("href")), drawer.map(row => row?.getAttribute("href")));
     assert.deepEqual(sheet.map((row) => row.querySelector(".k-vb")?.getAttribute("aria-label") ?? null), ["Verified community", null]);
     assert.deepEqual([...container.querySelectorAll('[role="checkbox"]')].map((row) => row.querySelector(".k-vb")?.getAttribute("aria-label") ?? null), ["Verified community", null]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("phone holding links keep distinct names and targets when amounts are hidden", async () => {
+  const { root, container, dispose } = mountHome();
+  try {
+    const balances = ["Snowball", "Snow Day"].map((name, i) => ({
+      name, key: String(i), symbol: "SNOW", amount: "••••", usd: null, href: `/coin/${i}`,
+    }));
+    await act(async () => root.render(<PortfolioWallet balances={balances} today={null} total="••••" />));
+    const links = [...container.querySelectorAll("a.wl-bal")];
+    assert.deepEqual(links.map(link => link.getAttribute("href")), ["/coin/0", "/coin/1"]);
+    assert.deepEqual(links.map(link => link.querySelector(".vh")?.textContent), ["Snowball", "Snow Day"]);
   } finally {
     await dispose();
   }
@@ -431,11 +450,11 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
   const { root, container, dispose } = mountHome();
   const address = `0x${"ab".repeat(32)}`;
   const line = () => container.querySelector(".ws-av");
-  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy your Sui address']");
+  const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy address']");
   const bridge = () => container.querySelector<HTMLButtonElement>(".ws-note button");
   try {
     await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} qr={null} />));
-    assert.equal(container.querySelector("[role=status]")?.textContent, "Loading your address");
+    assert.equal(container.querySelector(".vh[role=status]")?.textContent, "Loading your address");
     assert.equal(container.querySelector("[role=img]"), null);
     assert.equal(copy()?.disabled, true);
     assert.equal(bridge()?.disabled, true, "no wallet to bridge to yet");
@@ -459,7 +478,7 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
     assert.ok(container.querySelector("[role=img] path"));
     assert.equal(copy()?.disabled, false);
     assert.equal(bridge()?.disabled, false);
-    assert.equal(container.querySelector("[role=status]")?.textContent, "Your address is ready");
+    assert.equal(container.querySelector(".vh[role=status]")?.textContent, "Your address is ready");
   } finally {
     await dispose();
   }

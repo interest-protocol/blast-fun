@@ -104,6 +104,13 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["partner", `/partners/${PARTNER}`, `/v1/partners/${PARTNER}`],
   ["partner_launches", `/partners/${PARTNER}/launches?limit=100`, `/v1/partners/${PARTNER}/launches?limit=100`],
   ["policy", "/launchpad/policy", "/v1/launchpad/policy"],
+  ["coin", `/pads/coins?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100`, `/v1/pads/coins?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100`],
+  ["coin", `/pads/coins?line=1&status=bonding&sort=graduation&offset=20`, `/v1/pads/coins?status=bonding&sort=graduation&offset=20&line=1`],
+  ["coin", `/pads/coins?sort=graduation&cursor=0-5-9-${LAUNCH}`, `/v1/pads/coins?sort=graduation&cursor=0-5-9-${LAUNCH}`],
+  ["coin", `/pads/coins/${LAUNCH}`, `/v1/pads/coins/${LAUNCH}`],
+  ["candles", `/pads/coins/${LAUNCH}/candles?interval=1m`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=500`],
+  ["trades", `/pads/coins/${LAUNCH}/trades?before=9-1-2-3`, `/v1/pads/coins/${LAUNCH}/trades?before=9-1-2-3`],
+  ["holders", `/pads/coins/${LAUNCH}/holders?limit=10`, `/v1/pads/coins/${LAUNCH}/holders?limit=10`],
 ];
 
 test("each route relays exactly its /v1 read with the key, counts in its own bucket per client IP, and is public on the CDN briefly unless it is a wallet's", async () => {
@@ -313,6 +320,19 @@ test("a candle page that ends at or before blast-infra's committed checkpoint is
     (await noCheckpoint.handle(get(`/pools/blast_curve/${LAUNCH}/candles?interval=1h&to=1`), testClient())).headers.get("Cache-Control"),
     MARKET_CACHE_CONTROL,
   );
+});
+
+test("a pads candle page is settled only when both the pads' time and the checkpoint reach its end", async () => {
+  for (const [padsMs, checkpointMs, cache] of [
+    [COMMITTED_MS, COMMITTED_MS, SETTLED_CANDLES_CACHE_CONTROL],
+    [COMMITTED_MS, COMMITTED_MS - 1, MARKET_CACHE_CONTROL],
+    [COMMITTED_MS - 1, COMMITTED_MS, MARKET_CACHE_CONTROL],
+    [null, COMMITTED_MS, MARKET_CACHE_CONTROL],
+  ] as const) {
+    const blast = infra(() => ({ status: 200, body: JSON.stringify({ provenance: { timestamp_ms: checkpointMs }, pads_timestamp_ms: padsMs }) }));
+    const page = await testMarketRoutes(INFRA, { fetch: blast.fetcher }).handle(get(`/pads/coins/${LAUNCH}/candles?interval=1h&to=${COMMITTED_MS}`), testClient());
+    assert.equal(page.headers.get("Cache-Control"), cache, `${padsMs} ${checkpointMs}`);
+  }
 });
 
 test("a hinted read (at) relays the route's own read without at; its 200 is public only when the body reaches at", async () => {

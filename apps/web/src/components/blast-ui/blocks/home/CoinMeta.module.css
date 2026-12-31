@@ -32,6 +32,10 @@
   margin-right: 0.3125rem;
   color: var(--market-detail);
 }
+/* A coin without this turn's figure keeps the place empty, so its dot waits too. */
+[data-blast-ui] .part[data-empty]::before {
+  visibility: hidden;
+}
 
 /* The links are pictures and stand apart by themselves. A dot before them stood loose, because the turning
    slot keeps the width of its widest figure. */
@@ -193,8 +197,8 @@
 [data-blast-ui] .meta:focus-within .cue { display: none; }
 [data-blast-ui] .meta:focus-within .part { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion:no-preference) {
-  :global(html:not([data-blast-input=keyboard])) [data-blast-ui] .cue { animation: trade-in .165s cubic-bezier(.23,1,.32,1) both; }
-  [data-blast-ui] .meta .part { transition:opacity .15s ease-out; }
+  :global(html:not([data-blast-input=keyboard])) [data-blast-ui] .cue { animation: trade-in var(--t2) cubic-bezier(.23,1,.32,1) both; }
+  [data-blast-ui] .meta .part { transition:opacity var(--t1) ease-out; }
   [data-blast-ui] .cue ~ .part { transition:none; }
   /* Keep the artwork, progress and check on the same transform during a large trade. */
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]) [data-coin-tile] { animation: tile-hit .44s ease-out; --hit-scale:1.09; }

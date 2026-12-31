@@ -2,6 +2,7 @@ import { financialPlainCoinTypeSchema } from "./financial-wire.ts";
 import { z } from "zod";
 
 import { base64Schema, addressSchema } from "../../presale/contracts/primitives.ts";
+import { socialSaleCoverSourceSchema } from "./sales.ts";
 import { sponsorResponseSchema } from "../../presale/contracts/transaction-responses.ts";
 
 /**
@@ -103,11 +104,31 @@ export type CreatorCapsClaim = Readonly<z.infer<typeof creatorCapsClaimSchema>>;
  * Refusals: `400 invalid_request`, `403 not_creator_recipient`, `404 not_found` (no such launch, or no
  * Blast publication to hold its links), `409 claim_unavailable`, `422 invalid_link`,
  * `invalid_x_handle`, `invalid_telegram`, `503 service_unavailable`.
+ *
+ * Both answers carry `cover`, the coin page's banner, for the same editor to replace or remove:
+ * `POST /api/social/me/creator-banner?launch_id=…` takes the sale cover's upload (`multipart/form-data`
+ * with one `cover` file: PNG, JPEG or WebP, at most `SALE_COVER_MAX_BYTES`), re-encoded to the same
+ * 1536 × 512 WebP; `DELETE` removes it. Both count in `social_create_logo`, take effect at once with
+ * no wallet signature, and answer the banner as it is now. More refusals: `413 body_too_large`,
+ * `422 invalid_cover` with its `reason`, `503 cover_upload_unavailable`.
  */
 export const CREATOR_LINKS_READ_ROUTE = "GET /api/social/me/creator-links";
 export const CREATOR_LINKS_ROUTE = "PUT /api/social/me/creator-links";
 export const CREATOR_LINKS_PATH = "/api/social/me/creator-links";
+export const CREATOR_BANNER_UPLOAD_ROUTE = "POST /api/social/me/creator-banner";
+export const CREATOR_BANNER_DELETE_ROUTE = "DELETE /api/social/me/creator-banner";
+export const CREATOR_BANNER_PATH = "/api/social/me/creator-banner";
 export const CREATOR_LINK_FIELDS = ["site", "x_handle", "telegram", "docs_url", "audit_url"] as const;
+
+const creatorBannerCoverSchema = z.looseObject({
+  url: z.string().regex(/^https:\/\/\S{1,2040}$/),
+  width: z.number(),
+  height: z.number(),
+  source: socialSaleCoverSourceSchema.nullish(),
+}).nullable();
+
+export const creatorBannerSchema = z.looseObject({ launch_id: addressSchema, cover: creatorBannerCoverSchema });
+export type CreatorBanner = Readonly<z.infer<typeof creatorBannerSchema>>;
 
 export const creatorLinksSchema = z.looseObject({
   launch_id: addressSchema,
@@ -116,5 +137,7 @@ export const creatorLinksSchema = z.looseObject({
   telegram: z.string(),
   docs_url: z.string(),
   audit_url: z.string(),
+  /** Absent from a server that cannot change a live coin's banner. */
+  cover: creatorBannerCoverSchema.optional(),
 });
 export type CreatorLinks = Readonly<z.infer<typeof creatorLinksSchema>>;

@@ -16,6 +16,8 @@ export interface PrivyProviderGateway {
   createEmbeddedSuiWallet(input: Readonly<{
     chainType: "sui";
     ownerPrivyDid: string;
+    /** Privy keeps one wallet per external id in an app, so a second create for the same id is refused. */
+    externalId?: string;
   }>): Promise<unknown>;
 }
 

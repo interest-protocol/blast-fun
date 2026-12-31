@@ -43,7 +43,7 @@ import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/ho
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { coreCoin, ecosystemListCoins, indexedPoolCoin, listedCoins, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, ecosystemListCoins, indexedPoolCoin, listedMeme, trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
@@ -2172,6 +2172,93 @@ test("Traders refresher: a history kept in memory gives the figures a full read 
     console.log(`Traders refresher, one wallet with ${trades.length} trades: a tick that reads every history ${first.ms}ms, one that knows them ${priced.ms}ms (local disposable PostgreSQL)`);
   }));
 
+test("Traders refresher: receipts a few blocks behind give a figure to a wallet proven unchanged since, and to no other", { skip }, () =>
+  withFixture(async ({ admin, traderPnl, now }) => {
+    const person = { account_id: uuid(5100), callsign: "behind", wallet: hex("c4ff") };
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+      VALUES ($1, 'did:privy:behind', $2, $2, 'x-behind', 'xbehind', 'public', to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0), true)`, [person.account_id, person.callsign, now - 3 * DAY]);
+    await admin.query("INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [person.account_id, person.wallet, now - 3 * DAY]);
+    await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [person.wallet, now]);
+    const quiet = coinOf(P.quiet, "QUIET");
+    await seedChainRead(admin, {
+      activity: [buy(person.wallet, QUIET, 1, now - 2 * HOUR)],
+      coin_balances: [{ coin_type: quiet, owner: person.wallet, balance: "20000000000", updated_checkpoint: checkpoint }],
+      prices: [{ coin_type: quiet, usd_price: "0.10", as_of_ms: now, source: "pool" }],
+    });
+    // The receipts reach 100,000; the wallet's snapshot and the market are three blocks further.
+    await seedTradeReceipts(admin, 100_000);
+    await admin.query(advanceWatermark(100_003));
+    await admin.query(advanceWatermark(100_003, 0, "presale"));
+    await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint = 100003");
+    const stored = async () => (await admin.query<{ state: string; pnl_usd: string | null; computed_ms: string | null }>("SELECT state, pnl_usd::text, computed_ms::text FROM social_trader_pnl WHERE account_id = $1", [person.account_id])).rows[0];
+
+    await traderPnl(() => now).tick();
+    assert.deepEqual(await stored(), { state: "pending", pnl_usd: null, computed_ms: null });
+
+    // Nothing in the wallet changed after the receipts' block, so its figure at that block is complete.
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_wallets VALUES ($1, 100000, $2)", [person.wallet, now]);
+    await traderPnl(() => now + 1_000).tick();
+    const ranked = { state: "ranked", pnl_usd: "1.00", computed_ms: String(now + 1_000) };
+    assert.deepEqual(await stored(), ranked);
+
+    // It trades past that block: the figure waits for the receipts, even if the proof was read a moment too early.
+    await seedChainRead(admin, { activity: [buy(person.wallet, QUIET, 1, now, { checkpoint: 100_001 })] });
+    await traderPnl(() => now + 2_000).tick();
+    assert.deepEqual(await stored(), ranked);
+  }));
+
+test("Traders refresher: coins that come back in the same transaction count as held ones, before and after the receipts show it", { skip }, () =>
+  withFixture(async ({ admin, traderPnl, now }) => {
+    const quiet = coinOf(P.quiet, "QUIET");
+    const people = ["holder", "mover"].map((callsign, i) => ({ account_id: uuid(5200 + i), callsign, wallet: hex(`c5f${i}`) }));
+    const mover = people[1]!.wallet;
+    for (const { account_id, callsign, wallet } of people) {
+      await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+        VALUES ($1, 'did:privy:' || $2::text, $2, $2, 'x-' || $2::text, 'x' || $2::text, 'public', to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0), true)`, [account_id, callsign, now - 3 * DAY]);
+      await admin.query("INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [account_id, wallet, now - 3 * DAY]);
+      await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [wallet, now]);
+    }
+    // Both bought 20 for $1.
+    await seedChainRead(admin, {
+      activity: people.map(({ wallet }) => buy(wallet, QUIET, 1, now - 2 * HOUR)),
+      coin_balances: people.map(({ wallet }) => ({ coin_type: quiet, owner: wallet, balance: "20000000000", updated_checkpoint: checkpoint })),
+      prices: [{ coin_type: quiet, usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+    let clock = now;
+    const figures = async (usd: string) => {
+      await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = $1, as_of_ms = $2", [usd, clock]);
+      // A process that knows no history, as after a restart: every figure comes from a full read.
+      await traderPnl(() => clock).tick();
+      const { rows } = await admin.query<{ callsign: string; pnl_usd: string | null }>("SELECT i.callsign, t.pnl_usd::text FROM social_trader_pnl t JOIN social_account_identities i USING (account_id) WHERE i.callsign IN ('holder', 'mover')");
+      return Object.fromEntries(rows.map((row) => [row.callsign, row.pnl_usd]));
+    };
+    assert.deepEqual(await figures("0.05"), { holder: "0.00", mover: "0.00" });
+
+    // At 100,002 the mover's 20 leave and come back in one transaction. Its receipt is not there yet.
+    const trail = async (receipts: number) => {
+      await admin.query(advanceWatermark(100_003));
+      await admin.query(advanceWatermark(100_003, 0, "presale"));
+      await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint = 100003");
+      await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET through_checkpoint = $1", [receipts]);
+      await admin.query("TRUNCATE blast_infra_fixture.pnl_receipt_wallets");
+      if (receipts < 100_003) for (const { wallet } of people) await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_wallets VALUES ($1, $2, $3)", [wallet, receipts, now]);
+    };
+    await trail(100_000);
+    clock += 1_000;
+    assert.deepEqual(await figures("0.10"), { holder: "1.00", mover: "1.00" }, "the same profit");
+    clock += 1_000;
+    assert.deepEqual(await figures("0.02"), { holder: "-0.60", mover: "-0.60" }, "the same loss");
+    clock += 1_000;
+    assert.deepEqual(await figures("0.10"), { holder: "1.00", mover: "1.00" });
+
+    // The receipts arrive.
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 100002, 0, $3, 'round', NULL, 20000000000, 20000000000, false)", [mover, quiet, now]);
+    await trail(100_003);
+    clock += 1_000;
+    assert.deepEqual(await figures("0.06"), { holder: "0.20", mover: "0.20" }, "they are the same coins, so the total goes on as for a holder");
+  }));
+
 test("Traders: the stored ranking serves a 5,000-account board's pages and searches inside its latency budget", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
     const count = 5_000;
@@ -3360,17 +3447,17 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(all.coins.some((coin) => ["SEVENTY", "LOW", "DORMANT", "READY", "NOTARGET"].includes(coin.symbol)), false, "no curve still filling outside Graduating");
     assert.ok(all.coins.every((coin) => !("curve" in coin)), "the curve fields are opt-in");
     // A coin on the tracked pool list that also launched on Blast is a real graduate: its launch vault wins over the tracked row.
-    const ecosystemGraduate = TRACKED.find((coin) => coin.kind !== "blast_v1")!;
+    const ecosystemGraduate = TRACKED.find((coin) => !listedMeme(coin.coinType))!;
     await insert(hex("ec1"), ecosystemGraduate.coinType, "cetus", ecosystemGraduate.symbol);
     const graduated = await ok<HomeCoinsPage>(await discover("?stage=graduated&sort=market_cap&curve=1&limit=50"), "home-coins-page");
     assert.ok(graduated.coins.every((coin) => coin.lifecycle === "migrated" && coin.curve?.lifecycle !== "live"), "no sale and no curve still filling");
     assert.deepEqual(graduated.coins.find((coin) => coin.coin_type === native)?.curve, { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" });
     assert.equal(graduated.coins.find((coin) => coin.coin_type === native)?.graduated_ms, now - 2 * DAY);
     assert.equal(graduated.coins.find((coin) => coin.symbol === "BLUE")?.curve, null, "a coin that never had a curve");
-    // Graduated is Blast's own: migrated curves, migrated sales and V1 coins, never an ecosystem coin, which Trending still lists.
-    const v1: readonly string[] = listedCoins().filter((coin) => coin.kind === "blast_v1").map((coin) => coin.symbol);
-    const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !v1.includes(symbol));
-    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...v1, ecosystemGraduate.symbol].sort());
+    // Graduated holds migrated curves, migrated sales and the listed meme coins, never another ecosystem coin, which Trending still lists.
+    const memes: readonly string[] = TRACKED.filter((coin) => listedMeme(coin.coinType)).map((coin) => coin.symbol);
+    const ecosystem = TRACKED_SYMBOLS.filter((symbol) => !memes.includes(symbol));
+    assert.deepEqual(graduated.coins.filter((coin) => TRACKED_SYMBOLS.includes(coin.symbol)).map((coin) => coin.symbol).sort(), [...memes, ecosystemGraduate.symbol].sort());
     assert.ok(["NATIVE", "ORBIT"].every((symbol) => symbols(graduated.coins).includes(symbol)), "a curve graduate and a sale graduate");
     // A sale that migrated graduated here too, so it carries when: its own DEX pool, or its migration event while no pool is indexed.
     assert.equal(graduated.coins.find((coin) => coin.symbol === "CROWD")?.graduated_ms, now - 4 * DAY, "the sale's pool, not its settlement");
@@ -3830,6 +3917,8 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [W.mayaA, coinsByPercent.get(70)]);
     // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
     const traded = await curve("e45", "T45", 45, DAY);
+    // Just launched and empty: the hundred curves above are all fuller, and New holds it all the same.
+    await curve("e00", "FRESH", 0, MINUTE);
     // A month old, so no recent-launch list holds it, and the widest held: a filter must still find it first.
     const old = await curve("e04", "OLD44", 44, 30 * DAY);
     await seedChainRead(admin, {
@@ -3879,7 +3968,7 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
     assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), ...Array.from({ length: 10 }, (_, i) => `MID${i}`)]);
     assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), ...Array(10).fill(5_500)]);
-    assert.deepEqual(symbolsOf("new"), ["HALO", "T45", "OLD44", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 3 }, (_, i) => `LOW${i}`)], "the open presale first, even at 0.17 %, then fullest first and the newest launch");
+    assert.deepEqual(symbolsOf("new"), ["HALO", "T45", "OLD44", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 4 }, (_, i) => `LOW${i}`), "FRESH"], "the open presale first, even at 0.17 %, then fullest first, and the newest launch however empty");
     assert.deepEqual(page.columns.new.filter((coin) => coin.allowlisted !== undefined).map((coin) => [coin.symbol, coin.allowlisted]), [["HALO", true]], "a presale without a wallet cap has an allowlist, and only a presale says so");
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
     const row = (symbol: string) => [...page.columns.new, ...page.columns.graduating].find((coin) => coin.symbol === symbol)!;
@@ -3962,7 +4051,7 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     assert.deepEqual(await lane("new", "min_holders=251"), ["OLD44"]);
     assert.deepEqual(await lane("new", "min_holders=6"), ["OLD44", "LOW104"], "T45 shows 5: its 42 is not committed yet");
     assert.deepEqual((await lane("new", "min_holders=5")).slice(0, 2), ["T45", "OLD44"]);
-    assert.deepEqual((await lane("new", "age_minutes=3")).filter((symbol) => symbol !== "HALO"), ["LOW0", "LOW1", "LOW2"]);
+    assert.deepEqual((await lane("new", "age_minutes=3")).filter((symbol) => symbol !== "HALO"), ["LOW0", "LOW1", "LOW2", "FRESH"]);
     assert.deepEqual(await lane("graduating", "min_holders=60"), ["D75"]);
     assert.deepEqual(await lane("graduating", "progress_bps=9000"), ["READY", "D99", "D95", "D90"]);
     assert.deepEqual(await lane("graduated", "min_holders=41"), ["ORBIT"]);
@@ -3977,6 +4066,46 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     const legacy = await read("");
     assert.equal(legacy.columns.new.length, APP_HOME_COLUMN_ROWS);
     assert.ok(Object.values(legacy.columns).flat().every((coin) => !coin.holder_observation && !coin.holder_baseline_5m && !coin.volume_5m));
+  }, { cached: true }));
+
+test("the app Home reads one whole list, and the plain one only when that fails", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance, forget }) => {
+    // Every list reads its own clock first: the curves', then the whole list's.
+    let clocks = 0;
+    let failing = 0;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        if (args[0].includes("AS has_dex_volume") && ++clocks === failing) throw new Error("fixture clock failure");
+        return replica.read(...args);
+      },
+    }));
+    const board = async (query: string) => {
+      const response = await read(query);
+      assert.equal(response.status, 200);
+      return appHomeSchema.parse(await response.json()).columns;
+    };
+    const whole = await board("?window=24h");
+    assert.equal(clocks, 2);
+    assert.ok(whole.graduated.length > 0);
+    assert.ok([...whole.new, ...whole.graduating].some((coin) => coin.symbol === "HALO"), "an open presale is in its lane");
+
+    // Other keys in the fleet's tier, and nothing held in this process: the board is built again.
+    forget();
+    clocks = 0;
+    failing = 2;
+    const without = await board("?window=6h");
+    assert.equal(clocks, 3);
+    failing = 0;
+    forget();
+    const again = await board("?window=6h&live_metrics=1");
+    assert.deepEqual(without.graduated.map((coin) => coin.coin_type), again.graduated.map((coin) => coin.coin_type), "Graduated has the plain list's coins");
+    assert.ok([...without.new, ...without.graduating].every((coin) => coin.symbol !== "HALO"));
+
+    forget();
+    clocks = 0;
+    failing = 1;
+    assert.ok((await read("?window=1h")).status >= 500);
+    assert.equal(clocks, 2, "a build that failed reads no other list");
   }, { cached: true }));
 
 test("App Home bounds cold filtered builds across thresholds while shared and ordinary reads stay available", { skip, timeout: 60_000 }, () =>

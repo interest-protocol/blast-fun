@@ -1,3 +1,4 @@
+import { cropImage } from "#web/lib/crop-image.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS } from "@blast/core/web/contracts/accounts.ts";
 import { PROFILE_LINK_KINDS, profileLinkHandle, type ProfileLinkKind, type ProfileLinks } from "@blast/core/web/contracts/profile-links.ts";
@@ -12,9 +13,6 @@ import type { ApiResult } from "#web/components/social/social-api.ts";
 
 /** The page's Edit button, for the sheet to hand focus back to. */
 export const EDIT_PROFILE_BUTTON = "edit-profile";
-
-/** The field Edit profile opens on. */
-export type ProfileEditField = "name" | "bio" | "links";
 
 export type PictureChange =
   | Readonly<{ kind: "keep" }>
@@ -106,41 +104,14 @@ export type PreparedPicture = Readonly<{ ok: true; blob: Blob }> | Readonly<{ ok
 
 const SIDE = 512;
 
-/**
- * Makes an upload of a chosen file: a centred square or wide crop, as WebP
- * (JPEG where the browser cannot encode WebP), so a phone photo of many
- * megabytes becomes a small file. The server decodes and re-encodes it again.
- */
+/** Makes an upload of a chosen file: a centred square or wide crop, as WebP (JPEG where the browser cannot encode WebP). */
 export async function preparePicture(file: File, maxBytes: number, kind: "picture" | "cover" = "picture"): Promise<PreparedPicture> {
   if (!(PROFILE_PICTURE_TYPES as readonly string[]).includes(file.type)) return { ok: false, message: "Use a PNG, JPEG or WebP image." };
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
-    return { ok: false, message: "This image could not be read. Try another one." };
-  }
-  if (bitmap.width < 64 || bitmap.height < 64) {
-    bitmap.close();
-    return { ok: false, message: "Use an image of at least 64 pixels on each side." };
-  }
-  const cover = kind === "cover";
-  const ratio = cover ? PROFILE_COVER_WIDTH / PROFILE_COVER_HEIGHT : 1;
-  const width = Math.min(bitmap.width, bitmap.height * ratio);
-  const height = width / ratio;
-  const canvas = document.createElement("canvas");
-  canvas.width = cover ? PROFILE_COVER_WIDTH : Math.min(SIDE, width);
-  canvas.height = cover ? PROFILE_COVER_HEIGHT : canvas.width;
-  const context = canvas.getContext("2d");
-  if (!context) {
-    bitmap.close();
-    return { ok: false, message: "This image could not be read. Try another one." };
-  }
-  context.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
-  let blob = await encode("image/webp");
-  if (!blob || blob.type !== "image/webp") blob = await encode("image/jpeg");
-  if (!blob) return { ok: false, message: "This image could not be read. Try another one." };
+  const blob = await cropImage(file, kind === "cover"
+    ? { ratio: PROFILE_COVER_WIDTH / PROFILE_COVER_HEIGHT, width: () => PROFILE_COVER_WIDTH, fallback: "image/jpeg" }
+    : { ratio: 1, width: (side) => Math.min(SIDE, side), fallback: "image/jpeg" });
+  if (blob === "small") return { ok: false, message: "Use an image of at least 64 pixels on each side." };
+  if (blob === "unreadable") return { ok: false, message: "This image could not be read. Try another one." };
   if (blob.size > maxBytes) return { ok: false, message: "That image is too large. Use one under 2 MB." };
   return { ok: true, blob };
 }

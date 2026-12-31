@@ -652,7 +652,8 @@ test(
     await assert.rejects(web.query("DELETE FROM social_referral_payments"), { code: "42501" });
 
     const secondRecipient = `0x${"61".repeat(32)}`;
-    await admin.query("INSERT INTO social_account_wallets(address,account_id,verified_at) VALUES ($1,$2,now())",
+    // Date.now() below drops the microseconds of now(), so a link from the same millisecond would look later than the payment.
+    await admin.query("INSERT INTO social_account_wallets(address,account_id,verified_at) VALUES ($1,$2,now() - interval '1 second')",
       [secondRecipient, impersonator]);
     await admin.query(
       "INSERT INTO blast_infra_fixture.coin_metadata(coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6) ON CONFLICT DO NOTHING",

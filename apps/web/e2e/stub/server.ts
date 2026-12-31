@@ -16,14 +16,16 @@ import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home
 import type { HintSink } from "../../../../packages/server/src/lib/hint-subscription.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import { accountRoutes } from "./account-reads.ts";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
-import { coinMarketRoutes } from "./coin-market.ts";
+import { coinMarketRoutes, nextPoolTrade, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
+import { pageRoutes } from "./page-reads.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTheses, thesisRoutes } from "./theses.ts";
@@ -237,7 +239,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
+const routes: Route[] = [...socialRoutes(), ...accountRoutes, ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes(), ...pageRoutes];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;
@@ -307,6 +309,7 @@ async function control(request: Request, path: string): Promise<Response> {
       resetTheses();
       resetFullnode();
       setPortfolioEmpty(false);
+      setBusyChart(null);
       return json({ ok: true });
     case "mode":
       if (body.mode !== undefined) board.freeze = body.mode === "freeze";
@@ -314,6 +317,12 @@ async function control(request: Request, path: string): Promise<Response> {
       if (body.laneMode !== undefined) setLaneMode(body.laneMode);
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
+    case "pool-trade": {
+      const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string };
+      const now = Date.now(), trade = nextPoolTrade(board.bySymbol(symbol), now, input), { cursor, checkpoint: at, pool_key } = trade;
+      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
+      return json({ ok: true });
+    }
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
@@ -325,6 +334,7 @@ async function control(request: Request, path: string): Promise<Response> {
     case "log": return json({ requests: ctx.log });
     case "trades": return json({ trades: tradeLog });
     case "fullnode": return json({ unanswered });
+    case "busy-chart": setBusyChart(String(body.symbol)); return json({ ok: true });
     case "portfolio": setPortfolioEmpty(Boolean(body.empty)); return json({ empty: Boolean(body.empty) });
     default: return json({ error: "unknown control" }, 404);
   }

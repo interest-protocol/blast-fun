@@ -6,13 +6,13 @@ import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
-import { leastReceived, PaySwapShortError, swapIntoQuote, unexpectedChange, type PaySwap } from "./pay-swap.ts";
+import { leastReceived, PaySwapLessError, PaySwapShortError, roomBps, swapIntoQuote, unexpectedChange, type PaySwap } from "./pay-swap.ts";
 
 const ME = "0x" + "a".repeat(64);
 const SUI = "0x2::sui::SUI";
 const ONE = "0x" + "b".repeat(64) + "::one::ONE";
 const USDC = "0x" + "c".repeat(64) + "::usdc::USDC";
-const swap: PaySwap = { payType: SUI, payAmount: 5_000_000_000n, quoteType: ONE, fee: null, covers: () => true, fits: () => true };
+const swap: PaySwap = { payType: SUI, payAmount: 5_000_000_000n, quoteType: ONE, fee: null, agreed: 1n, covers: () => true, fits: () => true, checkPrice: async () => undefined, beforeSend: async () => undefined, sent: (_, send) => send() };
 const change = (coinType: string, amount: bigint, address = ME) => ({ coinType, address, amount: String(amount) });
 
 test("a SUI → quote swap may spend the amount plus gas and must deliver the quote coin", () => {
@@ -66,4 +66,27 @@ test("a swap that may bring more than the order can hold is refused before it is
   await assert.rejects(neverSigned(t, 9_140_000_000n, 9_000_000_000n)(most(9_100_000_000n)), /more than one order can hold. Nothing was sent/, "the quote");
   await assert.rejects(neverSigned(t, 9_140_000_000n, 9_200_000_000n)(most(9_150_000_000n)), /more than one order can hold/, "a run better than its quote");
   await assert.rejects(neverSigned(t, undefined, 1n)({}), /could not be read/);
+});
+
+test("the transaction itself never brings less than was agreed, and asks again when the price left it no room", async (t) => {
+  // Astra, 2026-12-31: agreed at least 99, quoted 99, and 1% more off it allowed 98.01.
+  const least = (quoted: bigint, agreed: bigint) => leastReceived(quoted, USDC, 0n, roomBps(quoted, agreed)!);
+  for (const [quoted, slippage] of [[101_000_000n, 100], [100_000_000n, 100], [99_500_000n, 50], [99_250_000n, 25]] as const) {
+    assert.equal(roomBps(quoted, 99_000_000n), slippage, String(quoted));
+    assert.ok(least(quoted, 99_000_000n) >= 99_000_000n, String(quoted));
+  }
+  for (const quoted of [99_200_000n, 99_000_000n, 60_000_000n, 0n]) assert.equal(roomBps(quoted, 99_000_000n), null, String(quoted));
+  assert.equal(roomBps(99_000_000n, undefined), null, "a form that could show no figure has to ask");
+
+  const place = neverSigned(t, 9_140_000_000n, 9_090_000_000n);
+  const slippages: number[] = [];
+  const answer = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.includes("transactions/trade")) slippages.push(JSON.parse(String(init.body)).slippage);
+    return answer(url, init);
+  });
+  const checked = { checkPrice: async () => { throw new Error("agreed"); } };
+  await assert.rejects(place({ ...checked, agreed: 9_100_000_000n }), /agreed/, "0.43% below its quote is still what was agreed");
+  await assert.rejects(place({ ...checked, agreed: 9_139_000_000n }), (error) => error instanceof PaySwapLessError && error.brings === 9_140_000_000n);
+  assert.deepEqual(slippages, [0.0043, 0.01]);
 });

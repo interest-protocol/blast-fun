@@ -27,7 +27,8 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
 
 import { VIEWER } from "./board.ts";
-import { execute, MANIFEST, objectOf, walletDelta } from "./chain.ts";
+import { execute, expectPoolTrade, MANIFEST, objectOf, walletDelta } from "./chain.ts";
+import { TRADE_BATCH_PATH, tradeBatchBuildSchema, tradeBatchRequestSchema, type BatchTrade } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_TOKEN } from "./header-account.ts";
 import { checked } from "./reads.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
@@ -113,10 +114,11 @@ function priceInSui(r: RouteRequest, coinType: string): { symbol: string; perCoi
 
 const GAS_BUDGET = 10_000_000;
 
-/** The sponsor's gas around a transaction: its gas coin (never on chain), price and budget. */
+let gasVersion = 7;
+/** The sponsor's gas around a transaction: its gas coin (never on chain), price and budget. The coin's next version each time, so no two trades are one transaction. */
 function onSponsorGas(tx: Transaction) {
   tx.setGasOwner(SPONSOR);
-  tx.setGasPayment([{ objectId: `0x${"6".repeat(64)}`, version: "7", digest: toBase58(new Uint8Array(32).fill(9)) }]);
+  tx.setGasPayment([{ objectId: `0x${"6".repeat(64)}`, version: String(gasVersion++), digest: toBase58(new Uint8Array(32).fill(9)) }]);
   tx.setGasPrice(1_000);
   tx.setGasBudget(GAS_BUDGET);
 }
@@ -142,8 +144,70 @@ function tradeOf(fields: { trade_id: string; status: "built" | "confirmed" | "fa
   };
 }
 
+type BatchPart = { in_coin: string; amount_in: string; out_coin: string; expected_out: string; min_out: string; bytes: Uint8Array; symbol: string };
+const refused = (reason: "no_market" | "insufficient_balance" | "try_again") => ({ reason });
+
+/** One trade of a batch as the whole transaction, or why it can't trade. */
+async function batchPart(r: RouteRequest, trade: BatchTrade): Promise<BatchPart | ReturnType<typeof refused>> {
+  const board = r.live.board;
+  if (trade.kind === "quote") {
+    const quote = quotes.get(trade.quote_id);
+    const coin = quote && priceInSui(r, trade.coin_type);
+    if (!quote || !coin) return refused("try_again");
+    if (heldAtoms(board, VIEWER.address, quote.in_coin) < BigInt(quote.amount_in)) return refused("insufficient_balance");
+    const built = await builtBytes(quote.out_coin);
+    expectPoolTrade(built.digest, {
+      moved: [{ coinType: quote.in_coin, amount: -BigInt(quote.amount_in) }, { coinType: quote.out_coin, amount: BigInt(quote.amount_out) }],
+      trade: { symbol: coin.symbol, side: quote.side, sui: Number(quote.side === "buy" ? quote.amount_in : quote.amount_out) / 1e9 },
+    });
+    return { in_coin: quote.in_coin, amount_in: quote.amount_in, out_coin: quote.out_coin, expected_out: quote.amount_out, min_out: quote.min_out, bytes: fromBase64(built.bytes), symbol: coin.symbol };
+  }
+  const object = trade.launch_id === undefined ? null : objectOf(board, trade.launch_id);
+  if (!object || trade.amount === undefined) return refused("no_market");
+  const launch = decodeLaunchObject({ objectId: object.objectId, initialSharedVersion: String(object.owner.version), mutable: true, type: object.objectType, content: object.contents }, MANIFEST.packages.launchpad.originalPackageId);
+  if (launch.lifecycle !== "Live") return refused("no_market");
+  const buys = trade.kind === "curve_buy";
+  const [gives, brings] = buys ? [launch.quoteType, launch.memeType] : [launch.memeType, launch.quoteType];
+  const amount = BigInt(trade.amount);
+  if (heldAtoms(board, VIEWER.address, gives) < amount) return refused("insufficient_balance");
+  const sdk = new LaunchpadTransactions(launchpadDeployment(MANIFEST));
+  const args = { launch: { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion, mutable: true as const }, memeType: launch.memeType, quoteType: launch.quoteType, recipient: VIEWER.address };
+  const tx = buys ? sdk.buy({ ...args, quoteAmount: amount, minMemeOut: BigInt(trade.min_out), useGasCoin: false }) : sdk.sell({ ...args, memeAmount: amount, minQuoteOut: BigInt(trade.min_out) });
+  tx.setSender(VIEWER.address);
+  const full = Transaction.fromKind(await tx.build({ client: stubNode(), onlyTransactionKind: true }));
+  full.setSender(VIEWER.address);
+  onSponsorGas(full);
+  return { in_coin: gives, amount_in: trade.amount, out_coin: brings, expected_out: trade.min_out, min_out: trade.min_out, bytes: await full.build(), symbol: priceInSui(r, trade.coin_type)?.symbol ?? "" };
+}
+
 export function tradeRoutes(): Route[] {
   return [
+    // Every press trades through here. The first trade that can go fills the transaction, and the others come later.
+    {
+      method: "POST", path: TRADE_BATCH_PATH, async handle(r) {
+        if (!sessionOf(r)) return unauthorized();
+        const parsed = tradeBatchRequestSchema.safeParse(await r.request.json().catch(() => null));
+        if (!parsed.success) return json({ error: { code: "invalid_request", message: "Nothing was sent." } }, 400);
+        const leftOut: { coin_type: string; reason: string }[] = [];
+        for (const [at, trade] of parsed.data.trades.entries()) {
+          const part = await batchPart(r, trade);
+          if ("reason" in part) {
+            leftOut.push({ coin_type: trade.coin_type, reason: part.reason });
+            continue;
+          }
+          const { bytes, symbol, ...terms } = part;
+          const reservation = randomUUID();
+          curveReservations.set(reservation, { bytes, executed: false });
+          tradeLog.push({ kind: "sponsor", symbol, at: Date.now() });
+          return json(checked(tradeBatchBuildSchema, {
+            sender: VIEWER.address, trades: [{ coin_type: trade.coin_type, ...terms, commands_after: 0 }],
+            later: parsed.data.trades.slice(at + 1).map((next) => next.coin_type), left_out: leftOut,
+            transaction: { payer: "blast", reservation_id: reservation, transaction_bytes: toBase64(bytes), expires_at_ms: Date.now() + 60_000 },
+          }));
+        }
+        return json(checked(tradeBatchBuildSchema, { sender: VIEWER.address, trades: [], later: [], left_out: leftOut, transaction: null }));
+      },
+    },
     {
       method: "GET", path: "/api/social/me/wallet", handle(r) {
         const session = sessionOf(r);

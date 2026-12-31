@@ -26,6 +26,8 @@ export type CoinShareInput = Readonly<{
   price: string | null | undefined;
   /** The headline still waits for that price. */
   capPending?: boolean;
+  /** It keeps an old one meanwhile (`CoinShareModel`). */
+  capLate?: boolean;
   /** The checkpoint of the viewer's own latest trade. */
   ownTrade?: number | null;
   /** USD per whole quote coin, when the quote has a rate. */
@@ -98,6 +100,7 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
     stage: stage(input.lifecycle, caps !== null),
     cap: capText(now, rate, quoteSymbol),
     capPending: input.capPending,
+    capLate: input.capLate,
     ownTrade: input.ownTrade,
     start: capText(atoms(caps?.opening), rate, quoteSymbol),
     end: capText(atoms(caps?.terminal), rate, quoteSymbol),

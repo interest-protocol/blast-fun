@@ -12,7 +12,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
-import { blastV1Coin, coinMarks, fromCatalog, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, fromCatalog, indexedPoolCoin, listedMeme } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -693,11 +693,12 @@ export const isFillingCurve = (facts: Pick<FactsRow, "curve_lifecycle">) =>
 // A curve still filling trades on its curve, not a DEX: its volume stays its curve trades, never a DEX figure.
 const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) => rows.filter((row) => !isFillingCurve(row));
 /**
- * A coin that graduated on Blast and trades on a DEX: a migrated sale or curve, or a V1 coin. A catalog coin
- * (`tracked_pool_only`, such as an ecosystem coin) trades on a DEX but never graduated here (Jose, 2026-11-28).
+ * A coin the Graduated lists show: a migrated sale or curve, or a listed meme coin, also one that launched on another
+ * platform (Jose, 2026-12-26: "there's no problem to put them there"). Any other catalog coin (`tracked_pool_only`, such as
+ * SUI or WAL) stays out (Jose, 2026-11-28).
  */
 export const isGraduated = (facts: Pick<FactsRow, "lifecycle" | "curve_lifecycle" | "tracked_pool_only" | "coin_type">) =>
-  facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || blastV1Coin(facts.coin_type) !== undefined);
+  facts.lifecycle === "migrated" && !isFillingCurve(facts) && (!facts.tracked_pool_only || listedMeme(facts.coin_type) !== undefined);
 
 /** The opt-in curve fields (`curve=1`): the curve's progress and when the coin graduated. */
 const curveFieldsOf = (facts: FactsRow) => ({
@@ -1440,8 +1441,8 @@ export type HomeDiscoverBase = Readonly<{
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
 const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || isFillingBase(stage) ? stage : "all");
-/** The curves the app Home picks New and Bonding from: the fullest of each (`HOME_LANE_CURVE_SOURCES`). */
-export const LANE_CURVES_BASE = "app_lanes";
+/** The curves the app Home picks New and Bonding from (`HOME_LANE_CURVE_SOURCES`). Its number changes with their rules: copies of two releases share the facts. */
+export const LANE_CURVES_BASE = "app_lanes_2";
 /** Every curve still filling: what a filtered app Home picks them from instead, whatever the filters. */
 export const FILLING_CURVES_BASE = "app_filling";
 type FillingBase = typeof LANE_CURVES_BASE | typeof FILLING_CURVES_BASE;
@@ -1510,11 +1511,12 @@ export async function readHomeDiscoverBase(
       requestMs: context.nowMs,
     };
     const { span, scope } = discoverScope(window, stage, context, kinds, bounds);
-    const facts = step("facts", () => readCoinFacts(db, scope, span, context));
-    const sides = sidesOf(snapshot, scope);
-    // Activity can fail before facts publish. The caller still awaits its original promise.
+    const listed = await step("facts", () => readCoinFacts(db, scope, span, context));
+    // The activity of every listed coin, dust included, from the facts just read. Finding the same coins again from
+    // their sources took this read 120 ms for a few rows; from the facts it takes 3 (production, 2026-12-31).
+    const sides = sidesOf(snapshot, selectedScope(listed.values(), baseSetOf(stage) !== "all"));
+    // These can fail while the paid facts below are read. The caller still awaits this promise.
     void sides.catch(() => {});
-    const listed = await facts;
     const paid = await readUnlistedPaidFacts(db, listed, await promotions, span, context, step);
     if (paid.size === 0) return { snapshot, facts: listed, sides };
     // The listed coins' activity leaves these out, and a quiet coin can still have a few trades.

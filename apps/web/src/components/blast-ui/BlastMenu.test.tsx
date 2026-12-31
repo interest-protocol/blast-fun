@@ -147,7 +147,7 @@ test("OA-28 M2b: the server writes only the trigger, with no inline style; the m
   assert.match(html, /<button type="button"[^>]* aria-haspopup="menu" aria-expanded="false"[^>]* aria-label="More"/);
 });
 
-test("OA-28 M2b: desktop, the menu grows from its trigger on the click (160 ms) and shrinks away (130 ms), then is gone", async (t) => {
+test("OA-28 M2b: desktop, the menu grows from its trigger on the click (200 ms) and shrinks away (120 ms), then is gone", async (t) => {
   await mount(t);
   const button = trigger();
   await act(async () => {
@@ -167,7 +167,7 @@ test("OA-28 M2b: desktop, the menu grows from its trigger on the click (160 ms) 
     { opacity: 0, transform: "translateY(4px) scale(.98)" },
     { opacity: 1, transform: "none" },
   ]);
-  assert.deepEqual(timing(open), [160, "cubic-bezier(.23,1,.32,1)"]);
+  assert.deepEqual(timing(open), [200, "cubic-bezier(.23,1,.32,1)"]);
   assert.equal(document.activeElement, items()[0], "every opening focuses the first item");
   // It grows from the trigger: 18px in from its right edge, from the edge that faces the trigger.
   assert.equal(popup.style.getPropertyValue("--menu-ox"), "calc(100% - 18px)");
@@ -182,26 +182,26 @@ test("OA-28 M2b: desktop, the menu grows from its trigger on the click (160 ms) 
     { opacity: 1, transform: "none" },
     { opacity: 0, transform: "scale(.97)" },
   ]);
-  assert.deepEqual(timing(close), [130, "cubic-bezier(.23,1,.32,1)"]);
+  assert.deepEqual(timing(close), [120, "cubic-bezier(.23,1,.32,1)"]);
   assert.equal(close.fill, "forwards", "held at its end until base-ui unmounts it");
   await settle();
   assert.equal(menu(), null, "gone once its exit ends");
 });
 
-test("OA-28 M2b: phones, the action sheet rises from the bottom edge (240 ms) and sinks from wherever it is (180 ms)", async (t) => {
+test("OA-28 M2b: phones, the action sheet rises from the bottom edge (280 ms) and sinks from wherever it is (200 ms)", async (t) => {
   await mount(t, { phone: true });
   await press(trigger());
   const popup = menu()!;
   const rise = latest(popup);
   assert.deepEqual(rise.keyframes, [{ transform: "translateY(calc(100% + 16px))" }, { transform: "none" }]);
-  assert.deepEqual(timing(rise), [240, "cubic-bezier(.32,.72,0,1)"]);
+  assert.deepEqual(timing(rise), [280, "cubic-bezier(.32,.72,0,1)"]);
   // Closed while it still rises: it leaves from where it is on screen, not from rest.
   live.set(popup, "matrix(1, 0, 0, 1, 0, 120)");
   await press(trigger());
   assert.equal(rise.playState, "idle", "the rise stops");
   const sink = latest(popup);
   assert.deepEqual(sink.keyframes, [{ transform: "matrix(1, 0, 0, 1, 0, 120)" }, { transform: "translateY(calc(100% + 16px))" }]);
-  assert.deepEqual(timing(sink), [180, "cubic-bezier(.23,1,.32,1)"]);
+  assert.deepEqual(timing(sink), [200, "cubic-bezier(.23,1,.32,1)"]);
   await settle();
   assert.equal(menu(), null);
 
@@ -234,7 +234,7 @@ test("an anchored menu opens with no scrim", async (t) => {
 });
 
 for (const phone of [false, true]) {
-  test(`reduced motion (${phone ? "phone" : "desktop"}): the menu fades in place, 120 ms in and 100 ms out, with no movement`, async (t) => {
+  test(`reduced motion (${phone ? "phone" : "desktop"}): the menu fades in place, 120 ms in and out, with no movement`, async (t) => {
     await mount(t, { phone, reduce: true });
     await press(trigger());
     const popup = menu()!;
@@ -245,7 +245,7 @@ for (const phone of [false, true]) {
     await press(trigger());
     const fadeOut = latest(popup);
     assert.deepEqual(fadeOut.keyframes, [{ opacity: 1 }, { opacity: 0 }]);
-    assert.deepEqual(timing(fadeOut), [100, "cubic-bezier(.23,1,.32,1)"]);
+    assert.deepEqual(timing(fadeOut), [120, "cubic-bezier(.23,1,.32,1)"]);
     await settle();
     assert.equal(menu(), null);
   });

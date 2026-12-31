@@ -20,7 +20,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
-import { canTrade, openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
+import { canTrade, openPresaleOf, presaleOf, spendableAtoms } from "../../coins/pay-route.ts";
 import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
@@ -59,6 +59,14 @@ export function cashTradeCoin(coinType: string): SocialTradeCoin {
 
 /** The board's amount when the dialog opens paying SUI. */
 export const OPEN_AMOUNT = "10";
+const OPEN_ATOMS = 10_000_000_000n;
+
+export const heldSui = (held: readonly WalletCoinView[]) => held.find((coin) => coin.coinType === SUI_COIN_TYPE)?.atoms ?? 0n;
+
+/** Whether this much SUI can pay the board's amount and still keep some for gas. */
+export function affordsOpening(sui: bigint): boolean {
+  return spendableAtoms({ coinType: SUI_COIN_TYPE, atoms: sui }) >= OPEN_ATOMS;
+}
 
 const SLIPPAGE_RANGE = `${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%`;
 /** The same on the button. */
@@ -356,7 +364,6 @@ export function usdFigure(text: string | null, amountTyped: boolean): string | n
 export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | "page" | null; block?: TradeBlock }>;
   successful: boolean;
-  pending: boolean;
   /** The sent trade is being looked for on Sui, and the form is free again soon. */
   checking?: string | null;
   waiting: boolean;
@@ -403,10 +410,6 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
   if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
-  if (controls.pending) return {
-    error: null, notice: "Check your wallet or explorer before submitting again.",
-    action: { verb, block: { reason: "Status unknown", tone: "wrong" } },
-  };
   if (controls.cta.busy || controls.waiting) return { ...quiet, action: { verb, working: `${doing}…` } };
   const { quoteError, cancelled = false } = controls;
   return { action: readyAction(controls, verb, kind === "buy"), error: cancelled ? null : quoteError, notice: cancelled ? quoteError : null };

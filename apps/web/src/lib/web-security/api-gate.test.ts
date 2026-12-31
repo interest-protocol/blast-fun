@@ -199,8 +199,9 @@ test("every /api request needs a valid gate cookie; pages are not gated", () => 
     { kind: "refuse" },
     "the plain-HTTP name is not read over HTTPS",
   );
-  // Tamper with the signature's last character (one that differs: it was "A" one run in sixteen).
-  const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "Q" : "A"}`;
+  // A letter within the signature: the last one can hold bits that say nothing.
+  const at = token.length - 9;
+  const tampered = `${token.slice(0, at)}${token[at] === "A" ? "Q" : "A"}${token.slice(at + 1)}`;
   assert.deepEqual(verdict(withCookie(api("/api/social/feed"), tampered)), {
     kind: "refuse",
   });
@@ -365,6 +366,15 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
     "refuse",
   );
 
+  const appSession = "/api/social/me/app-session";
+  const token = { authorization: "Bearer eyJ0.eyJ1.c2ln" };
+  assert.equal(exempt(api(appSession, { method: "POST", headers: token })), "app-session");
+  assert.equal(exempt(api(appSession, { method: "POST" })), "refuse");
+  assert.equal(exempt(api(appSession, { method: "POST", headers: bearer })), "refuse", "not a token");
+  assert.equal(exempt(api(appSession, { headers: token })), "refuse");
+  for (const path of ["/api/social/me", "/api/social/me/app-wallet/sign", "/api/social/trades"])
+    assert.equal(exempt(api(path, { method: "POST", headers: token })), "refuse", "the token opens only the session call");
+
   const drain = "/api/launchpad/observability/timing-drain";
   const drainSignature = { "x-vercel-signature": "0".repeat(40) };
   assert.equal(exempt(api(drain, { method: "POST", headers: drainSignature })), "vercel-timing-drain");
@@ -383,6 +393,7 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
       "og-image",
       "vercel-timing-drain",
       "gate-refresh",
+      "app-session",
     ],
     "the allowlist is exactly the documented one",
   );
@@ -775,6 +786,7 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   // Review H1, H2: counted after the dry run and per reservation.
   ["presale_sponsor_account_daily", "modules/sponsor/service.ts"],
   ["presale_sponsor_bad_signature", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_failure", "modules/sponsor/execute.ts"],
   // Review M2, M3: API key lookups per IP; the public card image outside /api.
   ["presale_api_key_ip", "modules/presale/route-kit/route.ts"],
   [
@@ -795,6 +807,11 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["social_me_read", "modules/social/accounts/settings-route.ts"],
   ["social_me_read", "modules/social/profile-edit/route.ts"],
   ["social_me_read", "modules/social/notifications/route.ts"],
+  ["social_app_wallet", "modules/social/app/route.ts"],
+  ["social_app_session", "modules/social/app/route.ts"],
+  ["social_app_perps", "modules/social/app-orders/perps/book-routes.ts"],
+  ["social_app_perps_market", "modules/social/app-orders/perps/market-routes.ts"],
+  ["social_app_trending", "modules/social/app-trending/route.ts"],
 ];
 
 /** Read the canonical owner of a route or security primitive. */

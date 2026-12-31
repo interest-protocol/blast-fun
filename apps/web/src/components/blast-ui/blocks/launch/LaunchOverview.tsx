@@ -23,7 +23,10 @@ export function LaunchOverview(props: Readonly<Props>) {
 
 type Figure = readonly [label: string, value: ReactNode];
 
-/** The largest figures of a creation form, a coin's or a presale's: its market caps as steps, one after another, then how the price itself moves into the pool. */
+/**
+ * A creation form's market caps, a coin's or a presale's, as steps one after another, then how the price itself moves into the pool.
+ * Every step has its place also when two are equal, so the form never changes shape with the figures (owner ruling 2026-12-28).
+ */
 export function MarketCapPath({ figures, poolPrice, loading }: Readonly<{ figures: readonly Figure[]; poolPrice: PoolPrice | null; loading?: boolean }>) {
   return (
     <div className={styles.path}>

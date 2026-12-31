@@ -4,10 +4,15 @@ import { useState } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { DataRow } from "../../DataList.tsx";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
-import { ProfileWallets } from "./ProfileWallets.tsx";
+import { ProfileWalletLine, ProfileWallets } from "./ProfileWallets.tsx";
 
 const TOTALS = ["41200.40", "-820.10", "0.00", "18.20", null] as const;
 const addressOf = (index: number) => "0x" + (index * 7919 + 4096).toString(16).padStart(4, "0").repeat(16);
+
+/** The line beside the counts. */
+export function ExampleAddress({ count, pending = false, failed = false }: Readonly<{ count: number; pending?: boolean; failed?: boolean }>) {
+  return <ProfileWalletLine addresses={Array.from({ length: count }, (_, index) => addressOf(index))} pending={pending} retry={failed ? () => {} : undefined} />;
+}
 
 /** Any number of linked wallets; a press marks the one the page shows. */
 export function ExampleWallets({ count, pending = false }: Readonly<{ count: number; pending?: boolean }>) {

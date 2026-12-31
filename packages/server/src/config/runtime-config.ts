@@ -9,6 +9,8 @@ import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.
 import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { boundedInteger } from "@blast/core/lib/config/bounded-integer.ts";
 import {
   PROMOTION_DEFAULT_HOURS,
@@ -121,8 +123,12 @@ export type RuntimeConfig = Readonly<{
   tradeBatchConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
-  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
+  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits Bridge from Sui on the verified relays of blast.fun and dev; its name predates production. */
   mayanBridgeOutDev: boolean;
+  /** `BLAST_APP_PERPS_READS=1`: the iPhone app may look at the perps markets. It trades none of them. */
+  appPerpsReads: boolean;
+  /** Listed coin types to place before quiet launches, in display order. */
+  appTrendingFirst: readonly string[];
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
@@ -151,7 +157,7 @@ export type RuntimeConfig = Readonly<{
   launchPostQuantum: ReturnType<typeof postQuantumSignerFromEnvironment>;
   /** `SOCIAL_DATA_API_KEY`: SocialData key for Home creators' X follower counts; null keeps them off. */
   homeSocialDataKey: string | null;
-  /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles this process may read through SocialData per UTC day ($0.0002 each). */
+  /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles the backend processes together may read for Home through SocialData per UTC day ($0.0002 each). */
   homeXFollowerDailyLookups: number;
   /** `BLAST_HOME_HOLDER_HEALTH_READS`, else `HOLDER_HEALTH_READS_DEFAULT` (2): holder health reads one process runs at once for Trending. */
   homeHolderHealthReads: number;
@@ -206,7 +212,7 @@ export type RuntimeConfig = Readonly<{
   coinNames: CoinNameSettings | null;
   /** `BLAST_COIN_NAMES_READ=1`: the coin-names table is on the database this service reads. */
   coinNamesRead: boolean;
-  /** The partner quota namespace, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
+  /** The namespace of the partner quota and of the SocialData account's breaker, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
   quotaNamespace: string;
 }>;
 
@@ -285,6 +291,13 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
+    appPerpsReads: environment.BLAST_APP_PERPS_READS === "1",
+    appTrendingFirst: parsed("BLAST_APP_TRENDING_FIRST must list distinct canonical coin types.", () => {
+      const value = environment.BLAST_APP_TRENDING_FIRST?.trim();
+      if (!value) return [SUI_COIN_TYPE];
+      return z.array(z.string().trim().regex(COIN_TYPE)).max(100)
+        .refine((types) => new Set(types).size === types.length).parse(value.split(","));
+    }),
     tradeFee,
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),

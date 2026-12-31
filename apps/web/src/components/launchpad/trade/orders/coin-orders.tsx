@@ -27,8 +27,10 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
  * returns the wallet's open orders for the position slot. Pages without a
  * position slot get neither.
  */
-export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quotePerToken, quoteUsd, units }: Readonly<{
+export function useCoinOrdersLink({ coinType: pageCoin, poolKey, quoteType, capUsd, quotePerToken, quoteUsd, units, behind = false }: Readonly<{
   coinType: string | null;
+  /** The pool `capUsd` and `quotePerToken` were read from. */
+  poolKey: string | null | undefined;
   /** The coin the page's market ticket pays with; orders trade against it too. */
   quoteType: string | null | undefined;
   capUsd: string | null;
@@ -36,6 +38,8 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   quotePerToken: string | null;
   quoteUsd: string | null;
   units: Units | null;
+  /** The price waits for live data to confirm it (`behindFence`), and so does the ticket. */
+  behind?: boolean;
 }>): ReactNode {
   const placed = useHasOrdersPlace();
   const coinType = pageCoin;
@@ -43,14 +47,14 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   const perToken = Number(quotePerToken);
   const usd = quoteUsd === null ? null : Number(quoteUsd);
   const rateLate = useCoinPriceCurrency()?.late === true;
-  const live = placed && !rateLate && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
+  const live = placed && !rateLate && !behind && coinType !== null && Boolean(quoteType) && Boolean(poolKey) && units !== null && cap > 0 && perToken > 0;
   const quoteSymbol = units?.quoteSymbol ?? "";
   const quoteDecimals = units?.quoteDecimals ?? 0;
   useEffect(() => {
     if (!coinType) return;
-    if (live && quoteType) publishMarket(coinType, { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } });
+    if (live && quoteType && poolKey) publishMarket(coinType, { observed: Date.now(), poolKey, cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } });
     else pauseMarket(coinType);
-  }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
+  }, [coinType, live, poolKey, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
   useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
   if (!placed || !coinType || !units) return null;
   return <CoinOrdersPlacement><WalletOrders coinType={coinType} units={units} /></CoinOrdersPlacement>;
@@ -67,7 +71,7 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
   const refresh = useRefreshOrders();
   const [error, setError] = useState<string | null>(null);
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
-  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
+  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, poolKey: figures?.poolKey ?? "", cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
   useFillNotices(query.orders, address, coinType, units);
   if (!address) return null;
   const now = query.dataUpdatedAt;

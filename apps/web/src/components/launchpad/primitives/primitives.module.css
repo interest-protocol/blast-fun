@@ -74,7 +74,7 @@
   color: var(--lp-ink);
   font-size: 12px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 1.25rem;
   white-space: nowrap;
 }
 
@@ -177,7 +177,7 @@
 
 .table th,
 .table td {
-  padding: 10px 8px 10px 0;
+  padding: 0.75rem 8px 0.75rem 0;
   border-bottom: 1px solid var(--lp-line);
   text-align: left;
   vertical-align: baseline;

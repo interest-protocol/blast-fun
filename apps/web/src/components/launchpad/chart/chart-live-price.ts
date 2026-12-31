@@ -7,9 +7,16 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; quiet?: true; provenance: Provenance }>;
 
-export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true }>;
+/**
+ * `behindFence`: live data is not known to stand behind the price now, so it prices no order. `retained`: it is the
+ * last one from before the tab was away, shown until live data replaces it.
+ */
+export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true; retained?: true }>;
+/** The price as trades set it in view: none until live data confirms it, so the history read that does is no trade at today's rate. */
+export const priceInView = (read: KnownChartPrice | null | undefined): string | null => read && !read.behindFence ? read.price : null;
+
 export type ChartPriceRead = KnownChartPrice |
-  Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
+  Readonly<{ price: null; provenance: Provenance; coveredByLive?: true; behindFence?: true; retained?: true }>;
 
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */
 export function priceCoversHeader(update: ChartPriceUpdate, checkpoint: number | null): boolean {
@@ -73,7 +80,7 @@ export function useChartPrice(poolKey: string | null, checkpoint: number | null 
 }
 
 /** The indexed curve prices an untraded coin before the chart has a close; `tradedSince`: a streamed trade is newer than the page. */
-export function openingCurvePrice(page: CoinPage, tradedSince = false): ChartPriceUpdate | undefined {
+export function openingCurvePrice(page: Pick<CoinPage, "curve" | "source">, tradedSince = false): ChartPriceUpdate | undefined {
   const { curve, source } = page;
   if (tradedSince || source.kind !== "curve" || curve.state !== "available" || curve.data.stats.all.trades !== 0 ||
       curve.data.launch.lifecycle !== "live") return undefined;
@@ -103,7 +110,7 @@ export function useChartPriceRead(poolKey: string | null, checkpoint: number | n
 function emptyRead(read: ChartPriceRead & Readonly<{ price: null }>, checkpoint: number | null, ownTrade: number | null, opening: ChartPriceUpdate | undefined): ChartPriceRead | null {
   if ((read.provenance.checkpoint ?? -1) < (checkpoint ?? -1)) return null;
   if (ownTrade !== null || !opening) return read;
-  return { ...opening, provenance: read.provenance, ...(read.coveredByLive ? { coveredByLive: true } : {}) };
+  return { ...opening, provenance: read.provenance, ...(read.coveredByLive ? { coveredByLive: true } : {}), ...(read.behindFence ? { behindFence: true } : {}), ...(read.retained ? { retained: true } : {}) };
 }
 
 /** Shares the chart's accepted prices with the coin header, without another connection. */

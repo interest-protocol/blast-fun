@@ -158,7 +158,7 @@ function CoinChartSlot({ page, market, controls, compact, initialSnapshot }: Rea
 
 function CoinChartWithSeed({ seed, ...props }: Omit<ComponentProps<typeof CoinChart>, "initialSnapshot"> & { seed: CoinSlotOptions["initialChart"] }) {
   const entry = seed ? use(seed) : undefined;
-  return <CoinChart key={props.coinType} {...props} initialControls={entry?.controls ?? props.initialControls} initialSnapshot={entry?.snapshot} />;
+  return <CoinChart key={props.coinType} {...props} requestedControls={props.initialControls} initialControls={entry?.controls ?? props.initialControls} initialSnapshot={entry?.snapshot} />;
 }
 
 /** `chartLoading` holds the chart's room until its slot streams in, so nothing under it moves. */

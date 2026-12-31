@@ -42,15 +42,29 @@ ol.toasts > li.toast[data-sonner-toast] {
   box-shadow: var(--toast-shadow);
   opacity: 0;
   transform: translateY(calc(var(--stack-direction) * var(--offset, 0px) + 0.625rem));
-  transition: opacity var(--t2) var(--ease-std), transform 240ms var(--ease-std);
-  touch-action: auto;
+  transition: opacity var(--t2) var(--ease-std), transform var(--t2) var(--ease-std);
+  /* A swipe on a toast is the toast's: the page under it stays still. */
+  touch-action: none;
   pointer-events: auto;
 }
 
-ol.toasts > li.toast[data-sonner-toast][data-mounted="true"] { opacity: 1; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px))); }
-ol.toasts > li.toast[data-sonner-toast][data-removed="true"][data-removed="true"] {
-  opacity: 0; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px) + 0.375rem)); transition-duration: 160ms;
+ol.toasts > li.toast[data-sonner-toast][data-mounted="true"] {
+  opacity: 1; transform: translate(var(--swipe-amount-x, 0px), calc(var(--stack-direction) * var(--offset, 0px) + var(--swipe-amount-y, 0px)));
 }
+/* Under the finger it follows at once. Let go short, it glides back. */
+ol.toasts > li.toast[data-sonner-toast][data-swiping="true"]:not([data-swipe-out="true"]) { transition: none; }
+ol.toasts > li.toast[data-sonner-toast][data-removed="true"][data-removed="true"] {
+  opacity: 0; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px) + 0.375rem)); transition-duration: var(--t1);
+}
+
+/* Thrown, it leaves the way it was going, from where the finger left it. This stands in for sonner's own keyframes. */
+ol.toasts > li.toast[data-sonner-toast][data-removed="true"][data-swipe-out="true"] {
+  animation: none;
+  transform: translate(calc(var(--swipe-amount-x, 0px) + var(--out-x, 0%)), calc(var(--stack-direction) * var(--offset, 0px) + var(--swipe-amount-y, 0px) + var(--out-y, 0%)));
+}
+ol.toasts > li.toast[data-swipe-direction="left"] { --out-x: -100%; }
+ol.toasts > li.toast[data-swipe-direction="right"] { --out-x: 100%; }
+ol.toasts > li.toast[data-swipe-direction="down"] { --out-y: 100%; }
 
 /* Three at a time: an older one waits behind the newer ones and shows again when they close. */
 ol.toasts > li.toast[data-sonner-toast][data-visible="false"] { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -63,7 +77,7 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
   grid-template-columns: 1.5rem minmax(0, 1fr);
   align-items: start;
   gap: 0.75rem;
-  width: 21.5rem;
+  width: 100%;
   padding: 1rem;
 }
 
@@ -215,7 +229,13 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
    `blast-ui.css` sets `--dock-clear` and `--toast-foot` for what the page has down there. */
 @media (min-width: 761px) {
   /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`), `--over-foot`: over an open form's foot. */
-  ol.toasts[data-sonner-toaster] { bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px), var(--over-foot, 0px)); }
+  ol.toasts[data-sonner-toaster] {
+    /* Beside a centred form (`--toast-beside`, its width) where the window has the room; `--over-foot` lifts it over the form's button where not. */
+    width: clamp(16rem, (100% - var(--rail) - .75rem - var(--toast-beside, -100vw)) / 2 - var(--shell-gutter) - .75rem, 21.5rem);
+    bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px), var(--over-foot, 0px));
+    /* On the page's right edge, where the header, the panels and the dock end (HomeDock.module.css). */
+    right: calc(var(--shell-gutter) + max(0px, (100% - var(--rail) - .75rem - var(--shell-measure)) / 2));
+  }
   /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
   @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
 }
@@ -223,18 +243,18 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 @media (max-width: 760px) {
   ol.toasts[data-sonner-toaster] {
     right: auto;
-    bottom: max(calc(var(--toast-foot, 5.5625rem) + env(safe-area-inset-bottom, 0px)), var(--over-foot, 0px));
+    width: min(calc(100vw - 1.5rem), 27rem);
+    max-width: none;
+    bottom: max(calc(var(--toast-foot, 5rem) + env(safe-area-inset-bottom, 0px)), var(--over-foot, 0px));
     left: 50%;
     transform: translateX(-50%);
     align-items: center;
   }
-
-  ol.toasts > li.toast.rich[data-sonner-toast] { width: 100%; }
 }
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */
 @media (prefers-reduced-motion: reduce) {
-  ol.toasts > li.toast[data-sonner-toast] { animation: none !important; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px))) !important; transition: opacity var(--t1) linear !important; }
+  ol.toasts > li.toast[data-sonner-toast] { animation: none !important; transform: translate(var(--swipe-amount-x, 0px), calc(var(--stack-direction) * var(--offset, 0px) + var(--swipe-amount-y, 0px))) !important; transition: opacity var(--t1) linear !important; }
   .close:active { transform: none; opacity: .7; }
 }
 :global(html[data-blast-input="keyboard"]) ol.toasts > li.toast[data-sonner-toast] { transition: none !important; }
