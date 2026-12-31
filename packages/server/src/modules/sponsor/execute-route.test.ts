@@ -20,6 +20,7 @@ import {
 import {
   executeHarness,
   executeRequest,
+  fakeClock,
   NET_GAS_USED,
   poolEffects,
   reservedRow,
@@ -237,6 +238,25 @@ test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unav
     0,
     "never counted toward the three wrong signatures",
   );
+});
+
+test("a reservation that expires while the node checks its signature submits nothing and spends no budget", async () => {
+  const time = fakeClock();
+  const h = executeHarness({
+    async verifySignature() {
+      time.advance(10 * 60_000);
+      return true;
+    },
+  }, { time });
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(
+    await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()),
+    "reservation_expired",
+  );
+  assert.equal(h.pool.state.submissions.length, 0);
+  assert.equal(h.executions.rows[0]?.state, "expired");
+  assert.ok(!(h.limiter as MemoryLimiter).calls.includes("presale_sponsor_exec_global"));
 });
 
 test("review H2: the third wrong signature expires the reservation; the platform cap counts only a valid, unexpired one", async () => {

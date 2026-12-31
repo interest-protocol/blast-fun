@@ -1,7 +1,7 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import { MultiSigPublicKey } from "@mysten/sui/multisig";
-import { isValidTransactionSignature } from "@mysten/sui/verify";
+import { isValidTransactionSignature, verifyTransactionSignature } from "@mysten/sui/verify";
 import { ZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
 
 /**
@@ -16,11 +16,15 @@ export type SponsorSignatureVerifier = (
 ) => Promise<boolean>;
 
 /**
- * Plain keys (embedded wallets, extension wallets, passkeys) are checked
- * locally. A zkLogin signature (Slush's Google or Apple accounts) carries a
- * proof only a node can check, so it goes to `client()`: the node of the
- * network the reservation was built for. The SDK throws for zkLogin offline,
- * which is why a local-only check refused every such wallet.
+ * A plain key (embedded wallets, extension wallets, passkeys) whose own
+ * address is `address` is checked locally. Two cases need `client()`, the node
+ * of the network the reservation was built for:
+ *
+ * - A zkLogin signature (Slush's Google or Apple accounts) carries a proof
+ *   only a node can check. The SDK throws for zkLogin offline.
+ * - A valid signature from another key. A Sui account can replace its key and
+ *   keep its address (`0x2::address_alias`; Slush's quantum-safe upgrade does
+ *   this), and only the chain knows which keys may sign for it now.
  */
 export function createSponsorSignatureVerifier(
   client: () => ClientWithCoreApi,
@@ -37,18 +41,25 @@ export function createSponsorSignatureVerifier(
       (parsed.signatureScheme === "MultiSig" &&
         parsed.multisig.sigs.some((partial) => "ZkLogin" in partial));
     if (zkLogin) {
-      // A proof for another address is wrong without asking the node.
-      if (!signsFor(parsed, address)) return false;
       return isValidTransactionSignature(txBytes, signature, {
         address,
         client: client(),
-        checkAddressAliases: false,
+        checkAddressAliases: !signsFor(parsed, address),
       });
     }
+    const signer = await verifyTransactionSignature(txBytes, signature, {
+      offline: true,
+    }).catch(() => null);
+    // No key signed these bytes: wrong without asking the node.
+    if (signer === null) return false;
+    // The key an account began with needs no node. One its owner removed since
+    // passes too, as it always has: the chain refuses it at execution.
+    if (signer.verifyAddress(address)) return true;
     return isValidTransactionSignature(txBytes, signature, {
       address,
-      offline: true,
-    }).catch(() => false);
+      client: client(),
+      checkAddressAliases: true,
+    });
   };
 }
 

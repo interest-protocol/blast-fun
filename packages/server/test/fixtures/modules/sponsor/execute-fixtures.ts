@@ -7,6 +7,7 @@
  * Runtime code must not import it.
  */
 import { bcs } from "@mysten/sui/bcs";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
@@ -353,10 +354,15 @@ export function executeHarness(
     executions: executions.store,
     pool: () => pool.executor,
     transactions: pool.lookup,
-    // Plain keys verify offline; no fixture signature carries a zkLogin proof.
-    verifySignature: createSponsorSignatureVerifier(() => {
-      throw new Error("The execute fixture has no node for zkLogin proofs.");
-    }),
+    // No fixture address has another key, so the fixture's node refuses every one.
+    verifySignature: createSponsorSignatureVerifier(
+      () =>
+        ({
+          core: {
+            verifySignature: async () => ({ valid: false, reason: "not an alias" }),
+          },
+        }) as unknown as ClientWithCoreApi,
+    ),
     outcomes: {
       async recordSponsoredCommit(input) {
         recorded.push(input);
