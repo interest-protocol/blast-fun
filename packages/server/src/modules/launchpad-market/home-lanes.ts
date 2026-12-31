@@ -290,14 +290,13 @@ export class HomeLanes {
     const parsed = coinStatsFrameSchema.safeParse(frame);
     if (!parsed.success) return;
     this.#countDropped(frame, parsed.data);
-    const stat = homeLaneStatOf(parsed.data);
     const key = keyOf(parsed.data.coin);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, stat));
+      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, homeLaneStatOf(parsed.data, coin.s.a)));
     }
   }
 

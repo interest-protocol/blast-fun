@@ -205,23 +205,40 @@ test("a paid coin its column leaves out joins that lane's coins and none of its 
   assert.deepEqual([kept.new.coins.map(({ sym }) => sym), kept.new.order["24h"]], [["C1", "C2"], [0]], "one long type never stops the lanes");
 });
 
+/** A frame parsed as the relay parses it. Without `unpriced` it is of today's server, which does not send the field. */
+const dayFrame = (at: number, day: { trades: number; usd: string | null; unpriced?: number }, volume24h?: { usd?: string | null; usd_complete?: boolean }) => {
+  const window = { trades: day.trades, volume_usd: day.usd, change_bps: "5", ...(day.unpriced === undefined ? {} : { unpriced: day.unpriced }) };
+  return coinStatsFrameSchema.parse({
+    type: "coin_stats", coin: `0x${"a".repeat(64)}::froggy::FROGGY`, pool_key: `blast_curve:0x${"b".repeat(64)}`, cursor: `${at}:0:0:0`, checkpoint: at, timestamp_ms: at,
+    provenance: null, windows: { "1h": window, "24h": window }, ...(volume24h ? { volume_24h: volume24h } : {}),
+  });
+};
+const NOTHING_PRICED = { usd: null, usd_complete: false };
+const WHOLE = mergeHomeLaneStat(undefined, homeLaneStatOf(dayFrame(1, { trades: 4, usd: "242.50", unpriced: 0 }, { usd: "242.50", usd_complete: true })));
+const after = (...frame: Parameters<typeof dayFrame>) => mergeHomeLaneStat(WHOLE, homeLaneStatOf(dayFrame(...frame))).w["24h"];
+
 test("a trade without a dollar price leaves the day's volume at its priced part, not at the last one said", () => {
-  // Parsed as the relay parses it. `unpriced` null: today's server, which does not send the field.
-  const frame = (checkpoint: number, trades: number, windowUsd: string | null, dayUsd: string | null, unpriced: number | null = null) => {
-    const window = { trades, volume_usd: windowUsd, change_bps: "5", ...(unpriced === null ? {} : { unpriced }) };
-    return homeLaneStatOf(coinStatsFrameSchema.parse({
-      type: "coin_stats", coin: `0x${"a".repeat(64)}::froggy::FROGGY`, pool_key: `blast_curve:0x${"b".repeat(64)}`,
-      cursor: `${checkpoint}:0:0:0`, checkpoint, timestamp_ms: checkpoint, provenance: null, windows: { "1h": window, "24h": window }, volume_24h: { usd: dayUsd, usd_complete: windowUsd !== null },
-    }));
-  };
-  const whole = mergeHomeLaneStat(undefined, frame(1, 4, "230.00", "230.00"));
-  const partly = mergeHomeLaneStat(whole, frame(2, 6, null, "242.509", 1));
-  assert.deepEqual(partly.w["24h"], ["242.50", 5]);
-  assert.deepEqual(partly.w["1h"], ["230.00", 5], "no other window has such a sum");
-  const left = mergeHomeLaneStat(partly, frame(3, 1, null, null, 1));
+  const partly = mergeHomeLaneStat(WHOLE, homeLaneStatOf(dayFrame(2, { trades: 6, usd: null, unpriced: 1 }, { usd: "251.009", usd_complete: false })));
+  assert.deepEqual(partly.w["24h"], ["251.00", 5]);
+  assert.deepEqual(partly.w["1h"], ["242.50", 5], "no other window has such a sum");
+  const left = mergeHomeLaneStat(partly, homeLaneStatOf(dayFrame(3, { trades: 1, usd: null, unpriced: 1 }, NOTHING_PRICED)));
   assert.deepEqual(left.w["24h"], ["0", 5], "the last priced trade left the day and a trade without a price is still in it");
-  assert.deepEqual(mergeHomeLaneStat(left, frame(4, 2, null, "3.10", 1)).w["24h"], ["3.10", 5]);
-  assert.deepEqual(mergeHomeLaneStat(partly, frame(3, 1, null, null)).w["24h"], ["242.50", 5], "today's server: as before");
-  assert.deepEqual(frame(4, 0, null, "0", 0).w["24h"], [null, 5], "a day without a trade reads as before");
-  assert.deepEqual(frame(5, 6, "242.50", "300.00").w["24h"], ["242.50", 5], "the window's own total comes first");
+  assert.deepEqual(mergeHomeLaneStat(left, homeLaneStatOf(dayFrame(4, { trades: 2, usd: null, unpriced: 1 }, { usd: "3.10", usd_complete: false }))).w["24h"], ["3.10", 5]);
+  assert.deepEqual(homeLaneStatOf(dayFrame(4, { trades: 0, usd: null, unpriced: 0 }, { usd: "0", usd_complete: true })).w["24h"], [null, 5], "a day without a trade reads as before");
+  assert.deepEqual(after(5, { trades: 6, usd: "250", unpriced: 0 }, { usd: "300", usd_complete: true }), ["250", 5], "the window's own total comes first");
+});
+
+test("a frame that does not count its unpriced trades reads as it always did", () => {
+  const today = { trades: 2, usd: null };
+  assert.deepEqual(after(2, today, { usd: "35.00", usd_complete: false }), ["242.50", 5], "a priced swap on another pool is not the day's volume");
+  assert.deepEqual(after(2, today, NOTHING_PRICED), ["242.50", 5]);
+});
+
+test("a day is 0 only when every trade in it is said to have no price", () => {
+  const unpriced = { trades: 2, usd: null, unpriced: 2 };
+  assert.deepEqual(after(2, unpriced, NOTHING_PRICED), ["0", 5]);
+  for (const missing of [undefined, {}, { usd_complete: false }, { usd: null }, { usd: null, usd_complete: true }]) {
+    assert.deepEqual(after(2, unpriced, missing), ["242.50", 5], JSON.stringify(missing));
+  }
+  assert.deepEqual(after(2, { ...unpriced, unpriced: 1 }, NOTHING_PRICED), ["242.50", 5], "one of the two has a price");
 });
