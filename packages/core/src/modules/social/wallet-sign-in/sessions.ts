@@ -28,19 +28,20 @@ export function walletSessionTokenHash(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
+/** What the request's session cookies say, whatever they are. */
+const walletSessionValues = (request: Request) => (request.headers.get("cookie") ?? "").split(";").flatMap((part) => {
+  const separator = part.indexOf("=");
+  return separator > 0 && part.slice(0, separator).trim() === SOCIAL_WALLET_SESSION_COOKIE ? [part.slice(separator + 1).trim()] : [];
+});
+
 /** The session token from a request's cookies; null when absent, malformed or sent twice. */
 export function readWalletSessionToken(request: Request): string | null {
-  const header = request.headers.get("cookie");
-  if (!header) return null;
-  let token: string | null = null;
-  for (const part of header.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator < 1 || part.slice(0, separator).trim() !== SOCIAL_WALLET_SESSION_COOKIE) continue;
-    if (token !== null) return null;
-    token = part.slice(separator + 1).trim();
-  }
-  return z.string().regex(TOKEN).safeParse(token).success ? token : null;
+  const [token, ...others] = walletSessionValues(request);
+  return token !== undefined && others.length === 0 && z.string().regex(TOKEN).safeParse(token).success ? token : null;
 }
+
+/** A session cookie was sent, also one that names no session. */
+export const walletSessionSent = (request: Request): boolean => walletSessionValues(request).length > 0;
 
 /**
  * The two cookies of a new session: the HttpOnly token and the readable hint.

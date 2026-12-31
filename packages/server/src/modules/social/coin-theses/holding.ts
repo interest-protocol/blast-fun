@@ -3,6 +3,7 @@ import type { ThesisHolding } from "@blast/core/modules/social/contracts/coin-th
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { PadProfit, PadReader } from "../pads/read.ts";
+import type { PositionEvidence } from "./position.ts";
 
 /** Dollars, gains and losses together, in millionths. Null when any is not known. */
 function micros(amounts: readonly (string | null)[]): bigint | null {
@@ -21,13 +22,15 @@ function micros(amounts: readonly (string | null)[]): bigint | null {
 const dollars = (amount: bigint) => (Number(amount) / 1e6).toFixed(2).replace(/^-0\.00$/, "0.00");
 
 /**
- * What the author has in the coin now: `held` by the `wallets` whose position is shown. `profits` are the coin's traders
- * among them, each with what it held then. The profit is said only when those wallets held exactly `held`: otherwise a
- * trade came between the two reads, or a wallet has coins and no trades, and it would be of something else.
+ * What the author has in the coin now: `held` by the `wallets` whose position is shown, and when each of them last traded
+ * it (`newest`). `profits` are the coin's traders among them, each with what it held then and its last trade by then. The
+ * profit is said only when it is of the same trades, wallet by wallet, and of exactly `held`. Otherwise a trade came
+ * between the two reads, or a wallet has coins and no trades, and it would be of something else.
  */
-export function thesisHoldingOf(held: string, wallets: readonly string[], profits: ReadonlyMap<string, PadProfit> | null): ThesisHolding {
+export function thesisHoldingOf({ held, newest }: Pick<PositionEvidence, "held" | "newest">, wallets: readonly string[], profits: ReadonlyMap<string, PadProfit> | null): ThesisHolding {
   const traded = wallets.flatMap((wallet) => profits?.get(wallet) ?? []);
-  const whole = traded.length > 0 && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
+  const whole = traded.length > 0 && wallets.every((wallet) => profits?.get(wallet)?.tradedMs === newest[wallet])
+    && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
   const [profit, bought] = whole ? [micros(traded.map((row) => row.profitUsd)), micros(traded.map((row) => row.boughtUsd))] : [null, null];
   return {
     balance_atoms: held,
@@ -37,7 +40,7 @@ export function thesisHoldingOf(held: string, wallets: readonly string[], profit
 }
 
 /** A wallet whose profit could not be read. It keeps its author's from being added up without it. */
-const UNREAD: PadProfit = { balance: "0", boughtUsd: null, profitUsd: null };
+const UNREAD: PadProfit = { balance: "0", tradedMs: null, boughtUsd: null, profitUsd: null };
 
 /** Ours: a card can do without its profit, so a slow read leaves it out and never holds the answer. */
 export const PROFITS_BUDGET_MS = 1_500;

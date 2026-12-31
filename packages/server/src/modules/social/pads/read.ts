@@ -17,8 +17,8 @@ import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts"
 const TIMEOUT_MS = 2_500;
 
 /** Other launchpads' coins, read from blast-infra by this server for what the app shows of people. */
-/** What one wallet paid for a Blast coin and made of it, sold and still held together, while it held `balance`. Null: not known. */
-export type PadProfit = Readonly<{ balance: string; boughtUsd: string | null; profitUsd: string | null }>;
+/** What one wallet paid for a Blast coin and made of it, sold and still held together, while it held `balance`, up to its trade at `tradedMs`. Null: not known. */
+export type PadProfit = Readonly<{ balance: string; tradedMs: number | null; boughtUsd: string | null; profitUsd: string | null }>;
 
 export type PadReader = Readonly<{
   /** The coin of that type on another launchpad, or null when none has it. Blast's own coins are not looked up here: our database says which of them are shown. */
@@ -81,7 +81,7 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
       }));
       if (pages.some((page) => page.next_offset !== null)) return null;
       return new Map(pages.flatMap((page) => page.traders).map((row) => [row.address, {
-        balance: row.balance, boughtUsd: row.history_known ? row.bought_usd : null, profitUsd: row.history_known ? row.profit_usd : null,
+        balance: row.balance, tradedMs: row.last_action_ms, boughtUsd: row.history_known ? row.bought_usd : null, profitUsd: row.history_known ? row.profit_usd : null,
       }]));
     },
   };

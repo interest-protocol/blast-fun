@@ -536,6 +536,16 @@ test("a route that takes a session if there is one answers nobody whose session 
     await read({ authorization: "Bearer not-a-session" }), await read({ authorization: "Basic a2Fp" }),
     await read({ cookie: walletCookie(STALE_SESSION) }), await read({ cookie: walletCookie(), "sec-fetch-site": "cross-site" }),
   ], [401, 401, 401, 403]);
+
+  // A broken or doubled cookie is refused here and cleared. Public routes go on without it, so its owner can sign in again.
+  const open = social.route({ name: "GET /api/social/open", auth: "optional" }, async (context) => context.json({ caller: context.caller !== null }));
+  for (const cookie of [walletCookie("broken"), walletCookie(""), `${walletCookie()}; ${walletCookie()}`]) {
+    const refused = await route(request({ "sec-fetch-site": "same-origin", cookie }), testClient());
+    assert.equal(refused.status, 401, cookie);
+    assert.equal(refused.headers.getSetCookie().filter((set) => set.includes("Max-Age=0")).length, 2);
+    const answered = await open(request({ "sec-fetch-site": "same-origin", cookie }), testClient());
+    assert.deepEqual([answered.status, await answered.json()], [200, { caller: false }]);
+  }
 });
 
 test("review L4: failed wallet-session lookups count per IP; once full, no cookie from that IP is looked up", async () => {

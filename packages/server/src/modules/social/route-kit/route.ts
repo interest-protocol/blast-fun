@@ -22,7 +22,7 @@ import {
 } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
-import { clearedWalletSessionCookies, readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
+import { clearedWalletSessionCookies, readWalletSessionToken, walletSessionSent } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import type { SocialAccountLoader, SocialRouteSpec, SocialAuthMode } from "./contracts.ts";
 import { SocialRouteError, socialErrorCause, toSocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { socialInput } from "./validation.ts";
@@ -274,8 +274,10 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
     const optional = auth === "optional";
     const cookie = dependencies.walletSessions ? readWalletSessionToken(request) : null;
     if (!cookie) {
-      if (auth !== "account") return { caller: null, clearWallet: false };
-      throw new SocialRouteError("unauthorized");
+      // One that names no session is cleared with the refusal, so the next read is an anonymous one.
+      const clearWallet = dependencies.walletSessions !== undefined && walletSessionSent(request);
+      if (optional || (auth === "if_sent" && !clearWallet)) return { caller: null, clearWallet: false };
+      throw Object.assign(new SocialRouteError("unauthorized"), { clearWallet });
     }
     if (!isSameOriginRequest(request, expectedOrigin)) {
       if (optional) return { caller: null, clearWallet: false };

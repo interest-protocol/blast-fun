@@ -43,12 +43,12 @@ test("more wallets than one read takes are asked in turn", async () => {
 
 test("a Blast coin's traders among some wallets, by address; a curve's launch is looked up, a presale's is not", async () => {
   const [known, cut, unsaid] = [hex("a1"), hex("a2"), hex("a3")];
-  const row = { balance: "5", bought_usd: "10.00", profit_usd: "-2.50", rank: 4 };
+  const row = { balance: "5", bought_usd: "10.00", profit_usd: "-2.50", rank: 4, last_action_ms: 7 };
   const answer = (url: URL) => url.pathname === "/v1/pads/coins" ? Response.json({ coins: [{ launch_id: LAUNCH, coin_type: COIN, market_cap_usd: null, pad: "blast" }] })
     : Response.json({ total: 3, next_offset: null, traders: [{ ...row, address: known, history_known: true }, { ...row, address: cut, history_known: false }, { ...row, address: unsaid }] });
   const { reader, seen } = readerOf(answer);
   const found = await reader.profits({ coin_type: COIN, presale_id: null }, [known, cut, unsaid]);
-  assert.deepEqual([...found!], [[known, { balance: "5", boughtUsd: "10.00", profitUsd: "-2.50" }], ...[cut, unsaid].map((wallet) => [wallet, { balance: "5", boughtUsd: null, profitUsd: null }])], "a sum is only shown when the server says it saw every trade");
+  assert.deepEqual([...found!], [[known, { balance: "5", tradedMs: 7, boughtUsd: "10.00", profitUsd: "-2.50" }], ...[cut, unsaid].map((wallet) => [wallet, { balance: "5", tradedMs: 7, boughtUsd: null, profitUsd: null }])], "a sum is only shown when the server says it saw every trade");
   assert.deepEqual(seen.map(({ path }) => path), ["/v1/pads/coins", `/v1/pads/coins/${LAUNCH}/traders`]);
   assert.deepEqual(JSON.parse(seen[1]!.body), { period: "all", limit: 100, wallets: [known, cut, unsaid] });
   await reader.profits({ coin_type: COIN, presale_id: LAUNCH }, [known]);

@@ -152,7 +152,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     wallets: accounts,
     authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
-    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { balance: "1000", boughtUsd: "10", profitUsd: "5" }])); },
+    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { balance: "1000", tradedMs: BOUGHT_AT, boughtUsd: "10", profitUsd: "5" }])); },
     perCoinHour: options.perCoinHour ?? 60,
     rowsPerWallet: options.rowsPerWallet,
   });
@@ -598,6 +598,9 @@ test("the list pages by keyset, one row per author, and leaves out closed accoun
     assert.equal(authors.length, 22);
   }));
 
+/** When the authors bought, as blast-infra says it with their profit. */
+const BOUGHT_AT = NOW - 500_000;
+
 /** The coin's price now. */
 const priceAt = async (admin: Pool, usd: string) => {
   await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type = $1", [COIN]);
@@ -614,6 +617,8 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     };
     await setPortfolio(admin, A.leo, false);
     for (const wallet of Object.values(W)) await hold(wallet, "1000");
+    const swap = (wallet: string, at: number, kind: "trade_buy" | "trade_sell" = "trade_buy") => ({ ...trade(wallet, COIN, at, kind), digest: `${kind}${at}${wallet.slice(-4)}`.replace("_", "").padEnd(44, "1"), tx_slot: Number(`0x${wallet.slice(-2)}`) });
+    await seedChainRead(admin, { activity: [W.maya, W.nova, W.kai].map((wallet) => swap(wallet, BOUGHT_AT)) });
     const posted = [await card("maya"), await card("nova"), await card("kai"), await card("leo")];
     assert.deepEqual(posted.map((thesis) => [thesis.author.callsign, thesis.posted.price_usd, thesis.position]), [
       ["maya", "0.5", { state: "holds" }], ["nova", "0.5", { state: "holds" }], ["kai", "0.5", { state: "holds" }], ["leo", "0.5", null]]);
@@ -626,6 +631,9 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     };
     assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
     assert.deepEqual(profitsAsked, [[W.maya, W.nova, W.kai].sort()]);
+    // Nova bought and sold as much again since that profit was worked out: the balance is the same and the profit is not.
+    await seedChainRead(admin, { activity: [swap(W.nova, BOUGHT_AT + 1), swap(W.nova, BOUGHT_AT + 2, "trade_sell")] });
+    assert.deepEqual(await held(), { maya: holding, nova: { balance_atoms: "1000", profit_usd: null, profit_bps: null }, kai: holding });
     assert.ok(![...(await feed({ coin: COIN })).theses, ...posted].some((thesis) => "holding" in thesis), "no list has them");
     // Somebody an author has blocked, and an author who goes private, from the next answer on.
     await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [A.maya, A.kai]);

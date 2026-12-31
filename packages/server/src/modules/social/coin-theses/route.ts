@@ -231,8 +231,8 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
   }
 
   /** The position each thesis shows, the wallets it is of and what they hold: only of those whose author shares it with the reader. */
-  async function shownPositions(rows: readonly (ThesisRow & Readonly<{ coin_type: string }>)[], hiddenKinds: readonly string[], readerId?: string | null) {
-    const { shared, linkedMs } = await sharedWalletsOf(rows, readerId);
+  async function shownPositions(rows: readonly (ThesisRow & Readonly<{ coin_type: string }>)[], hiddenKinds: readonly string[], holdingsFor?: Readonly<{ readerId: string | null }>) {
+    const { shared, linkedMs } = await sharedWalletsOf(rows, holdingsFor?.readerId);
     const asked = rows.flatMap((row): (PositionAsk & Readonly<{ stamp: CoinThesisSharedStamp }>)[] => {
       const wallets = shared.get(row.account_id) ?? [];
       const stamp = stampOf(row, wallets);
@@ -242,11 +242,11 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
     });
     // Without it the theses show no position, never none at all.
-    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(database(), asked, hiddenKinds), new Map<string, PositionEvidence>());
+    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(database(), asked, hiddenKinds, holdingsFor !== undefined), new Map<string, PositionEvidence>());
     return new Map(asked.flatMap(({ thesis_id, wallets, stamp }) => {
       const seen = evidence.get(thesis_id);
       const position = seen ? thesisPositionOf(stamp, seen) : null;
-      return seen && position ? [[thesis_id, { position, wallets, held: seen.held }] as const] : [];
+      return seen && position ? [[thesis_id, { position, wallets, seen }] as const] : [];
     }));
   }
 
@@ -276,7 +276,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
   /** For one reader and one answer: who shares it, and with whom, is asked every time. */
   async function readHoldings(ids: readonly string[], hiddenKinds: readonly string[], readerId: string | null): Promise<ThesisHoldings> {
     const rows = await readThesesById(database(), ids);
-    const positions = await shownPositions(rows, hiddenKinds, readerId);
+    const positions = await shownPositions(rows, hiddenKinds, { readerId });
     const shown = rows.flatMap((row) => {
       const position = positions.get(row.thesis_id);
       return position ? [{ ...position, thesis_id: row.thesis_id, coin: { coin_type: row.coin_type, presale_id: row.presale_id } }] : [];
@@ -286,7 +286,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       const read = async () => await dependencies.profits?.(held[0]!.coin, [...new Set(held.flatMap(({ wallets }) => wallets))]) ?? null;
       return [type, await optionalWithinBudget("thesis_profits", read, PROFITS_BUDGET_MS, null)] as const;
     })));
-    return { holdings: Object.fromEntries(shown.map(({ thesis_id, held, wallets, coin }) => [thesis_id, thesisHoldingOf(held, wallets, profits.get(coin.coin_type) ?? null)])) };
+    return { holdings: Object.fromEntries(shown.map(({ thesis_id, seen, wallets, coin }) => [thesis_id, thesisHoldingOf(seen, wallets, profits.get(coin.coin_type) ?? null)])) };
   }
 
   async function readPage(coinType: string, author: string | null, before: string | null): Promise<CoinThesesPage> {
