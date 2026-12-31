@@ -46,7 +46,7 @@ export const liveTradesQuery = () => queryOptions({
   queryFn: async ({ signal }): Promise<LivePage> => {
     const page = await readHomeSaid<HomeActivityStreamPage>(LIVE_PAGE, "Live trades", homeActivityStreamReadSchema, signal);
     // Every place that shows a trade goes by the tape's names, so it hears first of an account that went private.
-    learnListed(page.events.map(({ activity_id, actor }) => ({ id: activity_id, named: actor.type === "account" })), page.saidAtMs);
+    learnListed(page.events.map(({ activity_id, actor }) => ({ id: activity_id, named: actor.type === "account" })), page.saidAtMs, Date.now());
     return page;
   },
   staleTime: NAMES_EVERY_MS,

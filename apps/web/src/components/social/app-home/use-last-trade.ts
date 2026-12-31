@@ -10,7 +10,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { ANSWER_TTL_MS, learnTapeName } from "../buy-alerts/tape-names.ts";
 import { SocialAccountContext } from "../use-social-account";
-import { boardTrades, landedAfter, liveTradeId, mergeTrades, readTrades, worthOf, type LiveTrade } from "./live-trades-model.ts";
+import { boardTrades, landedAfter, liveTradeId, mergeTrades, paidOf, readTrades, type LiveTrade } from "./live-trades-model.ts";
 import type { HomeTickerTrade } from "./use-home-board.ts";
 import { everyonesPage, liveTradesQuery, rowsOf } from "./use-live-trades.ts";
 import { useHidesOwn } from "./use-own-wallets.ts";
@@ -57,8 +57,17 @@ function useNamed(trade: LiveTrade | null): void {
   }, [position, callsign, avatar, saidAtMs]);
 }
 
-/** Whether the server's row is the ticker's own trade, with its settled dollars in place of the ones it executed at. */
-const settles = (trade: LiveTrade, { id, position, coin, side }: HomeTickerTrade) => trade.id === liveTradeId(position ?? id, coin.coin_type, side) && worthOf(trade) !== null;
+/** The ticker's trade with the server's settled amounts in place of the ones it executed at, once the page has read them. It asks for nothing itself. */
+export function useSettledTrade(ticker: HomeTickerTrade | null): HomeTickerTrade | null {
+  const { data } = useQuery({ ...liveTradesQuery(), enabled: false }, useAppQueryClient());
+  const read = useMemo(() => readTrades(everyonesPage(data)), [data]);
+  return useMemo(() => {
+    const id = ticker && liveTradeId(ticker.position ?? ticker.id, ticker.coin.coin_type, ticker.side);
+    const row = read.find((trade) => trade.id === id && !trade.cut);
+    const settled = row && paidOf(row);
+    return ticker && settled ? { ...ticker, ...settled } : ticker;
+  }, [read, ticker]);
+}
 
 /**
  * The newest real trade from before the page opened, by anyone but the viewer: the last one the first board knows of,
@@ -75,7 +84,7 @@ export function useLastTrade(initial: AppHome | null, on: boolean, ticker: HomeT
     const who = account?.callsign ?? wallet ?? null;
     return !hides(who) && !(who && own?.has(who));
   });
-  const last = newest && (!ticker || landedAfter(newest, ticker) || settles(newest, ticker)) ? newest : null;
+  const last = newest && (!ticker || landedAfter(newest, ticker)) ? newest : null;
   useNamed(last);
   return last;
 }

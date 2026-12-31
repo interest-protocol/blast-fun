@@ -20,7 +20,7 @@ import type { LiveTrade } from "./live-trades-model.ts";
 import { lastTickerTrade, tickerTrade } from "./phone-home-model.ts";
 import { useHomeMarketTicker, useHomeTradeHistory, type HomeTickerTrade } from "./use-home-board.ts";
 import { useKeptTrade } from "./use-kept-trade";
-import { useLastTrade } from "./use-last-trade.ts";
+import { useLastTrade, useSettledTrade } from "./use-last-trade.ts";
 import { usePinnedFor } from "./use-pinned-for.ts";
 import { lastFill, namedFill, useShownName } from "./use-shown-name.ts";
 import { useTickerHint } from "./use-ticker-hint.ts";
@@ -60,7 +60,7 @@ export function usePhoneTicker({ nowMs, live, home }: Readonly<{ nowMs: number; 
   useHomeMarketTicker(tradeHistory, live);
   // A trade by any public Blast account carries their callsign on the ticker.
   const tapeNames = useTapeNames();
-  const heard = useTradesHeld() ? null : keptTrade;
+  const heard = useSettledTrade(useTradesHeld() ? null : keptTrade);
   const newest = useLastTrade(home?.initial ?? null, live && !!home, heard);
   // Elsewhere the Top 10 has the line, also once Home has read the day's trades.
   const last = home ? newest : null;

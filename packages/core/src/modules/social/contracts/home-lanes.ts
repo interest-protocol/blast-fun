@@ -81,6 +81,7 @@ type CurveStage = (typeof CURVE_STAGES)[number];
  * A coin's numbers: `k` checkpoint (0 when they come from the read), `t` when observed (ms), `l` curve
  * stage, `m` market cap USD, `c` 24 h move (bps), `h` holders, `p` bonding progress (bps), `w` each
  * window's [volume USD, move bps], `a` the newest trade (ms; the read's, a stream frame names none).
+ * `mt` and `ct`: when `m` and `c` were observed, where that is not `t`, the newest figure's time (0 when nobody knows).
  */
 export const homeLaneStatSchema = z.object({
   k: ms,
@@ -101,6 +102,8 @@ export const homeLaneStatSchema = z.object({
    */
   wu: z.object({ "1m": ms, "5m": ms }).partial().optional(),
   a: ms.optional(),
+  mt: ms.optional(),
+  ct: ms.optional(),
   /** Checkpoint time at which this holder count was observed. */
   ht: ms.optional(),
   /** Checkpoint of the holder observation, carried with its time. */
@@ -661,6 +664,8 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
   const newer = { ...withHomeLaneObservations(next, current) };
   delete newer.wu;
   delete newer.gone;
+  delete newer.mt;
+  delete newer.ct;
   return {
     ...newer,
     ...(Object.keys(wu).length ? { wu } : {}),
@@ -668,7 +673,7 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     rv: newestVolumeObservation(current.rv, next.rv),
     l,
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
-    c: next.w["24h"] ? next.c : next.c ?? current.c,
+    ...moveOf(current, next),
     ...capOf(current, next),
     w,
     ...lastTrade(current.a, next.a),
@@ -681,9 +686,16 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
 }
 
 /** The newer cap. A stat without one keeps the last known, unless the server took it back. */
-function capOf(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "m" | "gone"> {
-  if (next.gone || (next.m === null && current.gone)) return { m: null, gone: true };
-  return { m: next.m ?? current.m };
+function capOf(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "m" | "gone" | "mt"> {
+  const gone = next.gone || (next.m === null && current.gone);
+  const { m, mt } = next.gone || next.m !== null ? next : current;
+  return { m: gone ? null : m, ...(gone && { gone }), ...(mt !== undefined && { mt }) };
+}
+
+/** The newer day's move: a stat with a day window answers for it, unknown included. */
+function moveOf(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "c" | "ct"> {
+  const { c, ct } = next.w["24h"] || next.c !== null ? next : current;
+  return { c, ...(ct !== undefined && { ct }) };
 }
 
 /** A coin sent whole replaces the one the tab held, and a figure it lacks is unknown now. */

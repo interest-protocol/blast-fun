@@ -311,6 +311,20 @@ export function whoOf(trade: LiveTrade, names: TapeNames, namedAtMs: number): Si
 
 const DID = { buy: "bought", sell: "sold", join: "joined with" } as const;
 
+/** The whole trade as the ticker writes an amount; null while a part has no dollar price, or they were paid in more than one coin. */
+export function paidOf({ fills }: Pick<LiveTrade, "fills">): Readonly<{ amount: number; pay: string; usd: string }> | null {
+  const parts = [...fills.values()];
+  const { quote } = parts[0] ?? {};
+  if (!quote?.quote_symbol || quote.quote_decimals === null) return null;
+  let [usd, atoms] = [0, 0n];
+  for (const part of parts) {
+    if (part.usd === null || part.quote?.quote_type !== quote.quote_type) return null;
+    usd += part.usd;
+    atoms += BigInt(part.quote.atoms);
+  }
+  return { amount: Number(atoms) / 10 ** quote.quote_decimals, pay: quote.quote_symbol, usd: numberDecimal(usd) };
+}
+
 /** The whole trade in dollars, or in the coin it was paid in when a part has no dollar price. */
 export function worthOf({ fills }: Pick<LiveTrade, "fills">): string | null {
   const parts = [...fills.values()];

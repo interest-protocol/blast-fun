@@ -7,7 +7,7 @@ import { HOME_NEW_SPAN_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { homeLaneCoinOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import { liveCoinStats, newerStats, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import {
@@ -142,6 +142,31 @@ test("a cap and a move the server takes back leave the row, and the board's olde
   };
   assert.deepEqual([shown(lane, "24h"), shown(lane, "1h")], [["80.00", 400], ["80.00", 120]]);
   assert.deepEqual([shown(lost, "24h"), shown(lost, "1h")], [[null, null], [null, null]]);
+});
+
+test("a lane's cap and move are each as old as they say: neither passes for new, nor holds the other back", () => {
+  const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 9_000, bought: [], sold: [], committed: [] }, price_usd: "80", market_cap_usd: "80.00", change_24h_bps: 400, price_as_of_ms: NOW - 5_000 };
+  const shown = (over: Partial<HomeLaneStat>) => {
+    const { marketCapUsd, changeBps } = liveFigures(row as never, { stat: laneStat(stat({ m: "77.00", c: -2_500, w: { "24h": ["42.00", -2_500] }, ...over }))!, window: "24h", nowMs: NOW });
+    return [marketCapUsd, changeBps];
+  };
+  assert.deepEqual(shown({ mt: NOW - 10_000 }), ["80.00", -2_500], "the board's cap is newer, the move is not");
+  assert.deepEqual(shown({ ct: NOW - 10_000 }), ["77.00", 400]);
+  assert.deepEqual(shown({ mt: 0, ct: 0 }), ["80.00", 400], "nobody knows when");
+  assert.deepEqual(shown({ m: null, gone: true, mt: NOW - 10_000 }), ["80.00", -2_500], "nor does an older clear");
+  assert.deepEqual(shown({}), ["77.00", -2_500]);
+  assert.deepEqual([laneStat(stat())?.capUndated, laneStat(stat({ mt: NOW - 1 }))?.capUndated], [true, undefined]);
+  // What a later frame keeps, it keeps with its time.
+  const held = stat({ mt: NOW - 10_000, ct: NOW - 9_000 });
+  const { m, mt, c, ct } = mergeHomeLaneStat(held, stat({ k: 101, m: null, c: null }));
+  assert.deepEqual([m, mt, c, ct], [held.m, held.mt, held.c, held.ct]);
+  const fresh = mergeHomeLaneStat(held, stat({ k: 101 }));
+  assert.deepEqual([fresh.mt, fresh.ct], [undefined, undefined]);
+});
+
+test("a lane whose read can't sum the window says so, not $0", () => {
+  const volume = (w: HomeLaneStat["w"]) => liveFigures(laneRowOf(laneCoin(1, 0, { s: stat({ k: 0, w }) }), "24h")!, { window: "24h", nowMs: NOW }).volume;
+  assert.deepEqual([volume({ "24h": [null, null] }).usd, volume({ "24h": ["42.00", null] }).usd], [null, "42.00"]);
 });
 
 test("an unpriced tape tally is live activity for its own window until it expires", () => {

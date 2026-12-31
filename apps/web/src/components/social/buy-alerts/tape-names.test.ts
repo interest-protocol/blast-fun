@@ -5,7 +5,7 @@ import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-
 
 import {
   ANSWER_TTL_MS, WANT_TTL_MS, holdTapeName, expireTapeNames, forgetTapeNames,
-  learnTapeName, missTapeName, refuseTapeName, setTapeNamesEnabled, subscribeTapeNames,
+  learnListed, learnTapeName, missTapeName, refuseTapeName, setTapeNamesEnabled, subscribeTapeNames,
   subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName, wantsSellReturn,
 } from "./tape-names.ts";
 
@@ -415,4 +415,19 @@ test("a sale has a fill-specific return, even if its owner cannot be named", (t)
   assert.equal(wantsSellReturn(FILL), true);
   learnTapeName(FILL, { profile: null }, NOW + ANSWER_TTL_MS);
   assert.equal(tapeNamesNow().returns?.get(FILL), undefined, "a withdrawn result disappears even though the name did not change");
+});
+
+test("an answer that names nobody wins until one surely given later names somebody, whichever read brought it", (t) => {
+  naming(t);
+  // The list came at 21 s, but its clock runs behind, so it may have been said as early as 1 s.
+  learnTapeName("nx", profile("mooncat"), NOW + 19_000);
+  learnListed([{ id: "nx", named: false }], NOW + 1_000, NOW + 21_000);
+  assert.deepEqual([tapeNamesNow().trades.has("nx"), tapeNamesNow().nobody?.has("nx")], [false, true]);
+  learnTapeName("nx", profile("mooncat"), NOW + 20_000);
+  learnListed([{ id: "nx", named: true }], NOW + 21_000, NOW + 30_000);
+  assert.equal(tapeNamesNow().trades.has("nx"), false, "either may be from before it");
+  learnTapeName("nx", profile("mooncat"), NOW + 21_001);
+  assert.equal(tapeNamesNow().trades.get("nx")?.callsign, "mooncat");
+  learnTapeName("nx", null, NOW + 20_500, NOW + 22_500);
+  assert.equal(tapeNamesNow().trades.has("nx"), false, "the fill's own read too");
 });

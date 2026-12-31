@@ -130,7 +130,7 @@ export function TapeNames({ read: readName = loadTraderName }: Readonly<{
       if (!live) return;
       if (answer.outcome === "named") {
         failures = 0;
-        learnTapeName(next, answer.profile, saidAt);
+        learnTapeName(next, answer.profile, saidAt, Date.now());
         // One that lapsed on its way names nobody.
         expireTapeNames();
       } else if (answer.outcome === "refused") {

@@ -53,6 +53,7 @@ import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
+import { useSettledTrade } from "../use-last-trade.ts";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
 import { usePinnedFor } from "../use-pinned-for.ts";
@@ -151,6 +152,8 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, paid, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
   useAnnounceTickerHint(announcement);
 
+  const latest = useSettledTrade(trades.latestTrade);
+
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(() => initialListContent("home-desktop-pages", NO_PRESSES));
@@ -205,7 +208,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   );
   usePublishHeaderExtras({
     prices: priceStatus,
-    buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
+    buy: desktopBuyOf(tickerTrade(latest, tapeNames)),
     hint,
     pinnedFor,
     railKeys: keys.actions,

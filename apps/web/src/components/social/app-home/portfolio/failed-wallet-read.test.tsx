@@ -113,7 +113,7 @@ test("a first wallet read that failed comes back by itself", async (t) => {
   assert.equal(positions(), "unavailable");
   assert.equal(seen.portfolio?.coins, null, "the summary lists no coins, and that is no empty wallet");
   assert.equal(positionsWorth(seen.portfolio!), undefined, "never $0");
-  assert.equal(yourCoins(seen.portfolio!, false), undefined, "nor an invitation to buy a first coin");
+  assert.equal(yourCoins(seen.portfolio!, false)?.failed, true, "nor an invitation to buy a first coin");
   up = true;
   await pass(20);
   assert.deepEqual(positions(), new Set([COIN]));

@@ -14,10 +14,13 @@ const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
 const { usePhoneTicker } = await import("./use-phone-ticker.tsx");
+const { useSettledTrade } = await import("./use-last-trade.ts");
+const { tickerTrade } = await import("./phone-home-model.ts");
+const { desktopBuyOf } = await import("./desktop/desktop-home-model.ts");
 const { liveTradesQuery } = await import("./use-live-trades.ts");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
-const { ANSWER_TTL_MS, expireTapeNames, forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
+const { ANSWER_TTL_MS, expireTapeNames, forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesNow, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
 const { SocialAccountContext } = await import("../use-social-account.ts");
 
 // It took this process for a server, where a query sets no timer.
@@ -344,6 +347,33 @@ test("the list's settled dollars take the place of the ones a trade executed at"
   assert.doesNotMatch(line(), /\$32/);
 });
 
+test("both headers take the settled dollars of their own trade, also beside a sale in the same transaction", async (t) => {
+  const settled = { atoms: "6000000000", usd: "19.20", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 };
+  for (const [sell, buy] of [["95:1:0:0", "95:1:1:0"], ["95:1:1:0", "95:1:0:0"]] as const) {
+    await t.test(`the buy at ${buy}`, async (each) => {
+      let answer: (page: Response) => void = () => undefined;
+      const { line, lands, queries } = await homeLine(each, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+      const mine = event(buy, 0, MOONCAT, { quote: settled });
+      const latest = { id: buy, position: buy, side: "buy", usd: "32", amount: 10, pay: "SUI", atMs: NOW, coin: mine.coin, actor: ME, big: false, expiresAt: NOW + MINUTE } as unknown as NonNullable<Parameters<typeof useSettledTrade>[0]>;
+      let desktop: ReturnType<typeof desktopBuyOf> = null;
+      function Header() {
+        const trade = useSettledTrade(latest);
+        useEffect(() => { desktop = desktopBuyOf(tickerTrade(trade, tapeNamesNow())); });
+        return null;
+      }
+      const header = createRoot(document.createElement("div"));
+      each.after(() => act(async () => header.unmount()));
+      await act(async () => header.render(withQueryClient(queries, <Header />)));
+      await lands(0, { id: buy, position: buy, side: "buy", usd: "32", coin: mine.coin });
+      assert.match(`${line()} ${desktop!.amount}`, /\$32.* \$32/);
+      const rows = [mine, event(sell, 0, MOONCAT, { kind: "trade_sell" })];
+      await act(async () => answer(await list(...sell > buy ? rows.toReversed() : rows)()));
+      await waitFor(() => /bought.*\$19/.test(line()), "the settled amount");
+      assert.match(desktop!.amount, /^\$19/);
+    });
+  }
+});
+
 test("a name the line knows goes as soon as the list names nobody on that trade", async (t) => {
   let answer: (page: Response) => void = () => undefined;
   const { line, lands } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
@@ -355,6 +385,8 @@ test("a name the line knows goes as soon as the list names nobody on that trade"
   await waitFor(() => !/mooncat/.test(line()), "the name to go");
   await act(async () => learnTapeName("95:1:0:0", { callsign: "mooncat", avatarUrl: null }, Date.now() - 4_000));
   assert.doesNotMatch(line(), /mooncat/, "an older answer that comes late doesn't bring it back");
+  await act(async () => learnTapeName("95:1:0:0", { callsign: "mooncat", avatarUrl: null }, Date.now() + 1));
+  assert.match(line(), /mooncat/, "one surely given later does");
 });
 
 test("the live line's trader goes with the device's names, and once the read is too old to vouch for them", async (t) => {

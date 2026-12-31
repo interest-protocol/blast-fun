@@ -75,7 +75,10 @@ let renewing: string | null = null;
 let naming = false;
 /** One entry per trade read, `name: null` when nothing names its trader, or (`refused`) when nobody said. `atMs` is when the server said so, on this device's clock. */
 const looked = new Map<string, Readonly<{ name: TapeName | null; refused?: true; sellReturn?: SellReturn; atMs: number }>>();
-/** Trades the newest list named nobody on, with the time it said so. It stands over an older name in `looked`. */
+/**
+ * Trades an answer named nobody on, with the time this tab heard it. When the server said a thing is only known to within
+ * how old the answer may be, and a name is dated as old as it can be (`atMs`), so only one surely said since stands over this.
+ */
 const unnamed = new Map<string, number>();
 /** Trades the tape has shown and nothing can name, with the time each was asked about. */
 const wanted = new Map<string, Readonly<{ askedFor: number; withReturn: boolean }>>();
@@ -258,30 +261,35 @@ export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
 /**
  * What one trade's read answered: a profile names its trader, `null` says nothing does. Both are
  * remembered, so an unnamed fill is not asked about again while it is on screen. `atMs`: when the server
- * said it, so an answer that comes late never replaces a newer one.
+ * said it, at the earliest, so an answer that comes late never replaces a newer one. `heardAtMs`: when it came.
  */
-export function learnTapeName(tradeId: string, answer: TraderProfile | TradeTraderWithReturn | null, atMs: number = Date.now()): void {
+export function learnTapeName(tradeId: string, answer: TraderProfile | TradeTraderWithReturn | null, atMs: number = Date.now(), heardAtMs = atMs): void {
   const { profile, sellReturn } = answer && "profile" in answer ? answer : { profile: answer, sellReturn: undefined };
+  if (!profile) nameNobody(tradeId, heardAtMs);
   remember(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, sellReturn, atMs });
 }
 
 /**
- * Who a list of trades named, said at `atMs`. A trade it names nobody on loses a name this tab learnt before that, wherever
- * it shows, and an older answer that comes late can't bring it back.
+ * Who a list of trades named, said at `atMs` at the earliest and heard at `heardAtMs`. A trade it names nobody on loses its
+ * name wherever it shows, until an answer that was surely given later names somebody.
  */
-export function learnListed(trades: readonly Readonly<{ id: string; named: boolean }>[], atMs: number): void {
-  for (const [id, saidAt] of unnamed) if (atMs - saidAt >= ANSWER_TTL_MS) unnamed.delete(id);
+export function learnListed(trades: readonly Readonly<{ id: string; named: boolean }>[], atMs: number, heardAtMs = atMs): void {
   for (const { id, named } of trades) {
-    if ((unnamed.get(id) ?? 0) > atMs) continue;
-    if (named) unnamed.delete(id);
-    else unnamed.set(id, atMs);
+    if (!named) nameNobody(id, heardAtMs);
+    else if ((unnamed.get(id) ?? atMs) < atMs) unnamed.delete(id);
   }
   republish();
 }
 
+function nameNobody(tradeId: string, heardAtMs: number): void {
+  // Every name from before one that old has lapsed by now.
+  for (const [id, heardAt] of unnamed) if (heardAtMs - heardAt >= ANSWER_TTL_MS) unnamed.delete(id);
+  unnamed.set(tradeId, heardAtMs);
+}
+
 function remember(tradeId: string, answer: Parameters<(typeof looked)["set"]>[1]): void {
   dropWant(tradeId);
-  if ((looked.get(tradeId)?.atMs ?? 0) > answer.atMs) return;
+  if ((looked.get(tradeId)?.atMs ?? 0) > answer.atMs) return republish();
   looked.delete(tradeId);
   looked.set(tradeId, answer);
   while (looked.size > LOOKED_CAP) looked.delete(looked.keys().next().value!);
