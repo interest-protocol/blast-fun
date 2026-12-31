@@ -2852,7 +2852,7 @@ The phone wallet sheet's total, 24-hour move, and balances.
 
 [blocks/home/posts/FeedTrades.tsx](blocks/home/posts/FeedTrades.tsx) · examples [blocks/home/posts/FeedTrades.example.tsx](blocks/home/posts/FeedTrades.example.tsx) · `/dev/ui#blocks/home/posts/FeedTrades`
 
-Trades between two theses: a line each, and past the first few one line that opens the rest in place.
+Trades between two theses: a line each, and past the first few one line that opens the rest under it, so it stays where it was pressed.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2871,7 +2871,7 @@ The one-tap buy of the coin a thesis or a trade is about, after its Sell for a h
 | --- | --- | --- |
 | `post-buy-desktop` | A thesis's buy (desktop) | desktop |
 | `post-buy-phone` | A thesis's buy (phone) | phone |
-| `post-buy-busy` | A thesis's buy at work | both |
+| `post-buy-busy` | A thesis's buy at work | desktop |
 
 ### PostParts
 

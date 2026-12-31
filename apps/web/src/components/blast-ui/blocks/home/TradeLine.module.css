@@ -30,18 +30,25 @@
 @container (max-width: 11rem) {
   .cap { display: none; }
 }
-.who { position: relative; z-index: 1; flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink); font-weight: 600; text-decoration: none; text-overflow: ellipsis; }
-.who:hover { text-decoration: underline; }
+.who, .open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.who { position: relative; z-index: 1; font-weight: 600; }
+.who a, .open a { color: var(--ink); text-decoration: none; }
+.who a:hover { text-decoration: underline; }
+/* The line's box would cut the link's own ring. */
+.who a:focus-visible { outline: none; }
+.who:has(a:focus-visible) { outline: .125rem solid var(--focus-color, var(--ink)); border-radius: var(--rd-s); }
+/* A name is one line high, so a finger has the whole start of the row: the trader's picture and the room around it. */
+.face { position: relative; z-index: 1; display: flex; }
+.face::after { content: ""; position: absolute; inset: -.75rem -.25rem -.75rem -.75rem; }
 .did[data-side="buy"], .did[data-side="join"] { color: var(--up); }
 .did[data-side="sell"] { color: var(--down); }
 .about { color: var(--muted); }
 .age { margin-inline-start: auto; font-size: .75rem; }
 
-.open { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-decoration: none; text-overflow: ellipsis; }
-/* The coin's link covers the line. The trader's name and the buy stay above it. */
-.open::after { content: ""; position: absolute; inset: 0; }
-.open:focus-visible { outline: none; }
-.open:focus-visible::after { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; border-radius: var(--rd-m); }
+/* The coin's link covers the line. The trader and the buy stay above it. */
+.open a::after { content: ""; position: absolute; inset: 0; }
+.open a:focus-visible { outline: none; }
+.open a:focus-visible::after { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: -.125rem; border-radius: var(--rd-m); }
 :global([data-blast-ui]) .line :global(.k-tile.k-tile) { --k-s: 1rem; --k-r: .25rem; font-size: .625rem; }
 :global([data-blast-ui]) .feed .line :global(.k-tile.k-tile) { --k-s: 1.25rem; }
 

@@ -58,11 +58,12 @@ for (const frame of FRAMES) {
     const more = panel.getByRole("button", { name: "2 more trades" });
     await more.waitFor();
     const run = runs.first();
-    const top = (await run.boundingBox())!.y;
+    const top = (await run.boundingBox())!.y, pressed = (await more.boundingBox())!.y;
     await more.click();
     await eventually(async () => (await run.getByRole("listitem").count()) === 5, "every trade");
     assert.equal((await run.boundingBox())!.y, top);
     const fewer = panel.getByRole("button", { name: "Show fewer trades" });
+    assert.equal((await fewer.boundingBox())!.y, pressed, "the line stays under the finger");
     assert.equal(await fewer.getAttribute("aria-expanded"), "true");
     await fewer.click();
     await eventually(async () => (await run.getByRole("listitem").count()) === 3, "three again");
@@ -173,7 +174,7 @@ test("desktop: Your coins stand above the week's best traders, each with a Follo
 
 test("desktop: a server without the week's traders leaves no empty card", async (t) => {
   const home = await openHome(t, { frame: "desktop", autoTicker: false });
-  await home.page.route(/\/api\/social\/home\/traders\?window=7d/, (route) => route.fulfill({ status: 400, json: { error: { code: "invalid_request", message: "no" } } }));
+  await home.page.route(/\/api\/social\/home\/traders\/week/, (route) => route.fulfill({ status: 403, json: { error: { code: "read_forbidden", message: "no" } } }));
   await home.row("MOON").waitFor();
   await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Theses", exact: true }).click();

@@ -25,7 +25,7 @@ const signedOut = async () => null;
 /** Who made the most in the last seven days, of who shares it with this viewer, signed in or not. Null until it is known, or known no longer. */
 export function useWeekTraders(on: boolean) {
   const { getAccessToken = signedOut, sessionPending } = useSocialViewer();
-  const { data, dataUpdatedAt, isPending } = useQuery({
+  const { data, dataUpdatedAt, isFetched } = useQuery({
     queryKey: queryKeys.me.home.weekTraders(useViewerScope()),
     queryFn: async ({ signal }) => unwrapApiResult(await callSocialApi<WeekTraders>({ getAccessToken, signal }, WEEK_TRADERS_PATH, { method: "GET" }, weekTradersSchema)),
     enabled: on && !sessionPending,
@@ -37,5 +37,6 @@ export function useWeekTraders(on: boolean) {
   const endsAtMs = data ? dataUpdatedAt + SURE_MS : null;
   const clock = useBoundaryClock(endsAtMs, dataUpdatedAt);
   const ended = endsAtMs !== null && clock >= endsAtMs;
-  return isPending || ended ? null : data?.traders ?? [];
+  // Once a server without the list has said so, asking it again is no reason to draw the card.
+  return !isFetched || ended ? null : data?.traders ?? [];
 }

@@ -45,13 +45,15 @@ export function TradeLine({ trade: { side, who, amount, cap, age, coin, label },
   const picture = <Tile decorative size={who ? "xs" : feed ? "default" : "sm"} src={coin.logo} symbol={coin.symbol} toneKey={coin.toneKey} />;
   const about = <>
     {who && picture}
-    <IntentLink aria-label={label} className={styles.open} href={coin.href ?? "/"}><b dir="auto"><Ticker bare symbol={coin.symbol} /></b></IntentLink>
+    <b className={styles.open} dir="auto"><IntentLink aria-label={label} href={coin.href ?? "/"}><Ticker bare symbol={coin.symbol} /></IntentLink></b>
   </>;
   return <div className={clsx(styles.trade, feed ? styles.feed : styles.beside, fresh && "k-new")}>
-    {who ? <AvatarBall decorative name={who.name} size={feed ? "default" : "sm"} src={who.src} toneKey={who.toneKey} /> : picture}
+    {who ? <IntentLink aria-hidden="true" className={styles.face} href={who.href} tabIndex={-1}>
+      <AvatarBall decorative name={who.name} size={feed ? "default" : "sm"} src={who.src} toneKey={who.toneKey} />
+    </IntentLink> : picture}
     <span className={styles.said}>
       <span className={clsx(styles.line, styles.deed)}>
-        {who && <IntentLink className={styles.who} dir="auto" href={who.href}>{who.name}</IntentLink>}
+        {who && <span className={styles.who} dir="auto"><IntentLink href={who.href}>{who.name}</IntentLink></span>}
         <span aria-hidden="true" className={styles.did} data-side={side}>{who ? DID[side] : ALONE[side]}</span>
         {amount && <b aria-hidden="true" className="num">{amount}</b>}
       </span>
