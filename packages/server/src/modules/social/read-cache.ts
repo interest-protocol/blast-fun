@@ -20,6 +20,8 @@ export type ReadCache<T> = Readonly<{
 export type SharedPublicRead = (<T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number) => Promise<T>) & Readonly<{
   /** What is stored now, or null. It never loads and never holds up a load. */
   peek?: SharedPeek;
+  /** Store an answer its caller read anyway (epoch ms `readAtMs`), for whoever asks next. It never fails its caller. */
+  put?: <T>(key: string, value: T, ttlMs: number, readAtMs: number) => Promise<void>;
 }>;
 type SharedPeek = <T>(key: string) => Promise<T | null>;
 
