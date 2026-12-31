@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, withdrawAttempt } from "./withdraw-attempt.ts";
+import { clearWithdrawReceipt, duringWithdrawalBroadcast, endWithdrawal, readWithdrawReceipt, reloadAfterWithdrawal, rememberWithdrawDigest, saveWithdrawReceipt, sendOnce, withdrawAttempt } from "./withdraw-attempt.ts";
 
 test("account replacement waits for the send and its memory-only receipt", async () => {
   const submitted = Promise.withResolvers<void>();
@@ -38,7 +38,7 @@ test("a memory-only receipt remains recoverable on another route after switching
   const dom = new JSDOM("", { url: "https://blast.test/launch#review" });
   const returned = new JSDOM("", { url: "https://blast.test/portfolio", cookieJar: dom.cookieJar });
   for (const page of [dom, returned]) {
-    Object.defineProperty(page.window, "sessionStorage", { get() { throw new Error("Storage is disabled"); } });
+    for (const storage of ["localStorage", "sessionStorage"]) Object.defineProperty(page.window, storage, { get() { throw new Error("Storage is disabled"); } });
   }
   Object.assign(globalThis, { window: dom.window, document: dom.window.document });
   t.after(() => {
@@ -82,10 +82,9 @@ test("a receipt outlives a storage the trader clears, and names nobody in it", a
   await browser(t);
   const key = "viewer|wallet|sui|1|friend";
   rememberWithdrawDigest(withdrawAttempt(key, null), DIGEST);
-  const [name] = Object.keys(window.sessionStorage);
+  const [name] = Object.keys(window.localStorage);
   assert.match(name!, /^blast:pending-withdrawal:[0-9a-f]{64}$/);
-  assert.equal(window.localStorage.length, 0, "it is this tab's alone");
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   assert.equal(withdrawAttempt(key, null).digest, DIGEST);
   clearWithdrawReceipt(key);
 });
@@ -95,17 +94,17 @@ test("a receipt found again after a reload outlives a cleared storage too, and i
   await browser(t);
   const key = "viewer|wallet|sui|5|friend";
   rememberWithdrawDigest(withdrawAttempt(key, null), DIGEST);
-  const [name] = Object.keys(window.sessionStorage);
+  const [name] = Object.keys(window.localStorage);
   const path = "./withdraw-attempt.ts?reloaded";
   const page: typeof import("./withdraw-attempt.ts") = await import(path);
   const found = page.withdrawAttempt(key, null);
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   assert.deepEqual(page.withdrawAttempt(key, null), found);
   page.rememberWithdrawDigest(found, DIGEST);
-  assert.ok(window.sessionStorage.getItem(name!), "for the next reload");
+  assert.ok(window.localStorage.getItem(name!), "for the next reload");
   page.endWithdrawal(found, { status: "sent", digest: DIGEST, transfer: null });
   page.rememberWithdrawDigest(found, DIGEST);
-  assert.deepEqual([page.readWithdrawReceipt(key), window.sessionStorage.length], [null, 0], "a late answer does not bring back one that ended");
+  assert.deepEqual([page.readWithdrawReceipt(key), window.localStorage.length], [null, 0], "a late answer does not bring back one that ended");
   clearWithdrawReceipt(key);
 });
 
@@ -172,5 +171,93 @@ test("a look at a refused withdrawal never touches the one sent after it", async
   assert.deepEqual([look.requestId === next.requestId, look.digest], [false, DIGEST]);
   endWithdrawal(look, { status: "failed", message: "Not sent", digest: null, neverSent: true });
   assert.equal(withdrawAttempt(key, look).digest, newer, "the next press asks after the newer one");
+  clearWithdrawReceipt(key);
+});
+
+type Page = typeof import("./withdraw-attempt.ts");
+/** Another tab of the same browser: its own memory, the same storage and locks. */
+const newTab = (name: string): Promise<Page> => import(`./withdraw-attempt.ts?tab-${name}`);
+const SENT = { status: "sent", digest: DIGEST, transfer: null } as const;
+
+test("two tabs never send the same withdrawal beside each other: the second only asks after the first", async (t) => {
+  await browser(t);
+  const key = "viewer|wallet|usdc|1|friend";
+  const other = await newTab("beside");
+  const answer = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const first = withdrawAttempt(key, null);
+  const sending = sendOnce(first, async () => {
+    started.resolve();
+    await answer.promise;
+    rememberWithdrawDigest(first, DIGEST);
+    return "sent";
+  });
+  await started.promise;
+  const second = other.withdrawAttempt(key, null);
+  assert.equal(await other.sendOnce(second, async () => assert.fail("sent twice")), null, "still on its way");
+  assert.equal(await other.sendOnce(other.withdrawAttempt(`${key}2`, null), async () => "sent"), "sent", "another withdrawal goes ahead");
+  answer.resolve();
+  assert.equal(await sending, "sent");
+  assert.equal(await other.sendOnce(second, async () => second.digest), DIGEST, "a press that looked before the first was sent");
+  assert.equal(other.withdrawAttempt(key, null).digest, DIGEST, "and one that looks after it");
+  other.endWithdrawal(second, SENT);
+  assert.equal(await other.sendOnce(other.withdrawAttempt(key, second), async () => "sent"), "sent", "an equal one, once the first has ended");
+  clearWithdrawReceipt(key);
+});
+
+test("a send that throws lets go of the withdrawal for every tab", async (t) => {
+  await browser(t);
+  const key = "viewer|wallet|usdc|2|friend";
+  const other = await newTab("throws");
+  await assert.rejects(sendOnce(withdrawAttempt(key, null), () => Promise.reject(new Error("network"))), /network/);
+  assert.equal(await other.sendOnce(other.withdrawAttempt(key, null), async () => "sent"), "sent");
+});
+
+for (const [name, locks] of [["without locks", undefined], ["that refuses its locks", { request: () => Promise.reject(new DOMException("Denied", "SecurityError")) }]] as const) {
+  test(`a browser ${name} sends as before, and still once from one tab`, async (t) => {
+    await browser(t);
+    const own = Object.getOwnPropertyDescriptor(navigator, "locks");
+    Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
+    t.after(() => { if (own) Object.defineProperty(navigator, "locks", own); else Reflect.deleteProperty(navigator, "locks"); });
+    const key = `viewer|wallet|usdc|3|${name}`;
+    const answer = Promise.withResolvers<string>();
+    const sending = sendOnce(withdrawAttempt(key, null), () => answer.promise);
+    assert.equal(await sendOnce(withdrawAttempt(key, null), async () => "sent twice"), null);
+    answer.resolve("sent");
+    assert.equal(await sending, "sent");
+    await assert.rejects(sendOnce(withdrawAttempt(key, null), () => Promise.reject(new Error("network"))), /network/);
+  });
+}
+
+test("a tab that still asks after a withdrawal another tab has ended leaves that tab's newer one alone", async (t) => {
+  await browser(t);
+  const key = "viewer|wallet|usdc|4|friend";
+  const other = await newTab("newer");
+  const old = withdrawAttempt(key, null);
+  rememberWithdrawDigest(old, DIGEST);
+  const look = other.withdrawAttempt(key, null);
+  assert.equal(look.digest, DIGEST);
+  endWithdrawal(old, SENT);
+  rememberWithdrawDigest(withdrawAttempt(key, null), newer);
+  other.rememberWithdrawDigest(look, DIGEST);
+  other.endWithdrawal(look, SENT);
+  assert.deepEqual([withdrawAttempt(key, null).digest, other.withdrawAttempt(key, look).digest], [newer, newer]);
+  clearWithdrawReceipt(key);
+});
+
+// Sui takes the bytes of a withdrawal for two of its days at most. Without an end, a USDC one that never left would hold back every equal one.
+test("a receipt is let go three days after it was first kept, however often it was asked after", async (t) => {
+  await browser(t);
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const day = 24 * 60 * 60 * 1000;
+  const key = "viewer|wallet|usdc|5|friend";
+  const attempt = withdrawAttempt(key, null);
+  rememberWithdrawDigest(attempt, DIGEST);
+  t.mock.timers.tick(2 * day);
+  rememberWithdrawDigest(attempt, DIGEST);
+  t.mock.timers.tick(day);
+  assert.equal((await newTab("third-day")).withdrawAttempt(key, null).digest, DIGEST);
+  t.mock.timers.tick(1);
+  assert.equal((await newTab("later")).withdrawAttempt(key, null).digest, null);
   clearWithdrawReceipt(key);
 });

@@ -9,7 +9,7 @@ import { test, type TestContext } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { FRAMES, openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
+import { eventually, FRAMES, openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
 
 const FRIEND = `0x${"5c3e9a2c7e0b3d".padEnd(64, "9")}`;
 
@@ -126,6 +126,37 @@ test("desktop: a withdrawal the wallet approves after the drawer is closed sends
   await home.wallet.approve();
   await page.clock.runFor(5_000);
   assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).count(), 0);
+});
+
+test("desktop: a second tab does not send a withdrawal beside the first one, and can send it once that tab is closed", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const second = { ...home, page: await home.page.context().newPage() };
+  await second.page.goto(home.page.url(), { waitUntil: "domcontentloaded" });
+  for (const tab of [home, second]) {
+    await openWallet(tab, "desktop", "Withdraw");
+    await pick(tab.page, "desktop", "sui");
+    await drawer(tab.page).locator("#ws-wd-amt").fill("2");
+    await drawer(tab.page).locator("#ws-wd-to").fill(FRIEND);
+  }
+  await drawer(home.page).locator("#ws-wd-go").click();
+  await home.wallet.next();
+  const root = drawer(second.page);
+  await root.locator("#ws-wd-go").click();
+  await root.getByText("Your earlier withdrawal is still being sent, so nothing new was sent.").waitFor();
+  assert.equal(home.wallet.requests().length, 1);
+
+  await home.page.close();
+  await home.wallet.reject();
+  // The browser lets go of the closed tab's lock a moment later.
+  const held = () => second.page.evaluate(async () => (await navigator.locks.query()).held?.some(({ name }) => name?.startsWith("blast:pending-withdrawal:")));
+  await eventually(async () => !await held(), "the lock is let go");
+  // The button leaves a press alone that comes so soon after the last one: it takes that for a double tap.
+  await eventually(async () => {
+    await root.locator("#ws-wd-go").click({ force: true });
+    return home.wallet.requests().length > 1;
+  }, "the wallet is asked from the second tab");
+  await home.wallet.approve();
+  await root.locator(".ws-stt").filter({ hasText: "Sent" }).waitFor();
 });
 
 test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {

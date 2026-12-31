@@ -44,14 +44,17 @@ function recoveryValue(key: string): string | undefined {
   return document.cookie.split("; ").find((cookie) => cookie.startsWith(name))?.slice(name.length);
 }
 
-function receiptText({ requestId, digest, reservation }: Receipt): string {
-  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id] : [])].join(":");
+/** When it was first kept goes last, where an older page does not look. */
+function receiptText(key: string, { requestId, digest, reservation }: Receipt): string {
+  const [savedRequest, savedDigest, , , savedAt] = savedText(key)?.split(":") ?? [];
+  const since = savedRequest === requestId && savedDigest === digest && savedAt ? savedAt : Date.now();
+  return [requestId, digest, reservation?.sendByMs ?? "", reservation?.id ?? "", since].join(":");
 }
 
 function persistReceipts(): boolean {
   try {
     for (const key of unsaved) {
-      const value = receiptText(receipts.get(key)!);
+      const value = receiptText(key, receipts.get(key)!);
       document.cookie = `${recoveryName(key)}=${value}; Path=/; Secure; SameSite=Strict`;
       if (recoveryValue(key) !== value) return false;
     }
@@ -82,7 +85,8 @@ export function withdrawalSwitchBlock(): WithdrawalSwitchBlock | null {
 /** Keep the original request and digest for the same withdrawal after an account reload. */
 export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   receipts.set(key, receipt);
-  if (writeBrowserStorage("session", storageName(key), receiptText(receipt))) unsaved.delete(key);
+  // Every tab has to see it: another one would send the same withdrawal beside this one.
+  if (writeBrowserStorage("local", storageName(key), receiptText(key, receipt))) unsaved.delete(key);
   else {
     unsaved.add(key);
     // A refresh of the page must not lose it either.
@@ -91,23 +95,34 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   flushPendingReload();
 }
 
-/** What this page knows stays known until the withdrawal ends, also when the trader clears the browser's storage. */
+/**
+ * The browser's receipt comes first, because another tab may have ended the one this page knows and sent a newer one.
+ * What this page knows stays known until the withdrawal ends, also when the trader clears the browser's storage.
+ */
 export function readWithdrawReceipt(key: string): Receipt | null {
-  const known = receipts.get(key) ?? savedReceipt(key);
-  if (known) receipts.set(key, known);
-  return known;
+  const saved = unsaved.has(key) ? null : savedReceipt(key);
+  if (saved) receipts.set(key, saved);
+  return saved ?? receipts.get(key) ?? null;
 }
 
-function savedReceipt(key: string): Receipt | null {
-  // A page from before the names were hidden kept it under the key itself. A forced wallet change may have kept a recovery cookie instead.
-  let saved = readBrowserStorage("session", storageName(key)) ?? readBrowserStorage("session", prefix + key);
+/** A forced wallet change may have kept a recovery cookie. Pages from before every tab shared a receipt kept it in their tab, the oldest under the key itself. */
+function savedText(key: string): string | undefined {
+  let recovered: string | undefined;
   try {
-    saved = recoveryValue(key) ?? saved;
+    recovered = recoveryValue(key);
   } catch {
-    // The usual session-storage path still works when cookies cannot be read.
+    // The usual storage still works when cookies cannot be read.
   }
-  const [requestId, digest, sendBy, id] = saved?.split(":") ?? [];
+  return recovered ?? readBrowserStorage("local", storageName(key)) ?? readBrowserStorage("session", storageName(key)) ?? readBrowserStorage("session", prefix + key) ?? undefined;
+}
+
+/** A signed withdrawal can run for two of Sui's days at most. A receipt outlives its tab, and must not hold back an equal withdrawal for ever. */
+const KEPT_MS = 3 * 24 * 60 * 60 * 1000;
+
+function savedReceipt(key: string): Receipt | null {
+  const [requestId, digest, sendBy, id, savedAt] = savedText(key)?.split(":") ?? [];
   if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
+  if (savedAt && Date.now() - Number(savedAt) > KEPT_MS) return null;
   const sendByMs = Number(sendBy);
   return id && sendByMs > 0 ? { requestId, digest, reservation: { id, sendByMs } } : { requestId, digest };
 }
@@ -127,22 +142,44 @@ export function withdrawAttempt(key: string, last: WithdrawAttempt | null): With
   return last?.key === key && endOf(last) === null ? { ...last } : { key, requestId: crypto.randomUUID(), digest: null };
 }
 
-export const STILL_SENDING = "Your earlier withdrawal is still being sent, so nothing new was sent. If this stays, reload the page.";
+export const STILL_SENDING = "Your earlier withdrawal is still being sent, so nothing new was sent. If this stays, close other Blast tabs and reload this page.";
 /** The withdrawals on their way from this tab without a digest yet, whichever window sent them. */
 const sending = new Set<string>();
 
 /**
- * Runs `send`, or answers null without running it while the same withdrawal is still on its way: a closed window forgets
- * that one, and it would go out twice. An attempt with a digest sends nothing new, so it always runs.
+ * Runs `send`, or answers null without running it while the same withdrawal is still on its way, from this tab or another:
+ * a closed window forgets that one, another tab never knew it, and it would go out twice. An attempt with a digest sends
+ * nothing new, so it always runs.
  */
-export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: () => Promise<Result>): Promise<Result | null> {
-  if (digest !== null) return send();
+export async function sendOnce<Result>(attempt: WithdrawAttempt, send: () => Promise<Result>): Promise<Result | null> {
+  const { key } = attempt;
+  if (attempt.digest !== null) return send();
   if (sending.has(key)) return null;
   sending.add(key);
   try {
-    return await send();
+    return await inOneTab(storageName(key), () => {
+      // Another tab may have sent it since this press looked: then this one only asks after that.
+      Object.assign(attempt, readWithdrawReceipt(key));
+      return send();
+    });
   } finally {
     sending.delete(key);
+  }
+}
+
+/** Null while another tab holds `name`. The browser lets go of it when that tab closes or crashes. */
+async function inOneTab<Result>(name: string, run: () => Promise<Result>): Promise<Result | null> {
+  let begun = false;
+  const begin = () => {
+    begun = true;
+    return run();
+  };
+  try {
+    return await navigator.locks.request(name, { ifAvailable: true }, (lock) => lock ? begin() : null);
+  } catch (error) {
+    if (begun) throw error;
+    // This browser has no locks: the withdrawal goes ahead, as it did before.
+    return begin();
   }
 }
 
@@ -199,12 +236,13 @@ export const knownEnd = ({ requestId }: WithdrawAttempt, result: WithdrawResult)
 export function clearWithdrawReceipt(key: string): void {
   receipts.delete(key);
   unsaved.delete(key);
+  removeBrowserStorage("local", storageName(key));
   removeBrowserStorage("session", storageName(key));
   removeBrowserStorage("session", prefix + key);
   try {
     if (recoveryValue(key)) document.cookie = `${recoveryName(key)}=; Max-Age=0; Path=/; Secure; SameSite=Strict`;
   } catch {
-    // The usual session-storage path has no recovery cookie to clear.
+    // The usual storage has no recovery cookie to clear.
   }
   flushPendingReload();
 }

@@ -235,7 +235,7 @@ test("switching during a gasless withdrawal preserves its digest so the original
       },
     },
     location: { protocol: "https:", reload: () => { reloads += 1; } },
-    sessionStorage: {
+    localStorage: {
       getItem: (name: string) => stored.get(name) ?? null,
       setItem: (name: string, value: string) => {
         if (!storageReady) throw new Error("Storage unavailable");
@@ -547,8 +547,8 @@ test("an ambiguous sponsored execute keeps its digest, and a retry only settles 
 test("a page reloaded before the sponsor answers settles the withdrawal instead of sending it again", async (t) => {
   const key = "viewer|wallet|sui|reloaded";
   const stored = new Map<string, string>();
-  const sessionStorage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => { stored.set(name, value); }, removeItem: (name: string) => { stored.delete(name); } };
-  Object.defineProperty(globalThis, "window", { configurable: true, value: { sessionStorage } });
+  const localStorage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => { stored.set(name, value); }, removeItem: (name: string) => { stored.delete(name); } };
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage } });
   t.after(() => {
     clearWithdrawReceipt(key);
     Reflect.deleteProperty(globalThis, "window");
