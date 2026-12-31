@@ -58,7 +58,7 @@ async function under<T>(signals: readonly AbortSignal[], work: (signal: AbortSig
   if (signals.some(({ aborted }) => aborted)) end();
   for (const signal of signals) signal.addEventListener("abort", end, { once: true });
   const timer = ms === undefined ? undefined : setTimeout(end, ms);
-  return Promise.race([ended, work(over.signal)]).finally(() => {
+  return Promise.race([ended, Promise.resolve(over.signal).then(work)]).finally(() => {
     clearTimeout(timer);
     for (const signal of signals) signal.removeEventListener("abort", end);
   });
