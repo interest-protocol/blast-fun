@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { memo } from "react";
 
+import { ChevronIcon } from "../../../Icons.tsx";
 import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { usePress } from "../../../kit/MainAction.tsx";
@@ -11,6 +12,7 @@ import { Tile } from "../../../kit/Tile.tsx";
 import { TransactionForm, type TransactionFormProps } from "../../../kit/TransactionForm.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "../../../Skeleton.tsx";
 import { verifiedText } from "../../../verified-text.ts";
+import { HoldingLink, type OpenHolding } from "./HoldingLink.tsx";
 import styles from "./SellAllForm.module.css";
 
 /** One coin and what it brings. */
@@ -30,6 +32,9 @@ export type SellAllLine = Readonly<{
   /** Under it: its dollars, a price impact, or why it stays. Alone when it cannot be sold. */
   note: string | null;
   tone?: "warn" | "down";
+  /** Its page, where the trader finds out more: what it gets and its note then lead there, beside the tick. */
+  href?: string;
+  presaleId?: string | null;
 }>;
 
 export type SellAllFormProps = Readonly<{
@@ -42,11 +47,12 @@ export type SellAllFormProps = Readonly<{
   unknown?: Readonly<{ keys: readonly string[]; picked: boolean; onPick: (picked: boolean) => void }>;
   /** In the phone sheet, which has its own padding. */
   phone?: boolean;
+  onOpenCoin?: OpenHolding;
 }> & Pick<TransactionFormProps, "action" | "facts" | "waiting" | "error" | "notice" | "locked">;
 
 /** Every coin the trader could sell, ticked or not, over what they get for the ticked ones. */
-export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = false, facts, locked, ...form }: SellAllFormProps) {
-  const row = ({ key, ...line }: SellAllLine) => <Row {...line} id={key} key={key} locked={locked} onPick={onPick} />;
+export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = false, facts, locked, onOpenCoin, ...form }: SellAllFormProps) {
+  const row = ({ key, ...line }: SellAllLine) => <Row {...line} id={key} key={key} locked={locked} onOpenCoin={onOpenCoin} onPick={onPick} />;
   return (
     <div className={clsx(styles.page, phone && styles.phone)}>
       {loading ? <SkeletonRows className={styles.list} count={Math.min(sold.length + kept.length, 8)} label="Reading prices" rowClassName={styles.waiting}><CoinWait /></SkeletonRows> : (
@@ -74,11 +80,19 @@ function UnknownPick({ keys, picked, onPick, locked }: NonNullable<SellAllFormPr
   return <KitButton {...press} disabled={locked} size="xs" variant="text">{picked ? "Clear" : "Select"} {keys.length} with unknown value</KitButton>;
 }
 
-type RowProps = Readonly<{ id: string }> & Omit<SellAllLine, "key"> & Pick<SellAllFormProps, "locked" | "onPick">;
+type RowProps = Readonly<{ id: string }> & Omit<SellAllLine, "key"> & Pick<SellAllFormProps, "locked" | "onOpenCoin" | "onPick">;
 
 /** Prices come one by one, and a wallet can hold hundreds of coins: only the row whose words changed is drawn again. */
-const Row = memo(function Row({ id, locked, onPick, ...rest }: RowProps) {
-  const coin = <Coin line={{ ...rest, key: id }} />;
+const Row = memo(function Row({ id, locked, onOpenCoin, onPick, href, ...rest }: RowProps) {
+  const line = { ...rest, key: id };
+  // A link can't stand inside the tick's button.
+  if (href && rest.picked !== null) return (
+    <li className={styles.linked}>
+      <Checkbox checked={rest.picked} disabled={locked} look="row" onCheckedChange={(picked) => onPick(id, picked)}><span className={styles.coin}><CoinName line={line} /></span></Checkbox>
+      <HoldingLink className={styles.open} coin={line} href={href} onOpenCoin={onOpenCoin}><CoinGets line={line} opens /></HoldingLink>
+    </li>
+  );
+  const coin = <span className={styles.coin} data-kept={rest.picked ? undefined : ""}><CoinName line={line} /><CoinGets line={line} /></span>;
   return (
     <li>
       {rest.picked === null
@@ -88,18 +102,23 @@ const Row = memo(function Row({ id, locked, onPick, ...rest }: RowProps) {
   );
 });
 
-function Coin({ line }: Readonly<{ line: SellAllLine }>) {
-  const { symbol, name, logo, picked, gets, note, tone } = line;
+function CoinName({ line }: Readonly<{ line: SellAllLine }>) {
+  const { symbol, name, logo } = line;
   return (
-    <span className={styles.coin} data-kept={picked ? undefined : ""}>
+    <>
       <Tile decorative size="sm" src={logo} symbol={symbol} toneKey={line.key} />
       <span className={styles.name}><b>{symbol}{verifiedText(line) ? <> <VerifiedMark community={line.verifiedCommunity} /></> : null}</b>{name.toLowerCase() === symbol.toLowerCase() ? null : <span>{name}</span>}</span>
-      <span className={styles.gets}>
-        {picked === null ? <b>{note}</b> : <>
-          <b>{gets ?? <SkeletonText>0,000 SUI</SkeletonText>}</b>
-          <span data-tone={tone}>{note ?? (gets === null ? <SkeletonText>$000.00</SkeletonText> : null)}</span>
-        </>}
-      </span>
+    </>
+  );
+}
+
+function CoinGets({ line: { symbol, picked, gets, note, tone }, opens = false }: Readonly<{ line: SellAllLine; opens?: boolean }>) {
+  return (
+    <span className={styles.gets}>
+      {picked === null ? <b>{note}</b> : <>
+        <b>{gets ?? <SkeletonText>0,000 SUI</SkeletonText>}</b>
+        <span data-tone={tone}>{note ?? (gets === null ? <SkeletonText>$000.00</SkeletonText> : null)}{opens ? <><span className="vh">. Open {symbol}</span><ChevronIcon className={styles.chevron} strokeWidth={2} /></> : null}</span>
+      </>}
     </span>
   );
 }

@@ -21,7 +21,7 @@ const prefix = "blast:sent-trades:";
 /** Signed bytes run in the epoch they were made for or the next one, and an epoch is a day. */
 const KEPT_MS = 3 * 24 * 60 * 60_000;
 
-const kept = browserLists(isSentTrade);
+const kept = browserLists(isSentTrade, { prefix, item: (sent) => ({ ...sent, lastEpoch: undefined }) });
 /** The digests this page already follows. */
 const followed = new Set<string>();
 

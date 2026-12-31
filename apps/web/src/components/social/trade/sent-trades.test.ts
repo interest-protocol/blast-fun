@@ -60,3 +60,34 @@ test("the page of each curve coin knows of a lost one-tap trade, and is free aga
   clearSentTrade("0x7", trade);
   assert.deepEqual([open(), Object.keys(kept)], [[[], []], []]);
 });
+
+// Astra, 2026-12-31: with 650 characters left, a lost buy was forgotten by a reload, and Quick Buy sent a second one.
+test("a nearly full storage keeps a sent trade for the coin's forms, as live does, and drops what could end it sooner", async (t) => {
+  let room = Infinity;
+  const kept: Record<string, string> = browserStorage(t, { "blast:theme": "dark" }, (key, value) => size() - (key in kept ? key.length + kept[key]!.length : 0) + key.length + value.length > room);
+  const wallet = `0x${"7c".repeat(32)}`;
+  const trade = (letter: string, coin: string): SentTrade => ({ ...sent(letter), lastEpoch: "1345", coins: [{ side: "buy", coin, symbol: "MOON", amount: "1 SUI" }], objects: [{ id: `0x${"c0".repeat(32)}`, version: "912345678" }] });
+  const [first, second] = [trade("H", `0x${"a1".repeat(32)}::moon::MOON`), trade("J", `0x${"a2".repeat(32)}::moon::MOON`)];
+  const size = () => Object.entries(kept).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+  const live = (trades: readonly SentTrade[]) => {
+    const key = (coin: string) => `blast:open-trade:v1:${wallet}:${coin}`;
+    const record = ({ digest, sentAt, sponsored, coins, objects }: SentTrade) => ({ digest, sentAt, sponsored, coins, objects });
+    const open = ({ digest, sentAt }: SentTrade) => ({ digest, side: "buy", tapped: true, atMs: sentAt, untilMs: sentAt + 15 * 60_000 });
+    const lists: [string, unknown[]][] = [[`blast:sent-trades:${wallet}`, trades.map(record)], ...trades.map((one): [string, unknown[]] => [key(one.coins[0]!.coin), [open(one)]])];
+    return "blast:themedark".length + lists.reduce((sum, [name, list]) => sum + name.length + JSON.stringify(list).length, 0);
+  };
+  // A page loaded again knows only what the browser kept.
+  let loads = 0;
+  const reloaded = async ({ coins }: SentTrade) => {
+    const { couldRepeat } = await import(`../../launchpad/trade/open-trade.ts?reload=${loads += 1}`) as typeof import("../../launchpad/trade/open-trade.ts");
+    return couldRepeat({ coin: coins[0]!.coin, address: wallet }, "buy").map(({ digest, lastEpoch }) => [digest, lastEpoch]);
+  };
+
+  saveSentTrade(wallet, first);
+  assert.deepEqual(await reloaded(first), [[first.digest, "1345"]], "with room it keeps the end too");
+  room = live([first, second]);
+  saveSentTrade(wallet, second);
+  assert.deepEqual([await reloaded(first), await reloaded(second)], [[[first.digest, undefined]], [[second.digest, undefined]]]);
+  assert.equal((JSON.parse(kept[`blast:sent-trades:${wallet}`]!) as SentTrade[]).length, 2);
+  assert.ok(size() <= room);
+});

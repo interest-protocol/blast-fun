@@ -249,7 +249,12 @@ const LOOKS: readonly (readonly [what: string, record: "goes" | "stays", now: st
   ["the look gets no answer, however late", "stays", "pending", 9 * DAY, lost],
   // Astra, 2026-12-31: fifteen minutes were enough to forget a trade that could still go through.
   ["a day later Sui does not know it, in its last epoch", "stays", "pending", DAY, unknown],
-  ["a node past its last epoch does not know it", "goes", "gone", 5_000, epochOver],
+  ["a node past its last epoch does not know it", "goes", "gone", 15 * 60_000 + 1, epochOver],
+  // Astra, 2026-12-31: a node said a later epoch and a time before the trade was sent, and a second buy went out.
+  ["seconds later a node past its last epoch does not know it", "stays", "pending", 5_000, epochOver],
+  ["seconds later a node contradicts itself: a later epoch, at a time before it was sent", "stays", "pending", 5_000, unknownIn({ ...MAINNET, "x-sui-epoch": "1346", "x-sui-timestamp-ms": String(NOW - 60_000) })],
+  ["a day later a node past its last epoch does not know one the wallet pays for", "stays", "pending", DAY, epochOver, null, { sponsored: false }],
+  ["two days later a node past its last epoch does not know one the wallet pays for", "goes", "gone", 2 * DAY + 1, epochOver, null, { sponsored: false }],
   ["a node past its last epoch does not know another transaction", "stays", "pending", 9 * DAY, unknownIn({ ...MAINNET, "x-sui-epoch": "1346" }, OTHER_DIGEST)],
   ["a node that does not say its epoch does not know it", "stays", "pending", 9 * DAY, unknownIn(MAINNET)],
   // Astra, 2026-12-31: a node of another chain, in a later epoch, was believed.

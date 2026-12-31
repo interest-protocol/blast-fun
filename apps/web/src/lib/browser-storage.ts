@@ -36,11 +36,18 @@ export function removeBrowserStorage(scope: StorageScope, key: string): void {
   }
 }
 
-/** Lists kept in this browser, by key. While it refuses to store one, this page still knows it. */
-export function browserLists<Item>(isItem: (kept: unknown) => kept is Item): Readonly<{ keys(prefix: string): readonly string[]; read(key: string): readonly Item[]; write(key: string, items: readonly Item[]): void }> {
+/** Makes the stored lists small (`browserLists`), one for each kind that can be. */
+const shrinkers: (() => void)[] = [];
+
+/**
+ * Lists kept in this browser, by key. While it refuses to store one, this page still knows it. `small`: the keys of a
+ * kind of list whose items can do without a part, and an item without it. Once the storage is full, those parts go first.
+ */
+export function browserLists<Item>(isItem: (kept: unknown) => kept is Item, small?: Readonly<{ prefix: string; item: (item: Item) => Item }>): Readonly<{ keys(prefix: string): readonly string[]; read(key: string): readonly Item[]; write(key: string, items: readonly Item[]): void }> {
   const refused = new Map<string, readonly Item[]>();
-  return {
-    keys(prefix) {
+  const store = (key: string, items: readonly Item[]) => writeBrowserStorage("local", key, JSON.stringify(items));
+  const lists = {
+    keys(prefix: string): readonly string[] {
       const stored = () => {
         try {
           return Object.keys(browserStorage("local") ?? {});
@@ -50,7 +57,7 @@ export function browserLists<Item>(isItem: (kept: unknown) => kept is Item): Rea
       };
       return [...new Set([...stored(), ...refused.keys()])].filter((key) => key.startsWith(prefix));
     },
-    read(key) {
+    read(key: string): readonly Item[] {
       const here = refused.get(key);
       if (here) return here;
       try {
@@ -60,10 +67,16 @@ export function browserLists<Item>(isItem: (kept: unknown) => kept is Item): Rea
         return [];
       }
     },
-    write(key, items) {
+    write(key: string, items: readonly Item[]): void {
       refused.delete(key);
-      if (items.length === 0) removeBrowserStorage("local", key);
-      else if (!writeBrowserStorage("local", key, JSON.stringify(items))) refused.set(key, items);
+      if (items.length === 0) return removeBrowserStorage("local", key);
+      if (store(key, items)) return;
+      for (const shrink of shrinkers) shrink();
+      if (!store(key, small ? items.map(small.item) : items)) refused.set(key, items);
     },
   };
+  if (small) shrinkers.push(() => {
+    for (const key of lists.keys(small.prefix)) if (!refused.has(key)) store(key, lists.read(key).map(small.item));
+  });
+  return lists;
 }

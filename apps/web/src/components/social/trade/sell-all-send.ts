@@ -5,7 +5,7 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
-import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
+import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed, type SignedBatch } from "./batch-send.ts";
 import { boundsOf, sentTradeCheck } from "./sent-trade-check.ts";
 import { sentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
@@ -17,6 +17,9 @@ import { inTime, inTurn, NotSent, STEP_MS } from "./trade-turns.ts";
  */
 
 type Sale = Extract<BatchTrade, { kind: "sale" }>;
+
+/** Why a coin stays: what the server says, or an earlier sale of it that may still go through. */
+export type KeptReason = TradeBatchReason | "open_sale";
 
 /** A coin to sell, and the least the trader saw it bring. */
 type SaleCoin = Readonly<{ coinType: string; symbol: string; atoms: string; minOut: bigint; launchId?: string }>;
@@ -52,7 +55,7 @@ export type SellAllEnd = Readonly<{
   /** The last transaction that landed. */
   digest: string | null;
   /** Why each coin that was left out stayed. */
-  kept: ReadonlyMap<string, TradeBatchReason>;
+  kept: ReadonlyMap<string, KeptReason>;
   stopped: SaleStop | null;
 }>;
 
@@ -62,20 +65,28 @@ export type SaleStop =
   | Readonly<{ kind: "unsettled"; coins: readonly string[]; digest: string; check: () => Promise<TradeLook> }>;
 
 /**
- * How long a sale Sui does not show holds up every other of its coins. After that one may go that uses up the same
+ * How long a sale Sui does not show keeps its coins out of the next one. After that one may go that uses up the same
  * coin object, because Sui runs only one of the two (`canBothLand`).
  */
 const HELD_UP_MS = 3 * 60_000;
 /** After this many transactions that failed on Sui the trader decides. Each names its coin, which then stays. */
 const FAILURES_MAX = 3;
 const NOT_STARTED = "The sale could not start. Check your connection and try again.";
-const STILL_GOING = "Your last sale is still going through. Try again in a minute.";
 
 class SaleStopped extends Error {
   readonly why: SaleStop;
   constructor(why: SaleStop) {
     super("The sale stopped.");
     this.why = why;
+  }
+}
+
+/** Coins of this transaction that an earlier sale may sell too: it goes without them. */
+class SellsTwice extends Error {
+  readonly coins: readonly SaleCoin[];
+  constructor(coins: readonly SaleCoin[]) {
+    super("An earlier sale of these coins may still go through.");
+    this.coins = coins;
   }
 }
 
@@ -89,7 +100,7 @@ function stopOf(error: unknown): SaleStop {
 /** Sells the coins; it never throws, and says what sold, what stayed and why it stopped. */
 export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllInput): Promise<SellAllEnd> {
   const sold: string[] = [];
-  const kept = new Map<string, TradeBatchReason>();
+  const kept = new Map<string, KeptReason>();
   let received = 0n;
   let digest: string | null = null;
   let stopped: SaleStop | null = null;
@@ -124,32 +135,59 @@ export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllI
   return { sold, received, digest, kept, stopped };
 }
 
-type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, TradeBatchReason>; signer: BatchSigner; step: Pick<SellAllStep, "sale" | "asks" | "sold" | "walletPays"> }>;
+/** `next`: the coins that wait. */
+type SoldOnce = Readonly<{
+  next: readonly SaleCoin[];
+  landed: Readonly<{ transaction: Landed; coins: readonly string[] }> | null;
+  failed: Readonly<{ stop: SaleStopped; transaction: Landed | null }> | null;
+  payer: "blast" | "wallet" | null;
+}>;
+type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, KeptReason>; signer: BatchSigner; step: Pick<SellAllStep, "sale" | "asks" | "sold" | "walletPays"> }>;
 
 /**
  * One transaction, from its prices to its end, and the coins that wait for the next one. A coin that stays goes into
  * `kept`. `failed`: Sui sold nothing. When it named the coin, the others go without that one; else none waits.
  */
-async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, kept, signer, step }: OneSale) {
+async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, kept, signer, step }: OneSale): Promise<SoldOnce> {
   const asked = new Map(coins.slice(0, TRADE_BATCH_MAX).map((coin) => [normalizeStructTag(coin.coinType), coin]));
   const rest = coins.slice(TRADE_BATCH_MAX);
   const own = (type: string) => asked.get(type)!;
   input.onStep?.({ phase: "preparing", more: rest.length > 0, ...step });
   const open = await openSales(deps, signer.address, asked);
-  if (open.some(({ sentAt }) => Date.now() - sentAt < HELD_UP_MS)) throw stoppedBy(STILL_GOING, "execution_unconfirmed");
+  const leaveOut = (held: readonly SaleCoin[]) => {
+    for (const coin of held) {
+      kept.set(coin.coinType, "open_sale");
+      asked.delete(normalizeStructTag(coin.coinType));
+    }
+  };
+  leaveOut(open.filter(({ sentAt }) => Date.now() - sentAt < HELD_UP_MS).flatMap((sent) => soldBy(sent, asked)));
+  if (asked.size === 0) return { next: rest, landed: null, failed: null, payer: null };
   const build = await askForBatch(deps, [...asked].map(([type, coin]) => askOf(input, type, coin)), signer.address);
   for (const { coin_type, reason } of build.left_out) kept.set(own(coin_type).coinType, reason);
   const next = [...build.later.map(own), ...rest];
-  if (next.length >= coins.length) throw stoppedBy(publicErrorCopy("service_unavailable"), "service_unavailable");
+  if (next.length >= asked.size + rest.length) throw stoppedBy(publicErrorCopy("service_unavailable"), "service_unavailable");
   const { transaction, trades } = build;
   if (transaction === null) return { next, landed: null, failed: null, payer: null };
   const { payer } = transaction;
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet" };
-  const batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), "Sell all");
   const selling = new Map(trades.map(({ coin_type }) => [normalizeStructTag(coin_type), own(coin_type)]));
-  const twice = await soldTwice(deps, signer.address, open, selling, batch.bytes);
-  if (twice) throw stoppedBy(`Your last sale of ${twice.symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");
+  const check = async (bytes: Uint8Array) => {
+    const twice = await soldTwice(deps, signer.address, open, selling, bytes);
+    if (twice.length > 0) throw new SellsTwice(twice);
+  };
+  let batch: SignedBatch;
+  try {
+    batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), { action: "Sell all", check });
+  } catch (error) {
+    if (!(error instanceof SellsTwice)) throw error;
+    // Nothing was asked of the trader yet: the others go in a transaction of their own.
+    leaveOut(error.coins);
+    return sellOnce(deps, input, { coins: [...asked.values(), ...rest].filter(({ coinType }) => !kept.has(coinType)), kept, signer, step });
+  }
+  // A wallet can take its time to sign.
+  const [twice] = await soldTwice(deps, signer.address, open, selling, batch.bytes);
+  if (twice) throw stoppedBy(`Your last sale of ${twice.symbol} may still go through. Nothing was sent. Try again.`, "execution_unconfirmed");
   input.onStep?.({ phase: "selling", ...now });
   const sells = trades.map((trade) => own(trade.coin_type));
   const types = sells.map(({ coinType }) => coinType);
@@ -182,18 +220,22 @@ async function openSales(deps: BatchDependencies, wallet: string, asked: Readonl
   return ends.flatMap(({ sent, now }) => now === "pending" ? [sent] : []);
 }
 
+/** The coins of `selling` that a trade sold. */
+const soldBy = ({ coins }: SentTrade, selling: ReadonlyMap<string, SaleCoin>): readonly SaleCoin[] =>
+  coins.flatMap(({ side, coin }) => side === "sell" ? selling.get(normalizeStructTag(coin)) ?? [] : []);
+
 /**
- * The first coin of `selling` that an earlier sale may sell too. A wallet can take its time to sign, so what was open
- * is looked up again. One that went through meanwhile counts: this sale would be the second.
+ * The coins of `selling` that an earlier sale may sell too. What was open is looked up again: one that went through
+ * meanwhile counts, because this sale would be the second.
  */
-async function soldTwice(deps: BatchDependencies, wallet: string, open: readonly SentTrade[], selling: ReadonlyMap<string, SaleCoin>, bytes: Uint8Array): Promise<SaleCoin | undefined> {
+async function soldTwice(deps: BatchDependencies, wallet: string, open: readonly SentTrade[], selling: ReadonlyMap<string, SaleCoin>, bytes: Uint8Array): Promise<readonly SaleCoin[]> {
   const found = await Promise.all(open.map(async (sent) => {
-    const coin = sent.coins.map(({ side, coin: type }) => side === "sell" ? selling.get(normalizeStructTag(type)) : undefined).find((one) => one !== undefined);
-    if (!coin) return undefined;
+    const coins = soldBy(sent, selling);
+    if (coins.length === 0) return [];
     const now = await sentTradeCheck(deps.client(), wallet, sent, deps.moved)();
-    return (now === "pending" || now === "confirmed") && await canBothLand(deps, sent, bytes) ? coin : undefined;
+    return (now === "pending" || now === "confirmed") && await canBothLand(deps, sent, bytes) ? coins : [];
   }));
-  return found.find((coin) => coin !== undefined);
+  return found.flat();
 }
 
 /**

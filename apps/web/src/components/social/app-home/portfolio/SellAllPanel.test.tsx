@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
+
 import type { TradeRouteAnswer, TradeRouteRequest } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
-import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { batchWorld, RAN_WELL } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
@@ -26,6 +28,7 @@ const { priceQuery } = await import("../../prices/price-client.ts");
 const { useQuoteUsdState } = await import("../../prices/use-quote-usd.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
 const { toast } = await import("sonner");
+const { saveSentTrade } = await import("../../trade/sent-trades.ts");
 
 // The query code was loaded before the test's page, and sets no repeat on a server.
 environmentManager.setIsServer(() => false);
@@ -623,4 +626,26 @@ test("a sale under way: its page says how many are sold, and a message takes ove
   await show("list");
   await show("none");
   assert.deepEqual(messages(), [], "the sale has ended");
+});
+
+// Fails if a Sell all that meets a sale still open stops as a whole, or leaves a coin out without a way to its own form.
+test("a coin whose last sale may still go through stays, says so and leads to its page, and the others are sold", async (t) => {
+  const { container, world, pass, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const wallet = normalizeSuiAddress(WALLET);
+  saveSentTrade(wallet, { digest: "8".repeat(44), sentAt: Date.now(), sponsored: true, coins: [{ side: "sell", coin: coin(1).coinType, symbol: "C1", amount: "100%" }], objects: [] });
+  world.outcome = (digest) => digest === "8".repeat(44) ? null : RAN_WELL;
+  await show("list");
+  const links = () => [...container.querySelectorAll("a")].map((link) => [link.getAttribute("href"), link.textContent]);
+  assert.deepEqual(links(), []);
+  const button = (words: string) => [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes(words))!;
+  await act(async () => button("Sell 2 coins").click());
+  await pass(5_000);
+  assert.deepEqual([world.requests, world.sent.length], [[[normalizeStructTag(coin(2).coinType)]], 1]);
+  assert.deepEqual(links(), [["/coin/0xa1%3A%3Acoin%3A%3AC1", "39 USDCSale still open. Open C1"]]);
+  // It can be ticked again: the trader need not close the list once that sale is over.
+  const box = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')].find(({ textContent }) => textContent?.includes("C1"))!;
+  assert.equal(box().getAttribute("aria-checked"), "false");
+  await act(async () => box().click());
+  assert.deepEqual([box().getAttribute("aria-checked"), links()], ["true", []]);
 });

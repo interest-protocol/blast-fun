@@ -4,9 +4,8 @@ import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
-import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SellAllFor } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
-import { SellAllForm, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
+import { SellAllForm, type SellAllFormProps, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
@@ -17,7 +16,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useCaptureViewerScope } from "../../SignInGate";
-import { sellAllCoins, type SaleStop } from "../../trade/sell-all-send.ts";
+import { sellAllCoins, type KeptReason, type SaleStop } from "../../trade/sell-all-send.ts";
 import { impactText, impactTone } from "../../trades/trade-quote-view.ts";
 import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
@@ -36,7 +35,7 @@ export type SellAllPanelProps = Readonly<{
   /** The sale under way in this wallet. */
   running: ManySale | null;
   onBack: () => void;
-}>;
+}> & Pick<SellAllFormProps, "onOpenCoin">;
 
 export function SellAllPanel(props: SellAllPanelProps) {
   return <WithCurves>{(curves) => <Panel {...props} curves={curves} />}</WithCurves>;
@@ -81,7 +80,7 @@ function useOrderIsLate(): boolean {
 /** What the trader set, and what the last sale left behind. */
 type Choices = Readonly<{
   picks: ReadonlyMap<string, boolean>;
-  refused: ReadonlyMap<string, TradeBatchReason>;
+  refused: ReadonlyMap<string, KeptReason>;
   stopped: SaleStop | null;
   /** They have ticked, unticked or pressed Sell since the page opened. A coin a sale keeps gives up its tick, not this. */
   chose: boolean;
@@ -144,7 +143,7 @@ function useChanges(value: string): number {
   return seen.times;
 }
 
-function Panel({ source, payout, live, phone, running, curves, onBack }: SellAllPanelProps & Readonly<{ curves: CurveChain | null }>) {
+function Panel({ source, payout, live, phone, running, curves, onBack, onOpenCoin }: SellAllPanelProps & Readonly<{ curves: CurveChain | null }>) {
   const kit = useTradeKit();
   const queue = usePortfolioSales();
   const captureViewer = useCaptureViewerScope();
@@ -201,7 +200,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
       }}
       facts={factsOf(picks, waiting, figures, running?.step?.walletPays)} waiting={waiting}
       {...stoppedWords(choices.stopped)}
-      kept={places.kept.map(line)} loading={!ordered} locked={running !== null} phone={phone} sold={places.sold.map(line)}
+      kept={places.kept.map(line)} loading={!ordered} locked={running !== null} onOpenCoin={onOpenCoin} phone={phone} sold={places.sold.map(line)}
       unknown={{ keys: unknownKeys, picked: unknown.every(({ picked }) => picked), onPick: (picked) => pick(unknownKeys, picked) }}
       onPick={(key, picked) => pick([key], picked)} />
   );
@@ -241,13 +240,13 @@ function figuresOf({ payout, payoutUsd, hidden }: Readonly<{ payout: QuickPay; p
   };
 }
 
-function lineOf({ coin, picked, estimate, note }: SellAllRow, { coins, usd }: Figures): SellAllLine {
+function lineOf({ coin, picked, estimate, note, href }: SellAllRow, { coins, usd }: Figures): SellAllLine {
   const priced = estimate?.status === "priced" ? estimate : null;
   const impact = priced?.impactBps ?? 0;
   const ofItsValue = priced !== null && impact === lossBps(priced.share);
   const tone = impactTone(impact);
   const worth = priced && usd(priced.out);
-  const line = { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo: coin.icon, verified: coin.verified, verifiedCommunity: coin.verifiedCommunity, picked, gets: priced && coins(priced.out) };
+  const line = { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo: coin.icon, verified: coin.verified, verifiedCommunity: coin.verifiedCommunity, picked, gets: priced && coins(priced.out), href, presaleId: coin.presaleId };
   if (note) return { ...line, note };
   if (tone !== "plain") return { ...line, note: `−${impactText(impact)} ${ofItsValue ? "of its value" : "price impact"}`, tone };
   return { ...line, note: worth === null ? null : sheetDollars(worth) };

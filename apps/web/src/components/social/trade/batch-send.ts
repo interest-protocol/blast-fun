@@ -157,10 +157,18 @@ function checkAge({ expires_at_ms }: BatchTransaction): void {
   if (Date.now() >= expires_at_ms) throw stopped("That took too long, so the prices are old. Nothing was sent. Try again.", "expired");
 }
 
-/** Has the wallet sign the batch. `asking` runs right before its window opens; `action` names it while the trader's own delay counts down. */
-export async function signBatch(deps: BatchDependencies, signer: BatchSigner, build: TradeBatchBuild & Readonly<{ transaction: BatchTransaction }>, asking: () => void, action = "Trade"): Promise<SignedBatch> {
+type SignSteps = Readonly<{
+  /** Names it while the trader's own delay counts down. */
+  action?: string;
+  /** Looks at what will be signed, before anyone is asked for anything. It throws to stop it. */
+  check?: (bytes: Uint8Array) => Promise<void>;
+}>;
+
+/** Has the wallet sign the batch. `asking` runs right before its window opens. */
+export async function signBatch(deps: BatchDependencies, signer: BatchSigner, build: TradeBatchBuild & Readonly<{ transaction: BatchTransaction }>, asking: () => void, { action = "Trade", check }: SignSteps = {}): Promise<SignedBatch> {
   const { transaction, trades } = build;
   const bytes = await bytesToSign(deps, transaction, signer);
+  await check?.(bytes);
   const goes = beforeTransaction(action, deps.api.signal);
   // Only a countdown that was on screen makes it wait for an answer.
   if (!await goes) throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled", typeof goes !== "boolean");

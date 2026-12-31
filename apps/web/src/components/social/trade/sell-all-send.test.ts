@@ -103,9 +103,9 @@ test("a sale that keeps failing on Sui stops at the third time, and names the co
   assert.match(end.stopped.message, /You still have your coins/);
 });
 
-test("a sale Sui does not show yet blocks the next one for three minutes, and only one of the two can land", async (t) => {
+test("the coins of a sale Sui does not show yet stay out of the next one for three minutes, and only one of the two can land", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  const { address, world, sell } = seller("0xd6");
+  const { address, world, input, steps, sell } = seller("0xd6");
   world.outcome = () => null;
   const selling = sell();
   await pass(t.mock.timers, 50_000);
@@ -114,22 +114,29 @@ test("a sale Sui does not show yet blocks the next one for three minutes, and on
   assert.deepEqual([stopped.coins, sold], [[MOON, NOVA, KITE], []], "nobody says it sold");
   assert.deepEqual(sentTrades(address).map(({ sellAll }) => sellAll), [true], "a reload knows it was a Sell all");
 
-  assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
-  assert.equal(world.requests.length, 1, "a second press asks for nothing while the first may land");
+  const all = new Map([MOON, NOVA, KITE].map((coin) => [coin, "open_sale"]));
+  const again = await sell();
+  assert.deepEqual([again.kept, again.sold, again.stopped, world.requests.length], [all, [], null, 1], "a second press asks for nothing while the first may land");
 
   world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
+  steps.length = 0;
+  const other = { coinType: fixtureCoinType("FOG"), symbol: "FOG", atoms: "7", minOut: 30n };
+  const withOther = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: [...input.coins, other] });
+  assert.deepEqual([withOther.kept, withOther.sold, withOther.stopped, world.requests[1]], [all, [other.coinType], null, [other.coinType]], "a coin it does not hold sells");
+  assert.deepEqual(steps.map(({ phase, sale }) => `${phase} ${sale}`), ["preparing 1", "signing 1", "selling 1"]);
+
   t.mock.timers.tick(2 * 60_000);
-  assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
+  assert.deepEqual((await sell()).kept, all);
 
   t.mock.timers.tick(60_000);
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
-  assert.equal(world.spends.length, 2);
-  assert.deepEqual(world.spends[1], world.spends[0], "both take the same coin at the same version, so Sui runs one of them");
+  assert.equal(world.spends.length, 3);
+  assert.deepEqual(world.spends[2], world.spends[0], "both take the same coin at the same version, so Sui runs one of them");
 });
 
-test("a second sale that uses none of the first one's coins is not sent while the first may land", async (t) => {
+test("a coin whose last sale may land beside this one stays, and the others go without it", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  const { address, world, input, sell } = seller("0xe2");
+  const { address, world, input, steps, sell } = seller("0xe2");
   world.outcome = () => null;
   const first = sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(0, 1) });
   await pass(t.mock.timers, 50_000);
@@ -138,22 +145,41 @@ test("a second sale that uses none of the first one's coins is not sent while th
   // More of it came in: the server takes that coin object, so Sui would run both.
   const received = { ...BATCH_COIN, objectId: normalizeSuiAddress("0xc1") };
   const sameCoin = world.answer;
-  world.answer = (build) => ({ ...build, transaction: { ...build.transaction, transaction_bytes: toBase64(batchBytes(address, build.trades.length, 9, received)) } });
+  const otherCoin = (build: TradeBatchBuild) => ({ ...build, transaction: { ...build.transaction, transaction_bytes: toBase64(batchBytes(address, build.trades.length, 9, received)) } });
   world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
-  t.mock.timers.tick(3 * 60_000);
-  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON may still go through/);
-  const otherCoin = world.answer;
+  const without = async (minutes: number, why: string) => {
+    t.mock.timers.tick(minutes * 60_000);
+    world.requests.length = steps.length = 0;
+    const signed = world.signed.length;
+    const end = await sell();
+    assert.deepEqual([end.kept, end.sold, end.stopped], [new Map([[MOON, "open_sale"]]), [NOVA, KITE], null], why);
+    assert.deepEqual([world.requests, world.signed.length - signed], [[[MOON, NOVA, KITE], [NOVA, KITE]], 1], "the wallet is asked once, for the coins that go");
+    assert.deepEqual(new Set(steps.map(({ sale }) => sale)), new Set([1]));
+  };
+  world.answer = otherCoin;
+  await without(3, "three minutes later");
   Object.assign(world, { answer: sameCoin, immutable: true });
-  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON/, "an object nobody uses up proves nothing");
+  await without(0, "an object nobody uses up proves nothing");
   Object.assign(world, { answer: otherCoin, immutable: false });
-  assert.equal(world.sent.length, 1);
-  assert.deepEqual((await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(1) })).sold, [NOVA, KITE], "coins it does not hold can go");
+  // Astra, 2026-12-31: live forgets the first sale after fifteen minutes, and a Sell all that only says no is stuck.
+  await without(13, "sixteen minutes later");
 
-  // The first one goes through while the wallet still asks about the second.
-  world.sign = async () => { world.outcome = () => RAN_WELL; };
+  const alone = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(0, 1) });
+  assert.deepEqual([alone.kept, alone.sold, alone.stopped], [new Map([[MOON, "open_sale"]]), [], null]);
+});
+
+test("an earlier sale that turns out to land beside this one while the wallet asks stops it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { world, sell } = seller("0xe5");
+  world.outcome = () => null;
+  const first = sell();
+  await pass(t.mock.timers, 50_000);
+  assert.equal((await first).stopped?.kind, "unsettled");
+  t.mock.timers.tick(3 * 60_000);
+  world.sign = async () => { world.immutable = true; };
   const before = world.sent.length;
-  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON/);
-  assert.equal(world.sent.length, before, "the second is not sent on top of it");
+  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON may still go through\. Nothing was sent/);
+  assert.equal(world.sent.length, before);
 });
 
 test("a sale that fails for good while the wallet still asks holds up nothing", async (t) => {

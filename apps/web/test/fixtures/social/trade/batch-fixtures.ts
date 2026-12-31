@@ -183,11 +183,11 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
 const quoteOf = ({ trade }: BatchAsk) => trade.kind === "sale" ? trade.coin_type : trade.quote_id ?? "";
 
 /** The browser's storage, as another page left it. */
-export function browserStorage(t: TestContext, left: Record<string, string> = {}) {
+export function browserStorage(t: TestContext, left: Record<string, string> = {}, full: (key: string, value: string) => boolean = () => false) {
   const kept: Record<string, string> = { ...left };
   Object.defineProperties(kept, {
     getItem: { value: (key: string) => kept[key] ?? null },
-    setItem: { value: (key: string, value: string) => { kept[key] = value; } },
+    setItem: { value: (key: string, value: string) => { if (full(key, value)) throw new Error("QuotaExceededError"); kept[key] = value; } },
     removeItem: { value: (key: string) => { delete kept[key]; } },
   });
   const before = globalThis.window;
