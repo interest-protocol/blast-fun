@@ -132,6 +132,37 @@ test("a press on Withdraw sends nothing when the amount or address changed befor
   assert.equal(press.aborted, true, "a closed sheet sends nothing more");
 });
 
+test("a coin Sui has no decimals for is withdrawn as a whole, and Try again asks Sui once more", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  let status = "14";
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { headers: { "content-type": "application/grpc-web+proto", "grpc-status": status, "grpc-message": "no" } }));
+  const coin = { ...FIXTURE_COINS[2]!, decimals: 0, metadataAvailable: false };
+  const sent: unknown[] = [];
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async ({ atoms }) => { sent.push(atoms); return false; };
+  await act(async () => root.render(<CoinSheet inline first={{ kind: "wd", key: coin.key }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: [...FIXTURE_COINS.filter(({ key }) => key !== coin.key), coin] }} />));
+  const button = (text: string) => [...container.querySelectorAll("button")].find((each) => each.textContent === text);
+  await act(async () => {
+    const to = container.querySelector<HTMLInputElement>('input[aria-describedby$="-msg"]')!;
+    setInputValue(to, `0x${"a3".repeat(32)}`);
+    to.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await waitFor(() => button("KSTL’s details didn’t load. Try again"), "the way to try again", 5_000);
+  assert.equal(container.querySelector('input[inputmode="decimal"]'), null, "no amount to type");
+  status = "5";
+  await act(async () => button("KSTL’s details didn’t load. Try again")!.click());
+  await waitFor(() => button("Withdraw all KSTL"), "Sui's answer");
+  assert.match(container.textContent, /All of it.*Exact amount unknown/);
+  await act(async () => button("Withdraw all KSTL")!.click());
+  assert.deepEqual(sent, [coin.atoms]);
+});
+
 // Astra, 2026-12-31: Back slides the form away first, and a withdrawal could still leave from it meanwhile.
 test("Back ends the press as it starts, before the form has slid away", async (t) => {
   const container = document.createElement("div");

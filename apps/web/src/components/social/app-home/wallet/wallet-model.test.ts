@@ -18,6 +18,7 @@ const AUG = coin({ key: "p1", coinType: "0x1::aug::AUG", symbol: "AUG", name: "A
 const form = (over: Partial<WithdrawInput>) => withdrawForm({ coin: SUI, fee: "sponsored", own: OWN, amount: "", to: "", lookup: null, count: 0, sending: false, failure: null, ...over }, {
   focus: (field) => pressed.push(field),
   retryName: () => pressed.push("name"),
+  retryDetails: () => pressed.push("details"),
 });
 const pressed: string[] = [];
 /** The button's words, whether they carry the warning mark, and where a press on them leads. */
@@ -158,8 +159,22 @@ test("the QR leaves the coin mark's middle clear", () => {
 });
 
 // Astra, 2026-12-31: a coin whose decimals are missing showed its base units as an amount, and could be sent by them.
-test("a coin whose details are missing cannot be withdrawn and shows no amount", () => {
-  const unknown = form({ coin: { ...AUG, metadataAvailable: false }, amount: "1", to: FRIEND });
-  assert.equal(unknown.ready, null);
-  assert.deepEqual([unknown.block?.reason, unknown.block?.tone, unknown.available], ["AUG’s details are missing, so it can’t be sent", "wrong", "Available —"]);
+test("a coin that has no decimals on Sui is sent as a whole, and nothing says how much that is", () => {
+  const unknown = { ...AUG, metadataAvailable: false, price: 2 };
+  const whole = form({ coin: unknown, details: "none", amount: "1", to: FRIEND });
+  assert.deepEqual([whole.untyped, whole.available, whole.usd], [{ amount: "All of it", note: "Exact amount unknown" }, "", ""]);
+  assert.deepEqual([whole.verb, whole.line, whole.block], ["Withdraw all AUG", { text: "Send all AUG to", address: FRIEND, err: false }, null]);
+  assert.deepEqual([whole.ready?.atoms, whole.ready?.amountText, whole.ready?.usdText], [AUG.atoms, "all AUG", null]);
+  assert.deepEqual(reason({ coin: unknown, details: "none" }), ["Enter an address", "to"]);
+  assert.equal(form({ coin: { ...unknown, atoms: 0n }, details: "none", to: FRIEND }).block?.reason, "No AUG to send");
+});
+
+test("while a coin's decimals are asked, or could not be, nothing is sent", () => {
+  const unknown = { ...AUG, metadataAvailable: false };
+  for (const details of [undefined, "reading"] as const) {
+    const reading = form({ coin: unknown, details, amount: "1", to: FRIEND });
+    assert.deepEqual([reading.ready, reading.waiting, reading.untyped?.amount], [null, "Checking AUG", "—"]);
+  }
+  assert.deepEqual(reason({ coin: unknown, details: "failed", amount: "1", to: FRIEND }), ["AUG’s details didn’t load. Try again", "details"]);
+  assert.equal(form({ coin: unknown, details: "failed", to: FRIEND }).ready, null);
 });

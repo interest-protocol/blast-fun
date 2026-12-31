@@ -33,6 +33,8 @@ import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
   amountsUnknown,
+  type CoinDetails,
+  UNTYPED_AMOUNT,
   canonicalRecipient,
   coinAmt,
   coinCount,
@@ -77,6 +79,7 @@ import { decodeTradeAction, ecosystemCoinViews, encodeTradeAction, tradableCoinV
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { useCoinDetails } from "./coin-details.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
 import { spendableAtoms } from "./pay-route.ts";
 import { useSettledPayDefault } from "./use-settled-pay-default.ts";
@@ -805,7 +808,7 @@ function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; 
 function WithdrawAvailable({ coin, known, pending }: Readonly<{ coin: WalletCoinView; known: boolean; pending: boolean }>) {
   const hidden = useShellPrefs().amountsHidden;
   if (!known) return pending ? <span>Available <SkeletonLine label="Checking balance" /></span> : null;
-  return <span>Available {amountsUnknown(coin) ? "—" : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</span>;
+  return <span>Available {hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</span>;
 }
 
 function coinAtBalance(coin: WalletCoinView, balance: WalletCoinBalance) {
@@ -863,9 +866,10 @@ function WithdrawTerms({ coinType, fee, known, pending }: Readonly<{ coinType: s
   );
 }
 
-function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
+function WithdrawAmount({ id, coin, details, amount, refused, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
   id: string;
   coin: WalletCoinView;
+  details: CoinDetails;
   amount: string;
   refused: boolean;
   value: string;
@@ -877,6 +881,14 @@ function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown
   onMax: () => void;
 }>) {
   const usdc = coin.key === "usdc";
+  const unit = <span className={styles.amtUnit}><CoinIdentity coin={coin} compact showName={false} /></span>;
+  if (details !== "known") return (
+    <div aria-live="polite" className={styles.amt}>
+      <div className={styles.amtTop}><span>Amount</span></div>
+      <div className={styles.amtRow}><output className={styles.amtVal}>{UNTYPED_AMOUNT[details].amount}</output>{unit}</div>
+      <div className={styles.amtFoot}><span>{UNTYPED_AMOUNT[details].note}</span></div>
+    </div>
+  );
   return (
     <div className={styles.amt}>
       <div className={styles.amtTop}>
@@ -900,7 +912,7 @@ function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown
             value={amount}
           />
         </AmountFit>
-        {usdc ? null : <span className={styles.amtUnit}><CoinIdentity coin={coin} compact showName={false} /></span>}
+        {usdc ? null : unit}
       </div>
       <div className={styles.amtFoot}>
         <span>{value}</span>
@@ -915,14 +927,15 @@ function withdrawDestinationState(coin: WalletCoinView, check: ReturnType<typeof
     return { bad: !canSwitch, message: canSwitch ? "Switch accounts to withdraw to this address." : check.message };
   }
   const other = funding.funds;
-  if (!other || hidden || check.atoms === null || check.atoms <= other.atoms) return { bad: false, message: check.message };
+  if (!other || hidden || amountsUnknown(coin) || check.atoms === null || check.atoms <= other.atoms) return { bad: false, message: check.message };
   const available = groupDigits(exactText({ n: other.atoms, scale: coin.decimals }));
   return { bad: false, message: `${funding.name} has ${available} ${coin.symbol}.` };
 }
 
-function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, enabled, locked, surface, balanceKnown }: Readonly<{
+function useWithdrawWalletFunding({ address, coin, details, amount, to, touched, check, enabled, locked, surface, balanceKnown }: Readonly<{
   address: string | null;
   coin: WalletCoinView;
+  details: CoinDetails;
   amount: string;
   to: string;
   touched: boolean;
@@ -938,7 +951,7 @@ function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, e
     && (shortage || (ownRecipient && check.atoms !== null && check.atoms > ZERO_ATOMS));
   const funding = useOtherWalletFunds(address, coin.coinType, canCheck);
   const qualifies = (funds: NonNullable<typeof funding.funds>) => withdrawCheck({
-    coin: { ...coin, atoms: funds.atoms }, amountText: amount, to, touched, fee: "sponsored", own: funds.address, suiAtoms: ZERO_ATOMS,
+    coin: { ...coin, atoms: funds.atoms }, amountText: amount, to, touched, fee: "sponsored", own: funds.address, suiAtoms: ZERO_ATOMS, details,
   }).ready;
   const canSwitch = funding.funds !== null && qualifies(funding.funds);
   return { funding, qualifies, canSwitch };
@@ -988,7 +1001,8 @@ function WithdrawForm({
   const enabled = active && trading.signedIn && !trading.sessionPending;
   const hidden = useShellPrefs().amountsHidden;
   const listing = trading.walletAddress === undefined ? { known: listingKnown, pending: listingPending, gas: suiAtoms } : null;
-  const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
+  const { coin: detailed, details, retry: retryDetails } = useCoinDetails(selectedCoin, active);
+  const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(detailed, fee, address, enabled, listing);
   const [amount, setAmount] = useState(draft?.amount ?? "");
   const [to, setTo] = useState(draft?.recipient ?? "");
   const [pending, setPending] = useState<PendingAsk | null>(null);
@@ -1007,7 +1021,7 @@ function WithdrawForm({
   const pressOf = useFormPress(active && !leaving, address);
   const [failed, setFailed] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas });
+  const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas, details });
   useEffect(() => {
     return focusAfterDelay(() => amountRef.current, 60, { preventScroll: true });
   }, []);
@@ -1016,7 +1030,7 @@ function WithdrawForm({
   const canSend = checking || (funded && check.ready);
   const locked = busy || checking;
   const funding = useWithdrawWalletFunding({
-    address, coin, amount, to, touched, check, enabled, locked, surface: draftSurface, balanceKnown,
+    address, coin, details, amount, to, touched, check, enabled, locked, surface: draftSurface, balanceKnown,
   });
   const destination = withdrawDestinationState(coin, check, funding.funding, funding.canSwitch, hidden);
   const label = withdrawLabel(check, funded, checking);
@@ -1045,6 +1059,7 @@ function WithdrawForm({
     busy={busy}
     restoringSession={trading.sessionPending === true}
     checking={checking}
+    retryDetails={details === "failed" ? retryDetails : undefined}
     retryBalance={retryBalance}
     failed={failed}
     onSend={() => void send()}
@@ -1054,6 +1069,7 @@ function WithdrawForm({
       <WithdrawAmount
         id={id}
         coin={coin}
+        details={details}
         amount={amount}
         refused={check.refused}
         value={check.value}
@@ -1093,6 +1109,7 @@ function WithdrawActions({
   busy,
   restoringSession,
   checking,
+  retryDetails,
   retryBalance,
   failed,
   onSend,
@@ -1103,6 +1120,8 @@ function WithdrawActions({
   busy: boolean;
   restoringSession: boolean;
   checking: boolean;
+  /** Set while the coin's details did not load: the button then loads them again. */
+  retryDetails: (() => void) | undefined;
   retryBalance: (() => void) | null;
   failed: string | null;
   onSend: () => void;
@@ -1112,7 +1131,7 @@ function WithdrawActions({
       {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
-      <MainAction block={action.disabled && !restoringSession ? { reason: action.label } : null} onPress={onSend} terms={terms} verb={action.label}
+      <MainAction block={action.disabled && !restoringSession ? { reason: action.label, fix: retryDetails } : null} onPress={onSend} terms={terms} verb={action.label}
         waiting={restoringSession && "Restoring session"} working={busy ? "Sending" : null} />
     </>
   );

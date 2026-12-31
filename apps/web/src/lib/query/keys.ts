@@ -14,6 +14,9 @@ export const queryKeys = {
   /* ---- Public reads (no credentials; CDN s-maxage=10) ---- */
   public: [ROOT, "public"] as const,
 
+  /** A coin's decimals, from Sui itself. */
+  coinDecimals: (coinType: string) => [ROOT, "public", "coin-decimals", coinType] as const,
+
   suiName: (address: string | null) => [ROOT, "public", "sui-name", address] as const,
 
   competitions: {

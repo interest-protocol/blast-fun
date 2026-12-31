@@ -19,8 +19,8 @@ export const SUI_NAME_LOOKUP_ERROR_CODE = "service_unavailable";
 const inFlight = new Map<string, Promise<string | null>>();
 let client: Promise<SuiGrpcClient> | undefined;
 
-/** Mainnet's node client, loaded at the first name lookup (its gRPC code stays out of the page); a failed load is tried again next time. */
-function nameClient(): Promise<SuiGrpcClient> {
+/** Mainnet's node client, loaded at the first lookup (its gRPC code stays out of the page); a failed load is tried again next time. */
+export function suiNode(): Promise<SuiGrpcClient> {
   client ??= import("@mysten/sui/grpc").then(
     ({ SuiGrpcClient: Client }) => new Client({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL }),
     (error: unknown) => {
@@ -47,7 +47,7 @@ export async function resolveSuiName(value: string): Promise<string | null> {
   const pending = inFlight.get(name);
   if (pending) return pending;
 
-  const lookup = nameClient().then((node) => node.resolveNameServiceAddress({ name, signal: AbortSignal.timeout(5_000) })).then(({ address }) => {
+  const lookup = suiNode().then((node) => node.resolveNameServiceAddress({ name, signal: AbortSignal.timeout(5_000) })).then(({ address }) => {
     if (address === null) return null;
     const target = address.trim().toLowerCase();
     if (!isWholeSuiAddressInput(target) || /^0x0{64}$/.test(target)) throw new Error("Invalid SuiNS target address");
@@ -65,7 +65,7 @@ export async function resolveSuiName(value: string): Promise<string | null> {
 export async function resolveDefaultSuiName(address: string): Promise<string | null> {
   if (!isWholeSuiAddressInput(address)) return null;
   try {
-    const node = await nameClient();
+    const node = await suiNode();
     const { data: { name } } = await node.core.defaultNameServiceName({ address, signal: AbortSignal.timeout(5_000) });
     return name ? suiName(name) : null;
   } catch {

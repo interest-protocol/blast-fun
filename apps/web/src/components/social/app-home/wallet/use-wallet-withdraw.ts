@@ -13,7 +13,8 @@ import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { useCaptureViewerScope } from "../../SignInGate.tsx";
 import { useFormPress } from "../../coins/use-form-press.ts";
-import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
+import { useCoinDetails } from "../../coins/coin-details.ts";
+import { amountsUnknown, maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { plainText } from "../../trade/trade-ticket.ts";
 import { checkForm, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
@@ -71,7 +72,7 @@ type Done = Pick<Ready, "amountText" | "toText" | "usdText"> & Readonly<{ digest
 type Unconfirmed = Readonly<{ ready: Ready; result: WithdrawWaiting }>;
 
 /** What stands above the button when the press only settled an earlier withdrawal: the trader decides about another one. */
-const earlierWords = (amountText: string) => `Your earlier withdrawal of ${amountText} went through, and nothing new was sent. Press again to send another ${amountText}.`;
+const earlierWords = ({ amountText, coin }: Ready) => `Your earlier withdrawal of ${amountText} went through, and nothing new was sent. Press again to send ${amountsUnknown(coin) ? "" : "another "}${amountText}.`;
 
 /** The sent screen: what went where, and Done hands it back. */
 function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): WalletWithdrawView {
@@ -180,12 +181,12 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [name, lookups]);
 
-  if (done) return doneView(done, fee, onDone);
-
   // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
   const unconfirmed = sent?.ready.own === own ? sent : null;
   const typed = unconfirmed?.ready ?? { coin: { key: coinKey }, amount, to };
-  const coin = formCoin(own, coins, typed.coin.key, counting?.ready ?? sending, unconfirmed);
+  const { coin, details, retry: retryDetails } = useCoinDetails(formCoin(own, coins, typed.coin.key, counting?.ready ?? sending, unconfirmed), active);
+  if (done) return doneView(done, fee, onDone);
+
   const count = counting?.left ?? 0;
   if (coin === null) {
     const rows = coins === null ? null : heldCoins(coins, query);
@@ -209,9 +210,10 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     setLookup(null);
     setLookups((n) => n + 1);
   };
-  const drawn = withdrawForm({ coin, fee, own, amount: typed.amount, to: typed.to, lookup, count, sending: sending !== null, failure }, {
+  const drawn = withdrawForm({ coin, details, fee, own, amount: typed.amount, to: typed.to, lookup, count, sending: sending !== null, failure }, {
     focus: focusWithdrawField,
     retryName: lookUpAgain,
+    retryDetails,
   });
   const form = unconfirmed ? checkForm(drawn, unconfirmed.result.message, sending !== null) : drawn;
   const busy = count > 0 || sending !== null;
@@ -227,7 +229,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
 
   const settle = (result: WithdrawSendResult, ready: Ready, seen: boolean) => {
     if (result.status !== "sent") setFailure(failureOf(result));
-    else if (result.earlier) setFailure({ message: earlierWords(ready.amountText), cancelled: true });
+    else if (result.earlier) setFailure({ message: earlierWords(ready), cancelled: true });
     else if (seen) setDone({ amountText: ready.amountText, toText: ready.toText, usdText: ready.usdText, digest: result.digest });
     // Landed after Withdraw was left: Withdraw starts over.
     else startOver();
@@ -281,6 +283,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   return {
     step: "form",
     mark: heldCoinMark(coin),
+    untyped: form.untyped,
     available: amountsHidden ? `Available ${HIDDEN_AMOUNT}` : form.available,
     amount: typed.amount,
     onAmount: (text) => {

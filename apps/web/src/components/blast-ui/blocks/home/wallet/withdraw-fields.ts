@@ -9,7 +9,8 @@ export const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-w
  */
 export function openWithdrawField(field: keyof typeof WITHDRAW_FIELD, show: () => void) {
   flushSync(show);
-  document.getElementById(WITHDRAW_FIELD[field])?.focus();
+  // A coin that is only sent as a whole has no amount to type.
+  (document.getElementById(WITHDRAW_FIELD[field]) ?? document.getElementById(WITHDRAW_FIELD.to))?.focus();
 }
 
 /** Focuses one of the Withdraw fields on screen. */

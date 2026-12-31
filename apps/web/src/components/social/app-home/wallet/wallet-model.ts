@@ -13,8 +13,8 @@ import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { amountsUnknown, maxWithdrawAtoms, unknownAmounts, type WalletCoinView } from "../../coins/coin-model.ts";
-import { parseAtoms, typedProblem, type TradeBlock } from "../../trade/trade-ticket.ts";
+import { amountsUnknown, detailsFailed, detailsReading, exactCoinAmt, maxWithdrawAtoms, UNTYPED_AMOUNT, withdrawAtoms, type CoinDetails, type WalletCoinView } from "../../coins/coin-model.ts";
+import { typedProblem, type TradeBlock } from "../../trade/trade-ticket.ts";
 import { TRANSACTION_DELAY_SECONDS } from "../../transaction-delay.ts";
 
 function fmt(n: number, places: number): string {
@@ -148,6 +148,8 @@ export type WithdrawLine = Readonly<{
 
 export type WithdrawInput = Readonly<{
   coin: WalletCoinView;
+  /** For a coin whose decimals are missing (`useCoinDetails`). */
+  details?: CoinDetails;
   fee: SocialTransferFee;
   /** The viewer's own Blast wallet address. */
   own: string;
@@ -164,6 +166,8 @@ export type WithdrawInput = Readonly<{
 }>;
 
 export type WithdrawFormView = Readonly<{
+  /** Stands in place of the amount field while the coin has no decimals. */
+  untyped: Readonly<{ amount: string; note: string }> | null;
   available: string;
   usd: string;
   /** The one field the button speaks about is marked, never both. */
@@ -183,7 +187,7 @@ export type WithdrawFormView = Readonly<{
 }>;
 
 /** Where a press on a reason leads. */
-export type WithdrawPaths = Readonly<{ focus: (field: "amount" | "to") => void; retryName: () => void }>;
+export type WithdrawPaths = Readonly<{ focus: (field: "amount" | "to") => void; retryName: () => void; retryDetails: () => void }>;
 
 type Recipient = Readonly<{
   /** Something is typed. */
@@ -240,6 +244,12 @@ function withdrawBlock({ symbol, problem, atoms, over, tooSmall, typed }: Amount
   return typed ? null : { reason: "Enter an address", goTo: () => focus("to") };
 }
 
+/** Why a coin without decimals cannot be sent as a whole. */
+function detailsBlock(coin: WalletCoinView, details: CoinDetails, atoms: bigint, { retryDetails }: WithdrawPaths): ActionBlock | null {
+  if (details === "failed") return { reason: detailsFailed(coin), fix: retryDetails };
+  return details === "none" && atoms === 0n ? { reason: `No ${coin.symbol} to send` } : null;
+}
+
 const NO_LINE: WithdrawLine = { text: "", address: null, err: false };
 
 /** The line above the button: a failed send, else what Withdraw sends, there until it is sent. A cancel is no error. */
@@ -252,36 +262,51 @@ function workingWords({ count, sending }: WithdrawInput): string | null {
   return sending ? "Sending…" : null;
 }
 
+/** What is sent, and what stands where it is typed. */
+function withdrawAmount({ coin, fee, amount, details: asked = "reading" }: WithdrawInput) {
+  const max = maxWithdrawAtoms(coin, fee);
+  if (amountsUnknown(coin)) {
+    const details = asked === "known" ? "reading" : asked;
+    return { details, problem: null, atoms: withdrawAtoms(coin, fee, details, "") ?? 0n, over: false, untyped: UNTYPED_AMOUNT[details], available: "", amountText: exactCoinAmt(coin, 0n), usdText: null };
+  }
+  const atoms = withdrawAtoms(coin, fee, "known", amount) ?? 0n;
+  return {
+    details: "known" as const,
+    problem: typedProblem(amount, coin.decimals),
+    atoms,
+    over: atoms > max,
+    untyped: null,
+    available: `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,
+    // What is said to be sent is what is sent: every digit of it.
+    amountText: `${groupDigits(exactText({ n: atoms, scale: coin.decimals }))} ${coin.symbol}`,
+    usdText: coin.price === null ? null : usd(Number(atomsText(atoms, coin.decimals)) * coin.price),
+  };
+}
+
 /** The Withdraw form, as the board computes it, with real coins and a real name lookup. */
 export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): WithdrawFormView {
-  const { coin, fee, failure } = input;
-  const max = maxWithdrawAtoms(coin, fee);
-  const problem = typedProblem(input.amount, coin.decimals);
-  const atoms = parseAtoms(input.amount, coin.decimals) ?? 0n;
-  const amount = Number(atomsText(atoms, coin.decimals));
+  const { coin, failure } = input;
+  const { details, problem, atoms, over, untyped, available, amountText, usdText } = withdrawAmount(input);
   const to = recipientOf(input);
-  const over = atoms > max;
   const tooSmall = coin.key === "usdc" && atoms > 0n && atoms < USDC_MIN_WITHDRAW_ATOMS;
-  // What is said to be sent is what is sent: every digit of it.
-  const amountText = `${groupDigits(exactText({ n: atoms, scale: coin.decimals }))} ${coin.symbol}`;
-  const usdText = coin.price === null ? null : usd(amount * coin.price);
   const toBlock = recipientBlock(to, paths);
-  const unknown = amountsUnknown(coin);
-  const block = unknown ? { reason: unknownAmounts(coin), tone: "wrong" as const } : withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
-  const recipient = block === null ? to.recipient : null;
+  const reading = details === "reading";
+  const block = reading ? null : detailsBlock(coin, details, atoms, paths) ?? withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
+  const recipient = block === null && !reading ? to.recipient : null;
   const working = workingWords(input);
   const name = to.lookup === null ? "" : ` ${to.toText}`;
   const send = recipient === null ? NO_LINE : { text: `Send ${amountText}${usdText === null ? "" : ` (${usdText})`} to${name}`, address: recipient, err: false };
 
   return {
-    available: unknown ? "Available —" : `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,
+    untyped,
+    available,
     usd: usdText === null ? "" : `≈ ${usdText}`,
     amountBad: problem !== null || over || (tooSmall && toBlock === null),
     toBad: toBlock !== null && !over && problem === null,
     line: formLine(failure, send),
     verb: `Withdraw ${amountText}`,
     block,
-    waiting: block === null && recipient === null && `Looking up ${to.toText}`,
+    waiting: reading ? detailsReading(coin) : block === null && recipient === null && `Looking up ${to.toText}`,
     working,
     ready: recipient === null ? null : { atoms, recipient, amountText, toText: to.toText, usdText },
     // The button reads each second out; this says once what is sent and what stops it.
