@@ -239,8 +239,9 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     SELECT s.savers, s.gained_1h, s.gained_24h FROM ${PRESALE_SAVERS} s WHERE p.presale_id IS NOT NULL AND p.lifecycle <> 'migrated' AND s.presale_id = p.presale_id OFFSET 0
   ) sv ON TRUE`,
   } : { columns: "", join: "" };
+  const fillingCurves = scope.kind === "discover" && Boolean(scope.filling);
   // A curve has no presale, and joining the sales' supplies cost a filtered board's thousand curves half their read (2026-12-23).
-  const saleSupply = scope.kind === "discover" && scope.filling ? { total: "NULL", join: "" } : {
+  const saleSupply = fillingCurves ? { total: "NULL", join: "" } : {
     total: "ps.total_supply",
     join: "LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token",
   };
@@ -250,13 +251,15 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   const earliest = `greatest(${cutoff}, ${trackingStart} - 1)`;
   const projectedAt = `CASE WHEN pr.usd_price IS NOT NULL AND pr.as_of_ms <= ${clock}
     THEN greatest(${earliest}, pr.as_of_ms) ELSE ${earliest} END`;
+  // Mostly quiet curves: their last price is rarely in the final minutes.
+  const curveList = scope.kind === "discover" && Boolean(scope.filling || scope.almost || scope.launched);
   const lastPrice = options.includeRollingChange ? `LEFT JOIN LATERAL (
     SELECT last.usd_price, last.as_of_ms
     FROM LATERAL (
       SELECT 1 WHERE p.lifecycle = 'migrated' AND (${projectedAt}) < ${clock}
       OFFSET 0
     ) needs_fallback
-    CROSS JOIN LATERAL (${latestWindowPriceSql("p.sale_token", projectedAt, clock)}) last
+    CROSS JOIN LATERAL (${latestWindowPriceSql("p.sale_token", projectedAt, clock, !curveList)}) last
   ) last_24h ON TRUE` : "";
   const price = options.includeRollingChange ? "coalesce(last_24h.usd_price, pr.usd_price)" : "pr.usd_price";
   const priceTime = options.includeRollingChange ? "coalesce(last_24h.as_of_ms, pr.as_of_ms)" : "pr.as_of_ms";
@@ -451,7 +454,9 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  *    rows are its 1,000 largest; a launch or sale coin sorts all its holders).
  * 2. `home_named`: the owners of those wallets, by address.
  * 3. `home_account_wallets`: every wallet of those owners, by account.
- * 4. `home_account_balances`: those wallets' balances of the coin (by
+ * 4. `home_coin_accounts`: which of those accounts hold each coin, found once. Joined in
+ *    the next step instead, it was found again for every wallet: 59 of 80 ms.
+ * 5. `home_account_balances`: those wallets' balances of the coin (by
  *    `(coin_type, owner)`, or among a tracked coin's 1,000 view rows), so
  *    each account sums all its wallets.
  *
@@ -476,14 +481,16 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
     SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT mine.address FROM (${addressesOfAccountsSql("ARRAY(SELECT DISTINCT hn.account_id FROM home_named hn)")}) mine)`)}) n
     WHERE n.named_from_ms <= $3::bigint AND n.account_id IN (SELECT hn.account_id FROM home_named hn)
   ),
+  home_coin_accounts AS MATERIALIZED (
+    SELECT DISTINCT t.coin_type, hn.account_id FROM home_top t JOIN home_named hn ON hn.address = t.owner
+  ),
   home_account_balances AS MATERIALIZED (
     SELECT home_coin.coin_type, held.owner, held.balance
     FROM (
-      SELECT t.coin_type, array_agg(DISTINCT w.address) AS addresses
-      FROM home_top t
-      JOIN home_named hn ON hn.address = t.owner
-      JOIN home_account_wallets w ON w.account_id = hn.account_id
-      GROUP BY t.coin_type
+      SELECT ca.coin_type, array_agg(DISTINCT w.address) AS addresses
+      FROM home_coin_accounts ca
+      JOIN home_account_wallets w ON w.account_id = ca.account_id
+      GROUP BY ca.coin_type
     ) home_coin
     CROSS JOIN LATERAL (
       SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb

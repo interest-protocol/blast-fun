@@ -21,6 +21,7 @@ import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/rou
 import { v1Prices } from "@blast/server/modules/partner-api/v1/presales.ts";
 import { PRICE_OPENS_SQL } from "@blast/server/modules/social/prices/opens.ts";
 import { PRICE_FIGURES_SQL, PRICE_SERIES_SQL } from "@blast/server/modules/social/prices/history.ts";
+import { latestWindowPriceSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { createSocialPricesRoute } from "@blast/server/modules/social/prices/route.ts";
 import { hex } from "../../../../../core/test/kit.ts";
 
@@ -380,4 +381,27 @@ test("R3-20 web read: every statement is an index range on the view's key", { sk
   } finally {
     client.release();
   }
+}));
+
+test("the latest price of a window is the same whether its final minutes are looked at first or not", { skip }, () => withFixture(async ({ replica }) => {
+  const latest = async (coin: string, from: number | null, to: number, recentFirst: boolean) =>
+    (await replica.query(latestWindowPriceSql("$1::text", "$2::bigint", "$3::bigint", recentFirst), [coin, from, to])).rows;
+  let found = 0;
+  let further = 0;
+  for (const coin of [SUI, DEEP, OLD, NONE, coinOf(P.young, "YNG")]) {
+    // Fresh, minutes after the coin's last price, hours after it, and before its first.
+    for (const to of [CLOCK, CLOCK - 7 * MINUTE, T + 20 * MINUTE, T + 3 * HOUR, T - 48 * MINUTE, T - DAY]) {
+      for (const span of [MINUTE, 15 * MINUTE, 16 * MINUTE, HOUR, DAY]) {
+        const whole = await latest(coin, to - span, to, false);
+        assert.deepEqual(await latest(coin, to - span, to, true), whole, `${coin} ${span / MINUTE} minutes to ${new Date(to).toISOString()}`);
+        found += whole.length;
+        if (whole[0] && Number(whole[0].as_of_ms) <= to - 15 * MINUTE) further++;
+      }
+    }
+  }
+  // Windows the function refuses, though each holds a price in its final minutes.
+  for (const from of [null, -1, 0, CLOCK - DAY - 1]) {
+    assert.deepEqual([await latest(SUI, from, CLOCK, false), await latest(SUI, from, CLOCK, true)], [[], []], `from ${from}`);
+  }
+  assert.ok(found > further && further > 0, `${found} windows with a price, ${further} of them only before the final minutes`);
 }));
