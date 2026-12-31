@@ -18,7 +18,7 @@ import styles from "./purchase-form.module.css";
  * happening, and says why while nothing can be bought. The host owns the reads
  * and the payment, and closes the window once it is confirmed.
  */
-export function BoostForm({ coin, price, hours, places, until, signedIn, step, press, block, note, error, onPay }: Readonly<{
+export function BoostForm({ coin, price, hours, places, until, signedIn, payer, step, press, block, note, error, onPay }: Readonly<{
   coin: Readonly<{ key: string; symbol: string; iconUrl: string | null; coinType?: string }>;
   price: CoinPriceValue;
   hours: number;
@@ -27,6 +27,8 @@ export function BoostForm({ coin, price, hours, places, until, signedIn, step, p
   /** For a coin already boosted: when its paid time ends once this is paid, or now while nothing can be bought. Null for a new boost. */
   until: string | null;
   signedIn: boolean;
+  /** The wallet the page shows, which pays; null while it is not known. */
+  payer: string | null;
   /** What the payment is waiting for: "Approve in your wallet", "Confirming". Empty while nothing runs. */
   step: string;
   /** `check`: a payment was sent and its result is not known yet, so nothing more can be paid. */
@@ -51,7 +53,7 @@ export function BoostForm({ coin, price, hours, places, until, signedIn, step, p
     <PurchaseStatus id={status} status={statusOf({ note, error })} />
     <p className={styles.money}><CoinPrice price={price} /> {until ? `adds ${hours} hours when this boost ends.` : `for ${hours} hours, starting now.`} Blast pays the network fee.</p>
     <div className={styles.actions}>
-      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} block={block}
+      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} block={block} terms={[coin.key, hours, until, payer].join(" ")}
         onPress={onPay} aria-describedby={status} />
     </div>
     <div className={styles.rules}>

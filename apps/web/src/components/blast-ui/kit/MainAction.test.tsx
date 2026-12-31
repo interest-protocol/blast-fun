@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 
-type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
+type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture" | "keydown" | "keyup" | "click" | "contextmenu", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
 
 /** Pointer 1 is the mouse; every other one is a finger, the first on the screen and so primary, as the mouse always is. */
 const pointer = (pointerId: number, at: number) => ({ at, pointerId, pointerType: pointerId === 1 ? "mouse" : "touch" });
@@ -214,6 +214,30 @@ test("a press does nothing when the amount or address it would send changed unde
   assert.deepEqual(view.ran, ["trade"], "the next press sends what it shows");
 });
 
+// Astra, 2026-12-31: Boost, coin names and Publish dropped a click that came after the press was forgotten.
+test("a button with terms still takes a click that comes late, but only its own press's", async (t) => {
+  const view = await mount(t);
+  const terms = "SUI 2 0xb";
+  for (const id of [1, 2]) for (const name of [(events: Sent[]) => events, anonymous]) {
+    const [lift, click] = up(id);
+    const go = async (between: () => Promise<unknown>, ran: string[], why: string) => {
+      await view.draw({ terms });
+      await view.send(down(id), lift!);
+      await view.settle(1_000);
+      await between();
+      await view.send(...name([["click", { ...click![1], at: 1_100 }]]));
+      assert.deepEqual(view.ran.splice(0), ran, `${why}, pointer ${id}`);
+      await view.send(["pointercancel", { pointerId: 3 }]);
+      await view.settle(1_000);
+      view.pause();
+    };
+    await go(async () => {}, ["trade"], "nothing else happened");
+    await go(() => view.draw({ terms: "SUI 5 0xb" }), [], "the amount changed");
+    await go(() => view.send(down(3, 1_050)), [], "another finger is down");
+    await go(() => view.send(down(3, 1_000), up(3, 1_050)[0]!, ["click", { ...up(3)[1]![1], at: 1_060 }]), ["trade"], "another finger tapped, and only that tap counts");
+  }
+});
+
 test("presses that overlap never trade when they began on a waiting button", async (t) => {
   const view = await mount(t);
   const overlaps: Record<string, [waiting: Sent[], ready: Sent[]]> = {
@@ -275,6 +299,109 @@ test("a press that must go as it began runs what the button did then, or nothing
   await view.settle(550);
   await view.send(click);
   assert.deepEqual(view.ran, [], "a click so late that its press is forgotten");
+});
+
+// Astra, 2026-12-31: a finger's events stay with the button it pressed, so its click came after it had slid away.
+test("sliding off the button and lifting is a way out, on every way the button or the finger can move", async (t) => {
+  const view = await mount(t);
+  let top = 600;
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", () => new window.DOMRect(20, top, 350, 48));
+  const at = (y: number, x = 200) => ([type, init]: Sent): Sent => [type, { ...init, clientX: x, clientY: y }];
+  for (const asPressed of [true, false]) for (const id of [1, 2]) {
+    const go = async (name: string, lift: readonly [y: number, x?: number], move = 0, ran: string[] = []) => {
+      top = 600;
+      await view.draw({ asPressed });
+      await view.send(at(620)(down(id)));
+      top += move;
+      await view.send(...up(id).map(at(...lift)));
+      assert.deepEqual(view.ran.splice(0), ran, `${name}, pointer ${id}, as pressed ${asPressed}`);
+      await view.settle(1_000);
+      view.pause();
+    };
+    await go("lifted where it pressed", [625], 0, ["trade"]);
+    await go("a slide along the button", [620, 340], 0, ["trade"]);
+    await go("on the very edge", [648], 0, ["trade"]);
+    await go("the button drifting under a finger that stays on it", [602], 5, []);
+    await go("the same, the finger still on the button", [606], 5, ["trade"]);
+    await go("a finger's middle just past the edge", [649]);
+    await go("up onto the keys", [500]);
+    await go("out to the side", [620, 390]);
+    await go("pulling the sheet down, the button under the finger", [720], 100);
+    await go("the button gone from under a still finger", [620], 100);
+    await go("the button moved under a finger that is still on it", [630], 16);
+  }
+  // It is a way out for good, also when everything is back in place at the lift.
+  top = 600;
+  let scrolled = 0;
+  await view.draw({});
+  Object.defineProperty(view.button().parentElement!, "scrollTop", { get: () => scrolled });
+  const moves: Record<string, [act: () => void, y: number, ran: string[]]> = {
+    "a finger that rolls a little": [() => { top = 604; }, 624, ["trade"]],
+    "off the button": [() => undefined, 500, []],
+    "the button away": [() => { top = 616; }, 626, []],
+    "a scroll the browser did not take the finger for": [() => { scrolled = 30; }, 620, []],
+  };
+  for (const [name, [move, y, ran]] of Object.entries(moves)) {
+    await view.send(at(620)(down()));
+    move();
+    await view.send(at(y)(["pointermove", { pointerId: 1, isPrimary: true, button: -1 }]));
+    top = 600;
+    scrolled = 0;
+    await view.send(...up().map(at(620)));
+    assert.deepEqual(view.ran.splice(0), ran, `${name} and back`);
+    await view.settle(1_000);
+    view.pause();
+  }
+});
+
+test("a menu that opens under a press takes it over, also when the browser clicks after it", async (t) => {
+  const view = await mount(t);
+  for (const asPressed of [true, false]) {
+    await view.draw({ asPressed });
+    await view.send(down(), ["contextmenu"], ...up());
+    assert.deepEqual(view.ran, []);
+    await view.settle(1_000);
+    view.pause();
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["trade"], "the next press counts");
+    view.pause();
+  }
+});
+
+test("a finger that something else takes before it lifts sends nothing; letting go in the usual order does", async (t) => {
+  const view = await mount(t);
+  await view.draw({ asPressed: true });
+  const [lift, ...rest] = up(1);
+  const lost: Sent = ["lostpointercapture", lift![1]];
+  await view.send(down(1), lost, lift!, ...rest);
+  assert.deepEqual(view.ran.splice(0), []);
+  await view.settle(1_000);
+  view.pause();
+  await view.send(down(1), lift!, lost, ...rest);
+  assert.deepEqual(view.ran.splice(0), ["trade"]);
+});
+
+test("a release while the sheet closes sends nothing, whatever pressed", async (t) => {
+  const view = await mount(t);
+  await view.draw({});
+  const sheet = view.button().parentElement!;
+  const presses: Record<string, [Sent[], Sent[]]> = { mouse: [[down()], up()], finger: [[down(2)], up(2)], Space: [[SPACE_DOWN], SPACE_UP], "a screen reader": [[], [["click"]]] };
+  for (const mark of ["data-closing", "data-closed", "data-ending-style", "inert"]) for (const [name, [begins, ends]] of Object.entries(presses)) {
+    await view.send(...begins);
+    sheet.setAttribute(mark, "");
+    await view.send(...ends);
+    assert.deepEqual(view.ran, [], `${name} under ${mark}`);
+    sheet.removeAttribute(mark);
+    await view.settle(1_000);
+    view.pause();
+  }
+  await view.press();
+  assert.deepEqual(view.ran.splice(0), ["trade"], "open again, it trades");
+  view.pause();
+  sheet.setAttribute("data-ending-style", "");
+  sheet.setAttribute("data-open", "");
+  await view.press();
+  assert.deepEqual(view.ran, ["trade"], "opened again while it was leaving, before the last frame of its way out");
 });
 
 test("a press on a fix never places the order it uncovers, though another press began meanwhile", async (t) => {

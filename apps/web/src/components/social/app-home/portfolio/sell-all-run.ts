@@ -21,6 +21,8 @@ export type SellAllRun = Readonly<{
   payout: QuickPay;
   picks: readonly SellAllPick[];
   sameViewer: () => boolean;
+  /** See `SellAllInput`. */
+  press?: AbortSignal;
 }>;
 
 /** The message of a sale under way, for a trader who left its page. */
@@ -33,7 +35,7 @@ export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, TradeBatchReaso
  * One press of Sell all, to its receipt. Until then its page says how it goes (`SellAllPanel`). It outlives the page it was pressed on: the shell's queue
  * holds the coins, so no other Sell can take them meanwhile. Null when another account has taken over.
  */
-export async function runSellAll({ sellAll, queue, source, payout, picks, sameViewer }: SellAllRun): Promise<SellAllResult | null> {
+export async function runSellAll({ sellAll, queue, source, payout, picks, sameViewer, press }: SellAllRun): Promise<SellAllResult | null> {
   const { owner, address, readAt, slippageBps } = source;
   const kept = new Map<string, TradeBatchReason>();
   // A coin already being sold on its own stays out of this sale.
@@ -54,7 +56,7 @@ export async function runSellAll({ sellAll, queue, source, payout, picks, sameVi
   };
   queue.setManySale({ ...sale, step: null });
   const end = await sellAll({
-    payout, slippageBps, walletAddress: address, onStep,
+    payout, slippageBps, walletAddress: address, onStep, press,
     coins: ours.map(({ coin: { coinType, symbol, atoms }, estimate: { minOut, launchId } }) => ({ coinType, symbol, atoms, minOut, ...(launchId ? { launchId } : {}) })),
   });
 

@@ -7,6 +7,7 @@ import { socialInput, socialParameter } from "@blast/server/modules/social/route
 import { readDigestJson, verifyDigestProvenance } from "@blast/server/modules/social/transactions/digest-provenance.ts";
 
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
   socialTransferInputSchema,
@@ -100,6 +101,10 @@ function parseTransfer(body: Record<"coin_type" | "amount" | "recipient", unknow
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "23505";
 }
+
+/** A withdrawal goes to another wallet that somebody can hold. One already sent is still recorded: the coins are gone either way. */
+const canReceive = ({ recipient, digest }: Pick<ReturnType<typeof parseTransfer>, "recipient" | "digest">, sender: string) =>
+  recipient !== sender && (digest !== null || payeeProblem(recipient) === null);
 
 /**
  * The coins sheet's routes (contract in `contracts/coins.ts`):
@@ -197,7 +202,7 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         const account = context.account!;
         const sender = await blastWallet(caller);
         if (sender === null) throw new SocialRouteError("blast_wallet_missing");
-        if (input.recipient === sender) throw new SocialRouteError("invalid_recipient");
+        if (!canReceive(input, sender)) throw new SocialRouteError("invalid_recipient");
         const intent: TransferIntent = { sender, recipient: input.recipient, coinType: input.coinType, amount: input.amount, fee: TRANSFER_FEE };
         const labels = { coin: coinLabel(intent.coinType), fee: intent.fee };
 

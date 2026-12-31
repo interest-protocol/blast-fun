@@ -72,7 +72,7 @@ const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
-async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response | Promise<Response>; suiAtoms?: () => string | Promise<string> }>, cards = 1) {
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response | Promise<Response>; suiAtoms?: () => string | Promise<string>; payer?: () => string }>, cards = 1) {
   const calls: string[] = [];
   // One toast per id, as the shell shows them.
   const toasts = new Map<string | undefined, readonly [string, string | null | undefined]>();
@@ -84,7 +84,7 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
       balance = Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: await answers.suiAtoms!(), as_of_ms: 1 });
       return balance;
     }
-    if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
+    if (url.includes("/api/social/me/wallet")) return Response.json({ address: answers.payer?.() ?? wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     const names = namesClosed(url);
     if (names) return names;
     if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
@@ -263,6 +263,19 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   await press("Not enough SUI");
   await button("Pay 25 SUI");
   assert.equal(calls.length, asked, "no order until Pay itself is pressed");
+});
+
+// Astra, 2026-12-31: Pay took whatever wallet the read at the press named.
+test("a boost is never paid from a wallet the page did not show", async (t) => {
+  let payer = wallet;
+  const { calls, form, press, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: expired, buy: noAnswer, payer: () => payer });
+  await press("Boost 25 SUI");
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  payer = `0x${"b".repeat(64)}`;
+  await press("Pay 25 SUI");
+  await button("Try again");
+  assert.match(form()!.textContent!, /Your wallet changed, and nothing was paid.*promotion_wallet_changed/);
+  assert.equal(calls.includes("buy"), false);
 });
 
 test("the form keeps the price being paid until that payment ends, closed and opened again too", async (t) => {

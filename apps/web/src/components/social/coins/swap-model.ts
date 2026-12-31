@@ -20,7 +20,7 @@ import { normalizeTradeCoinQuery, type SocialTradeCoin, type SocialTradeQuote, t
 
 import { impactText, impactTone, unavailableText } from "../trades/trade-quote-view";
 import { typeSymbol } from "./coin-display.ts";
-import { amountWith, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { amountsUnknown, amountWith, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
 
 /**
  * The coins sheet's universal swap (social feed R3-33; FEATURE-MAP-R3 §14.1):
@@ -165,7 +165,7 @@ export type SwapPanels = Readonly<{
 }>;
 
 function balanceText(coin: WalletCoinView, hidden: boolean): string {
-  return `Balance ${hidden ? HIDDEN_AMOUNT : amountWith(balanceFigure(coin.atoms, coin.decimals), coin.symbol)}`;
+  return `Balance ${hidden ? HIDDEN_AMOUNT : amountsUnknown(coin) ? "unavailable" : amountWith(balanceFigure(coin.atoms, coin.decimals), coin.symbol)}`;
 }
 
 /** A dollar stablecoin (USDC, USDsui, suiUSDT…): the curated list's `Stablecoin` category. */
@@ -609,7 +609,7 @@ export function noMatchText(text: string): string {
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
 export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string | null; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : balanceFigure(coin.atoms, coin.decimals) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : amountsUnknown(coin) ? null : balanceFigure(coin.atoms, coin.decimals) };
   }
   return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? null : priceText(coin.price), amount: null };
 }

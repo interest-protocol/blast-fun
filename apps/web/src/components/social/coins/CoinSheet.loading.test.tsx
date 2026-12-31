@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 
-import { installTestDom, pasteText, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, recordAnimations, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 
@@ -49,7 +49,7 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   const send = [...document.querySelectorAll("button")].find((button) => button.textContent === "Withdraw 10\u00a0USDC");
   assert.ok(send);
   await act(async () => send.click());
-  assert.equal(send.hasAttribute("disabled"), false);
+  assert.equal(isOff(send), false);
   assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /could not be confirmed/);
   await act(async () => send.click());
   assert.equal(attempts, 2);
@@ -57,7 +57,7 @@ test("a rejected withdrawal clears Sending and lets the same request be checked 
   assert.equal(send.textContent, "Sending", "the phase stays in words");
   assert.ok(send.querySelector(".k-spin"));
   assert.equal(send.querySelector('[role="status"]'), null, "not the label the ring hides");
-  assert.equal(send.hasAttribute("disabled"), true, "a completed send stays blocked until the host closes");
+  assert.equal(isOff(send), true, "a completed send stays blocked until the host closes");
 });
 
 test("an odd amount typed in Withdraw stays on screen, marked, and its button is off", async (t) => {
@@ -81,7 +81,7 @@ test("an odd amount typed in Withdraw stays on screen, marked, and its button is
   const button = (words: string) => [...container.querySelectorAll("button")].find((each) => each.textContent === words);
   for (const [text, words] of ODD_AMOUNTS) {
     await type(amount, text);
-    assert.deepEqual([amount.value, amount.getAttribute("aria-invalid"), button(words)?.disabled], [text, "true", true], text);
+    assert.deepEqual([amount.value, amount.getAttribute("aria-invalid"), isOff(button(words)!)], [text, "true", true], text);
     await act(async () => button(words)!.click());
   }
   assert.deepEqual(sent, []);
@@ -90,12 +90,111 @@ test("an odd amount typed in Withdraw stays on screen, marked, and its button is
     await type(amount, "10.123456");
     await act(async () => { amount.select(); pasteText(amount, text); });
     assert.equal(amount.value, "", text);
-    assert.equal(button("Enter an amount")?.disabled, true, text);
+    assert.equal(isOff(button("Enter an amount")!), true, text);
   }
   await type(amount, "10.123456");
   assert.equal(amount.getAttribute("aria-invalid"), null);
   await act(async () => [...container.querySelectorAll("button")].find((each) => each.textContent!.startsWith("Withdraw 10"))!.click());
   assert.deepEqual(sent, [10_123_456n], "every decimal typed is sent");
+});
+
+// Astra, 2026-12-31: this button sent what the form held at the release, not at the press.
+test("a press on Withdraw sends nothing when the amount or address changed before it lifts, and the button names every digit", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const sent: unknown[] = [];
+  let press!: AbortSignal;
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async ({ atoms, recipient }, signal) => { sent.push([atoms, recipient]); press = signal; return false; };
+  const render = (open: boolean) => act(async () => root.render(<CoinSheet inline first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open={open} session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
+  await render(true);
+  const [first, second] = [`0x${"a3".repeat(32)}`, `0x${"b4".repeat(32)}`];
+  const type = (selector: string, value: string) => act(async () => {
+    const input = container.querySelector<HTMLInputElement>(selector)!;
+    setInputValue(input, value);
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  const [amount, to] = ['input[inputmode="decimal"]', 'input[aria-describedby$="-msg"]'];
+  await type(to, first);
+  await type(amount, "1.0004");
+  const button = () => [...container.querySelectorAll("button")].find((each) => each.textContent.startsWith("Withdraw "))!;
+  assert.equal(button().textContent, "Withdraw 1.0004\u00a0USDC");
+  await pressDuring(button(), () => type(amount, "10"));
+  await pressDuring(button(), () => type(to, second));
+  assert.deepEqual(sent, []);
+  await pressDuring(button(), async () => undefined);
+  assert.deepEqual(sent, [[10_000_000n, second]]);
+  assert.equal(press.aborted, false);
+  await render(false);
+  assert.equal(press.aborted, true, "a closed sheet sends nothing more");
+});
+
+test("a coin Sui has no decimals for is withdrawn as a whole, and Try again asks Sui once more", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  let status = "14";
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { headers: { "content-type": "application/grpc-web+proto", "grpc-status": status, "grpc-message": "no" } }));
+  const coin = { ...FIXTURE_COINS[2]!, decimals: 0, metadataAvailable: false };
+  const sent: unknown[] = [];
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async ({ atoms }) => { sent.push(atoms); return false; };
+  await act(async () => root.render(<CoinSheet inline first={{ kind: "wd", key: coin.key }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: [...FIXTURE_COINS.filter(({ key }) => key !== coin.key), coin] }} />));
+  const button = (text: string) => [...container.querySelectorAll("button")].find((each) => each.textContent === text);
+  await act(async () => {
+    const to = container.querySelector<HTMLInputElement>('input[aria-describedby$="-msg"]')!;
+    setInputValue(to, `0x${"a3".repeat(32)}`);
+    to.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await waitFor(() => button("KSTL’s details didn’t load. Try again"), "the way to try again", 5_000);
+  assert.equal(container.querySelector('input[inputmode="decimal"]'), null, "no amount to type");
+  status = "5";
+  await act(async () => button("KSTL’s details didn’t load. Try again")!.click());
+  await waitFor(() => button("Withdraw all KSTL"), "Sui's answer");
+  assert.match(container.textContent, /All of it.*Exact amount unknown/);
+  await act(async () => button("Withdraw all KSTL")!.click());
+  assert.deepEqual(sent, [coin.atoms]);
+});
+
+// Astra, 2026-12-31: Back slides the form away first, and a withdrawal could still leave from it meanwhile.
+test("Back ends the press as it starts, before the form has slid away", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const motion = recordAnimations();
+  let press: AbortSignal | undefined;
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (_ask, signal) => { press = signal; return false; };
+  await act(async () => root.render(<CoinSheet first={{ kind: "pick", mode: "withdraw" }} listHoldings={async () => ({ coins: FIXTURE_COINS, total: FIXTURE_COINS.length, page: 1 })} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
+  const button = (name: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((each) => name.test(each.getAttribute("aria-label") ?? each.textContent));
+  await waitFor(() => button(/^USDC/), "the coin");
+  await act(async () => button(/^USDC/)!.click());
+  await act(async () => motion.finishAll());
+  await act(async () => {
+    for (const [selector, value] of [['input[inputmode="decimal"]', "1"], ['input[aria-describedby$="-msg"]', `0x${"a3".repeat(32)}`]] as const) {
+      const input = document.querySelector<HTMLInputElement>(selector)!;
+      setInputValue(input, value);
+      input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+  });
+  await act(async () => button(/^Withdraw 1/)!.click());
+  assert.equal(press?.aborted, false);
+  await act(async () => button(/^Back/)!.click());
+  assert.ok(button(/^Withdraw 1/), "the form is still drawn");
+  assert.equal(press?.aborted, true);
 });
 
 // Astra, 2026-12-31: 5 typed beside USDC, which stood in while the wallet was read, became 5 of the coin that was asked for.
@@ -143,10 +242,11 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
     client.clear();
     container.remove();
   });
-  const requests: Parameters<Parameters<typeof CoinSheet>[0]["onWithdraw"]>[0][] = [];
-  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (request) => {
+  const sent = { key: "one", requestId: "request", digest: "digest" };
+  const requests: Parameters<Parameters<typeof CoinSheet>[0]["onWithdraw"]>[] = [];
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (...request) => {
     requests.push(request);
-    return requests.length === 1 ? "pending" : true;
+    return requests.length === 1 ? sent : true;
   };
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={ACCESS_TOKEN}>
     <CoinSheet first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={{ ...trading, walletAddress: FIXTURE_WALLET_ADDRESS }} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />
@@ -171,7 +271,7 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
   assert.equal(check.disabled, false);
   await act(async () => check.click());
   assert.equal(requests.length, 2);
-  assert.deepEqual(requests[1], requests[0]);
+  assert.deepEqual(requests[1], [requests[0]![0], requests[1]![1], sent], "it asks after the very request and digest that were sent");
 });
 
 test("a withdrawal uses the current SuiNS destination and ignores a late result for an edited name", async (t) => {

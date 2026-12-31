@@ -62,11 +62,30 @@ type Press = Readonly<{
   run: Act["run"] | null;
   /** The button's words then, without the figures a live quote moves, and its terms. */
   offer: string;
+  /** Where the button stood then, and how far what holds it was scrolled. */
+  place: DOMRect;
+  scrolled: number;
   at: number;
   down: boolean;
+  /** Its click is overdue. It may still come, until the button is pressed again. */
+  late?: boolean;
 }>;
 
 const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textContent.replace(/[\d.,]+/g, "")} ${terms}`;
+
+/** A button may move this far under a finger that is never quite still, and what holds it may scroll this far. The finger itself stays on the button, or it does not press. */
+const DRIFT_PX = 8;
+const scrollOf = (button: Element) => {
+  let scrolled = 0;
+  for (let at = button.parentElement; at; at = at.parentElement) scrolled += at.scrollTop;
+  return scrolled;
+};
+/** What a sheet or dialog is marked with while it leaves, and a part that is put away. A dialog opened again before it was gone keeps `data-ending-style` for a frame. */
+const LEAVING = "[data-closing], [data-closed], [data-ending-style]:not([data-open]), [inert]";
+
+/** Whether a finger or mouse is on `place`. A page that is not drawn has no places to miss. */
+const isOn = ({ left, right, top, bottom, width }: DOMRect, { clientX, clientY }: PointerEvent) =>
+  width === 0 || (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom);
 
 /** A second finger never clicks, nor does a mouse's right button. */
 const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
@@ -74,7 +93,7 @@ const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isP
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
- * pressing by itself.
+ * pressing by itself. Lifting off the button, or while its sheet closes, does nothing.
  */
 export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: boolean; terms: string }>) {
   const presses = useRef<readonly Press[]>([]);
@@ -85,15 +104,31 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // One that lifted may still wait for its click, and the next touch can carry the same number.
-    keep((press) => press.id !== id || !press.down);
-    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), at: event.nativeEvent.timeStamp, down: true }];
+    keep((press) => !press.late && (press.id !== id || !press.down));
+    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), place: event.currentTarget.getBoundingClientRect(), scrolled: scrollOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
-  /** The click comes next, within `clickDelay`. */
+  /**
+   * The finger or mouse left the button, the button moved, or the press became a scroll: a way out, so its click does
+   * nothing, also when everything is back in place by then. A finger's events stay with the button wherever it goes,
+   * and a sheet that is pulled takes the button along.
+   */
+  function voidIfOff(event: PointerEvent<HTMLButtonElement>) {
+    if (!isDown(event.pointerId)) return;
+    const button = event.currentTarget;
+    const now = button.getBoundingClientRect();
+    const stays = ({ place, scrolled }: Press) => isOn(now, event) && [now.left - place.left, now.top - place.top, scrollOf(button) - scrolled].every((moved) => Math.abs(moved) <= DRIFT_PX);
+    presses.current = presses.current.map((press) => press.id !== event.pointerId || !press.down || stays(press) ? press : { ...press, kind: null });
+  }
+  /** The click comes next, within `clickDelay`. On a slow page it can come later: terms are compared at the click, so the last press may wait for it. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
     if (!isDown(id)) begin(id, event, false);
     const ended = { ...presses.current.find((press) => press.id === id && press.down)!, down: false };
     presses.current = [...presses.current.filter((press) => press.id !== id || !press.down), ended];
-    setTimeout(() => keep((press) => press !== ended), clickDelay);
+    const mayWait = typeof id === "number" && terms !== "" && !asPressed;
+    setTimeout(() => {
+      const waits = mayWait && presses.current.at(-1) === ended;
+      presses.current = presses.current.flatMap((press) => press !== ended ? press : waits ? { ...press, late: true } : []);
+    }, clickDelay);
   }
   /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none; a click that comes too late finds none either. */
   function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {
@@ -121,10 +156,18 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (canClick(event)) begin(event.pointerId, event);
     },
+    onPointerMove: voidIfOff,
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+      voidIfOff(event);
       if (canClick(event)) end(event.pointerId, event, event.pointerType === "mouse" ? MOUSE_DELAY_MS : TAP_DELAY_MS);
     },
+    /** A menu that opens under a press takes it over, whether or not the browser says so. */
+    onContextMenu() { presses.current = presses.current.map((press) => typeof press.id === "number" ? { ...press, kind: null } : press); },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) { keep(({ id, down }) => id !== event.pointerId || !down); },
+    /** A finger's button lets go of it only once it has lifted; before that, something else took the finger. */
+    onLostPointerCapture(event: PointerEvent<HTMLButtonElement>) {
+      presses.current = presses.current.map((press) => (press.id === event.pointerId && press.down ? { ...press, kind: null } : press));
+    },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       const { key, repeat } = event;
       if (key !== "Enter" && key !== " ") return;
@@ -147,7 +190,7 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
       const offer = offerOf(event.currentTarget, terms);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || isSecondTap(began)) return;
+      if (act === null || isSecondTap(began) || event.currentTarget.closest(LEAVING)) return;
       guardDoubleTap(event);
       if (behind.some((press) => press.kind !== kind || press.offer !== offer)) return;
       // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.

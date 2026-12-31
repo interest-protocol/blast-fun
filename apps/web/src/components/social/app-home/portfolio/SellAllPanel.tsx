@@ -17,6 +17,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useCaptureViewerScope } from "../../SignInGate";
+import { useFormPress } from "../../coins/use-form-press.ts";
 import { sellAllCoins, type SaleStop } from "../../trade/sell-all-send.ts";
 import { impactText, impactTone } from "../../trades/trade-quote-view.ts";
 import type { QuickPay } from "../app-home-model";
@@ -148,6 +149,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const kit = useTradeKit();
   const queue = usePortfolioSales();
   const captureViewer = useCaptureViewerScope();
+  const pressOf = useFormPress(live, source.address);
   const [choices, setChoices] = useState(NO_CHOICES);
   const { rows, places, ordered, payoutUsd, rateLate, askAgain } = useRows({ source, payout, curves, live, running, choices });
   // A sale can end after its page has closed: it then leaves the screen as it is.
@@ -178,7 +180,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const sell = async () => {
     if (!kit || running) return;
     setChoices((now) => ({ ...now, stopped: null, chose: true }));
-    const result = await runSellAll({ sellAll: (input) => sellAllCoins(kit, input), queue, source, payout, picks, sameViewer: captureViewer() });
+    const result = await runSellAll({ sellAll: (input) => sellAllCoins(kit, input), queue, source, payout, picks, sameViewer: captureViewer(), press: pressOf() });
     if (!result) return;
     const { kept, stopped } = result;
     if (kept.size === 0 && stopped === null) {

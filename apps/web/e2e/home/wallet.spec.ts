@@ -9,7 +9,7 @@ import { test, type TestContext } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { FRAMES, openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
+import { FRAMES, openHome, passDoubleTap, VIEWER, type Frame, type Home } from "../lib/home.ts";
 
 const FRIEND = `0x${"5c3e9a2c7e0b3d".padEnd(64, "9")}`;
 
@@ -107,7 +107,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   assert.equal(home.wallet.requests().length, 0);
 });
 
-test("desktop: a withdrawal sent while the drawer closes shows its receipt", async (t) => {
+test("desktop: a withdrawal the wallet approves after the drawer is closed sends nothing, and says so", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
@@ -121,14 +121,14 @@ test("desktop: a withdrawal sent while the drawer closes shows its receipt", asy
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-closed"), "");
 
+  await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
+  assert.equal(await root.count(), 1, "the answer comes while the drawer is still animating");
   await home.wallet.approve();
-  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
-  await receipt.waitFor();
-  assert.ok(await receipt.getByRole("link", { name: "View" }).getAttribute("href"));
-  assert.equal(await root.count(), 1, "the receipt arrives while the drawer is still animating");
+  await page.clock.runFor(5_000);
+  assert.equal(await page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).count(), 0);
 });
 
-test("desktop: resizing during a wallet withdrawal preserves the receipt and resets the drawer", async (t) => {
+test("desktop: resizing while the wallet asks cancels the withdrawal, says so, and resets the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await openWallet(home, "desktop", "Withdraw");
@@ -148,9 +148,8 @@ test("desktop: resizing during a wallet withdrawal preserves the receipt and res
   const sheet = page.locator("#wl-sheet");
   const firstAction = sheet.getByRole("button", { name: "Deposit", exact: true });
   await firstAction.and(page.locator(":focus")).waitFor();
+  await page.locator("[data-sonner-toast]").getByText("Withdrawal cancelled").waitFor();
   await home.wallet.approve();
-  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
-  await receipt.getByRole("link", { name: "View" }).waitFor();
   assert.equal(await opener.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
@@ -167,7 +166,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Deposit");
     const root = panel(home.page, frame);
-    await root.locator(".ws-av").waitFor({ timeout: 10_000 });
+    // Until the address is read, its place holds a skeleton of the same length.
+    await root.locator(".ws-av").filter({ hasText: VIEWER.address }).waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
     await root.getByRole("button", { name: "Copy address" }).click();
@@ -316,6 +316,41 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.wallet.approve();
     await root.locator(".ws-stt").filter({ hasText: "Sent" }).waitFor({ timeout: 10_000 });
     assert.match(await root.locator(".ws-sts").innerText(), /2 SUI to 0x5c3e…9999/);
+  });
+
+  test(`${frame}: a coin whose details Sui does not have is sent as a whole; until Sui answers, the button offers Try again`, async (t: TestContext) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const { page } = home;
+    const bare = "MOON";
+    await page.route("**/api/social/me/wallet*", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const coin of body.coins ?? []) if (coin.symbol === bare) Object.assign(coin, { decimals: null, usd_price: null, value_usd: null });
+      await route.fulfill({ response, json: body });
+    });
+    let status = "14";
+    await page.route("**/sui.rpc.v2.StateService/GetCoinInfo", (route) => route.fulfill({ headers: { "content-type": "application/grpc-web+proto", "access-control-allow-origin": "*", "access-control-expose-headers": "*", "grpc-status": status } }));
+    await page.reload();
+    await openWallet(home, frame, "Withdraw");
+    const root = panel(page, frame);
+    await root.locator(".ws-cr", { hasText: "MOON" }).first().click();
+    await root.locator("#ws-wd-to").fill(FRIEND);
+    const go = root.locator("#ws-wd-go");
+    await go.filter({ hasText: "MOON’s details didn’t load. Try again" }).waitFor();
+    assert.equal(await root.locator("#ws-wd-amt").count(), 0);
+    status = "5";
+    await go.click();
+    await go.filter({ hasText: "Withdraw all MOON" }).waitFor();
+    await root.getByText("All of it").waitFor();
+    await passDoubleTap(page);
+    await go.click();
+    const request = await home.wallet.next();
+    const bytes = Buffer.from(request.bytes, "base64").toString("hex");
+    assert.ok(bytes.includes((2_000_000n * 1_000_000_000n).toString(16).padStart(16, "0").match(/../g)!.reverse().join("")), "every atom of it");
+    await home.wallet.approve();
+    await root.locator(".ws-sts").filter({ hasText: "all MOON to 0x5c3e…9999" }).waitFor({ timeout: 10_000 });
+    // A wallet read may still be on its way through the route above.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test(`${frame}: a rejected signature shows why and sends nothing`, async (t: TestContext) => {

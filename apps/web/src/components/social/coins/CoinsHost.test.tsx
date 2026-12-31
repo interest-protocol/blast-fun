@@ -5,7 +5,8 @@ import test, { type TestContext } from "node:test";
 import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { answers, early, presses } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import type { ShowToast } from "#web/components/blast-ui/Toasts.tsx";
+import { answers, DIGEST, early, presses, publish, refuse, sent, signals } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import type { WithdrawResult } from "./withdraw-flow.ts";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -69,7 +70,7 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
 async function mount(t: TestContext, {
   resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token", onToast = () => undefined,
 }: Readonly<{
-  onToast?: (title: string) => void;
+  onToast?: ShowToast;
   getAccessToken?: () => Promise<string | null>;
   resume?: () => void;
   failCoin?: boolean;
@@ -105,7 +106,8 @@ async function mount(t: TestContext, {
     globalThis.fetch = originalFetch;
   });
   const tradeKit = { signedIn: true, signIn: () => undefined, look() {}, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }), batch: async () => ({ refused: "fixture" }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  let identity = "did:privy:alice";
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken} sessionIdentity={identity}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -113,7 +115,12 @@ async function mount(t: TestContext, {
     await act(async () => button.click());
     await act(async () => settleQueries(client));
   };
-  return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
+  /** The same page for whoever is signed in now. */
+  const signIn = (next: string) => {
+    identity = next;
+    return render(null);
+  };
+  return { motion, click, render, signIn, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
 test("an unheld coin opens its trade without a balance", async (t) => {
@@ -395,7 +402,7 @@ const dialogButton = '[role="dialog"] button';
 /** The wallet sheet's own Withdraw: "1 SUI to a friend" typed. */
 async function sheetWithdrawal(t: TestContext) {
   const toasts: string[] = [];
-  const { click } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: (title) => { toasts.push(title); } });
+  const { click, signIn } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: (title, options) => { toasts.push(`${title}. ${options?.sub ?? ""}`); } });
   const type = async (selector: string, text: string) => {
     const input = document.querySelector<HTMLInputElement>(`[role="dialog"] ${selector}`)!;
     await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
@@ -414,7 +421,7 @@ async function sheetWithdrawal(t: TestContext) {
     await act(async () => button()!.click());
   };
   const said = () => toasts.join(" ");
-  return { fill, press, said, close: () => click("Close", dialogButton) };
+  return { fill, press, said, signIn, close: () => click("Close", dialogButton) };
 }
 
 test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
@@ -442,23 +449,146 @@ function hangNextSend(t: TestContext) {
   return () => act(async () => answer.resolve(SENT));
 }
 
-test("the wallet sheet never sends a withdrawal beside itself, also closed and opened again", async (t) => {
-  const { close, fill, press, said } = await sheetWithdrawal(t);
+// Astra, 2026-12-31: a result came in after another account had signed in, and its message showed there.
+test("nobody but the account that sent it hears of a withdrawal from the wallet sheet", async (t) => {
+  for (const [identity, heard] of [["did:privy:alice", true], ["did:privy:bob", false]] as const) await t.test(identity, async (t) => {
+    const { fill, press, said, signIn } = await sheetWithdrawal(t);
+    const end = hangNextSend(t);
+    await fill();
+    const before = presses.length;
+    await press();
+    await waitFor(() => presses.length === before + 1, "the send");
+    await signIn(identity);
+    await end();
+    assert.equal(/Sent|sent/.test(said()), heard, said());
+  });
+});
+
+test("a withdrawal from the wallet sheet ends with its page, and not when another wallet hides it to ask", async (t) => {
+  const { fill, press } = await sheetWithdrawal(t);
   const end = hangNextSend(t);
+  await fill();
+  const before = signals.length;
+  await press();
+  await waitFor(() => signals.length === before + 1, "the send");
+  document.dispatchEvent(testEvent("visibilitychange"));
+  assert.equal(signals.at(-1)!.aborted, false);
+  window.dispatchEvent(testEvent("pagehide"));
+  assert.equal(signals.at(-1)!.aborted, true);
+  await end();
+});
+
+// Astra, 2026-12-31: the press that sent nothing left the first one's request behind, and the next withdrawal asked after that one.
+for (const [how, ended] of [["is sent", SENT], ["fails on Sui", { status: "failed", message: "It failed on Sui.", digest: DIGEST }]] as const) {
+  test(`the wallet sheet never sends a withdrawal beside itself, also closed and opened again, and sends an equal one once the first ${how}`, async (t) => {
+    const { close, fill, press, said } = await sheetWithdrawal(t);
+    const answer = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => answer.promise);
+    early.on = true;
+    t.after(() => { early.on = false; });
+    await fill();
+    const before = presses.length;
+    await press();
+    await waitFor(() => presses.length === before + 1, "the first one");
+    await close();
+    await fill();
+    await press();
+    await waitFor(() => presses.length > before + 1 || STILL_SENDING.test(said()), "an answer to the second press");
+    assert.equal(presses.length, before + 1, "nothing was sent beside the first");
+    await act(async () => {
+      publish.last?.();
+      answer.resolve(ended);
+    });
+    answers.push(() => SENT);
+    await fill();
+    await press();
+    await waitFor(() => presses.length === before + 2, "a new one, once the first has ended");
+    assert.equal(presses[before + 1]!.knownDigest, null);
+    assert.notEqual(presses[before + 1]!.requestId, presses[before]!.requestId, "it is another request");
+  });
+}
+
+const NEWER = "3dGmKpXv3uRbT7wYc2LhNq5sDfE8jZa4oiP6Bt1Vy3nW";
+const PENDING = { status: "pending", digest: DIGEST, transfer: null } as const;
+const checkButton = () => [...document.querySelectorAll<HTMLButtonElement>(dialogButton)].find((each) => each.textContent.startsWith("Check withdrawal")) ?? null;
+
+for (const [name, answer] of [["answers that it is not confirmed", () => PENDING], ["fails", () => { throw new Error("network"); }]] as const) {
+  test(`Check withdrawal never sends, also when the first press has ended since and the look before it ${name}`, async (t) => {
+    const { close, fill, press } = await sheetWithdrawal(t);
+    const first = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => first.promise);
+    await fill();
+    const before = presses.length;
+    await press();
+    await waitFor(() => presses.length === before + 1, "the first one, sent with its digest");
+    await close();
+    await fill();
+    answers.push(answer);
+    await press();
+    await waitFor(checkButton, "Check withdrawal");
+    // The first press hears how it ended, so its receipt is gone.
+    await act(async () => first.resolve({ status: "failed", message: "Refused by Sui", digest: DIGEST }));
+    answers.push(() => PENDING);
+    await waitFor(() => !isOff(checkButton()), "the button to check again");
+    await act(async () => checkButton()!.click());
+    await waitFor(() => presses.length === before + 3, "the third press");
+    const { requestId } = presses[before]!;
+    assert.deepEqual(presses.slice(before + 1), Array(2).fill({ requestId, knownDigest: DIGEST }), "every later press only asks after the first");
+    answers.push(() => ({ status: "failed", message: "Refused by Sui", digest: DIGEST }));
+    await waitFor(() => !isOff(checkButton()), "the button once more");
+    await act(async () => checkButton()!.click());
+    await waitFor(() => checkButton() === null, "how it ended");
+  });
+}
+
+test("a late look at a refused withdrawal leaves the one sent after it alone", async (t) => {
+  const { close, fill, press } = await sheetWithdrawal(t);
+  const [first, look] = [Promise.withResolvers<WithdrawResult>(), Promise.withResolvers<WithdrawResult>()];
+  answers.push(() => first.promise, () => look.promise);
+  const again = async () => { await close(); await fill(); await press(); };
   await fill();
   const before = presses.length;
   await press();
-  await waitFor(() => presses.length === before + 1, "the first one");
+  await waitFor(() => presses.length === before + 1, "the first one, sent with its digest");
+  await again();
+  await waitFor(() => presses.length === before + 2, "the look after it");
+  await act(async () => { refuse.last?.(); first.resolve({ status: "failed", message: "Refused by Blast", digest: null }); });
+  answers.push(() => ({ ...PENDING, digest: NEWER }), () => ({ ...PENDING, digest: NEWER }));
+  sent.digest = NEWER;
+  t.after(() => { sent.digest = DIGEST; });
+  await again();
+  await waitFor(() => presses.length === before + 3, "a new one");
+  assert.equal(presses[before + 2]!.knownDigest, null);
+  await act(async () => look.resolve({ status: "failed", message: "Not sent", digest: null, neverSent: true }));
+  await again();
+  await waitFor(() => presses.length === before + 4, "the next press");
+  assert.deepEqual(presses[before + 3], { requestId: presses[before + 2]!.requestId, knownDigest: NEWER }, "it asks after the newer one");
+  answers.push(() => ({ ...SENT, digest: NEWER }));
+  await again();
+  await waitFor(() => presses.length === before + 5, "the end of it");
+});
+
+test("an answer that comes late never takes back that a withdrawal was sent", async (t) => {
+  const { close, fill, press, said } = await sheetWithdrawal(t);
+  const first = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => first.promise, () => SENT);
+  await fill();
+  const before = presses.length;
+  await press();
+  await waitFor(() => presses.length === before + 1, "the first one, sent with its digest");
   await close();
   await fill();
   await press();
-  await waitFor(() => presses.length > before + 1 || STILL_SENDING.test(said()), "an answer to the second press");
-  assert.equal(presses.length, before + 1, "nothing was sent beside the first");
-  await end();
-  answers.push(() => SENT);
+  await waitFor(() => /Your earlier 1\sSUI was sent/.test(said()), "that it was sent");
+  // The trader is about to send an equal one, on purpose.
   await fill();
+  await act(async () => first.resolve(PENDING));
+  assert.doesNotMatch(said(), /Not confirmed yet/);
+  assert.equal(checkButton(), null);
   await press();
-  await waitFor(() => presses.length === before + 2, "a new one, once the first has ended");
+  await waitFor(() => presses.length === before + 3, "the new one");
+  assert.equal(presses[before + 2]!.knownDigest, null, "nothing is left of the first");
+  assert.notEqual(presses[before + 2]!.requestId, presses[before]!.requestId);
 });
 
 for (const from of ["the wallet sheet", "the wallet window"] as const) {
@@ -476,7 +606,7 @@ for (const from of ["the wallet sheet", "the wallet window"] as const) {
     document.body.appendChild(host);
     await act(async () => root.render(withQueryClient(createTestQueryClient(),
       <AppRouterContext value={{ push: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance}><PathnameContext value="/">
-        <SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"}>
+        <SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"} sessionIdentity="did:privy:alice">
           <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
             <BridgeProvider enabled={false}><WalletHost frame="desktop" /></BridgeProvider>
           </SocialAccountContext>

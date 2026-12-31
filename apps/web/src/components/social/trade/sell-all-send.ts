@@ -41,6 +41,8 @@ export type SellAllInput = Readonly<{
   coins: readonly SaleCoin[];
   /** The wallet the list on screen belongs to. */
   walletAddress: string;
+  /** Ends once the page it was pressed on closes. A wallet that asks then opens no window, and nothing it signed goes out. */
+  press?: AbortSignal;
   onStep?: (step: SellAllStep) => void;
 }>;
 
@@ -69,6 +71,7 @@ const HELD_UP_MS = 3 * 60_000;
 /** After this many transactions that failed on Sui the trader decides. Each names its coin, which then stays. */
 const FAILURES_MAX = 3;
 const NOT_STARTED = "The sale could not start. Check your connection and try again.";
+const closedWords = (sale: number) => sale > 1 ? "Sell all was closed, so nothing more was sent." : "Sell all was closed. Nothing was sent.";
 const STILL_GOING = "Your last sale is still going through. Try again in a minute.";
 
 class SaleStopped extends Error {
@@ -146,14 +149,26 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const { payer } = transaction;
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet" };
-  const batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), "Sell all");
+  // A wallet that asks sells only what its trader still looks at. The Blast wallet goes on, as the press said.
+  const checkOpen = () => { if (step.asks && input.press?.aborted) throw new BatchStopped(closedWords(step.sale), "cancelled"); };
+  const asking = () => {
+    checkOpen();
+    input.onStep?.({ phase: "signing", ...now });
+  };
+  const batch = await signBatch(deps, signer, { ...build, transaction }, asking, "Sell all");
   const selling = new Map(trades.map(({ coin_type }) => [normalizeStructTag(coin_type), own(coin_type)]));
   const twice = await soldTwice(deps, signer.address, open, selling, batch.bytes);
   if (twice) throw stoppedBy(`Your last sale of ${twice.symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");
+  checkOpen();
   input.onStep?.({ phase: "selling", ...now });
   const sells = trades.map((trade) => own(trade.coin_type));
   const types = sells.map(({ coinType }) => coinType);
-  const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true });
+  // It can close while Blast looks up the account, too: `sendBatch` throws only while nothing has gone out.
+  const api = step.asks ? { ...deps.api, leave: input.press } : deps.api;
+  const end = await sendBatch({ ...deps, api }, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true }).catch((error: unknown) => {
+    checkOpen();
+    throw error;
+  });
   if (end.status === "sent") throw new SaleStopped({ kind: "unsettled", coins: types, digest: end.digest, check: end.check });
   if (end.status === "failed") {
     const failed = { stop: stoppedBy(SALE_FAILED, "execution_failed", end.digest), transaction: end.transaction };

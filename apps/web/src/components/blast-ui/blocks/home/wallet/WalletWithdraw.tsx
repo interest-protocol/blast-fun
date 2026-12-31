@@ -7,7 +7,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useRef } from "react";
 
 import { guardDoubleTap } from "../../../kit/double-tap.ts";
-import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
+import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CheckIcon, CoinCaretIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
@@ -34,6 +34,8 @@ export type WalletWithdrawView =
   | Readonly<{
       step: "form";
       mark: HeldCoinMark;
+      /** Stands in place of the amount field for a coin whose decimals are unknown: "All of it", "Exact amount unknown". */
+      untyped: Readonly<{ amount: string; note: string }> | null;
       /** "Available 140.1 SUI". */
       available: string;
       amount: string;
@@ -109,9 +111,16 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
   // While it counts, sends or waits to be confirmed, the amount and address hold still.
   const held = view.checking === true || working;
   const to = useRef<HTMLInputElement>(null);
+  const coin = (
+    <KitButton aria-disabled={working || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
+      <HeldCoinFace mark={view.mark} size={28} />
+      <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
+      <CoinCaretIcon />
+    </KitButton>
+  );
   return (
     <>
-      <AmountField
+      {view.untyped ? <AmountOutput label="Send" sub={<span>{view.untyped.note}</span>} trailing={coin} value={view.untyped.amount} /> : <AmountField
         aria-describedby={view.amountBad ? ACTION_ID : LINE_ID}
         aria-invalid={view.amountBad}
         id={WITHDRAW_FIELD.amount}
@@ -128,15 +137,9 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
           value={view.preset === null ? undefined : (String(view.preset) as `${WithdrawPreset}`)}
         /></>}
         top={<span className="num">{view.available}</span>}
-        trailing={
-          <KitButton aria-disabled={working || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
-            <HeldCoinFace mark={view.mark} size={28} />
-            <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
-            <CoinCaretIcon />
-          </KitButton>
-        }
+        trailing={coin}
         value={view.amount}
-      />
+      />}
       {from ? <CopyAddress className={clsx(uiSlots.number, styles.from)} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}
       <FieldBox className={clsx(kitSlots.walletRecipient, styles.to)} element="div">
         <FieldBoxInput

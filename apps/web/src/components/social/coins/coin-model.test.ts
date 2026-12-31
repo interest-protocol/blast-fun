@@ -8,7 +8,7 @@ import test from "node:test";
 
 import { shortAddress } from "@blast/core/lib/format.ts";
 
-import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, parseCoinScreen, walletCoinViews, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
+import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, parseCoinScreen, walletCoinViews, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason, type CoinDetails } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -70,7 +70,7 @@ test("wallet coins: USDC and SUI by type, a sale coin by its presale; exact amou
   const unknown = coinView({ coin_type: `0x${"9".repeat(64)}::coin::TOKEN`, symbol: "TOKEN", name: "TOKEN", decimals: null, atoms: "123", usd_price: null, value_usd: null, icon_url: null, presale: null });
   assert.equal(unknown.amount, 123);
   assert.equal(unknown.metadataAvailable, false);
-  assert.equal(unknown.name, "TOKEN (base units)");
+  assert.deepEqual([unknown.name, coinAmt(unknown, unknown.amount), coinSub(unknown, unknown.amount)], ["TOKEN", "—", "TOKEN"], "no amount that would be wrong");
 });
 
 // Fails if a real holding under fifty cents reads $0, or a coin priced at zero is given a value.
@@ -223,4 +223,18 @@ test("a curated coin shows its curated symbol with its curated name", () => {
 test("the account switch says what is wrong with this wallet: short of the coin, or already the receiver", () => {
   assert.equal(withdrawSwitchReason(USDC, USDC.atoms + 1n), "Not enough USDC");
   assert.equal(withdrawSwitchReason(USDC, USDC.atoms), "That’s this wallet");
+});
+
+// Astra, 2026-12-31: a coin whose decimals are missing showed its base units as an amount, and could be sent by them.
+test("a coin without decimals is sent as a whole once Sui says it has none, and not before", () => {
+  const coin = { ...KSTL, metadataAvailable: false };
+  const answer = (details: CoinDetails | undefined, held = coin, to = A3) => {
+    const { ready, label, atoms } = check({ coin: held, details, amountText: "1", to });
+    return [ready, label, atoms];
+  };
+  assert.deepEqual(answer("none"), [true, "Withdraw all KSTL", KSTL.atoms]);
+  assert.deepEqual(answer("none", coin, ""), [false, "Enter an address", KSTL.atoms]);
+  assert.deepEqual(answer("none", { ...coin, atoms: 0n }), [false, "No KSTL to send", 0n]);
+  assert.deepEqual(answer("failed"), [false, "KSTL’s details didn’t load. Try again", null]);
+  for (const details of [undefined, "reading"] as const) assert.deepEqual(answer(details), [false, "Checking KSTL", null]);
 });

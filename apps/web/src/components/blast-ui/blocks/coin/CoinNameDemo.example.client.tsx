@@ -44,5 +44,5 @@ function DemoForm({ onBought }: Readonly<{ onBought: (name: string) => void }>) 
     setTimeout(() => onBought(name), 3000);
   };
   return <CoinNameForm coin={NOVA} name={name} onName={setName} problem={issue && coinNameProblem(issue, name, tickerStem(NOVA.symbol))}
-    availability={availability} price={NAME_PRICE} days={365} signedIn step={step} press="pay" block={null} error="" onPay={pay} />;
+    availability={availability} price={NAME_PRICE} days={365} signedIn payer={null} step={step} press="pay" block={null} error="" onPay={pay} />;
 }

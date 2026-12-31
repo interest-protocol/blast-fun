@@ -3,6 +3,7 @@ import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
 import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasOddCharacter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
+import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE, USDC_MIN_WITHDRAW_ATOMS, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
@@ -191,7 +192,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
     key,
     coinType: coin.coin_type,
     symbol: display.symbol,
-    name: decimals === null ? `${display.name} (base units)` : display.name,
+    name: display.name,
     decimals: decimals ?? 0,
     metadataAvailable: decimals !== null,
     atoms,
@@ -225,8 +226,15 @@ export function walletCoinViews(wallet: SocialWallet | null): WalletCoinView[] {
 export const amountWith = (amount: string, symbol: string) => `${amount}\u00a0${symbol}`;
 
 /** `412.38 SUI`, `100 USDC` (the design's `coinAmt`). */
-export function coinAmt(coin: Pick<WalletCoinView, "symbol">, amount: number): string {
+export function coinAmt(coin: Pick<WalletCoinView, "symbol" | "metadataAvailable">, amount: number): string {
+  if (amountsUnknown(coin)) return "—";
   return amountWith(coinQuantity(amount), coin.symbol);
+}
+
+/** The same with every digit, for what is about to be sent: `1.0004 SUI`. A coin without decimals is only sent as a whole: `all XYZ`. */
+export function exactCoinAmt(coin: Pick<WalletCoinView, "symbol" | "decimals" | "metadataAvailable">, atoms: bigint): string {
+  if (amountsUnknown(coin)) return `all ${coin.symbol}`;
+  return amountWith(groupDigits(exactText({ n: atoms, scale: coin.decimals })), coin.symbol);
 }
 
 /**
@@ -234,7 +242,8 @@ export function coinAmt(coin: Pick<WalletCoinView, "symbol">, amount: number): s
  * amount, and the ticker only when the name is not already the ticker — so
  * USDC reads `860`, not `USDC · 860 USDC`, and Lumen reads `100,000 LUMN`.
  */
-export function coinSub(coin: Pick<WalletCoinView, "symbol" | "name">, amount: number): string {
+export function coinSub(coin: Pick<WalletCoinView, "symbol" | "name" | "metadataAvailable">, amount: number): string {
+  if (amountsUnknown(coin)) return coin.symbol;
   return coin.name === coin.symbol ? coinQuantity(amount) : coinAmt(coin, amount);
 }
 
@@ -310,6 +319,24 @@ export function maxWithdrawAtoms(coin: WalletCoinView, fee: SocialTransferFee): 
   return coin.atoms;
 }
 
+/** Without its decimals nobody can say how much an amount of a coin is, so only all of it can be sent (it does not trade, `canTrade`). */
+export const amountsUnknown = (coin: Pick<WalletCoinView, "metadataAvailable">) => coin.metadataAvailable === false;
+/** What is known of a coin's decimals. `none`: Sui has none, now or ever. `failed`: nobody could be asked. */
+export type CoinDetails = "known" | "reading" | "failed" | "none";
+export const detailsFailed = ({ symbol }: Pick<WalletCoinView, "symbol">) => `${symbol}’s details didn’t load. Try again`;
+export const detailsReading = ({ symbol }: Pick<WalletCoinView, "symbol">) => `Checking ${symbol}`;
+/** What stands where the amount is typed while a coin has no decimals. */
+export const UNTYPED_AMOUNT: Readonly<Record<Exclude<CoinDetails, "known">, Readonly<{ amount: string; note: string }>>> = {
+  none: { amount: "All of it", note: "Exact amount unknown" },
+  reading: { amount: "—", note: "Checking the amount" },
+  failed: { amount: "—", note: "Amount unknown" },
+};
+/** A withdrawal's atoms: what was typed, all of a coin without decimals, or null while nobody knows which it is. */
+export function withdrawAtoms(coin: WalletCoinView, fee: SocialTransferFee, details: CoinDetails, amountText: string): bigint | null {
+  if (details === "none") return maxWithdrawAtoms(coin, fee);
+  return details === "known" ? parseAtoms(amountText, coin.decimals) : null;
+}
+
 /** A recipient as the transfer records it: trimmed and lowercase. */
 export function canonicalRecipient(value: string): string {
   return String(value).trim().toLowerCase();
@@ -359,10 +386,13 @@ export function withdrawCheck(input: Readonly<{
   own: string | null;
   /** The wallet's SUI, for a wallet that pays its own fee. */
   suiAtoms: bigint;
+  /** For a coin whose decimals are missing (`useCoinDetails`). */
+  details?: CoinDetails;
 }>): WithdrawCheck {
   const { coin, fee } = input;
-  const atoms = parseAtoms(input.amountText, coin.decimals);
-  const refusal = typedProblem(input.amountText, coin.decimals);
+  const details = amountsUnknown(coin) ? input.details ?? "reading" : "known";
+  const atoms = withdrawAtoms(coin, fee, details, input.amountText);
+  const refusal = details === "known" ? typedProblem(input.amountText, coin.decimals) : null;
   const amount = atomsValue(atoms, coin.decimals) ?? 0;
   const address = input.to.trim();
   const problem = payeeProblem(address);
@@ -375,13 +405,19 @@ export function withdrawCheck(input: Readonly<{
   const tooMuch = atoms !== null && atoms > maxWithdrawAtoms(coin, fee);
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;
   const minimum = coin.coinType === USDC_COIN_TYPE ? USDC_MIN_WITHDRAW_ATOMS : 1n;
-  const prompt = refusal?.reason ?? withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
-  return { ready: prompt === null, label: prompt ?? `Withdraw ${coinAmt(coin, amount)}`, message, bad, recipientValid: ok, value, atoms, amount, refused: refusal !== null };
+  const prompt = detailsPrompt(coin, details, atoms) ?? refusal?.reason ?? withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
+  return { ready: prompt === null, label: prompt ?? `Withdraw ${exactCoinAmt(coin, atoms ?? 0n)}`, message, bad, recipientValid: ok, value, atoms, amount, refused: refusal !== null };
 }
 
 /** Why the wallet on screen cannot make a withdrawal another of the account's wallets can. */
 export function withdrawSwitchReason(coin: Pick<WalletCoinView, "atoms" | "symbol">, atoms: bigint | null): string {
   return atoms !== null && atoms > coin.atoms ? `Not enough ${coin.symbol}` : "That’s this wallet";
+}
+
+function detailsPrompt(coin: WalletCoinView, details: CoinDetails, atoms: bigint | null): string | null {
+  if (details === "reading") return detailsReading(coin);
+  if (details === "failed") return detailsFailed(coin);
+  return details === "none" && !atoms ? `No ${coin.symbol} to send` : null;
 }
 
 function withdrawPrompt(atoms: bigint | null, tooMuch: boolean, address: string, valid: boolean, needsFee: boolean, minimum: bigint): string | null {

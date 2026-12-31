@@ -15,7 +15,7 @@ const DOUBLE_TAP_MS = 500;
  * The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then the wallet's step, then what to do
  * next. While Pay is off, the button says why. A confirmed payment closes the window, and the corner message tells it.
  */
-export function PurchaseAction({ price, signedIn, press, step, block = null, waiting = false, onPress, ...props }: Readonly<{
+export function PurchaseAction({ price, signedIn, press, step, block = null, waiting = false, terms, onPress, ...props }: Readonly<{
   price: CoinPriceValue;
   signedIn: boolean;
   press: PurchasePress;
@@ -23,6 +23,8 @@ export function PurchaseAction({ price, signedIn, press, step, block = null, wai
   step: string;
   block?: ActionBlock | null;
   waiting?: boolean;
+  /** What is bought, besides its price: a press that began on something else pays nothing. */
+  terms: string;
 }> & Pick<MainActionProps, "onPress" | "aria-describedby">) {
   const pays = signedIn && block === null && step === "" && press !== "check";
   const armedAt = useRef(-Infinity);
@@ -30,7 +32,7 @@ export function PurchaseAction({ price, signedIn, press, step, block = null, wai
   const act = () => {
     if (!pays || performance.now() - armedAt.current >= DOUBLE_TAP_MS) onPress();
   };
-  return <MainAction {...props} onPress={act} block={signedIn ? block : null} waiting={signedIn && waiting} working={step ? `${step}…` : null}
+  return <MainAction {...props} terms={[price.amount, price.unit.symbol, terms].join(" ")} onPress={act} block={signedIn ? block : null} waiting={signedIn && waiting} working={step ? `${step}…` : null}
     verb={signedIn ? <PayVerb press={press} price={price} /> : "Sign in"} />;
 }
 

@@ -15,7 +15,7 @@ import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { COIN_ADDRESS, coinNameUrl } from "#web/lib/coin-link.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
-import { useServerPayer } from "../use-server-payer.ts";
+import { PAYER_CHANGED, useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
 import { promotionPrice } from "../promotions/promotion-flow.ts";
 import { promotionKeys, type PromotedCoin } from "../promotions/promoted-coin.ts";
@@ -131,7 +131,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Re
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
   const openSignIn = useOpenSignIn();
-  const { bridge, payer } = useServerPayer();
+  const { bridge, shown, payer } = useServerPayer();
   const toast = useToast();
   const { name, setName, phase, setPhase, reset } = draft;
   const holds = useBalanceCheck();
@@ -148,6 +148,9 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Re
     const paying = await payer();
     if (!paying) {
       return setPhase({ ...READY, failure: purchaseFailure("Your Blast wallet is getting ready.", { code: "coin_name_wallet_missing" }) });
+    }
+    if (paying === "changed") {
+      return setPhase({ ...READY, failure: purchaseFailure(PAYER_CHANGED, { code: "coin_name_wallet_changed" }) });
     }
     finish(await buyCoinName({ ...paying, coinKey, name, symbol, offer, onStep }));
   }
@@ -217,7 +220,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Re
   return {
     bridge,
     form: {
-      coin, name, availability, price: promotionPrice(terms), days: terms.days, signedIn,
+      coin, name, availability, price: promotionPrice(terms), days: terms.days, signedIn, payer: shown,
       onName: (next) => { setName(next); if (!phase.step && !isShort) setPhase(READY); },
       problem: issue ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
       step: phase.step, error: failureText(phase.failure, closed),

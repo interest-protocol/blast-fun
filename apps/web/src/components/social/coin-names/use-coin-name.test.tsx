@@ -27,14 +27,14 @@ const order = {
 const refused = (reason: string) => Response.json({ status: "refused", reason });
 
 /** The open name form of a signed-in buyer. `calls` lists each order, and the id each check asked about; `told` lists the corner messages; a `read` of null is a server error. */
-async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null | Promise<CoinNameRead>; suiAtoms?: () => string }>) {
+async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null | Promise<CoinNameRead>; suiAtoms?: () => string; payer?: () => string }>) {
   const calls: string[] = [];
   const reads: string[] = [];
   const told: Told[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: answers.suiAtoms!(), as_of_ms: 1 });
-    if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
+    if (url.includes("/api/social/me/wallet")) return Response.json({ address: answers.payer?.() ?? wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     if (url.includes("/api/launchpad/promotions/")) return Response.json({ ends_at_ms: null, offer: null });
     if (url.includes("/api/launchpad/coin-names/")) {
       const asked = decodeURIComponent(url.split("/").at(-1)!);
@@ -135,6 +135,24 @@ test("a name's payment without an answer stays in reach, and is only ever checke
   settle = () => Response.json({ ...order, name: "x69army", state: "expired" });
   await doubleTap(t, () => press("Check payment"), () => press("Try again"));
   assert.deepEqual(calls, ["buy", order.order_id, order.order_id], "the second tap of a double tap never pays");
+});
+
+// Astra, 2026-12-31: Pay took whatever wallet the read at the press named.
+test("a name is never paid from a wallet the page did not show", async (t) => {
+  let payer = wallet;
+  let clock = performance.now();
+  const form = await nameForm(t, { buy: () => refused("name_taken"), payer: () => payer });
+  await form.blocked("Pay 50 SUI");
+  payer = `0x${"b".repeat(64)}`;
+  await form.press("Pay 50 SUI");
+  await form.blocked("Try again");
+  assert.match(document.body.textContent!, /Your wallet changed, and nothing was paid/);
+  assert.deepEqual(form.calls, []);
+  // Past the half second in which a button that just came back ignores a second tap.
+  t.mock.method(performance, "now", () => clock);
+  clock += 60_000;
+  await form.press("Try again");
+  await waitFor(() => form.calls.length === 1 || null, "the order, now that the page shows that wallet");
 });
 
 test("a name form whose sale closed stays off until a read says otherwise", async (t) => {

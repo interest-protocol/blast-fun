@@ -13,7 +13,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import type { ReactElement } from "react";
 import type { ToastT } from "sonner";
 
-import { answers, DIGEST, early, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, DIGEST, early, presses, signals } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
@@ -67,12 +67,13 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
   const host = document.body.appendChild(document.createElement("div"));
   host.setAttribute("data-blast-ui", "");
   const root = createRoot(host);
-  await act(async () => root.render(withQueryClient(createTestQueryClient(),
+  const client = createTestQueryClient();
+  const render = (sessionIdentity: string) => act(async () => root.render(withQueryClient(client,
     <AppRouterContext value={router}>
       <PathnameContext value="/">
         <PrivySessionContext value={privySessionValue(runtime, true, async () => runtime, () => () => undefined)}>
           <PrivySourceWalletsContext value={store}>
-            <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={user.id} signedIn>
+            <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={sessionIdentity} signedIn>
               <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
                 <BridgeProvider enabled={bridge}><WalletHost frame="desktop" /></BridgeProvider>
               </SocialAccountContext>
@@ -82,6 +83,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
       </PathnameContext>
     </AppRouterContext>,
   )));
+  await render(user.id);
   t.after(async () => {
     await act(async () => closeWallet("sheet"));
     await act(async () => root.unmount());
@@ -94,7 +96,10 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     createWallet,
     server,
     open,
+    /** Another account takes this page over. */
+    switchAccount: () => render(`did:privy:new-${accounts += 1}`),
     close: () => act(async () => closeWallet("sheet")),
+    readAgain: () => act(async () => { await client.refetchQueries(); }),
     timeUp: (ms = WAIT_MS) => act(async () => timers.get(ms)?.()),
     text: () => document.body.textContent ?? "",
     retry: () => button(page === "bridge" ? "Try again" : "Retry"),
@@ -237,13 +242,65 @@ test("a withdrawal that was never sent is let go, so the next press is a new one
   await close();
 });
 
+// Astra, 2026-12-31: a wallet whose last read failed could still be asked to sign, from what was read before.
+const unread = (t: TestContext) => t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
+test("Withdraw sends nothing from a wallet whose last read failed", async (t) => {
+  const { button, close, readAgain, text } = await withdrawal(t);
+  const before = presses.length;
+  unread(t);
+  await readAgain();
+  await act(async () => button().click());
+  await waitFor(() => /Your wallet could not be read again, so nothing was sent\. Try again\./.test(text()), "why nothing was sent");
+  assert.equal(presses.length, before);
+  await close();
+});
+
+test("a wallet read that fails ends a press that waits for a signature", async (t) => {
+  answers.push(() => new Promise(() => undefined));
+  early.on = true;
+  t.after(() => { early.on = false; });
+  const { close, press, readAgain } = await withdrawal(t);
+  await press();
+  assert.equal(signals.at(-1)!.aborted, false);
+  unread(t);
+  await readAgain();
+  await waitFor(() => signals.at(-1)!.aborted, "the end of the press");
+  await close();
+});
+
+test("what a stopped withdrawal said goes once the next one starts", async (t) => {
+  const answer = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => answer.promise);
+  const { close, fill, press } = await withdrawal(t);
+  await press();
+  await close();
+  await act(async () => answer.resolve({ status: "failed", message: "Cancelled.", digest: null, cancelled: true }));
+  const said = () => toasts().some(({ id }) => id === "withdraw:not-sent");
+  assert.equal(said(), true);
+  await fill();
+  await press();
+  assert.equal(said(), false);
+  await close();
+});
+
+test("a withdrawal ends with its page, and not when another wallet hides it to ask", async (t) => {
+  answers.push(() => new Promise(() => undefined));
+  const { close, press } = await withdrawal(t);
+  await press();
+  document.dispatchEvent(testEvent("visibilitychange"));
+  assert.equal(signals.at(-1)!.aborted, false);
+  window.dispatchEvent(testEvent("pagehide"));
+  assert.equal(signals.at(-1)!.aborted, true);
+  await close();
+});
+
 for (const [how, result, words] of [
   ["is not confirmed yet", pending(), /Sending 1 SUI.*Not confirmed yet.*View transaction/],
   ["failed on Sui", { status: "failed", message: "It failed on Sui.", digest: DIGEST }, /It failed on Sui\..*View transaction/],
   ["was refused", { status: "failed", message: "Withdrawals are paused.", digest: null }, /Withdrawals are paused\./],
-  ["was cancelled by the trader", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, null],
-] as const satisfies readonly (readonly [string, WithdrawResult, RegExp | null])[]) {
-  test(`a withdrawal that ${how} after its window closed ${words ? "says so until it is read" : "stays quiet"}`, async (t) => {
+  ["was stopped by that", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, /Cancelled\./],
+] as const satisfies readonly (readonly [string, WithdrawResult, RegExp])[]) {
+  test(`a withdrawal that ${how} after its window closed says so`, async (t) => {
     const answer = Promise.withResolvers<WithdrawResult>();
     answers.push(() => answer.promise);
     const { close, press } = await withdrawal(t);
@@ -251,13 +308,9 @@ for (const [how, result, words] of [
     await close();
     const before = new Set(toasts().map(({ id }) => id));
     await act(async () => answer.resolve(result));
-    if (words === null) {
-      assert.deepEqual(toasts().filter(({ id }) => !before.has(id)), []);
-      return;
-    }
     const said = await waitFor(() => toasts().find(({ id }) => !before.has(id)), "the message");
     assert.match(renderToString(said.jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), words);
-    assert.equal(said.duration, Infinity);
+    assert.equal(said.duration === Infinity, how !== "was stopped by that", "one the trader stopped goes by itself");
   });
 }
 
@@ -284,6 +337,39 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
     await close();
   });
 }
+
+test("another account sees nothing of a withdrawal, neither what was said nor what comes later", async (t) => {
+  const late = Promise.withResolvers<WithdrawResult>();
+  answers.push(pending, () => late.promise);
+  const { button, press, switchAccount, text } = await withdrawal(t);
+  await press();
+  const about = () => sonner.getToasts().filter(({ id }) => id === `withdraw:${DIGEST}`);
+  await waitFor(() => about().length === 1, "that it is not confirmed yet");
+  await waitFor(() => button()?.textContent === "Check withdrawal", "the way to check it");
+  await press();
+  await switchAccount();
+  assert.deepEqual(about(), []);
+  await act(async () => late.resolve(sent()));
+  assert.deepEqual(about(), []);
+  await waitFor(() => !/1 SUI|0xbbb/.test(text()) && !document.querySelector<HTMLInputElement>("#ws-wd-amt")?.value, "nothing of the first account's form");
+});
+
+test("an answer that comes late never takes back that a withdrawal was sent", async (t) => {
+  const late = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => late.promise, sent);
+  const { button, close, fill, press, text } = await withdrawal(t);
+  const first = await press();
+  await close();
+  await fill();
+  assert.deepEqual(await press(), { requestId: first.requestId, knownDigest: DIGEST });
+  await waitFor(() => /Your earlier withdrawal of 1 SUI went through/.test(text()), "that it was sent");
+  await act(async () => late.resolve(pending()));
+  assert.equal(button().textContent, "Withdraw 1 SUI", "nothing waits any more");
+  const next = await press();
+  assert.equal(next.knownDigest, null);
+  assert.notEqual(next.requestId, first.requestId);
+  await close();
+});
 
 for (const [how, result] of [["landed", sent()], ["failed", { status: "failed", message: "Withdrawals are paused.", digest: null }]] as const satisfies readonly (readonly [string, WithdrawResult])[]) {
   test(`a withdrawal still on its way when its window closed is not sent beside itself, and once it has ${how} the next one goes`, async (t) => {

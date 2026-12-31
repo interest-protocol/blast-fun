@@ -8,6 +8,8 @@ import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { useFormPress } from "./use-form-press.ts";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -30,6 +32,10 @@ import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CheckIcon, PinIcon, SwapIcon, W
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
+  amountsUnknown,
+  type CoinDetails,
+  UNTYPED_AMOUNT,
+  canonicalRecipient,
   coinAmt,
   coinCount,
   coinPriceLine,
@@ -73,11 +79,13 @@ import { decodeTradeAction, ecosystemCoinViews, encodeTradeAction, tradableCoinV
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { useCoinDetails } from "./coin-details.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
 import { spendableAtoms } from "./pay-route.ts";
 import { useSettledPayDefault } from "./use-settled-pay-default.ts";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
+import type { SentWithdrawal } from "./withdraw-attempt.ts";
 import { useAccountWallets } from "../account-wallets";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useBridge } from "../bridge/bridge-context.tsx";
@@ -112,7 +120,7 @@ export type CoinSheetWallet =
   | Readonly<{ status: "ready"; address: string; fee: SocialTransferFee; coins: readonly WalletCoinView[]; total?: number; value?: string | null }>;
 
 /** A withdrawal the sheet asks for, already checked. */
-export type WithdrawAsk = Readonly<{ coin: WalletCoinView; atoms: bigint; amount: number; recipient: string }>;
+export type WithdrawAsk = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string }>;
 
 export type CoinSheetProps = Readonly<{
   open: boolean;
@@ -130,8 +138,11 @@ export type CoinSheetProps = Readonly<{
   onClosed?: () => void;
   onCopy: (address: string) => boolean | void | Promise<boolean | void>;
   onRetry: () => void;
-  /** True on confirmation. A pending result can only check the same withdrawal. */
-  onWithdraw: (ask: WithdrawAsk) => Promise<boolean | "pending">;
+  /**
+   * True on confirmation, the attempt while nobody knows how it ended. With that attempt as `check` it never sends, only
+   * asks after it. `press` ends when the form is left: nothing goes out after that.
+   */
+  onWithdraw: (ask: WithdrawAsk, press: AbortSignal, check?: SentWithdrawal) => Promise<boolean | SentWithdrawal>;
   /** Reports navigation changes for deposit polling; the host owns the opening screen. */
   onScreen?: (screen: CoinScreen | null) => void;
   /** R3-33: quotes, the picker's coins and the trade itself. */
@@ -207,7 +218,17 @@ function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | 
 }
 
 function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "open" | "trading" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
-  const { swap } = useSheet();
+  const sheet = useSheet();
+  // The old screen stays drawn while it slides out.
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && !props.open) setLeaving(false);
+  const swap = (change: () => void) => {
+    setLeaving(true);
+    sheet.swap(() => {
+      setLeaving(false);
+      change();
+    });
+  };
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
     const swapScreen: CoinScreen = { kind: "trade", key: trade.pair.in };
@@ -287,7 +308,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       props.onScreen?.(props.first);
     }
   };
-  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
+  return { screen, leaving, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
 }
 
 function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: boolean, pending: boolean) {
@@ -384,7 +405,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
   const hidden = useShellPrefs().amountsHidden;
   const { hasOther } = useAccountWallets();
-  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
+  const { screen, leaving, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
   const extraCoins = props.extraCoins ?? [];
   const [purchaseDrafts, setPurchaseDrafts] = useState<Readonly<Record<string, CommitDraft>>>({});
   // A coin page's ticket chooses its own max slippage; the wallet sheet keeps the draft's.
@@ -542,6 +563,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
         {head(`Withdraw ${coin.symbol}`)}
         <WithdrawForm
           active={props.open}
+          leaving={leaving}
           address={wallet.address}
           coin={coin}
           fee={wallet.fee}
@@ -848,9 +870,10 @@ function WithdrawTerms({ coinType, fee, known, pending }: Readonly<{ coinType: s
   );
 }
 
-function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
+function WithdrawAmount({ id, coin, details, amount, refused, value, locked, balanceKnown, balancePending, amountRef, onAmount, onMax }: Readonly<{
   id: string;
   coin: WalletCoinView;
+  details: CoinDetails;
   amount: string;
   refused: boolean;
   value: string;
@@ -862,6 +885,14 @@ function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown
   onMax: () => void;
 }>) {
   const usdc = coin.key === "usdc";
+  const unit = <span className={styles.amtUnit}><CoinIdentity coin={coin} compact showName={false} /></span>;
+  if (details !== "known") return (
+    <div aria-live="polite" className={styles.amt}>
+      <div className={styles.amtTop}><span>Amount</span></div>
+      <div className={styles.amtRow}><output className={styles.amtVal}>{UNTYPED_AMOUNT[details].amount}</output>{unit}</div>
+      <div className={styles.amtFoot}><span>{UNTYPED_AMOUNT[details].note}</span></div>
+    </div>
+  );
   return (
     <div className={styles.amt}>
       <div className={styles.amtTop}>
@@ -885,7 +916,7 @@ function WithdrawAmount({ id, coin, amount, refused, value, locked, balanceKnown
             value={amount}
           />
         </AmountFit>
-        {usdc ? null : <span className={styles.amtUnit}><CoinIdentity coin={coin} compact showName={false} /></span>}
+        {usdc ? null : unit}
       </div>
       <div className={styles.amtFoot}>
         <span>{value}</span>
@@ -900,14 +931,15 @@ function withdrawDestinationState(coin: WalletCoinView, check: ReturnType<typeof
     return { bad: !canSwitch, message: canSwitch ? "Switch accounts to withdraw to this address." : check.message };
   }
   const other = funding.funds;
-  if (!other || hidden || check.atoms === null || check.atoms <= other.atoms) return { bad: false, message: check.message };
+  if (!other || hidden || amountsUnknown(coin) || check.atoms === null || check.atoms <= other.atoms) return { bad: false, message: check.message };
   const available = groupDigits(exactText({ n: other.atoms, scale: coin.decimals }));
   return { bad: false, message: `${funding.name} has ${available} ${coin.symbol}.` };
 }
 
-function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, enabled, locked, surface, balanceKnown }: Readonly<{
+function useWithdrawWalletFunding({ address, coin, details, amount, to, touched, check, enabled, locked, surface, balanceKnown }: Readonly<{
   address: string | null;
   coin: WalletCoinView;
+  details: CoinDetails;
   amount: string;
   to: string;
   touched: boolean;
@@ -923,14 +955,26 @@ function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, e
     && (shortage || (ownRecipient && check.atoms !== null && check.atoms > ZERO_ATOMS));
   const funding = useOtherWalletFunds(address, coin.coinType, canCheck);
   const qualifies = (funds: NonNullable<typeof funding.funds>) => withdrawCheck({
-    coin: { ...coin, atoms: funds.atoms }, amountText: amount, to, touched, fee: "sponsored", own: funds.address, suiAtoms: ZERO_ATOMS,
+    coin: { ...coin, atoms: funds.atoms }, amountText: amount, to, touched, fee: "sponsored", own: funds.address, suiAtoms: ZERO_ATOMS, details,
   }).ready;
   const canSwitch = funding.funds !== null && qualifies(funding.funds);
   return { funding, qualifies, canSwitch };
 }
 
+/** A withdrawal that may still land, and the wallet it left: only that one can ask after it. */
+type PendingAsk = Readonly<{ address: string; ask: WithdrawAsk; attempt: SentWithdrawal }>;
+const pendingOf = (pending: PendingAsk | null, address: string | null) => (pending?.address === address ? pending : null);
+
+/** What the form asks for as it stands; null while its amount is none. */
+const typedAsk = (coin: WalletCoinView, atoms: bigint | null, to: string): WithdrawAsk | null => (atoms === null ? null : { coin, atoms, recipient: canonicalRecipient(to) });
+
+/** What a press on Withdraw agrees to: changed under the finger, it sends nothing. */
+const askTerms = (ask: WithdrawAsk | null, address: string | null, fee: SocialTransferFee, checking: boolean) =>
+  [address, ask?.coin.coinType, ask?.atoms, ask?.recipient, fee, checking].join(" ");
+
 function WithdrawForm({
   active,
+  leaving,
   coin: selectedCoin,
   fee,
   address,
@@ -943,6 +987,8 @@ function WithdrawForm({
   draftSurface,
 }: Readonly<{
   active: boolean;
+  /** Another screen is on its way in. */
+  leaving: boolean;
   coin: WalletCoinView;
   fee: SocialTransferFee;
   address: string | null;
@@ -959,11 +1005,12 @@ function WithdrawForm({
   const enabled = active && trading.signedIn && !trading.sessionPending;
   const hidden = useShellPrefs().amountsHidden;
   const listing = trading.walletAddress === undefined ? { known: listingKnown, pending: listingPending, gas: suiAtoms } : null;
-  const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
+  const { coin: detailed, details, retry: retryDetails } = useCoinDetails(selectedCoin, active);
+  const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(detailed, fee, address, enabled, listing);
   const [amount, setAmount] = useState(draft?.amount ?? "");
   const [to, setTo] = useState(draft?.recipient ?? "");
-  const [pending, setPending] = useState<Readonly<{ address: string; ask: WithdrawAsk }> | null>(null);
-  const pendingAsk = pending !== null && pending.address === address ? pending.ask : null;
+  const [pending, setPending] = useState<PendingAsk | null>(null);
+  const unconfirmed = pendingOf(pending, address);
   useSignInDraft(`coins:withdraw:${coin.key}`, !trading.signedIn ? { amount, to } : null, (saved) => {
     setAmount(saved.amount ?? "");
     setTo(saved.to ?? "");
@@ -975,45 +1022,49 @@ function WithdrawForm({
   };
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const pressOf = useFormPress(active && !leaving, address);
   const [failed, setFailed] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas });
+  const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas, details });
   useEffect(() => {
     return focusAfterDelay(() => amountRef.current, 60, { preventScroll: true });
   }, []);
   const funded = balanceKnown && gasKnown;
-  const checking = pendingAsk !== null;
+  const checking = unconfirmed !== null;
   const canSend = checking || (funded && check.ready);
   const locked = busy || checking;
   const funding = useWithdrawWalletFunding({
-    address, coin, amount, to, touched, check, enabled, locked, surface: draftSurface, balanceKnown,
+    address, coin, details, amount, to, touched, check, enabled, locked, surface: draftSurface, balanceKnown,
   });
   const destination = withdrawDestinationState(coin, check, funding.funding, funding.canSwitch, hidden);
   const label = withdrawLabel(check, funded, checking);
+  const ask = unconfirmed?.ask ?? typedAsk(coin, check.atoms, to);
   const action = authenticatedAction(trading, label, "Sign in to withdraw", !canSend, busy);
   const send = async () => {
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: check.amount, recipient: to.trim().toLowerCase() });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
     setFailed(null);
-    const done = await onWithdraw(ask).catch((error: unknown) => {
+    const done = await onWithdraw(ask, pressOf(), unconfirmed?.attempt).catch((error: unknown) => {
       setFailed(publicErrorMessage(error, "Withdrawal could not be confirmed. Try again to check it.", "execution_unconfirmed"));
-      return pendingAsk === null ? false : "pending";
+      return unconfirmed?.attempt ?? false;
     }).finally(() => {
       sending.current = false;
     });
-    setPending(done === "pending" && address !== null ? { address, ask } : null);
+    setPending(typeof done === "object" && address !== null ? { address, ask, attempt: done } : null);
     setBusy(done === true);
   };
   const withdrawActions = <WithdrawActions
     action={action}
+    terms={askTerms(ask, address, fee, checking)}
     busy={busy}
     restoringSession={trading.sessionPending === true}
     checking={checking}
+    details={details}
+    retryDetails={retryDetails}
     retryBalance={retryBalance}
     failed={failed}
     onSend={() => void send()}
@@ -1023,6 +1074,7 @@ function WithdrawForm({
       <WithdrawAmount
         id={id}
         coin={coin}
+        details={details}
         amount={amount}
         refused={check.refused}
         value={check.value}
@@ -1058,28 +1110,37 @@ function WithdrawForm({
 
 function WithdrawActions({
   action,
+  terms,
   busy,
   restoringSession,
   checking,
+  details,
+  retryDetails,
   retryBalance,
   failed,
   onSend,
 }: Readonly<{
   action: ReturnType<typeof authenticatedAction>;
+  /** The withdrawal a press sends: one that began on another sends nothing. */
+  terms: string;
   busy: boolean;
   restoringSession: boolean;
   checking: boolean;
+  /** While these did not load the button loads them again. */
+  details: CoinDetails;
+  retryDetails: () => void;
   retryBalance: (() => void) | null;
   failed: string | null;
   onSend: () => void;
 }>) {
+  const working = checking ? "Asking Sui…" : "Sending";
   return (
     <>
       {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
-      <KitButton block disabled={action.disabled} {...(busy ? { status: "busy" as const } : { loading: restoringSession, loadingLabel: "Restoring session" })}
-        onClick={onSend} size="xl" variant="primary" wrap>{busy ? "Sending" : action.label}</KitButton>
+      <MainAction block={action.disabled && !restoringSession ? { reason: action.label, fix: details === "failed" ? retryDetails : undefined } : null} onPress={onSend} terms={terms} verb={action.label}
+        waiting={restoringSession && "Restoring session"} working={busy ? working : null} />
     </>
   );
 }
