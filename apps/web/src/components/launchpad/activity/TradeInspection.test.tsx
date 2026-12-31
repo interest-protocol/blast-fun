@@ -148,7 +148,7 @@ test("finding someone shows every size of their trades and nobody else's", async
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, text);
     field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
-  await type("@nov");
+  await type("nov");
   await waitFor(() => ids().length === 3, "only the trader looked for");
   assert.deepEqual(ids(), ["5", "3", "1"]);
   await press(button("Clear the search"));

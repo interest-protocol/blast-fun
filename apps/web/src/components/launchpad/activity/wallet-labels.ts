@@ -15,7 +15,7 @@ export function tradeWalletLabels(row: ActivityRow, deployer: string | null): re
   return row.actor === deployer ? ["deployer", ...(row.labels ?? [])] : row.labels ?? [];
 }
 
-/** A trade's labels with what earned each: the engine's figures and cutoffs when it sent them. */
-export function tradeLabelDescriptions(row: ActivityRow | undefined, labels: readonly WalletLabel[]): readonly TagDescription[] {
-  return labels.map((label) => describeTag(label, row?.labelReasons));
+/** A trade's labels with what earned each: the engine's figures and cutoffs when it sent them. `hidden`: the viewer hides the amounts of this trade. */
+export function tradeLabelDescriptions(row: ActivityRow | undefined, labels: readonly WalletLabel[], hidden: boolean): readonly TagDescription[] {
+  return labels.map((label) => describeTag(label, hidden ? undefined : row?.labelReasons));
 }

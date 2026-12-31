@@ -105,8 +105,10 @@ function Coins({ coins, hidden }: Readonly<{ coins: TradeAmount; hidden: boolean
   return <span className={styles.amount}>{hidden ? HIDDEN_AMOUNT : shortAmount(coins)}<span className="sr-only"> {coins.symbol}</span></span>;
 }
 
-function Trader({ wallet, profile, name, tags, tagged, gross }: TradeRowProps) {
-  return <span className={styles.trader}><PersonCell wallet={wallet} profile={profile} name={name} tags={tags} tagged={tagged}>
+/** Why they carry a tag may say what this trade came to, which the viewer hides, or what they held after it, which they do not show: then it says only what the tag means. */
+function Trader({ wallet, profile, name, tags, tagged, gross, hidden }: TradeRowProps & Readonly<{ hidden: boolean }>) {
+  const { owns } = useOwnAmounts(), plain = hidden || namedByTrade(profile, owns(wallet));
+  return <span className={styles.trader}><PersonCell wallet={wallet} profile={profile} name={name} tags={tags} tagged={plain ? undefined : tagged}>
     {gross && <small title="Swap amounts before wallet fees">Gross</small>}
   </PersonCell></span>;
 }
@@ -135,7 +137,7 @@ export function TradeRow(props: TradeRowProps) {
     data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     {show && <ButtonBase className={styles.spot} title={sentence} aria-label={sentence + ". Show on chart"}
       onClick={() => show({ position, timestampMs, side })} />}
-    {columns.trader && <Trader {...props} />}
+    {columns.trader && <Trader {...props} hidden={hidden} />}
     <b className={styles.type} data-folded={(columns.did && shown.word !== null) || undefined}>{side === "sell" ? "Sell" : "Buy"}</b>
     <Value value={props.value} big={props.big} hidden={hidden} onOpen={openTrade && (() => openTrade(props))} />
     {columns.did && <Did {...shown} tone={did?.tone} />}

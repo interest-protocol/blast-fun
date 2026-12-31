@@ -16,6 +16,7 @@ test("an address, a whole name and part of one each find their wallets", async t
   assert.deepEqual(await find("@Nova"), [true, wallet(1)], "the whole name is one person");
   assert.deepEqual(await find("cafe"), [true, wallet(5)], "a name an address could have in it is still a name");
   assert.deepEqual(await find("nov"), [true, wallet(1), wallet(2), wallet(3), wallet(4)]);
+  assert.deepEqual(await find("@nov"), [true], "after an @ nobody stands for a part of their name");
   assert.deepEqual(await find("zz"), [true]);
   assert.deepEqual(await find("0x61"), [false]);
 });

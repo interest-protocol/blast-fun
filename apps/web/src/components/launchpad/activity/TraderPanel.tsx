@@ -7,6 +7,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
+import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
 import { ConceptCorner } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
@@ -17,7 +18,7 @@ import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
+import { useHidesOwn, useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useThesisFeed } from "#web/components/social/theses/use-theses.ts";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
@@ -27,7 +28,7 @@ import rowStyles from "./TradeRow.module.css";
 import { TradeHead, TradeListSkeleton, TradeRow, TradeRows, type TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection, type OpenTrader } from "./trade-view.ts";
 import { useLaunchNames, useNamesNow, useTradeNames } from "./trader-names.ts";
-import { averageUsd, averageWorth, fillFacts, holdingOf, sideUsd, useWalletInCoin, useWalletName, type Totals, type WalletInCoin } from "./wallet-in-coin.ts";
+import { averageUsd, averageWorth, fillFacts, holdingOf, sideUsd, useLiveCap, useWalletInCoin, useWalletName, type Totals, type WalletInCoin } from "./wallet-in-coin.ts";
 import styles from "./TraderPanel.module.css";
 
 const NO_ROWS: readonly TradeRowFacts[] = [];
@@ -42,24 +43,33 @@ const NO_ROWS: readonly TradeRowFacts[] = [];
 type Tells = "all" | "since" | "page";
 const tellsOf = (shares: boolean, allAlong: boolean): Tells => shares ? allAlong ? "all" : "since" : "page";
 
-/** The name the wallet was opened under, if any, and what may be told under it. Once the wallet is no longer theirs, the panel is about its address. */
-function useOpenName({ address, name }: OpenTrader) {
+/** The name a wallet was opened under, unless it is the viewer's own; `lost` once the server gives the wallet another or none. */
+function useGivenName({ address, name }: OpenTrader) {
   const mine = useOwnAmounts().owns(address), given = isSocialCallsign(name) ? name : null, named = given !== null && !mine;
   const today = useNamesNow(named ? [address] : []), lost = named && today.known(address) && today.nameOf(address)?.callsign !== given;
-  const callsign = lost ? null : given, asks = named && !lost;
+  return { callsign: lost ? null : given, lost, asks: named && !lost };
+}
+
+/** The name the wallet was opened under, if any, and what may be told under it. Once the wallet is no longer theirs, the panel is about its address. */
+function useOpenName({ address, name }: OpenTrader) {
+  const { callsign, lost, asks } = useGivenName({ address, name });
   const now = useWalletName(address), launch = useLaunchNames(asks ? [address] : []), first = launch.nameOf(address), allAlong = first?.callsign === callsign ? first : null;
-  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(now.callsign === callsign, allAlong !== null) : "all", asking: asks && (now.pending || launch.pending) } as const;
+  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(now.callsign === callsign, allAlong !== null) : "all", asking: asks && (now.pending || launch.pending),
+    /** Whether they show their portfolio is not known: the read of it. */ unread: asks && now.failed ? now : null } as const;
 }
 
 function useTraderIdentity(trader: OpenTrader) {
   const loaded = useInspection()?.loaded;
   const own = loaded?.address === trader.address ? loaded : null, rows = own?.rows ?? NO_ROWS;
-  const { name, callsign, asks, allAlong, tells, asking } = useOpenName(trader);
+  const hidden = useHidesOwn()(trader.address), tags = own?.tags ?? [];
+  const { allAlong, ...open } = useOpenName(trader), { callsign, asks } = open;
   // What the list drew beside its rows may be from before a name was taken back.
   const names = useTradeNames(asks ? rows : NO_ROWS);
   const onPage = asks ? rows.filter(row => names.nameOf(row)?.callsign === callsign) : rows;
   const face = allAlong ?? (asks ? onPage.map(names.nameOf)[0] : rows.find(row => row.profile)?.profile);
-  return { callsign, name, asks, avatarUrl: (callsign && face?.avatarUrl) || null, tells, asking, tags: own?.tags ?? [], tagged: own?.tagged, onPage, names };
+  // Why they carry a tag may say what they held, or be from before the wallet was theirs.
+  const earned = !hidden && open.tells === "all";
+  return { ...open, avatarUrl: (callsign && face?.avatarUrl) || null, tags, tagged: earned ? own?.tagged : tagSentence(tags), onPage, names };
 }
 
 /** Their face, tags and name: the same three as in every row they are in. */
@@ -101,12 +111,12 @@ function Identity({ address, callsign, tagged }: Readonly<{ address: string; cal
   </div>;
 }
 
-/** What they hold now and what they made. Neither is guessed: a holding that is not known is a dash, and a profit is left out. So is one that `since` they had the wallet cannot tell apart. */
+/** What they hold now and what they made. Neither is guessed, nor told while it is not known whose it is: a holding that is not known is a dash, and a profit is left out. So is one that `since` they had the wallet cannot tell apart. */
 function Holds({ coin, since, wallet: { hidden, pending, page, trades } }: Readonly<{ coin: string; since: boolean; wallet: WalletInCoin }>) {
-  const { value, exact, profit: made, tone } = holdingOf(page, coin, trades), profit = since ? null : made;
+  const { value, exact, profit: made, tone } = holdingOf(page, coin, trades, useLiveCap(coin)), profit = since ? null : made;
   return <div className={styles.position}>
     <strong>{hidden ? HIDDEN_AMOUNT : pending ? <SkeletonText>$794</SkeletonText> : exact ? <CopyValue label="balance" value={exact}>{value ?? exact}</CopyValue> : value ?? "—"}<small>holds now</small></strong>
-    {(profit || (hidden && !since)) && <b data-tone={tone}><span className="sr-only">Profit </span>{hidden ? HIDDEN_AMOUNT : profit}</b>}
+    {(hidden ? !since : !pending && profit) && <b data-tone={tone}><span className="sr-only">Profit </span>{hidden ? HIDDEN_AMOUNT : profit}</b>}
   </div>;
 }
 
@@ -156,11 +166,11 @@ export function WalletTradesEnd({ wallet: { pending, tradesFailed, delayed, olde
 }
 
 /** What a trader holds of the coin, what they say about it, and what they bought and sold. */
-function Position({ coin, since, callsign, wallet, pending, supply }: Readonly<{ coin: string; since: boolean; callsign: string | null; wallet: ReturnType<typeof useWalletInCoin>; pending: boolean; supply: MarketCapSupply | null | undefined }>) {
+function Position({ coin, since, callsign, wallet, supply }: Readonly<{ coin: string; since: boolean; callsign: string | null; wallet: ReturnType<typeof useWalletInCoin>; supply: MarketCapSupply | null | undefined }>) {
   return <>
     <Holds coin={coin} since={since} wallet={wallet} />
     {callsign && <Thesis callsign={callsign} coin={coin} />}
-    {!since && <Sides totals={wallet.trades?.totals} hidden={wallet.hidden} pending={pending} supply={supply} />}
+    {!since && <Sides totals={wallet.trades?.totals} hidden={wallet.hidden} pending={wallet.pending} supply={supply} />}
   </>;
 }
 
@@ -176,6 +186,9 @@ function useHistory({ trades }: WalletInCoin, address: string, callsign: string 
 /** The names did not load, so none of the trades is told. */
 const UNNAMED = { pending: false, tradesFailed: true, delayed: false, older: NO_OLDER } as const;
 
+/** What the page has stands, and the rest waits for a press. */
+const UNREAD = { pending: false, tradesFailed: false, delayed: false } as const;
+
 /** The end of a history as it stands under the open name: nothing older once that ends, and what to press where the names did not load. */
 const ended = (wallet: WalletInCoin, { goesOn, failed, retry }: Pick<ReturnType<typeof useHistory>, "goesOn" | "failed" | "retry">): HistoryEnd => ({
   ...wallet, ...(!goesOn && { older: NO_OLDER }), ...(failed && { ...UNNAMED, refresh: retry }),
@@ -184,45 +197,56 @@ const ended = (wallet: WalletInCoin, { goesOn, failed, retry }: Pick<ReturnType<
 /** The trades the panel tells: the wallet's own history where that may be told, else what the page has of it. */
 function useToldTrades(trader: OpenTrader) {
   const view = useInspection();
-  const identity = useTraderIdentity(trader), { callsign, asks, onPage, tells, asking, names } = identity;
+  const identity = useTraderIdentity(trader), { callsign, asks, onPage, tells, asking, unread, names } = identity;
   const coin = tells === "page" ? null : view?.coin ?? null, since = tells === "since";
   const wallet = useWalletInCoin(trader.address, coin);
   const history = useHistory(wallet, trader.address, callsign, asks);
   const { rows, pending, failed } = coin ? history : { ...names, rows: onPage };
   return {
-    ...identity, coin, since, wallet, history, rows, unsaid: history.unsaid, supply: view?.supply, partial: missing(coin, view?.coin, tells),
+    ...identity, coin, since, wallet, history, rows, unsaid: history.unsaid, supply: view?.supply, partial: unread ? null : missing(coin, view?.coin, tells),
     /** Only the page's trades were to be told, and whose they are did not load. */ unnamed: !coin && failed,
     reading: asking || (coin !== null && wallet.pending) || (pending && !rows.length),
   };
 }
 
+/** The trades told, or that nobody could say whose they are, with what to press for the rest. */
+function ToldTrades({ told: { name, names, coin, wallet, history, unread, rows, supply, partial, unnamed, reading } }: Readonly<{ told: ReturnType<typeof useToldTrades> }>) {
+  if (reading) return <><TradeListSkeleton count={4} />{coin && <WalletTradesEnd wallet={ended(wallet, history)} whose="Their" />}</>;
+  if (unnamed) return <WalletTradesEnd wallet={{ ...UNNAMED, refresh: () => { names.retry(); unread?.retry(); } }} whose="Their" />;
+  return <>
+    <WalletTradeRows rows={rows} label={`Trades by ${name}`} supply={supply} partial={partial} />
+    {coin && <WalletTradesEnd wallet={ended(wallet, history)} whose="Their" />}
+    {unread && <WalletTradesEnd wallet={{ ...UNREAD, older: { pending: false, failed: true, load: unread.retry }, refresh: unread.retry }} whose="Their" />}
+  </>;
+}
+
 /** Everything about one trader in this coin: what they hold and made, their averages, and their own trades. */
 export function TraderBody({ trader }: Readonly<{ trader: OpenTrader }>) {
   const { address } = trader;
-  const { name, callsign, tagged, names, coin, since, wallet, history, unsaid, rows, supply, partial, unnamed, reading } = useToldTrades(trader);
+  const told = useToldTrades(trader), { name, callsign, tagged, coin, since, wallet, history, unsaid, rows, supply, reading } = told;
   const bought = since || unsaid ? undefined : wallet.trades?.totals?.find(total => total.kind === "trade_buy");
-  useTraderMarks(address, name, rows, averageUsd(bought)?.price ?? null);
+  useTraderMarks(address, name, rows, averageUsd(bought)?.price ?? null, wallet.hidden);
   return <ChartMarketCapSupply value={supply}><div className={styles.body}>
     <Identity address={address} callsign={callsign} tagged={tagged} />
-    {coin && !(unsaid && history.failed) && <Position coin={coin} since={since} callsign={callsign} wallet={{ ...wallet, pending: wallet.pending || unsaid }} pending={reading || unsaid} supply={supply} />}
-    {reading ? <TradeListSkeleton count={4} /> : unnamed ? <WalletTradesEnd wallet={{ ...UNNAMED, refresh: names.retry }} whose="Their" /> : <WalletTradeRows rows={rows} label={`Trades by ${name}`} supply={supply} partial={partial} />}
-    {coin && <WalletTradesEnd wallet={ended(wallet, history)} whose="Their" />}
+    {coin && !(unsaid && history.failed) && <Position coin={coin} since={since} callsign={callsign} wallet={{ ...wallet, pending: reading || unsaid }} supply={supply} />}
+    <ToldTrades told={told} />
     <KitButtonLink className={styles.profile} href={callsign ? profilePagePath(callsign) : walletPagePath(address)} size="sm" variant="text">See the full profile</KitButtonLink>
   </div></ChartMarketCapSupply>;
 }
 
-/** Hands the open trader's buys, sells and average to the chart, and takes them back on the way out. */
-function useTraderMarks(address: string, name: string, rows: readonly TradeRowFacts[], averageBuyUsd: string | null) {
+/** Hands the open trader's buys, sells and average to the chart, and takes them back on the way out. `hidden`: when they traded is all the chart is told. */
+function useTraderMarks(address: string, name: string, rows: readonly TradeRowFacts[], average: string | null, hidden: boolean) {
+  const averageBuyUsd = hidden ? null : average;
   const mark = useInspection()?.mark;
   const key = rows.map(row => row.position).join();
   useEffect(() => {
     mark?.({ address, name, averageBuyUsd, fills: rows.map(row => ({
-      id: row.position, timestampMs: row.timestampMs, side: row.side, usd: row.usd,
-      tokens: row.coins.atoms == null ? null : row.coins.atoms.toString(),
+      id: row.position, timestampMs: row.timestampMs, side: row.side, usd: hidden ? null : row.usd,
+      tokens: hidden || row.coins.atoms == null ? null : row.coins.atoms.toString(),
     })) });
     // The positions say when the trades changed; the rows are new objects on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mark, address, name, averageBuyUsd, key]);
+  }, [mark, address, name, averageBuyUsd, hidden, key]);
   useEffect(() => () => mark?.(null), [mark]);
 }
 

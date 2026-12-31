@@ -43,6 +43,8 @@ export type PersonRow = Person & Readonly<{
    * enough for what it holds. `launch`: the row tells what it did in the coin, too. `never`: nobody said whose those trades were.
    */
   namedFrom?: "launch" | "never";
+  /** With `launch`: when the first thing told beside the name happened, where that may be before the coin's launch. */
+  firstMs?: number;
   /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */
   group?: Readonly<{ shareBps: number | null; others: readonly PersonRow[] }>;
 }>;

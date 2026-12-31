@@ -15,12 +15,11 @@ import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.t
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
-import { useMarketFigures } from "../trade/orders/order-store.ts";
 import { WalletTradeRows, WalletTradesEnd } from "./TraderPanel.tsx";
 import { tradeWorth } from "./trade-worth.ts";
 import { useInspection } from "./trade-view.ts";
 import { TradeListSkeleton } from "./TradeRow.tsx";
-import { averageWorth, fillFacts, holdingOf, sideUsd, useWalletInCoin, type WalletInCoin } from "./wallet-in-coin.ts";
+import { averageWorth, fillFacts, holdingOf, sideUsd, useLiveCap, useWalletInCoin, type WalletInCoin } from "./wallet-in-coin.ts";
 import styles from "./YouTab.module.css";
 
 /** The index has a trade of the viewer's own a few seconds after the wallet does. */
@@ -68,9 +67,9 @@ function useOwnTrades(read: () => unknown) {
 
 /** `type`: the coin on the page; `coin`: the same where Blast has its whole history, and so what was paid and made. */
 function Position({ coin, type, supply, wallet: { pending, page, trades } }: Readonly<{ coin: string | null; type: string | null; supply: MarketCapSupply | null | undefined; wallet: WalletInCoin }>) {
-  const market = useMarketFigures(type), totals = trades?.totals;
+  const live = useLiveCap(type), totals = trades?.totals;
   const bought = totals?.find(total => total.kind === "trade_buy"), sold = totals?.find(total => total.kind === "trade_sell");
-  const { value, profit, tone } = holdingOf(page, type, trades, market && supply && { usd: String(market.cap), atoms: supply.atoms });
+  const { value, profit, tone } = holdingOf(page, type, trades, live);
   const holds = { label: "You hold", value, pending, lead: true };
   if (!coin) return <TabFigures figures={[holds]} />;
   return <TabFigures figures={[
