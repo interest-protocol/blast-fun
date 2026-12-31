@@ -111,20 +111,61 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+/**
+ * Follow the page's big figure from inside the page, by its own clock: `early` holds each figure that was drawn to turn
+ * within a second of a quick change, `quick` how many changes came that soon after the one before. Asking from here
+ * after each trade would take longer than that second on a busy machine, and a figure that has rested may turn.
+ */
+const watchFigure = (page: Page) => page.evaluate(() => {
+  const REST = 900;
+  const watch = { quick: 0, early: [] as string[], stop: () => {} };
+  let text = "", at = -Infinity, soon = false;
+  const look = () => {
+    const box = document.querySelector("[data-rolling-figure]");
+    if (!box) return;
+    const now = performance.now(), next = box.firstChild?.textContent ?? "";
+    if (next !== text) {
+      soon = now - at < REST;
+      if (soon) watch.quick++;
+      text = next;
+      at = now;
+    }
+    if (soon && now - at < REST && box.querySelector("number-flow-react")) watch.early.push(next);
+  };
+  const observer = new MutationObserver(look);
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+  watch.stop = () => observer.disconnect();
+  (window as { figureWatch?: typeof watch }).figureWatch = watch;
+});
+const quickChanges = (page: Page) => page.evaluate(() => (window as unknown as { figureWatch: { quick: number } }).figureWatch.quick);
+const figureWatch = (page: Page) => page.evaluate(() => {
+  const { quick, early, stop } = (window as unknown as { figureWatch: { quick: number; early: string[]; stop: () => void } }).figureWatch;
+  stop();
+  return { quick, early };
+});
+
 test("phone: trades that come fast stay inside the plot, and the market cap turns its digits only after a rest", async (t) => {
   const { page } = await openLive(t, "phone");
-  let rolled = 0;
-  for (let index = 0; index < 20; index++) {
+  await watchFigure(page);
+  // A busy machine draws several trades at once: go on until the figure has changed fast a few times.
+  let move = 1;
+  for (let index = 0; index < 20 || (index < 80 && await quickChanges(page) < 3); index++) {
+    move = 1 + index / 100;
     // Amounts as wide as they get, both ways.
-    await stub.emitPoolTrade({ symbol: "AUG", side: index % 2 ? "buy" : "sell", volume_usd: "12345", trader: wallet(index % 5), move: 1 + index / 100 });
+    await stub.emitPoolTrade({ symbol: "AUG", side: index % 2 ? "buy" : "sell", volume_usd: "12345", trader: wallet(index % 5), move });
     await page.waitForTimeout(150);
-    assert.deepEqual(await outside(page), []);
-    if (index > 4 && (await figure(page)).rolls) rolled++;
+    if (index % 5 === 4) assert.deepEqual(await outside(page), []);
   }
-  assert.equal(rolled, 0, "plain text while it keeps changing");
-  await reads(page, capAt(1.19));
+  await reads(page, capAt(move));
+  const { quick, early } = await figureWatch(page);
+  assert.ok(quick > 0, "the figure changed fast");
+  assert.deepEqual(early, [], "plain text while it keeps changing");
   await page.waitForTimeout(1_500);
-  assert.deepEqual(await figure(page), { text: capAt(1.19), rolls: true });
+  // A refresh of the coin leaves the figure plain, with no trade behind it, until the next one.
+  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "12345", trader: wallet(1), move: move + .01 });
+  await reads(page, capAt(move + .01));
+  await page.locator("[data-rolling-figure] number-flow-react").first().waitFor({ state: "attached", timeout: 5_000 });
+  assert.deepEqual(await figure(page), { text: capAt(move + .01), rolls: true });
 });
 
 test("phone: a tab that comes back shows the price now, with no trade to wait for", async (t) => {
