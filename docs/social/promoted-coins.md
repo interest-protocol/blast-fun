@@ -42,11 +42,15 @@ to give the order a free spot, and a refund is refused.
    read the list. `refund_started_at` with your own note means that you closed it; with
    someone else's, ask them.
 3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
-   the refund's transaction, one transaction for each order. This one is safe to repeat.
+   the refund's transaction, one transaction for each order. Blast looks it up on Sui: it has
+   to have succeeded after the order was made, and to have paid the buyer at least what they
+   paid, from another wallet than theirs. This one is safe to repeat, and another
+   transaction corrects a wrong one. If Sui can't be read, nothing changes: try again later,
+   and don't send the money again.
 
-Until step 3 the order stays first in the list with `owes_attention: true`. Before sending
-the money of an order closed earlier, look in the treasury's transactions whether it went
-out already.
+Until step 3 the order stays on top of the list with `refund_due: true`, and
+`owes_attention` is false so that nobody starts a second refund. Before sending the money of
+an order closed earlier, look in the treasury's transactions whether it went out already.
 
 ## A payment nobody can confirm
 
