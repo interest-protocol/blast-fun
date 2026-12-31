@@ -24,7 +24,7 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { endWithdrawal, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
@@ -210,8 +210,8 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       if (result.balanceChanged) void refreshWalletCoinBalance(queries, signer, coinType);
       return { status: "failed", message: result.message, digest: null, ...(result.cancelled && { cancelled: true }) };
     }
-    clearWithdrawReceipt(current.key);
-    if (attempt.current === current) attempt.current = null;
+    endWithdrawal(current);
+    if (attempt.current?.requestId === current.requestId) attempt.current = null;
     balances.changed();
     if (result.status === "sent") return { status: "sent", digest: result.digest, earlier };
     return { status: "failed", message: result.message, digest: result.digest, ...(result.neverSent && current.digest && { neverSent: current.digest }) };
@@ -227,7 +227,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     if (check && check.key !== key) return unconfirmed(check);
     const current: WithdrawAttempt = check ? { ...check } : withdrawAttempt(key, attempt.current);
     const result = await sendOnce(current, async (): Promise<WithdrawSendResult> => {
-      attempt.current = current;
+      if (!check) attempt.current = current;
       const signal = accountSwitchSignal;
       const modules = await loadWithdrawal().catch(() => null);
       if (!modules) return stopped("Withdraw couldn’t load. Try again.", "service_unavailable");

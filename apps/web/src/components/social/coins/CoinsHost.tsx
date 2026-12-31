@@ -36,8 +36,8 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "./withdraw-attempt";
-import { runWithdraw } from "./withdraw-flow";
+import { endWithdrawal, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "./withdraw-attempt";
+import { runWithdraw, type WithdrawResult } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
@@ -304,22 +304,26 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
 
   const sheetWallet = coinSheetWallet(viewer, read, unheldKey !== null && !selectedCoin.data, selectedCoin.isPending, selectedCoin.error);
 
-  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk) => {
-    if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return false;
+  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, check?: WithdrawAttempt) => {
+    // A check that cannot run leaves the withdrawal as it is: sent, and not confirmed yet.
+    const stopped = check ?? false;
+    if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return stopped;
     const signal = walletSession.current?.signal;
     const wallet = read.wallet;
     const signer = blastWalletSigner(wallet, () => privy.current?.signer(wallet.address) ?? null, walletSessionSigner);
     if (!signer || signer.address !== wallet.address) {
       toast(diagnosticMessage("Your Blast wallet is not ready. Reload and try again.", { code: "blast_wallet_missing" }), { tone: "error" });
-      return false;
+      return stopped;
     }
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
-    const current = withdrawAttempt(key, attempt.current);
-    attempt.current = current;
+    // Only the account and wallet that sent it can ask after it.
+    if (check && check.key !== key) return check;
+    const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
+    if (!check) attempt.current = current;
     const rememberDigest = (digest: string | null, reservation?: SendReservation) => rememberWithdrawDigest(current, digest, reservation);
     const releaseAttempt = () => {
-      clearWithdrawReceipt(key);
-      if (attempt.current === current) attempt.current = null;
+      endWithdrawal(current);
+      if (attempt.current?.requestId === current.requestId) attempt.current = null;
     };
     const result = await sendOnce(current, async () => {
       if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
@@ -334,7 +338,10 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
           onDigest: rememberDigest,
         },
         { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
-      );
+      ).catch((error: unknown): WithdrawResult => {
+        if (current.digest === null) throw error;
+        return { status: "pending", digest: current.digest, transfer: null };
+      });
     });
     if (!result) {
       if (result === null) toast(STILL_SENDING, { tone: "neutral" });
@@ -344,7 +351,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       rememberDigest(result.digest);
       withdrawToast(toast, ask, result);
       balances.changed();
-      return "pending";
+      return { ...current };
     }
     if (result.status === "failed") {
       withdrawToast(toast, ask, result);

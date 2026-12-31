@@ -5,7 +5,7 @@ import test, { type TestContext } from "node:test";
 import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { answers, early, presses } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, DIGEST, early, presses } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import type { WithdrawResult } from "./withdraw-flow.ts";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -460,6 +460,36 @@ test("the wallet sheet never sends a withdrawal beside itself, also closed and o
   await press();
   await waitFor(() => presses.length === before + 2, "a new one, once the first has ended");
 });
+
+const PENDING = { status: "pending", digest: DIGEST, transfer: null } as const;
+const checkButton = () => [...document.querySelectorAll<HTMLButtonElement>(dialogButton)].find((each) => each.textContent.startsWith("Check withdrawal")) ?? null;
+
+for (const [name, answer] of [["answers that it is not confirmed", () => PENDING], ["fails", () => { throw new Error("network"); }]] as const) {
+  test(`Check withdrawal never sends, also when the first press has ended since and the look before it ${name}`, async (t) => {
+    const { close, fill, press } = await sheetWithdrawal(t);
+    const first = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => first.promise);
+    await fill();
+    const before = presses.length;
+    await press();
+    await waitFor(() => presses.length === before + 1, "the first one, sent with its digest");
+    await close();
+    await fill();
+    answers.push(answer);
+    await press();
+    await waitFor(checkButton, "Check withdrawal");
+    // The first press hears how it ended, so its receipt is gone.
+    await act(async () => first.resolve({ status: "failed", message: "Refused by Sui", digest: DIGEST }));
+    answers.push(() => PENDING, () => PENDING);
+    for (const count of [3, 4]) {
+      await waitFor(() => !isOff(checkButton()), "the button to check again");
+      await act(async () => checkButton()!.click());
+      await waitFor(() => presses.length === before + count, `press ${count}`);
+    }
+    const { requestId } = presses[before]!;
+    assert.deepEqual(presses.slice(before + 1), Array(3).fill({ requestId, knownDigest: DIGEST }), "every later press only asks after the first");
+  });
+}
 
 for (const from of ["the wallet sheet", "the wallet window"] as const) {
   test(`a withdrawal on its way from ${from} is not sent beside itself from the other`, async (t) => {

@@ -143,10 +143,17 @@ export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: (
 
 /** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent. */
 export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, reservation = attempt.reservation): void {
+  // Known since before it was sent. A receipt that is gone by now went with its end, so it is not written again.
+  if (digest !== null && digest === attempt.digest) return;
   attempt.digest = digest;
   attempt.reservation = reservation;
-  if (digest === null) clearWithdrawReceipt(attempt.key);
+  if (digest === null) endWithdrawal(attempt);
   else saveWithdrawReceipt(attempt.key, { requestId: attempt.requestId, digest, reservation });
+}
+
+/** Lets go of a withdrawal that has ended. An equal one sent since keeps its own receipt. */
+export function endWithdrawal({ key, requestId }: Pick<WithdrawAttempt, "key" | "requestId">): void {
+  if (readWithdrawReceipt(key)?.requestId === requestId) clearWithdrawReceipt(key);
 }
 
 export function clearWithdrawReceipt(key: string): void {

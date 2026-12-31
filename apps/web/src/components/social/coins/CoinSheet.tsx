@@ -80,6 +80,7 @@ import { spendableAtoms } from "./pay-route.ts";
 import { useSettledPayDefault } from "./use-settled-pay-default.ts";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
+import type { WithdrawAttempt } from "./withdraw-attempt.ts";
 import { useAccountWallets } from "../account-wallets";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useBridge } from "../bridge/bridge-context.tsx";
@@ -132,8 +133,8 @@ export type CoinSheetProps = Readonly<{
   onClosed?: () => void;
   onCopy: (address: string) => boolean | void | Promise<boolean | void>;
   onRetry: () => void;
-  /** True on confirmation. A pending result can only check the same withdrawal. */
-  onWithdraw: (ask: WithdrawAsk) => Promise<boolean | "pending">;
+  /** True on confirmation, the attempt while nobody knows how it ended. With that attempt as `check` it never sends, only asks after it. */
+  onWithdraw: (ask: WithdrawAsk, check?: WithdrawAttempt) => Promise<boolean | WithdrawAttempt>;
   /** Reports navigation changes for deposit polling; the host owns the opening screen. */
   onScreen?: (screen: CoinScreen | null) => void;
   /** R3-33: quotes, the picker's coins and the trade itself. */
@@ -951,8 +952,8 @@ function WithdrawForm({
   const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
   const [amount, setAmount] = useState(draft?.amount ?? "");
   const [to, setTo] = useState(draft?.recipient ?? "");
-  const [pending, setPending] = useState<Readonly<{ address: string; ask: WithdrawAsk }> | null>(null);
-  const pendingAsk = pending !== null && pending.address === address ? pending.ask : null;
+  const [pending, setPending] = useState<Readonly<{ address: string; ask: WithdrawAsk; attempt: WithdrawAttempt }> | null>(null);
+  const unconfirmed = pending !== null && pending.address === address ? pending : null;
   useSignInDraft(`coins:withdraw:${coin.key}`, !trading.signedIn ? { amount, to } : null, (saved) => {
     setAmount(saved.amount ?? "");
     setTo(saved.to ?? "");
@@ -971,7 +972,7 @@ function WithdrawForm({
     return focusAfterDelay(() => amountRef.current, 60, { preventScroll: true });
   }, []);
   const funded = balanceKnown && gasKnown;
-  const checking = pendingAsk !== null;
+  const checking = unconfirmed !== null;
   const canSend = checking || (funded && check.ready);
   const locked = busy || checking;
   const funding = useWithdrawWalletFunding({
@@ -984,18 +985,18 @@ function WithdrawForm({
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: numIn(amount), recipient: to.trim().toLowerCase() });
+    const ask = unconfirmed?.ask ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: numIn(amount), recipient: to.trim().toLowerCase() });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
     setFailed(null);
-    const done = await onWithdraw(ask).catch((error: unknown) => {
+    const done = await onWithdraw(ask, unconfirmed?.attempt).catch((error: unknown) => {
       setFailed(publicErrorMessage(error, "Withdrawal could not be confirmed. Try again to check it.", "execution_unconfirmed"));
-      return pendingAsk === null ? false : "pending";
+      return unconfirmed?.attempt ?? false;
     }).finally(() => {
       sending.current = false;
     });
-    setPending(done === "pending" && address !== null ? { address, ask } : null);
+    setPending(typeof done === "object" && address !== null ? { address, ask, attempt: done } : null);
     setBusy(done === true);
   };
   const withdrawActions = <WithdrawActions
