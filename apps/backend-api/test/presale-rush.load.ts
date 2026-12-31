@@ -136,8 +136,6 @@ const nonces = new Set<string>();
 /** When each transaction landed on the stand-in for Sui, and when a node can show it. */
 const landed = new Map<string, { sender: string; shownAt: number }>();
 let sentTwice = 0;
-/** The page listens for what other tabs write. Each buyer here has one. */
-Object.assign(globalThis, { window: new EventTarget() });
 const wallets = new Map<string, string>();
 const refusals = new Map<string, number>();
 const count = (what: Map<string, number>, key: string) => what.set(key, (what.get(key) ?? 0) + 1);

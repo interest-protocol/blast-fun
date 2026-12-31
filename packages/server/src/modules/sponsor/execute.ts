@@ -270,14 +270,17 @@ export function createPresaleSponsorExecuteRoute(
   /**
    * Step 6 without effects: until `deadline`, settles from the chain, or
    * answers whatever another request stored meanwhile. Then the row is
-   * `unconfirmed` and the answer is 504 with the digest.
+   * `unconfirmed` and the answer is 504 with the digest. A repeat whose
+   * visitor left stops asking and changes nothing.
    */
   async function confirm(
     context: PresaleRequestContext,
     row: SponsorExecutionRow,
     deadline: number,
+    visitorLeft?: AbortSignal,
   ): Promise<Response> {
     for (;;) {
+      if (visitorLeft?.aborted) throw unconfirmed(row.digest);
       const current = await reread(row);
       if (current && current.state !== "submitted")
         return answer(context, current);
@@ -499,7 +502,7 @@ export function createPresaleSponsorExecuteRoute(
       if (!place) throw unconfirmed(row.digest);
       progress.done = place;
     }
-    return answer(context, row);
+    return answer(context, row, context.request.signal);
   }
 
   /**
@@ -513,6 +516,7 @@ export function createPresaleSponsorExecuteRoute(
   async function answer(
     context: PresaleRequestContext,
     row: SponsorExecutionRow,
+    visitorLeft?: AbortSignal,
   ): Promise<Response> {
     if (row.state === "unconfirmed") {
       const effects = await onChain(row.digest);
@@ -533,6 +537,7 @@ export function createPresaleSponsorExecuteRoute(
       context,
       row,
       Math.max(now + confirmWindowMs, submitterDeadline),
+      visitorLeft,
     );
   }
 

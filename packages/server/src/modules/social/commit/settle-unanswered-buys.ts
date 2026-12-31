@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 
 import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
+import { LAUNCHPAD_REPORTING_POLICY } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import { sponsorFailureReason } from "@blast/core/modules/sponsor/failures.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
@@ -18,8 +19,12 @@ const BUYS_PER_PASS = 10;
 /** Buys that landed in a rush and found no room to be recorded at once. One after another, for most of the minute at most. */
 const UNRECORDED_PER_PASS = 200;
 const RECORDING_FOR_MS = 45_000;
-/** By when its end was known, which can be a day or two after it was sent. Older ones are only found by hand. */
-const UNRECORDED_SINCE_MS = 7 * 24 * 60 * 60_000;
+/**
+ * As long as a record is kept at all, so whatever an older release left behind is still recorded: the nightly cleanup
+ * deletes one that much after the buy, and without an end every deleted one would be made again each minute. Three days
+ * less, because this goes by when the buy's end was known, which can be a day or two after it landed.
+ */
+const UNRECORDED_SINCE_MS = (LAUNCHPAD_REPORTING_POLICY.retentionDays - 3) * 24 * 60 * 60_000;
 /** One that takes longer to record raises an alert, however few they are (docs/presale/runbooks/manual-settle-migrate.md lists them). */
 export const RECORDED_WITHIN_MS = 60 * 60_000;
 /** Until then the request that sent the buy may still be asking about it itself. */

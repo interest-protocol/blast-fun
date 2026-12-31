@@ -2,24 +2,19 @@ import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
-/** What the tabs of one browser share: its storage, and the news of what another tab wrote there. */
-const stored = new Map<string, string>();
-Object.assign(globalThis, {
-  window: Object.assign(new EventTarget(), {
-    localStorage: {
-      get length() { return stored.size; },
-      key: (at: number) => [...stored.keys()][at] ?? null,
-      getItem: (key: string) => stored.get(key) ?? null,
-      setItem: (key: string, value: string) => { stored.set(key, value); },
-      removeItem: (key: string) => { stored.delete(key); },
-    },
-  }),
+/** What the tabs of one browser share. No tab is ever told what another one wrote. */
+const stored: Record<string, string> = Object.create({
+  getItem: (key: string) => stored[key] ?? null,
+  setItem: (key: string, value: string) => { stored[key] = value; },
+  removeItem: (key: string) => { delete stored[key]; },
 });
+Object.assign(globalThis, { window: { localStorage: stored } });
 beforeEach(() => fastTimeouts());
 afterEach(() => {
   mock.restoreAll();
   // Each test starts with no buy the browser still remembers.
   for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+  for (const key of Object.keys(stored)) delete stored[key];
 });
 
 import type { ClientWithCoreApi } from "@mysten/sui/client";
@@ -797,54 +792,81 @@ async function otherTab() {
   const url = new URL("../../launchpad/trade/open-trade.ts?another-tab", import.meta.url).href;
   const tab = await import(url) as typeof import("#web/components/launchpad/trade/open-trade.ts");
   assert.notEqual(tab.keepOpenTrade, keepOpenTrade);
-  const news = () => window.dispatchEvent(new Event("storage"));
   return {
-    sends: (digest: string) => { tab.keepOpenTrade(PLACE, { digest, side: "buy", sponsored: true }); news(); },
-    hearsTheEnd: (digest: string) => { tab.dropOpenTrade(PLACE, digest, "confirmed"); news(); },
+    sends: (digest: string) => tab.keepOpenTrade(PLACE, { digest, side: "buy", sponsored: true }),
+    hearsTheEnd: (digest: string) => tab.dropOpenTrade(PLACE, digest, "confirmed"),
     open: () => tab.couldRepeat(PLACE, "buy").map(({ digest }) => digest),
   };
 }
 
-/** A press in this tab while another tab buys: `during` runs while this one asks Sui, and while the wallet signs. */
-async function besideAnotherTab(during: Partial<Record<"asking" | "signing", () => void>>, beside?: readonly string[]) {
-  const { kind, full } = await offlineCommit();
+/** One whole press in a tab, its digest its own. `during` runs while it asks Sui, while the wallet signs and while its buy is on its way. */
+async function press(during: Partial<Record<"asking" | "signing" | "sending", () => unknown>> = {}, beside?: readonly string[]) {
+  const { kind, full } = await offlineCommit(10_000_000 + (presses += 1));
   const digest = TransactionDataBuilder.getDigestFromBytes(full);
   const { fetcher, paths } = transport({
     [COMMITS]: () => json(built(kind)),
-    [`${SPONSOR}/`]: () => json({ digest, effects: { status: "success", gas_used: "1000" } }),
+    [`${SPONSOR}/`]: async () => { await during.sending?.(); return json({ digest, effects: { status: "success", gas_used: "1000" } }); },
     [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), expires_at_ms: 1 }),
     [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
   });
   const client = { core: {
-    getTransaction: async () => { during.asking?.(); throw new Error("not found"); },
+    getTransaction: async () => { await during.asking?.(); throw new Error("not found"); },
     getObject: async () => { throw new Error("no answer"); },
   } } as unknown as ClientWithCoreApi;
   const result = await runCommit({
     api: { getAccessToken: async () => null, fetch: fetcher }, client: () => client,
-    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { during.signing?.(); return "sig"; } },
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { await during.signing?.(); return "sig"; } },
   }, { presaleId: PRESALE, order: ORDER, beside });
-  return { result, sent: paths().some((path) => path.endsWith("/execute")) };
+  return { digest, result, sent: paths().some((path) => path.endsWith("/execute")) };
 }
+let presses = 0;
 
-test("a buy of another tab stops this one, also when that tab hears its end and forgets it meanwhile", async () => {
+test("a buy of another tab stops this one, also when it ends and is forgotten before anyone tells this tab", async () => {
   const tab = await otherTab();
   tab.sends("theirs");
-  const whileAsking = await besideAnotherTab({ asking: () => tab.hearsTheEnd("theirs") });
-  assert.deepEqual(whileAsking, { result: { status: "repeat", open: ["theirs"] }, sent: false }, "it went through while this tab asked about it");
+  const whileAsking = await press({ asking: () => tab.hearsTheEnd("theirs") });
+  assert.deepEqual([whileAsking.result, whileAsking.sent], [{ status: "repeat", open: ["theirs"] }, false], "it went through while this tab asked about it");
   assert.deepEqual(tab.open(), []);
 
-  const whileSigning = await besideAnotherTab({ signing: () => { tab.sends("second"); tab.hearsTheEnd("second"); } });
-  assert.deepEqual(whileSigning, { result: { status: "repeat", open: ["second"] }, sent: false }, "it began and ended while this tab signed");
+  const theirs: string[] = [];
+  const buys = async () => { const { digest, sent } = await press(); assert.ok(sent); theirs.push(digest); };
+  const whileSigning = await press({ signing: buys });
+  assert.deepEqual([whileSigning.result, whileSigning.sent], [{ status: "repeat", open: theirs }, false], "it began and ended while this tab signed");
+  assert.deepEqual(tab.open(), []);
 
-  const agreed = await besideAnotherTab({}, ["theirs", "second"]);
+  const agreed = await press({}, theirs);
   assert.deepEqual([agreed.result.status, agreed.sent], ["sent", true], "the trader was asked, and buys again");
   assert.deepEqual(tab.open(), []);
+});
+
+test("of three tabs that finish signing together, one sends and the others ask about its buy", async () => {
+  let signed = 0;
+  const all = Promise.withResolvers<void>();
+  const over = Promise.withResolvers<void>();
+  const together = { signing: () => { if ((signed += 1) === 3) all.resolve(); return all.promise; }, sending: () => over.promise };
+  const running = [press(together), press(together), press(together)];
+  let asked = 0;
+  for (const each of running) void each.then(({ sent }) => { if (!sent && (asked += 1) === 2) over.resolve(); });
+  const ends = await Promise.all(running);
+  const [first, ...more] = ends.filter(({ sent }) => sent);
+  assert.deepEqual([first?.result.status, more], ["sent", []]);
+  for (const { result } of ends.filter(({ sent }) => !sent)) assert.deepEqual(result, { status: "repeat", open: [first!.digest] });
+});
+
+test("without locks a press still checks, and is remembered", async (t) => {
+  t.mock.method(navigator.locks, "request", async () => { throw new Error("no locks here"); });
+  const tab = await otherTab();
+  const onItsWay: string[][] = [];
+  const bought = await press({ sending: () => onItsWay.push(tab.open()) });
+  assert.deepEqual([bought.result.status, onItsWay], ["sent", [[bought.digest]]]);
+  assert.equal((await press({ signing: () => tab.sends("theirs") })).result.status, "repeat");
 });
 
 test("a buy that was open before a reload is asked about after it", async () => {
   const before = await otherTab();
   before.sends("before the reload");
-  assert.deepEqual(await besideAnotherTab({}), { result: { status: "repeat", open: ["before the reload"] }, sent: false });
+  const { result, sent } = await press();
+  assert.deepEqual([result, sent], [{ status: "repeat", open: ["before the reload"] }, false]);
 });
 
 const onSui = (digest: string, success: boolean) => {

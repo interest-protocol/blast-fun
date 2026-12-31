@@ -1434,6 +1434,18 @@ test("of one trade sent many times in the same moment, only as many follow the s
   assert.equal(presaleSends.held, 0);
 });
 
+test("a repeat whose visitor has left stops asking, gives its place back and changes nothing", async () => {
+  const presaleSends = createPresalePlaces({ atOnce: 1, held: 1 });
+  const visitor = new AbortController();
+  let waits = 0;
+  const h = executeHarness({ presaleSends, sleep: async () => { if ((waits += 1) === 2) visitor.abort(); } });
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push({ ...reservation, state: "submitted", submittedAt: h.time.clock() });
+  const request = new Request(executeRequest(reservation.id, { user_signature: signature }), { signal: visitor.signal });
+  await assertError(await h.route(request, testClient()), "execution_unconfirmed");
+  assert.deepEqual([waits, presaleSends.held, h.executions.rows[0]!.state], [2, 0, "submitted"]);
+});
+
 test("a buy whose turn does not come is busy and still reserved, one who leaves gives up the place, and every end gives the turn back", async (t) => {
   const presaleSends = createPresalePlaces({ atOnce: 1, held: 3 });
   const h = executeHarness({ presaleSends });

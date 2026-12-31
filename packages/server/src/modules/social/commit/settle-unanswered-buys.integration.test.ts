@@ -76,7 +76,7 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
   }
 });
 
-test("a presale buy that landed and found no room to be recorded is recorded within seven days, once, and one still missing after an hour is reported", { skip: !url }, async () => {
+test("a presale buy that landed and found no room to be recorded is recorded once, however late, and one still missing after an hour is reported", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
     connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
@@ -121,15 +121,16 @@ test("a presale buy that landed and found no room to be recorded is recorded wit
     assert.deepEqual(await reports(), [], "a minute old is no news");
     const due = [
       fresh,
-      await landed(6 * 86_400_000, { account: `sui:${BUYER}` }),
+      await landed(8 * 86_400_000, { account: `sui:${BUYER}` }), // an older release left these behind
+      await landed(86 * 86_400_000),
       await landed(2 * 3_600_000, { sentBefore: 8 * 86_400_000 }), // it landed late
     ].sort();
     await landed(30_000); // its own request may still be recording it
-    await landed(8 * 86_400_000); // looked for by hand
+    await landed(88 * 86_400_000); // the cleanup would delete its record again
     await landed(120_000, { intent: "claim" });
     await landed(120_000, { state: "failed_execution" });
     assert.deepEqual(await pass(), due);
-    assert.deepEqual(recorded.map((buy) => buy.privyDid).sort(), ["did:privy:rush", "did:privy:rush", null].sort(), "the wallet's one for no account");
+    assert.deepEqual(recorded.map((buy) => buy.privyDid).sort(), ["did:privy:rush", "did:privy:rush", "did:privy:rush", null].sort(), "the wallet's one for no account");
     assert.deepEqual(await reports(), [{ reason: "execute:unrecorded:commit", count: 1 }], "once a pass, however many they are");
     storage = true;
     assert.deepEqual(await pass(), due, "one that could not be recorded is tried again");

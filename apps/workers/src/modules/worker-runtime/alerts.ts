@@ -147,7 +147,7 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
       return [
         "Presale buys count for nobody",
         "At least one presale buy went through more than an hour ago and could not be recorded. The coins are safe on Sui, but the buy is missing from the buyer's account on Blast.",
-        "List them with the query in docs/presale/runbooks/manual-settle-migrate.md (Find buys that nobody was credited for). Every API server tries again each minute for seven days; after that they have to be recorded by hand.",
+        "List them with the query in docs/presale/runbooks/manual-settle-migrate.md (Find buys that nobody was credited for). Every API server tries again each minute until 87 days after the buy.",
         "Warning",
       ];
     case "presale_lag":
