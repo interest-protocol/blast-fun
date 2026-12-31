@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
-import { PostgresPresaleOutcomeStore } from "@blast/server/modules/presale/outcomes/repository.ts";
+import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { PAYMENT_SETTLES_WITHIN_MS, readUnansweredBuys } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -75,90 +75,62 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
   }
 });
 
-test("regression: a buy that landed and could not be recorded is recorded again until it holds, and once", { skip: !url }, async () => {
+test("regression: a buy leaves the history as failed only when it can't run any more, and never by the time that went by", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
     connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
-  }, "record-unrecorded-buys-test");
-  const landedAt = new Date("2026-12-23T12:00:00.000Z");
-  const later = (ms: number) => new Date(landedAt.getTime() + ms);
-  const day = 86_400_000;
-  const executed = (digest: string, { intent = "commit", status = "success", at = landedAt }: Readonly<{ intent?: string; status?: string; at?: Date }> = {}) => pool.query(
-    `INSERT INTO presale_sponsor_reservations
-       (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at, completed_at, effects_status, gas_used)
-     VALUES ('did:privy:unrecorded', $1, $2, $3, 1000, $4, $4, $6, '\\x00'::bytea, $5, $4, $4, $7, 1)`,
-    [BUYER, SALE, intent, at, digest, status === "success" ? "executed" : "failed_execution", status],
-  );
-  const store = new PostgresPresaleOutcomeStore(pool);
-  let holds = false;
-  const asked: string[] = [];
-  const pass = (now: Date) => settleUnansweredBuys({
-    pool, clock: () => now, ask: async () => assert.fail("their end is known"),
-    record: async ({ presaleId, txDigest, privyDid }) => {
-      asked.push(txDigest);
-      if (!holds) return { status: "unavailable", reason: "storage-unavailable" };
-      const outcome = { presaleId, senderWallet: BUYER, privyDid, sessionVisitorId: null, completion: { txDigest, eventSeq: 0, checkpoint: "41", completedAt: landedAt.toISOString() } };
-      return { status: (await store.recordOutcome(outcome as unknown as Parameters<typeof store.recordOutcome>[0])).result };
-    },
-  });
-  const [lost, old, claim, failed] = ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL", "5vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3"];
-  const recorded = async () => (await pool.query("SELECT tx_digest, privy_did FROM presale_outcomes")).rows;
-  try {
-    await executed(lost);
-    await executed(old, { at: later(-7 * day) });
-    await executed(claim, { intent: "claim" });
-    await executed(failed, { status: "failure" });
-    await pass(later(30_000));
-    assert.deepEqual(asked, [], "the request that sent it may still be recording it");
-    await pass(later(120_000));
-    await pass(later(6 * day));
-    assert.deepEqual([asked, await recorded()], [[lost, lost], []], "only that one, for as long as it fails");
-    holds = true;
-    // Two servers can find it in the same minute.
-    await Promise.all([pass(later(6 * day)), pass(later(6 * day))]);
-    assert.deepEqual(await recorded(), [{ tx_digest: lost, privy_did: "did:privy:unrecorded" }]);
-    asked.length = 0;
-    await pass(later(6 * day));
-    assert.deepEqual(asked, [], "and nobody asks again");
-    const { rows } = await pool.query("SELECT indexdef FROM pg_indexes WHERE indexname = 'presale_sponsor_reservations_executed_buys'");
-    assert.equal(rows.length, 1, "the pass reads by its own index");
-  } finally {
-    await pool.end();
-    await database.drop();
-  }
-});
-
-test("regression: a buy the wallet declined leaves the history within minutes, and one that was sent stays open", { skip: !url }, async () => {
-  const database = await freshTestDatabase();
-  const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
-    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
-  }, "unsent-buys-test");
+  }, "ended-buys-test");
   const pressedAt = new Date("2026-12-23T12:00:00.000Z");
   const later = (ms: number) => new Date(pressedAt.getTime() + ms);
-  const account = "00000000-0000-4000-8000-0000000000a1";
-  const [declined, sent, unreserved] = ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL"];
-  const pass = (now: Date) => settleUnansweredBuys({ pool, clock: () => now, ask: async () => "unknown", record: async () => assert.fail("nothing landed") });
-  const history = async () => Object.fromEntries((await pool.query("SELECT digest, state, failure_code FROM social_transactions")).rows.map((row) => [row.digest, row.failure_code ?? row.state]));
+  const day = 86_400_000;
+  const [account, buyer] = ["00000000-0000-4000-8000-0000000000a1", "did:privy:ended"];
+  const buys = {
+    declined: ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "reserved"], paused: ["7vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "reserved"],
+    sent: ["3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "unconfirmed"], dead: ["4gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "unconfirmed"],
+    stopped: ["5vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "failed_execution"], landed: ["6vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "executed"],
+    unreserved: ["FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL", null],
+  } as const;
+  const names = new Map(Object.entries(buys).map(([name, [digest]]) => [digest as string, name]));
+  let provedDead = false;
+  const pass = (now: Date) => settleUnansweredBuys({
+    pool, clock: () => now, record: async () => assert.fail("nothing landed"),
+    ask: (request) => chainPayment(request, async () => ({ missingAtMs: null }), async ({ digest }) => provedDead && digest === buys.dead[0]),
+  });
+  const history = async () => Object.fromEntries((await pool.query("SELECT digest, state, failure_code FROM social_transactions")).rows.map((row) => [names.get(row.digest), row.failure_code ?? row.state]));
+  const open = { declined: "submitted", paused: "submitted", sent: "submitted", dead: "submitted", landed: "submitted", unreserved: "submitted" };
   try {
-    await pool.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, 'did:privy:unsent', 'unsent_buyer')", [account]);
-    for (const [index, digest] of [declined, sent, unreserved].entries()) {
+    await pool.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, $2, 'ended_buyer')", [account, buyer]);
+    for (const [digest, state] of Object.values(buys)) {
       await pool.query("INSERT INTO social_intents (tx_digest, account_id, action, presale_id, registered_at) VALUES ($1, $2, 'commit', $3, $4)", [digest, account, SALE, pressedAt]);
       await pool.query(
         `INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, presale_id, idempotency_key, created_at_ms)
          VALUES (gen_random_uuid(), $1, 'commit', 'submitted', $2, $3, 'commit:' || $2, $4)`, [account, digest, SALE, pressedAt.getTime()]);
-      if (index < 2) {
+      const ran = state === "executed" ? "success" : state === "failed_execution" ? "failure" : null;
+      if (state) {
         await pool.query(
           `INSERT INTO presale_sponsor_reservations
-             (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at)
-           VALUES ('did:privy:unsent', $1, $2, 'commit', 1000, $3, $3, $4, '\\x00'::bytea, $5, $6)`,
-          [BUYER, SALE, later(120_000), digest === sent ? "unconfirmed" : "reserved", digest, digest === sent ? pressedAt : null],
+             (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at, completed_at, effects_status, gas_used)
+           VALUES ($1, $2, $3, 'commit', 1000, $4, $4, $5, '\\x00'::bytea, $6, $7, $8, $9, $10)`,
+          [buyer, BUYER, SALE, later(120_000), state, digest, state === "reserved" ? null : pressedAt, ran && pressedAt, ran, ran && 1],
         );
       }
     }
     await pass(later(170_000));
-    assert.deepEqual(await history(), { [declined]: "submitted", [sent]: "submitted", [unreserved]: "submitted" }, "another server's clock may still let it go");
+    assert.deepEqual(await history(), { ...open, stopped: "execution_failed" }, "another server's clock may still let the unsent ones go");
+
     await pass(later(180_000));
-    assert.deepEqual(await history(), { [declined]: "expired", [sent]: "submitted", [unreserved]: "submitted" });
+    const ended = { ...open, stopped: "execution_failed", declined: "expired", paused: "expired" };
+    assert.deepEqual(await history(), ended);
+    // A server read its clock in time, stood still, and goes on now.
+    const { rows: [paused] } = await pool.query("SELECT id::text FROM presale_sponsor_reservations WHERE digest = $1", [buys.paused[0]]);
+    assert.equal(await new PostgresSponsorExecutions(pool).submit(paused.id, buyer, later(119_000)), false, "what the history calls failed can't be sent any more");
+
+    await pass(later(6 * day));
+    assert.deepEqual(await history(), ended, "days that went by prove nothing");
+    provedDead = true;
+    await pass(later(6 * day));
+    await pass(later(6 * day + 60_000));
+    assert.deepEqual(await history(), { ...ended, dead: "expired" });
   } finally {
     await pool.end();
     await database.drop();

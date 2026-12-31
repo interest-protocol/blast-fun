@@ -15,11 +15,6 @@ const BUYS_PER_PASS = 10;
 /** Until then the request that sent the buy may still be asking about it itself. */
 const SENT_BEFORE_MS = 60_000;
 
-/** Of the buys that landed and count for nobody. Recording one can wait seven seconds for the node. */
-const RECORDS_PER_PASS = 5;
-/** Sui nodes keep a transaction for about two weeks. An older buy is recorded by hand (docs/presale/runbooks/manual-settle-migrate.md). */
-const RECORDED_WITHIN_MS = 7 * 86_400_000;
-
 type UnansweredBuy = Readonly<{ id: string; presaleId: string; accountKey: string; digest: string; txBytes: Uint8Array; expiresAt: Date }>;
 
 /** In random order, so buys no node can answer for never keep the rest waiting, and the servers rarely ask about the same one. */
@@ -38,42 +33,43 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
   return rows.map((row) => ({ id: row.id, presaleId: row.presale_id, accountKey: row.privy_did, digest: row.digest, txBytes: Uint8Array.from(row.tx_bytes), expiresAt: row.expires_at }));
 }
 
-/** Buys that landed and whose outcome was never recorded, once the request that settled them is done with it. In random order, as above. */
-async function readUnrecorded(pool: Pool, now: Date): Promise<readonly Pick<UnansweredBuy, "presaleId" | "accountKey" | "digest">[]> {
-  const { rows } = await autocommitRead<{ presale_id: string; privy_did: string; digest: string }>(
+/**
+ * A buy is in its account's history before the wallet signs it. One the trader declined was never handed to the gas
+ * pool, so it has no sponsor signature. Its reservation ends here a minute after its time has run out, before anything
+ * is said of it: a server that stood still in the middle of sending it then finds it closed (`submit`).
+ */
+async function endUnsent(pool: Pool, now: Date): Promise<number> {
+  const { rowCount } = await autocommitWrite(
     pool,
     "presale-sponsor",
-    `SELECT r.presale_id, r.privy_did, r.digest
-       FROM presale_sponsor_reservations r
-      WHERE r.intent = 'commit' AND r.state = 'executed' AND r.effects_status = 'success' AND r.completed_at <= $1 AND r.completed_at > $2
-        AND NOT EXISTS (SELECT 1 FROM presale_outcomes o WHERE o.tx_digest = r.digest)
-      ORDER BY random()
-      LIMIT ${RECORDS_PER_PASS}`,
-    [new Date(now.getTime() - SENT_BEFORE_MS), new Date(now.getTime() - RECORDED_WITHIN_MS)],
-    { label: "social.commit_unrecorded" },
+    "presale_sponsor_reservations",
+    `UPDATE presale_sponsor_reservations r SET state = 'expired', updated_at = now()
+       FROM social_intents i
+      WHERE i.status = 'pending' AND i.action = 'commit'
+        AND r.digest = i.tx_digest AND r.intent = 'commit' AND r.state = 'reserved' AND r.expires_at <= $1`,
+    [new Date(now.getTime() - SENT_BEFORE_MS)],
   );
-  return rows.map((row) => ({ presaleId: row.presale_id, accountKey: row.privy_did, digest: row.digest }));
+  return rowCount ?? 0;
 }
 
 /**
- * A buy is in its account's history before the wallet signs it. One the trader declined was never handed to the gas
- * pool, so it has no sponsor signature and can never run: its row closes a minute after its reservation has run out,
- * and doesn't wait for the chain as an answer that got lost does.
+ * The buys that can't count any more leave their account's history as failed: Sui stopped them, or they never ran and
+ * can't. Their reservation says so, and never how long ago they were pressed: only `submit` lets one go, from
+ * `reserved`, and one that went is `expired` once a node has proved it dead (`chainPayment`).
  */
-async function closeUnsent(pool: Pool, now: Date): Promise<number> {
-  const { rowCount } = await autocommitWrite(
+async function closeEnded(pool: Pool, now: Date): Promise<void> {
+  await autocommitWrite(
     pool,
     "social",
     "social_transactions",
     `UPDATE social_transactions t
-        SET state = 'failed', failure_code = 'expired', settled_at_ms = GREATEST($2::bigint, t.created_at_ms)
+        SET state = 'failed', failure_code = CASE r.state WHEN 'expired' THEN 'expired' ELSE 'execution_failed' END,
+            settled_at_ms = GREATEST($1::bigint, t.created_at_ms)
        FROM social_intents i JOIN presale_sponsor_reservations r ON r.digest = i.tx_digest
-      WHERE i.status = 'pending' AND i.action = 'commit'
-        AND r.intent = 'commit' AND r.state IN ('reserved', 'expired') AND r.submitted_at IS NULL AND r.expires_at <= $1
+      WHERE i.status = 'pending' AND i.action = 'commit' AND r.intent = 'commit' AND r.state IN ('expired', 'failed_execution')
         AND t.account_id = i.account_id AND t.idempotency_key = 'commit:' || i.tx_digest AND t.state = 'submitted'`,
-    [new Date(now.getTime() - SENT_BEFORE_MS), now.getTime()],
+    [now.getTime()],
   );
-  return rowCount ?? 0;
 }
 
 /**
@@ -81,8 +77,7 @@ async function closeUnsent(pool: Pool, now: Date): Promise<number> {
  * (the tab closed, the node was slow) and writes what it says. So the buy counts for its account without the buyer
  * coming back, also when it lands late; the buyer does not wait for that (`PAYMENT_SETTLES_WITHIN_MS`). Every write is
  * guarded by the row's state and the outcome is recorded once per event, so two servers settling one buy change it once.
- * A buy that landed and whose recording failed, here or in the request that sent it, is recorded again until it holds.
- * One that was never sent leaves the account's history as failed.
+ * Before that, buys that were never sent or can't count any more leave their account's history as failed.
  */
 export async function settleUnansweredBuys(
   { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
@@ -90,17 +85,12 @@ export async function settleUnansweredBuys(
   }> = {},
 ): Promise<void> {
   const store = new PostgresSponsorExecutions(pool);
-  const landed = (buy: Pick<UnansweredBuy, "presaleId" | "accountKey" | "digest">) =>
-    record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
-  const unsent = await closeUnsent(pool, clock());
+  const unsent = await endUnsent(pool, clock());
   if (unsent > 0) recordPresaleMetric("presale.sponsor_execute", { outcome: "unsent", intent: "commit", count: unsent });
+  await closeEnded(pool, clock());
   for (const buy of await readUnanswered(pool, clock())) {
     const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
-    if (outcome === "paid") await landed(buy);
+    if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
     recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
-  }
-  for (const buy of await readUnrecorded(pool, clock())) {
-    const { status } = await landed(buy);
-    recordPresaleMetric("presale.sponsor_execute", { outcome: `unrecorded_${status}`, intent: "commit" });
   }
 }

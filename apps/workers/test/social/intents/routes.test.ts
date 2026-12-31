@@ -118,7 +118,7 @@ test("T-024-AC-1/AC-2: one digest has one row, so a retry writes nothing and an 
 test("T-024-AC-3 (AC-096): the registration's ceiling is published, and so are the worker's two clocks", () => {
   assert.equal(INTENT_REGISTER_TIMEOUT_MS, 3_000);
   assert.equal(INTENT_LATE_AFTER_MS, 30_000);
-  assert.equal(INTENT_EXPIRY_MS, 60 * 60 * 60 * 1_000);
+  assert.equal(INTENT_EXPIRY_MS, 24 * 60 * 60 * 1_000);
 });
 
 test("T-024/T-026: no statement of either half reads a chain table or view the product does not publish", () => {

@@ -155,7 +155,7 @@ export type SocialClaim = FinancialReadonly<z.infer<typeof socialClaimSchema>>;
 
 /** How long an attempt may stay `submitted` before the social worker marks it `expired`: one with no digest was never sent. */
 export const CLAIM_UNSENT_EXPIRY_MS = 60 * 60_000;
-/** A sent refund/token claim the indexer never showed, on the chain's clock: 24 hours. A sent vesting claim expires after the same day only while the indexer has no evidence for its digest. */
+/** A sent refund/token claim the indexer never showed, on the chain's clock: the commits' 24 hours. A sent vesting claim expires after the same day only while the indexer has no evidence for its digest. */
 export const CLAIM_SENT_EXPIRY_MS = 24 * 60 * 60_000;
 
 function claimIdentifiersMatch(body: {

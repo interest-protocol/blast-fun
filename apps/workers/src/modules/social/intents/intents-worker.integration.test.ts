@@ -419,23 +419,40 @@ test("T-026-AC-6 (AC-169): an intent resolves in the pass after its activity row
     assert.equal((await attributions()).length, 1);
   }));
 
-test("regression: a commit is never called expired while the indexer is behind the time it can land in", { skip }, () =>
+test("regression: an intent never expires while its commit is on the chain or may still get there, and time closes no commit", { skip }, () =>
   withDatabase(async ({ admin, intent, statuses, worker }) => {
-    // Its day was up by the clock on the wall, final for good, while the chain read had not come to it yet.
-    const sent = "InBehind".padEnd(44, "1");
-    await intent({ digest: sent, account: A.nova, registeredMs: NOW - 61 * HOUR });
+    const OLD = NOW - 61 * HOUR;
+    const log = (digest: string, atMs: number) => admin.query(
+      `INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, presale_id, idempotency_key, created_at_ms)
+       VALUES (gen_random_uuid(), $1, 'commit', 'submitted', $2, $3, 'commit:' || $2, $4)`, [A.nova, digest, P.open, atMs]);
+    // A worker that comes back finds more landed commits than one batch holds, and one nobody can say the end of.
+    const landed = Array.from({ length: 3 }, (_, index) => activity({ digest: `InBacklog${index + 2}`.padEnd(44, "1"), actor: W.nova, timestamp_ms: OLD + MINUTE }));
+    await seedChainRead(admin, { activity: landed });
+    for (const { digest } of landed) await intent({ digest, account: A.nova, registeredMs: OLD });
+    const [open, over, behind] = ["LgSent", "LgPast", "InBehind"].map((name) => name.padEnd(44, "1")) as [string, string, string];
+    await intent({ digest: open, account: A.nova, registeredMs: OLD });
+    await log(open, OLD);
+    await intent({ digest: over, account: A.nova, registeredMs: NOW - 15 * 24 * HOUR });
+    await log(over, NOW - 15 * 24 * HOUR);
+    await intent({ digest: behind, account: A.nova, registeredMs: NOW - 25 * HOUR });
+    const left = async () => (await statuses()).map(({ tx_digest, status }) => `${tx_digest.replace(/1+$/, "")} ${status}`).sort();
+
     await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline IN ('market', 'presale')", [NOW - 2 * HOUR]);
     let now = NOW;
-    const running = worker(() => now);
+    const running = worker(() => now, intentSteps({ batchSize: 1 }));
     await pass(running);
-    assert.deepEqual((await statuses()).map(({ status }) => status), ["pending"]);
+    assert.deepEqual(await left(), ["InBacklog2 applied", "InBacklog3 pending", "InBacklog4 pending", "InBehind pending", "LgSent pending"]);
     await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline IN ('market', 'presale')", [NOW]);
-    now += 11 * MINUTE;
-    await pass(running);
-    assert.deepEqual(await statuses(), []);
+    for (let turn = 0; turn < 2; turn += 1) {
+      now += 11 * MINUTE;
+      await pass(running);
+    }
+    assert.deepEqual(await left(), ["InBacklog2 applied", "InBacklog3 applied", "InBacklog4 applied", "LgSent pending"]);
+    const { rows } = await admin.query("SELECT DISTINCT state FROM social_transactions WHERE digest = ANY($1)", [[open, over]]);
+    assert.deepEqual(rows, [{ state: "submitted" }], "only the API, which can ask the chain, calls one failed");
   }));
 
-test("T-026-AC-6 (AC-099, AC-130): a pending intent is deleted once its transaction can no longer land, and no worker line carries a why", { skip }, (context) =>
+test("T-026-AC-6 (AC-099, AC-130): a 25-hour-old pending intent is deleted, and no worker line carries a why", { skip }, (context) =>
   withDatabase(async ({ admin, intent, lines, statuses, story, worker }) => {
     const secret = "secret-why-text-4b2e";
     const consoleLines: string[] = [];
@@ -448,10 +465,10 @@ test("T-026-AC-6 (AC-099, AC-130): a pending intent is deleted once its transact
     const fresh = activity({ digest: "InFresh".padEnd(44, "1"), actor: W.nova });
     // The stale one's transaction never appeared: nothing can resolve it.
     await seedChainRead(admin, { activity: [fresh] });
-    await intent({ digest: stale.digest, account: A.nova, why: `${secret} stale`, registeredMs: NOW - 61 * HOUR });
+    await intent({ digest: stale.digest, account: A.nova, why: `${secret} stale`, registeredMs: NOW - 25 * HOUR });
     await intent({ digest: fresh.digest, account: A.nova, source: story.ids.kaiWhyCommit, why: `${secret} fresh` });
-    // A day later its commit can still land: the window is 60 hours.
-    await intent({ digest: "InKept".padEnd(44, "1"), account: A.nova, why: `${secret} kept`, registeredMs: NOW - 59 * HOUR });
+    // A pending intent registered 23 hours ago is kept: the window is 24.
+    await intent({ digest: "InKept".padEnd(44, "1"), account: A.nova, why: `${secret} kept`, registeredMs: NOW - 23 * HOUR });
 
     assert.deepEqual(await pass(worker(() => NOW)), { resolved: 1, rejected: 0, late: 0 });
     assert.deepEqual(
@@ -507,7 +524,7 @@ test("R3-27 (migration 0085): the worker settles each logged commit from the cha
     const mine = activity({ digest: "LgMine".padEnd(44, "1"), actor: W.nova });
     const late = activity({ digest: "LgLate".padEnd(44, "1"), actor: W.nova });
     const theirs = activity({ digest: "LgTheirs".padEnd(44, "1"), actor: W.kai });
-    // Never on chain (a refused signature after registration): it expires.
+    // Never seen on the chain: that alone settles nothing.
     const lost = "LgLost".padEnd(44, "1");
     // Already settled by someone else: the worker leaves it alone.
     const settled = activity({ digest: "LgDone".padEnd(44, "1"), actor: W.nova });
@@ -518,8 +535,8 @@ test("R3-27 (migration 0085): the worker settles each logged commit from the cha
     }
     await intent({ digest: late.digest, account: A.nova, registeredMs: NOW - 5 * MINUTE + 31_000 });
     await logCommit(late.digest, A.nova, NOW - 5 * MINUTE + 31_000);
-    await intent({ digest: lost, account: A.nova, registeredMs: NOW - 61 * HOUR });
-    await logCommit(lost, A.nova, NOW - 61 * HOUR);
+    await intent({ digest: lost, account: A.nova, registeredMs: NOW - 25 * HOUR });
+    await logCommit(lost, A.nova, NOW - 25 * HOUR);
     await admin.query(
       "UPDATE social_transactions SET state = 'failed', failure_code = 'rejected', settled_at_ms = $2 WHERE digest = $1",
       [settled.digest, NOW - 4 * MINUTE],
@@ -539,9 +556,7 @@ test("R3-27 (migration 0085): the worker settles each logged commit from the cha
     assert.equal(rows.get(late.digest)?.settled_at_ms, String(NOW - 5 * MINUTE + 31_000));
     // Another wallet's transaction is not this account's.
     assert.deepEqual(rows.get(theirs.digest), { digest: theirs.digest, state: "failed", failure_code: "mismatch", settled_at_ms: String(theirs.timestamp_ms) });
-    // Never seen while it could land: expired, and its intent is gone.
-    assert.equal(rows.get(lost)?.state, "failed");
-    assert.equal(rows.get(lost)?.failure_code, "expired");
+    assert.equal(rows.get(lost)?.state, "submitted");
     // A row already settled stays as it was; no row is ever invented.
     assert.equal(rows.get(settled.digest)?.failure_code, "rejected");
     assert.equal(rows.has(unlogged.digest), false);
