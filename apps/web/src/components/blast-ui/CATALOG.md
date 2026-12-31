@@ -973,7 +973,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 
 [kit/SortButton.tsx](kit/SortButton.tsx) · examples [kit/SortButton.example.tsx](kit/SortButton.example.tsx) · `/dev/ui#kit/SortButton`
 
-The board's table header sort (`.ct-sort`): the column label, and an arrow while it sorts the table (up for lowest first).
+The board's table header sort (`.ct-sort`): the column label, and an arrow before it while it sorts the table (up for lowest first), so the label never moves.
 
 | Example | Title | Frame |
 | --- | --- | --- |

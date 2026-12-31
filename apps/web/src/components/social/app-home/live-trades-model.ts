@@ -315,13 +315,13 @@ const DID = { buy: "bought", sell: "sold", join: "joined with" } as const;
 const dollarsOf = (parts: readonly Readonly<{ usd: number | null }>[]) =>
   parts.reduce<number | null>((sum, part) => sum === null || part.usd === null ? null : sum + part.usd, 0);
 
-/** The whole trade as the ticker writes an amount: its dollars, null while a part has no price, and what was paid when that was one known coin. */
-export function paidOf({ fills }: Pick<LiveTrade, "fills">): Readonly<{ usd: string | null; amount?: number; pay?: string }> {
+/** The whole trade as the ticker writes an amount: its dollars, null while a part has no price, and what was paid, undefined unless that was one known coin. */
+export function paidOf({ fills }: Pick<LiveTrade, "fills">): Readonly<{ usd: string | null; amount: number | undefined; pay: string | undefined }> {
   const parts = [...fills.values()];
   const dollars = dollarsOf(parts);
   const usd = dollars === null ? null : numberDecimal(dollars);
   const { quote } = parts[0] ?? {};
-  if (!quote?.quote_symbol || quote.quote_decimals === null || parts.some((part) => part.quote?.quote_type !== quote.quote_type)) return { usd };
+  if (!quote?.quote_symbol || quote.quote_decimals === null || parts.some((part) => part.quote?.quote_type !== quote.quote_type)) return { usd, amount: undefined, pay: undefined };
   const atoms = parts.reduce((sum, part) => sum + BigInt(part.quote!.atoms), 0n);
   return { usd, amount: Number(atoms) / 10 ** quote.quote_decimals, pay: quote.quote_symbol };
 }

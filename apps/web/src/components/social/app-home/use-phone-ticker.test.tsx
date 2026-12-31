@@ -17,6 +17,7 @@ const { usePhoneTicker } = await import("./use-phone-ticker.tsx");
 const { useSettledTrade } = await import("./use-last-trade.ts");
 const { tickerTrade } = await import("./phone-home-model.ts");
 const { desktopBuyOf } = await import("./desktop/desktop-home-model.ts");
+const { tradeAmount } = await import("#web/components/blast-ui/blocks/home/phone/trade-amount.ts");
 const { liveTradesQuery } = await import("./use-live-trades.ts");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
@@ -378,6 +379,31 @@ test("both headers take the settled amount of their own trade, also beside a sal
   }
 });
 
+test("a buy settled in two coins shows its whole dollars alone, or no amount while a part has none", async (t) => {
+  const sui = { atoms: "6000000000", usd: "18.00", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 };
+  const usdc = { atoms: "5000000", usd: "5.00", usd_complete: true, quote_type: "0xa::usdc::USDC", quote_symbol: "USDC", quote_decimals: 6 };
+  for (const [second, amount, detail] of [[usdc, "$23", "$23"], [{ ...usdc, usd: null, usd_complete: false }, "", null]] as const) {
+    let answer: (page: Response) => void = () => undefined;
+    const { lands, queries } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+    const rows = [event("95:1:1:0", 0, MOONCAT, { quote: second }), event("95:1:0:0", 0, MOONCAT, { quote: sui })];
+    const latest = { id: "95:1:0:0", position: "95:1:0:0", side: "buy", usd: "32", amount: 10, pay: "SUI", atMs: NOW, coin: rows[1]!.coin, actor: ME, big: false, expiresAt: NOW + MINUTE } as unknown as NonNullable<Parameters<typeof useSettledTrade>[0]>;
+    let shown: ReturnType<typeof tickerTrade> = null;
+    function Header() {
+      const trade = useSettledTrade(latest);
+      useEffect(() => { shown = tickerTrade(trade, tapeNamesNow()); });
+      return null;
+    }
+    const header = createRoot(document.createElement("div"));
+    await act(async () => header.render(withQueryClient(queries, <Header />)));
+    assert.equal(tradeAmount(shown!, "detail"), "$32 (10 SUI)");
+    await lands(0, { id: "95:1:0:0", position: "95:1:0:0", side: "buy", usd: "32", coin: rows[1]!.coin });
+    await act(async () => answer(await list(...rows)()));
+    await waitFor(() => desktopBuyOf(shown)!.amount === amount, "the settled amount");
+    assert.equal(tradeAmount(shown!, "detail"), detail);
+    await act(async () => header.unmount());
+  }
+});
+
 test("a name the line knows goes as soon as the list names nobody on that trade", async (t) => {
   let answer: (page: Response) => void = () => undefined;
   const { line, lands } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
@@ -404,6 +430,25 @@ test("the live line's trader goes with the device's names, and once the read is 
   assert.deepEqual(tapeNamesWanted(), ["95:1:0:0"], "asked about again, as the trade on show");
   await act(async () => learnTapeName("95:1:0:0", null));
   assert.match(line(), /^QA traderbought/, "they went private");
+});
+
+test("a focused line keeps its trade, never the amount it executed at once the trade has settled", async (t) => {
+  for (const newer of [false, true]) {
+    let answer: (page: Response) => void = () => undefined;
+    const { line, page, lands } = await homeLine(t, { answer: () => new Promise((resolve) => { answer = resolve; }) });
+    const row = event("95:1:0:0", 0, MOONCAT, { quote: { atoms: "6000000000", usd: "18.00", usd_complete: true, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9 } });
+    await lands(0, { id: "95:1:0:0", side: "buy", usd: "32", coin: row.coin });
+    const link = page.querySelector<HTMLAnchorElement>("[data-home-live-trade] a")!;
+    Object.defineProperty(link, "matches", { value: () => true });
+    await act(async () => link.focus());
+    if (newer) await lands(0, { id: "96:1:0:0" });
+    assert.match(line(), /boughtQCAT\$32/);
+    await act(async () => answer(await list(row)()));
+    await waitFor(() => /boughtQCAT\$18/.test(line()), "the settled amount");
+    assert.match(link.getAttribute("aria-label")!, /\$18/);
+    await act(async () => link.blur());
+    assert.match(line(), newer ? /soldCAT\$36/ : /boughtQCAT\$18/);
+  }
 });
 
 test("a focused line lets go of a trade that may be the viewer's when balances hide", async (t) => {

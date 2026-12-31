@@ -95,7 +95,8 @@
 }
 
 /* The Coin header's Holders sort shows only where the Holders column rides the byline. */
-.coinHead { display: flex; align-items: center; gap: .5rem; }
+/* Room for the sort arrow before Holders. */
+.coinHead { display: flex; align-items: center; gap: 1rem; }
 .bylineSort { display: none; }
 
 .holdersCell {

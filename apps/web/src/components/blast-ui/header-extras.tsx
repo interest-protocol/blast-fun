@@ -21,6 +21,8 @@ export type HeaderExtras = Readonly<{
   hint?: TickerHintView | null;
   /** What a pinned pill was drawn for; the pill lets its copy go when this changes. */
   pinnedFor?: unknown;
+  /** The trade with the amount it settled at, for a pinned pill that a newer trade has replaced. */
+  settle?: (pinned: DesktopBuy) => DesktopBuy;
   railKeys?: HomeHotkeys["actions"];
   /** The Swap key on a page that hears no other letter. */
   swapKey?: string;
@@ -74,12 +76,12 @@ export function useHeaderExtras(): HeaderExtras {
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, hint = null, pinnedFor, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, buyMode, money, dock, lead, prices, soundKey } = extras;
+  const { buy, hint = null, pinnedFor, settle, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, buyMode, money, dock, lead, prices, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, hint, pinnedFor, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, buyMode, money, dock, lead, prices, soundKey });
+    publish({ buy, hint, pinnedFor, settle, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, buyMode, money, dock, lead, prices, soundKey });
     return () => publish(null);
-  }, [publish, buy, hint, pinnedFor, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, buyMode, money, dock, lead, prices, soundKey]);
+  }, [publish, buy, hint, pinnedFor, settle, railKeys, payKey, portfolioKey, onHotkeys, onDisplay, displayKey, buyMode, money, dock, lead, prices, soundKey]);
 }
 
 /** Lends the shell's header this page's back link, and takes it back when the page goes. */

@@ -53,6 +53,8 @@ import { LAUNCH_PATH, profileSectionNavigate } from "../../../nav.ts";
 export type DesktopBuy = Readonly<{
   /** The trade's own id: a new id slides the pill in once and flashes it. */
   id: string;
+  /** The trade's id in the server's list of trades, which knows the amount it settled at. */
+  trade?: string;
   expiresAt?: number;
   who: Readonly<{ name: string; avatar?: string | null; tone?: AvatarTone }>;
   /** What they paid, in the coin they paid with: "37.5 SUI", "1,200 USDC". */
@@ -90,6 +92,8 @@ export type DesktopHeaderProps = Readonly<{
    * is right for a buy that cannot change under it.
    */
   pinnedFor?: unknown;
+  /** The trade with the amount it settled at, for a pinned pill that a newer trade has replaced. */
+  settle?: (pinned: DesktopBuy) => DesktopBuy;
 
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
@@ -133,11 +137,12 @@ export function DesktopHeader({
   signIn,
   signInLeads = false,
   pinnedFor,
+  settle,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
   const notifications = useContext(DesktopNotifications);
   const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
-  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, pinnedFor);
+  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, pinnedFor, settle && ((pinned) => "kind" in pinned ? pinned : settle(pinned)));
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   const shown = ticker.current;
@@ -439,10 +444,16 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
 function describeTrade(buy: DesktopBuy) {
   const result = buy.sell && sellReturnLabel(buy.sellReturn);
   const details = [result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean);
-  const action = buy.sell
-    ? `sold ${buy.coin.name} for ${buy.amount}`
-    : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
-  return { action, details };
+  return { action: tradeAction(buy), details };
+}
+
+const buyVerb = ({ amount, presale }: DesktopBuy) => !presale ? "bought" : amount ? "put in" : "backed";
+
+/** Without the amount when nobody can say it whole. */
+function tradeAction({ amount, coin, presale, sell }: DesktopBuy) {
+  if (sell) return `sold ${coin.name}${amount && ` for ${amount}`}`;
+  if (presale) return amount ? `put ${amount} into ${coin.name}` : `backed ${coin.name}`;
+  return `bought ${amount && `${amount} of `}${coin.name}`;
 }
 
 /** The pill for what is on show: a market event or a buy. */
@@ -508,13 +519,13 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
         {buy.sell ? <>
           <span className="tk-tx"><b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
-          <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>
+          {buy.amount && <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>}
           <SellReturn value={buy.sellReturn} />
         </> : <>
           <span className="tk-tx">
             <b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b>{" "}
-            {buy.presale ? "put in" : "bought"}{" "}
-            <b className="num tk-amt">{buy.amount}</b>
+            {buyVerb(buy)}
+            {buy.amount && <>{" "}<b className="num tk-amt">{buy.amount}</b></>}
           </span>
           {token}
         </>}

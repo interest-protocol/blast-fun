@@ -243,44 +243,11 @@
   "desktop-sort": [
     "1440px, a pressed choice moves: button \"Sort: Market cap\""
   ],
-  "desktop-trending-board": [
-    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
-  ],
-  "desktop-trending-edges": [
-    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
-  ],
   "desktop-trending-following-none": [
     "1440px, a pressed choice moves: button \"Following\""
   ],
   "desktop-trending-following-on": [
-    "1440px, a pressed choice moves: button \"Following\"",
-    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
-  ],
-  "desktop-trending-no-liquidity": [
-    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
-  ],
-  "desktop-trending-waiting": [
-    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
-  ],
-  "desktop-trending-worst": [
-    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
-  ],
-  "desktop-trending-worst-no-liquidity": [
-    "1440px, a pressed choice moves: button \"Sort by 1h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 1h\""
+    "1440px, a pressed choice moves: button \"Following\""
   ],
   "fields-file": [
     "320px, the page scrolls sideways: input \"Logo\""
