@@ -71,6 +71,7 @@ function harness(
   homeRank?: HomeRankFeed,
   homeRankSiteOrigins?: readonly string[],
   now?: () => number,
+  homeLanes?: boolean,
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -102,6 +103,7 @@ function harness(
     extraSites,
     homeRank,
     homeRankSiteOrigins,
+    homeLanes,
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
@@ -192,6 +194,8 @@ type Answer = {
     presale: string | null;
     discovery?: true;
     home_rank?: true;
+    home_lanes?: string[];
+    home_lane_times?: true;
     trade_cues?: true;
     swap_coin?: string;
   };
@@ -2222,6 +2226,30 @@ test("bad set frames close 1008", async () => {
       client.ws.send(JSON.stringify(frame));
       assert.equal((await client.closed).code, LIVE_CLOSE.message, JSON.stringify(frame));
     }
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a tab gets each figure's own time only while its set asks for it", async () => {
+  const { server, open, subs } = harness(
+    undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, true,
+  );
+  try {
+    const client = open("activity=true");
+    await admitted(client);
+    const lanes = { home_lanes: ["new"] };
+    const plain = await set(client, 1, [], [], lanes);
+    assert.deepEqual([plain.held.home_lanes, "home_lane_times" in plain.held], [["new"], false]);
+    const dated = await set(client, 2, [], [], { ...lanes, home_lane_times: true });
+    assert.deepEqual([dated.held.home_lanes, dated.held.home_lane_times], [["new"], true]);
+    await set(client, 3, [], [], { home_lane_times: true });
+    await until(() => subs[0]!.sets.at(-1)!.homeLanes === undefined);
+    const taken = subs[0]!.sets.map(({ homeLanes, homeLaneTimes }) => [homeLanes, homeLaneTimes]);
+    // The lanes held in the other kind go before the new kind's come.
+    const none = [undefined, undefined];
+    assert.deepEqual(taken.slice(0, 3), [[["new"], undefined], none, [["new"], true]]);
+    assert.deepEqual(taken.at(-1), none, "without a lane there is nothing to date");
   } finally {
     server.stop(true);
   }

@@ -39,10 +39,7 @@ import {
   marketStreamTopics,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
-import {
-  APP_HOME_COLUMNS,
-  type AppHomeColumn,
-} from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
@@ -293,13 +290,14 @@ function liveSocketQueryForSite(url: URL, rankAllowed: boolean): Query {
   return liveSocketQuery(allowed);
 }
 
-/** The lanes held now that the next set keeps, in the held order. */
-const lanesKept = (
-  held: readonly AppHomeColumn[] | undefined,
-  next: readonly AppHomeColumn[] | undefined,
-) => {
-  const kept = (held ?? []).filter((lane) => next?.includes(lane));
-  return kept.length ? { homeLanes: kept } : {};
+type Lanes = Pick<MarketSet, "homeLanes" | "homeLaneTimes">;
+/** The lanes held now that the next set keeps, in the held order: none when it asks for the other kind. */
+const lanesKept = (held: Lanes, next: Lanes): Lanes => {
+  if (held.homeLaneTimes !== next.homeLaneTimes) {
+    return {};
+  }
+  const kept = (held.homeLanes ?? []).filter((lane) => next.homeLanes?.includes(lane));
+  return kept.length ? { homeLanes: kept, ...(held.homeLaneTimes && { homeLaneTimes: true }) } : {};
 };
 const clientFrame = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("ping"), t: z.int() }),
@@ -314,6 +312,7 @@ const clientFrame = z.discriminatedUnion("op", [
       .max(APP_HOME_COLUMNS.length)
       .refine((lanes) => new Set(lanes).size === lanes.length)
       .optional(),
+    home_lane_times: z.boolean().optional(),
     trade_cues: z.boolean().optional(),
     swap_coin: displayPriceCoinSchema.nullish(),
   }),
@@ -329,6 +328,7 @@ function subscription(frame: SetFrame, rankAllowed: boolean, lanesAllowed: boole
     ...(frame.discovery && { discovery: true }),
     ...(rankAllowed && frame.home_rank && { homeRank: true }),
     ...(lanesAllowed && frame.home_lanes?.length && { homeLanes: frame.home_lanes }),
+    ...(lanesAllowed && frame.home_lanes?.length && frame.home_lane_times && { homeLaneTimes: true }),
     ...(frame.trade_cues && { tradeCues: true }),
     // A page can know a newly listed coin a minute before this server does.
     ...(frame.swap_coin && indexedPoolCoin(frame.swap_coin) && { swapCoin: frame.swap_coin }),
@@ -658,7 +658,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       presale: next.presale === held.presale ? held.presale : null,
       ...(next.discovery && held.discovery ? { discovery: true } : {}),
       ...(next.homeRank && held.homeRank ? { homeRank: true } : {}),
-      ...lanesKept(held.homeLanes, next.homeLanes),
+      ...lanesKept(held, next),
       ...(next.tradeCues && held.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === held.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
@@ -826,6 +826,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
             discovery: held.discovery,
             home_rank: held.homeRank,
             home_lanes: held.homeLanes,
+            home_lane_times: held.homeLaneTimes,
             trade_cues: held.tradeCues,
             swap_coin: held.swapCoin,
           },

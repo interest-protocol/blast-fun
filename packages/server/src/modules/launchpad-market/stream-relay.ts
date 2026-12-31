@@ -68,6 +68,8 @@ export type MarketSet = Readonly<{
   homeRank?: boolean;
   /** The app Home lanes this socket follows (`home:<lane>`); hello says `home_lanes` when served. */
   homeLanes?: readonly AppHomeColumn[];
+  /** The lanes with a time for each figure (`home_lane_times` in a `set`): only for a tab that asked. */
+  homeLaneTimes?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
 }>;
@@ -93,6 +95,7 @@ type Client = {
   wantsHomeRank: boolean;
   sendHomeRank: (frame: Uint8Array) => void;
   lanes: readonly AppHomeColumn[];
+  laneTimes: boolean;
   sendLane: (frame: Uint8Array) => void;
   resume: Map<string, string>;
   /** Ring bytes this socket's resumes may still replay; past it, a pool gets a fresh fence instead. */
@@ -570,6 +573,7 @@ export class MarketStreamRelay {
       wantsHomeRank: homeRank === true,
       sendHomeRank: frame => this.#send(client, frame),
       lanes: [],
+      laneTimes: false,
       sendLane: frame => this.#send(client, frame),
       priceCoins: [],
       activity: parsed.activity || presale !== null,
@@ -675,7 +679,7 @@ export class MarketStreamRelay {
     this.#setDiscovery(client, next.discovery === true);
     client.wantsHomeRank = next.homeRank === true;
     this.#syncHomeRank(client);
-    this.#setLanes(client, next.homeLanes ?? []);
+    this.#setLanes(client, next.homeLanes ?? [], next.homeLaneTimes === true);
     if (!this.#clients.has(client)) return;
     if (next.presale !== client.presale) {
       this.#leavePresale(client);
@@ -708,18 +712,21 @@ export class MarketStreamRelay {
   }
 
   /** A socket's lanes: a lane it joins sends it whole at once (the shared encoded snapshot). */
-  #setLanes(client: Client, lanes: readonly AppHomeColumn[]): void {
+  #setLanes(client: Client, lanes: readonly AppHomeColumn[], times = false): void {
     const home = this.#lanes;
     if (!home) return;
     const wanted = this.#clients.has(client) ? lanes : [];
-    for (const lane of client.lanes) if (!wanted.includes(lane)) home.leave(lane, client.sendLane);
-    const added = wanted.filter((lane) => !client.lanes.includes(lane));
+    // The two kinds count their frames apart, so a tab that changes kind takes its lanes whole again.
+    const kept = times === client.laneTimes ? client.lanes.filter((lane) => wanted.includes(lane)) : [];
+    for (const lane of client.lanes) if (!kept.includes(lane)) home.leave(lane, client.sendLane);
+    const added = wanted.filter((lane) => !kept.includes(lane));
     // A tab that starts on the lanes hears whether their membership is current (a tab may have heard `stale` before).
     if (!client.lanes.length && wanted.length) this.#send(client, this.#lanesStatus());
     client.lanes = wanted;
+    client.laneTimes = times;
     for (const lane of added) {
       if (!this.#clients.has(client)) break;
-      home.join(lane, client.sendLane);
+      home.join(lane, client.sendLane, times ? "dated" : "plain");
     }
     this.#syncLanePools();
     this.#syncDiscovery();
@@ -1378,7 +1385,7 @@ export class MarketStreamRelay {
     this.#handshake = undefined;
     this.#coinSwapsSupported = frame.coin_swaps === true;
     this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
-    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true } : {}) };
+    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_times: true } : {}) };
     const hello = event("hint", this.#hello);
     const homeRankHello = event("hint", { ...this.#hello, home_rank: true });
     for (const client of this.#clients) {

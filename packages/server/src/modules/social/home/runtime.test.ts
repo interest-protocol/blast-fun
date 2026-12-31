@@ -149,33 +149,3 @@ test("a process without the lanes lease keeps the board ready and publishes noth
   assert.equal(await publisher.tick(), "standby");
   assert.deepEqual({ commands, reads }, { commands: 1, reads: 1 });
 });
-
-test("the lanes publisher republishes an amount seen again later, and not a pass that only its own clock tells apart", async () => {
-  const digests: string[] = [];
-  const pass = async (clock_ms: number, price_as_of_ms: number | null) => {
-    const row = {
-      presale_id: null, coin_type: `0x${"1".padStart(64, "0")}::coin::COIN`, symbol: "COIN", name: "Coin", icon_url: null, decimals: 9, lifecycle: "live", venue: "blast_curve", tradable: true,
-      launched_ms: 1, launch_id: null, graduated_ms: null, curve: null, pool_key: null, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale: null,
-      price_as_of_ms, market_cap_usd: "77.00", change_24h_bps: null, holders: 1, volume_usd: "5.00", last_trade_ms: null, progress_bps: 1, activity: { bought: [], sold: [], committed: [] },
-    };
-    const board = { clock_ms, columns: { new: [row], graduating: [], graduated: [] } } as unknown as AppHome;
-    let calls = 0;
-    const publisher = createHomeLanesPublisher({
-      redis: { execute: (command) => {
-        if (calls++ === 0) return Promise.resolve("0");
-        digests.push(command.find((part) => /^[0-9a-f]{64}$/.test(String(part))) as string);
-        return Promise.resolve("published");
-      } },
-      namespace: "test", visible: () => true, read: () => Promise.resolve(board),
-    });
-    assert.equal(await publisher.tick(), "published");
-  };
-  await pass(130, 100);
-  await pass(140, 100);
-  await pass(150, 145);
-  await pass(160, null);
-  await pass(170, null);
-  assert.ok(digests.every(Boolean));
-  const [first, clock, later, undated, undatedLater] = digests;
-  assert.deepEqual([clock === first, later === first, undatedLater === undated], [true, false, true]);
-});

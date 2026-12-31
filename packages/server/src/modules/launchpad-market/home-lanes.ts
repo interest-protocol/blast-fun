@@ -2,15 +2,15 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
-import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { coinStatsFrameSchema, type CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, appHomeNewRows, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
-  homeLaneLaunchOf, homeLanesSnapshotKey, homeLaneNeedsWhole, homeLaneReadOf, homeLanesSnapshotSchema, homeLaneStatOf,
-  lastTrade, mergeHomeLaneStream, shownHomeLaneStat,
-  type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLaneRead, type HomeLanesSnapshot, type HomeLaneStat, type HomeLaneStream,
+  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
+  type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
+import { datedHomeLaneStat, homeLaneReadAfter, homeLaneSaidAfter, type HomeLaneDatedStat, type HomeLaneRead, type HomeLaneSaid } from "@blast/core/modules/social/contracts/home-lanes-dated.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 
 /**
@@ -117,28 +117,36 @@ export class HomeLaneFeed {
 }
 
 type Send = (bytes: Uint8Array) => void;
+/** `plain`: one time for all of a coin's numbers. `dated`: each with its own, for the tabs that ask (`home-lanes-dated.ts`). */
+const KINDS = ["plain", "dated"] as const;
+type Kind = (typeof KINDS)[number];
+/** What one kind of tab was sent of a lane, and what it has yet to hear. */
+type Feed = {
+  seq: number;
+  whole: boolean;
+  added: Set<number>;
+  changed: Set<number>;
+  dropped: Set<number>;
+  orderChanged: boolean;
+  listeners: Set<Send>;
+  snapshot?: { seq: number; frames: readonly Uint8Array[] };
+};
+type Dated = { read: HomeLaneRead; said?: HomeLaneSaid; stat: HomeLaneDatedStat };
 type Lane = {
   coins: Map<number, HomeLaneCoin>;
-  /** What each coin's shown numbers are made of: the API's last read and what the stream has said since. */
-  sources: Map<number, Readonly<{ read: HomeLaneRead; stream?: HomeLaneStream }>>;
   /** Coin key (normalized type) to id. */
   ids: Map<string, number>;
   next: number;
   /** The read's own order, with the rows a launch displaced from `order`. */
   indexed: HomeLaneOrder;
   order: HomeLaneOrder;
-  seq: number;
   loaded: boolean;
-  whole: boolean;
-  added: Set<number>;
-  changed: Set<number>;
-  dropped: Set<number>;
-  orderChanged: boolean;
+  /** Each coin's numbers with their own times, by id. */
+  dated: Map<number, Dated>;
+  feeds: Record<Kind, Feed>;
   /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
   launched: Map<number, number>;
   newestBorn: number;
-  listeners: Set<Send>;
-  snapshot?: { seq: number; frames: readonly Uint8Array[] };
 };
 
 const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "24h": [] });
@@ -155,6 +163,8 @@ const keyOf = (coinType: string) => {
   }
 };
 const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.p, stat.w, stat.a]);
+/** Also when the price and the stream's totals were seen: a page needs the time of an unchanged figure too. A read's total is told without. */
+const shownDated = ({ stat, said }: Dated) => JSON.stringify([shown(stat), stat.at.m ?? stat.t, stat.at.c ?? stat.t, HOME_WINDOWS.map((window) => said?.w[window]?.[1])]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
@@ -171,18 +181,34 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, compare: typeof
 /** A presale past its end and short of its target leaves with the next read, so it holds no seat, and does not stand first in New, until then. */
 const holdsSeat = (sale: HomeLaneCoin["r"], nowMs: number) => sale !== undefined && (sale[4] > nowMs || BigInt(sale[0]) >= BigInt(sale[1]));
 
-/** The next read of a coin. One without a price's time, or with an earlier one, never takes a streamed coin back. */
-function newerRead(held: HomeLaneRead | undefined, stat: HomeLaneStat, clockMs: number, streamed: boolean): HomeLaneRead {
-  const next = homeLaneReadOf(stat, clockMs);
-  const pricedAt = (read: HomeLaneRead) => (read.priced ? read.stat.t : -1);
-  return streamed && held && pricedAt(held) > pricedAt(next) ? held : next;
+/**
+ * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
+ * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
+ * numbers win, under the stream's checkpoint so a tab's merge still takes them. The read names
+ * only the daily move. A read with no price time (`t` is its clock) never wins.
+ */
+function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
+  if (current.k === 0) return read;
+  if (read.t !== clockMs && read.t > current.t) {
+    const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
+    for (const window of HOME_WINDOWS) {
+      const volume = read.w[window]?.[0];
+      if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
+    }
+    // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
+    // Replace both together, even if this read had no new volume for the day.
+    const day = w["24h"];
+    if (day && read.c !== null) w["24h"] = [day[0], read.c];
+    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
+  }
+  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
 
 /**
  * The app Home's three lanes on one hints process, shared by every tab on them. It holds each lane's
  * coins (from the API's lanes, plus New launches from the discovery stream), merges each coin's
  * newest `coin_stats`, ranks New and Bonding by it, and every `HOME_LANE_FLUSH_MS` sends each changed lane once: the frames are
- * encoded once and the same bytes go to every listener. A tab that joins gets the lane whole first.
+ * encoded once for each kind of tab and the same bytes go to every listener of that kind. A tab that joins gets the lane whole first.
  * `onPools` hears the pools the lanes want streamed, best first.
  */
 export class HomeLanes {
@@ -202,16 +228,17 @@ export class HomeLanes {
   constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
     this.#onPools = onPools;
     this.#flushMs = flushMs;
+    const feed = (): Feed => ({ seq: 0, whole: false, added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, listeners: new Set() });
     const lane = (): Lane => ({
-      coins: new Map(), sources: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
-      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Set(),
+      coins: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, loaded: false,
+      dated: new Map(), feeds: { plain: feed(), dated: feed() }, launched: new Map(), newestBorn: 0,
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
   }
 
   /** Whether any tab is on a lane. */
   get listening(): boolean {
-    return APP_HOME_COLUMNS.some((lane) => this.#lanes[lane].listeners.size > 0);
+    return APP_HOME_COLUMNS.some((lane) => KINDS.some((kind) => this.#lanes[lane].feeds[kind].listeners.size > 0));
   }
 
   /** The pools the lanes want streamed, best first, at most `HOME_LANE_MAX_POOLS`. */
@@ -233,14 +260,15 @@ export class HomeLanes {
     return [...pools];
   }
 
-  join(name: AppHomeColumn, send: Send): void {
+  join(name: AppHomeColumn, send: Send, kind: Kind = "plain"): void {
     const lane = this.#lanes[name];
-    if (!lane.listeners.size) {
+    const feed = lane.feeds[kind];
+    if (!feed.listeners.size) {
       this.#rankChanges();
-      this.#clean(lane);
+      this.#clean(feed);
     }
-    lane.listeners.add(send);
-    if (lane.loaded) for (const frame of this.#snapshot(name, lane)) send(frame);
+    feed.listeners.add(send);
+    if (lane.loaded) for (const frame of this.#snapshot(name, kind)) send(frame);
     // A refused send can stop the tab (and leave) while the snapshot goes out.
     if (!this.listening) return;
     this.#timer ??= setInterval(() => this.flush(), this.#flushMs);
@@ -248,7 +276,7 @@ export class HomeLanes {
   }
 
   leave(name: AppHomeColumn, send: Send): void {
-    this.#lanes[name].listeners.delete(send);
+    for (const kind of KINDS) this.#lanes[name].feeds[kind].listeners.delete(send);
     if (!this.listening) {
       clearInterval(this.#timer);
       this.#timer = undefined;
@@ -258,7 +286,7 @@ export class HomeLanes {
   stop(): void {
     clearInterval(this.#timer);
     this.#timer = undefined;
-    for (const lane of APP_HOME_COLUMNS) this.#lanes[lane].listeners.clear();
+    for (const lane of APP_HOME_COLUMNS) for (const kind of KINDS) this.#lanes[lane].feeds[kind].listeners.clear();
     this.#earlyLaunches = undefined;
     this.#bornAtNewest.clear();
   }
@@ -277,14 +305,14 @@ export class HomeLanes {
     const parsed = coinStatsFrameSchema.safeParse(frame);
     if (!parsed.success) return;
     this.#countDropped(frame, parsed.data);
+    const stat = homeLaneStatOf(parsed.data);
     const key = keyOf(parsed.data.coin);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      const { read, stream } = lane.sources.get(coin.i)!;
-      this.#streamed(lane, coin, read, mergeHomeLaneStream(stream, homeLaneStatOf(parsed.data, stream)));
+      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, stat), parsed.data);
     }
   }
 
@@ -310,12 +338,8 @@ export class HomeLanes {
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       for (const coin of lane.coins.values()) {
-        if (coin.pool !== pool || checkpoint <= coin.s.k) continue;
         // A stat that names no stage starts from the read's curve stage.
-        const { read, stream } = lane.sources.get(coin.i)!;
-        const held = { ...stream ?? { k: 0, t: 0, h: null, p: null, w: {}, at: { m: 0, c: 0, h: 0, p: 0, w: 0 } }, l: coin.s.l ?? coin.cl ?? null };
-        const next = advanceHomeLaneStat(held, typeof stage === "string" ? stage : null, checkpoint, atMs);
-        if (next !== held) this.#streamed(lane, coin, read, next);
+        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, typeof stage === "string" ? stage : null, checkpoint, atMs));
       }
     }
   }
@@ -338,9 +362,10 @@ export class HomeLanes {
       lane.next++;
       lane.ids.set(key, coin.i);
       lane.coins.set(coin.i, coin);
-      lane.sources.set(coin.i, { read: { stat: coin.s, priced: false } });
       lane.launched.set(coin.i, row.createdAtMs);
-      lane.added.add(coin.i);
+      const read = { stat: coin.s, priced: false };
+      lane.dated.set(coin.i, { read, stat: datedHomeLaneStat(coin.s, read, undefined) });
+      for (const kind of KINDS) lane.feeds[kind].added.add(coin.i);
       this.#bornAt(lane, row.createdAtMs, key);
       added = true;
     }
@@ -359,50 +384,57 @@ export class HomeLanes {
   /** Sends each changed lane once. Public for tests; a timer runs it while any tab listens. */
   flush(): void {
     this.#rankChanges();
-    for (const name of APP_HOME_COLUMNS) {
-      const lane = this.#lanes[name];
-      if (!lane.listeners.size) {
-        this.#clean(lane);
-        continue;
-      }
-      if (!lane.loaded) continue;
-      const frames = lane.whole ? this.#whole(name, lane) : this.#delta(name, lane);
-      // A delta that cannot be encoded resends the lane whole on the next tick.
-      if (!frames) continue;
-      this.#clean(lane);
-      for (const send of [...lane.listeners]) for (const frame of frames) send(frame);
-    }
+    for (const name of APP_HOME_COLUMNS) for (const kind of KINDS) this.#flushFeed(name, kind);
   }
 
-  #whole(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
-    lane.seq++;
-    return this.#snapshot(name, lane);
+  #flushFeed(name: AppHomeColumn, kind: Kind): void {
+    const feed = this.#lanes[name].feeds[kind];
+    if (!feed.listeners.size) return this.#clean(feed);
+    if (!this.#lanes[name].loaded) return;
+    const frames = feed.whole ? this.#whole(name, kind) : this.#delta(name, kind);
+    // A delta that cannot be encoded resends the lane whole on the next tick.
+    if (!frames) return;
+    this.#clean(feed);
+    for (const send of [...feed.listeners]) for (const frame of frames) send(frame);
   }
 
-  #delta(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] | null {
-    const add = [...lane.added].flatMap((id) => lane.coins.get(id) ?? []);
-    const stat = [...lane.changed].filter((id) => !lane.added.has(id)).flatMap((id) => {
+  /** A coin as one kind of tab hears it. */
+  #coinAs(kind: Kind, lane: Lane, coin: HomeLaneCoin): HomeLaneCoin {
+    return kind === "plain" ? coin : { ...coin, s: lane.dated.get(coin.i)?.stat ?? coin.s };
+  }
+
+  #whole(name: AppHomeColumn, kind: Kind): readonly Uint8Array[] {
+    this.#lanes[name].feeds[kind].seq++;
+    return this.#snapshot(name, kind);
+  }
+
+  #delta(name: AppHomeColumn, kind: Kind): readonly Uint8Array[] | null {
+    const lane = this.#lanes[name];
+    const feed = lane.feeds[kind];
+    const coinsOf = (ids: Iterable<number>) => [...ids].flatMap((id) => {
       const coin = lane.coins.get(id);
-      return coin ? [{ ...coin.s, i: id }] : [];
+      return coin ? [this.#coinAs(kind, lane, coin)] : [];
     });
+    const add = coinsOf(feed.added);
+    const stat = coinsOf(feed.changed).filter(({ i }) => !feed.added.has(i)).map(({ i, s }) => ({ ...s, i }));
     try {
-      const frames = encodeHomeLaneFrames(name, lane.seq + 1, {
-        add, stat, drop: [...lane.dropped], ...(lane.orderChanged ? { order: lane.order } : {}),
+      const frames = encodeHomeLaneFrames(name, feed.seq + 1, {
+        add, stat, drop: [...feed.dropped], ...(feed.orderChanged ? { order: lane.order } : {}),
       });
-      lane.seq += frames.length;
+      feed.seq += frames.length;
       return frames;
     } catch {
-      lane.whole = true;
+      feed.whole = true;
       return null;
     }
   }
 
   #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
     if (lane.next + membership.coins.length > MAX_ID) {
-      Object.assign(lane, { coins: new Map(), sources: new Map(), ids: new Map(), next: 0, launched: new Map() });
-      lane.whole = true;
+      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map(), dated: new Map() });
+      lane.loaded = false;
     }
-    if (!lane.loaded) lane.whole = true;
+    if (!lane.loaded) for (const kind of KINDS) lane.feeds[kind].whole = true;
     lane.loaded = true;
     const { ids, byIndex } = this.#merge(lane, membership, clockMs);
     this.#keepLaunches(lane, ids, clockMs);
@@ -430,13 +462,13 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const source = lane.sources.get(id);
-      const next = { ...source, read: newerRead(source?.read, read.s, clockMs, source?.stream !== undefined) };
-      lane.sources.set(id, next);
-      const coin: HomeLaneCoin = { ...read, i: id, s: { ...shownHomeLaneStat(next.read, next.stream), ...lastTrade(known?.s.a, read.s.a) } };
-      if (!known || identity(known) !== identity(coin)) lane.added.add(id);
-      else this.#mark(lane, id, known.s, coin.s);
+      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, clockMs) : read.s };
+      const isAdded = !known || identity(known) !== identity(coin);
+      if (isAdded) for (const kind of KINDS) lane.feeds[kind].added.add(id);
+      else if (shown(known.s) !== shown(coin.s)) lane.feeds.plain.changed.add(id);
       lane.coins.set(id, coin);
+      const held = lane.dated.get(id);
+      this.#setDated(lane, coin, homeLaneReadAfter(held?.read, read.s, clockMs, held?.said !== undefined), held?.said);
       lane.launched.delete(id);
       ids.set(key, id);
       byIndex[read.i] = id;
@@ -457,31 +489,38 @@ export class HomeLanes {
     }
   }
 
-  #snapshot(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
+  #snapshot(name: AppHomeColumn, kind: Kind): readonly Uint8Array[] {
+    const lane = this.#lanes[name];
+    const feed = lane.feeds[kind];
     // One snapshot per seq: a tab that joins later in the tick takes it, and the next delta carries every change since.
-    if (lane.snapshot?.seq === lane.seq) return lane.snapshot.frames;
-    const frames = encodeHomeLaneFrames(name, lane.seq, { whole: true, add: [...lane.coins.values()], order: lane.order });
-    lane.snapshot = { seq: lane.seq, frames };
+    if (feed.snapshot?.seq === feed.seq) return feed.snapshot.frames;
+    const add = [...lane.coins.values()].map((coin) => this.#coinAs(kind, lane, coin));
+    const frames = encodeHomeLaneFrames(name, feed.seq, { whole: true, add, order: lane.order });
+    feed.snapshot = { seq: feed.seq, frames };
     return frames;
   }
 
-  /** The coin after the stream said more of it. */
-  #streamed(lane: Lane, coin: HomeLaneCoin, read: HomeLaneRead, stream: HomeLaneStream): void {
-    lane.sources.set(coin.i, { read, stream });
-    const s = { ...shownHomeLaneStat(read, stream), ...lastTrade(coin.s.a, undefined) };
-    lane.coins.set(coin.i, { ...coin, s });
-    this.#mark(lane, coin.i, coin.s, s);
+  /** `frame`: the stats frame behind `next`, whose figures the dated numbers take one by one. */
+  #setStat(lane: Lane, coin: HomeLaneCoin, next: HomeLaneStat, frame?: CoinStatsFrame): void {
+    const moved = next === coin.s ? coin : { ...coin, s: next };
+    if (moved !== coin) {
+      lane.coins.set(coin.i, moved);
+      if (shown(next) !== shown(coin.s)) lane.feeds.plain.changed.add(coin.i);
+    }
+    const held = lane.dated.get(coin.i);
+    if (held) this.#setDated(lane, moved, held.read, frame ? homeLaneSaidAfter(held.said, frame) : held.said);
   }
 
-  /** A changed coin goes out as its numbers, or whole where a tab would keep a figure that is unknown now. */
-  #mark(lane: Lane, id: number, before: HomeLaneStat, now: HomeLaneStat): void {
-    if (homeLaneNeedsWhole(before, now)) lane.added.add(id);
-    else if (shown(now) !== shown(before)) lane.changed.add(id);
+  #setDated(lane: Lane, coin: HomeLaneCoin, read: HomeLaneRead, said: HomeLaneSaid | undefined): void {
+    const held = lane.dated.get(coin.i);
+    const next: Dated = { read, ...(said && { said }), stat: datedHomeLaneStat(coin.s, read, said) };
+    lane.dated.set(coin.i, next);
+    if (held && shownDated(held) !== shownDated(next)) lane.feeds.dated.changed.add(coin.i);
   }
 
   /** New and Bonding move with the fills streamed since the last flush. */
   #rankChanges(): void {
-    for (const lane of [this.#lanes.new, this.#lanes.graduating]) if (lane.changed.size || lane.added.size) this.#rank(lane);
+    for (const lane of [this.#lanes.new, this.#lanes.graduating]) if (lane.feeds.plain.changed.size) this.#rank(lane);
   }
 
   /** The lane's rows from the read's and the launches since: Graduated in the read's order, New (its open presales first) and Bonding by their newest fill. */
@@ -504,26 +543,28 @@ export class HomeLanes {
   #setOrder(lane: Lane, order: HomeLaneOrder): void {
     if (sameOrder(order, lane.order)) return;
     lane.order = order;
-    lane.orderChanged = true;
+    for (const kind of KINDS) lane.feeds[kind].orderChanged = true;
   }
 
   #drop(lane: Lane, id: number): void {
     lane.coins.delete(id);
-    lane.sources.delete(id);
     lane.launched.delete(id);
-    lane.added.delete(id);
-    lane.changed.delete(id);
-    lane.dropped.add(id);
+    lane.dated.delete(id);
+    for (const { added, changed, dropped } of Object.values(lane.feeds)) {
+      added.delete(id);
+      changed.delete(id);
+      dropped.add(id);
+    }
   }
 
-  #clean(lane: Lane): void {
+  #clean(feed: Feed): void {
     // The cached snapshot holds only until the pending changes it may lack are sent or discarded.
-    lane.snapshot = undefined;
-    lane.whole = false;
-    lane.added.clear();
-    lane.changed.clear();
-    lane.dropped.clear();
-    lane.orderChanged = false;
+    feed.snapshot = undefined;
+    feed.whole = false;
+    feed.added.clear();
+    feed.changed.clear();
+    feed.dropped.clear();
+    feed.orderChanged = false;
   }
 
   #syncPools(): void {
