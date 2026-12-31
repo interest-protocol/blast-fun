@@ -133,7 +133,7 @@ test("without a newer read, the frame's moves stay as long as the read before it
 
 // This fails if the day's tile goes back to its own read's older price once the header's move is over, or stays behind a newer one.
 for (const [checkpoint, day] of [[6, 5_000], [5, 5_000], [4, 10_000]] as const) test(`once the header's day is over, its last move of checkpoint ${checkpoint} ${day === 5_000 ? "stays before" : "gives way to"} the read of 5`, async (t) => {
-  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { lastDay: { bps: 5_000, answer: checkpoint, price: checkpoint } });
+  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { lastDay: { bps: 5_000, answer: checkpoint } });
   await pass(1);
   assert.equal(text(), `${day} 10000`);
 });
@@ -164,7 +164,7 @@ for (const late of [false, true]) test(`the tiles' moves follow SUI both ways wh
 // Reviewed at bb56e7329: without the tiles' own opening prices, +10% from before a trade stayed where the price was now 10% down.
 for (const exact of [true, false]) test(`the page's own hour and the stream's 5m move are measured at the price on screen, ${exact ? "from the hour's exact opening price" : "without one too"}`, async (t) => {
   const stats = { checkpoint: 6, asOfMs: NOW, price: "1.1", quoteUsd: "1", poolKey: "bluefin:0x1", windows: { "5m": { changeBps: 700 }, "1h": { changeBps: null }, "6h": { changeBps: null } } } as unknown as LiveCoinStats;
-  const hour = { fromMs: NOW - 3_600_000, answer: 6, price: 6, bps: 1_000, usd: "1.1", open: exact ? "1" : null, serves: (at = 0) => at < NOW + 60_000 };
+  const hour = { fromMs: NOW - 3_600_000, answer: 6, bps: 1_000, usd: "1.1", open: exact ? "1" : null, serves: (at = 0) => at < NOW + 60_000 };
   const currency = { rate: "1", rateAsOf: NOW };
   const { show, pass, text } = await tiles(t, () => "pending", { stats, hour, currency });
   assert.equal(text(), "700 1000");
@@ -192,7 +192,7 @@ for (const exact of [true, false]) test(`the page's own hour and the stream's 5m
 
 // This fails if an hour's older opening price leads a newer one, of the tiles' read of 5 or of the page's own answer.
 for (const [answer, figure] of [[4, 10_000], [5, 10_000], [6, 2_500]] as const) test(`the page's own hour of checkpoint ${answer} beside the tiles' read of 5`, async (t) => {
-  const { show, pass, text } = await tiles(t, () => ({ aged: 0 }), { hour: { fromMs: NOW - 3_600_000, answer, price: answer, bps: 2_500, usd: "1", open: "0.8", serves: () => true } });
+  const { show, pass, text } = await tiles(t, () => ({ aged: 0 }), { hour: { fromMs: NOW - 3_600_000, answer, bps: 2_500, usd: "1", open: "0.8", serves: () => true } });
   await pass(1);
   await show(close("1", 9));
   assert.equal(text(), `— ${figure}`);
