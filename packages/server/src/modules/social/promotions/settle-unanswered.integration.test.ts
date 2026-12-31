@@ -22,7 +22,7 @@ const UNSENT = `0x${"d5".repeat(32)}`;
 const DAY_MS = 86_400_000;
 
 /** The digests a Sui node has; every other one is missing. */
-type Node = Readonly<{ has: readonly string[]; atMs: number }>;
+type Node = Readonly<{ has: readonly string[]; atMs: number; epochsOver?: boolean }>;
 
 test("a sent payment is settled within minutes without its buyer, so a node that dropped it later never sells twice", { skip: !url }, async () => {
   const database = await freshTestDatabase();
@@ -37,7 +37,7 @@ test("a sent payment is settled within minutes without its buyer, so a node that
     ask: (request) => chainPayment(request, async (digest) => {
       asked.push(digest);
       return node.has.includes(digest) ? { digest, status: "success", gasUsed: 1n } : { missingAtMs: node.atMs };
-    }),
+    }, async () => node.epochsOver ?? false),
   });
   const boost = (coinKey: string, now: Date) => withTransaction(pool, (transaction) => claimPromotionSpot(transaction.forModule("launchpad-promoted"), {
     coinKey, buyer: BUYER, amountMist: 1_000_000_000n, priceVersion: "test", hours: 24, spots: 4, shownEndMs: null, now,
@@ -83,8 +83,11 @@ test("a sent payment is settled within minutes without its buyer, so a node that
 
     const over = new Date(bought.getTime() + 60_000 + PAYMENT_SETTLES_WITHIN_MS + 60_000);
     await pass(over, { has: [], atMs: over.getTime() });
+    assert.equal(await reservation(unsent.order.promotion_id), "unconfirmed", "its signed bytes can still run");
+    const dead = new Date(bought.getTime() + 2 * DAY_MS);
+    await pass(dead, { has: [], atMs: dead.getTime(), epochsOver: true });
     assert.equal(await reservation(unsent.order.promotion_id), "expired", "it never reached Sui");
-    const again = await boost(UNSENT, over);
+    const again = await boost(UNSENT, dead);
     assert.ok(again.status === "held" && again.created, "so the buyer can buy it again");
 
     asked.length = 0;

@@ -33,6 +33,11 @@ const PUBLISH_GAS_BUDGET = 2_000_000_000n;
 export const HANDOFF_GAS_BUDGET = 100_000_000n;
 const effectsFields = { effects: true, objectTypes: true } as const;
 
+function isAbout(result: SuiClientTypes.TransactionResult<typeof effectsFields>, digest: string): boolean {
+  const transaction = result.$kind === "Transaction" ? result.Transaction : result.FailedTransaction;
+  return transaction.digest === digest && transaction.effects.transactionDigest === digest;
+}
+
 export function postQuantumSignerFromEnvironment(environment: Readonly<Record<string, string | undefined>>) {
   const secret = environment.LAUNCH_POST_QUANTUM_WORKER_KEY?.trim();
   const fee = environment.LAUNCH_POST_QUANTUM_FEE_MIST?.trim();
@@ -54,9 +59,12 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
   const address = signer.toSuiAddress();
   if (address !== terms.worker) throw new Error("Post-quantum publisher terms do not match its signer.");
 
+  /** Null when the node does not have it. An answer about another transaction is none: a failure in it would pay a refund twice. */
   async function read(digest: string, signal: AbortSignal) {
     try {
-      return await client.core.getTransaction({ digest, include: effectsFields, signal });
+      const result = await client.core.getTransaction({ digest, include: effectsFields, signal });
+      if (!isAbout(result, digest)) throw new SocialRouteError("publish_unavailable");
+      return result;
     } catch (error) {
       if (error instanceof TransactionError && error.reason === "notFound") return null;
       throw error;
@@ -98,7 +106,7 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
         const { signature } = await signer.signTransaction(bytes);
         return client.core.executeTransaction({ transaction: bytes, signatures: [signature], include: effectsFields, signal });
       })();
-      if (result.$kind !== "Transaction" || result.Transaction.digest !== saved.digest) {
+      if (result.$kind !== "Transaction" || !isAbout(result, saved.digest)) {
         throw new SocialRouteError("publish_unavailable");
       }
       return result.Transaction;

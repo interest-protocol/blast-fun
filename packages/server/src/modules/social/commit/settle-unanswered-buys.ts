@@ -1,4 +1,3 @@
-import { toBase64 } from "@mysten/sui/utils";
 import type { Pool } from "pg";
 
 import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transaction.ts";
@@ -10,9 +9,6 @@ import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/r
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { privyAccountOf } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
-import { findPresaleTransaction, presaleNodeClient } from "@blast/server/modules/sponsor/runtime.ts";
-
-import { expiredWithoutExecution } from "../launch/reconcile.ts";
 
 /** The rest waits for the next pass; one pass never holds more than this many node calls. */
 const BUYS_PER_PASS = 10;
@@ -37,25 +33,15 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
   return rows.map((row) => ({ id: row.id, presaleId: row.presale_id, accountKey: row.privy_did, digest: row.digest, txBytes: Uint8Array.from(row.tx_bytes), expiresAt: row.expires_at }));
 }
 
-type Ask = (request: Omit<Parameters<typeof chainPayment>[0], "reservation"> & Readonly<{ reservation: UnansweredBuy }>) => ReturnType<typeof chainPayment>;
-
-/**
- * Signed bytes stay good until their last epoch is over, a day or two after the reservation ended. Until then a buy
- * Sui does not have is asked about again, so one that lands late still counts for its account. The buyer does not wait
- * for that (`PAYMENT_SETTLES_WITHIN_MS`).
- */
-const askSui: Ask = (request) => chainPayment(request, findPresaleTransaction, () =>
-  expiredWithoutExecution(presaleNodeClient(), { digest: request.reservation.digest, transaction: toBase64(request.reservation.txBytes) }, request.signal));
-
 /**
  * One pass, every minute on each API server: asks Sui about each presale buy that was sent and never got its answer
  * (the tab closed, the node was slow) and writes what it says. So the buy counts for its account without the buyer
- * coming back. Every write is guarded by the row's state
- * and the outcome is recorded once per event, so two servers settling one buy change it once.
+ * coming back, also when it lands late; the buyer does not wait for that (`PAYMENT_SETTLES_WITHIN_MS`). Every write is
+ * guarded by the row's state and the outcome is recorded once per event, so two servers settling one buy change it once.
  */
 export async function settleUnansweredBuys(
-  { pool = databaseFor("write"), clock = () => new Date(), ask = askSui, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
-    pool?: Pool; clock?: () => Date; ask?: Ask; record?: PresaleOutcomeRecorder["recordSponsoredCommit"];
+  { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
+    pool?: Pool; clock?: () => Date; ask?: typeof chainPayment; record?: PresaleOutcomeRecorder["recordSponsoredCommit"];
   }> = {},
 ): Promise<void> {
   const store = new PostgresSponsorExecutions(pool);
