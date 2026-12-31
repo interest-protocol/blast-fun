@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
-import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
+import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, frameDayChange, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeColumnOf, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
@@ -260,16 +260,27 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
 const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage);
 const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
 
-/** A `coin_stats` frame as lane numbers. */
-export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
+/**
+ * A `coin_stats` frame as lane numbers. A figure the frame leaves out is the one held in `known`; one it sends as null
+ * is unknown now, so the older figure is gone, and so is a whole window sent as null. No trades is zero, though the
+ * frame's volume is null then too.
+ */
+export function homeLaneStatOf(frame: CoinStatsFrame, known?: HomeLaneStat): HomeLaneStat {
   const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
-    if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
+    const [volume, move] = known?.w[window] ?? [null, null];
+    if (each === null) w[window] = [null, null];
+    if (!each) continue;
+    w[window] = [
+      each.trades === 0 ? "0" : each.volume_usd === undefined ? volume : usdOrNull(each.volume_usd),
+      each.change_bps === undefined ? move : bpsOrNull(each.change_bps),
+    ];
   }
+  const change = frameDayChange(frame);
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
-    c: bpsOrNull(frame.market?.change_24h_bps), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
+    c: change === undefined ? known?.c ?? null : bpsOrNull(change), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
   };
 }
 
@@ -292,26 +303,21 @@ export function bpsOrNull(value: string | number | null | undefined): number | n
 
 /**
  * The newer of two numbers for one coin: the newest checkpoint wins; a frame without holders or
- * progress keeps the last known, a curve never goes back a stage, and a window it lacks stays.
+ * progress keeps the last known, a curve never goes back a stage, and a window it lacks stays. A window it has is
+ * taken whole, its unknowns included (`homeLaneStatOf`), and with a day window so is the day's move.
  */
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!current) return ringed(next);
   if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(current);
   const l = later(current.l, next.l);
-  const w = { ...current.w };
-  for (const window of HOME_WINDOWS) {
-    const [volume, change] = next.w[window] ?? [null, null];
-    const known = current.w[window];
-    if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
-  }
   return {
     ...next,
     l,
     h: next.h ?? current.h,
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
-    c: next.c ?? current.c,
+    c: next.w["24h"] ? next.c : next.c ?? current.c,
     m: next.m ?? current.m,
-    w,
+    w: { ...current.w, ...next.w },
     ...lastTrade(current.a, next.a),
   };
 }

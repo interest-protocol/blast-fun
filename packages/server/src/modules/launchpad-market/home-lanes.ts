@@ -182,13 +182,13 @@ function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): H
       const volume = read.w[window]?.[0];
       if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
     }
-    // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
-    // Replace both together, even if this read had no new volume for the day.
+    // The day's move stands in both places. Replace both together, even if this read had no new volume for the day.
     const day = w["24h"];
     if (day && read.c !== null) w["24h"] = [day[0], read.c];
     return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
   }
-  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
+  // A stream that answers for the day answers for its move too: unknown there is not the older read's.
+  return { ...current, m: current.m ?? read.m, c: current.w["24h"] ? current.c : current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
 
 /**
@@ -290,14 +290,13 @@ export class HomeLanes {
     const parsed = coinStatsFrameSchema.safeParse(frame);
     if (!parsed.success) return;
     this.#countDropped(frame, parsed.data);
-    const stat = homeLaneStatOf(parsed.data);
     const key = keyOf(parsed.data.coin);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, stat));
+      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, homeLaneStatOf(parsed.data, coin.s)));
     }
   }
 

@@ -219,6 +219,31 @@ test("a newer publisher price gives connected and joining tabs the same daily mo
   }
 });
 
+test("a figure the stream no longer knows leaves every tab, and an older read does not bring it back", (t) => {
+  const lanes = new HomeLanes(() => {});
+  t.after(() => lanes.stop());
+  const sent: string[] = [];
+  const last = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!);
+  lanes.join("new", (bytes) => { sent.push(new TextDecoder().decode(bytes)); });
+  lanes.apply(membership(1, [1]));
+  lanes.flush();
+  const windows = (volume: string | null, move: string | null) => ({ "5m": { trades: 2, volume_usd: volume, change_bps: move }, "24h": { trades: 3, volume_usd: volume, change_bps: move } });
+  lanes.stats({ ...stats(1, 10, "100.00"), windows: windows("30.00", "2000") });
+  lanes.flush();
+  assert.deepEqual([last().stat[0].w["5m"], last().stat[0].c], [["30.00", 2_000], 2_000], "the day window's own move, not the market's 12");
+  lanes.stats({ ...stats(1, 11, "100.00"), windows: windows(null, null) });
+  lanes.flush();
+  assert.deepEqual([last().stat[0].w["5m"], last().stat[0].w["24h"], last().stat[0].c], [[null, null], [null, null], null]);
+  const next = membership(2, [1]);
+  const read = next.lanes.new.coins[0]!;
+  next.lanes.new.coins[0] = { ...read, s: { ...read.s, t: 2, c: 700, h: 41, w: { "24h": ["64.61", null] } } };
+  lanes.apply(next);
+  const joined: string[] = [];
+  lanes.join("new", (bytes) => { joined.push(new TextDecoder().decode(bytes)); });
+  const [coin] = JSON.parse(joined[0]!.split("data: ")[1]!).add;
+  assert.deepEqual([coin.s.w["24h"], coin.s.c], [[null, null], null]);
+});
+
 test("a displaced New coin can retake first place before the next read", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];
