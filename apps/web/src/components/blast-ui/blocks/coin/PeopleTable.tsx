@@ -23,13 +23,13 @@ const COLUMNS: Readonly<Record<PeopleKind, readonly Column[]>> = {
   holders: [
     { key: "value", label: "Value" },
     { key: "share", label: "Supply", title: "Share of the coin’s supply" },
-    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held", fact: "profit" },
+    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held, before trading app fees", fact: "profit" },
     { key: "buy", label: "Avg buy MC", title: "The coin’s market cap at their average buy", fact: "buy" },
     { key: "held", label: "Held for", title: "How long they have held without selling out", fact: "held" },
     { key: "lately", label: "Lately", title: "Their last trade", start: true, fact: "lately" },
   ],
   traders: [
-    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held" },
+    { key: "profit", label: "Profit", title: "What they made or lost on this coin, sold and still held, before trading app fees" },
     { key: "bought", label: "Bought", title: "What they paid, and the coin’s market cap at their average buy" },
     { key: "sold", label: "Sold", title: "What they got back, and the coin’s market cap at their average sell" },
     { key: "now", label: "Now", title: "How much of what they bought they still hold", start: true },
