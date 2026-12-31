@@ -14,8 +14,9 @@ test("the price on screen is the close at the page's rate, also while either wai
   assert.equal(shownPrice(UNITS, { rate: "2" }, READ)?.usd, "0.004");
   assert.equal(shownPrice(UNITS, { rate: "2", late: true } as { rate: string }, READ)?.usd, "0.004");
   assert.equal(shownPrice(UNITS, { rate: "2" }, { ...READ, behindFence: true })?.usd, "0.004");
-  assert.equal(shownPrice(UNITS, { rate: null, reading: true }, READ), null, "the page waits for its first rate");
-  assert.equal(shownPrice(UNITS, { rate: null, reading: false }, READ)?.usd, null, "written in the quote coin");
+  assert.equal(shownPrice(UNITS, { rate: null, pending: true }, READ), null, "the page waits for its first rate");
+  // Reviewed at 68ae7b459: with SUI chosen before the first rate, the price is there in SUI and its move is not known yet.
+  assert.equal(shownPrice(UNITS, { rate: null, pending: false }, READ)?.usd, null, "written in the quote coin");
   assert.equal(shownPrice(null, { rate: "2" }, READ), null);
 });
 

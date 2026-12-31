@@ -749,7 +749,7 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await answered(Date.now() - 250_000);
   const opens = client.getQueryCache().find({ queryKey: queryKeys.prices.opens(market.coin_type) })!;
   await act(async () => opens.setState({ dataUpdatedAt: Date.now() - 250_000 }));
-  await waitFor(() => !/\d%/.test(daily() ?? ""), "no period from opening prices of over four minutes ago", 5_000);
+  await waitFor(() => daily() === "1D—", "no period from opening prices of over four minutes ago", 5_000);
   await act(async () => opens.setState({ dataUpdatedAt: Date.now() }));
   await answered(Date.now(), { status: "success", error: null });
   await waitFor(() => /\+100% 24h/.test(shown()), "the move again once the market is read", 5_000);
@@ -778,7 +778,7 @@ for (const opens of [{ "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" }
   const market = { ...base, quote: { ...base.quote, type: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 }, as_of: { ...base.as_of, checkpoint: 100, timestamp_ms: Date.now(), lag_ms: 0 } };
   const marketKey = [...queryKeys.home.all, "market", detail.presale.sale_token];
   client.setQueryData(marketKey, market);
-  client.setQueryData(coinOpensQuery(market.coin_type).queryKey, { clockMs: Date.now(), asOf: { checkpoint: 110, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
+  const read = () => client.setQueryData(coinOpensQuery(market.coin_type).queryKey, { clockMs: Date.now(), asOf: { checkpoint: 110, timestamp_ms: Date.now(), lag_ms: 0 }, price: {
     presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.95", price_as_of_ms: 1,
     price_24h_usd: "1", change_24h_bps: -500, day_open_usd: null, day_open_ms: null, opens,
   } });
@@ -795,6 +795,8 @@ for (const opens of [{ "1h": "1", "6h": "1", "24h": "1", "7d": "1", "30d": "1" }
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
   const daily = () => container.querySelector('[data-return-window="24h"]')?.textContent;
   await waitFor(() => daily() === "1D+3.42%", "the market's day", 5_000);
+  await act(async () => void read());
+  await waitFor(() => daily() === "1D−5.00%", "the newer read's, from its first moment", 5_000);
   await act(async () => publishChartPrice(poolKey, {
     poolKey, cursor: null, price: "0.5",
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint: 120, timestampMs: FIXTURE_NOW + 1, observedAt: FIXTURE_NOW + 1, lagMs: 0 } as never,
@@ -916,7 +918,7 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   await waitFor(() => timers().every((each) => each === 15_000), "the 15 s timers resume", 5_000);
 });
 
-test("a graduated sale's move is measured from its day's exact opening, not from a message's window", async (t) => {
+test("a graduated sale's header, tile and block say one move, from the newest opening price", async (t) => {
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
   const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
   const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
@@ -935,6 +937,8 @@ test("a graduated sale's move is measured from its day's exact opening, not from
   const poolKey = `${pool.venue}:${pool.id}`;
   const market = fixtureCoinMarket({ pool });
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], market);
+  // The tiles' read answered, without a price: nothing is on its way.
+  client.setQueryData(coinOpensQuery(market.coin_type).queryKey, { clockMs: Date.now(), asOf: { ...market.as_of, checkpoint: 1 }, price: null });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -946,27 +950,31 @@ test("a graduated sale's move is measured from its day's exact opening, not from
     if (original) Object.defineProperty(globalThis, "WebSocket", original);
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
-  await act(async () => root.render(withQueryClient(client, <LiveScreen enabled><SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} /></LiveScreen>)));
+  await act(async () => root.render(withQueryClient(client, <LiveScreen enabled><SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms}
+    header={{ coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } } as never} /></LiveScreen>)));
   const publish = (price: string, checkpoint: number, at = FIXTURE_NOW + checkpoint, behindFence?: true) => act(async () => publishChartPrice(poolKey, {
     poolKey, cursor: null, price, behindFence,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: at, observedAt: at, lagMs: 0 } as never,
   }));
-  const moves = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
+  const moves = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent)[0] ?? "";
   const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
   await publish("0.0004127", 20);
   await waitFor(() => /\+3\.43% 24h/.test(moves()), "the market read's day before any message", 5_000);
-  const frame = (checkpoint: number, change_bps: string | null) => act(async () => {
+  const block = () => [...container.querySelectorAll("[data-coin-flow] button[aria-pressed]")].map((button) => button.textContent).join(" ");
+  const frame = (checkpoint: number) => act(async () => {
     for (const listener of listeners) listener.stats?.({ type: "coin_stats", coin: detail.presale.sale_token, pool_key: poolKey, checkpoint, timestamp_ms: Date.now(),
-      cursor: `${checkpoint}:0:0:0`, provenance: {}, price: "0.0004127", quote_usd: { price: "1", expo: 0, publish_time: 1, age_ms: 0 }, market: { change_24h_bps: "5000" }, windows: { "24h": { change_bps } } });
+      cursor: `${checkpoint}:0:0:0`, provenance: {}, price: "0.0004127", quote_usd: { price: "1", expo: 0, publish_time: 1, age_ms: 0 }, market: { change_24h_bps: "5000" },
+      windows: { "5m": { change_bps: "100", buys: 3, sells: 1, trades: 4 }, "1h": { change_bps: "200" }, "6h": { change_bps: "300" }, "24h": { change_bps: "5000", buys: 9, sells: 2, trades: 11 } } });
   });
-  await frame(21, "-2500");
-  assert.match(moves(), /\+3\.43% 24h/, "a message's window opens at another minute");
+  // Reviewed at 68ae7b459: on a coin's page an older opening price stood in the header and its tile after the stream sent a newer one. Here it did too.
+  await frame(21);
+  assert.deepEqual([moves(), tile(), block()], ["+50.00% 24h", "1D+50%", "5m+1.00% 1h+2.00% 6h+3.00% 24h+50.00%"], "the stream's newer opening price");
+  assert.match(container.querySelector("[data-coin-flow]")!.textContent!, /Bought9 trades.*Sold2 trades/, "and its trades");
   await publish("0.0008254", 22);
-  await waitFor(() => /\+106\.9% 24h/.test(moves()), "the move at the next trade's price", 5_000);
-  assert.equal(tile(), "1D+106%", "the tile says the header's, a digit shorter");
+  assert.deepEqual([moves(), tile(), block()], ["+200% 24h", "1D+200%", "5m+102% 1h+104% 6h+106% 24h+200%"], "at the next trade's price");
   // Reviewed at 61fb0238f: a price from before the day was measured from that day's later opening.
   await publish("0.0008254", 23, market.windows["24h"].from_ms - 1, true);
-  await waitFor(() => moves() === "", "no move", 5_000);
+  assert.deepEqual([moves(), tile(), block()], ["", "1D—", "5m— 1h— 6h— 24h—"], "no move");
 });
 
 test("on the live screen, a graduated sale keeps one socket: its trades open it and its pool joins by a set once known", async (t) => {

@@ -22,7 +22,7 @@ import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
-import { measuredAt, type DayMove } from "#web/components/social/prices/day-move.ts";
+import { frameDay, measuredAt, type PeriodMove } from "#web/components/social/prices/day-move.ts";
 import { inPeriod, moveAt, shownPrice, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { TILE_OPENS_MS, useCoinReturns, type HourMove } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
@@ -687,14 +687,14 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
 /**
  * The headline's price: the pool's live price once confirmed, else the last one shown, in the chosen
  * currency. `caps` turns the same price into the market cap in USD, once the read has a circulating
- * supply and a rate: never the sale's stream cap. The 24h move is the dollar price against the read's
- * price 24 hours back, so it follows each trade and quote tick; the cap moves by the same percentage. A pool's last price
- * from before that day is not measured against it: the read's own move stands.
+ * supply and a rate: never the sale's stream cap. The 24h move is the dollar price against the newest price 24 hours back
+ * that the page has, a newer stream frame's (`frameDay`), the read's or the tiles' (`useCoinReturns`), so it follows each trade
+ * and quote tick and is the 1D tile's too; the cap moves by the same percentage. A price from before that day has no move.
  * `change` is undefined while a move is still on its way (the rate is read, or a day's move waits for the
  * first price, or for a read whose day open still serves), so its slot is held unseen; null when there is none (no
- * day's move, or a zero day open). `hour` is the read's own while it serves.
+ * day's move, or a zero day open).
  */
-function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceMove | null | undefined) {
+function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceMove | null | undefined, stats: LiveCoinStats | null, launchedMs: number | null | undefined) {
   const currency = useCoinPriceCurrency();
   const read = usePresalePoolRead(market.pool);
   const live = read?.price != null ? read : null;
@@ -708,17 +708,22 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const measured = serves(live?.provenance.timestampMs);
   const shown = shownPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, currency, live);
   const lastMove = moveOfTheDay(market, move, shown);
+  const newer = statsAfterRead(stats, market.as_of.checkpoint);
+  const frame = frameDay(newer, shown, now);
+  const day = frame ? frame.bps : measured ? lastMove?.bps : undefined;
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day, hour: saleHour(market, serves), stats, shown, launchedMs,
+    lastDay: frameDay(newer, shown, now, TILE_OPENS_MS) ?? saleLastDay(market, lastMove, shown, serves) });
   const cap = caps != null || leads;
   const waiting = (last == null && (prices.usd || cap)) || (caps == null && currency?.reading === true) || !measured;
-  const change = presaleChange(market, measured ? lastMove : undefined, last, prices.usd, cap, waiting);
-  const day = measured ? lastMove?.bps : undefined;
-  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, hour: saleHour(market, serves), day, shown, lastDay: saleLastDay(market, lastMove, shown, serves) };
+  const change = presaleChange(market, day == null ? null : returns["24h"], last, prices.usd, cap, waiting);
+  return { currency, live, last, prices, caps, leads, priceEmpty: read?.price === null, change, returns };
 }
 
 /** The market read's own hour, while it serves. */
 function saleHour(market: HomeCoinMarket, serves: HourMove["serves"]): HourMove | undefined {
   const { from_ms: fromMs, change_bps: bps, open_usd: open } = market.windows["1h"];
-  return serves() ? { fromMs, bps, usd: market.price_usd, open, serves } : undefined;
+  const answer = market.as_of.checkpoint;
+  return serves() ? { fromMs, answer, price: answer, bps, usd: market.price_usd, open, serves } : undefined;
 }
 
 /** The day's move at the price on screen: from the exact price the day opened at, else the market read's own (`own`) taken to it. A price from before that day has none. */
@@ -729,22 +734,19 @@ function moveOfTheDay({ windows: { "24h": day }, price_usd: usd }: HomeCoinMarke
   return liveDayMove(shown.usd, day.open_usd) ?? (bps === null ? null : { bps });
 }
 
-/**
- * The last move for the 1D tile once the headline's time is over, which serves as long as the tiles' own read and is
- * compared with it (`leadingDay`).
- */
-function saleLastDay(market: HomeCoinMarket, move: PriceMove | null | undefined, shown: ShownPrice | null, serves: (priceAsOf?: number | null, forMs?: number) => boolean): DayMove | undefined {
+/** The read's day for the 1D tile, which serves as long as the tiles' own read and is compared with it (`leadingMove`). */
+function saleLastDay(market: HomeCoinMarket, move: PriceMove | null | undefined, shown: ShownPrice | null, serves: (priceAsOf?: number | null, forMs?: number) => boolean): PeriodMove | undefined {
   const answer = market.as_of.checkpoint;
-  if (!serves(shown?.asOfMs, TILE_OPENS_MS)) return undefined;
-  return { bps: move?.bps, answer, price: measuredAt(shown, answer) };
+  if (!move || !serves(shown?.asOfMs, TILE_OPENS_MS)) return undefined;
+  return { bps: move.bps, answer, price: measuredAt(shown, answer) };
 }
 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
-function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefined, last: string | null, usd: boolean, cap: boolean, waiting: boolean): PriceMoveLabel | null | undefined {
-  if (move && last != null && (usd || cap)) {
-    return { value: <>{shortChange(move.bps)} <span>24h</span></>, direction: priceDirection(move.bps) };
+function presaleChange(market: HomeCoinMarket, bps: number | null | undefined, last: string | null, usd: boolean, cap: boolean, waiting: boolean): PriceMoveLabel | null | undefined {
+  if (bps != null && last != null && (usd || cap)) {
+    return { value: <>{shortChange(bps)} <span>24h</span></>, direction: priceDirection(bps) };
   }
-  const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
+  const movable = Number(market.windows["24h"].open_usd) > 0 || bps != null;
   return waiting && movable && chartedPoolKey(market.pool) !== null ? undefined : null;
 }
 
@@ -754,8 +756,8 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, stats = null,
   content?: TerminalContent;
   market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; stats?: LiveCoinStats | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
-  const headline = usePresaleHeadline(market, readAt, move);
-  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.hour, stats, shown: headline.shown, launchedMs });
+  const headline = usePresaleHeadline(market, readAt, move, stats, launchedMs);
+  const { returns } = headline;
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;

@@ -101,12 +101,12 @@ test("the stream's move over a period is taken to the price on screen and ends t
     assert.notEqual(move(shown("0.5", rate, { behindFence: true }, 1 - DAY)), null, "one from its start");
     assert.notEqual(move(shown("0.5", rate, {}, -DAY)), null, "a confirmed price is the price now");
   }
-  assert.equal(move(shown("0.5", "2.02", { poolKey: "cetus:0x2" })), null, "another pool's price");
-  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, DAY, shown("0.5", "2.02"), 1), null, "a frame without its rate");
+  assert.equal(move(shown("0.5", "2.02", { poolKey: "cetus:0x2" })), undefined, "another pool's price");
+  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, DAY, shown("0.5", "2.02"), 1), undefined, "a frame without its rate");
   assert.equal(move(null, 120_000), 100);
-  assert.equal(move(null, 120_001), null);
-  assert.equal(move(shown("0.5", "2.02", {}, 120_001)), null, "a price from two minutes later");
-  assert.equal(streamedMove(stats, null, DAY, null, 1), null);
+  assert.equal(move(null, 120_001), undefined);
+  assert.equal(move(shown("0.5", "2.02", {}, 120_001)), undefined, "a price from two minutes later");
+  assert.equal(streamedMove(stats, null, DAY, null, 1), undefined);
 });
 
 test("a curve's money is what buyers paid in, in dollars", () => {

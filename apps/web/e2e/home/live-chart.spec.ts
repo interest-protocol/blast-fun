@@ -116,16 +116,21 @@ for (const frame of ["phone", "desktop"] as const) {
   test(`${frame}: a trade the server has not counted yet adds nothing to the buys and sells, and moves nothing`, async (t) => {
     const { page } = await openLive(t, frame, { counted: false });
     const block = page.locator("[data-coin-flow]:visible").first();
-    const [text, box] = [await block.innerText(), await block.boundingBox()];
+    const overview = page.locator('[aria-label="Launch progress"], [aria-label="Market overview"]').filter({ visible: true }).first();
+    const places = async () => [await block.boundingBox(), await overview.boundingBox()];
+    const text = await block.innerText();
+    const held = await places();
+    assert.ok(held.every(Boolean), "the block, and the overview after it");
     assert.match(text.replaceAll(/\s+/g, " "), /^Last 24 hours as of \S+ Bought \$\S+ Net \S+ Sold \$\S+$/, "Home's day, and nothing made up from the trade");
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
     await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
     await page.waitForTimeout(400);
     assert.equal(await block.innerText(), text);
+    assert.deepEqual(await places(), held);
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
     await block.getByRole("group", { name: "Window" }).waitFor();
     assert.match((await block.innerText()).replaceAll(/\s+/g, " "), / Bought \$\S+ Net \S+ as of \S+ Sold \$\S+$/, "the day keeps its names when the server's count comes");
-    assert.deepEqual(await block.boundingBox(), box, "the server's count fills the places that were held");
+    assert.deepEqual(await places(), held, "the server's count fills the places that were held");
     // Reviewed at bb56e7329: after a trade the message does not count yet, the 5m move stood at the price from before it.
     const five = (direction: string) => block.getByRole("button", { name: /^5m/ }).locator(`[data-direction=${direction}]`).waitFor();
     await five("up");
@@ -133,7 +138,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await five("down");
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "300", trader: wallet(5), move: 0.9 });
     await five("up");
-    assert.deepEqual(await block.boundingBox(), box, "the move keeps its place");
+    assert.deepEqual(await places(), held, "the move keeps its place");
   });
 }
 

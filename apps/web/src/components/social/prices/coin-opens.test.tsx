@@ -4,7 +4,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
-import type { DayMove } from "./day-move.ts";
+import type { PeriodMove } from "./day-move.ts";
 import type { HourMove } from "./use-coin-returns.ts";
 
 installTestDom();
@@ -29,7 +29,7 @@ const close = (price: string, checkpoint: number, more = {}): ChartPriceRead => 
 });
 
 /** One coin's period tiles on a page where only the clock moves, or the price it is given. `aged`: how long an answer waited in caches. */
-async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, lastDay, hour, currency = { rate: "1" } }: { stats?: LiveCoinStats | null; lastDay?: DayMove; hour?: HourMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf" | "late"> } = {}) {
+async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, lastDay, hour, currency = { rate: "1" } }: { stats?: LiveCoinStats | null; lastDay?: PeriodMove; hour?: HourMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf" | "late"> } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   // Node's mocked intervals run on after they are cleared from their own callback.
   const intervals = new Map<number, ReturnType<typeof setTimeout>>();
@@ -164,7 +164,7 @@ for (const late of [false, true]) test(`the tiles' moves follow SUI both ways wh
 // Reviewed at bb56e7329: without the tiles' own opening prices, +10% from before a trade stayed where the price was now 10% down.
 for (const exact of [true, false]) test(`the page's own hour and the stream's 5m move are measured at the price on screen, ${exact ? "from the hour's exact opening price" : "without one too"}`, async (t) => {
   const stats = { checkpoint: 6, asOfMs: NOW, price: "1.1", quoteUsd: "1", poolKey: "bluefin:0x1", windows: { "5m": { changeBps: 700 }, "1h": { changeBps: null }, "6h": { changeBps: null } } } as unknown as LiveCoinStats;
-  const hour = { fromMs: NOW - 3_600_000, bps: 1_000, usd: "1.1", open: exact ? "1" : null, serves: (at = 0) => at < NOW + 60_000 };
+  const hour = { fromMs: NOW - 3_600_000, answer: 6, price: 6, bps: 1_000, usd: "1.1", open: exact ? "1" : null, serves: (at = 0) => at < NOW + 60_000 };
   const currency = { rate: "1", rateAsOf: NOW };
   const { show, pass, text } = await tiles(t, () => "pending", { stats, hour, currency });
   assert.equal(text(), "700 1000");
@@ -188,6 +188,14 @@ for (const exact of [true, false]) test(`the page's own hour and the stream's 5m
   await show(close("0.9", 7));
   await pass(300);
   assert.match(text()!, /^— /, "the 5m move ends with its window");
+});
+
+// This fails if an hour's older opening price leads a newer one, of the tiles' read of 5 or of the page's own answer.
+for (const [answer, figure] of [[4, 10_000], [5, 10_000], [6, 2_500]] as const) test(`the page's own hour of checkpoint ${answer} beside the tiles' read of 5`, async (t) => {
+  const { show, pass, text } = await tiles(t, () => ({ aged: 0 }), { hour: { fromMs: NOW - 3_600_000, answer, price: answer, bps: 2_500, usd: "1", open: "0.8", serves: () => true } });
+  await pass(1);
+  await show(close("1", 9));
+  assert.equal(text(), `— ${figure}`);
 });
 
 // This fails if opening prices that nothing can refresh are measured against for ever.

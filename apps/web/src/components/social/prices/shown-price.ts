@@ -8,11 +8,11 @@ import type { ChartPriceRead, KnownChartPrice } from "#web/components/launchpad/
  */
 export type ShownPrice = Readonly<{ usd: string | null; rate: string | null; close: KnownChartPrice; asOfMs: number }>;
 
-/** Null while no price is on screen: none is read yet, or its first rate still is. */
-export function shownPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, currency: Pick<CoinPriceCurrency, "rate"> & Partial<Pick<CoinPriceCurrency, "reading">> | null | undefined, read: ChartPriceRead | null): ShownPrice | null {
+/** Null while no price is on screen: none is read yet, or the dollar view still waits for its first rate. In the quote coin the price is there before that rate. */
+export function shownPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, currency: Pick<CoinPriceCurrency, "rate"> & Partial<Pick<CoinPriceCurrency, "pending">> | null | undefined, read: ChartPriceRead | null): ShownPrice | null {
   const rate = currency?.rate ?? null;
   const asOfMs = read?.provenance.timestampMs;
-  if (!units || read?.price == null || asOfMs == null || (rate === null && currency?.reading)) return null;
+  if (!units || read?.price == null || asOfMs == null || currency?.pending) return null;
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
   return { usd: prices.usd ? prices.price(read.price) : null, rate, close: read, asOfMs };
 }

@@ -801,10 +801,11 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40, price: "0.5" });
   await waitFor(() => /Holders40/.test(text()), "the newer streamed count", 5_000);
   assert.doesNotMatch(text(), /Only 1/);
-  assert.equal(move(), "−50.00%", "Home's exact opening still measures the price on screen");
+  // Reviewed at 68ae7b459: the header and its tile kept Home's older opening price (−50.00%) until Home's time was over.
+  assert.deepEqual([move(), tile()], ["+12.50%", "1D+12.5%"], "the newer opening price leads from its first moment");
   // Reviewed at c0a4848b6: as sent, a frame's move is of the price before the next trade. From 0.5 at +12.5%, 0.4 is 10% down.
   await publish(Date.now(), homeAt + 4, "0.4");
-  await waitFor(() => move() === "−10.00%", "the stream's move at a price that Home's opening no longer serves", 5_000);
+  await waitFor(() => move() === "−10.00%", "the stream's move at the next trade's price", 5_000);
   await frame(homeAt + 4, { change_24h_bps: "1250" }, { price: "0.4" });
   await waitFor(() => move() === "+12.50%", "the stream's own, once it counts that trade", 5_000);
   assert.equal(tile(), "1D+12.5%", "the tile says the header's");
@@ -830,7 +831,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   assert.equal(tile(), "1D+12.5%", "the tile keeps the newer frame's day while its own older read (−50%) serves");
   await act(async () => client.getQueryCache().find({ queryKey: coinOpensQuery(coinType).queryKey })!.setState({ dataUpdatedAt: Date.now() - 250_000 }));
   await frame(homeAt + 8, { change_24h_bps: "1250" }, { price: "0.4", timestamp_ms: Date.now() - 250_000 });
-  await waitFor(() => !/\d%/.test(tile()), "no day once both are over four minutes old", 5_000);
+  await waitFor(() => tile() === "1D—", "no day once both are over four minutes old", 5_000);
   // Home answers, and still has no price for the coin: what it kept from before is no newer for that.
   const day = { ...quiet, change_24h_from_ms: Date.now() - 3_600_000, live_inputs: { ...quiet.live_inputs, open_24h_until_ms: Date.now() + 60_000 } };
   // An answer without the exact opening: the newer server's own move shows.
@@ -872,9 +873,9 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await homeRead(day);
   await rate("2.002", (second + 1) * 1_000);
   await publish(Date.now(), homeAt + 13, "0.5");
-  await waitFor(() => move() === "−49.95%", "Home's exact opening, over the stream's own", 5_000);
+  await waitFor(() => move() === "−48.43%", "the stream's newer opening, over Home's exact one (−49.95%)", 5_000);
   await rate("1.001", (second + 2) * 1_000);
-  await waitFor(() => move() === "−74.98%", "the move of the price in dollars", 5_000);
+  await waitFor(() => move() === "−74.22%", "the move of the price in dollars", 5_000);
   // Reviewed at 61fb0238f: a price from before a young coin's day was measured from that day's later opening. The stream's day opened before it.
   await act(async () => publishChartPrice(CURVE_POOL_KEY, null));
   await act(async () => publishChartPrice(CURVE_POOL_KEY, {
