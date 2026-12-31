@@ -55,7 +55,7 @@
 }
 
 /* Market cap is a size, not a gain: ink, never green. It is the card's headline, so it never gives way. */
-[data-blast-ui] .headline .marketCap { flex: none; color: var(--market-value); font-weight: 600; }
+[data-blast-ui] .headline .marketCap { flex: none; color: var(--traded, var(--market-value)); font-weight: 600; }
 [data-blast-ui] .headline .marketCap.emphasis { font-weight: var(--market-emphasis); }
 
 /* When a narrow card cannot hold the cap, the change and its window, the window ("24h") wraps onto a
@@ -88,6 +88,9 @@
 @media (hover: none) {
   [data-blast-ui] .headline .missing::after { inset: -.75rem -.75rem; }
 }
+
+/* The change, or a presale's target, makes way for a trade's size (TradeRise). */
+:is(.change, .target) { opacity: var(--beside-trade, 1); }
 
 /* The presale's target gives way before the raise does. */
 .target { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; color: var(--muted); font-size: .8125rem; text-overflow: ellipsis; }

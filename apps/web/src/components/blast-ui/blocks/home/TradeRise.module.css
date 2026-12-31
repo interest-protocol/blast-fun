@@ -21,12 +21,11 @@
 [data-blast-ui] .rise[data-tier="big"] { font-size: 1.0625rem; font-weight: 700; }
 [data-blast-ui] .rise[data-tier="huge"] { font-size: 1.1875rem; font-weight: 750; }
 
-/* The figure it belongs to takes its colour while it is there. */
+/* The figure it belongs to takes its colour while it is there. On a card the figure reads it: it says which part it is. */
 [data-blast-ui] :has(> .rise) { position: relative; }
 [data-blast-ui] :has(> .rise[data-side="buy"]) { --traded: var(--up); }
 [data-blast-ui] :has(> .rise[data-side="sell"]) { --traded: var(--down); }
-[data-blast-ui] :is(:global(.lr-mc), :global([role="cell"]) > span):has(> .rise),
-[data-blast-ui] :has(> .rise) > b { color: var(--traded); }
+[data-blast-ui] :is(:global(.lr-mc), :global([role="cell"]) > span):has(> .rise) { color: var(--traded); }
 
 /* On a row it ends where the price begins, or where the price's caution mark does. The price line behind it steps back. */
 [data-blast-ui] :is(:global(.lr-mc), :global([role="cell"]) > span) > .rise { inset-inline-end: calc(100% + .5rem); }
@@ -35,7 +34,7 @@
 
 /* On a card the price stands at one end of its line and the change at the other. The change makes way. */
 [data-blast-ui] .rise[data-over] { flex-direction: row-reverse; align-items: center; gap: .25rem; }
-[data-blast-ui] :has(> .rise[data-over]) > :not(b, .rise) { opacity: 0; }
+[data-blast-ui] :has(> .rise[data-over]) { --beside-trade: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
   :global(html[data-blast-motion="Full"]) [data-blast-ui] .rise { animation: rise 1.5s linear both; }
