@@ -26,6 +26,9 @@ const ROW_SIZES: Readonly<Partial<Record<ChartInterval, "always" | "wide">>> = {
 /** Days and weeks in capitals, as the ranges are: a small m is minutes and a capital one is a month. */
 const sizeLabel = (size: ChartInterval) => /[dw]$/.test(size) ? size.toUpperCase() : size;
 
+/** The size in use pressed again keeps its period and goes back to the newest candles. */
+const pickedSize = (size: ChartInterval, controls: ChartControls) => size === controls.interval ? controls : chooseCandle(size);
+
 const offered = (livePreset: boolean): readonly ChartInterval[] => livePreset ? LIVE_CHART_INTERVALS : CHART_INTERVALS;
 
 /** Every size in order, in the phone's sheet and behind the row's arrow. */
@@ -35,7 +38,7 @@ export function AllCandleSizes({ controls, onControls, livePreset, phone, curren
   return <div className={chartStyles.choices} data-interval-choices="">
     {offered(livePreset).map(size => <KitButton key={size} ref={size === controls.interval ? current : undefined} size={phone ? "lg" : "sm"} className={toolbar.filter} data-size-choice={size}
       aria-pressed={controls.interval === size}
-      onClick={() => onControls?.(chooseCandle(size), true)}>{sizeLabel(size)}</KitButton>)}
+      onClick={() => onControls?.(pickedSize(size, controls), true)}>{sizeLabel(size)}</KitButton>)}
   </div>;
 }
 
@@ -57,7 +60,7 @@ export function CandleSizeRow({ controls, onControls, livePreset, phone = false 
     <div className={styles.sizes} role="group" aria-label="Candle size" data-interval-choices="">
       {offered(livePreset).map(size => ROW_SIZES[size] && <KitButton key={size} variant="text" size="sm" className={styles.size}
         data-size-choice={size} data-room={ROW_SIZES[size]} aria-pressed={interval === size} disabled={!onControls}
-        onClick={() => onControls?.(chooseCandle(size), true)}>{sizeLabel(size)}</KitButton>)}
+        onClick={() => onControls?.(pickedSize(size, controls), true)}>{sizeLabel(size)}</KitButton>)}
     </div>
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger disabled={!onControls} render={<DisclosureButton data-interval-menu="" data-on-row={ROW_SIZES[interval]} className={styles.more}

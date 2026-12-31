@@ -5,7 +5,7 @@ import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-his
 
 import { parsePoolCandlePage, type Candle, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { StreamChartPage } from "./chart-client.ts";
-import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, livePriceMove, liveTrace, parseChartFrame, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
+import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, livePriceMove, liveTrace, parseChartFrame, sumUsd, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
 import { chartRequest, parseChartControls, parseLiveChartControls, type ChartCandle } from "./chart-model.ts";
 
 const POOL = `blast_curve:0x${"11".repeat(32)}`;
@@ -137,6 +137,38 @@ test("candle_closed replaces the engine interval authoritatively without adding 
   assert.deepEqual(applyChartFrame(next, frame, chartRequest({ interval: "1m", range: "all" }, NOW)), next);
   assert.deepEqual(applyChartFrame(page(), frame, request), page(), "a minute close is not a one-second candle");
   assert.throws(() => parseChartFrame({ ...closed, interval: "1s" }, POOL, expected, null));
+});
+
+test("a shorter candle the server closed corrects the one joined from it", () => {
+  const PART = 900_000, at = Math.floor(NOW / (2 * PART)) * 2 * PART;
+  const settings = { interval: "30m", capped: true, limit: 10 } as const;
+  const close = (start: number, high: string, end: string, trades = 1, interval = "15m") => {
+    const checkpoint = 12, now = start + PART;
+    return parseChartFrame({ type: "candle_closed", cursor: `${checkpoint}:0:0:0`, checkpoint, timestamp_ms: now, provenance: { ...wire(checkpoint, now).provenance }, pool_key: POOL, interval,
+      candle: { bucket_start: start, interval, open: "1", high, low: "1", close: end, volume_quote: "7", volume_meme: "9", volume_usd: null, buys: trades, sells: 0, trades } }, POOL, expected, null);
+  };
+  const half: StreamChartPage = { ...page([candle(at)]), interval: "30m" };
+  const [first] = applyChartFrame(half, close(at, "3", "2"), settings).candles;
+  assert.deepEqual([first!.high, first!.low, first!.close, first!.trades], ["3", "1", "1", 1], "it reaches as far, and its close waits for its last part");
+  const [whole] = applyChartFrame(half, close(at + PART, "3", "2"), settings).candles;
+  assert.deepEqual([whole!.high, whole!.close], ["3", "2"]);
+  assert.equal(applyChartFrame(half, close(at, "1", "1"), settings).candles[0], half.candles[0], "the same prices change nothing");
+  const joined: Candle & Pick<ChartCandle, "traded"> = { ...candle(at), high: "2", traded: { high: "1", low: "1" } };
+  const told: StreamChartPage = { ...half, candles: [joined] };
+  assert.deepEqual((applyChartFrame(told, close(at, "3", "1"), settings).candles[0] as ChartCandle).traded, { high: "3", low: "1" });
+  assert.throws(() => applyChartFrame(half, close(at + 2 * PART, "3", "2"), settings), ChartBackfillRequired, "trades nobody here saw");
+  assert.deepEqual(applyChartFrame(half, close(at - 2 * PART, "3", "2"), settings).candles, half.candles, "older than what is drawn");
+  assert.equal(applyChartFrame(half, close(at, "3", "2", 1, "5m"), settings), half, "another size says nothing here");
+});
+
+test("money that moved for no dollars leaves the dollars of a sum unknown", () => {
+  const paid = (volumeUsd: string | null, volumeQuote = 7n) => ({ volumeUsd, volumeQuote });
+  assert.equal(sumUsd(paid("100"), paid("0")), null, "half the dollars over all the volume would halve the price");
+  assert.equal(sumUsd(paid("0.000"), paid("100")), null);
+  assert.equal(sumUsd(paid("100"), paid(null)), null);
+  assert.equal(sumUsd(paid("1.5"), paid("2.25")), "3.75");
+  assert.equal(sumUsd(paid("0", 0n), paid("2")), "2");
+  assert.equal(sumUsd(paid("2"), paid(null, 0n)), "2", "no money needs no dollars");
 });
 
 test("foreign deployments, pools, malformed envelopes and migration crossing cannot alter candles", () => {

@@ -53,7 +53,7 @@ import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { savedPreference, saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
 import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
@@ -870,7 +870,9 @@ function useKeyLevels(view: ChartViewControls) {
   const graduationTarget = graduationLevel?.target ?? null;
   // The position card's own record: the line shows only what the card can show.
   const { asset } = useHolderPosition(view.keepContext ? coin : null);
-  const entry = entryPrice(asset?.basis_usd_exact ?? asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
+  // What the viewer paid goes with their balances.
+  const { amountsHidden } = useShellPrefs();
+  const entry = amountsHidden ? null : entryPrice(asset?.basis_usd_exact ?? asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
   const switches: Record<KeyLevelId, ReturnType<typeof useShownPreference>> = {
     ath: useShownPreference("key-ath"), graduation: useGraduationPreference(), entry: useShownPreference("key-entry"), orders: useShownPreference("key-orders"),
   };

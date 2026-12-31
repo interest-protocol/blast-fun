@@ -8,13 +8,6 @@ import { OVERVIEW_INTERVALS, chartKey, chartRequest, tradedAtPrice, type ChartCa
 type ChartSection = Section<StreamChartPage>;
 type Held = Readonly<{ interval: ChartInterval; section: Extract<ChartSection, { state: "available" | "empty" }>; whole: boolean; settled: boolean }>;
 
-/** Two candles' dollars: unknown when either's are, unless that one took no money. */
-function joinUsd(earlier: Candle, later: Candle): string | null {
-  if (earlier.volumeUsd === null && earlier.volumeQuote === 0n) return later.volumeUsd;
-  if (later.volumeUsd === null && later.volumeQuote === 0n) return earlier.volumeUsd;
-  return sumUsd(earlier.volumeUsd, later.volumeUsd);
-}
-
 type StoredCandle = Candle & Pick<ChartCandle, "traded">;
 
 const higher = (a: string, b: string) => comparePrices(a, b) < 0 ? b : a;
@@ -41,7 +34,7 @@ function joinCandles(earlier: StoredCandle, later: StoredCandle): StoredCandle {
     low: lower(earlier.low, later.low),
     volumeQuote: earlier.volumeQuote + later.volumeQuote,
     volumeMeme: earlier.volumeMeme + later.volumeMeme,
-    volumeUsd: joinUsd(earlier, later),
+    volumeUsd: sumUsd(earlier, later),
     buys: earlier.buys + later.buys,
     sells: earlier.sells + later.sells,
     trades: earlier.trades + later.trades,

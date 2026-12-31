@@ -50,6 +50,8 @@
 .readoutPrices[data-side="down"] .price, .readoutStats > [data-side="down"] { color: var(--coin-chart-down); }
 .price sub { font-size: .75em; line-height: 0; }
 
+.styleShort { display: none; }
+
 /* Reserve the same rows for short and precise values so a new digit never resizes the plot. */
 @container (width < 58rem) {
   .readoutRegion { --readout-rows: 2; }
@@ -67,23 +69,30 @@
 }
 
 /*
- * A phone's coin page gives the candles the height: the figures stand over the plot's own top gap, two lines, never in a
- * finger's way. First the prices with their change, then what the candle is, when it was and its volume.
+ * A phone's coin page gives the candles the height: the newest candle's prices and change stand over the plot's own top
+ * gap in one line, never in a finger's way. A candle being read, or the last known one, adds when it was and its volume.
  */
 @media (max-width: 760px), (orientation: landscape) and (min-width: 540px) and (max-height: 500px) and (pointer: coarse) {
   :global([data-coin-page]) .chart { position: relative; grid-template-rows: minmax(0, 1fr); }
   :global([data-coin-page]) .readoutRegion { position: absolute; inset: 0 0 auto; z-index: 2; min-block-size: 0; padding-block: .125rem 0; pointer-events: none; }
-  /* Two lines and no more: the prices, then the change, the volume and the time. The volume gives way on the narrowest screens. */
+  /* Two lines and no more. The volume gives way on the narrowest screens. */
   :global([data-coin-page]) .readout { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); grid-template-rows: repeat(2, 1rem); gap: 0 .5rem; font-size: .6875rem; line-height: 1rem; }
   :global([data-coin-page]) .readoutPrices { display: flex; grid-column: 1 / -1; gap: 0 .5rem; }
   :global([data-coin-page]) :is(.readoutStats, .readoutMeta) { display: flex; gap: 0 .5rem; min-inline-size: 0; }
   :global([data-coin-page]) .readoutMeta { grid-column: 2; min-inline-size: max-content; }
   :global([data-coin-page]) .readoutStats > :last-child:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
+  :global([data-coin-page]) .readout:not([data-latest-bar]) { inline-size: fit-content; max-inline-size: calc(100% - 4rem); background: color-mix(in srgb, var(--card) 80%, transparent); }
+  /* The change drops out whole where four long caps need its room. */
+  :global([data-coin-page]) .readout[data-latest-bar] { display: flex; flex-wrap: wrap; block-size: var(--readout-prices, 1rem); overflow: hidden; margin-inline-end: 4rem; }
+  :global([data-coin-page]) .readout[data-latest-bar] .readoutMeta { order: -1; }
+  :global([data-coin-page]) .readout[data-latest-bar] .readoutMeta:not(:has(.styleShort)) { display: none; }
+  :global([data-coin-page]) .readout[data-latest-bar] :is(time, .styleName, .readoutStats > :last-child:not(:first-child)) { display: none; }
+  :global([data-coin-page]) .readout[data-latest-bar] .styleShort { display: inline; }
 }
 
 /* Four precise caps on the narrowest phones: the low and the close go under the open and the high, so none is cut. */
 @container (width < 22rem) {
-  :global([data-coin-page]) .readout { grid-template-rows: 2rem 1rem; font-size: .75rem; }
+  :global([data-coin-page]) .readout { --readout-prices: 2rem; grid-template-rows: 2rem 1rem; font-size: .75rem; }
   :global([data-coin-page]) .readoutPrices { display: grid; grid-template: repeat(2, 1rem) / repeat(2, max-content); }
 }
 

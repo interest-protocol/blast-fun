@@ -2,8 +2,8 @@ import { trackpadGestures, wheelAction, wheelPixels } from "./tradingview-model.
 
 type WheelControls = {
   pan: (pixels: number) => void;
-  /** A null clientX keeps the right edge in place. */
-  zoom: (pixels: number, clientX: number | null) => void;
+  /** A null clientX keeps the right edge in place. False when it can go no further. */
+  zoom: (pixels: number, clientX: number | null) => boolean | void;
   capture?: boolean;
   accepts?: (event: Event) => boolean;
 };
@@ -11,18 +11,28 @@ type WheelControls = {
 /** Safari reports a trackpad pinch as successive scales instead of Ctrl + wheel. */
 type Gesture = Event & { scale: number; clientX: number };
 
+/** A turn of the wheel this soon after the last is part of it, ms. */
+const SAME_TURN = 250;
+
 export function bindChartWheel(node: HTMLElement, { pan, zoom, capture = false, accepts }: WheelControls) {
+  let zoomedAt = -Infinity;
+  /** A plain wheel that starts at the end of the zoom scrolls the page: a tall chart would hold it. One that reaches the end stays with the chart. */
+  function plainZoom(event: WheelEvent): boolean {
+    // Keep fine trackpad steps proportional and a full wheel notch near a 10% change.
+    const pixels = Math.max(-50, Math.min(50, wheelPixels(event.deltaY, event.deltaMode) / 2));
+    if (zoom(pixels, null) === false && event.timeStamp - zoomedAt > SAME_TURN) return false;
+    zoomedAt = event.timeStamp;
+    return true;
+  }
   function wheel(event: WheelEvent) {
     if (accepts && !accepts(event)) return;
     // Stop the inner KLineCharts listener from applying a second zoom.
     if (capture) event.stopPropagation();
-    event.preventDefault();
     const action = wheelAction(event);
+    if (action === "zoom" && !plainZoom(event)) return;
+    event.preventDefault();
     if (action === "pan") return pan(wheelPixels(event.deltaX, event.deltaMode));
-    const pixels = wheelPixels(event.deltaY, event.deltaMode);
-    if (action === "pointerZoom") return zoom(pixels, event.clientX);
-    // Keep fine trackpad steps proportional and a full wheel notch near a 10% change.
-    zoom(Math.max(-50, Math.min(50, pixels / 2)), null);
+    if (action === "pointerZoom") zoom(wheelPixels(event.deltaY, event.deltaMode), event.clientX);
   }
   let pinch = 1;
   function start(event: Event) {

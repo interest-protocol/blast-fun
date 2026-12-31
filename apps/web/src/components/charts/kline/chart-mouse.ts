@@ -62,7 +62,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
       const factor = zoomFactor(pixels, before / minSpacing());
       const margin = 1e-10;
       const limit = factor < 1 ? max : min;
-      if (factor === 1 || Math.abs(before - limit) <= margin) return;
+      if (factor === 1 || Math.abs(before - limit) <= margin) return false;
       const anchor = { x, y: 0 };
       const scale = Math.min(max / before, 1 / factor);
       chart.zoomAtCoordinate(scale, anchor);
@@ -71,7 +71,7 @@ export function bindKLineMouse(chart: Chart, host: HTMLElement, { drawing, curre
         const inside = factor < 1 ? max - margin : min + margin;
         chart.zoomAtCoordinate(inside / before, anchor);
       }
-      if (chart.getBarSpace().bar === before) return;
+      if (chart.getBarSpace().bar === before) return false;
       if (clientX === null) zoomedAtRight();
       else navigated();
     },
