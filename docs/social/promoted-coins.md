@@ -42,7 +42,7 @@ to give the order a free spot, and a refund is refused.
    read the list. `refund_started_at` with your own note means that you closed it; with
    someone else's, ask them.
 3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
-   the refund's transaction. This one is safe to repeat.
+   the refund's transaction, one transaction for each order. This one is safe to repeat.
 
 Until step 3 the order stays first in the list with `owes_attention: true`. Before sending
 the money of an order closed earlier, look in the treasury's transactions whether it went

@@ -52,7 +52,8 @@ async function list(pool: Pool): Promise<Response> {
     // An order whose payment succeeded but never became a day is money we owe
     // somebody, and it does not age out of this list: a hundred newer orders
     // would otherwise bury the one row an operator has to act on. Those come
-    // first, whatever their age, and the recent hundred follow. The rule lives
+    // first, all of them and whatever their age (each one is a boost somebody paid
+    // for, so there are few), and the recent hundred follow. The rule lives
     // here once, as `owed`, and the answer below reports what it says rather
     // than working it out a second time.
     //
@@ -76,8 +77,7 @@ async function list(pool: Pool): Promise<Response> {
       -- unknown: a NULL would sort ahead of the owed rows in this DESC order
       -- and bury exactly what this ordering exists to surface.
       ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND o.refunded_at IS NULL) IS TRUE) DESC,
-               o.created_at DESC
-      LIMIT 200`,
+               o.created_at DESC`,
   );
   return publicJson({
     live: await readLivePromotions(reader, now),
@@ -122,7 +122,7 @@ async function act(request: Request, pool: Pool): Promise<Response> {
     if (!refund) {
       return invalid(body.action === "refund"
         ? "Nothing changed, so send no money. Read the list: the boost may have its day, its refund may have been started before, or it is less than a day old and may still get a spot."
-        : "Nothing changed. Read the list: that refund was never started, or it was recorded with another transaction.");
+        : "Nothing changed. Read the list: that refund was never started, it was recorded with another transaction, or that transaction is the payment itself or another boost's refund.");
     }
     recordMetric("admin.promotion", {
       action: body.action, operator: "admin-console", order: refund.promotion_id, coin: refund.coin_key,

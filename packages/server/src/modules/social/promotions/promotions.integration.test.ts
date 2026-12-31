@@ -466,6 +466,16 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.equal((await refund(lost.promotion_id)).status, 400, "it is still tried for a spot, by an older release's job too");
     await web.query("UPDATE presale_sponsor_reservations SET expires_at = $2, pool_deadline = $2 WHERE id = $1::uuid", [lost.promotion_id, dayAgo]);
     assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 400, "it was never closed");
+    // Both landed, never got a day, and are old enough to refund.
+    const other = "0c000000-0000-4000-8000-000000000001";
+    await web.query(
+      `INSERT INTO mission_control_promoted_coin (id, coin_key, buyer_address, amount_mist, price_version, hours, state, created_at, updated_at)
+       SELECT ('0c000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, '0x' || lpad(to_hex(n), 64, 'c'), $1, 1, 'v', 24, 'expired', $2, $2 FROM generate_series(1, 205) n`, [OTHER, dayAgo]);
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, effects_status, gas_used)
+       SELECT id, 'did:privy:promotions-refund', $1, NULL, 'promote', 1000, $2, $2, 'executed', '\\x00'::bytea, translate(lpad(right(id::text, 3), 43, '9'), '0', 'A'), 'success', 1000
+         FROM mission_control_promoted_coin WHERE buyer_address = $1`, [OTHER, dayAgo]);
     // A closed order whose money was never recorded as sent, however old, stays above everything newer.
     await web.query("UPDATE mission_control_promoted_coin SET created_at = now() - interval '90 days' WHERE id = $1::uuid", [lost.promotion_id]);
     await web.query(
@@ -474,7 +484,7 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.equal((await refund(lost.promotion_id)).status, 200);
     assert.equal((await refund(lost.promotion_id)).status, 400, "only one operator is told to send the money");
     const open = await listed(lost.promotion_id);
-    assert.deepEqual([open.place, open.order?.owes_attention, open.order?.refund_note, open.order?.refunded_at], [0, true, "25 SUI, sent by Jose", null]);
+    assert.deepEqual([open.place, open.order?.owes_attention, open.order?.refund_note, open.order?.refunded_at], [205, true, "25 SUI, sent by Jose", null], "below 205 newer orders that are owed too, and above all others");
     assert.ok(open.order?.refund_started_at);
     assert.equal(await run((orders) => startPromotionRefund(orders, { id: lost.promotion_id, note: "again", now })), null);
 
@@ -489,7 +499,10 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     ), /mission_control_promoted_coin_refund_closed/);
 
     assert.equal((await sent(lost.promotion_id, "not a digest")).status, 400);
+    assert.equal((await sent(lost.promotion_id, DIGEST)).status, 400, "that is the payment, not its refund");
     assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 200);
+    assert.equal((await refund(other)).status, 200);
+    assert.equal((await sent(other, THIRD_DIGEST)).status, 400, "one transaction pays back one order");
     assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, 200, "a lost answer can be asked for again");
     assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST)).status, 400, "a second refund does not replace the first");
     await web.query("UPDATE mission_control_promoted_coin SET created_at = now() WHERE id = $1::uuid", [lost.promotion_id]);

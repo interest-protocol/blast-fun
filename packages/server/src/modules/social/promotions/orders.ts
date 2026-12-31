@@ -637,7 +637,8 @@ export async function startPromotionRefund(
 /**
  * The money of a closed order was sent, in this transaction. Saying so again with
  * the same digest changes nothing and answers the same, so a lost answer can be
- * asked for again. Null when the order was not closed, or names another refund.
+ * asked for again. One transaction pays back one order. Null when the order was not
+ * closed, names another refund, or this is its own payment or another order's refund.
  */
 export async function recordPromotionRefund(
   orders: PromotedOrders,
@@ -648,6 +649,8 @@ export async function recordPromotionRefund(
     `UPDATE mission_control_promoted_coin
         SET refunded_at = COALESCE(refunded_at, $3::timestamptz), refund_digest = $2
       WHERE id = $1::uuid AND refund_started_at IS NOT NULL AND (refund_digest IS NULL OR refund_digest = $2)
+        AND NOT EXISTS (SELECT 1 FROM mission_control_promoted_coin other WHERE other.refund_digest = $2 AND other.id <> $1::uuid)
+        AND NOT EXISTS (SELECT 1 FROM presale_sponsor_reservations r WHERE r.id = $1::uuid AND r.digest = $2)
       RETURNING ${COLUMNS}`,
     [request.id, request.digest, request.now],
   );
