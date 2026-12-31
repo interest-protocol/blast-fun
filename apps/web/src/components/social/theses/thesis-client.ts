@@ -25,6 +25,7 @@ import { z } from "@blast/core/lib/zod.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
+import { refusesRoute } from "#web/lib/unknown-route.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
 /** A page of theses over every coin, or over one. */
@@ -37,11 +38,15 @@ export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, op
   return unwrapApiResult(await callSocialApi<ThesisFeed>({ getAccessToken, signal }, socialThesesFollowingPath(options), { method: "GET" }, thesisFeedSchema));
 }
 
-/** What these theses' authors did since and, with `bags`, have in the coin and made on it, as far as they share it with this viewer, signed in or not. */
-export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], bags: boolean, signal: AbortSignal): Promise<ThesisHoldings> {
+/** What these theses' authors did since and, with `bags`, have in the coin and made on it, as far as they share it with this viewer, signed in or not. Null from a server without the route. */
+export async function fetchThesisHoldings(getAccessToken: AccessTokenSource, thesisIds: readonly string[], bags: boolean, signal: AbortSignal): Promise<ThesisHoldings | null> {
   const asked = Array.from({ length: Math.ceil(thesisIds.length / THESIS_HOLDINGS_MAX) }, (_, n) => thesisIds.slice(n * THESIS_HOLDINGS_MAX, (n + 1) * THESIS_HOLDINGS_MAX));
-  const answers = await Promise.all(asked.map(async (ids) => unwrapApiResult(await callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(ids, bags ? undefined : "positions"), { method: "GET" }, thesisHoldingsSchema))));
-  return { positions: Object.assign({}, ...answers.map(({ positions }) => positions)), holdings: Object.assign({}, ...answers.map(({ holdings }) => holdings)) };
+  const results = await Promise.all(asked.map((ids) => callSocialApi<ThesisHoldings>({ getAccessToken, signal }, socialThesisHoldingsPath(ids, bags ? undefined : "positions"), { method: "GET" }, thesisHoldingsSchema)));
+  if (results.some((result) => result.status === "refused" && refusesRoute(result.code))) return null;
+  const answers = results.map((result) => unwrapApiResult(result));
+  // Without positions from any one of them, an older server answered, and says them in its lists.
+  const positions = answers.every((answer) => answer.positions) ? Object.assign({}, ...answers.map((answer) => answer.positions)) : undefined;
+  return { positions, holdings: Object.assign({}, ...answers.map(({ holdings }) => holdings)) };
 }
 
 /** When the signed-in viewer may post their next thesis. */

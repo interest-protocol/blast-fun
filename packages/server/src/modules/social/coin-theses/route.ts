@@ -47,11 +47,12 @@ import { optionalSource, optionalWithinBudget } from "@blast/server/modules/soci
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
+import { readFollowedAccounts } from "../known-buys/read.ts";
 import type { PadReader } from "../pads/read.ts";
 import { readThesisCoins, type ThesisCoin } from "./coins.ts";
 import { readThesesById, readThesisFeedRows, readThesisRecord, type HeldThesisRow, type ThesisCardRow, type ThesisFeedQuery } from "./feed.ts";
 import { PROFITS_BUDGET_MS, thesisHoldingOf, withoutMoved } from "./holding.ts";
-import { readPositionEvidence, thesisPositionOf, untouched, type PositionAsk, type PositionEvidence } from "./position.ts";
+import { readPositionEvidence, thesisPositionOf, untouched, type PositionAsk } from "./position.ts";
 import { readSharedWallets } from "./shared-wallets.ts";
 import { PRIVATE_STAMP, checkEligibility, readListedCoin, readListedCoinRow, walletsDigest, type ListedCoin } from "./stamp.ts";
 import { deleteThesis, insertThesis, readNextThesisMs, readThesisAuthor, readThesisRows, reportThesis, type StampedThesisRow, type ThesisRow } from "./store.ts";
@@ -185,7 +186,8 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  * and probe (`checkEligibility`).
  *
  * With `feed` the list, and `FOLLOWING` for one caller, answer cards (`readFeed`): the page and then the coins' figures,
- * on the replica. No list says what an author holds or did: a cache would keep it after they stop sharing it.
+ * on the replica. Whom the caller follows comes from the primary, where a block counts at once. No list says what an
+ * author holds or did: a cache would keep it after they stop sharing it.
  *
  * `HOLDINGS`: a session if there is one, refused when it does not check out (blocks need the reader), bucket `social_read`, `private`: three statements on the replica (the theses,
  * the authors' wallets, what those hold), one on the primary (which of them are shared with this reader) and, for each
@@ -232,8 +234,8 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       if (stamp.position !== "shared" || wallets.some((wallet) => linkedMs.get(wallet)! > postedMs)) return [];
       return [{ thesis_id: row.thesis_id, coin_type: row.coin_type, posted_ms: postedMs, wallets, stamp }];
     });
-    // Without it the theses show no position, never none at all.
-    const evidence = await optionalSource("thesis_positions", () => readPositionEvidence(database(), asked, hiddenKinds), new Map<string, PositionEvidence>());
+    // It fails as a whole: an empty answer says that nobody shares anything with the reader.
+    const evidence = await readPositionEvidence(database(), asked, hiddenKinds);
     return new Map(asked.flatMap(({ thesis_id, wallets, stamp }) => {
       const seen = evidence.get(thesis_id);
       const position = seen ? thesisPositionOf(stamp, seen) : null;
@@ -386,7 +388,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
         const params = new URL(ctx.request.url).searchParams;
         const before = cursorOf(beforeOf(params));
         const coin = params.has("coin") ? parseMarketCoin(params) : null;
-        return ctx.json(await readFeed({ order: "new", coin, followedBy: ctx.account!.account_id, before }));
+        return ctx.json(await readFeed({ order: "new", coin, authors: await readFollowedAccounts(primary(), ctx.account!.account_id), before }));
       },
     ),
     DELETE: kit.route({ name: SOCIAL_THESIS_DELETE_ROUTE, auth: "account", account: "required", bucket: "social_why" }, async (ctx) => {

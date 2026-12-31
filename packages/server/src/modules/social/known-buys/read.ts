@@ -23,6 +23,12 @@ export type NamedWallets = ReadonlyMap<string, Readonly<{ accountId: string; fro
 const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'account'
     AND NOT EXISTS (SELECT 1 FROM social_account_blocks b WHERE (b.blocker_account_id = f.target_id::uuid AND b.blocked_account_id = $1::uuid)
       OR (b.blocker_account_id = $1::uuid AND b.blocked_account_id = f.target_id::uuid))`;
+
+/** The accounts the viewer follows. On the primary: a block ends it at once, and only there it can be read. */
+export async function readFollowedAccounts(primary: ReadableDatabase, viewerAccountId: string): Promise<readonly string[]> {
+  return (await primary.read<{ account_id: string }>(`SELECT account_id FROM (${FOLLOWED_SQL}) f(account_id)`, [viewerAccountId])).rows.map((row) => String(row.account_id));
+}
+
 /** $1 viewer: the wallets of the accounts the viewer follows, found by address so the owners view ranks those alone. */
 const FOLLOWED_WALLETS_SQL = `SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
   WHERE n.account_id IN (${FOLLOWED_SQL})`;

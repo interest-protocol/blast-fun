@@ -14,8 +14,6 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinLink } from "#web/lib/coin-link.ts";
 import { copyText } from "#web/lib/copy-text.ts";
-import { PublicError } from "#web/lib/errors.ts";
-import { refusesRoute } from "#web/lib/unknown-route.ts";
 import { readBoughtName } from "../coin-names/coin-names-client.ts";
 import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhyFailureMessage, reportWhyFailureMessage } from "../post/why-client.ts";
 import type { ApiResult, SocialApiOptions } from "../social-api.ts";
@@ -103,8 +101,12 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
  * The theses with what each author did since and, with `bags`, has in the coin and made on it. No list carries that: it is
  * asked for one viewer at a time, because an author can stop sharing it at any moment, and again as often as a name, or
  * on a coin's own page, the one with `bags`, as its list. So it stands as long as a name does after the server last said
- * it (`useSure`). An older server says the position in its list, read at `listedAtMs`, and that stands as long, or while
- * this answer still has the thesis. `known`: the answer is there, for these theses, and stands.
+ * it (`useSure`), and only the newest answer does: none is kept for a return to its list.
+ *
+ * An older server says the position in its list, read at `listedAtMs`. That stands as long after its own answer, and
+ * goes at once when the private answer leaves the thesis out: its author shares it no more, or blocked the viewer.
+ *
+ * `known`: who still holds can be told now. If not, `byList` says that the list has to be read again for it.
  */
 export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0, bags = false) {
   const viewer = useSocialViewer();
@@ -113,23 +115,34 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
   const scope = scopeOf(viewer);
   const read = useQuery({
     queryKey: queryKeys.me.thesisHoldings(scope, bags, ids),
-    queryFn: async ({ signal }) => ({ ...await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal), atMs: Date.now() }),
+    queryFn: async ({ signal }) => {
+      const answer = await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal);
+      return { positions: answer?.positions, holdings: answer?.holdings ?? {}, noRoute: answer === null, asked: new Set(ids), atMs: Date.now() };
+    },
     enabled: ids.length > 0 && !viewer.sessionPending,
     // While a longer list is asked about, the rows it had keep what they said. Never what another viewer was told.
     placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
     staleTime: FEED_FRESH_MS,
-    refetchInterval: (query) => !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && (bags ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query)),
+    gcTime: 0,
+    refetchInterval: (query) => bags && !query.state.data?.noRoute ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query),
     refetchOnWindowFocus: true,
   }, useAppQueryClient());
   const { data } = read;
+  const byList = data !== undefined && !data.positions;
+  const answered = data !== undefined && ids.every((id) => data.asked.has(id));
   const sure = useSure([listedAtMs, data?.atMs ?? 0]);
   const listed = sure(listedAtMs);
   const said = data && sure(data.atMs) ? data : undefined;
   const held = useMemo(() => theses?.map((card): HeldThesis => {
-    const holding = bags ? said?.holdings[card.thesis_id] : undefined;
-    return { ...card, holding, position: said?.positions?.[card.thesis_id] ?? (listed || holding ? card.position : null) };
-  }), [said, listed, theses, bags]);
-  return { theses: held, read, known: said !== undefined && !read.isPlaceholderData };
+    const id = card.thesis_id;
+    // Without a position the author shares none, whatever an earlier answer said they hold.
+    const shared = data?.positions ? data.positions[id] : card.position;
+    const holding = bags && shared ? said?.holdings[id] : undefined;
+    if (data?.positions) return { ...card, holding, position: said?.positions?.[id] ?? null };
+    const leftOut = !data?.noRoute && data?.asked.has(id) && !data.holdings[id];
+    return { ...card, holding, position: listed && !leftOut ? card.position : null };
+  }), [data, said, listed, theses, bags]);
+  return { theses: held, read, byList, known: answered && (byList ? listed : said !== undefined) };
 }
 
 /** What this viewer did to their theses on this visit. */
