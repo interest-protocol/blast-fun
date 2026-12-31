@@ -4,6 +4,7 @@ import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
+import type { DiscoverSharing } from "./discover-facts.ts";
 import { readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
 
 // Home always counts the last 24 hours (HOME_DEFAULT_QUERY's window).
@@ -18,13 +19,15 @@ export async function readDiscoverRankSource(
   db: ReadableDatabase,
   context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches">,
   revision: number,
+  /** Where the read is left for the requests after it. */
+  leave?: Required<Pick<DiscoverSharing, "shared" | "now" | "snapshotMs">>,
 ): Promise<HomeRankSource> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new RangeError("Invalid Discover shadow revision");
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
   const base = await readHomeDiscoverBase(db, query.window, query.stage, {
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
     includeDexVolume: true, includeCurve: true, includeRecentBuys: true, includeRecentBuyUsd: true,
-  });
+  }, leave);
   const { page, total } = selectHomeDiscoverPage(base, query, null);
   const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
     const key = candidate.facts.presale_id ?? candidate.coinType;

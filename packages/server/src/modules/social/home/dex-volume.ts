@@ -152,19 +152,26 @@ export function hasDexVolumeRead(coins: readonly DexCoin[], window: HomeTrending
   return dexReadArgs(coins, window, bounds, kinds) !== null;
 }
 
-/** Tracked coins can show priced swaps while their coverage fills the requested window. */
+/** Runs a read, or takes the answer another process has under the same key. */
+type ShareVolumes = (key: string, read: () => Promise<readonly VolumeRow[]>) => Promise<readonly VolumeRow[]>;
+
+/**
+ * Tracked coins can show priced swaps while their coverage fills the requested window. `share` gets the statement and
+ * all its values as the key, so an answer is reused only for the same coins, coverage, window and checkpoint.
+ */
 export async function readDexVolumes(
   db: ReadableDatabase,
   coins: readonly DexCoin[],
   window: HomeTrendingWindow,
   bounds: HomeBounds,
   kinds: readonly string[],
+  share: ShareVolumes = (_, read) => read(),
 ): Promise<ReadonlyMap<string, HomeDexRead>> {
   const args = dexReadArgs(coins, window, bounds, kinds);
   if (!args) return new Map();
   const sql = volumeSql(args.includeTracked, args.includePerCoin, Boolean(bounds.hasDexTradeSides));
   assertChainReadThroughViews(sql);
-  const { rows } = await db.read<VolumeRow>(sql, args.values);
+  const rows = await share(`home.dex-volumes:v1:${JSON.stringify([sql, args.values])}`, async () => (await db.read<VolumeRow>(sql, args.values)).rows);
   return new Map(rows.map((row) => [row.coin_type, {
     volume: {
       ...pricedVolume(row.usd, row.complete),
