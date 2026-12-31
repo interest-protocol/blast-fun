@@ -117,7 +117,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     const challenges = new WalletChallengeService(web, {
       clock: () => new Date(clock.now),
       rateLimiter: walletChallengeRateLimiter(limiter),
-      verifyPersonalMessage: createSuiPersonalMessageVerifier({ client: aliasNode({ [REKEYED]: [QUANTUM_KEY.toSuiAddress()] }) }),
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ clients: [aliasNode({ [REKEYED]: [QUANTUM_KEY.toSuiAddress()] })] }),
     });
     const accounts = new PostgresSocialAccounts(() => web);
     const kit = createSocialRouteKit({

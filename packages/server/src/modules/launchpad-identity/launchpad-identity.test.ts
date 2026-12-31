@@ -416,7 +416,7 @@ test("malformed signatures are invalid, never a verifier outage", async () => {
   const good = (await syntheticSlushSigner.signPersonalMessage(SIGNED)).signature;
   const bytes = Buffer.from(good, "base64");
   assert.equal(bytes.length, 97);
-  const verify = createSuiPersonalMessageVerifier({ client: aliasNode() });
+  const verify = createSuiPersonalMessageVerifier({ clients: [aliasNode()] });
   assert.equal(await verifyLaunchpadSignature(SIGNED, good, address, verify), true);
   for (const [label, signature] of [
     ["96 bytes", bytes.subarray(0, 96).toString("base64")],

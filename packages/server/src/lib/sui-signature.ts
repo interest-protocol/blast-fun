@@ -74,6 +74,18 @@ export function createSuiSignatureVerifier(
   };
 }
 
+/**
+ * gRPC statuses with which a node rejects the signature it was sent: the input
+ * is wrong, and another node would say the same. Every other status, and any
+ * error without one (network, transport, abort), means the node could not answer.
+ */
+const INVALID_INPUT = new Set(["INVALID_ARGUMENT", "FAILED_PRECONDITION", "OUT_OF_RANGE"]);
+
+export function nodeRefusedInput(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && INVALID_INPUT.has(code);
+}
+
 /** Whether a signature carries a zkLogin proof, alone or as a multisig member. */
 export function needsNode(parsed: ParsedSignature): boolean {
   return (

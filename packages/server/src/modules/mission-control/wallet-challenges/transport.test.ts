@@ -27,18 +27,35 @@ test("the key an address began with proves it until the chain says that it was r
   const address = signer.toSuiAddress();
   const message = new TextEncoder().encode("synthetic wallet proof");
   const { signature } = await signer.signPersonalMessage(message);
-  const proves = (client: ReturnType<typeof aliasNode>) => createSuiPersonalMessageVerifier({ client })(message, signature, address);
+  const proves = (client: ReturnType<typeof aliasNode>) => createSuiPersonalMessageVerifier({ clients: [client] })(message, signature, address);
   assert.equal(await proves(aliasNode()), true, "never replaced");
   assert.equal(await proves(aliasNode({ [address]: [address, replacement] })), true, "a second key was added");
   assert.equal(await proves(aliasNode({ [address]: [replacement] })), false, "replaced");
   await assert.rejects(proves(NODE_DOWN), /node down/, "nobody can say, so it is neither right nor wrong");
 });
 
+test("the second node is asked only when the first cannot answer", async () => {
+  const signer = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(19));
+  const replacement = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(20)).toSuiAddress();
+  const address = signer.toSuiAddress();
+  const message = new TextEncoder().encode("synthetic wallet proof");
+  const { signature } = await signer.signPersonalMessage(message);
+  const failing = (error: Error) => ({ core: { verifySignature: async () => { throw error; } } }) as never;
+  const unasked = failing(new Error("the second node was asked"));
+  const proves = (...clients: ReturnType<typeof aliasNode>[]) => createSuiPersonalMessageVerifier({ clients })(message, signature, address);
+  assert.equal(await proves(NODE_DOWN, aliasNode()), true);
+  assert.equal(await proves(NODE_DOWN, aliasNode({ [address]: [replacement] })), false, "the second node knows of the replacement too");
+  assert.equal(await proves(aliasNode({ [address]: [replacement] }), aliasNode()), false, "a refusal is final");
+  assert.equal(await proves(aliasNode(), unasked), true);
+  await assert.rejects(proves(failing(Object.assign(new Error("bad input"), { code: "INVALID_ARGUMENT" })), unasked), /bad input/);
+  await assert.rejects(proves(NODE_DOWN, failing(new Error("also down"))), /node down/, "nobody could say");
+});
+
 test("a signature that no key made over these words is refused without calling the node", async () => {
   const signer = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(19));
   const { signature } = await signer.signPersonalMessage(new TextEncoder().encode("synthetic wallet proof"));
   const verify = createSuiPersonalMessageVerifier({
-    baseUrl: "http://127.0.0.1:1",
+    baseUrls: ["http://127.0.0.1:1"],
     fetch: async () => assert.fail("a wrong signature never reaches the node"),
   });
   assert.equal(await verify(new TextEncoder().encode("other words"), signature, signer.toSuiAddress()), false);
@@ -47,10 +64,10 @@ test("a signature that no key made over these words is refused without calling t
 test("regression (Slush quantum-safe key): another key's proof counts only where the chain accepts that key", async () => {
   const address = `0x${"1".repeat(64)}`;
   const message = new TextEncoder().encode("synthetic wallet proof");
-  const down = createSuiPersonalMessageVerifier({ client: NODE_DOWN });
+  const down = createSuiPersonalMessageVerifier({ clients: [NODE_DOWN] });
   for (const signer of [MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(20)), Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(21))]) {
     const { signature } = await signer.signPersonalMessage(message);
-    const accepted = createSuiPersonalMessageVerifier({ client: aliasNode({ [address]: [signer.toSuiAddress()] }) });
+    const accepted = createSuiPersonalMessageVerifier({ clients: [aliasNode({ [address]: [signer.toSuiAddress()] })] });
     assert.equal(await accepted(message, signature, address), true);
     assert.equal(await accepted(message, signature, `0x${"2".repeat(64)}`), false, "an address that never accepted the key");
     await assert.rejects(down(message, signature, address), /node down/, "an outage is not a wrong signature");
@@ -67,7 +84,7 @@ test("a plain-key signature without its public key is not valid, and is counted 
   const lines: string[] = [];
   t.mock.method(console, "info", (line: string) => { lines.push(line); });
   const message = new TextEncoder().encode("synthetic wallet proof");
-  const verify = createSuiPersonalMessageVerifier({ client: aliasNode() });
+  const verify = createSuiPersonalMessageVerifier({ clients: [aliasNode()] });
   const secret = new Uint8Array(32).fill(19);
   const ed25519 = Ed25519Keypair.fromSecretKey(secret);
   const secp256k1 = Secp256k1Keypair.fromSecretKey(secret);
@@ -146,7 +163,7 @@ test(
       });
       const port = (server.address() as { port: number }).port;
       const verify = createSuiPersonalMessageVerifier({
-        baseUrl: `http://127.0.0.1:${port}`,
+        baseUrls: [`http://127.0.0.1:${port}`],
         // Leave time for a cold connection before the response body stalls.
         timeoutMs: 1_000,
       });

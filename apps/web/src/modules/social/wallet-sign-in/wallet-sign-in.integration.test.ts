@@ -209,7 +209,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       rateLimiter: walletChallengeRateLimiter(limiter),
       // The real check, on a node that knows one account's replacement key and cannot check zkLogin.
       verifyPersonalMessage: createSuiPersonalMessageVerifier({
-        client: aliasNode(keys),
+        clients: [aliasNode(keys)],
       }),
     });
     const routes = createSocialWalletSignInRoutes({ kit, expectedOrigin: ORIGIN, challenges, clock: () => clock.now });

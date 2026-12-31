@@ -132,7 +132,7 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
       createNonce: () => Buffer.alloc(32, nonce++).toString("base64url"),
       limiter,
       subjectPepper: SUBJECT_PEPPER,
-      verifyPersonalMessage: createSuiPersonalMessageVerifier({ client: aliasNode() }),
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ clients: [aliasNode()] }),
       verifyPrivySession: (token) =>
         createPrivySessionVerifier({
           appId: "synthetic-privy-app",

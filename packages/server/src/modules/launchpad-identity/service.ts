@@ -5,7 +5,7 @@ import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
-import { needsNode } from "@blast/server/lib/sui-signature.ts";
+import { needsNode, nodeRefusedInput } from "@blast/server/lib/sui-signature.ts";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import type { PrivySession } from "@blast/core/lib/privy-adapter/types.ts";
 import type { RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
@@ -68,24 +68,12 @@ export interface LaunchpadIdentityServiceDependencies {
 const encoder = new TextEncoder();
 
 /**
- * gRPC statuses with which a fullnode rejects the signature it was sent: the
- * input is wrong, so the proof is invalid. Every other status, and any error
- * without one (network, transport, abort), means the fullnode could not answer.
- */
-const FULLNODE_INVALID_INPUT = new Set(["INVALID_ARGUMENT", "FAILED_PRECONDITION", "OUT_OF_RANGE"]);
-
-/**
  * A multisig with a zkLogin member never reports a verifier outage to launchpad
  * callers. For every other signature a throw means the fullnode was asked and
  * could not answer.
  */
 function reportFullnodeOutage(parsed: ReturnType<typeof parseSerializedSignature>): boolean {
   return parsed.signatureScheme === "ZkLogin" || !needsNode(parsed);
-}
-
-function fullnodeRejectedInput(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" && FULLNODE_INVALID_INPUT.has(code);
 }
 
 /**
@@ -116,7 +104,7 @@ export async function verifyLaunchpadSignature(
   try {
     return await verify(message, signature, address);
   } catch (error) {
-    if (reportOutage && !fullnodeRejectedInput(error)) throw error;
+    if (reportOutage && !nodeRefusedInput(error)) throw error;
     return false;
   }
 }

@@ -137,7 +137,7 @@ async function withHarness(
       verifyPersonalMessage: async (message, signature, address) => {
         if (harness.verifierFails) throw new Error("fullnode unreachable");
         return verifyLaunchpadSignature(message, signature, address, createSuiPersonalMessageVerifier({
-          client: aliasNode(harness.keys),
+          clients: [aliasNode(harness.keys)],
         }));
       },
     }),
