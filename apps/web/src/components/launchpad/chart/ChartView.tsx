@@ -76,6 +76,7 @@ import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
+import { ChartMoment, ChartTrader } from "./chart-focus.ts";
 import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartReset, ChartPriceAxis, ChartGoal, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, controlsReaching, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
@@ -862,6 +863,11 @@ function useKeyLevels(view: ChartViewControls) {
   };
   const orders = useContext(OrderLevels);
   const known = { ath: ath !== null, graduation: graduation !== null, entry: entry !== null, orders: orders.length > 0 };
+  // Only while a trader's trades are open beside the chart, and with no switch: their own average.
+  const opened = useContext(ChartTrader)?.averageBuyUsd;
+  const { memeDecimals, quoteDecimals } = view.source;
+  const theirPrice = memeDecimals === null ? null : entryPrice(opened, 10n ** BigInt(memeDecimals), view.tradeUsd, quoteDecimals);
+  const theirUsd = memeDecimals === null || !opened ? null : Number(opened) / 10 ** memeDecimals;
   const lines: KeyLine[] = KEY_LEVEL_IDS.filter(id => known[id])
     .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
   const [athOn, graduationOn, entryOn, ordersOn] = [switches.ath.on, switches.graduation.on, switches.entry.on, switches.orders.on];
@@ -870,7 +876,8 @@ function useKeyLevels(view: ChartViewControls) {
     graduationOn && graduation !== null && { id: "graduation" as const, price: graduation, note: graduationNote(graduationTarget) },
     entryOn && entry !== null && { id: "entry" as const, price: entry },
     ...(ordersOn ? orders : []),
-  ].filter(level => level !== false), [ath, athUsd, graduation, graduationTarget, entry, orders, athOn, graduationOn, entryOn, ordersOn]);
+    theirPrice !== null && { id: "entry" as const, price: theirPrice, usd: theirUsd, label: "Their average" },
+  ].filter(level => level !== false), [theirPrice, theirUsd, ath, athUsd, graduation, graduationTarget, entry, orders, athOn, graduationOn, entryOn, ordersOn]);
   return { lines, shown, switches };
 }
 
@@ -1021,6 +1028,14 @@ function useChartDate(view: ChartViewControls, switching: boolean, choose: (next
   const { controls } = view;
   const [goal, setGoal] = useState<Readonly<{ at: number }> | null>(null);
   const [landed, setLanded] = useState<LandedDate | null>(null);
+  // A trade pressed in the page's list. Each press counts, also the same one again.
+  const moment = useContext(ChartMoment);
+  const [answered, setAnswered] = useState(moment?.request);
+  if (moment && moment.request !== answered) {
+    setAnswered(moment.request);
+    setLanded(null);
+    setGoal({ at: moment.timestampMs });
+  }
   // A graduated coin's pool can answer before its curve, which has the candles from before.
   const waiting = view.sources.some(({ name, section }) => view.shown(name) && section?.state === "loading");
   useEffect(() => {

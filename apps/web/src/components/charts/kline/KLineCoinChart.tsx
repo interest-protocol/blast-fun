@@ -18,6 +18,7 @@ import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { desktopChartInput, useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { channels, gridColor, groundOf, tokenColors } from "../chart-colors.ts";
 import { usePageTheme } from "../use-page-theme.ts";
+import { useCandleTap, useMomentMark } from "./use-chart-focus.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
@@ -891,6 +892,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (graduationAt !== undefined) current.createOverlay({ name: BLAST_GRADUATION, groupId: GRADUATION_GROUP, lock: true, points: [{ timestamp: graduationAt }] });
   }, [graduationAt, theme]);
 
+  useMomentMark(chart, bars, interval, theme);
+  useCandleTap(host, chart, bars, interval, () => view.hovered.get());
   useGoal(chart, bars, interval, () => {
     manual.current = true;
     moved.current = true;

@@ -8,6 +8,8 @@ import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE, pricePar
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
+/** The candle of a trade the viewer pressed in the list. */
+export const BLAST_MOMENT = "blastMoment";
 export const BLAST_KEY_LEVEL = "blastKeyLevel";
 /** The plotted levels and the index of the chip this overlay draws. */
 export type KeyLevelText = Readonly<{ label: string; value: string; index: number; levels: readonly number[] }>;
@@ -192,8 +194,9 @@ export function registerStudies() {
     },
   });
 
-  registerOverlay({
-    name: BLAST_GRADUATION,
+  // An event's candle: where the coin graduated, or a trade picked from the list.
+  for (const name of [BLAST_GRADUATION, BLAST_MOMENT]) registerOverlay({
+    name,
     totalStep: 2,
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
@@ -206,13 +209,13 @@ export function registerStudies() {
     },
     // The event's name sits on the time axis, as charting apps mark events, clear of the candles, price marks and legends.
     // Near either edge the chip slides inward, so it is never cut.
-    createXAxisFigures: ({ chart, coordinates, bounding, xAxis }) => {
+    createXAxisFigures: ({ chart, coordinates, bounding, xAxis, overlay }) => {
       const x = coordinates[0]?.x;
       if (x === undefined || x < 0 || x > bounding.width) return [];
       const styles = chart.getStyles();
       const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
       if (at === null) return [];
-      return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
+      return [{ type: "text", attrs: { x: at, y: 4, text: typeof overlay.extendData === "string" ? overlay.extendData : "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
     },
   });
 }

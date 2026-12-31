@@ -99,6 +99,9 @@
 .drawing[data-place~="middle"] { inset-block-start: 50%; }
 .drawing[data-place="upper"] { inset-block-start: 6.75rem; }
 .plot [data-drawing], .plot [data-drawing] * { cursor: crosshair !important; }
+/* The list asked for one candle: a press on the plot picks it, also under a mark. */
+.plot[data-asked], .plot[data-asked] * { cursor: pointer !important; }
+.plot[data-asked] ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 /* With a tool in hand a click on a mark places the point under it, and opens no card. */
 .plot:has([data-drawing]) ~ * :is([data-traders], [data-chart-signal]) { pointer-events: none; }
 
