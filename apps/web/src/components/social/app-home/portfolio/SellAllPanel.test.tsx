@@ -10,6 +10,7 @@ import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { batchWorld, RAN_WELL } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
+import { installTransactionDelay, type DelayedTransaction } from "../../transaction-delay.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
 import type { ManySale } from "./use-portfolio-sales.tsx";
@@ -27,7 +28,11 @@ const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { priceQuery } = await import("../../prices/price-client.ts");
 const { useQuoteUsdState } = await import("../../prices/use-quote-usd.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
+const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
 const { toast } = await import("sonner");
+
+/** The list as its page shows it: it hears of its own sale. */
+const OnPage = (props: Omit<Parameters<typeof SellAllPanel>[0], "running">) => <SellAllPanel {...props} running={usePortfolioSales().manySale} />;
 const { saveSentTrade } = await import("../../trade/sent-trades.ts");
 
 // The query code was loaded before the test's page, and sets no repeat on a server.
@@ -78,11 +83,12 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
       if (left <= 0) return;
     }
   };
-  const show = async (part: "button" | "list" | "none", running: ManySale | null = null) => {
+  const show = async (part: "button" | "list" | "page" | "none", running: ManySale | null = null) => {
     await act(async () => root.render(
       <QueryProvider client={client}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><FeedOverlaysProvider value={{ tradeKit: kit }}>
         {part === "button" ? <SellAllFigure source={source} /> : null}
         {part === "list" ? <SellAllPanel live onBack={() => undefined} payout={payout} phone={false} running={running} source={source} /> : null}
+        {part === "page" ? <OnPage live onBack={() => undefined} payout={payout} phone={false} source={source} /> : null}
       </FeedOverlaysProvider></ShellPortfolioProvider></QueryProvider>,
     ));
     await pass(5_000);
@@ -640,6 +646,26 @@ test("while the wallet asks, the page promises what the coins that go bring, wit
   assert.match(container.textContent!, /Sale still open/);
   assert.match(container.textContent!, /Confirm in your wallet/);
   assert.equal(promised(), "38.6");
+});
+
+// Astra, 2026-12-31: with the three-second delay on, the page promised the minimum of both coins until it was too late to stop.
+test("the page promises what the coins that go bring before the trader's own delay counts down", async (t) => {
+  const { container, world, pass, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const counting: DelayedTransaction[] = [];
+  t.after(installTransactionDelay(true, (request) => { if (request) counting.push(request); }, () => assert.fail("the delay is on"), new AbortController().signal));
+  saveSentTrade(normalizeSuiAddress(WALLET), { digest: "7".repeat(44), sentAt: Date.now(), sponsored: true, coins: [{ side: "sell", coin: coin(1).coinType, symbol: "C1", amount: "100%" }], objects: [] });
+  world.outcome = (digest) => digest === "7".repeat(44) ? null : RAN_WELL;
+  await show("page");
+  const promised = () => container.textContent!.match(/At least([\d.]+) USDC/)?.[1];
+  assert.equal(promised(), "77.2");
+  await act(async () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("Sell 2 coins"))!.click());
+  await pass(1_000);
+  assert.deepEqual([counting.map(({ action }) => action), world.signed, promised()], [["Sell all"], [], "38.6"]);
+  assert.match(container.textContent!, /Sale still open/);
+  await act(async () => counting[0]!.proceed());
+  await pass(5_000);
+  assert.equal(world.sent.length, 1);
 });
 
 // Fails if a Sell all that meets a sale still open stops as a whole, or leaves a coin out without a way to its own form.

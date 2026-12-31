@@ -4,9 +4,10 @@ import { TRADE_BATCH_MAX, type BatchTrade, type TradeBatchReason } from "@blast/
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 
+import { couldRepeat, lookAtTrade } from "../../launchpad/trade/open-trade.ts";
 import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed, type SignedBatch } from "./batch-send.ts";
-import { boundsOf, sentTradeCheck } from "./sent-trade-check.ts";
+import { boundsOf, readOpenTrade, sentTradeCheck } from "./sent-trade-check.ts";
 import { sentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { inTime, inTurn, NotSent, STEP_MS } from "./trade-turns.ts";
@@ -181,6 +182,8 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const check = async (bytes: Uint8Array) => {
     const twice = await twiceIn(bytes);
     if (twice.size > 0) throw new SellsTwice(twice);
+    // Before the trader's own delay counts down: until it ends the sale can be stopped, so what goes is on screen by then.
+    input.onStep?.({ phase: "preparing", ...now });
   };
   let batch: SignedBatch;
   try {
@@ -218,10 +221,32 @@ function askOf({ payout, slippageBps }: SellAllInput, type: string, { atoms, min
   };
 }
 
-/** The sales that were open when this press first looked, by digest. */
-type EarlierSales = Map<string, SentTrade>;
+/** `key`: its digest, and the coin of a record that is kept for one coin. */
+type EarlierSale = Pick<SentTrade, "sentAt" | "objects"> & Readonly<{ key: string; coins: readonly SaleCoin[]; look: () => Promise<TradeLook> }>;
+/** The sales that were open when this press first looked, by key. */
+type EarlierSales = Map<string, EarlierSale>;
 /** Coins this press must not sell now, and why. */
 type InTheWay = ReadonlyMap<SaleCoin, KeptReason>;
+
+/**
+ * What the browser keeps of the wallet's sales of these coins: the wallet's own record, and the one for each coin's forms,
+ * which can be all that a nearly full storage had room for. Those forms tell the trader how it ended, so this look leaves
+ * their record alone.
+ */
+function keptSales(deps: BatchDependencies, wallet: string, coins: readonly SaleCoin[]): readonly EarlierSale[] {
+  const byType = new Map(coins.map((coin) => [normalizeStructTag(coin.coinType), coin]));
+  const ofWallet = sentTrades(wallet).map((sent): EarlierSale => ({
+    key: sent.digest, sentAt: sent.sentAt, objects: sent.objects,
+    coins: sent.coins.flatMap(({ side, coin }) => side === "sell" ? byType.get(normalizeStructTag(coin)) ?? [] : []),
+    look: () => sentTradeCheck(deps.client(), wallet, sent, deps.moved)(),
+  }));
+  const known = new Set(ofWallet.map(({ key }) => key));
+  const ofForms = coins.flatMap((coin) => couldRepeat({ coin: coin.coinType, address: wallet }, "sell").filter(({ digest }) => !known.has(digest)).map((open): EarlierSale => ({
+    key: `${open.digest} ${coin.coinType}`, sentAt: open.atMs, objects: open.objects ?? [], coins: [coin],
+    look: () => lookAtTrade(() => readOpenTrade(deps.client(), open), open).catch(() => "pending" as const),
+  })));
+  return [...ofWallet, ...ofForms].filter((sale) => sale.coins.length > 0);
+}
 
 /**
  * The coins an earlier sale may sell too, so that this one could be the second. A sale counts from the first look that
@@ -230,16 +255,16 @@ type InTheWay = ReadonlyMap<SaleCoin, KeptReason>;
  * out minutes ago is no hindrance.
  */
 async function salesInTheWay(deps: BatchDependencies, wallet: string, earlier: EarlierSales, coins: readonly SaleCoin[], bytes?: Uint8Array): Promise<InTheWay> {
-  const byType = new Map(coins.map((coin) => [normalizeStructTag(coin.coinType), coin]));
-  const sales = new Map([...sentTrades(wallet).map((sent) => [sent.digest, sent] as const), ...earlier]);
-  const found = await Promise.all([...sales.values()].map(async (sent): Promise<readonly (readonly [SaleCoin, KeptReason])[]> => {
-    const sold = sent.coins.flatMap(({ side, coin }) => side === "sell" ? byType.get(normalizeStructTag(coin)) ?? [] : []);
-    if (sold.length === 0) return [];
-    const now = await sentTradeCheck(deps.client(), wallet, sent, deps.moved)();
-    if (now === "pending") earlier.set(sent.digest, sent);
-    if (now === "confirmed" && earlier.has(sent.digest)) return sold.map((coin) => [coin, "insufficient_balance"]);
-    const holds = now === "pending" && (bytes ? await canBothLand(deps, sent, bytes) : Date.now() - sent.sentAt < HELD_UP_MS);
-    return holds ? sold.map((coin) => [coin, "open_sale"]) : [];
+  const still = new Set(coins);
+  const sales = new Map([...keptSales(deps, wallet, coins).map((sale) => [sale.key, sale] as const), ...earlier]);
+  const found = await Promise.all([...sales.values()].map(async (sale): Promise<readonly (readonly [SaleCoin, KeptReason])[]> => {
+    const twice = sale.coins.filter((coin) => still.has(coin));
+    if (twice.length === 0) return [];
+    const now = await sale.look();
+    if (now === "pending") earlier.set(sale.key, sale);
+    if (now === "confirmed" && earlier.has(sale.key)) return twice.map((coin) => [coin, "insufficient_balance"]);
+    const holds = now === "pending" && (bytes ? await canBothLand(deps, sale, bytes) : Date.now() - sale.sentAt < HELD_UP_MS);
+    return holds ? twice.map((coin) => [coin, "open_sale"]) : [];
   }));
   return new Map(found.flat());
 }
@@ -248,7 +273,7 @@ async function salesInTheWay(deps: BatchDependencies, wallet: string, earlier: E
  * Whether Sui could run both a sale it does not show and this one. Only an object they both use up rules that out: one
  * that belongs to an address, at the same version. An immutable object looks the same in the bytes and proves nothing.
  */
-async function canBothLand(deps: BatchDependencies, { objects }: SentTrade, bytes: Uint8Array): Promise<boolean> {
+async function canBothLand(deps: BatchDependencies, { objects }: Pick<SentTrade, "objects">, bytes: Uint8Array): Promise<boolean> {
   const uses = new Set(boundsOf(bytes).objects.map(({ id, version }) => `${id}:${version}`));
   const common = objects.filter(({ id, version }) => uses.has(`${id}:${version}`));
   const usedUp = await Promise.all(common.map(({ id }) => inTime(() => deps.client().core.getObject({ objectId: id }), STEP_MS, () => new Error("no answer"))

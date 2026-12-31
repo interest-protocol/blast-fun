@@ -6,7 +6,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 
-import { BATCH_COIN, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { BATCH_COIN, batchBytes, batchWorld, browserStorage, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { sellAllCoins, type SellAllEnd, type SellAllInput, type SellAllStep } from "./sell-all-send.ts";
 import { saveSentTrade, sentTrades } from "./sent-trades.ts";
@@ -43,7 +43,7 @@ test("one signature sells every coin that fits; only what did not fit is asked f
   assert.equal(end.received, 190n, "what the wallet itself gained, from Sui");
   assert.deepEqual(world.requests, [[MOON, NOVA, KITE], [KITE]], "a coin that stayed never comes back, a sold one is never sent again");
   assert.deepEqual([world.signed.length, world.sent], [2, world.signed]);
-  assert.deepEqual(steps.map(({ phase, sale, more }) => `${phase} ${sale}${more ? "+" : ""}`), ["preparing 1", "signing 1+", "selling 1+", "preparing 2", "signing 2", "selling 2"]);
+  assert.deepEqual(steps.map(({ phase, sale, more }) => `${phase} ${sale}${more ? "+" : ""}`), ["preparing 1", "preparing 1+", "signing 1+", "selling 1+", "preparing 2", "preparing 2", "signing 2", "selling 2"]);
   assert.deepEqual(sentTrades(address), [], "nothing is left on the way");
 });
 
@@ -80,7 +80,7 @@ test("a coin that fails on Sui stays, and the others are sold without it", async
   const end = await sell();
   assert.deepEqual([end.sold, end.received, end.kept, end.stopped], [[MOON, KITE], 86n, new Map([[NOVA, "try_again"]]), null]);
   assert.deepEqual(world.requests, [[MOON, NOVA, KITE], [MOON, KITE]]);
-  assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
+  assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
 });
 
 test("200 coins go out sixteen at a time, and each step says how many are sold", async () => {
@@ -123,7 +123,7 @@ test("the coins of a sale Sui does not show yet stay out of the next one for thr
   const other = { coinType: fixtureCoinType("FOG"), symbol: "FOG", atoms: "7", minOut: 30n };
   const withOther = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: [...input.coins, other] });
   assert.deepEqual([withOther.kept, withOther.sold, withOther.stopped, world.requests[1]], [all, [other.coinType], null, [other.coinType]], "a coin it does not hold sells");
-  assert.deepEqual(steps.map(({ phase, sale }) => `${phase} ${sale}`), ["preparing 1", "signing 1", "selling 1"]);
+  assert.deepEqual(steps.map(({ phase, sale }) => `${phase} ${sale}`), ["preparing 1", "preparing 1", "signing 1", "selling 1"]);
 
   t.mock.timers.tick(2 * 60_000);
   assert.deepEqual((await sell()).kept, all);
@@ -245,7 +245,7 @@ test("each step says once the wallet pays the network fee itself, and the end is
     return first ? onOwnGas(without(build, { later: [KITE] })) : build;
   };
   assert.equal((await sell()).received, -5n);
-  assert.deepEqual(steps.map(({ walletPays }) => walletPays), [false, true, true, true, true, true]);
+  assert.deepEqual(steps.map(({ walletPays }) => walletPays), [false, true, true, true, true, true, true, true]);
 });
 
 test("a sale whose coins were used by another transaction can no longer land, and the next one goes at once", async (t) => {
@@ -258,6 +258,29 @@ test("a sale whose coins were used by another transaction can no longer land, an
   world.coin = { version: "8", usedBy: "7".repeat(44) };
   world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
+});
+
+// Astra, 2026-12-31: with room for one of its two records, a sale whose answer was lost was sold again after a reload.
+test("a sale the browser had room for once still stays out after a reload, whichever record it kept", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { address, world, sell } = seller("0xe9");
+  const kept = browserStorage(t);
+  const lost = "8".repeat(44);
+  const coins = [MOON, NOVA].map((coin) => ({ side: "sell", coin, symbol: "MOON", amount: "100%" } as const));
+  saveSentTrade(address, { digest: lost, sentAt: Date.now(), sponsored: true, coins, objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] });
+  const both = { ...kept };
+  const forms = Object.keys(both).filter((key) => key.startsWith("blast:open-trade"));
+  assert.deepEqual([forms.length, Object.keys(both).length], [2, 3]);
+  for (const only of [forms, Object.keys(both).filter((key) => !forms.includes(key))]) {
+    for (const key of Object.keys(kept)) delete kept[key];
+    for (const key of only) kept[key] = both[key]!;
+    world.outcome = (digest) => digest === lost ? null : RAN_WELL;
+    const end = await sell();
+    assert.deepEqual([end.kept, end.sold], [new Map([[MOON, "open_sale"], [NOVA, "open_sale"]]), [KITE]], only.join());
+    assert.deepEqual(only.map((key) => kept[key]), only.map((key) => both[key]), "it is minded until Sui says how it ended");
+    world.outcome = () => RAN_WELL;
+    assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE], "Sui says it went through, so what came in since sells");
+  }
 });
 
 test("a buy of the same coin that Sui does not show yet holds up no sale", async () => {
