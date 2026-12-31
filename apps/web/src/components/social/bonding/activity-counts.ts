@@ -12,6 +12,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useDirectory } from "#web/components/vesting/use-directory.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { WorkspaceDataUnavailable } from "#web/components/social/blast-mode/workspace/live-read.ts";
 import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
 
 /** The holder count the coin's header shows, so its tab never says another one. Null while it is not known. */
@@ -47,6 +48,8 @@ function useOlderTheses(older: OlderTheses | undefined, enabled: boolean): Page 
   const holders = useQuery({ ...holderThesesQuery(from.coin), enabled: enabled && !!from.coin }, client);
   if (from.launch) return launch.data ? { items: new Set(launch.data.pages.flatMap(page => page.items.map(post => post.id))).size, more: launch.hasNextPage } : null;
   if (from.presale) return presale.data ? { items: presale.data.pages.flatMap(page => page.items).filter(item => item.actor && item.why).length, more: presale.hasNextPage } : null;
+  // Nobody counts this coin's holders, so none of them wrote one.
+  if (holders.error instanceof WorkspaceDataUnavailable) return { items: 0, more: false };
   return holders.data ? { items: holderPosts(holders.data.holders).length, more: false } : null;
 }
 

@@ -13,6 +13,7 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { usePoolActivity } = await import("#web/components/social/bonding/PoolActivity.tsx");
+const { useActivityCounts } = await import("#web/components/social/bonding/activity-counts.ts");
 const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
 const { ThesisPages } = await import("./ThesisPages.tsx");
 
@@ -36,7 +37,12 @@ function routeOf({ pathname, searchParams }: URL, method = "GET"): keyof Routes 
 }
 
 /** The Theses tab over the app's own query client and these answers; a holder who may post unless a test says otherwise. */
-async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false } = {}) {
+/** The number on the Theses tab. */
+function Counted() {
+  return <output>{useActivityCounts(LISTED_COIN, { coin: LISTED_COIN }).posts}</output>;
+}
+
+async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false, counted = false } = {}) {
   const routes: Routes = { theses: { body: thesisFeed() }, following: { body: thesisFeed([]) }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, turn: { body: { next_at_ms: null } }, ...given };
   const requests: string[] = [];
   const bodies: unknown[] = [];
@@ -63,6 +69,7 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   const render = (signingOut = false) => act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
       {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses />}
+      {counted && <Counted />}
     </SocialViewerProvider>)));
   await render();
   /** What was asked of the public list ("feed=top"), or whose coin of the viewer's own. */
@@ -211,6 +218,17 @@ test("a visitor is offered no Following, and a coin nobody wrote about no filter
   const quiet = await tab(t, { theses: { body: thesisFeed([]) } });
   await waitFor(() => /No theses yet/.test(text(quiet.container)), "the empty list");
   assert.equal(filter(quiet.container), "");
+});
+
+// This fails if a coin whose holders nobody counts (SUI) reads as broken: its holders are a 404, its theses an empty list.
+test("a coin without counted holders has no theses yet, and an outage of its holders still says so", async (t) => {
+  const { container, count } = await tab(t, { theses: { body: thesisFeed([]) }, holders: refused("not_found", 404) }, { counted: true });
+  await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
+  await waitFor(() => text(container.querySelector("output")) === "0", "the tab's number");
+  assert.equal(count("holders"), 1, "the first answer is final");
+  assert.equal(container.querySelector("[role=alert]"), null);
+  const down = await tab(t, { theses: { body: thesisFeed([]) }, holders: { status: 503, body: null } });
+  await waitFor(() => /Theses did not load/.test(text(down.container.querySelector("[role=alert]"))), "the failure");
 });
 
 /** Theses written on a launch before its coin had the box. */
