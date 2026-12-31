@@ -13,7 +13,6 @@ import type {
   WalletChallengeRateLimiter,
   WalletRateSubject,
 } from "@blast/core/lib/web-security/rate-limits.ts";
-import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import {
   parseIssueWalletChallengeRequest,
   parseVerifyWalletChallengeRequest,
@@ -187,67 +186,56 @@ export class WalletChallengeService {
       throw new WalletChallengeError("WALLET_PROOF_INVALID");
     }
 
-    return withTransaction(this.#pool, async (transaction) => {
-      const database = transaction.forModule("wallet-challenge");
-      const stored = await this.#repository.lockById(
-        database,
-        request.challengeId,
+    // The signature check can wait seconds on a node, so it holds no connection.
+    const stored = await this.#repository.find(this.#pool, request.challengeId);
+    const nonce = extractWalletChallengeNonce(request.message);
+
+    if (
+      !stored ||
+      stored.consumedAt !== null ||
+      this.#clock().getTime() >= stored.expiresAt.getTime() ||
+      stored.action !== request.action ||
+      stored.address !== request.address ||
+      stored.origin !== request.origin ||
+      !sameContext(stored.context, request.context) ||
+      stored.messageHash !== sha256(request.message) ||
+      !nonce ||
+      stored.nonceHash !== sha256(nonce)
+    ) {
+      throw new WalletChallengeError("WALLET_PROOF_INVALID");
+    }
+
+    let signatureIsValid: boolean;
+    try {
+      signatureIsValid = await this.#verifyPersonalMessage(
+        encoder.encode(request.message),
+        request.signature,
+        stored.address,
       );
-      const verifiedAt = this.#clock();
-      const nonce = extractWalletChallengeNonce(request.message);
+    } catch (error) {
+      recordMetric("wallet_challenge.verify", {
+        error: errorLabel(error),
+        outcome: "error",
+      });
+      throw new WalletChallengeError("WALLET_PROOF_UNAVAILABLE");
+    }
+    if (!signatureIsValid) {
+      throw new WalletChallengeError("WALLET_PROOF_INVALID");
+    }
 
-      if (
-        !stored ||
-        stored.consumedAt !== null ||
-        verifiedAt.getTime() >= stored.expiresAt.getTime() ||
-        stored.action !== request.action ||
-        stored.address !== request.address ||
-        stored.origin !== request.origin ||
-        !sameContext(stored.context, request.context) ||
-        stored.messageHash !== sha256(request.message) ||
-        !nonce ||
-        stored.nonceHash !== sha256(nonce)
-      ) {
-        throw new WalletChallengeError("WALLET_PROOF_INVALID");
-      }
+    const verifiedAt = this.#clock();
+    if (!(await this.#repository.consume(this.#pool, stored.challengeId, verifiedAt))) {
+      throw new WalletChallengeError("WALLET_PROOF_INVALID");
+    }
 
-      let signatureIsValid: boolean;
-      try {
-        signatureIsValid = await this.#verifyPersonalMessage(
-          encoder.encode(request.message),
-          request.signature,
-          stored.address,
-        );
-      } catch (error) {
-        recordMetric("wallet_challenge.verify", {
-          error: errorLabel(error),
-          outcome: "error",
-        });
-        throw new WalletChallengeError("WALLET_PROOF_UNAVAILABLE");
-      }
-      if (!signatureIsValid) {
-        throw new WalletChallengeError("WALLET_PROOF_INVALID");
-      }
-
-      if (
-        !(await this.#repository.consume(
-          database,
-          stored.challengeId,
-          verifiedAt,
-        ))
-      ) {
-        throw new WalletChallengeError("WALLET_PROOF_INVALID");
-      }
-
-      return {
-        proofType: "sui_personal_message",
-        challengeId: stored.challengeId,
-        action: stored.action,
-        address: stored.address,
-        origin: stored.origin,
-        context: stored.context,
-        verifiedAt: verifiedAt.toISOString(),
-      };
-    });
+    return {
+      proofType: "sui_personal_message",
+      challengeId: stored.challengeId,
+      action: stored.action,
+      address: stored.address,
+      origin: stored.origin,
+      context: stored.context,
+      verifiedAt: verifiedAt.toISOString(),
+    };
   }
 }

@@ -18,12 +18,14 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VERIFIER = "packages/server/src/lib/sui-signature.ts";
 const PRIVY_KEY = "Checks the signature Privy's own key just made for its own wallet; that key never changes.";
 const EXEMPT: Readonly<Record<string, string>> = {
+  "apps/web/src/components/telegram/sign-ai-buy.ts": PRIVY_KEY,
   "packages/server/src/modules/social/telegram/execution.ts": PRIVY_KEY,
   "packages/server/src/modules/social/telegram/owner-buy.ts": PRIVY_KEY,
+  "packages/server/src/modules/social/telegram/privy-sui.ts": PRIVY_KEY,
 };
 
 /** The SDK's signature checks and the node's own, by any import path. */
-const CHECK = /\b(?:isValid(?:Transaction|PersonalMessage)?Signature|verify(?:Transaction|PersonalMessage)Signature|verifyWithIntent|signatureVerificationService)\b|import \{[^}]*\bverifySignature\b[^}]*\} from "@mysten\/sui\/verify"|\.core\.verifySignature\b|\.verify(?:PersonalMessage|Transaction)\(/;
+const CHECK = /\b(?:isValid(?:Transaction|PersonalMessage)?Signature|verify(?:Transaction|PersonalMessage)Signature|verifyWithIntent|signatureVerificationService)\b|import \{[^}]*\bverifySignature\b[^}]*\} from "@mysten\/sui\/verify"|\.core\.verifySignature\b|\.verify(?:PersonalMessage|Transaction|Address)\(/;
 
 function sources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -48,6 +50,8 @@ test("the guard recognizes the checks that refused replaced keys", () => {
     'await verifyPersonalMessageSignature(message, signature, { offline: true })',
     'await client.core.verifySignature({ transaction, signature, address })',
     'await publicKey.verifyPersonalMessage(message, signature)',
+    'publicKey.verifyAddress(address)',
+    'import { verifySignature } from "@mysten/sui/verify";',
     'import { verifySignature } from "@mysten/sui/verify";',
   ]) assert.match(source, CHECK);
   assert.doesNotMatch("await dependencies.verifySignature(row.txBytes, userSignature, row.sender)", CHECK);

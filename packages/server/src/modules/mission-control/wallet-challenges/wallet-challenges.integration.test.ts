@@ -63,9 +63,14 @@ test(
     let now = new Date(baseTime);
     let id = 1;
     let nonceByte = 1;
+    const verifier = createSuiPersonalMessageVerifier({ client: aliasNode() });
+    let whileVerifying = async () => {};
     const service = new WalletChallengeService(pool, {
       rateLimiter: limiter,
-      verifyPersonalMessage: createSuiPersonalMessageVerifier({ client: aliasNode() }),
+      verifyPersonalMessage: async (...proof) => {
+        await whileVerifying();
+        return verifier(...proof);
+      },
       clock: () => new Date(now),
       createId: () => `00000000-0000-4000-8000-${String(id++).padStart(12, "0")}`,
       createNonce: () => Buffer.alloc(32, nonceByte++).toString("base64url"),
@@ -172,6 +177,32 @@ test(
           rateSubject,
         ),
       );
+
+      // A slow node holds no database connection, and only one of two uses in flight counts.
+      const raced = await issueFor(syntheticSlushSigner);
+      const racedSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(raced.message));
+      const racedRequest = verificationRequest(raced, racedSignature.signature);
+      let waiting = 0;
+      let release = () => {};
+      const bothWaiting = new Promise<void>((resolve) => { release = resolve; });
+      whileVerifying = async () => {
+        waiting += 1;
+        if (waiting === 2) {
+          assert.equal(pool.totalCount - pool.idleCount, 0, "no connection is held while the node answers");
+          release();
+        }
+        await bothWaiting;
+      };
+      const uses = await Promise.allSettled([service.verify(racedRequest, rateSubject), service.verify(racedRequest, rateSubject)]);
+      assert.deepEqual(uses.map((use) => use.status).sort(), ["fulfilled", "rejected"]);
+
+      // A challenge that runs out while the node answers is not spent.
+      const slow = await issueFor(syntheticSlushSigner);
+      const slowSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(slow.message));
+      whileVerifying = async () => { now = new Date(baseTime.getTime() + 5 * 60 * 1_000); };
+      await assertInvalid(service.verify(verificationRequest(slow, slowSignature.signature), rateSubject));
+      now = new Date(baseTime);
+      whileVerifying = async () => {};
 
       const expired = await issueFor(syntheticSlushSigner);
       const expiredSignature = await syntheticSlushSigner.signPersonalMessage(
