@@ -96,10 +96,11 @@ export const accountRoutes: Route[] = [
   {
     method: "GET", path: SMART_MONEY_PATH, handle({ url }) {
       const callsign = url.searchParams.get("callsign"), people = [...BUSY_PEOPLE];
+      const accountWallets = people.flatMap(([wallet, person]) => person.callsign === callsign ? [wallet] : []);
       const wallets = url.searchParams.has("leaderboard") ? [people[4]!, people[8]!].map(([wallet]) => ({ wallet, callsign: null, avatarUrl: null, smart: true, realizedUsd: "900.00", buys: 9, sells: 9, wins: 7, losses: 2 })) : [];
       return json({
         asOfMs: Date.now(), checkpoint: "100", wallets, trades: [], next: null,
-        ...(callsign && { accountWallets: people.flatMap(([wallet, person]) => person.callsign === callsign ? [wallet] : []) }),
+        ...(accountWallets.length && { accountWallets }),
       } satisfies SmartMoneyPage);
     },
   },

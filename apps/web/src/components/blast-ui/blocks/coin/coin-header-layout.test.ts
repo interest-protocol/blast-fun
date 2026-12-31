@@ -125,8 +125,8 @@ test("on a phone the header's figures hold their reserved lines and full press a
     // Two pairs of lines (4rem), the gap between them (.25rem) and the padding under them (.25rem).
     "--phone-facts-height: 4.5rem",
     "block-size: 1rem",
-    // Its label above and the gap below: 1.5rem + 1rem + .25rem is 44px.
-    "inset: -1.5rem -.5rem -.25rem",
+    // Its label above and the gap below, clear of the chips: 1rem + 1rem + .75rem is 44px.
+    "inset: -1rem -.5rem -.75rem",
   ]);
 });
 

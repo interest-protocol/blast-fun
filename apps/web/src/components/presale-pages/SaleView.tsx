@@ -1346,7 +1346,7 @@ function TradingSale(props: TradingProps) {
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}
       </div>
-      {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={creator} />}
+      {supported && <CoinTradePlacement holdsFlow={false} claim={underTicket} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={creator} />}
         checks={<><SaleChecks sale={sale} ticker={ticker} creator={creator} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
       <div className={coinStyles.details} data-under-table="" id="coin-details" tabIndex={-1}>

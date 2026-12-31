@@ -1442,12 +1442,12 @@ How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked windo
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-flow` | Moves, with buys against sells in dollars | both |
-| `coin-flow-counted` | A listed coin: nobody splits its dollars, so the bar weighs trades | both |
-| `coin-flow-last-trades` | Nobody counted the day: the coin's last trades, by name | both |
-| `coin-flow-ended` | The last answer is late: the figures say when they were counted | both |
+| `coin-flow-day` | A listed coin with a count of its day alone | both |
+| `coin-flow-unpriced` | A trade without a price: the bar weighs trades, and says so | both |
+| `coin-flow-dated` | The answer is not live: the line says when it was counted | both |
 | `coin-flow-large` | The largest moves and figures | both |
 | `coin-flow-quiet` | No trades in the window | both |
-| `coin-flow-unknown` | Nothing known: dashes hold every place | both |
+| `coin-flow-unknown` | A launch without an answer: dashes hold every place | both |
 | `coin-flow-waiting` | Still reading | both |
 
 ### CoinHeaderChips

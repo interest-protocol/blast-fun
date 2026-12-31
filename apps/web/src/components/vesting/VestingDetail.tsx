@@ -11,7 +11,7 @@ import { VestingCapabilityUnavailable, retryVestingRead } from "./read-availabil
 import { VestingSubmissionPendingError, VestingReviewRequiredError } from "./vesting-errors";
 import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
@@ -623,6 +623,7 @@ function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>)
   if (!amounts || amounts.releasable <= BigInt(0)) return null;
   if (wallet.fee === "sponsored") return <p>Gas covered by Blast</p>;
   if (wallet.fee === "wallet") return <p>Network gas paid in SUI</p>;
+  if (wallet.walletLoading && wallet.viewer.signedIn) return <p><SkeletonText>Gas covered by Blast</SkeletonText></p>;
   return null;
 }
 

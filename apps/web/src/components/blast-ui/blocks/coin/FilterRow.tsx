@@ -19,7 +19,7 @@ export function FilterRow({ label, narrow = false, hidden, tools, className, chi
   hidden?: boolean; tools?: ReactNode; className?: string; children: ReactNode; ref?: Ref<HTMLDivElement>;
 }>) {
   return <div ref={ref} tabIndex={-1} role="group" aria-label={label} className={clsx(styles.row, className)} data-narrow={narrow || undefined} hidden={hidden}>
-    <div className={styles.choices}>{children}</div>
+    <div className={styles.choices} data-choices="">{children}</div>
     {tools && <div className={styles.tools}>{tools}</div>}
   </div>;
 }
@@ -34,9 +34,18 @@ export function FilterChoices<Value extends string>({ label, options, value, onP
 /** Sets two groups of choices apart. */
 export const FilterRule = () => <span className={styles.rule} aria-hidden="true" />;
 
+/** A filter just turned on joins the end of a strip that may not fit: the strip goes there, again when it is resized, and the page stays. */
+function bringIntoStrip(chip: HTMLElement | null) {
+  const strip = chip?.closest("[data-choices]");
+  if (!strip) return;
+  const resized = new ResizeObserver(() => { strip.scrollLeft = strip.scrollWidth; });
+  resized.observe(strip);
+  return () => resized.disconnect();
+}
+
 /** A filter that is on, in its own words: a press takes it off. */
 export function RemoveFilter({ children, onRemove }: Readonly<{ children: string; onRemove: () => void }>) {
-  return <Chip pressed aria-label={"Remove filter: " + children} onClick={onRemove}>{children}<CloseIcon size={12} /></Chip>;
+  return <Chip ref={bringIntoStrip} pressed aria-label={"Remove filter: " + children} onClick={onRemove}>{children}<CloseIcon size={12} /></Chip>;
 }
 
 /** One choice of several, behind its own word. `on`: it is not the usual one. */

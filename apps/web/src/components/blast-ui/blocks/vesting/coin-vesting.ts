@@ -23,7 +23,10 @@ export type Words = ReturnType<typeof wordsFor>;
 
 const DAY = 86_400_000;
 /** "on 12 Jan", or how long until it once that is under a day. */
-export const onDate = (at: number, nowMs: number) => at - nowMs < DAY ? duration(BigInt(at - nowMs), false) : "on " + releaseDate(BigInt(at), BigInt(nowMs));
+const soon = (at: number, nowMs: number) => at - nowMs < DAY ? duration(BigInt(at - nowMs), false) : null;
+const onDate = (at: number, nowMs: number) => soon(at, nowMs) ?? "on " + releaseDate(BigInt(at), BigInt(nowMs));
+/** The same after "Unlocks": how long until it, or the date alone. */
+export const onDay = (at: number, nowMs: number) => soon(at, nowMs) ?? releaseDate(BigInt(at), BigInt(nowMs));
 
 export type Shared = Readonly<{ nowMs: number; words: Words; wallet: string | null; /** Whether a schedule's amounts are the reader's own and hidden. */ hides: (row: DirectoryRow) => boolean }>;
 

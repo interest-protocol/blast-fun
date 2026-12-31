@@ -6,7 +6,7 @@ svg.bar { inline-size: 100%; block-size: .375rem; border-radius: var(--rd-s); }
 [data-blast-ui] .row > .open { position: absolute; pointer-events: auto; z-index: 0; }
 /* A grid child stacks by its order alone, so the face still finds its place in the row. */
 .row > .who { z-index: 1; pointer-events: none; }
-.who > * { pointer-events: auto; }
+.who > :is(a, button) { pointer-events: auto; }
 .row > :is(.next, .share, .released, .ends) { position: relative; }
 .row .claim { position: relative; z-index: 1; pointer-events: auto; }
 .row[data-over] { color: var(--muted); }

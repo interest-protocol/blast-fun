@@ -115,7 +115,7 @@ test("a coin's vestings open with what they lock together, then each one, larges
   assert.equal(totals.length, 4);
   assert.match(totals[0]!, /^Locked now\$\d/);
   assert.match(totals[1]!, /^Of supply2\.\d%$/);
-  assert.match(totals[2]!, /^Next release\$700 on \d+ \w+/, "a release on a day comes before coins that stream out");
+  assert.match(totals[2]!, /^Unlocks \d+ \w+.*\$700$/, "a release on a day comes before coins that stream out");
   assert.match(totals[3]!, /^Next 12 months\$/);
   const rows = [...doc.querySelectorAll("li")];
   assert.equal(rows.length, coinRows.length);

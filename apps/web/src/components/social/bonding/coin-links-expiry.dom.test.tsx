@@ -78,3 +78,19 @@ test("an open map asks every two minutes, and a hidden tab asks for nothing", as
   await wait(12 * MINUTE);
   assert.equal(asked(), open);
 });
+
+test("only a newer answer that is not behind replaces the count on screen", async () => {
+  const { newerLinks } = await import("./coin-linked-holders.ts");
+  const counted = (checkpoint: number) => ({ ...LINKED_READS.none.links!, checkpoint });
+  const answer = (status: "fresh" | "stale", checkpoint: number) => ({ status, data: { kind: "answer", value: counted(checkpoint) } }) as unknown as Parameters<typeof newerLinks>[0];
+  const gone = { status: "fresh", data: { kind: "refused", httpStatus: 404, error: { code: "not_found", message: "" } } } as unknown as Parameters<typeof newerLinks>[0];
+  const held = counted(100);
+  // Reviewed at 662b51ae5: an engine that was behind put a group it had not seen yet back to "None found".
+  assert.equal(newerLinks(answer("fresh", 99), held), held);
+  assert.equal(newerLinks(answer("stale", 101), held), held);
+  assert.equal(newerLinks(gone, held), held, "nor does an engine that has not indexed the coin yet");
+  assert.equal(newerLinks(answer("fresh", 101), held)?.checkpoint, 101);
+  assert.equal(newerLinks(answer("fresh", 99), null)?.checkpoint, 99);
+  assert.throws(() => newerLinks(answer("stale", 101), null), /behind/);
+  assert.equal(newerLinks(gone, null), null);
+});

@@ -12,6 +12,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { shortChange } from "#web/components/blast-ui/blocks/coin/price-change.ts";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
@@ -45,7 +46,7 @@ import type {
 import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
-import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
+import { formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { saleOpeningControls, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { OpeningPoolChart } from "#web/components/social/coins/OpeningPoolChart.tsx";
@@ -54,10 +55,10 @@ import { PresaleHolderSummary } from "./PresaleHolderSummary";
 import { ServiceTag } from "#web/components/blast-ui/blocks/coin/ServiceTag.tsx";
 import { HolderLine } from "#web/components/social/bonding/HolderLine.tsx";
 import { CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { CoinFlow, CoinFlowSkeleton } from "#web/components/blast-ui/blocks/coin/CoinFlow.tsx";
+import { CoinFlow } from "#web/components/blast-ui/blocks/coin/CoinFlow.tsx";
 import type { CoinHeaderMeta } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
-import { useCoinFlow } from "#web/components/social/bonding/use-coin-flow.ts";
+import { useCoinFlow } from "#web/components/social/bonding/coin-flow.ts";
 import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import { coinMarketFacts } from "#web/components/social/bonding/coin-market-facts.ts";
@@ -347,9 +348,9 @@ function PoolOverview({ claim, facts, inHeader, timing, tradeId }: Readonly<{
   </>;
 }
 
-/** The pool's moves and trades by window. Others can open pools for the coin that Blast does not follow. */
-function SaleFlow(reading: Omit<Parameters<typeof useCoinFlow>[0], "listed">) {
-  return <CoinFlow tracked model={useCoinFlow({ ...reading, listed: null })} />;
+/** The pool's moves and trades by window, once the server sends them for a coin that graduated from a sale. Others can open pools for it that Blast does not follow. */
+function SaleFlow({ stats }: Readonly<{ stats: LiveCoinStats | null }>) {
+  return <CoinFlow tracked model={useCoinFlow({ stats, kind: "other" })} />;
 }
 
 /** No pool to read: every move is known to be missing, so nothing in the block waits. */
@@ -384,11 +385,6 @@ function SaleOverview({ coin, holders, market, marketLoading, live, loading, vol
     venue={venue ?? market?.pool?.venue}
     tradeId={tradeId}
   />;
-}
-
-/** Only a pool Blast tracks has trades to count. */
-function countedCoin(market: HomeCoinMarket | null, ...known: readonly (Readonly<{ coin_type?: string }> | null)[]): string | null {
-  return chartedPoolKey(market?.pool) === null ? null : [market, ...known].find((one) => one?.coin_type)?.coin_type ?? null;
 }
 
 export function SaleMarketView({
@@ -451,7 +447,7 @@ export function SaleMarketView({
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   const tabs = activity && <CoinHolderCount value={holderCount ?? null}>{activity(holders)}</CoinHolderCount>;
   if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: tabs, facts: poolFacts,
-    flow: marketLoading && !market ? <CoinFlowSkeleton /> : <SaleFlow coinType={countedCoin(market, coin, liquidity)} stats={latest} />, recordedHigh: coin?.recorded_high, tradeId });
+    flow: <SaleFlow stats={latest} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market) }) : note}
@@ -733,7 +729,7 @@ function saleLastDay(market: HomeCoinMarket, own: PriceMove | null | undefined, 
 /** Hold the slot only if this pool's chart can deliver a move. A known move can sit beside a dashed cap. */
 function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefined, last: string | null, usd: boolean, cap: boolean, waiting: boolean): PriceMoveLabel | null | undefined {
   if (move && last != null && (usd || cap)) {
-    return { value: <>{cap ? formatChange(move.bps) : formatMove(move)} <span>24h</span></>, direction: priceDirection(move.bps) };
+    return { value: <>{cap ? shortChange(move.bps) : formatMove(move)} <span>24h</span></>, direction: priceDirection(move.bps) };
   }
   const movable = Number(market.windows["24h"].open_usd) > 0 || move != null;
   return waiting && movable && chartedPoolKey(market.pool) !== null ? undefined : null;

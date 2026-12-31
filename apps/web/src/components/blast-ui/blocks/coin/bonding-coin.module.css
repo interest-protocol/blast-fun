@@ -1595,10 +1595,12 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .headerPrice .headerFacts:not(:has([data-market-fact="Holders"])) > [data-market-fact="Supply"] { grid-column: 6; }
   .page[data-coin-page] .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) { white-space: nowrap; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade="headline"] > [data-solid-activity] { white-space: nowrap; }
-  /* Beside the trade panel the block over it has the day's move. A coin's first hours have none there, so their move stays. */
+  /* Beside the trade panel the header leaves the day's move to the block over it, where that has one. A coin's first hours have none there, so their move stays. */
   @media (width >= 80rem) {
-    .page[data-coin-page] .layout:not([data-no-trade]) .headerPrice .marketPrice { --lead: minmax(0, 1.5fr) minmax(0, 1.4fr); }
-    .page[data-coin-page] .layout:not([data-no-trade]) .headerPrice .capPrice .priceChange:not(:has([data-short-period])) { display: none; }
+    /* Those coins have no move there yet, so the price keeps the room for it. */
+    .page[data-coin-page]:not([data-legacy-coin], [data-graduated-presale]) .layout:not([data-no-trade]) .headerPrice .marketPrice { --lead: minmax(0, 1.5fr) minmax(0, 1.4fr); }
+    .page[data-coin-page]:has([data-day-move]) { --header-move: none; }
+    .page[data-coin-page] .layout:not([data-no-trade]) .headerPrice .capPrice .priceChange:not(:has([data-short-period])) { display: var(--header-move, inline); }
   }
 }
 /* An upright tablet: seven large figures and a day's move share about 600px, so they take a phone's sizes. */
@@ -1675,7 +1677,9 @@ button.headerChecks { cursor: pointer; }
   .headerPrice .headerFacts > :is([data-market-fact="Liquidity"], [data-market-fact="Holders"], [data-market-fact="Supply"]) > dd { grid-row: 5; }
   .headerPrice .marketPrice .capPrice strong, .headerPrice .headerFacts dd { font-size: .8125rem; line-height: 1rem; }
   .headerPrice .headerFacts dd :is(.holderShortcut, button) { block-size: 1rem; }
-  .headerPrice .headerFacts dd button::after { inset: -1.5rem -.5rem -.25rem; }
+  /* 44px high: over its own label and down, so the first row stays out of the chips above it, and the second out of the first's figures. */
+  .headerPrice .headerFacts dd button::after { inset: -1rem -.5rem -.75rem; }
+  .headerPrice .headerFacts > :is([data-market-fact="Liquidity"], [data-market-fact="Holders"], [data-market-fact="Supply"]) > dd button::after { inset-block: -1.25rem -.5rem; }
   .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) { flex-wrap: wrap; }
 }
 /* The narrowest phones: the ticker alone names the coin. */
@@ -1702,6 +1706,8 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .headerPrice .capPrice > span:first-child { grid-area: 1 / 3; }
   .page[data-coin-page] .headerPrice .capPrice > :is(strong, .priceHold) { grid-area: 2 / 3; }
   .headerPrice .headerFacts > [data-market-fact] > dt { grid-row: 1; }
+  /* The swiping row ends where these do. */
+  .headerPrice .headerFacts > [data-market-fact] > dd button::after { inset-block: -1.25rem -.5rem; }
   .headerPrice .headerFacts > [data-market-fact] > dd { grid-row: 2; }
   .headerPrice .headerFacts > [data-market-fact="24h volume"] > * { grid-column: 4; }
   .headerPrice .headerFacts > [data-market-fact="ATH"] > * { grid-column: 5; }
@@ -1720,6 +1726,8 @@ button.headerChecks { cursor: pointer; }
   .flowSlot { display: block; margin-block-end: calc(.75rem - var(--card-gap, 0px)); }
   .layout:not([data-no-trade]) .flowInline { display: none; }
 }
+/* A coin nobody counts has no block, and no room for one. */
+:is(.flowSlot, .flowInline):empty { display: none; }
 
 .detailTabs { overflow-x: auto; scrollbar-width: none; padding-block: .25rem; }
 .page[data-coin-page] .details .detailTabs [role="tablist"],

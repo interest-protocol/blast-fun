@@ -33,12 +33,6 @@ export function throughPoolCursor<T extends { position: string }>(rows: readonly
   return cursor ? rows.filter(row => compareEventCursors(row.position, cursor) >= 0) : rows;
 }
 
-/** Each live pool covers trades from its own fence onward. While a read is
- * behind, use only the part of the list every pool has answered. */
-export function confirmedPoolSample<T extends { checkpoint: number }>(rows: readonly T[], through: number, caughtUp: boolean) {
-  return caughtUp ? rows : rows.filter(row => row.checkpoint <= through);
-}
-
 export const poolTradesKey = (poolKey: string) => ["indexed-pool-trades", poolKey] as const;
 
 /** `read`, unless the pool already shows a newer one: a slow poll never replaces a read pinned to a later fence. */

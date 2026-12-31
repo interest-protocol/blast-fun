@@ -86,6 +86,16 @@ export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks
   throw new Error("Linked holders unavailable");
 }
 
+/** The newest count: `held`, unless the answer is of a later checkpoint. One from an engine that is behind says nothing about now. */
+export function newerLinks(answer: RoutedRead<V1Answer<CoinLinks>>, held: CoinLinks | null): CoinLinks | null {
+  if (answer.status === "stale" && answer.data.kind === "answer") {
+    if (held) return held;
+    throw new Error("Linked holders are behind");
+  }
+  const links = coveredLinks(answer);
+  return held && (!links || links.checkpoint < held.checkpoint) ? held : links;
+}
+
 /**
  * The past days of an open map, chosen by its reader. A day is over, so it is read once and never polled; the
  * live read goes on, so now is there at once on the way back.
@@ -130,10 +140,14 @@ function firstRead(read: Pick<UseQueryResult, "isPending" | "isPaused" | "isFetc
 
 export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false): LinksRead {
   const dependencies = useMemo(() => historyDependencies(expected), [expected]);
+  const queryKey = ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const;
   const read = useQuery({
     enabled,
-    queryKey: ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const,
-    queryFn: async () => coveredLinks(await readCoinLinks(coinType, dependencies)),
+    queryKey,
+    queryFn: async ({ client }) => {
+      const answer = await readCoinLinks(coinType, dependencies);
+      return newerLinks(answer, client.getQueryData<CoinLinks | null>(queryKey) ?? null);
+    },
     staleTime: LINKS_MS,
     retry: false,
     refetchInterval: (query) => (enabled ? pollInterval(mapShown ? MAP_POLL_MS : VERDICT_POLL_MS, query) : false),

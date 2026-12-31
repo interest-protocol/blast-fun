@@ -31,22 +31,26 @@ export function TradeDetails({ trade, close }: Readonly<{ trade: TradeRowFacts |
   </KitWindow>;
 }
 
+const feesOf = (coins: TradeAmount, paid: TradeAmount | null) => [wholeFee(coins), paid && wholeFee(paid)].filter(Boolean).join(" and ");
+
 function Facts({ trade: { side, value, usd, at, coins, paid, did, profile, wallet, digest, explorer, gross, position } }: Readonly<{ trade: TradeRowFacts }>) {
   const { hides, owns } = useOwnAmounts(), hidden = hides(wallet);
   const { worth } = useContext(TradeColumns), sold = side === "sell";
   const page = useInspection()?.page, transaction = useTransactionUrl(digest, explorer);
-  const { word, note } = didShown(did, { hidden, named: namedByTrade(profile, owns(wallet)) });
+  const shown = didShown(did, { hidden, named: namedByTrade(profile, owns(wallet)) });
   const amount = (label: string, amount: TradeAmount) => hidden ? HIDDEN_AMOUNT : <Whole label={label} value={wholeAmount(amount)} />;
-  const fees = hidden ? "" : [coins, paid].flatMap(side => side && wholeFee(side) || []).join(" and ");
+  const known = [
+    { label: "What they did", value: [shown.word, shown.note].filter(Boolean).join(" ") },
+    { label: "Trade fee", value: hidden ? "" : feesOf(coins, paid) },
+    { label: "Amounts", value: gross ? "Before wallet fees" : "" },
+  ];
   return <div className={styles.details}>
     <FactRows aria-label="Trade details" rows={[
       { label: sold ? "Sold" : "Bought", value: amount("amount", coins) },
       ...(paid ? [{ label: sold ? "Received" : "Paid", value: amount(sold ? "amount received" : "amount paid", paid) }] : []),
       ...(usd ? [{ label: "Value", value: hidden ? HIDDEN_AMOUNT : value }] : []),
       { label: WORTH_NAMES[worth].label, value: at },
-      ...(word || note ? [{ label: "What they did", value: [word, note].filter(Boolean).join(" ") }] : []),
-      ...(fees ? [{ label: "Trade fee", value: fees }] : []),
-      ...(gross ? [{ label: "Amounts", value: "Before wallet fees" }] : []),
+      ...known.filter(({ value }) => value),
     ]} />
     <div className={styles.links}>
       {page && <CopyValue label="link to this trade" value={window.location.origin + page + "?activity=" + encodeURIComponent(position)}>Copy link</CopyValue>}

@@ -3,8 +3,9 @@
 .figures:not([data-led]):has(> :nth-child(odd):last-child) { grid-template-columns: repeat(auto-fit, minmax(6.75rem, 1fr)); }
 .figures > div { min-inline-size: 0; }
 .figures dt { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; white-space: nowrap; }
-.figures dd { margin: 0; color: var(--ink); font-size: 1.0625rem; font-weight: 650; line-height: 1.75rem; white-space: nowrap; }
-.figures small { color: var(--muted); font-size: .8125rem; font-weight: 500; }
+/* A long figure takes a second line between its parts rather than run into the next one. */
+.figures dd { margin: 0; color: var(--ink); font-size: 1.0625rem; font-weight: 650; line-height: 1.75rem; }
+.figures small { white-space: nowrap; color: var(--muted); font-size: .8125rem; font-weight: 500; }
 .figures [data-tone="up"] { color: var(--up); }
 .figures [data-tone="down"] { color: var(--down); }
 /* Two lead, and three follow on the next line. */
@@ -12,10 +13,6 @@
 .figures[data-led] > div { grid-column: span 2; }
 .figures[data-led] > [data-lead] { grid-column: span 3; }
 .figures > [data-lead] dd { font-size: 1.25rem; }
-/* The smallest phones: a long profit takes a second line rather than leave the page. */
-@container (width < 20rem) {
-  .figures > [data-lead] dd { font-size: 1.125rem; white-space: normal; }
-}
 @container (min-width: 40rem) {
   .figures[data-led] { grid-template-columns: repeat(2, minmax(0, 1.4fr)) repeat(3, minmax(0, 1fr)); }
   .figures[data-led] > div, .figures[data-led] > [data-lead] { grid-column: auto; }

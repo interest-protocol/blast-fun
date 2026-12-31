@@ -21,4 +21,4 @@
   .tools button { min-block-size: 44px; }
 }
 /* The last choice shows that there is more to the side. */
-.row[data-narrow] > .choices { mask-image: linear-gradient(to left, transparent, black 1rem); }
+.row[data-narrow] > .choices { padding-inline-end: 1rem; mask-image: linear-gradient(to left, transparent, black 1rem); }
