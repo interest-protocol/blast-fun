@@ -17,26 +17,12 @@ import { PasteChip } from "../../../kit/PasteChip.tsx";
 import dock from "../../../kit/window-dock.module.css";
 import { HeldCoinFace, HeldCoinList, type HeldCoinListProps, type HeldCoinMark } from "./HeldCoinList.tsx";
 import { ActionGlyph } from "./wallet-icons.tsx";
+import { WITHDRAW_FIELD } from "./withdraw-fields.ts";
 import styles from "./WalletWithdraw.module.css";
 
-/** The fields' ids, as the board names them: the host focuses them after a pick, a change or a press on what is missing. */
-const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to" } as const;
 /** What describes a field: the line of what is sent, or the button's reason while the field is wrong. */
 const LINE_ID = "ws-wd-line";
 const ACTION_ID = "ws-wd-go";
-
-/** Focuses one of the Withdraw fields once it is on screen, a frame after the press: a phone keeps its keypad shut. */
-export function focusWithdrawField(field: keyof typeof WITHDRAW_FIELD) {
-  requestAnimationFrame(() => document.getElementById(WITHDRAW_FIELD[field])?.focus());
-}
-
-/**
- * Focuses the amount within the press that picked a coin, with the form drawn first (`flushSync`): a phone opens its keypad,
- * and the sheet, whose focused row has just gone, does not take the focus back.
- */
-export function focusPickedAmount() {
-  document.getElementById(WITHDRAW_FIELD.amount)?.focus();
-}
 
 export type WithdrawPreset = 25 | 50 | 75 | 100;
 const PRESETS = [25, 50, 75, 100].map((n) => ({ value: String(n) as `${WithdrawPreset}`, label: n === 100 ? "Max" : `${n}%` }));

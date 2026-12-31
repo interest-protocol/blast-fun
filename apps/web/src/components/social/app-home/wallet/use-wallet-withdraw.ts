@@ -7,7 +7,8 @@ import { flushSync } from "react-dom";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { focusPickedAmount, focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import type { WalletWithdrawView, WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { focusWithdrawField } from "#web/components/blast-ui/blocks/home/wallet/withdraw-fields.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
@@ -215,7 +216,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
           setPreset(null);
           setFailure(null);
         });
-        focusPickedAmount();
+        focusWithdrawField("amount", true);
       },
       note: heldCoinNote(rows, held, "No coins yet"),
     };
