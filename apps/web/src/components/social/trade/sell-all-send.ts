@@ -176,7 +176,8 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet", kept: new Map(kept) };
   const sells = trades.map(({ coin_type }) => own(coin_type));
-  const twiceIn = async (bytes: Uint8Array): Promise<InTheWay> => new Map([...await inTheWay(bytes)].filter(([coin]) => sells.includes(coin)));
+  const going = new Set(sells);
+  const twiceIn = async (bytes: Uint8Array): Promise<InTheWay> => new Map([...await inTheWay(bytes)].filter(([coin]) => going.has(coin)));
   const check = async (bytes: Uint8Array) => {
     const twice = await twiceIn(bytes);
     if (twice.size > 0) throw new SellsTwice(twice);
