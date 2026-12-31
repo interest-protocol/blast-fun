@@ -1,4 +1,4 @@
-import type { TradeQuoteSnapshot } from "./trade-quotes.ts";
+import { quoteGaveUp, type TradeQuoteSnapshot } from "./trade-quotes.ts";
 import { isOffered } from "../trades/trade-quote-view.ts";
 import { match } from "ts-pattern";
 import { exactText, groupDigits, unitsAt } from "@blast/core/web/exact-amount.ts";
@@ -118,7 +118,7 @@ export const WAITING = { session: "Restoring your session", balance: "Checking y
 /** The one-press fix for a balance that could not be read. */
 export const BALANCE_FAILED = "Balance didn’t load. Try again";
 /** The one-press fix for a price that is not asked again on its own. */
-export const PRICE_FAILED = "Price didn’t load. Try again";
+export const PRICE_FAILED: TradeBlock = { reason: "Price didn’t load. Try again" };
 
 /** The coin takes no trades: no amount and no wallet changes that. */
 export const NOT_TRADING: TradeBlock = { reason: "This coin isn’t trading right now", tone: "wrong" };
@@ -169,8 +169,10 @@ function quotedCta(
   off: (block?: TradeBlock, label?: string) => TradeTicketCta,
 ): TradeTicketCta {
   const { quote, error, loading } = input.snapshot;
-  if (quote === null) return off(error !== null && !loading ? CANT_TRADE : undefined);
-  if (quote.unavailable_reason !== null) return off(copy.unavailable(quote.unavailable_reason));
+  // Whatever the last price said, nothing asks for the next one but a press.
+  const gaveUp = quoteGaveUp(input.snapshot) ? PRICE_FAILED : undefined;
+  if (quote === null) return off(gaveUp ?? (error !== null && !loading ? CANT_TRADE : undefined));
+  if (quote.unavailable_reason !== null) return off(gaveUp ?? copy.unavailable(quote.unavailable_reason));
   const refused = match(quote.offer_refused)
     .with("insufficient_balance", () => off(copy.insufficient(quote.balance_failure?.reason === "gas")))
     .with("sign_in", () => SIGN_IN)
@@ -181,5 +183,5 @@ function quotedCta(
   if (loading && input.estimate !== true) return off(undefined, copy.quotedLabel);
   // The browser's estimate has no `quote_id`: the press seals it.
   const tradable = (input.estimate === true && quote.quote_id === null) || isOffered(quote, input.nowMs);
-  return tradable ? { label: copy.quotedLabel, enabled: true, action: "trade", busy: false } : off(undefined, copy.quotedLabel);
+  return tradable ? { label: copy.quotedLabel, enabled: true, action: "trade", busy: false } : off(gaveUp, copy.quotedLabel);
 }

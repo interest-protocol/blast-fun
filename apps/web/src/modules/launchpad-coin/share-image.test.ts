@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
 import { coinShareLogo, coinShareSvg, renderCoinShareImage, type CoinUnfurl } from "./share-image.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { rateFromPrices } from "./share-rate.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -81,7 +82,7 @@ test("the quote rate is the fresh first-party price; no entry is no rate, a stal
   });
   const fresh = rateFromPrices(body({}), type, now);
   if (!fresh.known) assert.fail("a schema change in prices.ts broke this fixture: update it");
-  assert.deepEqual(fresh, { rate: "3.5", known: true });
+  assert.deepEqual(fresh, { rate: "3.5", known: true, until: now - 1_000 + PORTFOLIO_PRICE_MAX_AGE_MS }, "fresh by the price's own time");
   assert.deepEqual(rateFromPrices(body(null), type, now), { rate: null, known: true });
   assert.deepEqual(rateFromPrices(body({ price_usd: null }), type, now), { rate: null, known: true });
   assert.deepEqual(rateFromPrices(body({ price_as_of_ms: now - 600_000 }), type, now), { rate: null, known: false });

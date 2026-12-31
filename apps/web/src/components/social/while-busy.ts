@@ -1,4 +1,4 @@
-import { documentVersion } from "#web/lib/browser-session.ts";
+import { documentVersion, sessionChanged } from "#web/lib/browser-session.ts";
 
 /** Waits before asking again when Blast had no free place, before their jitter. The server has already kept the call in line by then. */
 const BUSY_WAITS_MS = [1_000, 2_000] as const;
@@ -43,7 +43,7 @@ export async function whileBusy<Result extends Answer>(
     if (busy) options.onBusy?.(waitMs);
     await pause(waitMs, options.signal);
     // Someone who signed out or switched accounts meanwhile must not have it done by the other account.
-    if (options.signal?.aborted || documentVersion() !== session) break;
+    if (options.signal?.aborted || documentVersion() !== session || sessionChanged()) break;
     options.onRepeat?.();
     answer = await call();
   }

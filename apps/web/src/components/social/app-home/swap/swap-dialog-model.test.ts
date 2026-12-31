@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
-import { CANT_TRADE } from "../../trade/trade-ticket.ts";
+import { PRICE_FAILED } from "../../trade/trade-ticket.ts";
 import { openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
@@ -221,7 +221,7 @@ test("the button: select, enter, not enough, busy, done", () => {
   const retryBalance = () => undefined;
   assert.deepEqual(actionView(buy, { ...unread, retryBalance }).action.block, { reason: "Balance didn’t load. Try again", fix: retryBalance });
   const retryPrice = () => undefined;
-  const unpriced = { ...idle, quoteError: "Couldn’t get a price. Try again.", cta: { ...idle.cta, enabled: false, block: CANT_TRADE } };
+  const unpriced = { ...idle, quoteError: "Couldn’t get a price. Try again.", cta: { ...idle.cta, enabled: false, block: PRICE_FAILED } };
   assert.deepEqual(actionView(buy, { ...unpriced, retryPrice }).action.block, { reason: "Price didn’t load. Try again", fix: retryPrice });
   assert.equal(off(undefined, "Couldn’t get a price. Try again.").block?.reason, "Can’t trade right now", "the line has the details");
   const rereading = actionView(buy, { ...idle, quoteError: "Not enough USDC.", inBalancePending: true, cta: { ...idle.cta, enabled: false } });

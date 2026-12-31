@@ -14,7 +14,7 @@ import { backendSharedPageRead } from "#web/modules/partner-api/v1/relay.ts";
  * no fresh entry for it (the image then states values in the quote coin, as the coin page does). `known` is false
  * when the read itself failed, so the caller does not store an image that left out a figure it could have had.
  */
-export type ShareRate = Readonly<{ rate: string | null; known: boolean }>;
+export type ShareRate = Readonly<{ rate: string | null; known: boolean; /** When a rate stops being fresh, by the price's own time. */ until?: number }>;
 
 const RATE_TTL_MS = 60_000;
 // An unknown rate (failed read, stale price) is retried after this, not on every render.
@@ -30,7 +30,8 @@ export async function shareQuoteRate(quoteType: string | null, now = Date.now): 
   const type = quotePriceType(quoteType);
   return rates.get(type) ?? flights.run(type, async () => {
     const rate = await readRate(type, now).catch((): ShareRate => ({ rate: null, known: false }));
-    rates.set(type, rate, rate.known ? undefined : { ttl: UNKNOWN_TTL_MS });
+    const ttl = rate.until === undefined ? RATE_TTL_MS : Math.min(RATE_TTL_MS, Math.max(1, rate.until - now()));
+    rates.set(type, rate, { ttl: rate.known ? ttl : UNKNOWN_TTL_MS });
     return rate;
   }).promise;
 }
@@ -50,6 +51,6 @@ export function rateFromPrices(body: unknown, type: string, now: number): ShareR
   const price = entry.price_usd && Number(entry.price_usd) > 0 ? entry.price_usd : null;
   if (!price) return { rate: null, known: true };
   // A stale price is no rate on the coin page either; a later render may find a fresh one.
-  const fresh = entry.price_as_of_ms !== undefined && now - entry.price_as_of_ms < PORTFOLIO_PRICE_MAX_AGE_MS;
-  return fresh ? { rate: price, known: true } : { rate: null, known: false };
+  const until = (entry.price_as_of_ms ?? 0) + PORTFOLIO_PRICE_MAX_AGE_MS;
+  return now < until ? { rate: price, known: true, until } : { rate: null, known: false };
 }

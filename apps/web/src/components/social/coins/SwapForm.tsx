@@ -43,8 +43,8 @@ import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
-import { quoteGaveUp, TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, BALANCE_FAILED, CANT_TRADE, PRICE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
+import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
+import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, tradeSide, typedAmount, BALANCE_FAILED, PRICE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
@@ -684,7 +684,7 @@ export function useSwapFormControls({
   };
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
-  const retryPrice = priceRetry(snapshot, cta, estimate.refresh);
+  const retryPrice = cta.block === PRICE_FAILED ? () => estimate.refresh({ cancel: true }) : null;
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
   const rows: QuoteRows = {
     facts, priceChanged: review?.priceChanged,
@@ -922,15 +922,10 @@ function UsdFigure({ text }: Readonly<{ text: string }>) {
   return text === NO_VALUE ? <span aria-hidden>{"\u00a0"}</span> : text;
 }
 
-/** Asks for the price again once nothing else will, where the button has nothing to ask for first: an amount, a wallet, a balance. */
-function priceRetry(snapshot: TradeQuoteSnapshot, cta: ReturnType<typeof swapCta>, refresh: (options: Readonly<{ cancel: boolean }>) => void): (() => void) | null {
-  return cta.block === CANT_TRADE && quoteGaveUp(snapshot) ? () => refresh({ cancel: true }) : null;
-}
-
 /** What the button says while the trade is off, and where a press then leads: a failed balance or price read is asked again. */
 function swapBlock({ cta, retryBalance, retryPrice, inputRef, scope, onPick }: SwapControls): ActionBlock | undefined {
   if (retryBalance) return { reason: BALANCE_FAILED, fix: retryBalance };
-  if (retryPrice) return { reason: PRICE_FAILED, fix: retryPrice };
+  if (retryPrice) return { ...PRICE_FAILED, fix: retryPrice };
   if (!cta.block) return undefined;
   const { reason, tone, field } = cta.block;
   const pickOut = () => {

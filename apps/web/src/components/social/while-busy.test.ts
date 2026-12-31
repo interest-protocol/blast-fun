@@ -80,6 +80,16 @@ test("an action is never repeated by another account", async (t) => {
   assert.equal(call.count, 1);
 });
 
+test("an action is never repeated once another tab has changed the account", async (t) => {
+  const page = { cookie: "blast_session_version=one" };
+  t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+  const call = answers(BUSY);
+  const { result } = await skippingWaits(t, () => whileBusy(call, { onBusy: () => { page.cookie = "blast_session_version=two"; } }));
+  assert.equal(result, BUSY);
+  assert.equal(call.count, 1);
+});
+
 test("an action is sent again with the same body, and a read is left to its own retry", async (t) => {
   const sent: string[] = [];
   const api = {
