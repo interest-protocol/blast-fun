@@ -1,6 +1,6 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade, lateOpenTrade, openTradeSize, type Bounds, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
+import { dropOpenTrade, keepOpenTrade, lateOpenTrade, openTradeGrowth, type Bounds, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
 import { browserHasRoom, browserLists } from "#web/lib/browser-storage.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
@@ -75,23 +75,26 @@ function formRecords(wallet: string, sent: SentTrade) {
   return placesOf(wallet, sent).map(({ place, side }) => ({ place, trade: { digest, side, sponsored, ...proof, tapped: true } }));
 }
 
+const withSentTrade = (wallet: string, sent: SentTrade) => [...sentTrades(wallet).filter(({ digest }) => digest !== sent.digest), sent];
+
 /**
  * Whether the browser has room for all that `saveSentTrade` writes. With less, a sale of several coins could be known
  * after a reload for some of them only.
  */
 export const roomForSentTrade = (wallet: string, sent: SentTrade): boolean => browserHasRoom(
-  formRecords(wallet, sent).reduce((sum, { place, trade }) => sum + openTradeSize(place, trade, sent.sentAt), (prefix + wallet + JSON.stringify([sent])).length),
+  formRecords(wallet, sent).reduce((sum, { place, trade }) => sum + openTradeGrowth(place, trade, sent.sentAt), kept.growth(prefix + wallet, withSentTrade(wallet, sent))),
 );
 
-/** Written before it is sent. */
-export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): void {
+/** Written before it is sent. False when the browser did not take all of it, so a reload could forget the trade, or some of its coins. */
+export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): boolean {
   const { digest, sentAt } = sent;
   if (press) pressed.set(press, digest);
   followed.add(digest);
   // The coins' forms first, for a storage that is nearly full.
-  for (const { place, trade } of formRecords(wallet, sent)) keepOpenTrade(place, trade, sentAt);
-  kept.write(prefix + wallet, [...sentTrades(wallet).filter((one) => one.digest !== digest), sent]);
+  const written = formRecords(wallet, sent).map(({ place, trade }) => keepOpenTrade(place, trade, sentAt));
+  written.push(kept.write(prefix + wallet, withSentTrade(wallet, sent)));
   if (press && left.has(press)) lateOpenTrade(digest);
+  return !written.includes(false);
 }
 
 /** Its end is known, or never will be: nobody has to look for it any more, the pages of its coins included. */

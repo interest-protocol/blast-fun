@@ -186,6 +186,7 @@ const quoteOf = ({ trade }: BatchAsk) => trade.kind === "sale" ? trade.coin_type
 export function browserStorage(t: TestContext, left: Record<string, string> = {}, full: (key: string, value: string) => boolean = () => false) {
   const kept: Record<string, string> = { ...left };
   Object.defineProperties(kept, {
+    length: { get: () => Object.keys(kept).length },
     getItem: { value: (key: string) => kept[key] ?? null },
     setItem: { value: (key: string, value: string) => { if (full(key, value)) throw new Error("QuotaExceededError"); kept[key] = value; } },
     removeItem: { value: (key: string) => { delete kept[key]; } },

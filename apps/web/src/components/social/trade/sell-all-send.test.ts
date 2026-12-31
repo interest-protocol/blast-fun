@@ -299,7 +299,7 @@ test("a browser without room for every coin's record sells no several at once, s
   world.outcome = () => null;
   room = 1_350;
   const full = await press(curves);
-  assert.deepEqual(full.stopped, { kind: "failed", message: "Your browser’s storage is full, so a reload could forget part of this sale. Nothing was sent. Sell the coins one at a time. Code: storage_full." });
+  assert.deepEqual(full.stopped, { kind: "failed", message: "Your browser’s storage is full, so a reload could forget part of this trade. Nothing was sent. Trade the coins one at a time. Code: storage_full." });
   assert.deepEqual([world.signed, world.sent, kept], [[], [], {}], "the wallet is not asked, and nothing stays behind");
 
   // The room can go while the wallet asks.
@@ -323,6 +323,16 @@ test("a browser without room for every coin's record sells no several at once, s
   assert.equal(Object.keys(kept).length, 7);
   assert.deepEqual([await all(sizeOf()), await all(sizeOf() - 1)], ["unsettled", "failed"]);
   assert.deepEqual([sentTrades(address), kept], [[], {}]);
+});
+
+test("a browser that blocks its storage still sells several coins at once", async (t) => {
+  const refuses = browserStorage(t, {}, () => true);
+  const blocked = { get localStorage(): Storage { throw new Error("SecurityError"); } };
+  for (const [from, page] of [["0xeb", { localStorage: refuses }], ["0xec", blocked]] as const) {
+    globalThis.window = page as never;
+    const { sell } = seller(from);
+    assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
+  }
 });
 
 test("a buy of the same coin that Sui does not show yet holds up no sale", async () => {

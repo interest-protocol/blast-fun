@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { leaveOpenTrade, leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
 
 import { browserStorage } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
-import { adoptSentTrades, anySentTrade, clearSentTrade, saveSentTrade, sentTrades, type SentTrade } from "./sent-trades.ts";
+import { adoptSentTrades, anySentTrade, clearSentTrade, roomForSentTrade, saveSentTrade, sentTrades, type SentTrade } from "./sent-trades.ts";
 
 const DAY = 24 * 60 * 60_000;
 const digest = (letter: string) => letter.repeat(43);
@@ -93,6 +93,24 @@ test("a nearly full storage keeps every sent trade that live would keep", async 
   saveSentTrade(wallet, second);
   assert.deepEqual([await reloaded(wallet, first), await reloaded(wallet, second)], [[first.digest], [second.digest]]);
   assert.deepEqual({ ...storage.kept }, live);
+});
+
+// Astra, 2026-12-31: a key that was there already was counted twice, so a sale that fitted was refused.
+test("the room several coins need counts what is written over, to the character", (t) => {
+  const wallet = `0x${"7b".repeat(32)}`;
+  const storage = smallStorage(t);
+  const [bought, both] = [buyOf("M", "a5"), { ...buyOf("N", "a5"), coins: ["a5", "a6"].flatMap((coin) => buyOf("N", coin).coins) }];
+  saveSentTrade(wallet, bought);
+  const before = { ...storage.kept };
+  assert.equal(saveSentTrade(wallet, both), true);
+  const needed = storage.size();
+  clearSentTrade(wallet, both);
+  assert.deepEqual({ ...storage.kept }, before);
+  for (const [room, fits] of [[needed, true], [needed - 1, false]] as const) {
+    storage.room = room;
+    assert.equal(roomForSentTrade(wallet, both), fits);
+    assert.deepEqual({ ...storage.kept }, before, "asking changes nothing");
+  }
 });
 
 // Astra, 2026-12-31: this page's larger record took the room of a buy an older tab sent, and four days on by a wrong clock, making room erased another wallet's sale.

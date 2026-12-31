@@ -9,13 +9,14 @@ import { callSocialApi, exactSocialResponse } from "#web/components/social/socia
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
+import { browserKeepsNothing } from "#web/lib/browser-storage.ts";
 import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 
 import { accountSwitchPending } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
 import { TRADE_BYTES_CHANGED, TRADE_BYTES_UNEXPECTED, TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import { LOOK_MS, boundsOf, neverRuns, sentTradeCheck } from "./sent-trade-check.ts";
-import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
+import { clearSentTrade, roomForSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
 import { inTime, STEP_MS } from "./trade-turns.ts";
@@ -192,11 +193,27 @@ export function sentBatch(bytes: Uint8Array, { payer }: BatchTransaction, coins:
   return { digest: TransactionDataBuilder.getDigestFromBytes(bytes), sentAt: Date.now(), sponsored: payer === "blast", coins, ...by, ...boundsOf(bytes) };
 }
 
+const noRoom = () => stopped("Your browser’s storage is full, so a reload could forget part of this trade. Nothing was sent. Trade the coins one at a time.", "storage_full");
+/**
+ * After a reload only the browser's records keep a trade from going out twice, so several coins go together only once
+ * it has every record. One coin always goes, and so does everything in a browser that keeps nothing: without that,
+ * nobody could trade there.
+ */
+const needsRecords = ({ coins }: SentTrade) => coins.length > 1 && !browserKeepsNothing();
+/** Before the trader is asked for anything: whether the records will fit. */
+export function checkRoom(wallet: string, sent: SentTrade): void {
+  if (needsRecords(sent) && !roomForSentTrade(wallet, sent)) throw noRoom();
+}
+
 /** Sends a signed batch and waits for Sui, for as long as the wallet's next trades can wait. */
 export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wallet: string, coins: SentTrade["coins"], by: Pick<SentTrade, "sellAll"> = {}): Promise<BatchEnd> {
   const { bytes, digest, signature, transaction } = batch;
   const sent = sentBatch(bytes, transaction, coins, by);
-  saveSentTrade(wallet, sent);
+  // The room can go while the wallet asks.
+  if (!saveSentTrade(wallet, sent) && needsRecords(sent)) {
+    clearSentTrade(wallet, sent);
+    throw noRoom();
+  }
   const client = deps.client();
   const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
   // One that nobody answers may be on Sui.

@@ -589,7 +589,7 @@ test("a coin whose last buy may still land leaves the others of its click in pea
   await pass(2_000);
   assert.deepEqual([kinds(ends), symbols(world.requests), world.sent.length], [[["failed"], ["ok"]], [["NOVA"]], 1]);
   browserStorage(t);
-  world.sign = async () => another();
+  world.sign = async () => void another();
   press("MOON");
   press("SOL");
   await pass(2_000);

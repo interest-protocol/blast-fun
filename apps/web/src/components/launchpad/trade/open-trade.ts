@@ -68,17 +68,18 @@ const openTradeOf = ({ sponsored, ...sent }: NewOpenTrade, atMs: number): OpenTr
 /**
  * Written before the trade is sent, so a reload or another tab knows of it. Kept small, because every open trade shares
  * one storage with older tabs: of `objects` only the last, the coin that pays the gas. The wallet's next transaction uses
- * that one up, and one is proof enough.
+ * that one up, and one is proof enough. False when the browser did not take it, so only this page knows of it.
  */
-export function keepOpenTrade(place: Place, sent: NewOpenTrade, atMs = Date.now()): void {
+export function keepOpenTrade(place: Place, sent: NewOpenTrade, atMs = Date.now()): boolean {
   attended.add(sent.digest);
   onTime.add(sent.digest);
-  const others = openTrades(place).filter(({ digest }) => digest !== sent.digest);
-  kept.write(keyOf(place), [...others, openTradeOf(sent, atMs)]);
+  const written = kept.write(keyOf(place), withOpenTrade(place, sent, atMs));
   changed();
+  return written;
 }
-/** The characters `keepOpenTrade` writes at most. */
-export const openTradeSize = (place: Place, sent: NewOpenTrade, atMs: number): number => keyOf(place).length + JSON.stringify([openTradeOf(sent, atMs)]).length;
+const withOpenTrade = (place: Place, sent: NewOpenTrade, atMs: number) => [...openTrades(place).filter(({ digest }) => digest !== sent.digest), openTradeOf(sent, atMs)];
+/** How many more characters the browser holds after `keepOpenTrade`, at most. */
+export const openTradeGrowth = (place: Place, sent: NewOpenTrade, atMs: number): number => kept.growth(keyOf(place), withOpenTrade(place, sent, atMs));
 
 /** Its form still waits, and longer than a trade takes: the coin's other forms hear of it. */
 export function lateOpenTrade(digest: string): void {

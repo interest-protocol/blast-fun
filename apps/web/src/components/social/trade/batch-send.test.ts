@@ -5,7 +5,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 
-import { BATCH_COIN, batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { BATCH_COIN, batchAsk, batchBytes, batchWorld, browserStorage, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk } from "./batch-send.ts";
 import { sentTradeCheck } from "./sent-trade-check.ts";
@@ -199,6 +199,18 @@ test("a round the sponsor turned away was never sent, so it may be tried again",
   const world = worldOf();
   world.execute = () => Response.json({ error: { code: "reservation_expired", message: "no" } }, { status: 409 });
   assert.equal(await why(sendBatch(world.deps, await signed(world), WALLET, COINS)), "unused");
+});
+
+test("several coins go only once the browser has all their records, and one coin always goes", async (t) => {
+  let full = false;
+  const kept = browserStorage(t, { "blast:theme": "dark" }, () => full);
+  const world = worldOf();
+  const batch = await signed(world);
+  full = true;
+  const stopped = await stop(sendBatch(world.deps, batch, WALLET, COINS));
+  assert.match(stopped.message, /storage is full.*Nothing was sent\. Trade the coins one at a time\. Code: storage_full\./);
+  assert.deepEqual([stopped.why, world.sent, { ...kept }], ["failed", [], { "blast:theme": "dark" }], "it is not tried again by itself");
+  assert.equal((await sendBatch(world.deps, batch, WALLET, COINS.slice(0, 1))).status, "landed");
 });
 
 test("a lost answer is no proof: the round stays open until Sui shows it", async (t) => {
