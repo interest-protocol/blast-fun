@@ -20,6 +20,7 @@ import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { coinMarketQuery } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { dayOpenServes, OPENS_SERVE_MS, useServingClock } from "#web/components/social/prices/day-open.ts";
+import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
 import type { DayMove } from "#web/components/social/prices/day-move.ts";
 import { liveUsdPrice, TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
@@ -536,13 +537,14 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   // The chart's own pool, so the tab's stream does not widen; a pool the stream cannot key is never joined.
   const streamed = poolKey !== null;
   const live = useLiveCoin({ coin: sale.sale_token, pools: streamed ? [poolKey] : [], expected: null, enabled: useLiveScreen() && streamed });
-  const coin =
+  const answered =
     query.data?.coins.find(
       (item) =>
         item.presale_id === sale.presale_id &&
         item.coin_type === sale.sale_token &&
         item.lifecycle === "migrated",
     ) ?? null;
+  const coin = useCurrentDexDay(answered);
   const statsRetry = statsRetrying(query.data, answeredAt(query), openedAt);
   return { query, marketQuery, marketReading: firstRead(marketQuery), market, live, coin, statsRetry, stats: statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null) };
 }

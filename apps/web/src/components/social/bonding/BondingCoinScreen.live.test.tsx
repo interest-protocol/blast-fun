@@ -1044,7 +1044,7 @@ for (const [kind, poolKey] of [["live", CURVE_POOL_KEY], ["migrated", VENUE_POOL
   await aged(250);
   await waitFor(() => !/\d%/.test(tile() ?? ""), "no day after four minutes", 5_000);
   // A read of the tiles' own that is newer than Home's leads, once the header has none.
-  await act(async () => void client.setQueryData<OpensRead>(opensKey, (read) => read && { ...read, asOf: { ...read.asOf!, checkpoint: 102 } }));
+  await act(async () => void homeRead(99));
   await aged(150);
   await waitFor(() => tile() === "1D−50%", "the newer read's day", 5_000);
   // Nor does a price that cannot be told in dollars, as its quote's rate is missing, make Home's move newer than that read.
@@ -1058,7 +1058,7 @@ for (const [kind, poolKey] of [["live", CURVE_POOL_KEY], ["migrated", VENUE_POOL
   assert.equal(tile(), "1D−50%");
   await act(async () => publishChartPrice(poolKey, null));
   // Home's price can be read after its page: then it is newer than one read in between.
-  await act(async () => void homeRead(101, { live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: null, price_checkpoint: 103 } }));
+  await act(async () => void homeRead(99, { live_inputs: { total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: null, price_checkpoint: 101 } }));
   await aged(150);
   await waitFor(() => !header() && tile() === "1D+50%", "Home's newer price", 5_000);
   // Home's move of a coin with a price for five hours is no day's, in time or after.

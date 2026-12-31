@@ -101,22 +101,38 @@ export function frameLeadsMove(page: unknown, coin: HomeCoin, checkpoint: number
   return checkpoint > (valuesPageCheckpoint(page, coin) ?? -1) && checkpoint >= kept;
 }
 
-type DatedRead = Readonly<{ as_of: Readonly<{ checkpoint: number; timestamp_ms: number; lag_ms: number }>; clock_ms: number }>;
+type CoinsPage = Readonly<{ coins: readonly HomeCoin[] }>;
+const DAY_MS = 86_400_000;
 
-/** `next`, or the read already here when `next` is of an earlier checkpoint. That one stays as old as it is, although the query now counts it as just answered. */
-export function newestRead<Read extends DatedRead>(old: unknown, next: Read): Read {
-  const held = old as Read | undefined;
-  const newest = newestAnswer(held, next, (read) => read.as_of.checkpoint)!;
-  return newest === next ? next : { ...newest, as_of: { ...newest.as_of, lag_ms: Math.max(newest.as_of.lag_ms, next.clock_ms - newest.as_of.timestamp_ms) } };
+type DexDay = Pick<HomeCoin, "dex_volume" | "dex_swaps">;
+
+/** The day of DEX trades of an earlier answer, on a coin whose newest answer has none. It is for the block that says its time, never for a figure of today. */
+export type HeldDexDay = Readonly<{ heldDexDay?: DexDay }>;
+
+/** The last count of `coin`'s day of DEX trades, for a reader that shows its time. */
+export const lastDexCount = (coin: (HomeCoin & HeldDexDay) | null) => coin?.dex_swaps ?? coin?.heldDexDay?.dex_swaps;
+
+/** A coin's day of DEX trades is one thing: its volume, count, sides and cutoff come from one count on the server. Without a cutoff it has no time. */
+const ownDexDay = (coin: HomeCoin): DexDay | null => coin.dex_swaps ? { dex_volume: coin.dex_volume, dex_swaps: coin.dex_swaps } : null;
+
+/** `coin` without its day of DEX trades once that is a day old: it then has no trade in common with now, so it is no volume and proves no quiet day. */
+export function currentDexDay<Coin extends DexDay>(coin: Coin, nowMs: number | null): Coin {
+  if (!coin.dex_swaps || nowMs === null || nowMs - coin.dex_swaps.to_ms < DAY_MS) return coin;
+  return { ...coin, dex_volume: undefined, dex_swaps: undefined };
 }
 
-/** The coin page's read by that rule. A coin's day of DEX trades has its own checkpoint, which can go back while the page's does not, and a page can come without it. */
-export function newestCoinPage<Page extends DatedRead & Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: Page): Page {
-  const page = newestRead(old, next);
-  const dayIn = (read: Page | undefined, coin: HomeCoin) => read?.coins.find((one) => homeCoinKey(one) === homeCoinKey(coin))?.dex_swaps;
-  return { ...page, coins: page.coins.map((coin) => {
-    const day = newestAnswer(dayIn(old as Page | undefined, coin), dayIn(next, coin), (count) => count.market_checkpoint);
-    return day ? { ...coin, dex_swaps: day } : coin;
+/**
+ * The coin page takes each new answer whole. Only the day of DEX trades can go back between two answers: the one here
+ * stays, whole, while the next is counted to an earlier time. An answer without that day says nothing of today, so the
+ * header and the Checks have none, and the one here is only held for the block that says its time (`heldDexDay`).
+ */
+export function keepDexDay<Page extends CoinsPage>(old: unknown, next: Page): Page {
+  const before = new Map((old as Page | undefined)?.coins.map((coin: HomeCoin & HeldDexDay) => [homeCoinKey(coin), ownDexDay(coin) ?? coin.heldDexDay]));
+  return { ...next, coins: next.coins.map((coin) => {
+    const [held, own] = [before.get(homeCoinKey(coin)), ownDexDay(coin)];
+    if (!held || newestAnswer(held, own, (day) => day.dex_swaps!.to_ms) !== held) return coin;
+    if (currentDexDay(held, sourceTime(next, coin)?.clock_ms ?? null) !== held) return coin;
+    return own ? { ...coin, ...held } : { ...coin, heldDexDay: held };
   }) };
 }
 
