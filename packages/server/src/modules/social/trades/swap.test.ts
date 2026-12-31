@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import type { QueryResult, QueryResultRow } from "pg";
 
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -10,7 +11,7 @@ import { listedType } from "../../../../../core/test/fixtures/modules/social/lis
 import { COIN_METADATA_SQL } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
 import { SALE_B, SUI } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { filledOut, fullnodeTradeLookup, tradeBody, tradeLogEntry, type TradeRow } from "@blast/server/modules/social/trades/swap.ts";
+import { filledOut, fullnodeTradeLookup, tradeBody, tradeLogEntry, type ExecutedTrade, type TradeRow } from "@blast/server/modules/social/trades/swap.ts";
 
 /**
  * Social feed R3-31: the swap path's pure parts — what filled, the trade's
@@ -18,7 +19,6 @@ import { filledOut, fullnodeTradeLookup, tradeBody, tradeLogEntry, type TradeRow
  * server's trade code holds no key and signs nothing (AC-7).
  */
 
-type NodeClient = Pick<SuiGrpcClient, "core" | "ledgerService">;
 const SENDER = "0x0000000000000000000000000000000000000000000000000000000000000e3b";
 
 const row: TradeRow = {
@@ -71,7 +71,7 @@ test("a wallet-paid SUI fill excludes storage rebates from its bought amount", a
       timestampMs: 1792400000000,
       checkpoint: "326274009",
     },
-  }) } } as unknown as NodeClient;
+  }) } } as unknown as SuiGrpcClient;
   const executed = await fullnodeTradeLookup(() => client).executed(row.digest!);
   assert.ok(executed);
   assert.equal(executed.gasMist, -100n);
@@ -85,41 +85,98 @@ test("an answer about another transaction, or one with no checkpoint, settles no
     Transaction: {
       transaction: { sender: SENDER },
       effects: { transactionDigest, status: { success: true, error: null }, gasUsed: { computationCost: "1", storageCost: "1", storageRebate: "1" } },
-      balanceChanges: [], timestampMs: 1792400000000, checkpoint,
+      balanceChanges: [{ coinType: SALE_B, address: SENDER, amount: "1" }], timestampMs: 1792400000000, checkpoint,
     },
-  }) } }) as unknown as NodeClient;
-  const read = (client: NodeClient) => fullnodeTradeLookup(() => client).executed(row.digest!);
+  }) } }) as unknown as SuiGrpcClient;
+  const read = (client: SuiGrpcClient) => fullnodeTradeLookup(() => client).executed(row.digest!);
   await assert.rejects(read(answer("8f7kPL6Fz4hZxVV1r7dE3nZbQnVtqcWMYrRz5p5uC2Ah", "326274009")), /did not answer about this transaction/);
   await assert.rejects(read(answer(row.digest!, null)), /did not answer about this transaction/);
   assert.equal((await read(answer(row.digest!, "326274009")))?.success, true);
 });
 
 test("a trade that went through but comes without its balance changes settles nothing", async () => {
-  const client = { core: { getTransaction: async () => ({
-    Transaction: {
-      transaction: { sender: SENDER },
-      effects: { transactionDigest: row.digest, status: { success: true, error: null }, gasUsed: { computationCost: "1", storageCost: "1", storageRebate: "1" } },
-      timestampMs: 1792400000000, checkpoint: "326274009",
-    },
-  }) } } as unknown as NodeClient;
-  await assert.rejects(fullnodeTradeLookup(() => client).executed(row.digest!), /left out the balance changes/);
+  // The SDK answers an empty list when the node left them out.
+  for (const balanceChanges of [undefined, []]) {
+    const client = { core: { getTransaction: async () => ({
+      Transaction: {
+        transaction: { sender: SENDER },
+        effects: { transactionDigest: row.digest, status: { success: true, error: null }, gasUsed: { computationCost: "1", storageCost: "1", storageRebate: "1" } },
+        balanceChanges, timestampMs: 1792400000000, checkpoint: "326274009",
+      },
+    }) } } as unknown as SuiGrpcClient;
+    await assert.rejects(fullnodeTradeLookup(() => client).executed(row.digest!), /left out the balance changes/);
+  }
 });
 
-test("the node says from when to when it holds transactions, or nothing", async () => {
-  const node = (info: object, first?: bigint) => ({ ledgerService: {
-    getServiceInfo: async () => ({ response: info }),
-    getCheckpoint: async ({ checkpointId }: { checkpointId: { sequenceNumber: bigint } }) => {
-      assert.equal(checkpointId.sequenceNumber, 7n);
-      return { response: { checkpoint: { summary: { timestamp: first === undefined ? undefined : { seconds: first, nanos: 0 } } } } };
-    },
-  } }) as unknown as NodeClient;
-  const holds = (client: NodeClient) => fullnodeTradeLookup(() => client).holds();
-  const timestamp = { seconds: 200n, nanos: 5 };
-  assert.deepEqual(await holds(node({ timestamp, lowestAvailableCheckpoint: 7n }, 100n)), { fromMs: 100_000, toMs: 200_000 });
-  await assert.rejects(holds(node({ timestamp }, 100n)), /what it holds/);
-  await assert.rejects(holds(node({ lowestAvailableCheckpoint: 7n }, 100n)), /what it holds/);
-  await assert.rejects(holds(node({ timestamp, lowestAvailableCheckpoint: 7n })), /what it holds/);
+test("the network fee is never taken for the payout of a sale", () => {
+  const sale = { ...row, in_coin: SALE_B, out_coin: SUI, fee_payer: "wallet" as const };
+  const filled = (balanceChanges: ExecutedTrade["balanceChanges"]) => filledOut({ success: true, sender: SENDER, balanceChanges, gasMist: 1_500_000n, abort: null }, sale);
+  const sold = { coinType: SALE_B, address: SENDER, amount: "-100" };
+  assert.equal(filled([]), 0n);
+  assert.equal(filled([{ ...sold, address: `0x${"b".repeat(64)}` }]), 0n, "another wallet's changes say nothing");
+  assert.equal(filled([sold]), 1_500_000n, "what was sold is shown, so the payout was exactly the fee");
+  assert.equal(filled([sold, { coinType: SUI, address: SENDER, amount: "-500000" }]), 1_000_000n);
 });
+
+const EPOCH = 1_332n;
+const CHAIN = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+const COIN = { objectId: `0x${"c".repeat(64)}`, version: "5", digest: CHAIN };
+
+/** A trade's signed bytes: on Blast's gas they hold for this epoch and the next, on the wallet's own coin for ever. */
+async function signedBytes(payer: "blast" | "wallet"): Promise<Readonly<{ digest: string; bytes: Uint8Array }>> {
+  const tx = new Transaction();
+  tx.setSender(SENDER);
+  tx.setGasOwner(payer === "blast" ? `0x${"5".repeat(64)}` : SENDER);
+  tx.setGasPrice(1_000);
+  tx.setGasBudget(5_000_000);
+  tx.setGasPayment(payer === "blast" ? [] : [COIN]);
+  tx.setExpiration(payer === "wallet" ? { None: true } : { ValidDuring: { minEpoch: `${EPOCH}`, maxEpoch: `${EPOCH + 1n}`, minTimestamp: null, maxTimestamp: null, chain: CHAIN, nonce: 7 } });
+  const bytes = await tx.build();
+  return { bytes, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
+}
+
+type Knows = Readonly<{ epoch?: bigint; /** The oldest checkpoint it holds; the trade's first epoch starts at 200. */ from?: bigint; /** What used the wallet's gas coin at the signed version. */ usedBy?: string }>;
+
+/** A node that does not know the trade. */
+function nodeWithout(trade: string, { epoch = EPOCH, from = 100n, usedBy }: Knows): SuiGrpcClient {
+  return {
+    ledgerService: {
+      batchGetTransactions: ({ digests }: { digests: string[] }) => {
+        assert.deepEqual(digests, [trade]);
+        return {
+          headers: Promise.resolve({ "x-sui-chain-id": CHAIN, "x-sui-epoch": `${epoch}`, "x-sui-lowest-available-checkpoint": `${from}` }),
+          response: Promise.resolve({ transactions: [{ result: { oneofKind: "error", error: { code: 5 } } }] }),
+        };
+      },
+      getEpoch: async (asked: { epoch: bigint }) => ({ response: { epoch: { epoch: asked.epoch, firstCheckpoint: 200n } } }),
+      getServiceInfo: async () => ({ response: { epoch, lowestAvailableCheckpoint: from } }),
+    },
+    core: {
+      getObjects: async () => ({ objects: [{ ...COIN, version: usedBy ? "6" : "5" }] }),
+      listTransactions: async () => ({
+        transactions: usedBy ? [{ $kind: "Transaction", Transaction: { digest: usedBy, effects: { changedObjects: [{ objectId: COIN.objectId, inputState: "Exists", inputVersion: "5", inputDigest: COIN.digest }] } } }] : [],
+        hasNextPage: false, endCursor: null,
+      }),
+    },
+  } as unknown as SuiGrpcClient;
+}
+
+for (const [what, payer, knows, proven] of [
+  ["on Blast's gas, in its second and last epoch", "blast", { epoch: EPOCH + 1n }, false],
+  ["on Blast's gas, right after it", "blast", { epoch: EPOCH + 2n }, false],
+  ["on Blast's gas, a full epoch after it", "blast", { epoch: EPOCH + 3n }, true],
+  ["on Blast's gas, and the node dropped the start of its time", "blast", { epoch: EPOCH + 3n, from: 201n }, false],
+  ["on the wallet's coin, which nothing used", "wallet", { epoch: EPOCH + 300n }, false],
+  ["on the wallet's coin, which another transaction used", "wallet", { usedBy: "another" }, true],
+  ["on the wallet's coin, which the trade itself used", "wallet", { usedBy: "itself" }, false],
+] as const satisfies readonly (readonly [string, "blast" | "wallet", Knows, boolean])[]) {
+  test(`a trade Sui does not show, ${what}: ${proven ? "it never runs" : "it may still go through"}`, async () => {
+    const trade = await signedBytes(payer);
+    const usedBy = "usedBy" in knows ? { usedBy: knows.usedBy === "itself" ? trade.digest : "8f7kPL6Fz4hZxVV1r7dE3nZbQnVtqcWMYrRz5p5uC2Ah" } : {};
+    const client = nodeWithout(trade.digest, { ...knows, ...usedBy });
+    assert.equal(await fullnodeTradeLookup(() => client).neverRuns(trade, AbortSignal.timeout(1_000)), proven);
+  });
+}
 
 test("a trade's log row: trade_buy or trade_sell, what it gets as the coin and what it gives as the quote, keyed by the trade", () => {
   assert.deepEqual(tradeLogEntry(row), {

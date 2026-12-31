@@ -143,7 +143,8 @@ type Fixture = Readonly<{
   chain: ReturnType<typeof offlineTradeChain>;
   sponsorCalls: string[];
   executed: Map<string, ExecutedTrade | "lookup_fails">;
-  node: { holds: Readonly<{ fromMs: number; toMs: number }> };
+  /** The chain's proof that a trade can't run any more (`neverRuns`), and the trades it was asked about. */
+  node: { proof: boolean | Error; asked: string[] };
   create(body: Readonly<Record<string, unknown>>, as?: "embedded" | "session"): Promise<Response>;
   settle(tradeId: string, as?: "embedded" | "session"): Promise<Response>;
   setNow(ms: number | null): void;
@@ -215,7 +216,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       },
     };
     const executed = new Map<string, ExecutedTrade | "lookup_fails">();
-    const node = { holds: { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER } };
+    const node: Fixture["node"] = { proof: false, asked: [] };
     const routes = createSocialSwapRoutes({
       kit,
       database: () => autocommitReader(webPool, "social"),
@@ -229,7 +230,12 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
           if (found === "lookup_fails") throw new Error(RAW_CHAIN_ERROR);
           return found ?? null;
         },
-        holds: async () => node.holds,
+        async neverRuns({ digest, bytes }) {
+          assert.equal(TransactionDataBuilder.getDigestFromBytes(bytes), digest, "it is asked about the very bytes that were signed");
+          node.asked.push(digest);
+          if (node.proof instanceof Error) throw node.proof;
+          return node.proof;
+        },
       }),
       blastWallet: async (caller) => (caller.kind === "privy" ? EMBEDDED : caller.address),
       now: () => clock ?? Date.now(),
@@ -539,7 +545,7 @@ test("X and Slush swaps stay sponsored after the old daily limit", { skip }, asy
 });
 
 test("the wallet can explicitly cover a fee when the sponsor is unavailable", { skip }, async () => {
-  await withFixture(async ({ admin, create, settle, setNow }) => {
+  await withFixture(async ({ admin, create, node, settle, setNow }) => {
     const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });
     const body = requestFor(quoteId, quote);
     const prompt = await create(body);
@@ -557,9 +563,10 @@ test("the wallet can explicitly cover a fee when the sponsor is unavailable", { 
     assert.deepEqual([paid.status, paid.network_fee?.payer, paid.reservation_id], ["built", "wallet", null]);
     const data = bcs.TransactionData.parse(fromBase64(paid.transaction_bytes!)).V1!;
     assert.equal(normalizeSuiAddress(data.gasData.owner!), EMBEDDED);
-    // What the wallet pays for itself can still go through until the next epoch ends.
-    for (const [hours, status] of [[47, "built"], [49, "failed"]] as const) {
-      setNow(paid.expires_at_ms! + hours * 60 * 60_000);
+    // What the wallet pays for itself may never expire at all.
+    setNow(paid.expires_at_ms! + 30 * 24 * 60 * 60_000);
+    for (const [proof, status] of [[false, "built"], [true, "failed"]] as const) {
+      node.proof = proof;
       assert.equal((await tradeOf(await settle(paid.trade_id), 200)).status, status);
     }
   }, { sponsorUnavailable: true });
@@ -593,17 +600,21 @@ test("every failure path is a failed trade with a published code, and no raw cha
 
       // A fullnode that cannot answer settles nothing, even past expiry.
       executed.set(pending.digest!, "lookup_fails");
-      const after = (minutes: number) => pending.expires_at_ms! + minutes * 60_000;
-      setNow(after(20));
+      setNow(pending.expires_at_ms! + 10 * 60_000);
       assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
-      // Nor does one that does not know the digest, while the trade can still turn up, or while it does not hold the trade's whole time.
+      assert.deepEqual(node.asked, []);
+      // Nor does one that does not know the digest, however long ago the trade expired: only proof that it never runs does.
       executed.delete(pending.digest!);
-      for (const [minutes, fromMs, toMs] of [[14, 0, after(60)], [20, 0, after(15)], [20, pending.created_at_ms, after(60)]] as const) {
-        setNow(after(minutes));
-        node.holds = { fromMs, toMs };
+      node.proof = true;
+      setNow(pending.expires_at_ms! + 60_000);
+      assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+      assert.deepEqual(node.asked, [], "a trade that can still be on its way costs one look");
+      setNow(pending.expires_at_ms! + 30 * 24 * 60 * 60_000);
+      for (const proof of [false, new Error(RAW_CHAIN_ERROR)]) {
+        node.proof = proof;
         assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
       }
-      node.holds = { fromMs: 0, toMs: after(16) };
+      node.proof = true;
       const lapsed = await tradeOf(await body(await settle(pending.trade_id)), 200);
       assert.deepEqual([lapsed.status, lapsed.failure_code], ["failed", "expired"]);
       setNow(null);

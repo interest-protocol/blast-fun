@@ -1,8 +1,6 @@
 import { TransactionError } from "@mysten/sui/client";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
-import { SOCIAL_TRADE_MAY_LAND_MS } from "@blast/core/modules/social/contracts/trades.ts";
-
 import { browserLists } from "#web/lib/browser-storage.ts";
 import { ANSWER_MS, followTrade, lastMayLand, LOST_ANSWER_MS, type TradeWord } from "#web/components/social/trade/trade-settlement.ts";
 import type { TradeLook, TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
@@ -27,7 +25,13 @@ export type OpenTrade = Readonly<{
  */
 export type Place = Readonly<{ coin: string; address: string }>;
 
-export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs + SOCIAL_TRADE_MAY_LAND_MS[sponsored ? "blast" : "wallet"];
+/**
+ * How long a trade can still go through. Blast's gas is held for two minutes, and Sui can be ten minutes behind; one
+ * the wallet pays for itself stays valid until the next epoch ends.
+ */
+const SPONSORED_MS = 15 * 60_000;
+const OWN_GAS_MS = 48 * 60 * 60_000;
+export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs + (sponsored ? SPONSORED_MS : OWN_GAS_MS);
 
 export type TradeEnd = Exclude<TradeLook, "pending">;
 

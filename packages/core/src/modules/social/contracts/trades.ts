@@ -327,8 +327,8 @@ export const SOCIAL_TRADES_PATH = "/api/social/trades";
  * from the chain by its digest. Account required (the trade's own), bucket
  * `social_transfer`, `private, no-store`. 200 with the trade: `confirmed`
  * with what filled, `failed` with `execution_failed` (it aborted on Sui) or
- * `expired` (it did not run, and no longer can: `SOCIAL_TRADE_MAY_LAND_MS`),
- * or still `built` while nobody can tell (ask again shortly).
+ * `expired` (it did not run, and the chain proves that it never will), or
+ * still `built` while that is not known (ask again shortly).
  */
 export const SOCIAL_TRADE_SETTLE_ROUTE =
   "POST /api/social/trades/{trade_id}/settle";
@@ -336,12 +336,6 @@ export const SOCIAL_TRADE_SETTLE_ROUTE =
 export function socialTradeSettlePath(tradeId: string): string {
   return `/api/social/trades/${encodeURIComponent(tradeId)}/settle`;
 }
-
-/**
- * How long a signed trade that Sui does not show can still go through. Blast's gas is held for two minutes, and Sui can be
- * ten minutes behind; one the wallet pays for itself stays valid until the next epoch ends.
- */
-export const SOCIAL_TRADE_MAY_LAND_MS = { blast: 15 * 60_000, wallet: 48 * 60 * 60_000 } as const;
 
 export const socialTradeRequestSchema = z
   .strictObject({

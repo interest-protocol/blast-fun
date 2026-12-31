@@ -5,12 +5,15 @@ import type { ModuleTransaction } from "@blast/core/modules/database/transaction
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { ExecutedTrade, TradeRow } from "./swap.ts";
 
-/** Actual output received by the sender, with wallet-paid SUI gas added back. */
-export function filledOut(executed: ExecutedTrade, row: Pick<TradeRow, "sender" | "out_coin" | "fee_payer">): bigint {
+/** Actual output received by the sender, with wallet-paid SUI gas added back. Nothing when the answer does not show it. */
+export function filledOut(executed: ExecutedTrade, row: Pick<TradeRow, "sender" | "in_coin" | "out_coin" | "fee_payer">): bigint {
   const sender = normalizeSuiAddress(row.sender);
-  const change = executed.balanceChanges
-    .filter((entry) => normalizeSuiAddress(entry.address) === sender && normalizeStructTag(entry.coinType) === row.out_coin)
+  const changeOf = (coin: string) => executed.balanceChanges
+    .filter((entry) => normalizeSuiAddress(entry.address) === sender && normalizeStructTag(entry.coinType) === coin)
     .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+  const change = changeOf(row.out_coin);
+  // A payout of exactly the fee leaves no change. Without what was sold beside it, the answer is not whole.
+  if (change === 0n && changeOf(row.in_coin) >= 0n) return 0n;
   const filled = row.out_coin === SOCIAL_TRADE_BASE_COINS.sui && row.fee_payer === "wallet" ? change + executed.gasMist : change;
   return filled < 0n ? 0n : filled;
 }

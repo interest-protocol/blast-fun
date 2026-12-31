@@ -1,7 +1,7 @@
 import { deploymentFingerprint, launchpadDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { readMemePublication } from "@interest-protocol/blast-sdk/launchpad";
 import { TransactionError, type SuiClientTypes } from "@mysten/sui/client";
-import { RpcError, type SuiGrpcClient } from "@mysten/sui/grpc";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 
@@ -17,6 +17,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts";
 import { addTreasuryPayment, type TreasuryPayment } from "../promotions/payment.ts";
 import { waitForStep } from "../route-kit/after-step.ts";
+import { expiredWithoutExecution } from "./reconcile.ts";
 
 export type PublisherTransaction = Readonly<{ transaction: string; digest: string }>;
 type HandedOver = Pick<LaunchPostQuantumDelivery["coin"], "ticket" | "sealed_treasury_cap">;
@@ -69,35 +70,7 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
     read,
     /** Until the node that builds the worker's next transaction shows this one. */
     shown: (digest: string, signal: AbortSignal) => waitForStep(client, digest, signal),
-    async expiredWithoutExecution(saved: PublisherTransaction, signal: AbortSignal): Promise<boolean> {
-      const expiration = Transaction.from(saved.transaction).getData().expiration;
-      const window = expiration?.$kind === "Validity" ? expiration.Validity : expiration?.$kind === "ValidDuring" ? expiration.ValidDuring : null;
-      if (!window) return false;
-      const { minEpoch, maxEpoch, chain } = window;
-      if (minEpoch == null || maxEpoch == null) return false;
-      try {
-        const lookup = client.ledgerService.batchGetTransactions({
-          digests: [saved.digest], readMask: { paths: ["digest"] },
-        }, { abort: signal });
-        const [headers, transactions] = await Promise.all([lookup.headers, lookup.response]);
-        const result = transactions.transactions[0]?.result;
-        // gRPC status 5 is NOT_FOUND. The same node must report the digest
-        // missing and serve the full window. A service-info call can hit a different node.
-        if (result?.oneofKind !== "error" || result.error.code !== 5 || headers["x-sui-chain-id"] !== chain) return false;
-        const epoch = headers["x-sui-epoch"];
-        const floor = headers["x-sui-lowest-available-checkpoint"];
-        if (typeof epoch !== "string" || typeof floor !== "string" || !/^\d+$/.test(epoch) || !/^\d+$/.test(floor) ||
-          BigInt(epoch) <= BigInt(maxEpoch) + 1n) return false;
-        const { response } = await client.ledgerService.getEpoch({
-          epoch: BigInt(minEpoch), readMask: { paths: ["epoch", "first_checkpoint"] },
-        }, { abort: signal });
-        const first = response.epoch?.firstCheckpoint;
-        return response.epoch?.epoch === BigInt(minEpoch) && first !== undefined && BigInt(floor) <= first;
-      } catch (error) {
-        if (error instanceof RpcError && error.code === "NOT_FOUND") return false;
-        throw error;
-      }
-    },
+    expiredWithoutExecution: (saved: PublisherTransaction, signal: AbortSignal) => expiredWithoutExecution(client, saved, signal),
     async prepare(transaction: Transaction, signal: AbortSignal, budget = PUBLISH_GAS_BUDGET): Promise<PublisherTransaction> {
       // Pin the empty list so the SDK cannot fall back to shared Coin<SUI> objects.
       transaction.setSender(address);

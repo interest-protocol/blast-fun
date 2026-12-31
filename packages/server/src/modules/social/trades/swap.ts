@@ -16,7 +16,6 @@ import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.t
 import {
   socialTradeInputSchema,
   SOCIAL_TRADE_BASE_COINS,
-  SOCIAL_TRADE_MAY_LAND_MS,
   walletTradeGasBudget,
   type SocialTradeBalanceFailure,
   SOCIAL_TRADE_ROUTE,
@@ -36,6 +35,7 @@ import { dryRunVerdict, minimumOutFailed, simulationBytes, swapKind, swapTransac
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
 import { openTradeQuote, type SealedTradeQuote } from "@blast/server/modules/social/trades/quote-token.ts";
 import { filledOut, recordSwapReceipt } from "./receipts.ts";
+import { expiredWithoutExecution, planFence, walletPlanFailed } from "../launch/reconcile.ts";
 export { filledOut } from "./receipts.ts";
 
 /**
@@ -86,12 +86,12 @@ export type ExecutedTrade = Readonly<{
 export interface TradeLookup {
   /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject, and so does an answer about another transaction or one with no checkpoint. */
   executed(digest: string, signal?: AbortSignal): Promise<ExecutedTrade | null>;
-  /** The first and the last moment whose transactions the fullnode holds: it can be behind, and it drops old ones. */
-  holds(signal?: AbortSignal): Promise<Readonly<{ fromMs: number; toMs: number }>>;
+  /** Asked once the fullnode does not know the digest: whether the signed bytes can never run any more. Time alone, or a missing answer, is no proof. */
+  neverRuns(trade: Readonly<{ digest: string; bytes: Uint8Array }>, signal: AbortSignal): Promise<boolean>;
 }
 
 /** The fullnode's view of an executed transaction, for the settle route. */
-export function fullnodeTradeLookup(client: () => Pick<SuiGrpcClient, "core" | "ledgerService">): TradeLookup {
+export function fullnodeTradeLookup(client: () => SuiGrpcClient): TradeLookup {
   return {
     async executed(digest, signal) {
       let result;
@@ -108,8 +108,8 @@ export function fullnodeTradeLookup(client: () => Pick<SuiGrpcClient, "core" | "
       if (!transaction || !effects || typeof sender !== "string" || effects.transactionDigest !== digest || transaction.checkpoint == null) {
         throw new Error("The node did not answer about this transaction.");
       }
-      // Without what it paid out nobody can say what a trade brought.
-      if (effects.status.success && !transaction.balanceChanges) throw new Error("The node left out the balance changes.");
+      // A trade always changes a balance, and the SDK answers an empty list when the node left them out.
+      if (effects.status.success && !transaction.balanceChanges?.length) throw new Error("The node left out the balance changes.");
       const used = effects.gasUsed;
       const gas = BigInt(used.computationCost) + BigInt(used.storageCost) - BigInt(used.storageRebate);
       const error = effects.status.error;
@@ -133,17 +133,10 @@ export function fullnodeTradeLookup(client: () => Pick<SuiGrpcClient, "core" | "
         minimumOutFailed: minimumOutFailed(error, () => transaction.transaction?.kind.ProgrammableTransaction?.commands),
       };
     },
-    async holds(signal) {
-      const { ledgerService } = client();
-      const { response: { timestamp: last, lowestAvailableCheckpoint } } = await ledgerService.getServiceInfo({}, { abort: signal });
-      if (!last || lowestAvailableCheckpoint === undefined) throw new Error("The node did not say what it holds.");
-      const { response: { checkpoint } } = await ledgerService.getCheckpoint({
-        checkpointId: { oneofKind: "sequenceNumber", sequenceNumber: lowestAvailableCheckpoint },
-        readMask: { paths: ["summary.timestamp"] },
-      }, { abort: signal });
-      const first = checkpoint?.summary?.timestamp;
-      if (!first) throw new Error("The node did not say what it holds.");
-      return { fromMs: Number(first.seconds) * 1000, toMs: Number(last.seconds) * 1000 };
+    async neverRuns({ digest, bytes }, signal) {
+      const transaction = toBase64(bytes);
+      return await expiredWithoutExecution(client(), { digest, transaction }, signal)
+        || await walletPlanFailed(client(), { digest, fence: planFence(transaction) });
     },
   };
 }
@@ -171,6 +164,8 @@ export type SocialSwapRoutesDependencies = Readonly<{
 
 /** How long a wallet-paid trade's bytes are ours to settle: the sponsor's reservation life (120 s − 10 s). */
 export const WALLET_TRADE_TTL_MS = 110_000;
+/** Past `expires_at_ms`, how long the settle route only looks for the digest. After it, it also looks for proof that the trade never runs. */
+export const TRADE_PROOF_AFTER_MS = 60_000;
 /** A wallet-paid trade's gas budget: the dry run's gas × 1.2, within these bounds (the sponsor's). */
 export const TRADE_MAX_GAS_BUDGET_MIST = 50_000_000n;
 
@@ -579,16 +574,12 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return { state: "failed", failure: slippage ? "price_moved" : "execution_failed", filled: null };
   }
 
-  /** The trade as Sui ran it; null once it is sure that it never will; `unknown` until then. */
+  /** The trade as Sui ran it; null once it is proven that it never will; `unknown` until then, however long that takes. */
   async function lookUp(row: TradeRow & Readonly<{ digest: string }>, signal: AbortSignal): Promise<ExecutedTrade | null | "unknown"> {
     const executed = await dependencies.transactions().executed(row.digest, signal);
     if (executed) return executed;
-    const lastMoment = Number(row.expires_at_ms) + SOCIAL_TRADE_MAY_LAND_MS[row.fee_payer ?? "wallet"];
-    if (now() <= lastMoment) return "unknown";
-    // Its silence counts only when it holds the trade's whole time, and then it is asked once more.
-    const { fromMs, toMs } = await dependencies.transactions().holds(signal);
-    if (fromMs >= Number(row.created_at_ms) || toMs <= lastMoment) return "unknown";
-    return dependencies.transactions().executed(row.digest, signal);
+    if (row.tx_bytes === null || now() <= Number(row.expires_at_ms) + TRADE_PROOF_AFTER_MS) return "unknown";
+    return await dependencies.transactions().neverRuns({ digest: row.digest, bytes: row.tx_bytes }, signal) ? null : "unknown";
   }
 
   async function settle(context: SocialRequestContext): Promise<Response> {
