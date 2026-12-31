@@ -10,6 +10,7 @@ import { trafficRateLimiter } from "@blast/core/modules/web-security/traffic-rat
 import { instanceRouteLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { liveWalletSession } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
+import { checkDueSigner } from "@blast/server/modules/social/wallet-sign-in/signer-check.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialRouteKit, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
@@ -47,7 +48,10 @@ export function socialRouteKit(readLimiter?: RateLimitPort): SocialRouteKit {
     // Failed wallet-session lookups per client IP, in this instance's memory (review L4).
     authFailures: instanceRouteLimiter(),
     walletSessions: {
-      live: (token) => liveWalletSession(primaryPool(), token, new Date()),
+      live: (token) => {
+        const pool = primaryPool();
+        return liveWalletSession(pool, token, new Date(), (due) => checkDueSigner(pool, due));
+      },
     },
     primary: primaryPool,
     metricSampleRate: config.social.routeMetricSampleRate,

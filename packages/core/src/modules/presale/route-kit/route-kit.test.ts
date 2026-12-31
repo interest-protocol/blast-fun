@@ -16,6 +16,7 @@ import {
 import { createPresaleDeploymentGate } from "../deployment/service.ts";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { PresaleRouteError, toPresaleRouteError } from "./errors.ts";
+import { WalletSignerOverdueError } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import {
   createPresaleRouteKit,
   exactKeys,
@@ -294,6 +295,11 @@ test("account_or_wallet: a same-origin wallet session cookie signs in as sui:<ad
   await assertError(await post({ cookie, origin: ORIGIN }), "unauthorized");
   await assertError(await post({ origin: ORIGIN }), "unauthorized");
   assert.equal(lookups, 2, "only same-origin cookies are looked up");
+  const overdue = kit({ walletSessions: { live: async () => { throw new WalletSignerOverdueError(); } } }, new MemoryLimiter()).route(
+    { name: "POST /api/presale/sponsor", auth: "account_or_wallet", bucket: "presale_sponsor" },
+    async (context) => context.json({}),
+  );
+  await assertError(await overdue(request("/api/presale/sponsor", { method: "POST", headers: { "content-type": "application/json", cookie, origin: ORIGIN }, body: "{}" }), testClient()), "service_unavailable");
   const accountOnly = routes.route(
     { name: "POST /api/presale/sponsor", auth: "account", bucket: "presale_sponsor" },
     async (context) => context.json({}),

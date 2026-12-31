@@ -15,6 +15,7 @@ import { SOCIAL_ERRORS, type SocialErrorCode } from "@blast/core/modules/social/
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { SocialRouteError, toSocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { WalletSignerOverdueError } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import {
   createSocialRouteKit,
   readSocialJson,
@@ -506,6 +507,21 @@ test("OA-16: a cookie whose session has ended is unauthorized and clears both co
   // A public route never reads the cookie.
   const open = social.route({ name: "GET /api/social/feed", auth: "none", cache: "public" }, async (context) => context.json({ caller: context.caller }));
   assert.deepEqual(await (await open(request({ cookie: walletCookie(), "sec-fetch-site": "same-origin" }), testClient())).json(), { caller: null });
+});
+
+test("a session whose key could not be checked in time is refused for now, and keeps its cookies; a page anyone may read is read as nobody's", async () => {
+  const authFailures = new MemoryRateLimiter();
+  const { kit: social } = kit({ authFailures, walletSessions: { live: async () => { throw new WalletSignerOverdueError(); } } });
+  const route = social.route({ name: "POST /api/social/test", auth: "account" }, async (context) => context.json({}));
+  const optional = social.route({ name: "GET /api/social/optional", auth: "optional" }, async (context) => context.json({ caller: context.caller !== null }));
+  const failures = DEFAULT_RATE_POLICIES.social_auth_failure.windows[0]!.limit;
+  for (let n = 0; n <= failures; n++) {
+    const refused = await route(request({ cookie: walletCookie(), origin: ORIGIN }, { method: "POST" }), testClient());
+    assert.deepEqual([refused.headers.getSetCookie(), Number(refused.headers.get("retry-after")) > 0], [[], true]);
+    await assertError(refused, "service_unavailable");
+  }
+  const anonymous = await optional(request({ cookie: walletCookie(), "sec-fetch-site": "same-origin" }), testClient());
+  assert.deepEqual([anonymous.headers.getSetCookie(), await anonymous.json()], [[], { caller: false }]);
 });
 
 test("expired-session cookie clearing makes shared inner responses private across transports", async () => {

@@ -103,6 +103,11 @@ async function withWorld(run: (world: World) => Promise<void>): Promise<void> {
   }
 }
 
+const openSession = (admin: Pool, letter: string, wallet: string, signer = hex("52")) => admin.query(`
+  INSERT INTO social_wallet_sessions (session_id, token_hash, wallet_address, challenge_id, created_at, expires_at, last_used_at, signer_address, signer_check_at)
+  VALUES (gen_random_uuid(), repeat($1, 64), $2, gen_random_uuid(), now(), now() + interval '1 day', now(), $3, now() + interval '1 day')`, [letter, wallet, signer]);
+const openSessions = async (admin: Pool) => (await admin.query<{ wallet_address: string }>("SELECT wallet_address FROM social_wallet_sessions WHERE revoked_at IS NULL")).rows.map((row) => row.wallet_address);
+
 /** The tables that still hold `needle` in any column. */
 async function holding(admin: Pool, needle: string): Promise<string[]> {
   const { rows } = await admin.query<{ name: string }>(
@@ -183,6 +188,13 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2), ($2, $1)", [ada, friend]);
   await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [ada, hex("1")]);
   await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($2, $1, 'slush', now())", [ada, hex("51")]);
+  // One session the person ended and one that is open, each naming the key that opened it.
+  await admin.query(`INSERT INTO social_wallet_sessions (session_id, token_hash, wallet_address, challenge_id, created_at, expires_at, last_used_at, signer_address, signer_check_at)
+    SELECT gen_random_uuid(), repeat(n, 64), $1, gen_random_uuid(), now(), now() + interval '1 day', now(), $2, now() + interval '1 day' FROM unnest(ARRAY['a', 'b']) n`, [hex("51"), hex("52")]);
+  // The embedded wallet's address, which no list of the account's own wallets names.
+  await openSession(admin, "c", WALLET);
+  await openSession(admin, "d", hex("f1"), hex("f2"));
+  await admin.query("UPDATE social_wallet_sessions SET revoked_at = now() WHERE token_hash = repeat('a', 64)");
   await admin.query("INSERT INTO social_creator_commitments (account_id, commitment) VALUES ($1, decode(repeat('ab', 32), 'hex'))", [ada]);
   await admin.query(`INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, idempotency_key, created_at_ms, settled_at_ms)
     VALUES ($1, $2, 'withdraw', 'confirmed', $3, 'k1', 1, 2)`, [randomUUID(), ada, "1".repeat(44)]);
@@ -194,6 +206,8 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   // The names are reserved, and the picture waits for removal from storage. Nothing else names the person.
   assert.deepEqual(await holding(admin, MARK), ["mission_control_reserved_callsigns", "social_erased_media"]);
   assert.deepEqual(await holding(admin, "919191919191919"), []);
+  assert.deepEqual(await holding(admin, hex("52")), [], "no session says which key opened it");
+  assert.deepEqual(await openSessions(admin), [hex("f1")], "somebody else's goes on");
   const count = async (sql: string) => (await admin.query(sql)).rowCount;
   assert.equal(await count("SELECT 1 FROM social_follows"), 0);
   assert.equal(await count("SELECT 1 FROM social_watchlist"), 0);
@@ -234,6 +248,11 @@ test("a Season Zero member's profile and card lose the name and picture, and the
     VALUES (gen_random_uuid(), $1, 'embedded', $2, 'wallet-ref', true, now())`, [profile, hex("c4")]);
   await admin.query(`INSERT INTO mission_control_season_memberships (membership_id, allocation_id, card_id, season_id, profile_id, crew_number, fleet, owner_title, zero_fleet, gold, created_at)
     VALUES ($1, gen_random_uuid(), $2, 'season-zero', $3, 1001, 'Recon', 'Recon Fleet', FALSE, FALSE, now())`, [membership, cardId, profile]);
+  // Astra, 2026-12-31: sessions of wallets that only the Season Zero profile, or its sign-in, knows outlived the account.
+  await admin.query(`INSERT INTO mission_control_account_wallets (wallet_id, profile_id, wallet_kind, sui_address, provider_wallet_reference, is_primary, verified_at)
+    VALUES (gen_random_uuid(), $1, 'slush', $2, 'slush-ref', false, now())`, [profile, hex("c5")]);
+  await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ('did:privy:crew', $1)", [hex("c6")]);
+  for (const [letter, wallet] of [["a", hex("c4")], ["b", hex("c5")], ["c", hex("c6")]] as const) await openSession(admin, letter, wallet);
   const [fixture] = await makeSeasonZeroCardFixtures();
   const record = createSeasonZeroCardRecord({ avatar: fixture!.record.avatar, callsign, cardId, crew: 1001, title: "Telemetry" });
   await admin.query(`INSERT INTO mission_control_cards (card_id, profile_id, membership_id, record_schema, record_version, card_record, created_at, published_at)
@@ -254,13 +273,37 @@ test("a Season Zero member's profile and card lose the name and picture, and the
   assert.equal((await deletion("crew", "POST")).body.status, "scheduled");
   assert.equal(await erase(), 1, JSON.stringify((await admin.query("SELECT last_error FROM social_account_deletions")).rows));
   assert.deepEqual(await holding(admin, MEMBER_MARK), ["mission_control_reserved_callsigns"]);
+  assert.deepEqual([await openSessions(admin), await holding(admin, hex("52"))], [[], []]);
   const { rows: [card] } = await admin.query("SELECT card_record, published_at FROM mission_control_cards");
   assert.deepEqual([Object.keys(card.card_record).sort(), card.published_at], [["cardId", "crew", "edition", "schema", "title", "version"], null]);
 
   const back = await signUp("crew", "crew_again");
   assert.equal(back.status, 201, JSON.stringify(back.body));
   assert.equal((await resolve("crew"))?.callsign, "crew_again");
-  assert.deepEqual((back.body.account as { wallets: { address: string }[] }).wallets.map((wallet) => wallet.address), [hex("c4")]);
+  assert.deepEqual((back.body.account as { wallets: { address: string }[] }).wallets.map((wallet) => wallet.address), [hex("c4"), hex("c6")]);
+}));
+
+// Astra, 2026-12-31: an address two people had ended the session of the one who stays.
+test("regression: an erasure leaves the session of an address somebody else has too", { skip }, () => withWorld(async ({ admin, deletion, erase }) => {
+  const [withAccount, withoutAccount, deleted] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [n, profile] of [withAccount, withoutAccount].entries()) {
+    await admin.query(`INSERT INTO mission_control_profiles (profile_id, privy_did, x_subject, x_handle, display_name, sui_address, provider_wallet_reference, callsign, disclosure_version, disclosure_accepted_at)
+      VALUES ($1, $2, $3, 'x', 'x', $4, $5, $6, 'v1', now())`, [profile, `did:privy:other${n}`, `88${n}`, hex(`a${n}`), `ref-${n}`, `other_${n}`]);
+    await admin.query(`INSERT INTO mission_control_account_wallets (wallet_id, profile_id, wallet_kind, sui_address, provider_wallet_reference, is_primary, verified_at)
+      VALUES (gen_random_uuid(), $1, 'slush', $2, $3, true, now())`, [profile, hex(`a${n}`), `ref-${n}`]);
+  }
+  await admin.query("INSERT INTO social_accounts (account_id, profile_id) VALUES (gen_random_uuid(), $1)", [withAccount]);
+  // Ada linked both addresses, one that only an account deleted before hers has too, and the presale wallet of somebody with neither account nor profile.
+  await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) SELECT address, $1, 'slush', now() FROM unnest($2::text[]) address", [ada, [hex("a0"), hex("a1"), hex("a2"), hex("a4")]]);
+  await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign, privacy, sharing_since, portfolio_public, deleted_at) VALUES ($1, 'did:privy:gone', 'gone', 'private', NULL, false, now())", [deleted]);
+  await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ('did:privy:gone', $1), ('did:privy:friend', $2), ('did:privy:stranger', $3)", [hex("a2"), hex("a3"), hex("a4")]);
+  // Ada's own embedded wallet at an address that is the friend's too.
+  await admin.query("UPDATE presale_embedded_wallets SET address = $1 WHERE privy_did = 'did:privy:ada'", [hex("a3")]);
+  for (const n of [0, 1, 2, 3, 4]) await openSession(admin, "abcde"[n]!, hex(`a${n}`));
+  assert.equal((await deletion("ada", "POST")).body.status, "scheduled");
+  assert.equal(await erase(), 1, JSON.stringify((await admin.query("SELECT last_error FROM social_account_deletions")).rows));
+  assert.deepEqual((await openSessions(admin)).sort(), [hex("a0"), hex("a1"), hex("a3"), hex("a4")]);
+  assert.equal((await admin.query("SELECT 1 FROM social_account_wallets WHERE account_id = $1", [ada])).rowCount, 0);
 }));
 
 test("an erasure that runs out of time waits an hour, so the next pass takes the next account", { skip }, () => withWorld(async ({ admin, deletion, erase }) => {
