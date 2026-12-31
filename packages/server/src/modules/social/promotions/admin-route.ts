@@ -72,7 +72,7 @@ async function list(pool: Pool): Promise<Response> {
     // -- which the route would have turned into "promotions are unavailable".
     `SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.state, o.digest,
             o.started_at, o.ends_at, o.pulled_reason,
-            o.refund_started_at, o.refund_note, f.refunded_at, f.digest AS refund_digest,
+            o.refund_started_at, o.refund_note, f.recorded_at AS refunded_at, f.digest AS refund_digest,
             r.state AS payment_state, r.effects_status AS payment_status,
             ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND f.order_id IS NULL) IS TRUE) AS owed
        FROM mission_control_promoted_coin o
@@ -132,6 +132,7 @@ async function startRefund(pool: Pool, body: z.output<typeof refundSchema>, now:
 /** Records the transaction that sent the money, once Sui says that it did. */
 async function recordRefund(pool: Pool, { action, promotion_id: id, digest, replaces }: z.output<typeof refundSentSchema>, now: Date, paid: typeof refundPayment): Promise<Response> {
   const sent = await recordRefundPayment(pool, { id, digest, replaces, now }, (transaction) => readPromotionRefund(transaction.forModule("launchpad-promoted"), id), paid);
+  if (!sent) return invalid("Nothing changed. That refund was never started: start it first, and send no money before.");
   if ("problem" in sent) return publicJson({ error: { code: sent.problem.code, message: sent.problem.message } }, { status: sent.problem.status, headers: HEADERS });
   refundMetric(action, sent.owed.order, { digest, ...(replaces && { replaces }) });
   return publicJson({ refund_sent: sent.owed.order }, { headers: HEADERS });

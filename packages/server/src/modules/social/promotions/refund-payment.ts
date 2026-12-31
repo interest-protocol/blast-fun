@@ -53,21 +53,24 @@ async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, {
 }
 
 /**
- * Records the transaction that sent back the money of an order `owed` found closed,
- * once Sui says that it did: one transaction for one order, of a boost or a coin
- * name. Asking again with the same one answers the same, also while Sui can't be read.
+ * Records the transaction that sent back the money of the order `owed` finds, once
+ * Sui says that it did: one transaction for one order, of a boost or a coin name.
+ * Asking again with the same one answers the same, also while Sui can't be read.
+ * `close` closes an order that still was open, together with the record. Null when
+ * there is no such order, or it can't be closed.
  */
 export async function recordRefundPayment<Owed extends RefundOwed>(
   pool: Pool,
   request: RefundRequest,
   owed: (transaction: TransactionContext) => Promise<Owed | null>,
   paid: typeof refundPayment,
-): Promise<Readonly<{ problem: RefundProblem }> | Readonly<{ owed: Owed }>> {
+  close: (transaction: TransactionContext) => Promise<boolean> = async () => true,
+): Promise<Readonly<{ problem: RefundProblem }> | Readonly<{ owed: Owed }> | null> {
   const label = { label: "admin.refund_sent" };
   const order = await withTransaction(pool, async (transaction) => ({
     owed: await owed(transaction), recorded: await refundRecorded(transaction.forModule("launchpad-refunds"), request),
   }), label);
-  if (!order.owed) return { problem: problem(400, "REFUND_NOT_STARTED", "That refund was never started: start it first, and send no money before.") };
+  if (!order.owed) return null;
   if (order.recorded === "recorded") return { owed: order.owed };
   if (order.recorded) return { problem: order.recorded };
   switch (await paid(request.digest, order.owed)) {
@@ -82,14 +85,17 @@ export async function recordRefundPayment<Owed extends RefundOwed>(
     const refunds = transaction.forModule("launchpad-refunds");
     // One at a time, whichever orders they are for, so what the look finds still holds at the write.
     await refunds.read("SELECT pg_advisory_xact_lock(hashtext('mission_control_order_refund'))");
-    const now = await refundRecorded(refunds, request);
-    if (now === null) await refunds.write(
+    const said = await refundRecorded(refunds, request);
+    if (said !== null) return said;
+    if (!await close(transaction)) return "gone";
+    await refunds.write(
       "mission_control_order_refund",
-      `INSERT INTO mission_control_order_refund (order_id, digest, refunded_at) VALUES ($1::uuid, $2, $3::timestamptz)
-       ON CONFLICT (order_id) DO UPDATE SET digest = EXCLUDED.digest, refunded_at = EXCLUDED.refunded_at`,
+      `INSERT INTO mission_control_order_refund (order_id, digest, recorded_at) VALUES ($1::uuid, $2, $3::timestamptz)
+       ON CONFLICT (order_id) DO UPDATE SET digest = EXCLUDED.digest, recorded_at = EXCLUDED.recorded_at`,
       [request.id, request.digest, request.now],
     );
-    return now;
+    return null;
   }, label);
+  if (recorded === "gone") return null;
   return recorded === null || recorded === "recorded" ? { owed: order.owed } : { problem: recorded };
 }

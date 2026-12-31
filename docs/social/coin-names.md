@@ -19,9 +19,30 @@ Operators revoke, ban, grant and close refunds on the **Coin names** page of the
 website. No route sends money. When someone paid but the name was taken or banned first,
 the order shows as owed:
 
-1. Send the refund from the treasury, in the coin the order was paid in. An order whose
+1. **Close the order:** `POST` `{ "action": "refund", "order_id": …, "note": … }` to
+   `/api/admin/coin-names`. Say in the note who sends the money. A closed order never turns
+   into a name. After an error or no answer, send nothing and read the list: `refund_due`
+   with your own note means that you closed it; with someone else's, ask them.
+2. **Send the refund** from the treasury, in the coin the order was paid in. An order whose
    `mission_control_coin_name.currency` is USDC is refunded in USDC.
-2. Mark the order refunded, with a note. Until then it can still turn into a name.
+3. **Record it:** `POST` `{ "action": "refund_sent", "order_id": …, "digest": … }` with the
+   refund's transaction, one transaction for each order. Blast looks it up on Sui, as for
+   [boosts](promoted-coins.md#refund-by-hand).
+
+Until step 3 the order stays on top of the list with `refund_due: true`. The admin website
+shows it as refunded, with a note that starts "Not sent yet", so that nobody pays it twice.
+Before sending the money of an order closed earlier, look in the treasury's transactions
+whether it went out already.
+
+The website's own button marks an order refunded in one step, for money that was sent
+before. Until it is pressed, the order can still turn into a name. When its note names a
+whole transaction id, Blast checks and records that one too, and closes the order only if it
+paid the buyer.
+
+Record refunds only while every API server knows these steps: not in the middle of a release,
+and not after going back. An older API checks no transaction, and its list shows a closed
+order as refunded even when its money was never sent, so finish those refunds first. The
+recorded transactions stay in the database.
 
 Unbanning a name gives it to a buyer who paid in the last seven days and was not refunded.
 Look for one before you unban. A payment nobody can confirm is settled as for

@@ -74,4 +74,5 @@ The buyer's next try then gives them what they paid for, or sells it to them.
 
 Unset `BLAST_PROMOTION_TREASURY` before you roll the API back, so that an older server sells
 nothing. An API from before the refund steps lists refunded orders as owed again: send no
-refund until the newer API is back.
+refund until the newer API is back. The transactions recorded for refunds stay in the database,
+in one list with those of [coin names](coin-names.md#refund-by-hand).
