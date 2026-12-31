@@ -695,6 +695,31 @@ export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers
   return next.size === seen.size && [...next].every(([address, known]) => seen.get(address) === known) ? seen : next;
 }
 
+/** Who the naming rule said made each trade it was asked about (`address:timestampMs`), or nobody. */
+export type TradeNames = ReadonlyMap<string, TraderProfile | null>;
+export const tradeNameKey = (address: string, timestampMs: number) => `${address.toLowerCase()}:${timestampMs}`;
+
+/**
+ * Folds the same answers into what is known per trade: a name says nothing about another trade, since a wallet can be
+ * unlinked and linked again between two. An answer of nobody takes the name off the wallet's earlier trades too.
+ * `answers` come oldest first. Returns `names` itself when nothing changed.
+ */
+export function rememberNames(names: TradeNames, answers: readonly unknown[]): TradeNames {
+  const next = new Map(names);
+  for (const { address, sinceMs, profile } of answers.flatMap(namedTimes)) {
+    const key = tradeNameKey(address, sinceMs), known = next.get(key);
+    if (!profile) takeBack(next, address, sinceMs);
+    next.set(key, sameProfile(known, profile) ? known! : profile);
+  }
+  return next.size === names.size && [...next].every(([key, name]) => names.get(key) === name) ? names : next;
+}
+
+const sameProfile = (one: TraderProfile | null | undefined, other: TraderProfile | null) => !!one && one.callsign === other?.callsign && one.avatarUrl === other.avatarUrl;
+
+function takeBack(names: Map<string, TraderProfile | null>, address: string, untilMs: number) {
+  for (const key of names.keys()) if (key.startsWith(`${address}:`) && Number(key.slice(address.length + 1)) <= untilMs) names.set(key, null);
+}
+
 /** One answer's wallets, each with the time asked about and who the naming rule says it was then. */
 function namedTimes(answer: unknown) {
   const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);

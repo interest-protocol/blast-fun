@@ -204,7 +204,7 @@ test("with the marks off nobody is asked for", async (t) => {
   assert.deepEqual([marks().length, asked.length], [0, 0]);
 });
 
-test("with only Following on, one read of twenty names the ten who traded last, and a mark waits for the name", async (t) => {
+test("with only Following on, one read names the twenty newest trades by the followed, and a mark waits for its own name", async (t) => {
   const linkedLate = wallet(211);
   // Everyone is named, but this wallet only from its newer trade on.
   const { asked, show, pass, marks, says } = openChart(t, (traders) => Response.json(Object.fromEntries(traders.map(({ address, timestampMs }) =>
@@ -213,9 +213,10 @@ test("with only Following on, one read of twenty names the ten who traded last, 
   const rows = people.flatMap((index) => [row(300 + index, 200 + index, 3 + index, 400), row(400 + index, 200 + index, 30 + index, 400)]);
   await show([...rows, row(500, 99, 25, 900)], { traders: false, follows: people.map((index) => wallet(200 + index)) });
   await waitFor(() => marks().length > 0, "the followed people's marks", 3_000);
-  assert.deepEqual([asked.length, asked[0]!.length, new Set(asked[0]!.map(({ address }) => address)).size], [1, 20, 10]);
-  assert.ok(!asked[0]!.some(({ address }) => [wallet(200), wallet(201), wallet(99)].includes(address)), "not the two who traded longest ago, nor a stranger");
-  assert.ok(says().every((name) => /@p2(0[2-9]|1[01])$/.test(name ?? "")), says().join());
+  assert.deepEqual([asked.length, asked[0]!.length, new Set(asked[0]!.map(({ address }) => address)).size], [1, 20, 12]);
+  assert.ok(!asked[0]!.some(({ address }) => address === wallet(99)), "nobody asks about a stranger");
+  assert.ok(asked[0]!.every(({ timestampMs }) => timestampMs >= START + 7 * HOUR), "not the four trades from longest ago");
+  assert.ok(says().every((name) => /@p2(0[0-9]|1[01])$/.test(name ?? "")), says().join());
   assert.equal(marks().filter((mark) => mark.getAttribute("aria-label")!.endsWith("@p211")).length, 1, "the trade before the wallet was linked shows nobody");
   await pass(700);
   assert.equal(asked.length, 1, "the marks have their faces already");

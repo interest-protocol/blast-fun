@@ -36,7 +36,7 @@ import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/com
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { useFirstMarksWait } from "./first-marks.ts";
-import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, rememberNames, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile, type TradeNames } from "./people-bubbles.ts";
 import { useOpenTrader, withTrader } from "./use-chart-focus.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
@@ -52,6 +52,7 @@ export const BUBBLE_SIZE = 22;
 export const PHONE_BUBBLE_SIZE = 18;
 const bubbleSize = (plotWidth: number) => plotWidth < 560 ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
 const NO_PROFILES: ReadonlyMap<string, SeenProfile> = new Map();
+const NO_NAMES: TradeNames = new Map();
 const NO_EVENTS: DevEvents = [];
 const NOT_SIZED = { hidden: false, unsized: false };
 const NO_PEOPLE: readonly Person[] = [];
@@ -111,10 +112,10 @@ function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFol
   // Nobody is asked about a trade the size filter leaves off.
   const recent = useMemo(() => following ? trades.filter(({ usd, side, labels }) => clearsMinimum({ usd, side, dev: labels.includes("deployer") }, min)) : trades, [following, trades, min]);
   const followed = useFollowedNames(wallets, recent, following);
-  const seen = useSeenTraderProfiles(following);
-  const asks = useMemo(() => following && !waiting ? followedAsks(recent, followed, seen) : [], [following, waiting, recent, followed, seen]);
+  const names = useTraderAnswers(following, NO_NAMES, rememberNames);
+  const asks = useMemo(() => following && !waiting ? followedAsks(recent, followed, names) : [], [following, waiting, recent, followed, names]);
   useAskFollowed(asks);
-  const isFollowed = useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen) !== null, [following, followed, seen]);
+  const isFollowed = useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, names) !== null, [following, followed, names]);
   return { isFollowed, asking: asks.length > 0 };
 }
 
@@ -211,7 +212,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   /** Laid out but not shown yet: their names are asked for meanwhile. */
   held?: boolean;
 }>) {
-  const seen = useSeenTraderProfiles(!allVenues);
+  const seen = useTraderAnswers(!allVenues, NO_PROFILES, rememberProfiles);
   const { profile: ownProfile } = useOwnTrader();
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
@@ -231,22 +232,22 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
 }
 
 /**
- * Every trader profile the trade list's lookup has answered this visit, per wallet. The list asks about its newest
- * trades and those scrolled into view, so profiles build up, and a wallet has one name on the chart and in the list.
+ * What `remember` makes of every answer the trade list's lookup has had this visit. The list asks about its newest
+ * trades and those scrolled into view, so names build up, and a wallet has one name on the chart and in the list.
  */
-function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfile> {
+function useTraderAnswers<Known>(enabled: boolean, nothing: Known, remember: (known: Known, answers: readonly unknown[]) => Known): Known {
   const client = useAppQueryClient();
-  const [seen, setSeen] = useState(NO_PROFILES);
+  const [known, setKnown] = useState(nothing);
   useEffect(() => {
     if (!enabled) return;
     const cache = client.getQueryCache();
-    const read = (queries: readonly Query[]) => setSeen((held) => rememberProfiles(held, queries.map(({ state }) => state).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt).map(({ data }) => data)));
+    const read = (queries: readonly Query[]) => setKnown((held) => remember(held, queries.map(({ state }) => state).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt).map(({ data }) => data)));
     read(cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }));
     return cache.subscribe((event) => {
       if (event.type === "updated" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
     });
-  }, [client, enabled]);
-  return seen;
+  }, [client, enabled, remember]);
+  return known;
 }
 
 /** The view must stand this long before its faces are asked for: a pan, a zoom or a burst of trades asks for nothing. */
