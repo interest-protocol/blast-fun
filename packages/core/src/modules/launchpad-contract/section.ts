@@ -37,6 +37,8 @@ export function sectionFromRead<T>(read: RoutedRead<T>, isEmpty: (data: T) => bo
 }
 
 const SOURCES = ["replica", "primary", "blast-infra"] as const;
+/** What the states carry between them. A section with another state's field contradicts itself; any other field is news. */
+const STATE_KEYS = ["data", "provenance", "reason", "retryAfterSeconds"];
 
 function nullable<T>(value: unknown, parse: (value: unknown) => T): T | null {
   return value === null ? null : parse(value);
@@ -68,12 +70,9 @@ function object(value: unknown, field: string): Record<string, unknown> {
   return contractValue(recordSchema, value, field, "must be an object");
 }
 
-const SECTION_KEYS = ["state", "data", "provenance", "reason", "retryAfterSeconds"];
-
-/** Refuse a section key that belongs to another state. One the server added later is left out. */
 function only(record: Record<string, unknown>, keys: readonly string[], field: string): void {
-  const wrong = SECTION_KEYS.find((key) => key in record && !keys.includes(key));
-  if (wrong) throw new ContractViolation(`${field}.${wrong}`, "is not allowed here");
+  const other = STATE_KEYS.find((key) => !keys.includes(key) && Object.hasOwn(record, key));
+  if (other) throw new ContractViolation(`${field}.${other}`, "is not allowed here");
 }
 
 /** A served section, with its state's own fields; `parseData` validates the data. */
