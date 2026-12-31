@@ -30,7 +30,6 @@ import { atomsToUsd } from "@blast/core/modules/social/portfolio/read.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialJson, type SocialCaller, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { logTransaction, TransactionLogConflict, type TransactionEntry, type TransactionProgress } from "@blast/core/modules/social/transactions/log.ts";
-import { isAftermathSlippageAbort } from "@blast/server/modules/social/trades/aftermath.ts";
 import type { TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
 import { routeLabel, venueOf } from "@blast/core/modules/social/trades/amounts.ts";
 import { dryRunVerdict, minimumOutFailed, simulationBytes, swapKind, swapTransaction, type TradeChain } from "@blast/server/modules/social/trades/chain.ts";
@@ -84,12 +83,6 @@ export type ExecutedTrade = Readonly<{
   /** The chain rejected a payout below the absolute minimum. */
   minimumOutFailed?: boolean;
 }>;
-
-/** Why a trade failed on chain: it paid less than its minimum (Cetus's own check, Aftermath's, or the route's), or anything else. */
-export function failureOf({ minimumOutFailed, abort }: ExecutedTrade): "price_moved" | "execution_failed" {
-  const slipped = minimumOutFailed || (abort !== null && ((abort.module === "errors" && abort.code === 1) || isAftermathSlippageAbort(abort)));
-  return slipped ? "price_moved" : "execution_failed";
-}
 
 export interface TradeLookup {
   /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject, and so does an answer about another transaction or one with no checkpoint. */
@@ -578,7 +571,8 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
       // The contract refuses less than the minimum, so an answer that shows less left something out: the trade went through.
       return filled > 0n && filled >= BigInt(row.min_out) ? { state: "confirmed", failure: null, filled } : null;
     }
-    return { state: "failed", failure: failureOf(executed), filled: null };
+    const slippage = executed.minimumOutFailed || (executed.abort?.module === "errors" && executed.abort.code === 1);
+    return { state: "failed", failure: slippage ? "price_moved" : "execution_failed", filled: null };
   }
 
   /** The trade as Sui ran it; null once it is proven that it never will; `unknown` until then, however long that takes. */

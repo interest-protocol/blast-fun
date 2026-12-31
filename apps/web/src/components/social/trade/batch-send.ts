@@ -4,7 +4,6 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
-import { payoutCheckFailed } from "@blast/core/modules/social/trades/payout-check.ts";
 import { couldRepeat, leaveOpenTrade, repeatRefused, type OpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
@@ -206,12 +205,11 @@ export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wal
   return { status: "failed", digest, coin: error && failedCoin(batch, error), busy: error?.$kind === "CongestedObjects", transaction: shown === "never" ? null : shown };
 }
 
-/** The coin whose trade a Move abort came from, or whose payout was below its minimum. The commands before the first trade only take money from the wallet. */
+/** The coin whose trade a Move abort came from. The commands before the first trade only take money from the wallet. */
 function failedCoin({ bytes, trades }: SignedBatch, error: SuiClientTypes.ExecutionError): string | null {
-  const commands = bcs.TransactionData.parse(bytes).V1?.kind.ProgrammableTransaction?.commands;
-  if (error.command === undefined || commands === undefined) return null;
-  if (error.$kind !== "MoveAbort" && !payoutCheckFailed(error, error.command, commands)) return null;
-  const after = commands.length - error.command - 1;
+  const commands = bcs.TransactionData.parse(bytes).V1?.kind.ProgrammableTransaction?.commands.length;
+  if (error.$kind !== "MoveAbort" || error.command === undefined || commands === undefined) return null;
+  const after = commands - error.command - 1;
   return trades.find((trade) => trade.commands_after <= after)?.coin_type ?? null;
 }
 

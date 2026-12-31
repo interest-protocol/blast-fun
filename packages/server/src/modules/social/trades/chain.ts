@@ -5,8 +5,7 @@ import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
-import { isAftermathSlippageAbort } from "@blast/server/modules/social/trades/aftermath.ts";
-import { payoutCheckFailed, type BuiltCommand } from "@blast/core/modules/social/trades/payout-check.ts";
+import { AFTERMATH_SLIPPAGE_ABORT } from "@blast/server/modules/social/trades/aftermath.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -117,12 +116,16 @@ export function simulationBytes(input: Readonly<{ kind: Uint8Array; sender: stri
 /** The aggregator v3 contract's abort for a fill below the swap context's minimum (`errors`, code 1). */
 const SLIPPAGE_ABORT = Object.freeze({ module: "errors", code: 1 });
 
-/** Whether the trade paid less than its minimum, by the check at the end of its route or of its place in a batch. */
+/** The Aftermath-to-Cetus net-payout check splits and restores the minimum before transferring the output. */
 export function minimumOutFailed(
   error: SuiClientTypes.ExecutionError | null | undefined,
-  commands: () => readonly BuiltCommand[] | undefined,
+  commands: () => readonly { $kind: string }[] | undefined,
 ): boolean {
-  return error?.command !== undefined && payoutCheckFailed(error, error.command, commands());
+  if (error?.command === undefined || !/insufficient\s*coin\s*balance/i.test(error.message)) return false;
+  const built = commands();
+  return built !== undefined && error.command === built.length - 3 &&
+    built[error.command]?.$kind === "SplitCoins" && built.at(-2)?.$kind === "MergeCoins" &&
+    built.at(-1)?.$kind === "TransferObjects";
 }
 
 export type TradeDryRun =
@@ -189,7 +192,7 @@ export function dryRunVerdict(
     const pkg = abort.location?.package ? normalizeSuiAddress(abort.location.package) : null;
     const code = abortCode(abort);
     const slippage = (pkg === normalizeSuiAddress(context.aggregatorPackage) && abort.location?.module === SLIPPAGE_ABORT.module && code === SLIPPAGE_ABORT.code) ||
-      isAftermathSlippageAbort({ packageId: pkg, module: abort.location?.module, code });
+      (pkg === AFTERMATH_SLIPPAGE_ABORT.package && abort.location?.module === AFTERMATH_SLIPPAGE_ABORT.module && code === AFTERMATH_SLIPPAGE_ABORT.code);
     return { status: "failed", failure: slippage ? "slippage" : "abort", gasMist };
   }
   if (bytes && minimumOutFailed(error, () => bcs.TransactionData.parse(bytes).V1?.kind.ProgrammableTransaction?.commands)) {

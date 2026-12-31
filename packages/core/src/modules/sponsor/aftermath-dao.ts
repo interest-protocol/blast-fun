@@ -19,7 +19,7 @@ import type { SponsorDerivedCall } from "./policy.ts";
 export const AFTERMATH_DAO = Object.freeze({
   /** The DAO-fee package `swap::swap_exact_in` is called at (its current published version). */
   package: "0x0fb6a41e8bfc63d729b059e05ebc3f5720646a4af381a8a104d2de25064ed8c6",
-  /** The reviewed version before it. */
+  /** The reviewed version before it. Aftermath switched it off: a call to it aborts in `pool_registry` (63, seen on mainnet 2026-12-31). */
   earlierPackage: "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2",
   /** Where `pool::DaoFeePool` and `version::Version` were defined. */
   typeOrigin: "0x6f60a091637054e23915b8745c0c0d47b1d49618ee3435b5f68eccf6a44fb53d",
@@ -27,8 +27,6 @@ export const AFTERMATH_DAO = Object.freeze({
   ammTypeOrigin: "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
   /** The AMM package the swap runs in, where its slippage abort is raised. */
   ammPackage: "0xe52057ba34734150ec14b6be4c7710a2ddf46dae5a962333617cf5cba8f8b9cf",
-  /** The AMM package the earlier version swaps in. */
-  earlierAmmPackage: "0xf948935b111990c2b604900c9b2eeb8f24dcf9868a45d1ea1653a5f282c10e29",
   /** The type of the protocol fee vault. */
   vaultType: "0x2d9316f1f1a95f6d7c85a4e690ef7c359e6649773ef2c37ad7d9857adb6bef06::vault::ProtocolFeeVault",
   version: "0xb4bfb0f917f12ad2a772bea9b4f22431f6f5f9653162c3ae6fae5b99b21392b7",
@@ -39,18 +37,8 @@ export const AFTERMATH_DAO = Object.freeze({
   referralVault: "0x35d35b0e5b177593d8c3a801462485572fc30861e6ce96a55af6dc4730709278",
 } as const);
 
-/**
- * The package a sealed quote names for its DAO-fee leg. A quote carries prices and pools; the server that builds it
- * calls its own `AFTERMATH_DAO.package`. Servers from before the move to that package build no quote that names
- * another than this one, so it stays: during a release, old and new servers build each other's quotes.
- */
-export const AFTERMATH_DAO_QUOTE_PACKAGE = AFTERMATH_DAO.earlierPackage;
-
 /** Every reviewed version of the DAO-fee package, oldest first. Only add to it: trades of the earlier ones stay in the fee report. */
 export const AFTERMATH_DAO_PACKAGES = [AFTERMATH_DAO.earlierPackage, AFTERMATH_DAO.package] as const;
-
-/** The AMM packages those versions swap in, oldest first. */
-export const AFTERMATH_AMM_PACKAGES = [AFTERMATH_DAO.earlierAmmPackage, AFTERMATH_DAO.ammPackage] as const;
 
 /** Aftermath's DAO-fee package, at its current published version. */
 export const AFTERMATH_DAO_PACKAGE = AFTERMATH_DAO.package;

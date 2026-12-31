@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bcs } from "@mysten/sui/bcs";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
@@ -193,21 +192,6 @@ test("a round Sui refused names the trade it stopped in", async () => {
     const end = await sendBatch(world.deps, batch, WALLET, COINS);
     assert.ok(end.status === "failed");
     assert.deepEqual([end.digest, end.coin, end.busy, end.transaction?.digest], [batch.digest, coin, busy, batch.digest]);
-  }
-});
-
-test("a trade that paid less than its minimum is named, and money the wallet did not have is no trade's", async () => {
-  const money = { Result: 0 };
-  const check = (at: number) => [{ SplitCoins: { coin: money, amounts: [] } }, { MergeCoins: { destination: money, sources: [{ NestedResult: [at, 0] as [number, number] }] } }];
-  const data = bcs.TransactionData.parse(batchBytes(WALLET, 0)).V1!;
-  data.kind.ProgrammableTransaction!.commands.push(...bcs.vector(bcs.Command).parse(bcs.vector(bcs.Command).serialize([...check(1), ...check(3)]).toBytes()));
-  const bytes = bcs.TransactionData.serialize({ V1: data }).toBytes();
-  for (const [command, coin] of [[0, null], [1, MOON.trade.coin_type], [2, null], [3, NOVA.trade.coin_type]] as const) {
-    const world = worldOf();
-    world.outcome = () => ({ success: false, error: { $kind: "Unknown", Unknown: null, message: "InsufficientCoinBalance", command } }) as ReturnType<World["outcome"]>;
-    const batch = await signed(world);
-    const end = await sendBatch(world.deps, { ...batch, bytes, trades: batch.trades.map((trade, index) => ({ ...trade, commands_after: 2 - 2 * index })) }, WALLET, COINS);
-    assert.equal(end.status === "failed" ? end.coin : end.status, coin, `command ${command}`);
   }
 });
 
