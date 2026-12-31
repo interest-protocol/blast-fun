@@ -29,9 +29,10 @@ the order shows as owed:
    one. Send it from the treasury, in the coin the order was paid in. An order whose
    `mission_control_coin_name.currency` is USDC is refunded in USDC.
 3. **Record it:** `POST` `{ "action": "refund_sent", "order_id": …, "digest": …, "claim": … }`
-   with the refund's transaction, one transaction for each order. Blast looks it up on Sui, as
-   for [boosts](promoted-coins.md#refund-by-hand). Mistakes, and a person who can't finish, are
-   handled as there too.
+   with the refund's transaction, one transaction for each order. Make sure first that it is
+   this refund and not another payment to the buyer: Blast can't tell. It looks the transaction
+   up on Sui, as for [boosts](promoted-coins.md#refund-by-hand). Mistakes, and a person who
+   can't finish, are handled as there too.
 
 Until step 3 the order stays on top of the list with `refund_due: true`. The admin website
 shows it as refunded, with a note that starts "Not sent yet", so that nobody pays it twice.
@@ -47,7 +48,8 @@ A name closed by an earlier release has no transaction. It stays on top of the l
 is done for it, without a claim. Meanwhile no other refund to that buyer can be recorded. If
 several miss theirs, start with the one closed first.
 
-**Before the first refund,** sort out every order from before, as for
+**Before the first refund,** stop all payouts, wait until every transfer already signed or sent
+is confirmed or has failed for good, and sort out every order from before, as for
 [boosts](promoted-coins.md#refund-by-hand). This query lists them and changes nothing:
 
 ```sql

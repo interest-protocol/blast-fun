@@ -62,7 +62,7 @@ Then do all three steps again, with a new claim, and in step 1 also `"replaces":
 `refund_record`. That can't be undone: the old transaction never counts for this order again
 (`REFUND_REJECTED`), and is free for its own. Two orders that have each other's transactions
 are put right in the same way: open one of them again, correct the other, then finish the
-first.
+first. Both were paid already, so send nothing.
 
 `REFUND_MISSING` means that the same buyer was paid back for a coin name before, and nobody
 recorded with which transaction. Record that one first, as the message says. Otherwise one
@@ -81,12 +81,12 @@ Then the new person sends the money and records it with that claim. The note kee
 name. If the first person can't be reached, wait: their payment may still be on its way. If
 they lost the claim, wait too, and ask Jose: only a change in the database ends it.
 
-**Before the first refund,** compare the boosts of earlier releases with what was already paid
-back. Nothing recorded that, so such a boost still shows as owed. First ask Jose for every
-wallet that ever sent a refund: the treasury and any other. Then, for each boost, look in the
-transactions of all of them, and at what the buyer's wallet received on Sui since the order was
-made. Settle or stop any payment that is still waiting for signatures first.
-This query lists them and changes nothing:
+**Before the first refund,** stop all payouts, from every wallet, and wait until each transfer
+that was already signed or sent is confirmed on Sui or has failed for good. Then ask Jose for
+every wallet that ever sent a refund, the treasury and any other, and compare the boosts of
+earlier releases with the transactions of all of them, and with what each buyer's wallet
+received on Sui since the order was made. Nothing recorded a boost that was paid back, so it
+still shows as owed. This query lists them and changes nothing:
 
 ```sql
 SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.created_at
@@ -102,7 +102,8 @@ and do step 3 with that old transaction. Until all are compared, nobody sends a 
 If the list of wallets isn't complete, wait.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
-enough and made after the order, passes too. So copy the id from the refund itself.
+enough and made after the order, passes too. So before step 3, open the transaction and make
+sure that it is this order's refund: the wallet that sent it, the amount and the time.
 
 Until step 3 the order stays on top of the list with `refund_due: true`, and
 `owes_attention` is false so that nobody starts a second refund.
