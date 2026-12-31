@@ -61,7 +61,7 @@
 .more { align-self: flex-start; margin: 0 .25rem .5rem; }
 
 .scroll { flex: 1 1 0; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: auto; scrollbar-width: none; }
-.trades { position: relative; padding-block-end: .5rem; }
+.trades { position: relative; margin: 0; padding: 0 0 .5rem; list-style: none; }
 .said { display: grid; gap: .125rem; min-width: 0; }
 .line { display: flex; align-items: center; gap: .25rem; min-width: 0; white-space: nowrap; }
 .line b { font-weight: 600; }

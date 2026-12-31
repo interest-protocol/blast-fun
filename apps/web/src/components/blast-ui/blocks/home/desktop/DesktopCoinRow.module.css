@@ -152,9 +152,9 @@
 @container (width < 22rem) {
   [data-desktop-home] .row:global(.lr2) { gap:.25rem; }
   [data-desktop-home] .row :global(.lr-end) { min-inline-size:4.75rem; }
-  [data-desktop-home] .row .line :global(.lr2-hot) { display:none; }
   [data-desktop-home] .row .line { gap:.125rem; }
 }
+@container (width < 21rem) { [data-desktop-home] .row .line :global(.lr2-hot) { display:none; } }
 
 /* Narrow lanes keep the price column fixed and move signals below the ticker. */
 @media (pointer:fine) {

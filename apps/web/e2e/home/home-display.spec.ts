@@ -181,7 +181,8 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
 /** On 2026-12-27 a ring stood outside its picture: those coins came out 4px larger than the others and off the page's line, and a phone's picture had 6px over it and 14px under it. */
 for (const frame of ["desktop", "phone"] as const) for (const density of ["Standard", "Focus"] as const) {
   test(`${frame} ${density}: a coin's picture is one size with and without its ring, with even room over and under it`, async t => {
-    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    // Without the panels beside them the lanes are wide.
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ side: false })) } });
     // The phone's Trending has both kinds in one list, the desktop has them in neighboring lanes.
     if (frame === "phone") await page.getByRole("tab", { name: "Trending", exact: true }).click();
     await row("AUG").first().waitFor();
@@ -366,10 +367,11 @@ test("desktop: daily Top 10 drags and continues forward from #10 to #1", async t
 });
 
 test("desktop: the first Boosted click after scrolling opens the disclosure", async t => {
-  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ top: false })) } });
   await waitForDesktopToolbar(page);
   const coins = POPULATED.map((coin, i) => i === 1 ? { ...coin, promoted_until_ms: Date.now() + 60_000 } : coin);
   await page.route(/\/api\/social\/home(\?|$)/, route => route.fulfill({ json: homePage(coins) }));
+  await page.getByRole("button", { name: "Top 10", exact: true }).click();
   const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
   const paid = rankings.getByRole("button", { name: /^Boosted, / });
   const before = (await paid.boundingBox())!;
