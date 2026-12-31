@@ -16,7 +16,7 @@ import { readSentCoin } from "../coin-messages/sent-coin.ts";
 import { noteLeaderboard, resetProTraders } from "../home/pro-traders.ts";
 import type { PadReader } from "../pads/read.ts";
 import { createReadCache, type ReadCache } from "../read-cache.ts";
-import type { SharedKnownBuys } from "./read.ts";
+import { readFollowedWallets, type SharedKnownBuys } from "./read.ts";
 import { createKnownBuysRoute } from "./route.ts";
 
 /** Buys by followed people and known traders over the web migrations, as the web and replica roles. */
@@ -87,6 +87,14 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     const follow = (person: Person) => admin.query(
       "INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'account', $2, 'user')", [idOf("viewer"), idOf(person)]);
     await follow("friend");
+    // The one who was blocked still follows them, and is told nothing of theirs any more.
+    const followed = async () => [...(await readFollowedWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"))).keys()];
+    assert.deepEqual(await followed(), [walletOf("friend")]);
+    for (const [blocker, blocked] of [["friend", "viewer"], ["viewer", "friend"]] as const) {
+      await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [idOf(blocker), idOf(blocked)]);
+      assert.deepEqual(await followed(), [], `${blocker} blocked ${blocked}`);
+      await admin.query("DELETE FROM social_account_blocks");
+    }
 
     let padsDown = false;
     const padTrade = (person: Person, at: number, place: number, extra = {}) => ({
