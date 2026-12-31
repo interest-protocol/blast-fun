@@ -265,7 +265,10 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
   const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
-    if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
+    // A day with a trade nobody priced has no total, and a null would keep an older one here and in every tab: its priced
+    // part stands, "0" once no priced trade is left in it, as in the lanes' own read. Only blast-infra#451 names `unpriced`.
+    const priced = window === "24h" && each?.trades ? frame.volume_24h?.usd ?? (each.unpriced ? "0" : null) : null;
+    if (each) w[window] = [usdOrNull(each.volume_usd ?? priced), bpsOrNull(each.change_bps)];
   }
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),

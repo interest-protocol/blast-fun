@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "./create.ts";
 import {
   homeLaneCoinSchema, homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
@@ -202,4 +203,25 @@ test("a paid coin its column leaves out joins that lane's coins and none of its 
   const long = row(5, { coin_type: `0x${hex(5)}::${"m".repeat(126)}::${"C".repeat(126)}` });
   const kept = homeLanesOf({ "24h": read([long, listed], [long, row(2)]) }, 5);
   assert.deepEqual([kept.new.coins.map(({ sym }) => sym), kept.new.order["24h"]], [["C1", "C2"], [0]], "one long type never stops the lanes");
+});
+
+test("a trade without a dollar price leaves the day's volume at its priced part, not at the last one said", () => {
+  // Parsed as the relay parses it. `unpriced` null: today's server, which does not send the field.
+  const frame = (checkpoint: number, trades: number, windowUsd: string | null, dayUsd: string | null, unpriced: number | null = null) => {
+    const window = { trades, volume_usd: windowUsd, change_bps: "5", ...(unpriced === null ? {} : { unpriced }) };
+    return homeLaneStatOf(coinStatsFrameSchema.parse({
+      type: "coin_stats", coin: `0x${"a".repeat(64)}::froggy::FROGGY`, pool_key: `blast_curve:0x${"b".repeat(64)}`,
+      cursor: `${checkpoint}:0:0:0`, checkpoint, timestamp_ms: checkpoint, provenance: null, windows: { "1h": window, "24h": window }, volume_24h: { usd: dayUsd, usd_complete: windowUsd !== null },
+    }));
+  };
+  const whole = mergeHomeLaneStat(undefined, frame(1, 4, "230.00", "230.00"));
+  const partly = mergeHomeLaneStat(whole, frame(2, 6, null, "242.509", 1));
+  assert.deepEqual(partly.w["24h"], ["242.50", 5]);
+  assert.deepEqual(partly.w["1h"], ["230.00", 5], "no other window has such a sum");
+  const left = mergeHomeLaneStat(partly, frame(3, 1, null, null, 1));
+  assert.deepEqual(left.w["24h"], ["0", 5], "the last priced trade left the day and a trade without a price is still in it");
+  assert.deepEqual(mergeHomeLaneStat(left, frame(4, 2, null, "3.10", 1)).w["24h"], ["3.10", 5]);
+  assert.deepEqual(mergeHomeLaneStat(partly, frame(3, 1, null, null)).w["24h"], ["242.50", 5], "today's server: as before");
+  assert.deepEqual(frame(4, 0, null, "0", 0).w["24h"], [null, 5], "a day without a trade reads as before");
+  assert.deepEqual(frame(5, 6, "242.50", "300.00").w["24h"], ["242.50", 5], "the window's own total comes first");
 });
