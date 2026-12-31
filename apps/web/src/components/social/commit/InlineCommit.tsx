@@ -127,13 +127,13 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   if (notice) return <CommitReadNotice coin={<OtherCoin coin={coin} onChange={onChangeCoin} />} held={held} notice={notice} onDetails={onDetails} onRetry={() => void quotes.refresh(presaleId)} place={place} presaleId={presaleId} />;
   if (sale === null || facts === null) return null;
 
-  const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
+  const blast: CommitPanelProps["onBlast"] = async (input, onPhase, beside) => {
     if (!kit.signedIn) return { ok: false, message: diagnosticMessage("Your wallet is still loading. Try again in a moment.", { code: "blast_wallet_missing" }) };
     onPendingChange?.(true);
     setPressedFor(presaleId);
     const origin = surface.current;
     let closing = false;
-    const sent = await kit.send(facts, input, { onPhase,
+    const sent = await kit.send(facts, input, { onPhase, beside,
       onConfirmed: onConfirmed ? () => {
         if (!visible.current || !origin?.isConnected || surface.current !== origin || origin.dataset.presaleId !== presaleId) return;
         closing = true;
@@ -141,8 +141,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
       } : undefined,
       source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
     if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
-    if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
-    if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };
+    if (sent.status === "refused") return { ok: false, message: sent.message ?? undefined, cancelled: sent.cancelled, open: sent.open };
     // The draft went in: a form opened later starts empty, whatever became of this one.
     if (draft) onDraftChange?.({ ...draft, amount: "", why: "" });
     if (!closing && surface.current === origin && origin?.dataset.presaleId === presaleId) setRound((count) => count + 1);

@@ -1,11 +1,22 @@
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
+import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
+import { presalePlacesOf } from "@blast/server/modules/sponsor/presale-places.ts";
+import { createTransportAdmission } from "../src/transport/admission.ts";
+import type { RequestTarget } from "../src/transport/request.ts";
 import { createPrivateAdmission } from "../src/transport/private-admission.ts";
 
 const ORDINARY = 64;
 const never = new AbortController().signal;
+const unused = {
+  namespace: quotaNamespace("local-waiting-lines", { target: "local", branch: null }),
+  gatewaySecret: "synthetic",
+  redis: { execute: async () => "OK" },
+  ready: async () => true,
+  handle: async () => new Response(),
+};
 const route = (path: string, method = "POST") => {
   const found = privateRoute(method, path, "browser");
   assert.ok(found, path);
@@ -39,7 +50,7 @@ test("a presale rush fills its own places and line, and every other kind of work
   const admit = createPrivateAdmission(ORDINARY);
   const inside = await Promise.all(Array.from({ length: 8 }, () => take(admit, presale)));
   const order: number[] = [];
-  const waiting = Array.from({ length: 8 }, async (_, place) => {
+  const waiting = Array.from({ length: 4 }, async (_, place) => {
     const release = await admit(presale, never);
     order.push(place);
     release!();
@@ -52,17 +63,20 @@ test("a presale rush fills its own places and line, and every other kind of work
   }
   inside[0]!();
   await Promise.all(waiting);
-  assert.deepEqual(order, [0, 1, 2, 3, 4, 5, 6, 7], "first come, first served");
+  assert.deepEqual(order, [0, 1, 2, 3], "first come, first served");
   for (const release of inside.slice(1)) {
     release();
   }
   await Promise.all(Array.from({ length: 8 }, () => take(admit, presale)));
 });
 
-test("sending has half of the server's places: full sending refuses at once and touches no other work", async () => {
+test("sending has half of the server's places and a short line: full sending touches no other work", async () => {
   const admit = createPrivateAdmission(ORDINARY);
-  await Promise.all(Array.from({ length: 32 }, () => take(admit, execute)));
+  const inside = await Promise.all(Array.from({ length: 32 }, () => take(admit, execute)));
+  const waiting = Array.from({ length: 4 }, () => admit(execute, never));
   await refused(admit(execute, never));
+  inside.slice(0, 4).forEach((release) => release());
+  await Promise.all(waiting);
   for (const other of [presale, trade, curveBuy, walletRead]) {
     await take(admit, other);
   }
@@ -99,3 +113,38 @@ test("a server with almost no places still works, without a line", async () => {
     (await take(admit, each))();
   }
 });
+
+for (const ordinary of [32, 64]) {
+  test(`with ${ordinary} places in all, a presale at its fullest leaves room to trade, claim, send and read`, async () => {
+    const admission = createTransportAdmission({ ...unused, maxInflight: ordinary });
+    /** As a request does: one of the server's places first, then one of its kind of work. */
+    const enter = (on?: typeof presale) => {
+      admission.reserveOrdinary({ kind: "private" } as RequestTarget, 0);
+      return on && take(admission.reservePrivate, on);
+    };
+    const { sends, preparations } = presalePlacesOf(ordinary, 12);
+    for (let n = 0; n < sends.held; n++) {
+      await enter(execute);
+    }
+    for (let n = 0; n < preparations.held; n++) {
+      enter();
+    }
+    for (let n = 0; n < ordinary / 8; n++) {
+      await enter(presale);
+    }
+    const gone = new AbortController();
+    const inLine = Array.from({ length: ordinary / 16 }, () => {
+      enter();
+      return admission.reservePrivate(presale, gone.signal);
+    });
+    const kept = (ordinary / 2) * (3 / 8);
+    for (let n = 0; n < kept; n++) {
+      await enter(execute);
+    }
+    for (const other of [trade, curveBuy, claim, walletRead]) {
+      await enter(other);
+    }
+    gone.abort();
+    await Promise.allSettled(inLine);
+  });
+}

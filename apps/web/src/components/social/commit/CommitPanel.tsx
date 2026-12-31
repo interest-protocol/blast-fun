@@ -8,6 +8,7 @@ import { atomsText, atomsValue, qty } from "@blast/core/web/format.ts";
 import type { CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { coinMoney, commitAmounts, commitRefusal, commitTerms, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPayCoin, type CommitRefusal, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 
+import { repeatRefused } from "#web/components/launchpad/trade/open-trade.ts";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TradeBalance } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
@@ -94,7 +95,16 @@ export type CommitPanelProps = Readonly<{
   blockers: readonly CommitBlocker[];
   nowMs: number;
   /** Starts the commit. The panel shows the phase and any refusal it answers. */
-  onBlast: (input: CommitBlastInput, onPhase: (phase: CommitPhase) => void) => Promise<Readonly<{ ok: true; digest?: string; pending?: string } | { ok: false; message?: string; cancelled?: true }>>;
+  onBlast: (
+    input: CommitBlastInput,
+    onPhase: (phase: CommitPhase) => void,
+    /** The earlier buys the last press was stopped for: this press agrees to buy next to them. */
+    beside?: readonly string[],
+  ) => Promise<Readonly<
+    | { ok: true; digest?: string; pending?: string }
+    /** `open`: nothing was sent, because these earlier buys may still go through. */
+    | { ok: false; message?: string; cancelled?: true; open?: readonly string[] }
+  >>;
   /** "Add SUI": the Deposit sheet for that coin. */
   onDeposit: (coin: CommitPayCoin) => void;
   /** Reads the sale and what the viewer brings to it again, under the form as it stands. */
@@ -283,6 +293,14 @@ function useOneAtATime(run: () => Promise<void>): () => void {
   };
 }
 
+const NONE: readonly string[] = [];
+
+/** The earlier buys the last press was stopped for, which the button then asks about. It was that viewer's press only. */
+function useStoppedFor(viewer: number): readonly [open: readonly string[], stopFor: (open: readonly string[] | undefined) => void] {
+  const [stopped, setStopped] = useState<Readonly<{ open: readonly string[]; viewer: number }> | undefined>(undefined);
+  return [stopped?.viewer === viewer ? stopped.open : NONE, (open) => setStopped(open && { open, viewer })];
+}
+
 function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, onBlast, onDeposit, onReadAgain, readingAgain, amountRef, place = "sheet", active = true, walletCoins = NO_COINS, walletCoinsState = "ready", initialPayCoin, initialPaymentCoin, walletFee, walletAddress, draft, onDraftChange, onDetails, onChangeCoin }: CommitPanelProps) {
   const session = useSocialViewer();
   const run = useShellActions();
@@ -307,6 +325,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   const [thesisOpen, setThesisOpen] = useState(false);
   const [refused, setRefused] = useRefusal(sale.presaleId, active);
   const [pending, setPending] = useState<Readonly<{ message: string; digest?: string }> | null>(null);
+  const [beside, stopFor] = useStoppedFor(viewerChanges);
   const ownAmount = useRef<HTMLInputElement | null>(null);
 
   // A restored draft keeps the caret at its end, so the person carries on
@@ -329,12 +348,17 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
     if (!order) { payment.refresh(); return; }
     setRefused(null);
     setPending(null);
+    stopFor(undefined);
     setPhase("preparing");
     await (async () => {
       const result = await onBlast({ payWith, pay: routed ? Number(typed.replaceAll(",", "")) || 0 : amounts.pay, usd: amounts.usd, quote: amounts.quote, why: why.trim(),
         ...order,
-      }, setPhase);
-      if (!result.ok) setRefused({ message: result.message ?? diagnosticMessage("That didn’t go through. Nothing was sent.", { code: "request_refused" }), cancelled: result.cancelled === true });
+      }, setPhase, beside);
+      if (!result.ok && result.open) {
+        stopFor(result.open);
+        setPending({ message: repeatRefused("buy"), digest: result.open.at(-1) });
+      }
+      else if (!result.ok) setRefused({ message: result.message ?? diagnosticMessage("That didn’t go through. Nothing was sent.", { code: "request_refused" }), cancelled: result.cancelled === true });
       else if (result.pending) setPending({ message: result.pending, digest: result.digest });
     })().catch((error) => {
       setRefused({ message: publicErrorMessage(error, "This commitment could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed"), cancelled: false });
@@ -346,7 +370,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   };
   const action: CommitButton & Readonly<{ id: string }> = {
     ...commitButton({
-      session, active, working: phase && BUSY_LABEL[phase], input, refusal, route: routed ? payment.state : null,
+      session, active, working: phase && BUSY_LABEL[phase], asksRepeat: beside.length > 0, input, refusal, route: routed ? payment.state : null,
       pays: paidAtoms === null ? null : { n: paidAtoms, scale: payCoin.decimals },
       paySymbol: payCoin.symbol, balance, short: insufficient, readingAgain,
     }, {
@@ -364,7 +388,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
       },
     }),
     asPressed: true,
-    terms: [sale.presaleId, viewerChanges, payCoin.coinType, typed, why].join(" "),
+    terms: [sale.presaleId, viewerChanges, payCoin.coinType, typed, why, ...beside].join(" "),
     id: primaryId,
   };
 

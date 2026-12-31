@@ -16,7 +16,7 @@ export function isBusy(answer: Answer): boolean {
   return answer.status === "refused" && answer.httpStatus === 503 && answer.code === "busy";
 }
 
-export type BusyOptions = Readonly<{
+export type BusyOptions<Result extends Answer = Answer> = Readonly<{
   signal?: AbortSignal;
   /** Blast had no free place, and the call is made again after `waitMs`. */
   onBusy?: (waitMs: number) => void;
@@ -24,19 +24,23 @@ export type BusyOptions = Readonly<{
   onRepeat?: () => void;
   /** One wait per repeat, for an action that is worth a longer line than the usual two. */
   busyWaitsMs?: readonly number[];
+  /** Another answer that is worth asking again. It takes its repeats from the same waits, and `onBusy` doesn't hear of it. */
+  alsoAgain?: (answer: Result) => boolean;
 }>;
 
 /** Makes a call again, once per wait at most, while Blast is busy. Any other answer is returned as it came. */
 export async function whileBusy<Result extends Answer>(
   call: () => Promise<Result>,
-  options: BusyOptions = {},
+  options: BusyOptions<Result> = {},
 ): Promise<Result> {
   const session = documentVersion();
   let answer = await call();
   for (const wait of options.busyWaitsMs ?? BUSY_WAITS_MS) {
-    if (!isBusy(answer) || options.signal?.aborted) break;
+    if (options.signal?.aborted) break;
+    const busy = isBusy(answer);
+    if (!busy && !options.alsoAgain?.(answer)) break;
     const waitMs = Math.round(Math.max(wait, (answer.retryAfterSeconds ?? 0) * 1_000) + Math.random() * BUSY_JITTER_MS);
-    options.onBusy?.(waitMs);
+    if (busy) options.onBusy?.(waitMs);
     await pause(waitMs, options.signal);
     // Someone who signed out or switched accounts meanwhile must not have it done by the other account.
     if (options.signal?.aborted || documentVersion() !== session) break;

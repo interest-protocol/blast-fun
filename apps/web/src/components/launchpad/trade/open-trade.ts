@@ -47,7 +47,17 @@ const walletKey = (address: string) => `blast:open-trade:v1:${normalizeSuiAddres
 const keyOf = ({ coin, address }: Place) => `${walletKey(address)}${coin.includes("::") ? normalizeStructTag(coin) : coin}`;
 /** A full storage keeps that a trade is open rather than what could end it sooner. */
 const kept = browserLists(isOpenTrade, (trade) => ({ ...trade, objects: undefined, lastEpoch: undefined }));
-const openTrades = (place: Place) => kept.read(keyOf(place));
+/**
+ * Each trade has a record of its own, a list of one: tabs that write in the same moment never take away each other's
+ * trades. A page opened before that kept a place's trades in one list, under the key alone.
+ */
+const recordOf = (place: Place, digest: string) => `${keyOf(place)}#${digest}`;
+const openTrades = (place: Place): readonly OpenTrade[] => {
+  const key = keyOf(place);
+  const trades = [key, ...kept.keys(`${key}#`)].flatMap((each) => kept.read(each));
+  // The records come last, so theirs is the word that counts.
+  return [...new Map(trades.map((trade) => [trade.digest, trade])).values()].sort((a, b) => a.atMs - b.atMs);
+};
 /** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
 const attended = new Set<string>();
 /** Of those, the ones that are not late: only their own form shows them. */
@@ -73,13 +83,12 @@ const openTradeOf = ({ sponsored, ...sent }: NewOpenTrade, atMs: number): OpenTr
 export function keepOpenTrade(place: Place, sent: NewOpenTrade, atMs = Date.now()): boolean {
   attended.add(sent.digest);
   onTime.add(sent.digest);
-  const written = kept.write(keyOf(place), withOpenTrade(place, sent, atMs));
+  const written = kept.write(recordOf(place, sent.digest), [openTradeOf(sent, atMs)]);
   changed();
   return written;
 }
-const withOpenTrade = (place: Place, sent: NewOpenTrade, atMs: number) => [...openTrades(place).filter(({ digest }) => digest !== sent.digest), openTradeOf(sent, atMs)];
 /** How many more characters the browser holds after `keepOpenTrade`, at most. */
-export const openTradeGrowth = (place: Place, sent: NewOpenTrade, atMs: number): number => kept.growth(keyOf(place), withOpenTrade(place, sent, atMs));
+export const openTradeGrowth = (place: Place, sent: NewOpenTrade, atMs: number): number => kept.growth(recordOf(place, sent.digest), [openTradeOf(sent, atMs)]);
 
 /** Its form still waits, and longer than a trade takes: the coin's other forms hear of it. */
 export function lateOpenTrade(digest: string): void {
@@ -97,16 +106,13 @@ export function dropOpenTrade(place: Place, digest: string, end?: TradeEnd): boo
   if (end) ends.set(digest, end);
   attended.add(digest);
   onTime.add(digest);
-  const without = (key: string) => {
+  const wasOpen = openTrades(place).some((trade) => trade.digest === digest);
+  // A coin's curve and its pool both know of it.
+  for (const key of kept.keys(walletKey(place.address))) {
     const trades = kept.read(key);
     const others = trades.filter((trade) => trade.digest !== digest);
-    if (others.length === trades.length) return false;
-    kept.write(key, others);
-    return true;
-  };
-  const wasOpen = without(keyOf(place));
-  // A coin's curve and its pool both know of it.
-  for (const key of kept.keys(walletKey(place.address))) without(key);
+    if (others.length < trades.length) kept.write(key, others);
+  }
   changed();
   return wasOpen;
 }

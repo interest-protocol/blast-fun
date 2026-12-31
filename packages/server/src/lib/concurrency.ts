@@ -18,7 +18,8 @@ export interface Semaphore {
   readonly limit: number;
   readonly active: number;
   readonly waiting: number;
-  acquire(timeoutMs: number): Promise<Release>;
+  /** Rejects when the wait is over, or with the signal's reason when `signal` ends it first. */
+  acquire(timeoutMs: number, signal?: AbortSignal): Promise<Release>;
 }
 
 interface Waiter {
@@ -51,7 +52,8 @@ export function createSemaphore(limit: number): Semaphore {
     get waiting() {
       return queue.length;
     },
-    acquire(timeoutMs) {
+    acquire(timeoutMs, signal) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
       if (active < limit) {
         active += 1;
         return Promise.resolve(releaser());
@@ -61,14 +63,20 @@ export function createSemaphore(limit: number): Semaphore {
         const waiter: Waiter = {
           grant(release) {
             clearTimeout(timer);
+            signal?.removeEventListener("abort", gone);
             resolve(release);
           },
         };
-        const timer = setTimeout(() => {
+        const leave = (reason: unknown) => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", gone);
           const index = queue.indexOf(waiter);
           if (index >= 0) queue.splice(index, 1);
-          reject(new SemaphoreTimeoutError());
-        }, timeoutMs);
+          reject(reason);
+        };
+        const gone = () => leave(signal?.reason);
+        const timer = setTimeout(() => leave(new SemaphoreTimeoutError()), timeoutMs);
+        signal?.addEventListener("abort", gone, { once: true });
         queue.push(waiter);
       });
     },

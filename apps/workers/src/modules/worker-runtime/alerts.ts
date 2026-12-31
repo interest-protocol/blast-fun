@@ -143,6 +143,13 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
         "Find topReason in social-worker's social.alert log line. pool_not_reached or unconfirmed: check the gas pool. signature_check_unavailable: check the Sui node. failed_execution: read the failed transactions on chain.",
         "Warning",
       ];
+    case "presale_buys_unrecorded":
+      return [
+        "Presale buys count for nobody",
+        "At least one presale buy went through more than an hour ago and could not be recorded. The coins are safe on Sui, but the buy is missing from the buyer's account on Blast.",
+        "List them with the query in docs/presale/runbooks/manual-settle-migrate.md (Find buys that nobody was credited for). Every API server tries again each minute until 87 days after the buy.",
+        "Warning",
+      ];
     case "presale_lag":
     case "sale_unreadable":
       return [

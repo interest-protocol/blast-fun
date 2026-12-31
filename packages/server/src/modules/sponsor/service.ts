@@ -52,6 +52,7 @@ import {
   hasDailySponsorshipLimit,
   namesPresale,
   recordsBudgetAttempt,
+  recordsCommit,
   recoversByKey,
   sponsorPolicyKind,
   type KeyedSponsorIntent,
@@ -67,6 +68,7 @@ import {
   type SponsorClaimResult,
   type SponsorReservationStore,
 } from "./reservations.ts";
+import type { PresalePlaces } from "./presale-places.ts";
 import { requireAnsweredBuys } from "./unanswered-buys.ts";
 
 /** Largest transaction kind accepted, after base64 decoding. */
@@ -167,7 +169,11 @@ export function requireSponsorConfig(config: SponsorConfig | null): SponsorConfi
 }
 
 export type PresaleSponsorDependencies = PresaleSponsorServiceDependencies &
-  Readonly<{ kit: PresaleRouteKit }>;
+  Readonly<{
+    kit: PresaleRouteKit;
+    /** How many presale buys this server prepares at once, and how many wait. */
+    presalePreparations: PresalePlaces;
+  }>;
 
 /** What sponsoring a kind needs, with or without the HTTP route around it. */
 export type PresaleSponsorServiceDependencies = Readonly<{
@@ -988,17 +994,23 @@ export function createPresaleSponsorRoute(
       const body = parseSponsorRequest(
         await readJsonBody(context.request, { maxBytes: BODY_LIMIT_BYTES }),
       );
-      return context.json(
-        await sponsor(
-          {
-            caller,
-            ...body,
-            ip: context.client.rateKey,
-            signal: context.request.signal,
-          },
-          { ipCounted: true },
-        ),
-      );
+      // A presale opens for everyone at once: its buys take turns, so claims, launches and withdrawals still get theirs.
+      const done = recordsCommit(body.intent) ? await dependencies.presalePreparations.turn(context.request.signal) : undefined;
+      try {
+        return context.json(
+          await sponsor(
+            {
+              caller,
+              ...body,
+              ip: context.client.rateKey,
+              signal: context.request.signal,
+            },
+            { ipCounted: true },
+          ),
+        );
+      } finally {
+        done?.();
+      }
     },
   );
 }

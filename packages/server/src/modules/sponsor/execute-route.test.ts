@@ -35,8 +35,7 @@ import {
   gasPoolSettings,
   parsePoolEffects,
 } from "./pool-execute.ts";
-import { createSemaphore } from "@blast/server/lib/concurrency.ts";
-import { PRESALE_SEND_WAIT_MS, PRESALE_SENDS_WAITING } from "./execute.ts";
+import { createPresalePlaces, PRESALE_TURN_WAIT_MS } from "./presale-places.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "./unanswered-buys.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 
@@ -1052,11 +1051,12 @@ test("Q-001/B-002: after a lost submit, an expire that loses too answers from th
 
 test("a pool without settings is busy before anything is submitted", async () => {
   const { reservation, signature } = await signedReservation();
+  const limiter = new MemoryLimiter();
   const h = executeHarness({
     pool: () => {
       throw new PresaleRouteError("service_unavailable");
     },
-  });
+  }, { limiter });
   h.executions.rows.push(reservation);
   await assertError(
     await h.route(
@@ -1065,6 +1065,7 @@ test("a pool without settings is busy before anything is submitted", async () =>
     "busy",
   );
   assert.equal(h.executions.rows[0]?.state, "reserved");
+  assert.ok(!limiter.calls.includes("presale_sponsor_exec_global"), "and it spends none of the day's budget");
   // This fails if a missing URL or token reaches the pool instead of answering busy.
   assert.throws(() => gasPoolExecutor(gasPoolSettings({})), /temporarily unavailable/);
   assert.throws(
@@ -1357,34 +1358,108 @@ async function rush(h: ReturnType<typeof executeHarness>, count: number) {
   }));
 }
 
-test("in a rush presale buys take turns, eight wait, the next ones are told at once that nothing was sent, and a trade passes them all", async () => {
-  const presaleSends = createSemaphore(2);
-  const h = executeHarness({ presaleSends }, { delayMs: 60, time: scaledClock(1) });
-  const buys = await rush(h, 2 + PRESALE_SENDS_WAITING + 3);
-  const answers = buys.map((send) => send());
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual([presaleSends.active, presaleSends.waiting], [2, PRESALE_SENDS_WAITING]);
+test("in a rush presale buys take turns, some wait, the next ones are told at once that nothing was sent, and a trade passes them all", async () => {
+  const presaleSends = createPresalePlaces({ atOnce: 2, held: 10 });
+  const answered = Promise.withResolvers<void>();
+  let trade = "";
+  // The pool answers the trade at once, and the buys when the test says so.
+  const h = executeHarness({ presaleSends, pool: () => ({
+    async execute(input) {
+      if (toBase64(input.txBytes) !== trade) await answered.promise;
+      return h.pool.executor.execute(input);
+    },
+  }) });
+  const buys = await rush(h, 13);
+  let refused = 0;
+  const answers = buys.map(async (send) => {
+    const answer = await send();
+    if (answer.status === 503) refused += 1;
+    return answer;
+  });
+  while (refused < 3) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([presaleSends.active, presaleSends.held], [2, 10]);
   const { reservation, signature } = await signedReservation();
+  trade = toBase64(reservation.txBytes);
   h.executions.rows.push({ ...reservation, intent: "trade", presaleId: null });
-  const started = performance.now();
   await successBody(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()));
-  assert.ok(presaleSends.waiting > 0 && performance.now() - started < 150, "the trade did not wait for them");
+  assert.deepEqual([presaleSends.active, presaleSends.held], [2, 10], "the trade did not wait for them");
+  answered.resolve();
   const statuses = (await Promise.all(answers)).map(({ status }) => status);
-  assert.deepEqual([200, 503].map((status) => statuses.filter((each) => each === status).length), [2 + PRESALE_SENDS_WAITING, 3]);
+  assert.deepEqual([200, 503].map((status) => statuses.filter((each) => each === status).length), [10, 3]);
   await Promise.all(buys.map(async (send) => successBody(await send())));
   assert.equal(h.pool.state.submissions.length, buys.length + 1, "asked again, each buy was sent once");
-  assert.deepEqual([presaleSends.active, presaleSends.waiting], [0, 0]);
+  assert.deepEqual([presaleSends.active, presaleSends.held], [0, 0]);
 });
 
-test("a buy whose turn does not come is busy and still reserved, and every end gives the turn back", async (t) => {
-  const presaleSends = createSemaphore(1);
+test("a repeat of a send never takes a place that is kept for trades, and never says that nothing was sent", async () => {
+  const presaleSends = createPresalePlaces({ atOnce: 1, held: 1 });
+  const h = executeHarness({ presaleSends });
+  const { reservation, signature } = await signedReservation();
+  const repeat = () => h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+  h.executions.rows.push({ ...reservation, intent: "trade", presaleId: null, state: "submitted", submittedAt: new Date(reservation.expiresAt.getTime() - 105_000) });
+  const leave = presaleSends.take()!;
+  const body = await assertError(await repeat(), "execution_unconfirmed");
+  assert.equal(body.digest, reservation.digest);
+  leave();
+  h.pool.state.chain.set(reservation.digest, { digest: reservation.digest, status: "success", gasUsed: 1n });
+  await successBody(await repeat());
+  assert.equal(presaleSends.held, 0);
+  const full = presaleSends.take()!;
+  await successBody(await repeat());
+  full();
+});
+
+test("of one trade sent many times in the same moment, only as many follow the send as repeats have places", async () => {
+  const presaleSends = createPresalePlaces({ atOnce: 1, held: 2 });
+  const { reservation, signature } = await signedReservation();
+  const answered = Promise.withResolvers<void>();
+  const h = executeHarness({ presaleSends, pool: () => ({
+    execute: async () => {
+      await answered.promise;
+      return { status: "executed", effects: { digest: reservation.digest, status: "success", gasUsed: 1n } };
+    },
+  }) });
+  h.executions.rows.push({ ...reservation, intent: "trade", presaleId: null });
+  let refused = 0;
+  const answers = Array.from({ length: 10 }, async () => {
+    const response = await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+    if (response.status !== 200) refused++;
+    return response;
+  });
+  while (refused < 7) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(presaleSends.held, 2);
+  answered.resolve();
+  const statuses = (await Promise.all(answers)).map(({ status }) => status).toSorted();
+  assert.deepEqual(statuses, [200, 200, 200, ...Array.from({ length: 7 }, () => 504)], "the send itself, two that followed it, and none told that nothing was sent");
+  assert.equal(presaleSends.held, 0);
+});
+
+test("a repeat whose visitor has left stops asking, gives its place back and changes nothing", async () => {
+  const presaleSends = createPresalePlaces({ atOnce: 1, held: 1 });
+  const visitor = new AbortController();
+  let waits = 0;
+  const h = executeHarness({ presaleSends, sleep: async () => { if ((waits += 1) === 2) visitor.abort(); } });
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push({ ...reservation, state: "submitted", submittedAt: h.time.clock() });
+  const request = new Request(executeRequest(reservation.id, { user_signature: signature }), { signal: visitor.signal });
+  await assertError(await h.route(request, testClient()), "execution_unconfirmed");
+  assert.deepEqual([waits, presaleSends.held, h.executions.rows[0]!.state], [2, 0, "submitted"]);
+});
+
+test("a buy whose turn does not come is busy and still reserved, one who leaves gives up the place, and every end gives the turn back", async (t) => {
+  const presaleSends = createPresalePlaces({ atOnce: 1, held: 3 });
   const h = executeHarness({ presaleSends });
   const [send] = await rush(h, 1);
-  const done = await presaleSends.acquire(0);
+  const done = await presaleSends.turn(new AbortController().signal);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const waiting = send!();
-  while (presaleSends.waiting === 0) await new Promise((resolve) => setImmediate(resolve));
-  t.mock.timers.tick(PRESALE_SEND_WAIT_MS);
+  while (presaleSends.held === 1) await new Promise((resolve) => setImmediate(resolve));
+  const gone = new AbortController();
+  const leaving = assertBusy(presaleSends.turn(gone.signal));
+  gone.abort();
+  await leaving;
+  assert.equal(presaleSends.held, 2);
+  t.mock.timers.tick(PRESALE_TURN_WAIT_MS);
   await assertError(await waiting, "busy");
   t.mock.timers.reset();
   assert.equal(h.executions.rows[0]!.state, "reserved");
@@ -1394,8 +1469,14 @@ test("a buy whose turn does not come is busy and still reserved, and every end g
   const { reservation } = await signedReservation();
   h.executions.rows.push(reservation);
   await assertError(await h.route(executeRequest(reservation.id, { user_signature: await signed(reservation.txBytes, otherKey) }), testClient()), "invalid_signature");
-  assert.equal(presaleSends.active, 0);
+  assert.deepEqual([presaleSends.active, presaleSends.held], [0, 0]);
 });
+
+async function assertBusy(turn: Promise<unknown>) {
+  const error = await turn.then(() => undefined, (reason: unknown) => reason);
+  assert.ok(error instanceof PresaleRouteError);
+  assert.equal(error.code, "busy");
+}
 
 test("whatever breaks before the buy is sent is busy, and whatever breaks after it may have been sent is not", async () => {
   const { reservation, signature } = await signedReservation();
