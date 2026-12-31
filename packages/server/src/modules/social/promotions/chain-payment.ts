@@ -23,6 +23,15 @@ export const holdsNextPayment = (payment: ChainPayment, { expiresAt }: Pick<Sent
 const neverRuns = ({ digest, txBytes }: SentPayment, signal: AbortSignal): Promise<boolean> =>
   expiredWithoutExecution(presaleNodeClient(), { digest, transaction: toBase64(txBytes) }, signal);
 
+type PaymentStore = Pick<PostgresSponsorExecutions, "settle" | "abandon" | "ending">;
+
+/** Another request wrote on the reservation first: what stands there counts. */
+async function alreadyWritten(store: PaymentStore, id: string): Promise<ChainPayment> {
+  const ending = await store.ending(id);
+  if (ending === null) return "unknown";
+  return ending === "success" ? "paid" : "unpaid";
+}
+
 /**
  * Asks the chain about a payment still in flight, by the digest the server itself registered, and records the
  * answer on its reservation, so it is asked once. Not finding it closes it only when a node is past the epochs it was
@@ -30,7 +39,7 @@ const neverRuns = ({ digest, txBytes }: SentPayment, signal: AbortSignal): Promi
  * `settle-unanswered.ts` and `settle-unanswered-buys.ts` ask every minute.
  */
 export async function chainPayment(
-  { signal, store, reservation }: Readonly<{ signal: AbortSignal; store: Pick<PostgresSponsorExecutions, "settle" | "abandon">; reservation: SentPayment }>,
+  { signal, store, reservation }: Readonly<{ signal: AbortSignal; store: PaymentStore; reservation: SentPayment }>,
   find: typeof findPresaleTransaction = findPresaleTransaction,
   dead: typeof neverRuns = neverRuns,
 ): Promise<ChainPayment> {
@@ -40,9 +49,8 @@ export async function chainPayment(
     const sinceMs = found.missingAtMs === null ? null : found.missingAtMs - reservation.expiresAt.getTime();
     if (sinceMs !== null && sinceMs <= SEND_SETTLES_WITHIN_MS) return "unknown";
     if (!await dead(reservation, AbortSignal.any([signal, AbortSignal.timeout(4_000)])).catch(() => false)) return "unknown";
-    await store.abandon(reservation.id, new Date());
-    return "unpaid";
+    return await store.abandon(reservation.id, new Date()) ? "unpaid" : alreadyWritten(store, reservation.id);
   }
-  await store.settle(reservation.id, { status: found.status, gasUsed: found.gasUsed }, new Date());
+  if (!await store.settle(reservation.id, { status: found.status, gasUsed: found.gasUsed }, new Date())) return alreadyWritten(store, reservation.id);
   return found.status === "success" ? "paid" : "unpaid";
 }

@@ -237,7 +237,7 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
       TABLE,
       `UPDATE ${TABLE}
        SET state = CASE WHEN $2 = 'success' THEN 'executed' ELSE 'failed_execution' END,
-           effects_status = $2, gas_used = $3, completed_at = $4, updated_at = now()
+           effects_status = $2, gas_used = $3, completed_at = $4, never_runs_at = NULL, updated_at = now()
        WHERE id = $1 AND (state IN ('submitted', 'unconfirmed') OR (state = 'expired' AND submitted_at IS NOT NULL))`,
       [id, outcome.status, outcome.gasUsed.toString(), now],
     );
@@ -256,16 +256,32 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
     return result.rowCount === 1;
   }
 
-  /** `submitted` or `unconfirmed` → `expired`: Sui does not have it and never will. True when this call moved it. */
+  /**
+   * `submitted` or `unconfirmed` → `expired`: Sui does not have it and never will (`never_runs_at`). One that was sent
+   * and called `expired` without that proof gets it here. True when this call wrote it.
+   */
   async abandon(id: string, now: Date): Promise<boolean> {
     const result = await autocommitWrite(
       this.#pool,
       MODULE,
       TABLE,
-      `UPDATE ${TABLE} SET state = 'expired', completed_at = $2, updated_at = now()
-       WHERE id = $1 AND state IN ('submitted', 'unconfirmed')`,
+      `UPDATE ${TABLE} SET state = 'expired', completed_at = $2, never_runs_at = $2, updated_at = now()
+       WHERE id = $1 AND (state IN ('submitted', 'unconfirmed')
+         OR (state = 'expired' AND submitted_at IS NOT NULL AND never_runs_at IS NULL))`,
       [id, now],
     );
     return result.rowCount === 1;
+  }
+
+  /** How a sent reservation ended, as it is written now; null while nobody knows. */
+  async ending(id: string): Promise<"success" | "failure" | "never_runs" | null> {
+    const { rows: [row] } = await autocommitRead<{ ending: "success" | "failure" | "never_runs" | null }>(
+      this.#pool,
+      MODULE,
+      `SELECT COALESCE(effects_status, CASE WHEN never_runs_at IS NOT NULL THEN 'never_runs' END) AS ending FROM ${TABLE} WHERE id = $1`,
+      [id],
+      { label: "presale.sponsor_ending" },
+    );
+    return row?.ending ?? null;
   }
 }

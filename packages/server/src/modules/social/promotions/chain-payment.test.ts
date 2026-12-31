@@ -5,6 +5,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
+import type { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 
 import { chainPayment, holdsNextPayment } from "./chain-payment.ts";
@@ -28,13 +29,14 @@ function sponsoredBytes(): Promise<Uint8Array> {
 }
 
 /** What a buyer is told, and what is written on the reservation, for one node's answer. */
-async function ask(answer: "success" | "failure" | { missingAtMs: number | null } | Error, dead: "by its epochs" | (() => Promise<boolean>) = async () => true) {
+async function ask(answer: "success" | "failure" | { missingAtMs: number | null } | Error, dead: "by its epochs" | (() => Promise<boolean>) = async () => true, written?: Awaited<ReturnType<PostgresSponsorExecutions["ending"]>>) {
   const settled: string[] = [];
   const payment = await chainPayment({
     signal: AbortSignal.timeout(1_000), reservation: { ...reservation, txBytes: await sponsoredBytes() },
     store: {
-      settle: async (_id, outcome) => { settled.push(outcome.status); return true; },
-      abandon: async () => { settled.push("abandoned"); return true; },
+      settle: async (_id, outcome) => { settled.push(outcome.status); return written === undefined; },
+      abandon: async () => { settled.push("abandoned"); return written === undefined; },
+      ending: async () => written ?? null,
     },
   }, async (digest) => {
     if (answer instanceof Error) throw answer;
@@ -51,6 +53,16 @@ test("a payment is only called unpaid when it failed on Sui, or when a node past
   assert.deepEqual(await ask({ missingAtMs: null }, async () => false), ["unknown"]);
   assert.deepEqual(await ask({ missingAtMs: null }), ["unpaid", "abandoned"], "a node past its epochs proves it, also when it does not say its time");
   assert.deepEqual(await ask(new Error("no effects")), ["unknown"], "a node that cannot say never sells a second time");
+});
+
+// Astra, 2026-12-31: what another request had written meanwhile was not read.
+test("regression: when another request wrote the end first, that end is the answer", async () => {
+  const proved = async () => true;
+  assert.deepEqual(await ask({ missingAtMs: over + 1 }, proved, "success"), ["paid", "abandoned"], "it landed after all");
+  assert.deepEqual(await ask({ missingAtMs: over + 1 }, proved, "never_runs"), ["unpaid", "abandoned"]);
+  assert.deepEqual(await ask("success", proved, "success"), ["paid", "success"]);
+  assert.deepEqual(await ask("success", proved, "failure"), ["unpaid", "success"]);
+  assert.deepEqual(await ask("success", proved, null), ["unknown", "success"], "nothing is written, so nothing is known");
 });
 
 test("regression: a payment holds the next one for ten minutes by this server's clock, whatever the node answers later", async () => {

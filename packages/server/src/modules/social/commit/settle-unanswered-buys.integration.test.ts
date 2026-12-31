@@ -111,25 +111,33 @@ test("regression: a buy leaves the history as failed only when it can't run any 
     // Sent, and called expired by the time that went by, as the server did before #1913.
     guessed: ["2gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "expired"], guessedLanded: ["9gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "expired"],
     guessedStopped: ["8gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "expired"],
+    // The same, and the worker has counted it since.
+    guessedCounted: ["7gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "expired"],
+    // Proved dead by a server that stopped before it said so in the history.
+    provedBefore: ["6gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "expired"],
   } as const;
   const names = new Map(Object.entries(buys).map(([name, [digest]]) => [digest as string, name]));
   const provedDead = new Set<string>();
   const ran = new Map<string, "success" | "failure">();
   const recorded: string[] = [];
   let asked: string[] = [];
+  let askedForOthers = 0;
+  const find = (now: Date) => async (digest: string) => (ran.has(digest) ? { digest, status: ran.get(digest)!, gasUsed: 1n } : { missingAtMs: now.getTime() });
   const pass = (now: Date, dice = 0) => {
     asked = [];
+    askedForOthers = 0;
     return settleUnansweredBuys({
       pool, clock: () => now, dice: () => dice,
       record: async (buy) => { recorded.push(names.get(buy.txDigest)!); return recorderOf(pool)(buy); },
       ask: (request) => {
         asked.push(names.get(request.reservation.digest)!);
-        return chainPayment(request, async (digest) => (ran.has(digest) ? { digest, status: ran.get(digest)!, gasUsed: 1n } : { missingAtMs: now.getTime() }), async ({ digest }) => provedDead.has(digest));
+        return chainPayment(request, find(now), async ({ digest }) => provedDead.has(digest));
       },
+      find: (digest) => { askedForOthers++; assert.equal(names.get(digest), "unreserved"); return find(now)(digest); },
     });
   };
   const history = async () => Object.fromEntries((await pool.query("SELECT digest, state, failure_code FROM social_transactions")).rows.map((row) => [names.get(row.digest), row.failure_code ?? row.state]));
-  const open = { declined: "submitted", paused: "submitted", sent: "submitted", dead: "submitted", landed: "submitted", unreserved: "submitted", guessed: "submitted", guessedLanded: "submitted", guessedStopped: "submitted" };
+  const open = { declined: "submitted", paused: "submitted", sent: "submitted", dead: "submitted", landed: "submitted", unreserved: "submitted", guessed: "submitted", guessedLanded: "submitted", guessedStopped: "submitted", guessedCounted: "confirmed" };
   try {
     await pool.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, $2, 'ended_buyer')", [account, buyer]);
     for (const [digest, state] of Object.values(buys)) {
@@ -147,11 +155,15 @@ test("regression: a buy leaves the history as failed only when it can't run any 
         );
       }
     }
+    await pool.query("UPDATE social_transactions SET state = 'confirmed', settled_at_ms = created_at_ms WHERE digest = $1", [buys.guessedCounted[0]]);
+    await pool.query("UPDATE social_intents SET status = 'applied', resolved_at = now() WHERE tx_digest = $1", [buys.guessedCounted[0]]);
+    await pool.query("UPDATE presale_sponsor_reservations SET never_runs_at = $2 WHERE digest = $1", [buys.provedBefore[0], later(170_000)]);
     await pass(later(170_000));
-    assert.deepEqual(await history(), { ...open, stopped: "execution_failed" }, "another server's clock may still let the unsent ones go");
+    const stopped = { stopped: "execution_failed", provedBefore: "expired" };
+    assert.deepEqual(await history(), { ...open, ...stopped }, "another server's clock may still let the unsent ones go");
 
     await pass(later(180_000));
-    const ended = { ...open, stopped: "execution_failed", declined: "expired", paused: "expired" };
+    const ended = { ...open, ...stopped, declined: "expired", paused: "expired" };
     assert.deepEqual(await history(), ended);
     // A server read its clock in time, stood still, and goes on now.
     const { rows: [paused] } = await pool.query("SELECT id::text FROM presale_sponsor_reservations WHERE digest = $1", [buys.paused[0]]);
@@ -159,26 +171,33 @@ test("regression: a buy leaves the history as failed only when it can't run any 
 
     await pass(later(6 * day));
     assert.deepEqual(await history(), ended, "days that went by prove nothing");
-    assert.deepEqual(asked.sort(), ["dead", "guessed", "guessedLanded", "guessedStopped", "sent"]);
+    assert.deepEqual(asked.sort(), ["dead", "guessed", "guessedCounted", "guessedLanded", "guessedStopped", "sent"]);
     // One dice in 24 looks a day back.
-    for (const [dice, age, count] of [[0.05, 1, 0], [0.04, 1, 5], [1, 1 / 24, 5]] as const) {
+    for (const [dice, age, count] of [[0.05, 1, 0], [0.04, 1, 6], [1, 1 / 24, 6]] as const) {
       await pass(later(120_000 + age * day - 1 + (count === 0 ? 1 : 0)), dice);
       assert.equal(asked.length, count, `a buy ${age} days past its time, dice ${dice}`);
     }
 
     for (const buy of [buys.dead, buys.guessed]) provedDead.add(buy[0]);
-    ran.set(buys.guessedLanded[0], "success").set(buys.guessedStopped[0], "failure");
+    ran.set(buys.guessedLanded[0], "success").set(buys.guessedCounted[0], "success").set(buys.guessedStopped[0], "failure");
     await pass(later(10 * day));
     const proved = { ...ended, dead: "expired", guessed: "expired", guessedStopped: "execution_failed" };
     assert.deepEqual(await history(), proved, "the worker confirms the one that landed");
-    assert.deepEqual(recorded, ["landed", "guessedLanded"], "both count for their account, once");
+    assert.deepEqual(recorded.sort(), ["guessedCounted", "guessedLanded", "landed"], "each counts for its account, once");
     await pass(later(10 * day + 60_000));
     assert.deepEqual(asked, ["sent"], "what a node has said of one is not asked again");
 
-    await pass(later(14 * day));
-    assert.deepEqual(await history(), proved);
-    await pass(later(14 * day + 1));
-    assert.deepEqual(await history(), { ...proved, unreserved: "expired" }, "one Blast had no part in, and nobody has seen");
+    // Blast has no signed bytes of this one, so only Sui's word that it failed closes it.
+    await pass(later(60 * day));
+    assert.deepEqual([await history(), askedForOthers], [proved, 1], "two months unseen prove nothing");
+    ran.set(buys.unreserved[0], "success");
+    await pass(later(60 * day));
+    assert.deepEqual(await history(), proved, "the worker counts it");
+    ran.set(buys.unreserved[0], "failure");
+    await pass(later(60 * day));
+    assert.deepEqual(await history(), { ...proved, unreserved: "execution_failed" });
+    await pass(later(60 * day));
+    assert.equal(askedForOthers, 0);
   } finally {
     await pool.end();
     await database.drop();

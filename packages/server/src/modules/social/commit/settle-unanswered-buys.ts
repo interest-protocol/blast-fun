@@ -9,6 +9,7 @@ import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/r
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { privyAccountOf } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import { findPresaleTransaction } from "@blast/server/modules/sponsor/runtime.ts";
 
 /** The rest waits for the next pass; one pass never holds more than this many node calls. */
 const BUYS_PER_PASS = 10;
@@ -16,14 +17,14 @@ const BUYS_PER_PASS = 10;
 const SENT_BEFORE_MS = 60_000;
 /** Of the buys that landed and count for nobody. */
 const RECORDS_PER_PASS = 5;
+/** Of the buys Blast paid no gas for. */
+const NOT_OURS_PER_PASS = 5;
 /** Sui nodes keep a transaction for about two weeks. An older buy is recorded by hand (docs/presale/runbooks/manual-settle-migrate.md). */
 const RECORDED_WITHIN_MS = 7 * 86_400_000;
 /** A buy past its time for less than this is asked about in every pass; an older one ever less often. */
 const ASKED_EVERY_PASS_MS = 60 * 60_000;
 /** The rows one statement of a pass changes at most. */
 const CLOSED_PER_PASS = 100;
-/** A commit that Blast paid no gas for, and that the indexer has not shown for this long, isn't kept any longer. */
-const NOT_OURS_KEPT_MS = 14 * 86_400_000;
 /** The commits whose end their account's history doesn't know. The worker keeps their intent until it does. */
 const OPEN_COMMITS = `social_intents i JOIN social_transactions t
           ON t.account_id = i.account_id AND t.idempotency_key = 'commit:' || i.tx_digest AND t.state = 'submitted'`;
@@ -38,8 +39,8 @@ const lookBackMs = (dice: number): number => ASKED_EVERY_PASS_MS / Math.max(dice
 /**
  * In random order, so buys no node can answer for never keep the rest waiting, and the servers rarely ask about the same
  * one. `dice` (0 to 1) says how far back this pass looks, so a buy of a day ago is in one pass of 24 and one of a month
- * ago in one of 700. A buy that was sent and is `expired` is asked about again while its account's history is open:
- * before #1913 time alone could expire it, and it may have landed since.
+ * ago in one of 700. A buy that was sent and is `expired` without a proof (`never_runs_at`) is asked about again,
+ * whatever its account's history says: before #1913 time alone could expire it, and it may have landed.
  */
 async function readUnanswered(pool: Pool, now: Date, dice: number): Promise<readonly UnansweredBuy[]> {
   const { rows } = await autocommitRead<{ id: string; presale_id: string; privy_did: string; digest: string; tx_bytes: Buffer; expires_at: Date }>(
@@ -51,8 +52,8 @@ async function readUnanswered(pool: Pool, now: Date, dice: number): Promise<read
            WHERE intent = 'commit' AND state IN ('submitted', 'unconfirmed') AND submitted_at <= $1 AND expires_at > $2
            ORDER BY random() LIMIT ${BUYS_PER_PASS})
          UNION ALL
-         (SELECT r.* FROM ${OPEN_COMMITS} JOIN presale_sponsor_reservations r ON r.digest = i.tx_digest
-           WHERE ${IS_COMMIT} AND r.intent = 'commit' AND r.state = 'expired' AND r.submitted_at <= $1 AND r.expires_at > $2
+         (SELECT * FROM presale_sponsor_reservations
+           WHERE intent = 'commit' AND state = 'expired' AND never_runs_at IS NULL AND submitted_at <= $1 AND expires_at > $2
            ORDER BY random() LIMIT ${BUYS_PER_PASS})
        ) buys
       ORDER BY random()
@@ -86,11 +87,10 @@ async function endUnsent(pool: Pool, now: Date): Promise<number> {
 /**
  * The buys that can't count any more leave their account's history as failed: Sui stopped them, or they never ran and
  * can't. Their reservation says so, and never how long ago they were pressed: only `submit` lets one go, from
- * `reserved`. One that went is closed only by a proof of this very pass (`dead`): its `expired` may be an old guess.
- * Without a reservation Blast had no part in it, and nobody here can prove anything: it goes when the indexer has not
- * shown it for two weeks.
+ * `reserved`. One that went is closed by the proof kept with it (`never_runs_at`), in this pass or a later one: its
+ * `expired` alone may be an old guess.
  */
-async function closeEnded(pool: Pool, now: Date, dead: readonly string[]): Promise<void> {
+async function closeEnded(pool: Pool, now: Date): Promise<void> {
   await autocommitWrite(
     pool,
     "social",
@@ -99,15 +99,45 @@ async function closeEnded(pool: Pool, now: Date, dead: readonly string[]): Promi
         SET state = 'failed', failure_code = ended.code, settled_at_ms = GREATEST($1::bigint, created_at_ms)
        FROM (
          SELECT t.tx_id, CASE r.state WHEN 'failed_execution' THEN 'execution_failed' ELSE 'expired' END AS code
-           FROM ${OPEN_COMMITS} LEFT JOIN presale_sponsor_reservations r ON r.digest = i.tx_digest AND r.intent = 'commit'
+           FROM ${OPEN_COMMITS} JOIN presale_sponsor_reservations r ON r.digest = i.tx_digest AND r.intent = 'commit'
           WHERE ${IS_COMMIT} AND (
-            r.state = 'failed_execution' OR (r.state = 'expired' AND (r.submitted_at IS NULL OR r.digest = ANY($2)))
-            OR (r.id IS NULL AND i.registered_at < $3 AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity a WHERE a.digest = i.tx_digest)))
+            r.state = 'failed_execution' OR (r.state = 'expired' AND (r.submitted_at IS NULL OR r.never_runs_at IS NOT NULL)))
           LIMIT ${CLOSED_PER_PASS}
        ) ended
       WHERE social_transactions.tx_id = ended.tx_id AND state = 'submitted'`,
-    [now.getTime(), dead, new Date(now.getTime() - NOT_OURS_KEPT_MS)],
+    [now.getTime()],
   );
+}
+
+/**
+ * The buys Blast paid no gas for. Blast has no signed bytes of them, so nothing here can prove that one never runs, and
+ * how long ago it was pressed proves nothing. Only Sui's word that it failed closes one; the worker counts one that landed.
+ */
+async function closeStopped(pool: Pool, now: Date, dice: number, find: typeof findPresaleTransaction): Promise<void> {
+  const { rows } = await autocommitRead<{ tx_id: string; digest: string }>(
+    pool,
+    "social",
+    `SELECT t.tx_id::text AS tx_id, i.tx_digest AS digest FROM ${OPEN_COMMITS}
+      WHERE ${IS_COMMIT} AND i.registered_at <= $1 AND i.registered_at > $2
+        AND NOT EXISTS (SELECT 1 FROM presale_sponsor_reservations r WHERE r.digest = i.tx_digest)
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity a WHERE a.digest = i.tx_digest)
+      ORDER BY random()
+      LIMIT ${NOT_OURS_PER_PASS}`,
+    [new Date(now.getTime() - SENT_BEFORE_MS), new Date(now.getTime() - lookBackMs(dice))],
+    { label: "social.commit_not_ours" },
+  );
+  for (const { tx_id: id, digest } of rows) {
+    const found = await find(digest, { signal: AbortSignal.timeout(4_000) }).catch(() => null);
+    if (found === null || "missingAtMs" in found || found.status === "success") continue;
+    await autocommitWrite(
+      pool,
+      "social",
+      "social_transactions",
+      `UPDATE social_transactions SET state = 'failed', failure_code = 'execution_failed', settled_at_ms = GREATEST($2::bigint, created_at_ms)
+        WHERE tx_id = $1 AND state = 'submitted'`,
+      [id, now.getTime()],
+    );
+  }
 }
 
 /**
@@ -147,8 +177,8 @@ async function recordLanded(buy: LandedBuy): Promise<PresaleOutcomeResult> {
  * landed and count for nobody are recorded.
  */
 export async function settleUnansweredBuys(
-  { pool = databaseFor("write"), clock = () => new Date(), dice = Math.random, ask = chainPayment, record = recordLanded }: Readonly<{
-    pool?: Pool; clock?: () => Date; dice?: () => number; ask?: typeof chainPayment; record?: typeof recordLanded;
+  { pool = databaseFor("write"), clock = () => new Date(), dice = Math.random, ask = chainPayment, find = findPresaleTransaction, record = recordLanded }: Readonly<{
+    pool?: Pool; clock?: () => Date; dice?: () => number; ask?: typeof chainPayment; find?: typeof findPresaleTransaction; record?: typeof recordLanded;
   }> = {},
 ): Promise<void> {
   // No request started it, so what it asks the node and Privy is its own work.
@@ -156,14 +186,13 @@ export async function settleUnansweredBuys(
     const store = new PostgresSponsorExecutions(pool);
     const unsent = await endUnsent(pool, clock());
     if (unsent > 0) recordPresaleMetric("presale.sponsor_execute", { outcome: "unsent", intent: "commit", count: unsent });
-    const dead: string[] = [];
     for (const buy of await readUnanswered(pool, clock(), dice())) {
       const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
-      if (outcome === "unpaid") dead.push(buy.digest);
       if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
       recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
     }
-    await closeEnded(pool, clock(), dead);
+    await closeEnded(pool, clock());
+    await closeStopped(pool, clock(), dice(), find);
     for (const buy of await readUnrecorded(pool, clock(), dice())) {
       const { status } = await record(buy);
       recordPresaleMetric("presale.sponsor_execute", { outcome: `unrecorded_${status}`, intent: "commit" });
