@@ -601,7 +601,7 @@ test("an open list drops a name the history has taken back, and shows whose trad
   const rows = [draw({ ...first, ...cat }, { ...second, ...cat })[0]!, other];
   assert.equal(rows[0]!.sold, 12, "two wallets under one name");
   assert.equal(currentRows(rows, [...draw({ ...first, ...cat }, { ...second, ...cat }), other]), rows, "nothing taken back");
-  assert.equal(currentRows(rows, []), rows, "trades the chart no longer holds");
+  assert.deepEqual(currentRows(rows, []), [other], "of trades the chart no longer holds, only a wallet stays: no list says the name any more");
   const now = currentRows(rows, draw(first, second));
   assert.deepEqual(now.map(({ address, sold }) => [address, sold]).sort(), [[A, 5], [B, 7], [C, 1]], "each wallet with its own trades");
   assert.equal(currentRows(now, draw(second)), now, "still so once one of them is gone");

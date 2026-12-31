@@ -54,6 +54,8 @@ test("a big live trade stays after the tape rolls past it, and a small one never
   assert.deepEqual(held.map(({ id }) => id), ["1:0:0:0"]);
   assert.equal(keepSizedTrades(held, [live("3:0:0:0", 2)], 10), held);
   assert.deepEqual(keepSizedTrades(held, [live("4:0:0:0", 90)], 10).map(({ id }) => id), ["4:0:0:0", "1:0:0:0"]);
+  const named: PersonTrade = { ...live("5:0:0:0", 90), address: null, profile: { callsign: "maya", avatarUrl: null } };
+  assert.equal(keepSizedTrades(held, [named], 10), held, "a name nobody confirms again is not kept");
 });
 
 test("the marks reach past the tape, once per size, and say where they begin", async () => {
