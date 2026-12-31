@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { THESES_NOW, thesisCard } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { holdOf, postedThesisView, resultOf, withOwn, type HeldThesis } from "./thesis-view.ts";
+import { holdOf, postedThesisView, resultOf, stillIn, withOwn, type HeldThesis } from "./thesis-view.ts";
 
 const HOUR = 3_600_000;
 
@@ -52,12 +52,10 @@ test("what they have now is worth its live price, sold is Closed, and a private 
   assert.deepEqual(bag({ position: { state: "sold", sold_at_ms: null }, holding: { balance_atoms: "0", profit_usd: "-31.40", profit_bps: -1_240 } }), { value: null, profit: { text: "−12%", tone: "down" } });
   assert.deepEqual(bag({ holding: { ...holding, profit_bps: null } })?.profit?.text, "+$812.50", "what it cost is not known: the dollars");
   assert.deepEqual(bag({ holding: { ...holding, profit_usd: null, profit_bps: null } }), { value: "$41.2K", profit: null });
-  assert.deepEqual([bag({ position: { state: "moved" }, holding }), bag({ position: null }), bag({})], [null, null, null]);
-  assert.equal(bag({ position: null, holding })?.value, "$41.2K", "the list's word on the position is too old, and what they have is not");
-  const none = { ...holding, balance_atoms: "0" };
-  for (const state of ["holds", "added"] as const) {
-    assert.equal(postedThesisView({ ...thesisCard(1, "mika", { position: { state, pct: 38 } as never }), holding: none }, undefined, THESES_NOW).hold?.text, "no longer holds", state);
-  }
+  assert.deepEqual([bag({ position: null, holding }), bag({ position: { state: "moved" }, holding }), bag({})], [null, null, null]);
+  const crumb = { position: { state: "sold", sold_at_ms: null } as const, holding: { ...holding, balance_atoms: "1000000000" } };
+  assert.equal(bag(crumb)?.value, null, "a sale that left a thousandth behind is Closed");
+  assert.equal(stillIn({ ...thesisCard(1, "mika"), ...crumb }), false);
 });
 
 test("the viewer's own post stands on top until a list can have it, and one they deleted never comes back", () => {

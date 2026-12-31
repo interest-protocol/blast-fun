@@ -36,7 +36,7 @@ export const THESES: readonly ThesisCard[] = [
   thesisCard(4, "reserved", { name: "Reserved", hoursAgo: 26, text: "Not sharing my size on this one.", position: null }),
 ];
 
-/** A list as the server sends it: it says nobody's position. */
+/** A list that says nobody's position: a page takes them from the private read. */
 export function thesisFeed(theses: readonly ThesisCard[] = THESES, nextCursor: string | null = null): ThesisFeed {
   return { theses: theses.map((card) => ({ ...card, position: null })), next_cursor: nextCursor };
 }

@@ -17,6 +17,7 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { usePoolActivity } = await import("#web/components/social/bonding/PoolActivity.tsx");
 const { useActivityCounts } = await import("#web/components/social/bonding/activity-counts.ts");
 const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
+const { fetchThesisHoldings } = await import("./thesis-client.ts");
 const { ThesisPages } = await import("./ThesisPages.tsx");
 
 type Reply = Readonly<{ status?: number; body: unknown }>;
@@ -24,10 +25,12 @@ type Reply = Readonly<{ status?: number; body: unknown }>;
 type Routes = { theses?: Reply | ((url: URL) => Reply); holdings?: Reply | ((url: URL) => Reply | Promise<Reply>); following?: Reply; eligibility?: Reply; turn?: Reply; holders?: Reply; launch?: Reply; post?: Reply };
 
 const HOUR = 3_600_000;
+/** Without a body: an answer cut short, or a proxy's own. */
+const answerOf = ({ body, status = 200 }: Reply) => body === undefined ? new Response(null, { status }) : Response.json(body, { status });
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
-/** What an author has and made, and the list of a server that still says positions in it. */
+/** What an author has and made, and the list as the server sends it: one answer for everybody, positions and all. */
 const BAG = { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 };
-const OLD_LIST: Reply = { body: { ...thesisFeed(), theses: THESES } };
+const LISTED: Reply = { body: { ...thesisFeed(), theses: THESES } };
 const Theses = ({ coinType }: Readonly<{ coinType: string }>) => usePoolActivity(coinType, "MANIFEST", {} as never, null).posts;
 
 function routeOf({ pathname, searchParams }: URL, method = "GET"): keyof Routes | undefined {
@@ -53,15 +56,17 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   const requests: string[] = [];
   const bodies: unknown[] = [];
   const reads: URL[] = [];
+  const bearers: [route: string | undefined, bearer: string | null][] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
     const route = routeOf(url, init?.method);
     reads.push(url);
+    bearers.push([route, new Headers(init?.headers).get("authorization")]);
     requests.push(route ?? url.pathname);
     if (route === "post") bodies.push(JSON.parse(String(init?.body)));
     const given = (route && routes[route]) ?? refused("not_found", 404);
     const reply = typeof given === "function" ? await given(url) : given;
-    return Response.json(reply.body, { status: reply.status ?? 200 });
+    return answerOf(reply);
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -73,8 +78,8 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
     client.clear();
     container.remove();
   });
-  const render = (signingOut = false, as = "did:test") => act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn={signedIn} sessionIdentity={as} callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
+  const render = (signingOut = false, as = "did:test", signed = signedIn) => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn={signed} sessionIdentity={as || undefined} callsign={signed ? "jose" : null} signingOut={signingOut} getAccessToken={async () => signed ? "token" : null}>
       {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses coinType={coinType} />}
       {counted && <Counted coinType={coinType} />}
     </SocialViewerProvider>)));
@@ -82,7 +87,7 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   /** What was asked of the public list ("feed=top"), or whose coin of the viewer's own. */
   const asked = (route: "theses" | "following") => reads.filter((url) => routeOf(url) === route)
     .map(({ searchParams }) => route === "theses" ? `feed=${searchParams.get("feed")}` : searchParams.get("coin"));
-  return { container, client, routes, reads, bodies, asked, signOut: () => render(true), switchTo: (as: string) => render(false, as), count: (route: string) => requests.filter((entry) => entry === route).length };
+  return { container, client, routes, reads, bodies, bearers, asked, signOut: () => render(true), signedOut: () => render(false, "", false), switchTo: (as: string) => render(false, as), count: (route: string) => requests.filter((entry) => entry === route).length };
 }
 
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -116,7 +121,7 @@ test("a visitor reads every thesis with its result and what became of the positi
 });
 
 test("a holder posts, the thesis takes the top row, and the box closes until the next turn", async (t) => {
-  const thesis = thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." });
+  const thesis = { ...thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." }), position: { state: "holds" as const } };
   const { container, bodies, count } = await tab(t, { post: { status: 201, body: { thesis, next_at_ms: Date.now() + 6 * HOUR } } }, { signedIn: true });
   await box(container);
   assert.equal(said(container)[0], "Shows if you add or sell");
@@ -126,11 +131,30 @@ test("a holder posts, the thesis takes the top row, and the box closes until the
   assert.equal(bodies.length, 0, "a held Enter is no press");
   await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
   await waitFor(() => /Adding here/.test(text(rowsOf(container)[0])), "the new row");
+  assert.match(text(rowsOf(container)[0]), /Still holds/, "as the post was answered, before the private read knows it");
   assert.deepEqual(bodies, [{ coin_type: LISTED_COIN, text: "Adding here.", card: true }]);
   assert.equal(rowsOf(container).length, THESES.length + 1);
   assert.equal(container.querySelector("textarea"), null);
   assert.match(text(container.querySelector("p[role=status]")), /^Your next thesis opens at \d/);
   assert.equal(count("turn"), 1);
+});
+
+// Fails if the post's own answer stays behind the private read's: a sale would be taken back by an answer that has no word on it.
+test("a new thesis whose position was sold never holds again when a later answer leaves it out", async (t) => {
+  const thesis = { ...thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." }), position: { state: "holds" as const } };
+  const { container, routes, client } = await tab(t, { post: { status: 201, body: { thesis, next_at_ms: Date.now() + 6 * HOUR } } }, { signedIn: true });
+  await write(container, "Adding here.");
+  await waitFor(() => /Adding here.*Still holds/.test(text(rowsOf(container)[0])), "as the post was answered");
+  await act(() => client.refetchQueries());
+  assert.match(text(rowsOf(container)[0]), /Still holds/, "an answer that does not know it yet takes nothing away");
+  routes.holdings = { body: thesisHoldings([{ ...thesis, position: { state: "sold", sold_at_ms: Date.now(), sold_price_usd: "0.0003" } }]) };
+  await act(() => client.refetchQueries());
+  await waitFor(() => /Sold/.test(text(rowsOf(container)[0])), "the sale");
+  routes.holdings = { body: thesisHoldings([]) };
+  await act(() => client.refetchQueries());
+  await waitFor(() => !/Sold/.test(text(rowsOf(container)[0])), "no word on it");
+  assert.match(text(rowsOf(container)[0]), /Adding here/);
+  assert.doesNotMatch(text(rowsOf(container)[0]), POSITION);
 });
 
 for (const [code, copy] of [["thesis_limit", "One thesis every 6 hours."], ["coin_busy", "Busy now. Try again soon."]] as const) {
@@ -250,31 +274,160 @@ test("what an author did, has and made is its own request, for the theses on scr
   assert.equal(count("holdings"), 2);
 });
 
-for (const [name, holdings] of [["without that request", refused("read_forbidden", 403)], ["that answers it without positions", { body: { holdings: { [THESES[0]!.thesis_id]: BAG } } }]] as const) {
-  test(`an older server, ${name}, says what became of a position in its list`, async (t) => {
-    const { container, count } = await tab(t, { holdings, theses: OLD_LIST });
-    await waitFor(() => rowsOf(container).length === THESES.length && count("holdings") === 1, "the theses");
-    assert.match(text(rowsOf(container)[0]), /Still holds/);
-  });
+const NO_ROUTE = refused("read_forbidden", 403);
 
-  test(`an older server, ${name}, can say that everybody sold`, async (t) => {
-    const sold = THESES.map((card) => ({ ...card, position: { state: "sold" as const, sold_at_ms: Date.now() - HOUR, sold_price_usd: "0.0003" } }));
-    const { container } = await tab(t, { holdings, theses: { body: { ...thesisFeed(), theses: sold } } });
-    await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
-    await act(async () => button(container, "Still holding")!.click());
-    await waitFor(() => /No author here still holds/.test(text(container)), "the answer");
-    assert.equal(button(container, "Retry"), undefined, "nothing failed");
+test("a server without that request says what became of a position in its list, for six minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const { container, routes, count } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });
+  await waitFor(() => /Still holds/.test(text(rowsOf(container)[0])), "the list's word");
+  assert.equal(count("holdings"), 1);
+  routes.theses = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(361_000); });
+  assert.doesNotMatch(rowsOf(container).map(text).join(), /Still holds|Added|Sold/);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+});
+
+test("a server without that request can say that everybody sold", async (t) => {
+  const sold = THESES.map((card) => ({ ...card, position: { state: "sold" as const, sold_at_ms: Date.now() - HOUR, sold_price_usd: "0.0003" } }));
+  const { container } = await tab(t, { holdings: NO_ROUTE, theses: { body: { ...thesisFeed(), theses: sold } } });
+  await waitFor(() => /Sold/.test(text(rowsOf(container)[0])), "the theses");
+  await act(async () => button(container, "Still holding")!.click());
+  await waitFor(() => /No author here still holds/.test(text(container)), "the answer");
+  assert.equal(button(container, "Retry"), undefined, "nothing failed");
+});
+
+// Fails if the list everybody shares says a position this viewer's own answer has not.
+for (const [name, holdings] of [
+  ["is on its way", () => new Promise<Reply>(() => undefined)],
+  ["failed", refused("internal", 500)],
+  ["refuses the person", refused("account_required", 403)],
+  ["refuses their session", refused("unauthorized", 401)],
+  ["has no positions", { body: { holdings: { [THESES[0]!.thesis_id]: BAG } } }],
+] as const) {
+  test(`the list's word on a position does not stand while the viewer's own answer ${name}`, async (t) => {
+    const { container, count, client } = await tab(t, { theses: LISTED, holdings }, { signedIn: true });
+    await waitFor(() => rowsOf(container).length === THESES.length && count("holdings") > 0, "the theses");
+    await waitFor(() => client.isFetching() === (typeof holdings === "function" ? 1 : 0), "every answer but one on its way");
+    assert.doesNotMatch(rowsOf(container).map(text).join(), /Still holds|Added|Sold|Their position now/);
   });
 }
 
-// Fails if a position in a list outlives the private answer that no longer has it: its author went private or blocked the reader.
-for (const [name, body] of [["older", { holdings: { [THESES[0]!.thesis_id]: BAG } }], ["newer", thesisHoldings([THESES[0]!])]] as const) {
-  test(`a position in the list goes when the ${name} server's private answer leaves it out`, async (t) => {
-    const { container } = await tab(t, { theses: OLD_LIST, holdings: { body } });
-    await waitFor(() => /Still holds/.test(text(rowsOf(container)[0])) && !/Added|Sold/.test(rowsOf(container).map(text).join()), "only the one it has");
+test("a position in the list goes when the viewer's own answer leaves it out: its author went private or blocked them", async (t) => {
+  const { container } = await tab(t, { theses: LISTED, holdings: { body: thesisHoldings([THESES[0]!]) } });
+  await waitFor(() => /Still holds/.test(text(rowsOf(container)[0])), "the one it has");
+  assert.doesNotMatch(rowsOf(container).map(text).join(), /Added|Sold/);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+});
+
+// Fails if the word and the balance come from two answers: the crumb left by a sale would then be a position again.
+test("who sold and kept a thousandth stays sold, and goes with its balance after six minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const [mika] = THESES;
+  const sold = { ...mika!, position: { state: "sold" as const, sold_at_ms: Date.now() - HOUR, sold_price_usd: "0.0003" } };
+  const { container, routes, client } = await tab(t, { theses: LISTED, holdings: { body: thesisHoldings([sold], { [sold.thesis_id]: { ...BAG, balance_atoms: "144000000000000" } }) } });
+  await waitFor(() => /Sold.*Their position now: Closed\+78%|Their position now: Closed\+78%.*Sold/.test(text(rowsOf(container)[0])), "the sale");
+  routes.theses = refused("internal", 500);
+  routes.holdings = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(361_000); });
+  assert.doesNotMatch(text(rowsOf(container)[0]), /Sold|Still holds|Their position now/);
+  routes.holdings = { body: thesisHoldings([sold], { [sold.thesis_id]: { ...BAG, balance_atoms: "144000000000000" } }) };
+  await act(async () => button(container, "Still holding")!.click());
+  await act(() => client.refetchQueries());
+  await waitFor(() => /No author here still holds/.test(text(container)), "a crumb is not held");
+});
+
+const POSITION = /Still holds|Added|Sold|Their position now/;
+const allRows = (container: HTMLElement) => rowsOf(container).map(text).join();
+
+test("a refused session and a sign-out take positions and profit away at once, and no later failure brings them back", async (t) => {
+  const { container, routes, client, bearers, signOut, signedOut } = await tab(t, { holdings: { body: thesisHoldings(THESES, { [THESES[0]!.thesis_id]: BAG }) } }, { signedIn: true });
+  const told = () => waitFor(() => /Still holds/.test(allRows(container)) && /Their position now/.test(allRows(container)), "what this viewer was told");
+  await told();
+  const { holdings } = routes;
+  for (const ended of [refused("unauthorized", 401), { status: 401, body: undefined }, { status: 401, body: "signed out" }]) {
+    routes.holdings = ended;
+    await act(() => client.refetchQueries());
+    await waitFor(() => !POSITION.test(allRows(container)), "nothing after the refusal");
+    routes.holdings = refused("internal", 500);
+    await act(() => client.refetchQueries());
+    assert.doesNotMatch(allRows(container), POSITION);
     assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+    routes.holdings = holdings;
+    await act(() => client.refetchQueries());
+    await told();
+  }
+  await signOut();
+  assert.doesNotMatch(allRows(container), POSITION, "while the sign-out is under way");
+  let answer: (reply: Reply) => void = () => {};
+  routes.holdings = () => new Promise<Reply>((done) => { answer = done; });
+  await signedOut();
+  assert.ok([...container.querySelectorAll("a")].some((link) => text(link) === "Sign in to post"), "a visitor's page");
+  assert.doesNotMatch(allRows(container), POSITION, "and once it is done");
+  await waitFor(() => bearers.some(([route, bearer]) => route === "holdings" && bearer === null), "asked again as a visitor: the token went with the session");
+  await act(async () => answer({ body: thesisHoldings([THESES[1]!]) }));
+  await waitFor(() => /Added/.test(text(rowsOf(container)[1])), "what everybody may see");
+  assert.doesNotMatch(text(rowsOf(container)[0]), POSITION);
+});
+
+test("a server that gets the request while the page is open takes over from its list", async (t) => {
+  const { container, routes, client } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });
+  await waitFor(() => /Still holds/.test(allRows(container)), "the list's word");
+  routes.holdings = { body: thesisHoldings([]) };
+  await act(() => client.refetchQueries());
+  await waitFor(() => !POSITION.test(allRows(container)), "the viewer's own answer");
+});
+
+test("the list's word goes six minutes after the server last said that it has no such request, however new the list is", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const { container, routes, client } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });
+  await waitFor(() => /Still holds/.test(allRows(container)), "the list's word");
+  routes.holdings = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(361_000); });
+  await act(() => client.refetchQueries());
+  assert.doesNotMatch(allRows(container), POSITION);
+  await press(container, "Still holding");
+  await waitFor(() => button(container, "Retry"), "it can't be told");
+});
+
+test("Still holding reads a list again that the reader took further, once an older server's word in it is too old", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const pages = (url: URL): Reply => ({ body: url.searchParams.has("before") ? { ...thesisFeed(), theses: THESES.slice(3) } : { ...thesisFeed([], "next"), theses: THESES.slice(0, 3) } });
+  const { container, client, count } = await tab(t, { holdings: NO_ROUTE, theses: pages });
+  await act(async () => (await waitFor(() => button(container, "Show more"), "the button")).click());
+  await waitFor(() => rowsOf(container).length === THESES.length && /Still holds/.test(allRows(container)), "both pages");
+  const before = count("theses");
+  await act(async () => { t.mock.timers.tick(361_000); });
+  // The request itself is tried again by the clock, which a test does not run.
+  await act(() => client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("thesis-holdings") }));
+  assert.equal(count("theses"), before, "nobody asked for the list");
+  await press(container, "Still holding");
+  await waitFor(() => rowsOf(container).length === 2, "who holds, from the list read again");
+  assert.equal(count("theses"), before + 2, "its two pages, once");
+});
+
+test("a question in parts whose session ended says so, whatever another part was refused for", async (t) => {
+  const ids = Array.from({ length: 51 }, (_, at) => String(at + 1));
+  const signedOut = { status: 401, body: refused("unauthorized").body };
+  let replies: Reply[] = [];
+  t.mock.method(globalThis, "fetch", async () => answerOf(replies.shift() ?? signedOut));
+  for (const [first, last] of [[NO_ROUTE, signedOut], [refused("internal", 500), signedOut], [NO_ROUTE, { status: 401, body: undefined }]] as const) {
+    replies = [first, last];
+    await assert.rejects(fetchThesisHoldings(async () => "token", ids, true, new AbortController().signal), { httpStatus: 401 });
+  }
+});
+
+test("a question in parts falls back to the list only when every part is refused as unknown", async (t) => {
+  const ids = Array.from({ length: 51 }, (_, at) => String(at + 1));
+  let known = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    known -= 1;
+    return known >= 0 ? Response.json(thesisHoldings([])) : Response.json(NO_ROUTE.body, { status: NO_ROUTE.status });
   });
-}
+  const ask = () => fetchThesisHoldings(async () => "token", ids, true, new AbortController().signal);
+  assert.equal(await ask(), null);
+  known = 1;
+  await assert.rejects(ask, { name: "QueryRefusal", httpStatus: 403 }, "one server knows it: nobody's list speaks for it");
+});
 
 const press = (container: HTMLElement, name: string) => act(async () => [...container.querySelectorAll<HTMLElement>('[aria-label="Filter theses"] :is([role=radio], button)')].find((entry) => text(entry) === name)!.click());
 const FEWER = THESES.slice(0, 3);
@@ -322,27 +475,6 @@ test("another account is never shown what the one before was told, and its own l
   await waitFor(() => !/Still holds|Added|Sold/.test(rowsOf(container).map(text).join()), "the first account's newest answer");
 });
 
-test("with an older server's list, a position and a profit nobody has confirmed for six minutes go", async (t) => {
-  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
-  const holdings = { [THESES[0]!.thesis_id]: BAG, [THESES[1]!.thesis_id]: BAG };
-  const { container, routes, client } = await tab(t, { theses: OLD_LIST, holdings: { body: { holdings } } });
-  await waitFor(() => /Their position now/.test(text(rowsOf(container)[0])), "the first one's bag");
-  assert.match(text(rowsOf(container)[1]), /Added 38%/);
-  // The list fails from here on, and the author's own answer still comes.
-  routes.theses = refused("internal", 500);
-  await act(async () => { t.mock.timers.tick(5 * 60_000); });
-  await act(() => client.refetchQueries());
-  await act(async () => { t.mock.timers.tick(61_000); });
-  assert.match(text(rowsOf(container)[0]), /Their position now/, "said again a minute ago");
-  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds/, "the list said it six minutes ago, and a sale since would not reach it");
-  assert.doesNotMatch(text(rowsOf(container)[1]), /Added/, "the list said it six minutes ago");
-  // Then neither does.
-  routes.holdings = refused("internal", 500);
-  await act(async () => { t.mock.timers.tick(5 * 60_000); });
-  assert.doesNotMatch(text(rowsOf(container)[0]), /Their position now/);
-  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
-});
-
 test("what an author did goes when nobody has said it for six minutes, and Still holding then says it can't tell", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
   const { container, routes, client } = await tab(t);
@@ -358,13 +490,6 @@ test("what an author did goes when nobody has said it for six minutes, and Still
   routes.holdings = { body: thesisHoldings() };
   await act(async () => (await waitFor(() => button(container, "Retry"), "the failure")).click());
   await waitFor(() => rowsOf(container).length === 2, "who holds, asked again");
-});
-
-test("coins gone since the list was read are not still held", async (t) => {
-  const holdings = { [THESES[0]!.thesis_id]: { balance_atoms: "0", profit_usd: "812.50", profit_bps: 7_800 } };
-  const { container } = await tab(t, { theses: OLD_LIST, holdings: { body: { holdings } } });
-  await waitFor(() => /No longer holds/.test(text(rowsOf(container)[0])), "the newer answer");
-  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds|Their position now/);
 });
 
 test("a visitor is offered no Following, and a coin nobody wrote about no filter", async (t) => {

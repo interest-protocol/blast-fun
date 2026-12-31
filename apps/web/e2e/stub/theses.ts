@@ -33,8 +33,8 @@ export function resetTheses(): void { posted = []; nextAtMs = null; }
 const priceOf = (board: Board, coin: BoardCoin) => Number(board.row(coin.n, "24h").price_usd);
 const text = (value: number) => value.toFixed(12);
 
-/** What each seed's author did and has, by thesis id: `card`'s ids, in the order of the longest list. */
-const positions = () => Object.fromEntries([...SEEDS, ...ON_THE_COIN].flatMap(({ position }, i) => position ? [[thesisIdOf(i + 1), position]] : []));
+/** What each author who shows a position did and has, by thesis id, which only the private read says: `card`'s ids, in the order of the longest list. */
+const positions = () => Object.fromEntries([...[...SEEDS, ...ON_THE_COIN].map(({ position }, i) => [thesisIdOf(i + 1), position] as const), ...posted.map(({ thesis_id, position }) => [thesis_id, position] as const)].filter(([, position]) => position));
 const holdings = () => Object.fromEntries([...SEEDS, ...ON_THE_COIN].flatMap(({ bag }, i) => bag ? [[thesisIdOf(i + 1), { balance_atoms: (BigInt(bag[0]) * 10n ** 9n).toString(), profit_usd: bag[1], profit_bps: bag[2] }]] : []));
 const thesisIdOf = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 

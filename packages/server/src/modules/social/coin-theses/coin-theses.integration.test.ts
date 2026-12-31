@@ -662,6 +662,7 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     assert.ok(![...(await feed({ coin: COIN })).theses, ...posted].some((thesis) => "holding" in thesis), "no list has them");
     // Somebody an author has blocked, and an author who goes private, from the next answer on.
     await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [A.maya, A.kai]);
+    assert.deepEqual(await positionsOf(posted.map((thesis) => thesis.thesis_id), "kai"), [null, { state: "holds" }, { state: "holds" }, null], "nor what they did");
     assert.deepEqual([Object.keys(await held("kai")), Object.keys(await held("nova")), Object.keys(await held())], [["nova", "kai"], ["maya", "nova", "kai"], ["maya", "nova", "kai"]]);
     await setPortfolio(admin, A.nova, false);
     assert.deepEqual(Object.keys(await held()), ["maya", "kai"]);
@@ -697,6 +698,10 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     await cut(90_001);
     const [sold, moved, part] = [await positions()].flatMap((all) => [all.maya, all.nova, all.kai]);
     assert.deepEqual(sold, { state: "sold", sold_at_ms: at, sold_price_usd: "3" });
+    // A crumb left behind is still a sale, and the word comes with the balance.
+    await hold(W.maya, "1");
+    assert.deepEqual([(await positionsOf([posted[0]!.thesis_id]))[0]?.state, (await holdings([posted[0]!.thesis_id]))[posted[0]!.thesis_id]?.balance_atoms], ["sold", "1"]);
+    await hold(W.maya, "0");
     assert.deepEqual(moved, { state: "moved" });
     assert.deepEqual(part, { state: "sold_part", pct: 40, sold_at_ms: at, sold_price_usd: "3" });
     const page = await feed({});
