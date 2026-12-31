@@ -73,6 +73,8 @@ interface Harness {
   now: Date;
   privyMode: SyntheticPrivyFixtureMode;
   verifierFails: boolean;
+  /** The keys that may sign for an address on chain; an address not listed has its own. */
+  keys: Record<string, string[]>;
   identity: LaunchpadIdentityService;
   limiter: RateLimitPort;
   csrf: string;
@@ -127,6 +129,7 @@ async function withHarness(
     now: new Date(BASE_TIME),
     privyMode: "success",
     verifierFails: false,
+    keys: { [syntheticSlushSigner.toSuiAddress()]: [syntheticSlushSigner.toSuiAddress(), QUANTUM_KEY.toSuiAddress()] },
     identity: options.defaultVerifier ? new LaunchpadIdentityService(web, dependencies) : new LaunchpadIdentityService(web, {
       ...dependencies,
       // The production verifier on a fixture node, with a fixture failure
@@ -134,7 +137,7 @@ async function withHarness(
       verifyPersonalMessage: async (message, signature, address) => {
         if (harness.verifierFails) throw new Error("fullnode unreachable");
         return verifyLaunchpadSignature(message, signature, address, createSuiPersonalMessageVerifier({
-          client: aliasNode({ [syntheticSlushSigner.toSuiAddress()]: [QUANTUM_KEY.toSuiAddress()] }),
+          client: aliasNode(harness.keys),
         }));
       },
     }),
@@ -306,11 +309,11 @@ test("a Wallet Proof is issued, verified, and authorizes exactly one protected w
   });
 });
 
-test("regression (Slush quantum-safe key): a proof signed by the account's replacement key authorizes its write", { skip }, async () => {
+test("regression (Slush quantum-safe key): a proof signed by the account's replacement key authorizes its write, and one by the replaced key does not", { skip }, async () => {
   await withHarness(async (harness) => {
-    const attempt = async (id: string, signer: typeof syntheticSlushSigner | typeof syntheticEmbeddedSigner) => {
+    const attempt = async (id: string, signer: typeof syntheticSlushSigner | typeof syntheticEmbeddedSigner, key: typeof syntheticSlushSigner | typeof QUANTUM_KEY = QUANTUM_KEY) => {
       const { address, challengeId, message } = await issue(harness, "social_post", signer);
-      const { signature } = await QUANTUM_KEY.signPersonalMessage(new TextEncoder().encode(message));
+      const { signature } = await key.signPersonalMessage(new TextEncoder().encode(message));
       return mutate(harness)(proofRequest(harness, id, { address, challengeId, message, signature }), testClient());
     };
     assert.equal((await attempt(launchId(1), syntheticSlushSigner)).status, 201);
@@ -318,6 +321,11 @@ test("regression (Slush quantum-safe key): a proof signed by the account's repla
     // The key signs only where the chain accepts it.
     assert.equal((await attempt(launchId(2), syntheticEmbeddedSigner)).status, 401);
     assert.equal(await writes(harness, launchId(2)), 0);
+
+    harness.keys[syntheticSlushSigner.toSuiAddress()] = [QUANTUM_KEY.toSuiAddress()];
+    assert.equal((await attempt(launchId(3), syntheticSlushSigner, syntheticSlushSigner)).status, 401, "the replaced key");
+    assert.equal(await writes(harness, launchId(3)), 0);
+    assert.equal((await attempt(launchId(4), syntheticSlushSigner)).status, 201);
   });
 });
 

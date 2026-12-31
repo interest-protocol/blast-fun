@@ -48,7 +48,7 @@ export interface WalletChallengeServiceDependencies {
 
 const encoder = new TextEncoder();
 
-// A zkLogin proof, or a key that replaced the account's own, needs a fullnode.
+// A fullnode says whether the key may still sign for the wallet. While none answers, the proof is refused as unavailable and stays unspent.
 let suiVerifier: WalletPersonalMessageVerifier | undefined;
 
 /**

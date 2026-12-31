@@ -94,11 +94,11 @@ function fullnodeRejectedInput(error: unknown): boolean {
  *
  * - A signature that does not decode, has the wrong length or names an
  *   unknown scheme is invalid.
- * - A key signing for its own address verifies locally. A key that replaced the
- *   account's own (`createSuiSignatureVerifier`) and a zkLogin proof need a
- *   fullnode. One that rejects the input (`INVALID_ARGUMENT`,
- *   `FAILED_PRECONDITION`, `OUT_OF_RANGE`) or answers "not valid" makes it
- *   invalid; any other status or a network failure is an outage and throws.
+ * - A signature that verifies locally, or a zkLogin proof, goes to a fullnode,
+ *   which knows the keys the account has now (`createSuiSignatureVerifier`).
+ *   One that rejects the input (`INVALID_ARGUMENT`, `FAILED_PRECONDITION`,
+ *   `OUT_OF_RANGE`) or answers "not valid" makes it invalid; any other status
+ *   or a network failure is an outage and throws.
  * - A multisig with a zkLogin member counts any failure as invalid.
  */
 export async function verifyLaunchpadSignature(

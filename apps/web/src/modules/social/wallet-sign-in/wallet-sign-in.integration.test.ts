@@ -157,6 +157,8 @@ type Fixture = Readonly<{
     onboarding: ReturnType<typeof createSocialOnboardingRoutes>;
   }>;
   clock: { now: Date };
+  /** The keys that may sign for an address on chain; an address not listed has its own. */
+  keys: Record<string, string[]>;
   /** Challenge, sign and prove: answers the 201 response. */
   signIn(signer: Signer, ip?: string, address?: string): Promise<Response>;
 }>;
@@ -201,12 +203,13 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       settings: createSocialSettingsRoute({ kit }),
       onboarding: createSocialOnboardingRoutes({ kit }),
     };
+    const keys: Fixture["keys"] = { [syntheticSlushSigner.toSuiAddress()]: [syntheticSlushSigner.toSuiAddress(), QUANTUM_KEY.toSuiAddress()] };
     const challenges = new WalletChallengeService(web, {
       clock: () => clock.now,
       rateLimiter: walletChallengeRateLimiter(limiter),
       // The real check, on a node that knows one account's replacement key and cannot check zkLogin.
       verifyPersonalMessage: createSuiPersonalMessageVerifier({
-        client: aliasNode({ [syntheticSlushSigner.toSuiAddress()]: [QUANTUM_KEY.toSuiAddress()] }),
+        client: aliasNode(keys),
       }),
     });
     const routes = createSocialWalletSignInRoutes({ kit, expectedOrigin: ORIGIN, challenges, clock: () => clock.now });
@@ -215,6 +218,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       routes,
       social,
       clock,
+      keys,
       async signIn(signer, ip = nextIp(), address = signer.toSuiAddress()) {
         const issued = await ok<SocialWalletChallengeResponse>(
           await routes.challenge.POST(...request("challenge", { body: { address }, ip })),
@@ -358,9 +362,9 @@ test("UI-08 (OA-16): a Slush signature starts the web app's own session; it is t
     assert.equal((await signIn(syntheticEmbeddedSigner)).status, 201);
   }));
 
-test("regression (Slush quantum-safe key): an account that replaced its key signs in to the same address and account", { skip }, () =>
+test("regression (Slush quantum-safe key): an account that replaced its key signs in to the same address and account, and the replaced key no longer does", { skip }, () =>
   withDatabase(async (fixture) => {
-    const { admin, signIn } = fixture;
+    const { admin, keys, signIn } = fixture;
     const address = syntheticSlushSigner.toSuiAddress();
     const before = await loadAccount(fixture, sessionCookieHeader(await signIn(syntheticSlushSigner)));
     const created = await signIn(QUANTUM_KEY, nextIp(), address);
@@ -369,6 +373,11 @@ test("regression (Slush quantum-safe key): an account that replaced its key sign
     assert.deepEqual((await sessionRows(admin)).map((row) => row.wallet_address), [address, address]);
     // The key signs in only where the chain accepts it.
     await refusal(await signIn(QUANTUM_KEY, nextIp(), syntheticEmbeddedSigner.toSuiAddress()), 400, "wallet_proof_invalid");
+
+    keys[address] = [QUANTUM_KEY.toSuiAddress()];
+    await refusal(await signIn(syntheticSlushSigner), 400, "wallet_proof_invalid");
+    assert.equal((await signIn(QUANTUM_KEY, nextIp(), address)).status, 201);
+    assert.equal((await signIn(syntheticEmbeddedSigner)).status, 201, "a wallet that never replaced its key");
   }));
 
 test("UI-08: a challenge works once, for five minutes, for its own address, message and signer", { skip }, () =>

@@ -12,8 +12,9 @@ type Asked = Readonly<{
 
 /**
  * A Sui node that knows which other keys may sign for an address
- * (`0x2::address_alias`), as `address → [the keys' own addresses]`. It checks
- * the bytes it is sent. It cannot check a zkLogin proof or a multisig: that
+ * (`0x2::address_alias`), as `address → [the keys' own addresses]`. An address
+ * it does not list has its own key; a listed one has only the keys listed. It
+ * checks the bytes it is sent. It cannot check a zkLogin proof or a multisig: that
  * call fails like an unreachable node.
  */
 export function aliasNode(aliases: Readonly<Record<string, readonly string[]>> = {}): ClientWithCoreApi {
@@ -27,7 +28,7 @@ export function aliasNode(aliases: Readonly<Record<string, readonly string[]>> =
         const signed = personalMessage
           ? await key.verifyPersonalMessage(personalMessage, signature)
           : transaction !== undefined && await key.verifyTransaction(transaction, signature);
-        const allowed = signer === address || (checkAddressAliases === true && (aliases[address] ?? []).includes(signer));
+        const allowed = checkAddressAliases === true ? (aliases[address] ?? [address]).includes(signer) : signer === address;
         return signed && allowed ? { valid: true } : { valid: false, reason: "signer is not authorized for the address" };
       },
     },
