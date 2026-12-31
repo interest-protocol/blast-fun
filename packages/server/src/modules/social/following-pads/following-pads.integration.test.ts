@@ -38,7 +38,7 @@ function infra() {
     { place: 7, trader: walletOf("cat"), timestamp_ms: LINKED - 1 },
     { place: 6, trader: walletOf("ann", 1), timestamp_ms: LINKED - 5_000 },
     { place: 5, trader: walletOf("cat"), timestamp_ms: LINKED - 9_000 },
-  ].map((trade) => ({ ...trade, history_known: true, gain_usd: null, realized_usd: "0", cursor: `${trade.place}-1-2` }));
+  ].map((trade) => ({ ...trade, history_known: true, gain_usd: "3", realized_usd: "5", held: "70", action: "sell_part", sold_bps: "3000", labels: ["whale", "top_trader"], amount_usd: "12", added_later: "8", cursor: `${trade.place}-1-2` }));
   const ranks = [walletOf("dan"), walletOf("cat"), walletOf("ann"), walletOf("bob")].map((address, n) => ({ address, rank: n + 1, history_known: true, realized_usd: "0", unrealized_usd: String(100 - n), profit_usd: String(100 - n), profit_bps: "0" }));
   const bodies: Asked[] = [];
   let rankings = 0;
@@ -123,7 +123,21 @@ test("two people and a guest each get their own lists of a coin, and no trace of
     const before = blast.bodies.length;
     assert.deepEqual((await get("traders", "ann")).body, { wallets_checkpoint: null, traders: [], total: 0, next_offset: null, wallet: null });
     assert.equal(blast.bodies.length, before, "nothing is ranked to list nobody");
-    assert.equal((await get("trades", "ann")).body.trades.length, 1);
+    // There, nothing says what the wallet holds or made, a field this server doesn't know included.
+    assert.deepEqual((await get("trades", "ann")).body.trades, [{
+      place: null, trader: walletOf("cat"), timestamp_ms: LINKED + 5_000, cursor: "9-1-2", amount_usd: "12", labels: ["whale"],
+      history_known: null, gain_usd: null, realized_usd: null, held: null, action: null, sold_bps: null, added_later: null,
+    }]);
+    // Nor does the list of one label tell that it is theirs. A trade's size is plain to all.
+    const asked = blast.bodies.length;
+    for (const label of ["top_trader", "sniper", "dev"]) assert.deepEqual((await get("trades", "ann", `?label=${label}`)).body.trades, [], label);
+    assert.equal(blast.bodies.length, asked);
+    assert.equal((await get("trades", "ann", "?label=whale")).body.trades.length, 1);
+    // One's own trades keep everything, whatever others may see.
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [idOf("ann")]);
+    assert.deepEqual((await get("mine", "ann", "?limit=1")).body.trades[0].held, "70");
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [idOf("cat")]);
+    assert.deepEqual((await get("trades", "ann")).body.trades.map(({ held, realized_usd: made }: { held: string; realized_usd: string }) => [held, made]), [["70", "5"]]);
 
     // The public ranking is one read for everybody, and one with a wallet's own row is nobody else's.
     const market = createMarketRoutes({ limiter: null, upstream: () => upstream });

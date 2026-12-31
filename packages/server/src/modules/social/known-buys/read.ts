@@ -18,20 +18,22 @@ import { readHomeBounds, ROW_ORDER, type HomeBounds } from "../home/sql.ts";
 
 /** Wallets the naming rule names, and the time from which it does. */
 export type NamedWallets = ReadonlyMap<string, Readonly<{ accountId: string; fromMs: number }>>;
+/** Those of followed accounts, and whether each shares what it holds and makes. */
+export type FollowedWallets = ReadonlyMap<string, Readonly<{ accountId: string; fromMs: number; shares: boolean }>>;
 
 const FOLLOWED_SQL = `SELECT f.target_id::uuid FROM social_follows f WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'account'`;
 /** $1 viewer: the wallets of the accounts the viewer follows, found by address so the owners view ranks those alone. */
-const FOLLOWED_WALLETS_SQL = `SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
-  WHERE n.account_id IN (${FOLLOWED_SQL})`;
+const FOLLOWED_WALLETS_SQL = `SELECT n.*, s.portfolio_public AS shares FROM (${namedWalletsOfSql(`ARRAY(SELECT w.address FROM (${addressesOfAccountsSql(`ARRAY(${FOLLOWED_SQL})`)}) w)`)}) n
+  JOIN social_accounts s ON s.account_id = n.account_id WHERE n.account_id IN (${FOLLOWED_SQL})`;
 
 /** The same, without the accounts that keep their portfolio to themselves: what a wallet holds or made is said under a name only with it shared. */
-const FOLLOWED_HOLDERS_SQL = `${FOLLOWED_WALLETS_SQL} AND EXISTS (SELECT 1 FROM social_accounts s WHERE s.account_id = n.account_id AND s.portfolio_public)`;
+const FOLLOWED_HOLDERS_SQL = `${FOLLOWED_WALLETS_SQL} AND s.portfolio_public`;
 
 /** All of them, or as many as `atMost`: which ones is not said. */
-export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades", atMost: number | null = null): Promise<NamedWallets> {
+export async function readFollowedWallets(primary: ReadableDatabase, viewerAccountId: string, of: "trades" | "holdings" = "trades", atMost: number | null = null): Promise<FollowedWallets> {
   const text = `${of === "trades" ? FOLLOWED_WALLETS_SQL : FOLLOWED_HOLDERS_SQL} LIMIT $2::int`;
-  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string }>(text, [viewerAccountId, atMost]);
-  return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)) }]));
+  const { rows } = await primary.read<{ address: string; account_id: string; named_from_ms: string; shares: boolean }>(text, [viewerAccountId, atMost]);
+  return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)), shares: row.shares === true }]));
 }
 
 /** The wallets of $1, at most $2. */

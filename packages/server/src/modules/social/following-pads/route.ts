@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { PAD_AMONG, PAD_WALLETS_MAX, padAmongRead, padLedgerPage, type PadAmong, type PadLedgerPage, type PadWallet } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_AMONG, PAD_WALLETS_MAX, padAmongRead, padLedgerPage, plainPadTrade, tellsOfWallets, type PadAmong, type PadLedgerPage, type PadWallet } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { FOLLOWING_PAD_PATHS, MY_PAD_TRADES_PATH } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { MARKET_BODY_LIMIT_BYTES, marketQuery, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
@@ -30,7 +30,25 @@ const NOBODY = {
   traders: { traders: [], total: 0, next_offset: null, wallet: null },
 } as const satisfies Record<PadAmong, unknown>;
 
-type Among = Readonly<{ list: PadAmong; path: (typeof FOLLOWING_PAD_PATHS)[PadAmong] | typeof MY_PAD_TRADES_PATH; wallets: (accountId: string) => Promise<readonly PadWallet[]> }>;
+/** A wallet to list, and whether the caller may see what it holds and made. */
+type ListedWallet = PadWallet & Readonly<{ shares: boolean }>;
+/** `told` says that the list tells what its wallets hold or made: then only those that share it belong there. */
+type Among = Readonly<{ list: PadAmong; path: (typeof FOLLOWING_PAD_PATHS)[PadAmong] | typeof MY_PAD_TRADES_PATH; wallets: (accountId: string, told: boolean) => Promise<readonly ListedWallet[]> }>;
+
+/**
+ * The one place every list of people passes on its way out: whoever keeps their portfolio to themselves is in it with
+ * their plain trades alone.
+ */
+function asShared(list: PadAmong, page: PadLedgerPage, wallets: readonly ListedWallet[]): PadLedgerPage {
+  const sharing = new Set(wallets.filter(({ shares }) => shares).map(({ address }) => address));
+  const rows = page[list] as readonly Readonly<Record<string, unknown>>[] | null;
+  if (rows === null) return page;
+  const shares = (address: unknown) => typeof address === "string" && sharing.has(address);
+  return {
+    ...page,
+    [list]: list === "trades" ? rows.map((row) => shares(row.trader) ? row : plainPadTrade(row)) : rows.filter((row) => shares(row.address)),
+  };
+}
 
 /**
  * `GET /api/social/me/following/pads/coins/{launch_id}/{trades|holders|traders}` and
@@ -72,13 +90,14 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
       }
     };
     readOf([]);
-    const wallets = await walletsOf(context.account!.account_id);
+    const wallets = await walletsOf(context.account!.account_id, tellsOfWallets(list, url.searchParams.get("label")));
     if (wallets.length > PAD_WALLETS_MAX) throw new SocialRouteError("following_too_many");
     // Ranking all of a coin's traders to list none of them is work for nothing, unless a wallet's own rank is asked for.
     if (wallets.length === 0 && !url.searchParams.has("wallet")) return context.json({ wallets_checkpoint: null, ...NOBODY[list] });
-    return context.json(await read(list, url.searchParams.get("sort"), readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
+    const page = await read(list, url.searchParams.get("sort"), readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
       throw error instanceof SocialRouteError ? error : new SocialRouteError("service_unavailable");
-    }));
+    });
+    return context.json(asShared(list, page, wallets));
   }
 
   const route = (among: Among) => kit.route(
@@ -87,14 +106,14 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
   );
   const following = (list: PadAmong) => route({
     list, path: FOLLOWING_PAD_PATHS[list],
-    wallets: async (accountId) => {
-      const named = await readFollowedWallets(primary(), accountId, list === "trades" ? "trades" : "holdings", PAD_WALLETS_MAX + 1);
-      return [...named].map(([address, { fromMs }]) => ({ address, fromMs }));
+    wallets: async (accountId, told) => {
+      const named = await readFollowedWallets(primary(), accountId, told ? "holdings" : "trades", PAD_WALLETS_MAX + 1);
+      return [...named].map(([address, { fromMs, shares }]) => ({ address, fromMs, shares }));
     },
   });
   const mine = route({
     list: "trades", path: MY_PAD_TRADES_PATH,
-    wallets: async (accountId) => (await readOwnWallets(primary(), accountId, PAD_WALLETS_MAX + 1)).map((address) => ({ address, fromMs: 0 })),
+    wallets: async (accountId) => (await readOwnWallets(primary(), accountId, PAD_WALLETS_MAX + 1)).map((address) => ({ address, fromMs: 0, shares: true })),
   });
   return Object.freeze({ trades: following("trades"), holders: following("holders"), traders: following("traders"), mine });
 }

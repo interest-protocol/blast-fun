@@ -20,7 +20,7 @@ function world({ trading = true, follows = [FRIEND], visible = true, answer = ()
   } as unknown as SocialRouteKit;
   const database = { read: async (_sql: string, [, atMost]: readonly unknown[]) => {
     read.push(atMost);
-    return { rows: follows.slice(0, Number(atMost)).map((address) => ({ address, account_id: "friend", named_from_ms: "1000.5" })) };
+    return { rows: follows.slice(0, Number(atMost)).map((address) => ({ address, account_id: "friend", named_from_ms: "1000.5", shares: true })) };
   } } as unknown as ReadableDatabase;
   const routes = createFollowingPadRoutes({
     kit,

@@ -180,6 +180,22 @@ export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly
     : { path: `${coin}/${list}`, body: JSON.stringify(among) };
 }
 
+/** What anybody sees of a trade on the chain. The rest of a row says what its wallet held or made. */
+const PLAIN_TRADE = new Set([
+  "cursor", "launch_id", "timestamp_ms", "digest", "venue", "trader", "side", "quote_amount", "coin_amount", "fee", "price", "amount_usd", "market_cap_usd",
+]);
+
+/** Whether a list asked for by `label` says of its people what they hold or made: only `whale` is of the trade itself. */
+export function tellsOfWallets(list: PadAmong, label: string | null): boolean {
+  return list !== "trades" || (label !== null && label !== "whale");
+}
+
+/** `row` of a trade by someone who keeps their portfolio to themselves. A field that blast-infra adds later stays out too. */
+export function plainPadTrade(row: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const labels = Array.isArray(row.labels) ? row.labels.filter((label) => label === "whale") : [];
+  return { ...Object.fromEntries(Object.entries(row).map(([name, value]) => [name, PLAIN_TRADE.has(name) ? value : null])), labels };
+}
+
 const FIGURE = z.string().nullable();
 /** What a wallet made, or a trade of its: every figure is there, and all are `null` unless its history is known. */
 const sure = <Name extends string>(...figures: readonly Name[]) =>
