@@ -81,9 +81,6 @@ function useListViewer(following: boolean): string | null {
 /** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's. */
 const keptFor = (viewer: string | null) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) => query?.queryKey.at(-1) === viewer ? previous : undefined;
 
-/** Only the viewer's own read knows who shares with them. Everybody's list never stands in for it. */
-const NOT_FOLLOWED = "The people you follow are unavailable";
-
 export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
   const listening = useLiveListening();
@@ -95,7 +92,6 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
       if (launchId === null || counted) return countedPage(coinType, offset, signal);
       if (following) {
         const page = await readFollowedHolders(holdersPath(launchId, sorting, filter, offset, PAGE, { following }), signal, getAccessToken!);
-        if (!page) throw new Error(NOT_FOLLOWED);
         return { rows: page.holders.map((row, i) => padHolderRow(row, offset + i + 1, { symbol, decimals })), next: page.next_offset, total: page.total, at: Date.now() };
       }
       const page = await readHolders(holdersPath(launchId, sorting, filter, offset, PAGE), signal);
@@ -135,7 +131,6 @@ export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>,
     queryFn: async ({ pageParam: offset, signal }): Promise<Page<PersonRow> & Readonly<{ ranked?: true }>> => {
       const path = tradersPath(launchId, sorting, period, offset, PAGE, undefined, { following });
       const page = following ? await readFollowedTraders(path, signal, getAccessToken!) : await readTraders(path, signal);
-      if (following && !page) throw new Error(NOT_FOLLOWED);
       if (page) return { rows: page.traders.map(row => padTraderRow(row, units)), next: page.next_offset, total: page.total, at: Date.now() };
       const { coin_type, insights } = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
       // Too many trades to rank, or no time to: that is not a coin without traders.

@@ -21,9 +21,21 @@ function namedTrades(page: unknown, wallets: NamedWallets): unknown {
   return { ...rest, trades: trades.filter(({ trader, timestamp_ms: at }) => trader !== null && at >= (wallets.get(trader)?.fromMs ?? Number.POSITIVE_INFINITY)) };
 }
 
+const noRouteSchema = z.object({ error: z.object({ message: z.literal("no such route") }) });
+
+/** blast-infra answers `not_found` for a coin it doesn't know and for a list it doesn't have yet. Its message tells which (`no_route`). */
+function lacksRoute(text: string): boolean {
+  try {
+    return noRouteSchema.safeParse(JSON.parse(text)).success;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * `GET /api/social/me/following/pads/coins/{launch_id}/{trades|holders|traders}` (`contracts/following-pads.ts`). The
- * follows come from the primary, so one just written counts.
+ * follows come from the primary, so one just written counts. `not_found` says only that there is no such list here
+ * yet: the page then doesn't offer it. A coin that isn't there is `coin_not_found`.
  */
 export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
   kit: SocialRouteKit;
@@ -32,12 +44,12 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
 }>) {
   async function read({ path, body }: Readonly<{ path: string; body: string }>, launchPath: string): Promise<unknown> {
     const { origin, fetch, visible } = upstream();
-    if (visible && !(await visible(new URL(launchPath, origin)))) throw new SocialRouteError("not_found");
+    if (visible && !(await visible(new URL(launchPath, origin)))) throw new SocialRouteError("coin_not_found");
     const response = await fetch(new URL(path, origin), {
       method: "POST", cache: "no-store", headers: { accept: "application/json", "content-type": "application/json" }, body, signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const text = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
-    if (response.status === 404) throw new SocialRouteError("not_found");
+    if (response.status === 404) throw new SocialRouteError(text !== null && lacksRoute(text) ? "not_found" : "coin_not_found");
     if (response.status === 400) throw new SocialRouteError("invalid_parameter");
     if (response.status !== 200 || text === null) throw new Error(`The coin's list answered ${response.status}.`);
     return pageSchema.parse(JSON.parse(text));

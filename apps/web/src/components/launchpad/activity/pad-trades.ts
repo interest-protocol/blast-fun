@@ -5,6 +5,7 @@ import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { callSocialApi, type TokenSource } from "#web/components/social/social-api.ts";
 import { MARKET_ROUTE_PREFIX } from "../blast-infra-browser.ts";
+import { noSuchList } from "./following-lists.ts";
 import { CLEAR, type Cohort, type Filters } from "./inspection.ts";
 import type { TradeFacts } from "./trade-did.ts";
 import type { TradeSize } from "./trade-size.ts";
@@ -65,11 +66,10 @@ export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<
 
 /** How long a tab leaves a server alone that cannot answer these reads yet. */
 const REST_MS = 600_000;
-/** Until when, by coin and list: one coin's bad answer says nothing about another's. */
+/** Until when, by coin: one coin's bad answer says nothing about another's. */
 const resting = new Map<string, number>();
-export type Kept = "trades" | "following";
 const waiting = new Set<() => void>();
-export const padTradesKnown = (launchId: string, kept: Kept = "trades") => Date.now() >= (resting.get(kept + launchId) ?? 0);
+export const padTradesKnown = (launchId: string) => Date.now() >= (resting.get(launchId) ?? 0);
 export function subscribePadTrades(tell: () => void) {
   waiting.add(tell);
   return () => { waiting.delete(tell); };
@@ -78,11 +78,12 @@ export function subscribePadTrades(tell: () => void) {
 export function askTradesAgain() { resting.clear(); }
 
 export class TradesNotKept extends Error {}
+const NOT_KEPT = "This server does not keep these trades";
 
-function notKept(launchId: string, kept: Kept): never {
-  resting.set(kept + launchId, Date.now() + REST_MS);
+function notKept(launchId: string): never {
+  resting.set(launchId, Date.now() + REST_MS);
   for (const tell of waiting) tell();
-  throw new TradesNotKept("This server does not keep these trades");
+  throw new TradesNotKept(NOT_KEPT);
 }
 
 export type TradesRequest = Readonly<{ launchId: string; signal: AbortSignal; getAccessToken?: TokenSource; request?: typeof fetch }>;
@@ -94,14 +95,13 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
     if (!getAccessToken) throw new Error("Sign in to see the people you follow");
     const answer = await callSocialApi({ getAccessToken, signal: limits, fetch: request }, `${FOLLOWING_PAD_PATHS.trades.replace(":launch_id", launchId)}?${params}`, { method: "GET" }, padTradesPageSchema);
     if (answer.status === "ok") return answer.body;
-    if (answer.httpStatus === 404) notKept(launchId, "following");
-    throw new Error("Could not load");
+    throw noSuchList(answer) ? new TradesNotKept(NOT_KEPT) : new Error("Could not load");
   }
   const response = await request(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/trades?${params}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal: limits });
-  if (response.status === 400 || response.status === 404) notKept(launchId, "trades");
+  if (response.status === 400 || response.status === 404) notKept(launchId);
   if (!response.ok) throw new Error("Could not load");
   const page = padTradesPageSchema.safeParse(await response.json());
-  return page.success ? page.data : notKept(launchId, "trades");
+  return page.success ? page.data : notKept(launchId);
 }
 
 export type TradePage = Readonly<{ rows: readonly PadTradeRow[]; next: string | null }>;

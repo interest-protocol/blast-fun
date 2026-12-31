@@ -6,7 +6,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useInspection } from "./trade-view.ts";
-import { EVERY_TRADE, factsOf, joinTrades, padTradesKnown, readTradePage, subscribePadTrades, TradesNotKept, withNewest, type Kept, type PadTradeRow, type TradePage, type TradeSearch } from "./pad-trades.ts";
+import { EVERY_TRADE, factsOf, joinTrades, padTradesKnown, readTradePage, subscribePadTrades, TradesNotKept, withNewest, type PadTradeRow, type TradePage, type TradeSearch } from "./pad-trades.ts";
 import type { TradeFacts } from "./trade-did.ts";
 
 /** What a trade was to its wallet is worked out a moment after it, so each new trade is read for this many times. */
@@ -19,16 +19,16 @@ type Held = TradePage & Readonly<{ head: string | null; reads: number; pages: nu
 /** Whether the newest trade the page knows is in the answer with all there is to say of it. An edge can hold the page from before it. */
 const settled = ({ rows }: TradePage, head: string | null) => head === null || rows.some(row => row.position === head && row.action !== null);
 
-/** Whether the server answers for the coin's trades, or for those of the people the viewer follows. An older one is asked again after a while. */
-export function useKeepsTrades(launchId: string | null | undefined, kept?: Kept): boolean {
-  const known = useSyncExternalStore(subscribePadTrades, () => !!launchId && padTradesKnown(launchId, kept), () => true);
+/** Whether the server answers for the coin's trades. An older one is asked again after a while. */
+export function useKeepsTrades(launchId: string | null | undefined): boolean {
+  const known = useSyncExternalStore(subscribePadTrades, () => !!launchId && padTradesKnown(launchId), () => true);
   return known && !!launchId;
 }
 
-/** Whether to ask at all. The trades of people followed are asked for even after a no: nothing on the page can stand in for that answer. */
+/** Whether to ask at all. The trades of people followed are a list of their own, whatever became of everybody's. */
 function useCanAsk(launchId: string | null | undefined, following: boolean): boolean {
   const kept = useKeepsTrades(launchId);
-  return kept || (following && !!launchId);
+  return following ? !!launchId : kept;
 }
 
 /**

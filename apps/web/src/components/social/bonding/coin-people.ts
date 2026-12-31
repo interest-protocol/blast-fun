@@ -75,10 +75,9 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
   return null;
 }
 
-/** The same lists with only the people the viewer follows, by the viewer's own read. Null from a server that does not have it yet. */
-async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page | null> {
+/** The same lists with only the people the viewer follows, by the viewer's own read. Everybody's list never stands in for it. */
+async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
   const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
-  if (answer.httpStatus === 404) return null;
   if (answer.status !== "ok") throw new Error("Could not load");
   return answer.body;
 }

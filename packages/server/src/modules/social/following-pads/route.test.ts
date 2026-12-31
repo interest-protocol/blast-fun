@@ -61,14 +61,22 @@ test("someone who follows nobody gets the empty list blast-infra answers", async
   assert.deepEqual(sent[0]!.body, { wallets: [] });
 });
 
+// Fails if "this coin isn't here" can pass for "there is no such list": the page hides the choice on the second.
+test("a coin that isn't there and a list that isn't there are two answers", async () => {
+  const from = (message: string) => () => Response.json({ error: { code: "not_found", message } }, { status: 404 });
+  await assert.rejects(world({ visible: false }).get("trades"), failsWith("coin_not_found"));
+  await assert.rejects(world({ answer: from(`no pad launch ${LAUNCH}`) }).get("holders"), failsWith("coin_not_found"));
+  await assert.rejects(world({ answer: () => new Response("gone", { status: 404 }) }).get("holders"), failsWith("coin_not_found"));
+  await assert.rejects(world({ answer: from("no such route") }).get("holders"), failsWith("not_found"));
+  await assert.rejects(world({ trading: false }).get("trades"), failsWith("not_found"));
+});
+
 test("a wrong query never reaches blast-infra, and each failure has its own answer", async () => {
   const { get, sent } = world();
   for (const query of ["?side=up", `?trader=${OTHER}`, "?limit=5&limit=6", "?wallets=1"]) await assert.rejects(get("trades", query), failsWith("invalid_parameter"));
   await assert.rejects(get("holders", "", "0x1"), failsWith("invalid_parameter"));
-  await assert.rejects(world({ trading: false }).get("trades"), failsWith("not_found"));
-  await assert.rejects(world({ visible: false }).get("trades"), failsWith("not_found"));
   assert.equal(sent.length, 0);
-  for (const [status, code] of [[404, "not_found"], [400, "invalid_parameter"], [401, "service_unavailable"], [503, "service_unavailable"]] as const) {
+  for (const [status, code] of [[400, "invalid_parameter"], [401, "service_unavailable"], [503, "service_unavailable"]] as const) {
     await assert.rejects(world({ answer: () => Response.json({}, { status }) }).get("holders"), failsWith(code));
   }
 });

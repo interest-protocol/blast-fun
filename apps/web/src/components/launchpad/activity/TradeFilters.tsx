@@ -10,6 +10,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { decimalText } from "#web/lib/decimal-input.ts";
 import { ChartCandles } from "../chart/chart-focus.ts";
+import { useFollowingList } from "./following-lists.ts";
 import { CLEAR, type Cohort, type Filters } from "./inspection.ts";
 import { activeFilters, COHORTS, localTime, parseExact, periodFilter, PERIODS, RANGES, SIDES, type Period } from "./trade-filter-words.ts";
 import { DEFAULT_TRADE_SIZE, TRADE_SIZES, tradeSizeLabel, type TradeSize } from "./trade-size.ts";
@@ -18,10 +19,10 @@ import styles from "./TradeFilters.module.css";
 
 type Who = Exclude<Cohort, "all">;
 
-/** Whose trades this coin can be filtered to. A choice with nobody behind it is not offered, nor the people followed where no server knows their trades. */
-function cohortsOf({ audience, labels, filters, launch }: TradeView): Who[] {
+/** Whose trades this coin can be filtered to. A choice with nobody behind it is not offered. */
+function cohortsOf({ audience, labels, filters }: TradeView, following: boolean): Who[] {
   const known: Readonly<Record<Who, boolean>> = {
-    mine: audience.mine.size > 0, following: launch !== null && audience.following.size > 0, dev: audience.dev !== null,
+    mine: audience.mine.size > 0, following, dev: audience.dev !== null,
     smart: audience.smart.size > 0, whale: labels.has("whale"), sniper: labels.has("sniper"),
   };
   return (Object.keys(COHORTS) as Who[]).filter(who => known[who] || filters.cohort === who);
@@ -36,7 +37,7 @@ const periodOptions = Object.entries(PERIODS).map(([value, label]) => ({ value: 
  * behind the funnel. Whatever is on shows in the row and comes off with one press.
  */
 export function TradeFilters({ active, narrow = false }: Readonly<{ active: boolean; /** Beside the chart: a phone's row. */ narrow?: boolean }>) {
-  const view = useInspection(), candles = useContext(ChartCandles);
+  const view = useInspection(), candles = useContext(ChartCandles), following = useFollowingList("trades", view?.launch);
   const phone = usePhoneLayout() || narrow;
   const row = useRef<HTMLDivElement>(null);
   const request = view?.request ?? 0;
@@ -49,7 +50,7 @@ export function TradeFilters({ active, narrow = false }: Readonly<{ active: bool
   }, [active, request]);
   if (!view) return null;
   const { filters, apply } = view;
-  const cohorts = cohortsOf(view);
+  const cohorts = cohortsOf(view, following);
   const inRow = phone ? cohorts.filter(who => who === "mine" || who === "following" || who === filters.cohort) : cohorts;
   const change = (patch: Partial<Filters>) => apply({ ...filters, ...patch });
   return <FilterRow ref={row} label="Filter trades" narrow={phone} hidden={!active} tools={<>

@@ -12,7 +12,6 @@ const { askTradesAgain, EVERY_TRADE } = await import("./pad-trades.ts");
 const { useTradePages } = await import("./use-pad-trades.ts");
 const { CLEAR } = await import("./inspection.ts");
 const { FoundTrades, useSearchesTrades } = await import("./FoundTrades.tsx");
-const { TradeFilters } = await import("./TradeFilters.tsx");
 const { TradeInspection } = await import("./TradeInspection.tsx");
 const { TradeViewContext, useFillFilter, useInspection } = await import("./trade-view.ts");
 
@@ -43,7 +42,7 @@ function FollowingOn({ children }: Readonly<{ children: React.ReactNode }>) {
 // Fails if the page guesses which public trades are by somebody the viewer follows. A name it learned earlier is no
 // proof: the wallet may have been unlinked, and linked again, since.
 test("without the server's answer Following lists nobody's trades, and asks again when told to", async t => {
-  let kept = false, asked = 0;
+  let up = false, asked = 0;
   const units = { symbol: "PICO", decimals: 0, quote: { symbol: "SUI", decimals: 9 } };
   function Table() {
     return useSearchesTrades() ? <FoundTrades headOf={() => "3:1:0:0"} units={units} explorer={null} sample={[]} /> : <p>The page’s own trades</p>;
@@ -51,14 +50,15 @@ test("without the server's answer Following lists nobody's trades, and asks agai
   const { page, settle } = await draw(t, <Following><Table /></Following>, url => {
     if (url.pathname === TRADER_PROFILES_PATH) return Response.json({ [`${friend}:1`]: { callsign: "maya", avatarUrl: null } });
     if (!url.pathname.includes("/me/following/")) return Response.json({ trades: [trade], next_before: null });
-    asked++;
-    return kept ? Response.json({ trades: [trade], next_before: null }) : Response.json({ error: { code: "not_found", message: "" } }, { status: 404 });
+    // Not the question whether the server has the list.
+    if (url.searchParams.get("limit") !== "1") asked++;
+    return up ? Response.json({ trades: [trade], next_before: null }) : Response.json({ error: { code: "coin_not_found", message: "" } }, { status: 404 });
   });
   await settle();
   await waitFor(() => /Trades couldn’t load/.test(page.textContent!), "the list says that it has no answer");
   assert.equal(page.querySelectorAll("ol li").length, 0);
   assert.equal(asked, 1);
-  kept = true;
+  up = true;
   await act(async () => { [...page.querySelectorAll("button")].find(button => button.textContent === "Try again")!.click(); });
   await waitFor(() => page.querySelectorAll("ol li").length === 1, "the server's own answer");
 });
@@ -71,17 +71,6 @@ test("a trade is by somebody followed only where it came with their name", async
   }
   const { page } = await draw(t, <Following><Kept /></Following>, () => Response.json({}, { status: 404 }));
   assert.equal(page.textContent, "left out shown left out ");
-});
-
-test("Following is not offered on a coin whose trades no server keeps", async t => {
-  function Choices() {
-    const view = useInspection()!;
-    return <TradeViewContext value={{ ...view, filters: CLEAR }}><TradeFilters active /></TradeViewContext>;
-  }
-  const { page, render } = await draw(t, <Following><Choices /></Following>, () => Response.json({}, { status: 404 }));
-  assert.match(page.textContent!, /Following/);
-  await render(<Following known={false}><Choices /></Following>);
-  assert.doesNotMatch(page.textContent!, /Following/);
 });
 
 // Fails if the public trades at hand stand in for the server's own answer about the people followed.

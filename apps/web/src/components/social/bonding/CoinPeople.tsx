@@ -12,6 +12,7 @@ import { SORT_WORDS, type PeopleFacts, type PeopleSort, type PersonRow } from "#
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { useFollowingList } from "#web/components/launchpad/activity/following-lists.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -58,7 +59,7 @@ const ALL_TRADERS = { sorting: BEST, period: "all" as TraderPeriod, narrowing: E
 export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
   const [{ sorting, pnl, trend, narrowing }, change] = useKept("holders", coin, ALL_HOLDERS);
   const [visible, observe] = useRowsInView(true);
-  const supply = useContext(ChartMarketCapSupply);
+  const supply = useContext(ChartMarketCapSupply), following = useFollowingList("holders", coin.launchId);
   const everybody = useHolderRows(coin, sorting, { pnl, trend, snipers: narrowing.who === "sniper" }, supply, visible === null || visible.size > 0, narrowing.who === "following");
   const list = useNarrowed("holders", coin, everybody, narrowing, sorting, { filter: { pnl, trend, snipers: narrowing.who === "sniper" } });
   const linked = narrowing.who === "linked" && !narrowing.find;
@@ -68,7 +69,7 @@ export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
   // The likely owners come whole from the coin's map, which knows neither profit nor trades: one choice puts the other out.
   const among = (next: Partial<typeof ALL_HOLDERS>) => change({ ...next, ...(narrowing.who === "linked" && { narrowing: { ...narrowing, who: "all" } }) });
   // Only a launch's holders can be told apart by profit; nothing is offered that would answer nothing.
-  const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing, ...(narrowing.who === "linked" && { pnl: "all", trend: "any" }) })} offered={{ sniper: true, linked: owners.any }}
+  const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing, ...(narrowing.who === "linked" && { pnl: "all", trend: "any" }) })} offered={{ following, sniper: true, linked: owners.any }}
     on={pnl !== "all" || trend !== "any"} clear={() => change({ pnl: "all", trend: "any", narrowing: EVERYBODY })}
     sheet={<><SheetChoices label="Profit" options={PNL} value={pnl} onPick={pnl => among({ pnl })} /><SheetChoices label="What they did in the last 7 days" options={TRENDS} value={trend} onPick={trend => among({ trend })} /></>}
     removes={trend !== "any" && <RemoveFilter onRemove={() => change({ trend: "any" })}>{TRENDS.find(({ value }) => value === trend)?.label ?? trend}</RemoveFilter>}>
@@ -87,11 +88,12 @@ export function CoinTraders({ coin }: Readonly<{ coin: PeopleCoin & Readonly<{ l
   const [visible, observe] = useRowsInView(true);
   const everybody = useTraderRows(coin, sorting, period, visible === null || visible.size > 0, narrowing.who === "following");
   const list = useNarrowed("traders", coin, everybody, narrowing, sorting, { period });
+  const following = useFollowingList("traders", coin.launchId);
   const mine = useOwnTrader(coin, sorting, period, list.whole);
   const rows = usePeople(mine ? [mine, ...list.rows] : list.rows, visible);
   const order = orderOf(sorting, list.sortable, sorting => change({ sorting }));
   return <>
-    {list.whole && <PeopleTools label="Filter traders" order={order} usual="profit" narrowing={narrowing} narrow={narrowing => change({ narrowing })}>
+    {list.whole && <PeopleTools label="Filter traders" order={order} usual="profit" narrowing={narrowing} narrow={narrowing => change({ narrowing })} offered={{ following }}>
       <FilterChoices label="Period" options={PERIODS} value={period} onPick={period => change({ period })} />
     </PeopleTools>}
     <PeopleList {...list} kind="traders" label="Traders by profit" own={mine && rows[0]} rows={mine ? rows.slice(1) : rows} order={order} observe={observe}
@@ -119,7 +121,7 @@ function PeopleTools({ label, order, usual = "value", narrowing, narrow, offered
   const phone = usePhoneLayout();
   const audience = useInspection()?.audience;
   const { who: chosen, find } = narrowing;
-  const known: Readonly<Partial<Record<Who, boolean>>> = { following: !!audience?.following.size, smart: !!audience?.smart.size, ...offered };
+  const known: Readonly<Partial<Record<Who, boolean>>> = { smart: !!audience?.smart.size, ...offered };
   const people = (Object.keys(WHO) as (keyof typeof WHO)[]).filter(who => chosen === who || known[who]);
   const options = [...order.can].filter(by => by !== "share").map(by => ({ value: by, label: SORT_WORDS[by] }));
   const look = (find: string) => narrow({ ...narrowing, find });

@@ -24,6 +24,7 @@ import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, ty
 import { tradeWorth, filledAt } from "./trade-worth.ts";
 import { useSettledSuiName } from "./settled-sui-name.ts";
 import { useTraderProfile } from "./trader-profiles.ts";
+import { useFollowingList } from "./following-lists.ts";
 import { TRADES_PAGE, useKeepsTrades, useTradePages } from "./use-pad-trades.ts";
 
 export type FoundUnits = Readonly<{
@@ -44,7 +45,7 @@ const WALLET = /^0x[0-9a-f]{64}$/;
  */
 export function useSearchesTrades(named = false): boolean {
   const view = useInspection();
-  const every = useKeepsTrades(view?.launch), followed = useKeepsTrades(view?.launch, "following");
+  const every = useKeepsTrades(view?.launch), followed = useFollowingList("trades", view?.launch);
   if (view?.filters.cohort === "following") return !!view.launch && (followed || !named);
   return every && !!view && (view.filters !== CLEAR || view.size > 1);
 }

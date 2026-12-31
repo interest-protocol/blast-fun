@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { signPrivateRequest } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
+import type { BackendHttpOptions } from "../src/transport/contracts.ts";
 import { privateRequest } from "../src/transport/private.ts";
+import { requestTarget } from "../src/transport/request.ts";
 
 const secret = "synthetic-private-envelope-secret-0123456789";
 const namespace = "a".repeat(64);
@@ -250,4 +252,15 @@ test("an extra site is trusted only with its own namespace, which also keys its 
     assert.equal((await run(signed(site), [dev])).status, 403);
   }
   assert.equal(keys.length, 3, "refused envelopes burn no nonce");
+});
+
+// The website goes live before the API: it reads this answer as "this server doesn't have that route yet" (`noSuchList`).
+test("a signed request for a route this server doesn't know is private_gateway_forbidden", async () => {
+  const request = new Request("https://api.blast.fun/api/social/me/not-here-yet", {
+    headers: { "x-blast-private-signature": "any" },
+  });
+  const answer = requestTarget(request, {} as BackendHttpOptions);
+  assert.ok(answer instanceof Response);
+  assert.equal(answer.status, 403);
+  assert.deepEqual(await answer.json(), { error: { code: "private_gateway_forbidden" } });
 });
