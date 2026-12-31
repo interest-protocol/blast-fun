@@ -273,6 +273,23 @@ test("leaving the page cancels an opted-in withdrawal", async (t) => {
   assert.equal(send.mock.callCount(), 0);
 });
 
+// The drawer it stands in takes the focus when a press leaves it nowhere, and could take it from the amount a frame later.
+test("the focus is in the amount as soon as a coin is picked, and in the search as soon as it is changed", async (t) => {
+  const { form, host, view } = await ready(t);
+  const removed: (string | undefined)[] = [];
+  const press = (selector: string) => act(async () => {
+    const button = host.querySelector<HTMLElement>(selector)!;
+    button.focus();
+    button.click();
+    removed.push(document.activeElement?.id);
+  });
+  assert.ok(form());
+  await press('[aria-label$="Change coin"]');
+  assert.equal(view().step, "list");
+  await press(".ws-cr");
+  assert.deepEqual(removed, ["ws-wd-q", "ws-wd-amt"]);
+});
+
 test("a press on what is wrong goes to that field, and a ready button sends once", async (t) => {
   const { button, form, press, send } = await ready(t);
   await act(async () => form().onAmount("9"));
