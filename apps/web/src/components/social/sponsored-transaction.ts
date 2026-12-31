@@ -13,6 +13,7 @@ import {
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { whileBusy } from "#web/components/social/while-busy.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
@@ -175,8 +176,8 @@ export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, 
   return signed.bytes === toBase64(bytes) ? { status: "signed", signature: signed.signature } : unsigned("mismatch");
 }
 
-/** Waits before sending a signed reservation again after a 503 that doesn't say whether anything was sent. */
-export const UNAVAILABLE_RESEND_DELAYS_MS = [1_000, 2_000] as const;
+/** How often a signed reservation is sent again after a 503 that doesn't say whether anything was sent. */
+const UNAVAILABLE_REPEATS = 2;
 
 const isUnavailable = (answer: ApiResult<unknown>) =>
   answer.status !== "ok" && answer.httpStatus === 503 && answer.code === "service_unavailable";
@@ -192,22 +193,29 @@ const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
  * `execution_unconfirmed` — may have reached Sui, so it is `unknown`.
  * An executed answer carries the digest the sponsor ran.
  *
- * A server without room is asked again by `callSocialApi` (`busyWaitsMs`). A
- * `service_unavailable` is sent again, twice at most, with the same signature:
- * the server submits one reservation at most once, so a repeat either submits
- * it now or answers what the first call did. After one of those a refusal
- * proves nothing, `reservation_expired` too: while the server is replaced, it
- * can answer that for a reservation whose first request is still on its way.
+ * A server without room is asked again (`busyWaitsMs`). So is one that
+ * answered `service_unavailable`, twice at most and from the same waits, with
+ * the same signature: the server submits one reservation at most once, so a
+ * repeat either submits it now or answers what the first call did. After one
+ * of those a refusal proves nothing: `busy` speaks for its own call only, and
+ * `reservation_expired` can be the answer, while the server is replaced, for a
+ * reservation whose first request is still on its way. So `onBusy`, whose
+ * callers say that nothing was sent, isn't called any more either.
  */
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
-  let answer = await executeSponsored(api, reservationId, signature);
-  const unsure = isUnavailable(answer);
-  for (const delayMs of UNAVAILABLE_RESEND_DELAYS_MS) {
-    if (!isUnavailable(answer) || api.signal?.aborted) break;
-    await sleepFor(delayMs + Math.floor(Math.random() * 500));
-    if (api.signal?.aborted) break;
-    answer = await executeSponsored(api, reservationId, signature);
-  }
+  let unsure = false;
+  let repeats = 0;
+  const answer = await whileBusy(async () => {
+    const answered = await executeSponsored({ ...api, busyWaitsMs: [] }, reservationId, signature);
+    unsure ||= isUnavailable(answered);
+    return answered;
+  }, {
+    signal: api.signal,
+    busyWaitsMs: api.busyWaitsMs,
+    onBusy: (waitMs) => { if (!unsure) api.onBusy?.(waitMs); },
+    onRepeat: api.onRepeat,
+    alsoAgain: (answered) => isUnavailable(answered) && ++repeats <= UNAVAILABLE_REPEATS,
+  });
   if (answer.status === "ok") {
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }

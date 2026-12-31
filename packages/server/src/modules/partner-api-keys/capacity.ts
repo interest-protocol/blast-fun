@@ -79,6 +79,16 @@ export function partnerCapacity(value: string | undefined): PartnerCapacity {
     throw new Error("Explicit BLAST_PARTNER_CAPACITY_CONFIG is required.");
   return schema.parse(JSON.parse(value));
 }
+/** How many of one server's places are set aside for partners. */
+export function partnerReservedInflight(capacity: PartnerCapacity): number {
+  return (
+    Math.floor(capacity.internalMaxInflight / capacity.maxReplicas) +
+    capacity.tenants.reduce(
+      (total, tenant) => total + Math.floor(tenant.maxInflight / capacity.maxReplicas),
+      0,
+    )
+  );
+}
 /**
  * One client network's share of the preflight reserve. The default (a quarter)
  * is unmeasured: four networks can still exhaust the reserve, and a large shared

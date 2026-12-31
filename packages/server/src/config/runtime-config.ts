@@ -53,6 +53,8 @@ import { requiredSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { rotatingGateKeys, type GateKeys } from "@blast/core/lib/web-security/gate-cookie.ts";
 import { parsePrivyConfig, type PrivyConfig } from "@blast/server/lib/privy-adapter/http-gateway.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
+import { partnerCapacity, partnerReservedInflight } from "@blast/server/modules/partner-api-keys/capacity.ts";
+import { presalePlacesOf } from "@blast/server/modules/sponsor/presale-places.ts";
 import {
   cardImageSettingsFromEnvironment,
   type CardImageSettings,
@@ -120,9 +122,12 @@ export type RuntimeConfig = Readonly<{
   suiNodeUrl: string;
   /** `BLAST_COIN_SUINS_MAX_CONCURRENCY`, else eight concurrent lookups. */
   coinSuinsMaxConcurrency: number;
+  /**
+   * What presale buys may take of this server, by its size (`BLAST_BACKEND_MAX_INFLIGHT`, less what partners reserve).
+   * `BLAST_PRESALE_SENDS_PER_SERVER`, else twelve: the most it sends at once.
+   */
+  presalePlaces: ReturnType<typeof presalePlacesOf>;
   /** `BLAST_TRADE_BATCH_CONCURRENCY`, else twelve trades priced at once across every batch in this process. */
-  /** `BLAST_PRESALE_SENDS_PER_SERVER`: how many sponsored presale buys one server sends at once. */
-  presaleSendsPerServer: number;
   tradeBatchConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
@@ -242,6 +247,12 @@ export function runtimeConfig(): RuntimeConfig {
   return processSingleton("runtimeConfig", () => parseRuntimeConfig(process.env));
 }
 
+/** Only the API has partners; a worker sends no buys and has no such setting. */
+function reservedForPartners(environment: Environment): number {
+  const capacity = environment.BLAST_PARTNER_CAPACITY_CONFIG;
+  return capacity ? partnerReservedInflight(partnerCapacity(capacity)) : 0;
+}
+
 export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
   const adminToken = requiredSecret(environment, "PRESALE_ADMIN_TOKEN");
   const loginAdmissionToken = requiredSecret(environment, "ADMIN_LOGIN_ADMISSION_TOKEN");
@@ -291,7 +302,10 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     presaleDeployment,
     suiNodeUrl: suiNodeUrl(environment),
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
-    presaleSendsPerServer: concurrencyFromEnvironment(environment, "BLAST_PRESALE_SENDS_PER_SERVER", 12, 20),
+    presalePlaces: presalePlacesOf(
+      concurrencyFromEnvironment(environment, "BLAST_BACKEND_MAX_INFLIGHT", 64, 256) - reservedForPartners(environment),
+      concurrencyFromEnvironment(environment, "BLAST_PRESALE_SENDS_PER_SERVER", 12, 64),
+    ),
     tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",

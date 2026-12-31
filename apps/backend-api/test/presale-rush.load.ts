@@ -16,13 +16,16 @@ import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { SOCIAL_WALLET_SESSION_COOKIE } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
-import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import * as requestWork from "@blast/server/lib/request-work.ts";
 import { createPresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
 import { PostgresPresaleOutcomeStore } from "@blast/server/modules/presale/outcomes/repository.ts";
 import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { createPresaleSponsorExecuteRoute } from "@blast/server/modules/sponsor/execute.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import {
+  createPresalePlaces,
+  presalePlacesOf,
+} from "@blast/server/modules/sponsor/presale-places.ts";
 import { PostgresSponsorReservations } from "@blast/server/modules/sponsor/reservations.ts";
 import { createSponsorSignatureVerifier } from "@blast/server/modules/sponsor/signature.ts";
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
@@ -80,6 +83,7 @@ const WITHIN_MS = Number(process.argv[3] ?? 60) * 1_000;
 /** Somebody else's trade that Blast pays for, this often, all through the rush. */
 const TRADE_EVERY_MS = 500;
 const SERVERS = 4;
+const PLACES = presalePlacesOf(64, 12);
 /** Assumed times in ms, each half to one and a half times as long. */
 const TAKES = {
   read: 150,
@@ -156,6 +160,7 @@ function server() {
     {
       kit,
       transactions,
+      presalePreparations: createPresalePlaces(PLACES.preparations),
       clock: () => new Date(),
       reservations: new PostgresSponsorReservations(pool),
       chain: {
@@ -222,7 +227,7 @@ function server() {
     }),
     outcomes: recorder,
     reserveBackground: requestWork.reserveAfterResponse,
-    presaleSends: createSemaphore(12),
+    presaleSends: createPresalePlaces(PLACES.sends),
     limits: limiter,
     failures: new PostgresSponsorReservations(pool),
   });

@@ -98,10 +98,11 @@ app, or [by hand](manual-claim.md).
 
 When `presale.outcomes` logs `sponsored_commit` `lost`, a sponsored buy landed but counts for
 nobody until it is recorded again. Every API server looks for such buys once a minute and
-records them, for a day after they were sent. This finds the ones it could not:
+records them, for seven days after they landed. If one is still missing an hour after it
+landed, Discord gets "Presale buys count for nobody" once an hour. This lists them all, however old:
 
 ```sql
-SELECT r.presale_id, r.digest, r.privy_did FROM presale_sponsor_reservations r
+SELECT r.completed_at, r.presale_id, r.digest, r.privy_did FROM presale_sponsor_reservations r
 WHERE r.intent = 'commit' AND r.state = 'executed'
   AND NOT EXISTS (SELECT 1 FROM presale_outcomes o WHERE o.tx_digest = r.digest);
 ```

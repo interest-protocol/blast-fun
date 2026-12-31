@@ -76,7 +76,7 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
   }
 });
 
-test("a presale buy that landed and found no room to be recorded is recorded within the day, once", { skip: !url }, async () => {
+test("a presale buy that landed and found no room to be recorded is recorded within seven days, once, and one still missing after an hour is reported", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
     connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
@@ -84,14 +84,15 @@ test("a presale buy that landed and found no room to be recorded is recorded wit
   const now = new Date("2026-12-23T12:00:00.000Z");
   const DIGESTS = "123456789ABCDEFGHJ".split("").map((letter) => letter.repeat(44));
   let next = 0;
-  const landed = async (age: number, over: Readonly<{ account?: string; intent?: string; state?: string }> = {}) => {
+  const landed = async (age: number, over: Readonly<{ account?: string; intent?: string; state?: string; sentBefore?: number }> = {}) => {
     const digest = DIGESTS[next++]!;
-    const sentAt = new Date(now.getTime() - age);
+    const endedAt = new Date(now.getTime() - age);
+    const sentAt = new Date(endedAt.getTime() - (over.sentBefore ?? 2_000));
     await pool.query(
       `INSERT INTO presale_sponsor_reservations
-         (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at)
-       VALUES ($1, $2, $3, $4, 1000, $5, $5, $6, '\\x00'::bytea, $7, $8)`,
-      [over.account ?? "did:privy:rush", BUYER, SALE, over.intent ?? "commit", new Date(sentAt.getTime() + 60_000), over.state ?? "executed", digest, sentAt],
+         (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest, submitted_at, completed_at)
+       VALUES ($1, $2, $3, $4, 1000, $5, $5, $6, '\\x00'::bytea, $7, $8, $9)`,
+      [over.account ?? "did:privy:rush", BUYER, SALE, over.intent ?? "commit", new Date(sentAt.getTime() + 60_000), over.state ?? "executed", digest, sentAt, endedAt],
     );
     return digest;
   };
@@ -114,16 +115,26 @@ test("a presale buy that landed and found no room to be recorded is recorded wit
     return recorded.map((buy) => buy.txDigest).sort();
   };
   try {
-    const due = [await landed(61_000), await landed(23 * 3_600_000, { account: `sui:${BUYER}` })].sort();
+    const reports = async () => (await pool.query("SELECT reason, count::int AS count FROM presale_sponsor_refusal_counts")).rows;
+    const fresh = await landed(61_000);
+    assert.deepEqual(await pass(), [fresh]);
+    assert.deepEqual(await reports(), [], "a minute old is no news");
+    const due = [
+      fresh,
+      await landed(6 * 86_400_000, { account: `sui:${BUYER}` }),
+      await landed(2 * 3_600_000, { sentBefore: 8 * 86_400_000 }), // it landed late
+    ].sort();
     await landed(30_000); // its own request may still be recording it
-    await landed(25 * 3_600_000); // looked for by hand
+    await landed(8 * 86_400_000); // looked for by hand
     await landed(120_000, { intent: "claim" });
     await landed(120_000, { state: "failed_execution" });
     assert.deepEqual(await pass(), due);
-    assert.deepEqual(recorded.map((buy) => buy.privyDid).sort(), ["did:privy:rush", null].sort(), "the wallet's one for no account");
+    assert.deepEqual(recorded.map((buy) => buy.privyDid).sort(), ["did:privy:rush", "did:privy:rush", null].sort(), "the wallet's one for no account");
+    assert.deepEqual(await reports(), [{ reason: "execute:unrecorded:commit", count: 1 }], "once a pass, however many they are");
     storage = true;
     assert.deepEqual(await pass(), due, "one that could not be recorded is tried again");
     assert.deepEqual(await pass(), [], "and a recorded one never");
+    assert.deepEqual((await reports())[0].count, 1);
   } finally {
     await pool.end();
     await database.drop();

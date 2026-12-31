@@ -46,7 +46,8 @@ import {
  * - `step_late:<step>`: a step with a deadline of its own (`health`, the daily
  *   portfolio snapshot) is behind it, checked with the others once a minute;
  * - `sponsor_signatures_refused`, `sponsor_executions_failing`: sponsored
- *   transactions users signed keep failing (`sponsor-failures.ts`).
+ *   transactions users signed keep failing (`sponsor-failures.ts`);
+ * - `presale_buys_unrecorded`: a presale buy landed over an hour ago and counts for nobody (hourly while it holds).
  *
  * Metrics: one `social.worker.pass` line per pass (`outcome` ok, error or
  * standby; `durationMs`; `lagMs`; every `SOCIAL_WORKER_COUNTS` field),

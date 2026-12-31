@@ -153,6 +153,7 @@ export const PRESALE_ROUTES = {
       "identity_unavailable",
       "deployment_unavailable",
       "deployment_mismatch",
+      "busy",
       ...KIT,
     ],
   },

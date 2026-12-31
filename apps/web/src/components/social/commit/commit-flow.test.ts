@@ -3,7 +3,11 @@ import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
 beforeEach(() => fastTimeouts());
-afterEach(() => mock.restoreAll());
+afterEach(() => {
+  mock.restoreAll();
+  // Each test starts with no buy the browser still remembers.
+  for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+});
 
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -15,6 +19,7 @@ import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 import {
   COMMIT_BALANCE_CHANGED,
   COMMIT_BYTES_CHANGED,
+  COMMIT_LAST_LANDED,
   COMMIT_SALE_NOT_ON_SUI,
   COMMIT_SIGNATURE_REFUSED,
   COMMIT_SUI_UNREACHABLE,
@@ -26,6 +31,7 @@ import {
   type CommitPhase,
   type CommitRequest,
 } from "./commit-flow";
+import { couldRepeat, dropOpenTrade, keepOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
 import { fetchViewerEntry, isSocialCommitBuild, registerIntentWithin } from "./commit-client";
@@ -53,6 +59,7 @@ import { runCommitFor } from "./commit-run";
 
 const SENDER = `0x${"a1".repeat(32)}`;
 const PRESALE = `0x${"ab".repeat(32)}`;
+const PLACE = { coin: PRESALE, address: SENDER };
 const USDC_TYPE = `0x${"db".repeat(32)}::usdc::USDC`;
 
 /** A transaction that resolves entirely offline: it moves the gas coin to the sender. */
@@ -683,6 +690,7 @@ async function rushedBuy(t: TestContext, step: "build" | "sponsor" | "execute", 
 }
 
 const NO_ROOM = [503, "busy"] as const;
+const UNCLEAR = [503, "service_unavailable"] as const;
 
 for (const [step, phases] of [
   ["build", ["preparing", "waiting", "preparing", "waiting", "preparing", "signing", "executing"]],
@@ -713,7 +721,62 @@ test("only an answer that proves it says that nothing was sent", async (t) => {
     const { result } = await rushedBuy(inner, "execute", ...answers);
     assert.ok("message" in result);
     assert.match(result.message, words);
+    for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
   });
+});
+
+test("once an answer was unclear, a later busy never says that nothing was sent", async (t) => {
+  for (const [what, answers, phases, calls] of [
+    ["unclear, then no room", [UNCLEAR, NO_ROOM, NO_ROOM], ["executing"], 4],
+    ["no room, unclear, no room", [NO_ROOM, UNCLEAR, NO_ROOM], ["executing", "waiting", "executing"], 4],
+    ["no room ever, after an unclear one", [UNCLEAR, ...Array.from({ length: 20 }, () => NO_ROOM)], ["executing", "checking"], 8],
+    ["unclear each time", Array.from({ length: 20 }, () => UNCLEAR), ["executing", "checking"], 3],
+    ["no room ever", Array.from({ length: 20 }, () => NO_ROOM), ["executing", ...Array.from({ length: 7 }, () => ["waiting", "executing"]).flat()], 8],
+  ] as const) await t.test(what, async (inner) => {
+    const buy = await rushedBuy(inner, "execute", ...answers);
+    const steps = buy.phases.slice(buy.phases.indexOf("executing")).filter((phase, at, all) => phase !== all[at - 1]);
+    assert.deepEqual(steps, phases);
+    assert.equal(buy.executes.length, calls, "one budget of repeats, whatever the answers");
+    for (const { digest } of couldRepeat(PLACE, "buy")) dropOpenTrade(PLACE, digest);
+  });
+});
+
+test("a buy whose end nobody told is remembered, and the next one stops for it, also after a reload", async (t) => {
+  const first = await rushedBuy(t, "execute", [504, "execution_unconfirmed"]);
+  assert.equal(first.result.status, "pending");
+  assert.deepEqual(couldRepeat(PLACE, "buy").map(({ digest, lastEpoch }) => [digest, lastEpoch]), [[first.digest, null]]);
+
+  const press = (client: object, beside?: readonly string[]) => {
+    const { fetcher, paths } = transport({ [COMMITS]: () => json({ error: { code: "busy" } }, 400) });
+    const run = runCommit({
+      api: { getAccessToken: async () => null, fetch: fetcher }, client: () => ({ core: client }) as ClientWithCoreApi,
+      signer: { fee: "sponsored", address: SENDER, signTransaction: async () => assert.fail("nothing is signed") },
+    }, { presaleId: PRESALE, order: ORDER, beside });
+    return run.then((result) => ({ result, asked: paths() }));
+  };
+  const unknown = { getTransaction: async () => { throw new Error("not found"); }, getObject: async () => { throw new Error("no answer"); } };
+  assert.deepEqual(await press(unknown), { result: { status: "repeat", open: [first.digest] }, asked: [] }, "nothing is even built");
+  assert.deepEqual((await press(unknown, [first.digest])).asked, [COMMITS], "the trader agreed to buy next to it");
+
+  const landed = await press({ getTransaction: async () => onSui(first.digest, true) });
+  assert.deepEqual(landed, { result: { status: "failed", message: COMMIT_LAST_LANDED, digest: null }, asked: [] });
+  assert.deepEqual(couldRepeat(PLACE, "buy"), []);
+  assert.deepEqual((await press(unknown)).asked, [COMMITS], "the next press buys");
+});
+
+test("a buy that another tab sends while this one is signed stops this one", async () => {
+  const { kind, full } = await offlineCommit();
+  const { fetcher, paths } = transport({
+    [COMMITS]: () => json(built(kind)),
+    [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), expires_at_ms: 1 }),
+    [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
+  });
+  const result = await runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher },
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { keepOpenTrade(PLACE, { digest: "other", side: "buy", sponsored: true }); return "sig"; } },
+  }, { presaleId: PRESALE, order: ORDER });
+  assert.deepEqual(result, { status: "repeat", open: ["other"] });
+  assert.ok(!paths().some((path) => path.endsWith("/execute")));
 });
 
 const onSui = (digest: string, success: boolean) => {
