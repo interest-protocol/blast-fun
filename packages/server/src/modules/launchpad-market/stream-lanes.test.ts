@@ -219,6 +219,28 @@ test("a newer publisher price gives connected and joining tabs the same daily mo
   }
 });
 
+test("a day without a price never replaces the volume of a read that knows a later trade", () => {
+  const lanes = new HomeLanes(() => {});
+  const frames: { add?: HomeLaneCoin[]; stat?: HomeLaneCoin["s"][] }[] = [];
+  const day = (checkpoint: number) => ({
+    ...stats(1, checkpoint, "11.00"), windows: { "24h": { trades: 1, volume_usd: null, unpriced: 1, change_bps: null } }, volume_24h: { usd: null, usd_complete: false },
+  });
+  const coin = laneCoin(1, 0);
+  const read = { ...coin, s: { ...coin.s, t: 30_000, a: 30_000, w: { "24h": ["242.50", null] } } } as HomeLaneCoin;
+  const snapshot = membership(1, [1]);
+  lanes.join("new", (bytes) => { const text = new TextDecoder().decode(bytes); frames.push(JSON.parse(text.slice(text.indexOf("data: ") + 6))); });
+  lanes.apply({ ...snapshot, lanes: { ...snapshot.lanes, new: { ...snapshot.lanes.new, coins: [read] } } });
+  lanes.flush();
+  const volume = () => frames.flatMap(({ add = [], stat = [] }) => [...add.map(({ s }) => s), ...stat]).at(-1)?.w["24h"]?.[0];
+  lanes.stats(day(29));
+  lanes.flush();
+  assert.equal(volume(), "242.50", "from before the last trade");
+  lanes.stats(day(31));
+  lanes.flush();
+  assert.equal(volume(), "0");
+  lanes.stop();
+});
+
 test("a displaced New coin can retake first place before the next read", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];

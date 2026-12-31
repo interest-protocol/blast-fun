@@ -260,12 +260,25 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
 const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage);
 const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
 
-/** A `coin_stats` frame as lane numbers. */
-export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
+/**
+ * The day's volume while one of its trades has no dollar price: the priced ones' sum, "0" when none has a price. Such a day has
+ * no total, and a null would keep an older one here and in every tab. Only blast-infra#451 names `unpriced`: null for any frame
+ * without it, and for one from before the coin's last known trade, which knows less than what is shown.
+ */
+function pricedDayUsd(frame: CoinStatsFrame, lastTradeMs: number): string | null {
+  const [day, sum] = [frame.windows?.["24h"], frame.volume_24h];
+  if (!day?.unpriced || frame.timestamp_ms < lastTradeMs) return null;
+  if (sum?.usd != null) return sum.usd;
+  return day.unpriced === day.trades && sum?.usd === null && sum.usd_complete === false ? "0" : null;
+}
+
+/** A `coin_stats` frame as lane numbers. `lastTradeMs`: the coin's last trade, as far as the lane knows. */
+export function homeLaneStatOf(frame: CoinStatsFrame, lastTradeMs = 0): HomeLaneStat {
   const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
-    if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
+    const volume = each?.volume_usd ?? (window === "24h" ? pricedDayUsd(frame, lastTradeMs) : null);
+    if (each) w[window] = [usdOrNull(volume), bpsOrNull(each.change_bps)];
   }
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
