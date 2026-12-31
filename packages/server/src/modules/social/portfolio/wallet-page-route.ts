@@ -49,9 +49,6 @@ export async function readWalletPnl(db: ReadableDatabase, address: string, nowMs
   return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs);
 }
 
-const blastCoins = (wallet: WalletHoldings | null) =>
-  new Set(wallet?.holdings.flatMap(coin => coin.presale_id !== null || coin.launch_id !== undefined ? [coin.coin_type] : []));
-
 /** Short enough that a slow node holds the page's headline back by at most this long. */
 const FULLNODE_DEADLINE_MS = 2_000;
 
@@ -65,7 +62,7 @@ export async function readWalletCoins(db: ReadableDatabase, fullnode: CoinsFulln
   wallet: Promise<WalletHoldings> | null = null): Promise<PortfolioCoin[] | null> {
   try {
     const [holdings, ledger] = await Promise.all([
-      readOwnerBalances(fullnode, address, FULLNODE_DEADLINE_MS).then(async balances => readFullnodeHoldings(db, address, balances, blastCoins(await wallet))),
+      readOwnerBalances(fullnode, address, FULLNODE_DEADLINE_MS).then(balances => readFullnodeHoldings(db, address, balances)),
       wallet && wallet.then(indexed => readSettledBasis(db, [address], indexed)),
     ]);
     const measured = holdings.flatMap(coin => coin.decimals === null ? [] : [{ ...coin, decimals: coin.decimals, price: coin.priceUnavailable ? null : coin.price }]);
