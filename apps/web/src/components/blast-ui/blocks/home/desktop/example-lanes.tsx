@@ -101,7 +101,7 @@ export function LaneExample({ lane, coins, pick, initialFilter = {}, open = fals
   const [filtersOpen, setFiltersOpen] = useState(open);
   const [buying, setBuying] = useState<string | undefined>();
   return (
-    <div className={styles.lane}>
+    <div data-density="standard"><div className={styles.lane} data-desktop-home="">
       <KitDefs />
       <DesktopLane empty={LANE_EMPTY[lane]} lane={lane} loading={loading} pick={pick ? PICK : undefined}
         filters={<LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={setFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="lane" />}>
@@ -113,7 +113,7 @@ export function LaneExample({ lane, coins, pick, initialFilter = {}, open = fals
             }} />
         ))}</ExampleFollows>
       </DesktopLane>
-    </div>
+    </div></div>
   );
 }
 

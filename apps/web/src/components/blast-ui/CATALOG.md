@@ -1463,7 +1463,7 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-project-links-followed` | Project links, coin followed | both |
 | `coin-project-links-follow-retry` | Project links, followed coins failed to load | both |
 | `coin-follow-alone` | Follow on a coin with no share card or links | both |
-| `coin-follow-row` | Follow on a coin's row: to follow, followed, on its way | both |
+| `coin-follow-row` | Follow on a coin's row: to follow, followed, on its way | desktop |
 
 ### CoinNameForm
 

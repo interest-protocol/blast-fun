@@ -26,7 +26,7 @@ const examples: KitExample[] = [
     render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={links} share={share} follow={<FollowRetryExample />} />} /> },
   { id: "coin-follow-alone", title: "Follow on a coin with no share card or links", frame: "both",
     render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={[]} follow={<FollowIconExample />} />} /> },
-  { id: "coin-follow-row", title: "Follow on a coin's row: to follow, followed, on its way", frame: "both", render: () => <RowFollowExample /> },
+  { id: "coin-follow-row", title: "Follow on a coin's row: to follow, followed, on its way", frame: "desktop", render: () => <RowFollowExample /> },
 ];
 
 export default examples;

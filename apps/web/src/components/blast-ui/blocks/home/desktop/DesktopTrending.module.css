@@ -283,7 +283,8 @@
    Net is the widest stat: it holds an amount to the cent, as in +$156.65. */
 :global([data-blast-ui]) .withStats { --t-no: 3.25rem; }
 :global([data-blast-ui]) .auto {
-  --t-sp: minmax(6.5rem, 1.5fr);
+  /* The follow button's 1.25rem comes out of the line, never out of the coin's name. */
+  --t-sp: minmax(5.25rem, 1.2fr);
   --t-c2: minmax(4.25rem, .8fr);
   --t-hold: minmax(4.5rem, .9fr);
   --t-price: minmax(6rem, 1fr);
