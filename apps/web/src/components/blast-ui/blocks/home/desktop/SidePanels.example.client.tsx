@@ -7,7 +7,7 @@ const noop = () => undefined;
 
 /** Catalog only: both panels in the side's own width, with buttons that go nowhere. */
 export function SidePanelsExample({ coins, following = false, trades }: Readonly<{
-  coins?: Readonly<{ rows: readonly SideCoin[] | null; total: string | null; more: number }>;
+  coins?: Readonly<{ rows: readonly SideCoin[] | null; total: string | null; note?: string | null; more: number }>;
   following?: boolean;
   trades: readonly SideTrade[] | null;
 }>) {

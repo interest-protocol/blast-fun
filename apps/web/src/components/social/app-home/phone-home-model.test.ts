@@ -276,9 +276,11 @@ test("the ticker shows a return only for the exact curve sell, never another tra
 test("Positions says what the coins are worth without the dust, holds its room while they load and hides with the balances", () => {
   type Input = Parameters<typeof positionsWorth>[0];
   const coins = [{ value_usd: "1200.4" }, { value_usd: "88.6" }, { value_usd: "0.04" }, { value_usd: null }] as unknown as Input["coins"];
-  const wallet = { coins, hidden: false, holdingsMessage: undefined, state: { status: "ready" } } as unknown as Input;
-  assert.equal(positionsWorth(wallet), "$1.3K");
-  assert.equal(positionsWorth({ ...wallet, hidden: true }), "••••");
+  const wallet = { coins, hidden: false, holdingsMessage: undefined, state: { status: "ready", summary: {} } } as unknown as Input;
+  assert.equal(positionsWorth(wallet), "$1.3K*", "one coin has no price");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3) }), "$1.3K");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(3) }), undefined, "nothing priced is unknown, not $0");
+  assert.equal(positionsWorth({ ...wallet, coins: coins!.slice(0, 3), hidden: true }), "••••");
   assert.equal(positionsWorth({ ...wallet, coins: null }), null);
   assert.equal(positionsWorth({ ...wallet, coins: null, holdingsMessage: "Holdings unavailable" }), undefined);
 });

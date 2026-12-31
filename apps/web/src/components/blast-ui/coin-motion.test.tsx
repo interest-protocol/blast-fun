@@ -7,6 +7,7 @@ const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CoinMark } = await import("../social/create/fields.tsx");
 const { CoinMedia } = await import("./CoinMedia.tsx");
+const { RankMotion } = await import("./blocks/home/RankMotion.tsx");
 const { cancelCoinMotion, playCoinCue } = await import("./coin-motion.ts");
 const { installMotionMode, motionMode, setMotionMode } = await import("../ui-libraries/motion-mode.ts");
 
@@ -87,6 +88,47 @@ test("a visible arrival still permits a chime when the visual budget is full", t
     assert.equal(playCoinCue(row, "spawn"), true);
   }
   assert.equal(lane.querySelectorAll(".blast-energy").length, 2);
+});
+
+test("a graduate stays in its new place while a press buys", async (t) => {
+  const row = document.createElement("div");
+  row.dataset.listRow = "moon";
+  const logo = document.createElement("span");
+  logo.className = "k-tile";
+  row.append(logo);
+  document.body.append(row);
+  Object.assign(globalThis, { innerWidth: 1200, innerHeight: 800 });
+  const previous = motionMode();
+  setMotionMode("Full");
+  const moves: unknown[] = [];
+  row.animate = ((frames: Keyframe[]) => { moves.push(frames[0]!.translate); return { cancel() {} }; }) as never;
+  t.after(() => {
+    cancelCoinMotion();
+    row.remove();
+    setMotionMode(previous);
+    Reflect.deleteProperty(globalThis, "innerWidth");
+    Reflect.deleteProperty(globalThis, "innerHeight");
+  });
+  const at = (left: number) => () => new window.DOMRect(left, 30, 40, 40);
+  row.getBoundingClientRect = logo.getBoundingClientRect = at(630);
+  const bonding = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(bonding);
+  const list = (coins: readonly string[]) => act(async () => root.render(<RankMotion group="bonding" order={coins.join()}>
+    {coins.map((coin) => <div data-list-row={coin} key={coin} />)}
+  </RankMotion>));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    bonding.remove();
+  });
+  const graduate = async (stay: boolean) => {
+    await list(["moon", "sun"]);
+    await list(["sun"]);
+    moves.length = 0;
+    assert.equal(playCoinCue(row, "graduation", 0, stay), true);
+    return moves.filter(Boolean);
+  };
+  assert.deepEqual(await graduate(true), [], "it lights up where it now is");
+  assert.deepEqual(await graduate(false), ["-630px -30px"], "it crosses over from Bonding");
 });
 
 test("a remounted shell reads the choice made in another tab while away", () => {

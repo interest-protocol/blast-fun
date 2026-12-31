@@ -19,7 +19,8 @@
 }
 
 /* As wide as the longest words ("Buy 99.9M", 5.2em), the mark and the desktop's bolt, so no preset changes the button's size or line. */
-.in:where(:has(> .words)) { min-inline-size: calc(5.2em + 1.125rem); }
+/* A row that shares its width sets `--quick-buy-min` to 0 and gives Buy its share. */
+.in:where(:has(> .words)) { min-inline-size: var(--quick-buy-min, calc(5.2em + 1.125rem)); }
 .in:where([data-form="desktop"]:has(> .words)) { min-inline-size: calc(5.2em + 2.25rem); }
 
 .mark {

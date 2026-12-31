@@ -29,7 +29,7 @@ import { presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { whoOf, worthOf, type LiveTrade } from "./live-trades-model";
-import { coinsWorth } from "./portfolio/portfolio-model";
+import { coinsTotal } from "./desktop/your-coins";
 import type { Portfolio } from "./portfolio/use-portfolio";
 import type { HomeTickerTrade } from "./use-home-board";
 
@@ -100,9 +100,14 @@ export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): Phon
   };
 }
 
-/** What the viewer's coins are worth, for the Positions filter; null while they load, and undefined when they cannot be read. */
-export function positionsWorth({ coins, hidden, holdingsMessage, state }: Pick<Portfolio, "coins" | "hidden" | "holdingsMessage" | "state">): string | null | undefined {
-  if (coins) return hidden ? HIDDEN_AMOUNT : readableUsdWhole(numberDecimal(coinsWorth(coins)));
+/** What the viewer's coins are worth, for the Positions filter, starred like the balance when it is not the whole of it; null while they load, and undefined when nobody can say. */
+export function positionsWorth(portfolio: Pick<Portfolio, "coins" | "hidden" | "holdingsMessage" | "state">): string | null | undefined {
+  const { coins, hidden, holdingsMessage, state } = portfolio;
+  if (coins) {
+    const { usd, note } = coinsTotal(portfolio);
+    if (usd === null) return undefined;
+    return `${hidden ? HIDDEN_AMOUNT : readableUsdWhole(numberDecimal(usd))}${note ? "*" : ""}`;
+  }
   return holdingsMessage || state.status === "unavailable" ? undefined : null;
 }
 

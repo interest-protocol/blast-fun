@@ -3,6 +3,7 @@
 import { SHELL_PHONE_QUERY as PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { modalOpen } from "#web/components/ui-libraries/modal-focus.ts";
+import { blastModeSwitch } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
 import { claimCue, lightLane, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
@@ -600,7 +601,7 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
       if (event.signal?.aborted) continue;
       if (!cue || !claimCue(key, cue, threshold)) continue;
       const row = visible.get(column)?.has(key) ? rows.get(column + ":" + key) : undefined;
-      const seen = row !== undefined && playCoinCue(row, cue, threshold);
+      const seen = row !== undefined && playCoinCue(row, cue, threshold, blastModeSwitch.getState().on);
       if (!seen && cue === "graduation") lightLane(column);
     }
   }, [arrivals, lanes, ranks]);

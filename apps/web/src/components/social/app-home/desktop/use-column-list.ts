@@ -10,6 +10,7 @@ import { HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { COLUMN_WORD } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { homeCoinKey } from "../../coin-home/home-model.ts";
+import { NEW_POSTS_POLL_MS } from "../../home/feed-freshness.ts";
 import { followedOrder } from "../app-home-following.ts";
 import { statKey, type Board } from "../app-home-live.ts";
 import { launchReadIds } from "../LaunchFilters.tsx";
@@ -45,7 +46,7 @@ function rankedBy(rows: readonly AppHomeCoin[], figure: (row: AppHomeCoin) => nu
 }
 
 function useRankedPage(sort: "gainers" | "mostHeld", name: string, { live, trading }: Feed) {
-  const page = useTrendingPage(WINDOW, sort, HOME_PAGE_MAX, live, trading);
+  const page = useTrendingPage(WINDOW, sort, HOME_PAGE_MAX, live, trading, NEW_POSTS_POLL_MS);
   useHomeFreshness(name, page.data?.as_of, page.data !== undefined && page.retry !== undefined);
   return { page, state: { loading: page.loading, failed: page.failed, fetching: page.pending, retry: page.retry && (async () => { await page.retry?.(); }) } };
 }
@@ -89,8 +90,8 @@ function byWorth(rows: readonly AppHomeCoin[], coins: Portfolio["coins"]): reado
   return rows.toSorted((a, b) => at(a) - at(b));
 }
 
-/** The coins you hold, the most valuable first. */
-export function usePositionsColumn({ portfolio, nowMs, tradeHistory }: Clock & Readonly<{ portfolio: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales" | "coins"> }>): ColumnListRead {
+/** The coins you hold, the most valuable first. `empty`: the wallet was read and holds none. `unlisted`: how many of them the market cannot show. */
+export function usePositionsColumn({ portfolio, nowMs, tradeHistory }: Clock & Readonly<{ portfolio: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales" | "coins"> }>) {
   const { positions, positionOwner, positionPresales, coins } = portfolio;
   const known = typeof positions !== "string";
   const ids = launchReadIds(known ? positions : null, [positionPresales]).join();
@@ -99,9 +100,10 @@ export function usePositionsColumn({ portfolio, nowMs, tradeHistory }: Clock & R
   // A trade reads the wallet and its coins again. The last list stays up until both answer.
   const kept = useKept(`${positionOwner}`, own.all, known && !own.loading);
   const { figuresOf, pops, observe } = useRowFigures(kept ?? NO_ROWS, { trending: true, window: WINDOW, nowMs, tradeHistory });
-  return {
+  const list: ColumnListRead = {
     rows: byWorth(kept ?? NO_ROWS, coins), figuresOf, pops, observe,
     loading: kept === null && positions !== "unavailable", failed: positions === "unavailable" || (known && own.failed), fetching: own.fetching,
     retry: known ? own.refetch : undefined,
   };
+  return { list, empty: known && positions.size === 0, unlisted: known ? positions.size - wanted.size + own.missing.length : 0 };
 }

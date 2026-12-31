@@ -7,6 +7,7 @@ import { EmptyState } from "../../../EmptyState.tsx";
 import { HideRightIcon } from "../../../Icons.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
+import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -50,6 +51,8 @@ export type SidePanelsProps = Readonly<{
     rows: readonly SideCoin[] | null;
     /** What they are worth together. */
     total: string | null;
+    /** Why the total is not the whole of it ("Some assets are unpriced."), behind its star. */
+    note?: string | null;
     /** Coins held but not listed here. */
     more: number;
     onMore: () => void;
@@ -79,9 +82,14 @@ function Head({ title, children, onHide }: Readonly<{ title: ReactNode; children
   </div>;
 }
 
-function YourCoins({ rows, total, more, onMore, onHide }: NonNullable<SidePanelsProps["coins"]> & Pick<SidePanelsProps, "onHide">) {
+function YourTotal({ total, note }: Readonly<{ total: string; note?: string | null }>) {
+  const figure = <span className={clsx("num", styles.total)}>{total}{note ? <><span aria-hidden="true">*</span><span className="vh"> {note}</span></> : null}</span>;
+  return note ? <HoverTip say={note}>{figure}</HoverTip> : figure;
+}
+
+function YourCoins({ rows, total, note, more, onMore, onHide }: NonNullable<SidePanelsProps["coins"]> & Pick<SidePanelsProps, "onHide">) {
   return <section aria-label="Your coins" className={styles.card}>
-    <Head onHide={onHide} title="Your coins">{total !== null && rows?.length ? <span className={clsx("num", styles.total)}>{total}</span> : null}</Head>
+    <Head onHide={onHide} title="Your coins">{total !== null && rows?.length ? <YourTotal note={note} total={total} /> : null}</Head>
     {rows === null ? <SkeletonRows count={3} label="Your coins" /> : rows.length ? <ul className={styles.coins}>
       {rows.map((coin) => <li className={styles.coin} key={coin.key}>
         <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} toneKey={coin.toneKey} />

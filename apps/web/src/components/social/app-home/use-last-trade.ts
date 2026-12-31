@@ -21,7 +21,7 @@ import { useHidesOwn } from "./use-own-wallets.ts";
 export function useLastTrade(initial: AppHome | null, on: boolean): LiveTrade | null {
   const { data } = useQuery({ ...liveTradesQuery(), enabled: on }, useAppQueryClient());
   const board = useMemo(() => boardTrades(rowsOf(initial?.columns ?? null)), [initial]);
-  const trades = useMemo(() => mergeTrades(readTrades(data?.events ?? [], () => null), [], board), [data, board]);
+  const trades = useMemo(() => mergeTrades(readTrades(data?.events ?? []), [], board), [data, board]);
   const own = ownKeys(useContext(SocialAccountContext));
   const hides = useHidesOwn();
   return trades.find(({ account, wallet }) => {

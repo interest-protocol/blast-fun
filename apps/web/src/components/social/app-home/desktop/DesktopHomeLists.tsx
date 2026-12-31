@@ -315,8 +315,20 @@ function FollowingLane(props: ListLaneProps) {
   return <ListLane {...props} empty={<FollowingEmpty why={why} />} lane="following" list={list} notice={<PersonalListNotice gap={gap} missing={missing} />} />;
 }
 
+/** What the column leaves out: the part that did not load, and the coins no market here lists. */
+function PositionsNotice({ list, unlisted }: Pick<ReturnType<typeof usePositionsColumn>, "list" | "unlisted">) {
+  const gap = list.rows.length > 0 && list.failed;
+  return <>
+    {gap && <p className="k-row-sub" role="status">Some of your coins couldn’t refresh.</p>}
+    {list.rows.length > 0 && list.retry && <HomeRetry failed={gap} fetching={list.fetching} name="Positions" onRetry={list.retry} />}
+    {unlisted > 0 && !list.loading && <p className="k-row-sub">{unlisted === 1 ? "1 coin unavailable" : `${unlisted} coins unavailable`}</p>}
+  </>;
+}
+
 function PositionsLane(props: ListLaneProps) {
-  return <ListLane {...props} empty={<HomeEmpty title="No positions in this wallet" />} lane="positions" list={usePositionsColumn({ ...props.feed, portfolio: props.portfolio })} />;
+  const { list, empty, unlisted } = usePositionsColumn({ ...props.feed, portfolio: props.portfolio });
+  return <ListLane {...props} empty={<HomeEmpty title={empty ? "No positions in this wallet" : "Your coins have no market here"} />} lane="positions" list={list}
+    notice={<PositionsNotice list={list} unlisted={unlisted} />} />;
 }
 
 /** A visitor has no coins of their own: the column says how to see them, and keeps its name to pick another. */

@@ -3,10 +3,11 @@
  * `use-live-trades.ts` brings the trades: the day's newest from the server, each one that lands while
  * Home is open, and the last one the board knows of on a coin that has been quiet for longer.
  */
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { ago, agoText, shortAddress } from "@blast/core/lib/format.ts";
 import { hasSlur } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeActivityStreamEvent, HomeFollowingResponse } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeActivityStreamEvent, HomeAmount, HomeFollowingResponse } from "@blast/core/modules/social/contracts/home.ts";
 import type { SideTrade } from "#web/components/blast-ui/blocks/home/desktop/SidePanels.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
@@ -18,22 +19,28 @@ import { statKey } from "./app-home-live.ts";
 
 type LiveCoin = Pick<AppHomeCoin, "coin_type" | "presale_id" | "symbol" | "name" | "icon_url">;
 
+/** One part of a trade: its dollars, and what was paid or received in its own coin. */
+export type Fill = Readonly<{ usd: number | null; quote: Pick<HomeAmount, "quote_type" | "quote_symbol" | "quote_decimals" | "atoms"> | null }>;
+
 /** One trade. A transaction that filled in parts is one trade. */
 export type LiveTrade = Readonly<{
   /** The transaction, its coin and its side: the same for a trade that landed live and for the server's row of it. */
   id: string;
   atMs: number;
   side: "buy" | "sell" | "join";
-  usd: number | null;
-  /** What was paid or received in its own coin, for a trade with no dollar price. */
-  native: string | null;
+  /** Its parts, each once however many feeds report it: by the indexer's row, or by `tickerFill` until that row is known. */
+  fills: ReadonlyMap<string, Fill>;
   /** The trader's public account, or the wallet when no account names it; neither on a trade nobody reported a trader for. */
   account?: Readonly<{ callsign: string; avatar: string | null }>;
   wallet?: string;
+  /** The server read this trade, so it has said whether its trader was public when they made it. */
+  answered?: true;
+  /** The viewer's own Following read has it. */
+  followed?: true;
   /** The indexer's own row for this trade, which a name read asks by. */
   position?: string;
   coin: LiveCoin;
-  /** The coin's market cap at that trade. */
+  /** The coin's market cap right after that trade, as the server recorded it. Nothing on this page can work it out. */
   capUsd: number | null;
 }>;
 
@@ -49,46 +56,37 @@ export function liveTradeId(cursor: string, coinType: string, side: LiveTrade["s
   return `${cursor.split(":", 2).join(":")}|${statKey(coinType)}|${side}`;
 }
 
-/** Whole tokens a coin has in circulation, by coin, from the rows the board shows. */
-export type SupplyOf = (coinType: string) => number | null;
-
-/** A row's circulating supply in whole tokens. */
-export function circulating(row: Pick<AppHomeCoin, "live_inputs" | "decimals">): number | null {
-  const atoms = Number(row.live_inputs?.circulating_supply ?? 0);
-  return atoms > 0 ? atoms / 10 ** row.decimals : null;
-}
-
-function capAt(event: ReadEvent, supply: number | null): number | null {
-  if ("market_cap_usd" in event) return event.market_cap_usd === null ? null : Number(event.market_cap_usd);
-  const usd = Number(event.quote?.usd ?? 0);
-  const tokens = Number(event.tokens ?? 0) / 10 ** event.coin.decimals;
-  return supply !== null && usd > 0 && tokens > 0 && event.kind !== "presale_commit" ? usd / tokens * supply : null;
-}
-
 /** Whether Home lists the coin at all, as its lanes decide it. */
 const listed = (coin: Pick<LiveCoin, "name" | "symbol">, quoteType?: string | null) => !hasSlur(coin) && !isTestQuoteType(quoteType);
 
-/** The server's newest trades, each transaction once: its parts add up. */
-export function readTrades(events: readonly ReadEvent[], supplyOf: SupplyOf): readonly LiveTrade[] {
-  const trades = new Map<string, LiveTrade>();
+/** Each row once, the newest first. Everyone's feed and Following can both bring it, and only Following's says the market cap. */
+function distinctRows(events: readonly ReadEvent[]): readonly ReadEvent[] {
+  const rows = new Map<string, ReadEvent>();
   for (const event of events) {
+    if (!rows.has(event.activity_id) || "market_cap_usd" in event) rows.set(event.activity_id, event);
+  }
+  return [...rows.values()].toSorted((a, b) => compareEventCursors(b.activity_id, a.activity_id));
+}
+
+const fillsOf = ({ activity_id, quote }: ReadEvent): LiveTrade["fills"] =>
+  new Map([[activity_id, { usd: quote?.usd == null ? null : Number(quote.usd), quote }]]);
+
+/** The server's trades: each transaction once, with each of its parts once. */
+export function readTrades(events: readonly ReadEvent[]): readonly LiveTrade[] {
+  const trades = new Map<string, LiveTrade>();
+  for (const event of distinctRows(events)) {
     if (event.kind === "presale_claim" || !listed(event.coin, event.quote?.quote_type)) continue;
     const side = SIDES[event.kind];
     const id = liveTradeId(event.activity_id, event.coin.coin_type, side);
-    const usd = event.quote?.usd == null ? null : Number(event.quote.usd);
-    const part = trades.get(id);
-    if (part) {
-      trades.set(id, { ...part, usd: part.usd === null || usd === null ? null : part.usd + usd });
-      continue;
-    }
-    trades.set(id, {
-      id, side, usd, atMs: event.occurred_at_ms, position: event.activity_id,
-      native: event.quote && amountText(event.quote),
+    // The last part carries the row: its market cap is the one the whole trade left behind.
+    const last = trades.get(id) ?? {
+      id, side, atMs: event.occurred_at_ms, position: event.activity_id, fills: new Map(), answered: true, coin: event.coin,
+      ...("market_cap_usd" in event
+        ? { followed: true, capUsd: event.market_cap_usd === null ? null : Number(event.market_cap_usd) } : { capUsd: null }),
       ...(event.actor.type === "account"
-        ? { account: { callsign: event.actor.callsign, avatar: event.actor.avatar_url } }
-        : { wallet: event.actor.address }),
-      coin: event.coin, capUsd: capAt(event, supplyOf(event.coin.coin_type)),
-    });
+        ? { account: { callsign: event.actor.callsign, avatar: event.actor.avatar_url } } : { wallet: event.actor.address }),
+    };
+    trades.set(id, { ...last, fills: new Map([...last.fills, ...fillsOf(event)]) });
   }
   return [...trades.values()];
 }
@@ -99,20 +97,38 @@ export function boardTrades(rows: readonly AppHomeCoin[]): readonly LiveTrade[] 
     const last = row.last_trade;
     if (!last?.side || !listed(row, row.quote.type)) return [];
     return [{
-      id: `last|${statKey(row.coin_type)}`, side: last.side, atMs: last.at_ms, usd: last.usd === null ? null : Number(last.usd),
-      native: null, coin: row, capUsd: null,
+      id: `last|${statKey(row.coin_type)}`, side: last.side, atMs: last.at_ms, coin: row, capUsd: null,
+      fills: new Map([["last", { usd: last.usd === null ? null : Number(last.usd), quote: null }]]),
     }];
   });
 }
 
-/** A new trade at the front of what has landed. A later report of the same trade can only add its trader. */
+const TICKER = "~";
+/** What the ticker calls a part. It can stand for a whole transaction, so it gives way to the indexer's rows. */
+export const tickerFill = (id: string) => `${TICKER}${id}`;
+const byTicker = (key: string) => key.startsWith(TICKER);
+
+/** A trade's parts with one more report. The same part again is that part, and only its missing dollars are filled in. */
+function withFills(known: LiveTrade["fills"], report: LiveTrade["fills"]): LiveTrade["fills"] {
+  let fills = known;
+  for (const [key, fill] of report) {
+    const indexed = [...fills.keys()].some((other) => !byTicker(other));
+    if (byTicker(key) && indexed) continue;
+    const before = fills.get(key);
+    if (before && (before.usd !== null || fill.usd === null)) continue;
+    fills = new Map([...byTicker(key) || indexed ? fills : [], [key, fill]]);
+  }
+  return fills;
+}
+
+/** A new trade at the front of what has landed. A later report of the same trade can only add a part or its trader. */
 export function landTrade(landed: readonly LiveTrade[], trade: LiveTrade): readonly LiveTrade[] {
   const at = landed.findIndex(({ id }) => id === trade.id);
   if (at < 0) return [trade, ...landed].slice(0, LIVE_KEPT);
   const known = landed[at]!;
-  const usd = Math.max(known.usd ?? 0, trade.usd ?? 0) || null;
-  if (usd === known.usd && (known.wallet || !trade.wallet)) return landed;
-  return landed.with(at, { ...known, usd, wallet: known.wallet ?? trade.wallet, position: known.position ?? trade.position });
+  const fills = withFills(known.fills, trade.fills);
+  if (fills === known.fills && (known.wallet || !trade.wallet)) return landed;
+  return landed.with(at, { ...known, fills, wallet: known.wallet ?? trade.wallet, position: known.position ?? trade.position });
 }
 
 /**
@@ -125,7 +141,7 @@ export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTra
   for (const trade of landed) trades.set(trade.id, trade);
   for (const trade of read) {
     const live = trades.get(trade.id);
-    trades.set(trade.id, { ...trade, wallet: trade.wallet ?? live?.wallet, capUsd: trade.capUsd ?? live?.capUsd ?? null });
+    trades.set(trade.id, { ...trade, wallet: trade.wallet ?? live?.wallet });
   }
   const newest = new Map<string, number>();
   for (const { coin, atMs } of trades.values()) {
@@ -138,29 +154,37 @@ export function mergeTrades(read: readonly LiveTrade[], landed: readonly LiveTra
 
 export type Followed = Readonly<{ people: TapeNames["people"]; coins: ReadonlySet<string> }>;
 
-/** Only the trades of people the viewer follows, and of coins the viewer follows. */
+/**
+ * Only the trades of people the viewer follows, and of coins the viewer follows. A wallet speaks for a person only on a
+ * trade that just landed: once the server has read the trade, its own answer says who may be known by it.
+ */
 export function followedTrades(trades: readonly LiveTrade[], { people, coins }: Followed): readonly LiveTrade[] {
   const names = new Set([...people.values()].map(({ callsign }) => callsign));
   const keys = new Set([...coins].map(statKey));
-  return trades.filter(({ wallet, account, coin }) =>
-    (wallet !== undefined && people.has(wallet)) || (account !== undefined && names.has(account.callsign))
+  return trades.filter(({ wallet, account, answered, followed, coin }) =>
+    followed || (!answered && wallet !== undefined && people.has(wallet)) || (account !== undefined && names.has(account.callsign))
     || keys.has(statKey(coin.coin_type)) || (coin.presale_id !== null && keys.has(statKey(coin.presale_id))));
 }
 
+/** Named by the server's answer for this trade alone. Who a followed wallet is today says nothing about a trade made before they shared it. */
 export function whoOf(trade: LiveTrade, names: TapeNames): SideTrade["who"] {
-  const named = trade.account
-    ?? (trade.position === undefined ? undefined : names.trades.get(trade.position))
-    ?? (trade.wallet === undefined ? undefined : names.people.get(trade.wallet));
+  const named = trade.account ?? (trade.position === undefined ? undefined : names.trades.get(trade.position));
   if (named) return { name: named.callsign, src: named.avatar, toneKey: named.callsign, href: profilePath(named.callsign) };
   return trade.wallet === undefined ? null : { name: shortAddress(trade.wallet, 4, 4), toneKey: trade.wallet, href: `/wallet/${trade.wallet}` };
 }
 
-/** What the trade was worth in dollars, else what was paid in its own coin. */
-export function worthOf({ usd, native }: Pick<LiveTrade, "usd" | "native">): string | null {
-  return usd !== null && usd > 0 ? readableUsd(numberDecimal(usd)) : native;
-}
-
 const DID = { buy: "bought", sell: "sold", join: "joined with" } as const;
+
+/** The whole trade in dollars, or in the coin it was paid in when a part has no dollar price. */
+export function worthOf({ fills }: Pick<LiveTrade, "fills">): string | null {
+  const parts = [...fills.values()];
+  const usd = parts.reduce<number | null>((sum, part) => sum === null || part.usd === null ? null : sum + part.usd, 0);
+  if (usd) return readableUsd(numberDecimal(usd));
+  const quotes = parts.flatMap(({ quote }) => quote ?? []);
+  const first = quotes[0];
+  if (!first || quotes.length < parts.length || quotes.some(({ quote_type }) => quote_type !== first.quote_type)) return null;
+  return amountText({ ...first, atoms: String(quotes.reduce((sum, { atoms }) => sum + BigInt(atoms), 0n)) });
+}
 
 /** A row as the panel draws it. `hides`: the viewer hides their amounts, and this trade is or may be theirs. */
 export function sideTrade(trade: LiveTrade, names: TapeNames, nowMs: number, hides: (who: string | null) => boolean): SideTrade {

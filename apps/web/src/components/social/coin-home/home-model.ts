@@ -44,7 +44,7 @@ export function coinFigure(atoms: string, symbol: string | null, decimals: numbe
  * unnamed one as "an unlisted coin". Nothing is converted: a SUI sum does not
  * become dollars here.
  */
-export function amountText(amount: HomeAmount): string {
+export function amountText(amount: Pick<HomeAmount, "atoms" | "quote_symbol" | "quote_decimals">): string {
   if (amount.quote_symbol?.toUpperCase() === "USDC" && amount.quote_decimals !== null) {
     const value = exactAtoms(amount.atoms, amount.quote_decimals);
     if (value === null) return "an unlisted coin";

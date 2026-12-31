@@ -443,7 +443,7 @@ test("desktop: your coins and everyone's trades sit beside the lanes until one p
   await newest.getByText("rho").waitFor();
   const before = (await row("HALO").boundingBox())!.y;
   await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 37.5, usd: 120 });
-  await newest.getByRole("link", { name: /bought \$120 of HALO at \$[\d.]+K market cap/ }).waitFor();
+  await newest.getByRole("link", { name: /bought \$120 of HALO, / }).waitFor();
   assert.equal((await row("HALO").boundingBox())!.y, before, "the coin's own row stays in its place");
   await newest.hover();
   await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 10, usd: 32 });
