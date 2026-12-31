@@ -2,7 +2,7 @@
  * The stub's Home read (`GET /api/app/home`) and its live state: one mutable stats record per coin,
  * lane membership (seed rows plus coins a spec adds), and the frames that move them.
  */
-import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
+import { liquidityUsdOf, matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { ADDED_BASE, coinTypeOf, HOT_VOLUME, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, POOL_COIN, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
 
 export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
@@ -152,7 +152,7 @@ export class Board {
       hot: s.vol >= HOT_VOLUME,
       links: linksOf(coin.symbol, coin.seed[6]), pool_key: poolOf(coin),
       ...(liveMetrics && coin.symbol === POOL_COIN && { pool_liquidity: {
-        chain: "sui", pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
+        chain: "sui" as const, pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
       } }),
     };
   }
@@ -173,7 +173,7 @@ export class Board {
     const columns = Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane]
       .map((n) => this.row(n, window, liveMetrics, dexSides))
       .filter((coin) => matchesAppHomeLaneFilter(filters[lane], {
-        marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd),
+        marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd), liquidityUsd: liquidityUsdOf(coin),
         verified: coin.known_deployer, launchedMs: coin.launched_ms, progressBps: coin.progress_bps, lastTradeMs: coin.last_trade_ms,
       }, clock))]));
     const promoted = [...this.boosts].map(([n, end]) => ({ ...this.row(n, window, liveMetrics, dexSides), promoted_until_ms: end }));

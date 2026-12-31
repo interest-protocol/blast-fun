@@ -33,13 +33,13 @@ const bases = {
     curve("on", 4_400, { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
     curve("short", 4_300, { cap: 4_999.99, volume: 99, launched: CLOCK - 60 * MINUTE - 1 }),
     curve("unknown", 0),
-    curve("bond-on", 7_500, { cap: 5_000, volume: 100, verified: true }),
+    curve("bond-on", 7_500, { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
     curve("bond-short", 7_499, { cap: 4_999.99, volume: 99 }),
     curve("bond-unknown", 5_000),
     curve("ready", 10_000, { cap: 9_000, volume: 100 }),
   ]),
   all: base([
-    graduate("grad-on", { cap: 5_000, volume: 100, verified: true }),
+    graduate("grad-on", { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
     graduate("grad-short", { cap: 4_999.99, volume: 99 }),
     graduate("grad-unknown"),
     graduate("0xe::migrated::SALE", { cap: 6_000, volume: 100, facts: { presale_id: "0xe", curve_lifecycle: null } }),
@@ -56,6 +56,7 @@ const observations = {
     ["grad-on", 25], ["grad-short", 24], ["0xe::migrated::SALE", 90], [listed, 5_000], [outside, 25],
   ]),
   lastTrades: new Map([["grad-on", CLOCK - MINUTE], ["grad-short", CLOCK - MINUTE - 1], [listed, CLOCK], [outside, CLOCK - MINUTE], ["0xe::migrated::SALE", CLOCK]]),
+  liquidity: new Map([["on", 1_000], ["short", 999.99], ["bond-on", 1_000], ["grad-on", 1_000], ["grad-short", 999.99], [listed, 90_000]]),
 };
 const A1 = "0xa1::c::C";
 const A2 = "0xa2::c::C";
@@ -78,6 +79,14 @@ const CASES: readonly (readonly [AppHomeColumn, AppHomeLaneFilter, readonly stri
   ["new", { age_minutes: 60 }, ["on", A1]],
   ["new", { age_minutes: 10 }, [A1]],
   ["new", { age_minutes: 60, min_holders: 25, min_cap: 1, verified: 1 }, ["on"]],
+  ["new", { min_liquidity: 1_000 }, ["on"]],
+  ["new", { max_liquidity: 999.99 }, ["short"]],
+  ["graduating", { min_liquidity: 1 }, ["bond-on"]],
+  ["graduated", { min_liquidity: 1_000 }, ["grad-on", listed]],
+  ["graduated", { min_liquidity: 1, max_liquidity: 1_000 }, ["grad-on", "grad-short"]],
+  ["graduating", { age_minutes: 60 }, ["bond-on", A2, A3]],
+  ["graduated", { age_minutes: 60 }, ["grad-on"]],
+  ["graduated", { age_minutes: 59 }, []],
   ["graduating", { min_cap: 5_000 }, ["ready", "bond-on"]],
   ["graduating", { max_cap: 4_999.99 }, ["bond-short"]],
   ["graduating", { min_holders: 25 }, ["ready", "bond-on"]],

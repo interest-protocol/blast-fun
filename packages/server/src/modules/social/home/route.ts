@@ -69,8 +69,10 @@ import { READ_STEP_SAMPLE_RATE, readStep } from "@blast/server/modules/social/re
 import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
 import type { HomeCoinsPage, HomeCoinsByIds, HomeActivityStreamPage, HomeThreadPage } from "@blast/core/modules/social/contracts/home.ts";
 import { livePnlMarkets } from "../portfolio/pnl-route.ts";
-import { parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
+import { HOME_TRADER_CANDIDATES_DEFAULT, parseTradersQuery, readHomeTraders, type TraderLedger } from "@blast/server/modules/social/home/traders.ts";
+import { readWeekTraders, type WeekProfits } from "@blast/server/modules/social/home/week-traders.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
+import { visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { parseThreadQuery, readHomeThread } from "@blast/server/modules/social/home/thread.ts";
 import { parseActivityStreamQuery, readHomeActivityStream, readRecentBuys, type RecentBuys } from "./activity-stream.ts";
 import {
@@ -149,6 +151,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     holders?: ReadCache<HomeHoldersPage>;
     smartMoney?: ReadCache<SmartMoneyPage>;
     saleReplay?: ReadCache<SmartMoneySale>;
+    /** The figures behind `window=7d`, minutes old at most (`week-traders.ts`). */
+    weekProfits?: ReadCache<WeekProfits>;
     /** One listed account's lists. A miss is kept too. */
     traderResults?: ReadCache<ListedTrader | null>;
     /** The sales behind those lists. */
@@ -416,6 +420,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       if (trader) {
         return cachedResponse(ctx, dependencies.caches?.traderResults, trader.callsign,
           () => readListedTrader(database(), ledgerDatabase(), trader.callsign), { fresh: true, project: listedResults });
+      }
+      if (params.size === 1 && params.get("window") === "7d") {
+        return ctx.json(await readWeekTraders(database(), { primary: ledgerDatabase(), wallets, cache: dependencies.caches?.weekProfits,
+          candidates: dependencies.traderCandidates ?? HOME_TRADER_CANDIDATES_DEFAULT, kinds: visibleKinds(ctx.hiddenKinds), nowMs: now() }));
       }
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));

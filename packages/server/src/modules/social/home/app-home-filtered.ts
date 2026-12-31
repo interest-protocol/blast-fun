@@ -1,6 +1,6 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
+import { matchesAppHomeLaneFilter, type AppHomeFilters, type AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
 import {
   APP_HOME_BONDING_MIN_BPS,
@@ -29,6 +29,7 @@ import {
   type HomeReadContext,
 } from "./coins.ts";
 import { fdvOf, readSupplies, supplyOf } from "./fdv.ts";
+import { readLiquidityUsd } from "./pool-liquidity.ts";
 import type { HomeBounds } from "./sql.ts";
 
 /** A coin with a paid place in its column, until then. */
@@ -54,6 +55,7 @@ type Observations = Readonly<{
   holders?: ReadonlyMap<string, number>;
   lastTrades?: ReadonlyMap<string, number>;
   presaleCaps?: ReadonlyMap<string, number>;
+  liquidity?: ReadonlyMap<string, number>;
 }>;
 
 const keyOf = ({ facts }: Candidate) => facts.presale_id ?? facts.coin_type;
@@ -111,12 +113,13 @@ export function appHomeColumns(
   bases: AppHomeBases<ColumnBase>,
   window: HomeWindow,
   filters: AppHomeFilters = {},
-  { holders, lastTrades, presaleCaps }: Observations = {},
+  { holders, lastTrades, presaleCaps, liquidity }: Observations = {},
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
   const lanes = settledLanes(bases, (column, { bounds }) => (candidate) => matchesAppHomeLaneFilter(filters[column], {
     marketCapUsd: presaleCaps?.get(keyOf(candidate)) ?? candidate.marketCapUsd,
     holders: holders?.get(candidate.coinType) ?? null,
     volumeUsd: candidate.inputs.volume,
+    liquidityUsd: liquidity?.get(candidate.coinType) ?? null,
     verified: isKnownDeployer(candidate.facts),
     launchedMs: candidate.launchedMs,
     progressBps: candidate.progressBps ?? null,
@@ -239,6 +242,8 @@ export function readFilteredHomeBoards(
   const countsGraduated = (filters: AppHomeFilters) => filters.graduated?.min_holders !== undefined;
   const byCap = (filters: AppHomeFilters) => filters.graduated?.min_cap !== undefined || filters.graduated?.max_cap !== undefined;
   const secondsOf = (filters: AppHomeFilters) => filters.graduated?.trade_seconds;
+  const byLiquidity = (filter: AppHomeLaneFilter | undefined) => filter?.min_liquidity !== undefined || filter?.max_liquidity !== undefined;
+  const byAnyLiquidity = (filters: AppHomeFilters) => APP_HOME_COLUMNS.some((column) => byLiquidity(filters[column]));
   const counted = [...(boards.some(countsCurves) ? bases.curves.candidates : []), ...(boards.some(countsGraduated) ? graduated : [])];
   // The newer base's bounds, as the rows' own counts are read (`readAppHome`), so a row never shows fewer than the filter asks.
   const newest = bases.curves.bounds.marketCheckpoint >= bases.all.bounds.marketCheckpoint ? bases.curves.bounds : bases.all.bounds;
@@ -250,12 +255,20 @@ export function readFilteredHomeBoards(
     : readStep("app_home", "filter_last_trades", async () => readLastTrades(db, typesOf(graduated), bases.all, seconds), { window });
   const presaleCapsRead = !boards.some(byCap) ? undefined
     : readStep("app_home", "filter_presale_caps", () => readPresaleCaps(graduated, context), { window });
+  // A curve's is in its facts. Only a filter on Graduated reads the pools.
+  const valued = [
+    ...(boards.some(({ new: fresh, graduating }) => byLiquidity(fresh) || byLiquidity(graduating)) ? bases.curves.candidates : []),
+    ...(boards.some((filters) => byLiquidity(filters.graduated)) ? graduated : []),
+  ];
+  const liquidityRead = valued.length === 0 ? undefined
+    : readStep("app_home", "filter_liquidity", () => readLiquidityUsd(db, valued.map(({ facts }) => facts), newest, context), { window });
   return boards.map(async (filters) => {
-    const [holders, lastTrades, presaleCaps] = await Promise.all([
+    const [holders, lastTrades, presaleCaps, liquidity] = await Promise.all([
       countsCurves(filters) || countsGraduated(filters) ? holdersRead : undefined,
       secondsOf(filters) === undefined ? undefined : lastTradesRead,
       byCap(filters) ? presaleCapsRead : undefined,
+      byAnyLiquidity(filters) ? liquidityRead : undefined,
     ]);
-    return { columns: appHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps }), lastTrades };
+    return { columns: appHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps, liquidity }), lastTrades };
   });
 }

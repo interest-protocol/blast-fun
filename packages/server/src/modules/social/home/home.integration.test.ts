@@ -57,6 +57,8 @@ import { HOME_CLOSEST_CURVES, priceOnlyCoinSource } from "@blast/server/modules/
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
+import { WEEK_TRADERS_TTL_MS, type WeekProfits } from "@blast/server/modules/social/home/week-traders.ts";
+import { weekTradersSchema, type WeekTraders } from "@blast/core/modules/social/contracts/week-traders.ts";
 import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import { createTraderPnlRefresher, TRADER_PNL_PRICE_MS, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type ListedTrader, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import type { TraderSales } from "@blast/server/modules/social/home/trader-sales.ts";
@@ -357,6 +359,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
       marketRows: createReadCache<MarketSnapshot>(10_000, 512, readNow),
       portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, readNow),
+      weekProfits: createReadCache<WeekProfits>(WEEK_TRADERS_TTL_MS, 2, readNow),
       traderResults: createReadCache<ListedTrader | null>(10_000, 64, readNow),
       traderSales: createReadCache<TraderSales>(10_000, 64, readNow),
     } : undefined;
@@ -1825,9 +1828,53 @@ test("Traders: only public P&L appears, with ranked holdings and bounded public 
     // Trades hidden: the presale kinds alone remain.
     const presaleOnly = await ok<HomeTradersPage>(await traders("", { trades: false }), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual(presaleOnly.traders.map((trader) => [trader.key, trader.events_total, trader.coins.map((coin) => coin.symbol)]), [["c:maya", 2, ["HALO"]]]);
-    assert.equal((await traders("?window=7d")).status, 400);
+    assert.equal((await traders("?window=7d&limit=5")).status, 400);
     assert.equal((await traders("?window=1h&window=24h")).status, 400);
   }));
+
+test("Traders to follow: who shares and made money in the last seven days, the most first; whoever stops sharing leaves at once", { skip }, () => {
+  let elapsed = 0;
+  return withFixture(async ({ admin, traders, now }) => {
+    // What each bought for and sold for, when, and what is still held (at $0.05).
+    const stories = [
+      { name: "winner", bought: 10, sold: 60, at: now - 2 * DAY },
+      { name: "holder", bought: 1, sold: 0, at: now - DAY, price: 0.02 },
+      { name: "loser", bought: 50, sold: 5, at: now - 3 * DAY },
+      { name: "secret", bought: 1, sold: 90, at: now - 2 * DAY },
+      { name: "older", bought: 1, sold: 90, at: now - 9 * DAY },
+      { name: "second", bought: 10, sold: 30.5, at: now - 6 * DAY },
+    ].map((story, i) => ({ ...story, id: uuid(3000 + i), wallet: hex((30000 + i).toString(16)) }));
+    const activity: ChainActivityRow[] = [];
+    const held: { coin_type: string; owner: string; balance: string; updated_checkpoint: number }[] = [];
+    for (const { name, bought, sold, at, id, wallet, price = 0.05 } of stories) {
+      await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+        VALUES ($1, $2, $3, $3, $4, $3, 'public', to_timestamp($5 / 1000.0), to_timestamp($5 / 1000.0), $6)`, [id, did(name), name, `x-${name}`, now - 30 * DAY, name !== "secret"]);
+      await admin.query("INSERT INTO social_account_wallets (address, account_id, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [wallet, id, now - 30 * DAY]);
+      await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [wallet, now]);
+      const atoms = String(Math.round(bought / price) * 1e9);
+      activity.push(buy(wallet, QUIET, bought, at, { coin_amount: atoms }));
+      if (sold) activity.push(sell(wallet, QUIET, sold, at + HOUR, { coin_amount: atoms }));
+      else held.push({ coin_type: coinOf(P.quiet, "QUIET"), owner: wallet, balance: atoms, updated_checkpoint: checkpoint });
+    }
+    await seedChainRead(admin, { activity, coin_balances: held, prices: [{ coin_type: coinOf(P.quiet, "QUIET"), usd_price: "0.05", as_of_ms: now, source: "pool" }] });
+    await seedTradeReceipts(admin);
+    const read = async () => {
+      const response = await traders("?window=7d");
+      assert.deepEqual([response.status, response.headers.get("cache-control")], [200, "public, s-maxage=10"]);
+      return weekTradersSchema.parse(await response.json());
+    };
+    const figures = (answer: WeekTraders) => answer.traders.map(({ actor, pnl_usd }) => [actor.callsign, pnl_usd]);
+    const first = await read();
+    assert.deepEqual([figures(first), first.as_of_ms], [[["winner", "50.00"], ["second", "20.50"], ["holder", "1.50"]], now]);
+    assert.doesNotMatch(JSON.stringify(first), /account_id|did:privy|0x/);
+
+    // Minutes later the figures are still the ones worked out before, but who shares is asked again.
+    elapsed = 60_000;
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [stories[0]!.id]);
+    const second = await read();
+    assert.deepEqual([figures(second), second.as_of_ms], [[["second", "20.50"], ["holder", "1.50"]], now]);
+  }, { cached: true, elapsedMs: () => elapsed });
+});
 
 test("Traders: the window's most recently active named accounts are the candidates, at most 100; pages and literal name and handle search keep their ranks; a wallet finds no one", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
@@ -4062,6 +4109,11 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     assert.deepEqual(await lane("graduating", "progress_bps=9000"), ["READY", "D99", "D95", "D90"]);
     assert.deepEqual(await lane("graduated", "min_holders=41"), ["ORBIT"]);
     assert.deepEqual(await lane("graduated", "min_holders=42"), []);
+    // The money the rows show: LOW0 $800 and T45 $3,600 on their curves, a graduated coin's pool.
+    assert.ok(!(await lane("new", "min_liquidity=3600.01")).includes("T45"));
+    assert.deepEqual((await lane("new", "min_liquidity=3600&new_max_liquidity=3600")), ["T45"]);
+    const pooled = withHistory.columns.graduated.filter((coin) => coin.pool_liquidity);
+    assert.deepEqual((await lane("graduated", "min_liquidity=0")).toSorted(), pooled.map((coin) => coin.symbol).toSorted());
     const orbitCap = withHistory.columns.graduated.find((coin) => coin.symbol === "ORBIT")?.market_cap_usd;
     assert.ok(orbitCap, "the sale's terms value ORBIT");
     assert.ok((await lane("graduated", `min_cap=${orbitCap}&graduated_max_cap=${orbitCap}`)).includes("ORBIT"));
