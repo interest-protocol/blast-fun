@@ -32,15 +32,17 @@ const CHECKS = {
  * Slush's quantum-safe upgrade does this), so comparing a key with the address
  * refuses real owners.
  *
- * A key whose own address is `address` is checked locally. Two cases need
- * `client()`, a node of the network the account is on:
+ * Only the chain knows which keys may sign for an address now, so
+ * `client()`, a node of the network the account is on, is asked about:
  *
- * - A zkLogin signature (Slush's Google or Apple accounts) carries a proof
- *   only a node can check. The SDK throws for zkLogin offline.
- * - A valid signature from another key: only the chain knows which keys may
- *   sign for the address now.
+ * - Every personal message: it is what proves a wallet to Blast, and nothing
+ *   after it would notice that the owner has replaced the key.
+ * - A transaction signed by a key whose own address is not `address`. One
+ *   signed by the address's own key is checked locally: Sui itself refuses to
+ *   run it once that key was replaced.
+ * - A zkLogin signature (Slush's Google or Apple accounts), whose proof only
+ *   a node can check. The SDK throws for zkLogin offline.
  *
- * The key an account began with is still accepted after its owner removed it.
  * `onMalformed` hears of a signature the SDK could not read.
  */
 export function createSuiSignatureVerifier(
@@ -56,9 +58,9 @@ export function createSuiSignatureVerifier(
     } catch {
       return false;
     }
-    const own = signsFor(parsed, address);
+    const checkAddressAliases = kind === "personalMessage" || !signsFor(parsed, address);
     if (needsNode(parsed)) {
-      return isValid(bytes, signature, { address, client: client(), checkAddressAliases: !own });
+      return isValid(bytes, signature, { address, client: client(), checkAddressAliases });
     }
     // No key signed these bytes: wrong without asking the node.
     try {
@@ -68,12 +70,12 @@ export function createSuiSignatureVerifier(
       onMalformed?.(error, parsed.signatureScheme);
       return false;
     }
-    return own || isValid(bytes, signature, { address, client: client(), checkAddressAliases: true });
+    return !checkAddressAliases || isValid(bytes, signature, { address, client: client(), checkAddressAliases });
   };
 }
 
 /** Whether a signature carries a zkLogin proof, alone or as a multisig member. */
-export function needsNode(parsed: ParsedSignature): boolean {
+function needsNode(parsed: ParsedSignature): boolean {
   return (
     parsed.signatureScheme === "ZkLogin" ||
     (parsed.signatureScheme === "MultiSig" &&
