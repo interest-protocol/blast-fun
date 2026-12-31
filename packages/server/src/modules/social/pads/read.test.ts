@@ -48,13 +48,15 @@ test("a Blast coin's traders among some wallets, by address; a curve's launch is
     : Response.json({ total: 3, next_offset: null, traders: [{ ...row, address: known, history_known: true }, { ...row, address: cut, history_known: false }, { ...row, address: unsaid }] });
   const { reader, seen } = readerOf(answer);
   const found = await reader.profits({ coin_type: COIN, presale_id: null }, [known, cut, unsaid]);
-  assert.deepEqual([...found!], [[known, { boughtUsd: "10.00", profitUsd: "-2.50" }], ...[cut, unsaid].map((wallet) => [wallet, { boughtUsd: null, profitUsd: null }])], "a sum is only shown when the server says it saw every trade");
+  assert.deepEqual([...found!], [[known, { balance: "5", boughtUsd: "10.00", profitUsd: "-2.50" }], ...[cut, unsaid].map((wallet) => [wallet, { balance: "5", boughtUsd: null, profitUsd: null }])], "a sum is only shown when the server says it saw every trade");
   assert.deepEqual(seen.map(({ path }) => path), ["/v1/pads/coins", `/v1/pads/coins/${LAUNCH}/traders`]);
   assert.deepEqual(JSON.parse(seen[1]!.body), { period: "all", limit: 100, wallets: [known, cut, unsaid] });
   await reader.profits({ coin_type: COIN, presale_id: LAUNCH }, [known]);
   assert.equal(seen.length, 3);
   assert.equal((await reader.profits({ coin_type: COIN, presale_id: null }, []))!.size, 0);
   assert.equal(seen.length, 3, "nobody to ask about");
+  await reader.profits({ coin_type: COIN, presale_id: LAUNCH }, Array.from({ length: 101 }, (_, n) => hex((n + 1).toString(16))));
+  assert.deepEqual(seen.slice(3).map(({ body }) => (JSON.parse(body) as { wallets: string[] }).wallets.length), [100, 1], "an answer always has room for everybody it was asked about");
 });
 
 test("a coin from elsewhere has no profits, nor has an answer that is only part of one", async () => {

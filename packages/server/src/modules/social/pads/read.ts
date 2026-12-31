@@ -17,20 +17,23 @@ import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts"
 const TIMEOUT_MS = 2_500;
 
 /** Other launchpads' coins, read from blast-infra by this server for what the app shows of people. */
-/** What one wallet paid for a Blast coin and made of it, sold and still held together. Null: not known. */
-export type PadProfit = Readonly<{ boughtUsd: string | null; profitUsd: string | null }>;
+/** What one wallet paid for a Blast coin and made of it, sold and still held together, while it held `balance`. Null: not known. */
+export type PadProfit = Readonly<{ balance: string; boughtUsd: string | null; profitUsd: string | null }>;
 
 export type PadReader = Readonly<{
   /** The coin of that type on another launchpad, or null when none has it. Blast's own coins are not looked up here: our database says which of them are shown. */
   coin: (coinType: string) => Promise<PadCoin | null>;
   /** The newest `limit` buys of each coin (1 to 10 of them) by every `PAD_WALLETS_MAX` of `wallets`. All of them or none, within one deadline. */
   buys: (launchIds: readonly string[], wallets: readonly string[], limit: number) => Promise<readonly PadTrade[]>;
-  /** Of `wallets`, those that traded the Blast coin, by address. Null when the coin was not launched on Blast, or there are more of them than one answer holds. */
+  /** Of `wallets`, those that traded the Blast coin, by address. Null when the coin was not launched on Blast, or an answer is only part of one. */
   profits: (coin: Readonly<{ coin_type: string; presale_id: string | null }>, wallets: readonly string[]) => Promise<ReadonlyMap<string, PadProfit> | null>;
 }>;
 
-/** The most traders one answer holds. */
+/** The most traders one answer holds, so the most wallets one read asks about. */
 const PROFITS_MAX = 100;
+
+const batchesOf = (wallets: readonly string[], size: number) =>
+  Array.from({ length: Math.ceil(wallets.length / size) }, (_, n) => wallets.slice(n * size, (n + 1) * size));
 
 /** Ours: how long a coin's launch, or that it has none on Blast, is remembered. */
 const LAUNCH_TTL_MS = 10 * 60_000;
@@ -61,8 +64,7 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
     },
     async buys(launchIds, wallets, limit) {
       const signal = AbortSignal.timeout(TIMEOUT_MS);
-      const batches = Array.from({ length: Math.ceil(wallets.length / PAD_WALLETS_MAX) }, (_, n) => wallets.slice(n * PAD_WALLETS_MAX, (n + 1) * PAD_WALLETS_MAX));
-      const pages = await Promise.all(batches.map(async (batch) => {
+      const pages = await Promise.all(batchesOf(wallets, PAD_WALLETS_MAX).map(async (batch) => {
         const body: PadWalletTrades = { wallets: batch, launch_ids: launchIds, side: "buy", limit };
         const page = await read(PAD_WALLET_TRADES_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
         return padTradesSchema.parse(page).trades;
@@ -73,10 +75,14 @@ export function createPadReader(upstream: () => MarketUpstream): PadReader {
       if (wallets.length === 0) return new Map();
       const launchId = await blastLaunch(coin);
       if (launchId === null) return null;
-      const { path, body } = padAmongRead("traders", launchId, wallets, new Map([["period", "all"], ["limit", String(PROFITS_MAX)]]));
-      const page = padTradersSchema.parse(await read(path, { method: "POST", headers: { "content-type": "application/json" }, body }));
-      if (page.next_offset !== null) return null;
-      return new Map(page.traders.map((row) => [row.address, row.history_known ? { boughtUsd: row.bought_usd, profitUsd: row.profit_usd } : { boughtUsd: null, profitUsd: null }]));
+      const pages = await Promise.all(batchesOf(wallets, PROFITS_MAX).map(async (batch) => {
+        const { path, body } = padAmongRead("traders", launchId, batch, new Map([["period", "all"], ["limit", String(PROFITS_MAX)]]));
+        return padTradersSchema.parse(await read(path, { method: "POST", headers: { "content-type": "application/json" }, body }));
+      }));
+      if (pages.some((page) => page.next_offset !== null)) return null;
+      return new Map(pages.flatMap((page) => page.traders).map((row) => [row.address, {
+        balance: row.balance, boughtUsd: row.history_known ? row.bought_usd : null, profitUsd: row.history_known ? row.profit_usd : null,
+      }]));
     },
   };
 }

@@ -197,7 +197,7 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  * With `feed` the list, and `FOLLOWING` for one caller, answer cards (`readFeed`): the page on the replica, then the
  * coins' figures, the authors' shared wallets (on the primary) and one statement for what those did since each post.
  *
- * `HOLDINGS`: authentication optional, bucket `social_read`, `private`: three statements on the replica (the theses,
+ * `HOLDINGS`: a session if there is one, refused when it does not check out (blocks need the reader), bucket `social_read`, `private`: three statements on the replica (the theses,
  * the authors' wallets, what those hold), one on the primary (which of them are shared with this reader) and, for each
  * coin with a shown position, one read of blast-infra that every reader shares for some seconds.
  *
@@ -373,7 +373,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       const coin = parseMarketCoin(params);
       return cachedResponse(ctx, dependencies.cache, JSON.stringify([coin, author, before]), () => readPage(coin, author, before), { fresh: true });
     }),
-    HOLDINGS: kit.route({ name: SOCIAL_THESIS_HOLDINGS_ROUTE, auth: "optional", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) => {
+    HOLDINGS: kit.route({ name: SOCIAL_THESIS_HOLDINGS_ROUTE, auth: "if_sent", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) => {
       const ids = socialParameter(holdingIdsSchema, (socialSingle(new URL(ctx.request.url).searchParams, "theses") ?? "").split(","), "theses");
       return ctx.json(await readHoldings([...new Set(ids)], ctx.hiddenKinds, ctx.account?.account_id ?? null));
     }),

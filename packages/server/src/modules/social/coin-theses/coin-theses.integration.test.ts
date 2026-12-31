@@ -152,7 +152,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     wallets: accounts,
     authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
-    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { boughtUsd: "10", profitUsd: "5" }])); },
+    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { balance: "1000", boughtUsd: "10", profitUsd: "5" }])); },
     perCoinHour: options.perCoinHour ?? 60,
     rowsPerWallet: options.rowsPerWallet,
   });

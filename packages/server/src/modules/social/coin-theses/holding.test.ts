@@ -3,11 +3,14 @@ import test from "node:test";
 
 import { PROFITS_BUDGET_MS, createThesisProfits, thesisHoldingOf } from "./holding.ts";
 
-const profits = new Map([["0xa", { boughtUsd: "100.00", profitUsd: "-12.5" }], ["0xb", { boughtUsd: "300", profitUsd: "52.505" }], ["0xc", { boughtUsd: null, profitUsd: null }]]);
+const profits = new Map([
+  ["0xa", { balance: "2000", boughtUsd: "100.00", profitUsd: "-12.5" }], ["0xb", { balance: "3000", boughtUsd: "300", profitUsd: "52.505" }],
+  ["0xc", { balance: "3000", boughtUsd: null, profitUsd: null }],
+]);
 
 test("an author's wallets add up: what they paid, what they made, and what is left", () => {
   assert.deepEqual(thesisHoldingOf("5000", ["0xa", "0xb"], profits), { balance_atoms: "5000", profit_usd: "40.01", profit_bps: 1_000 });
-  assert.deepEqual(thesisHoldingOf("5000", ["0xa", "0xnever"], profits), { balance_atoms: "5000", profit_usd: "-12.50", profit_bps: -1_250 });
+  assert.deepEqual(thesisHoldingOf("2000", ["0xa", "0xnever"], profits), { balance_atoms: "2000", profit_usd: "-12.50", profit_bps: -1_250 });
 });
 
 test("a profit that is not known for one wallet is not said for the author", () => {
@@ -17,8 +20,23 @@ test("a profit that is not known for one wallet is not said for the author", () 
   assert.deepEqual(thesisHoldingOf("5000", ["0xnever"], profits), unknown);
 });
 
+test("a profit is said only beside the balance it was made with", () => {
+  const said = (held: string, wallets: readonly string[]) => thesisHoldingOf(held, wallets, profits).profit_usd;
+  assert.equal(said("5000", ["0xa", "0xb"]), "40.01");
+  assert.equal(said("4000", ["0xa", "0xb"]), null, "a sale came between the two reads");
+  assert.equal(said("2500", ["0xa", "0xnever"]), null, "a wallet that never traded holds some too");
+});
+
+test("wallets one read could not answer about keep the author's profit from being a part of it", async () => {
+  let whole = true;
+  const read = createThesisProfits(async (_coin, wallets) => whole ? new Map(wallets.map((wallet) => [wallet, made("5")])) : null, () => 0);
+  await read(coin("a"), ["0x1"]);
+  whole = false;
+  assert.equal(thesisHoldingOf("1", ["0x1", "0x2"], await read(coin("a"), ["0x1", "0x2"])).profit_usd, null);
+});
+
 const coin = (coin_type: string) => ({ coin_type, presale_id: null });
-const made = (profitUsd: string) => ({ boughtUsd: "10", profitUsd });
+const made = (profitUsd: string) => ({ balance: "1", boughtUsd: "10", profitUsd });
 
 test("a wallet's profit on a coin is read once in ten seconds, in whatever company it is asked for, and never served older", async () => {
   let clock = 0;

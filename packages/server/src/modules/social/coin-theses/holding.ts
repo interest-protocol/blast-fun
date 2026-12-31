@@ -22,17 +22,22 @@ const dollars = (amount: bigint) => (Number(amount) / 1e6).toFixed(2).replace(/^
 
 /**
  * What the author has in the coin now: `held` by the `wallets` whose position is shown. `profits` are the coin's traders
- * among them: a wallet that is not in it never traded, and adds nothing.
+ * among them, each with what it held then. The profit is said only when those wallets held exactly `held`: otherwise a
+ * trade came between the two reads, or a wallet has coins and no trades, and it would be of something else.
  */
 export function thesisHoldingOf(held: string, wallets: readonly string[], profits: ReadonlyMap<string, PadProfit> | null): ThesisHolding {
   const traded = wallets.flatMap((wallet) => profits?.get(wallet) ?? []);
-  const [profit, bought] = traded.length ? [micros(traded.map((row) => row.profitUsd)), micros(traded.map((row) => row.boughtUsd))] : [null, null];
+  const whole = traded.length > 0 && traded.reduce((sum, row) => sum + BigInt(row.balance), 0n) === BigInt(held);
+  const [profit, bought] = whole ? [micros(traded.map((row) => row.profitUsd)), micros(traded.map((row) => row.boughtUsd))] : [null, null];
   return {
     balance_atoms: held,
     profit_usd: profit === null ? null : dollars(profit),
     profit_bps: profit !== null && bought ? Math.round(Number(profit) / Number(bought) * 10_000) : null,
   };
 }
+
+/** A wallet whose profit could not be read. It keeps its author's from being added up without it. */
+const UNREAD: PadProfit = { balance: "0", boughtUsd: null, profitUsd: null };
 
 /** Ours: a card can do without its profit, so a slow read leaves it out and never holds the answer. */
 export const PROFITS_BUDGET_MS = 1_500;
@@ -59,7 +64,8 @@ export function createThesisProfits(read: PadReader["profits"], now = Date.now):
     const rows = await Promise.all(wallets.map(async (wallet) => {
       const profit = await cache.read(JSON.stringify([coin.coin_type, wallet]), async () => {
         missing.push(wallet);
-        return (await (batch ??= Promise.resolve().then(readMissing)))?.get(wallet) ?? null;
+        const found = await (batch ??= Promise.resolve().then(readMissing));
+        return found ? found.get(wallet) ?? null : UNREAD;
       });
       return [wallet, profit] as const;
     }));
