@@ -269,8 +269,12 @@ function withFrame<T extends Candle>(held: readonly T[], frame: CandleFrame, int
 /** The same for a page of joined candles: its parts take the frame, and the one candle they make is made again from them. */
 function applyToParts(page: StreamChartPage, held: readonly Candle[], frame: CandleFrame, request: ChartRequest): StreamChartPage {
   const bucketStart = candleBucketStart(page.interval, frame.type === "trade" ? frame.trade.timestampMs : frame.candle.bucketStart);
-  const first = page.candles[0];
-  if (frame.type === "candle_closed" && first && bucketStart < first.bucketStart) return page;
+  if (frame.type === "candle_closed") {
+    const first = page.candles[0];
+    if (first && bucketStart < first.bucketStart) return page;
+    // Every candle has trades, and each of them came here first: a part nobody drew may have others missing before it.
+    if (!held.some((part) => part.bucketStart === frame.candle.bucketStart)) throw new ChartBackfillRequired("closed candle is missing from the loaded history");
+  }
   const parts = withFrame(held, frame, sourceCandleInterval(page.interval), request);
   const [joined] = joinInterval(parts.filter((part) => candleBucketStart(page.interval, part.bucketStart) === bucketStart), page.interval);
   if (!joined) return page;

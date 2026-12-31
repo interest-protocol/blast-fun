@@ -158,10 +158,14 @@ test("a shorter candle the server closes, or closes again, makes the one joined 
     assert.deepEqual(drawn(second), [[at, "1", "3", "1", "2", 18446744073709551625n, 2]], "a trade in its next part is counted once");
     const corrected = applyChartFrame(second, close(at, "2", "1", { volume: "20" }), settings);
     assert.deepEqual(drawn(corrected), [[at, "1", "2", "1", "2", 18446744073709551635n, 2]], "the corrected high and money, and the trade after it");
-    assert.deepEqual(corrected.candles, joinedPage({ ...page([...corrected.parts!]), interval: part }, interval).candles, "what a new read would draw");
+    const bought = { ...candle(at + width, "2"), open: "1", low: "1", volumeQuote: 18446744073709551615n, volumeMeme: 3n, volumeUsd: "0.000000000000000001" };
+    const again = joinedPage({ ...page([{ ...candle(at), high: "2", volumeQuote: 20n }, bought]), interval: part }, interval);
+    assert.deepEqual(drawn(corrected), drawn(again), "what a new read would draw");
     assert.throws(() => applyChartFrame(second, close(at, "3", "3"), settings), ChartBackfillRequired, "the next part opened elsewhere");
     assert.equal(applyChartFrame(second, close(at - whole, "3", "2"), settings), second, "older than what is drawn");
     assert.equal(applyChartFrame(second, close(at, "3", "2", { interval: "5m" }), settings), second, "another size says nothing here");
+    assert.throws(() => applyChartFrame(second, close(at + whole, "2", "1"), settings), ChartBackfillRequired, "trades nobody here saw");
+    assert.throws(() => applyChartFrame(first, close(at + width, "1", "1"), settings), ChartBackfillRequired, "nor inside the newest candle");
     const kept = applyChartFrame(second, parseChartFrame(wire(14, at + whole, "2"), POOL, expected, null), { ...settings, limit: 1 });
     assert.deepEqual([kept.candles.length, kept.parts!.length], [1, 1], "parts leave with their candle");
     assert.throws(() => applyChartFrame({ ...page([candle(at)]), interval }, close(at, "3", "1"), settings), ChartBackfillRequired, "a page without its parts is read again");
