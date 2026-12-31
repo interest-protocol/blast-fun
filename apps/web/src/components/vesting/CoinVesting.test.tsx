@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CoinVestingSummary } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
+import { VestingCarousel } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { VestingCard } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
 import { row, now, single, unlock } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
@@ -70,6 +71,23 @@ test("Explore identifies a developer self-lock once and preserves the named wall
   assert.ok(controls[0]!.getAttribute("aria-label")!.includes(self.beneficiary));
   assert.equal(doc.textContent!.match(/DEV/g)?.length, 1);
   assert.equal(doc.querySelector("article a")?.getAttribute("href"), "/vesting/" + self.schedule_id);
+});
+
+test("with amounts hidden, the reader's own schedules show none and everyone else's stay", () => {
+  const theirs = { ...row, schedule_id: "0x" + "7".repeat(64), beneficiary: "0x" + "8".repeat(64) };
+  for (const wallet of [row.beneficiary, row.creator]) {
+    const other = { ...theirs, creator: "0x" + "9".repeat(64) };
+    for (const view of [{ explore: true }, { onCoin: true }]) {
+      const [own, stranger] = JSDOM.fragment(renderToStaticMarkup(<VestingList rows={[row, other]} now={now} wallet={wallet} hidden {...view} />)).querySelectorAll("article");
+      assert.doesNotMatch(own!.outerHTML, /100K|100,000|5K/);
+      assert.match(stranger!.outerHTML, /100K/);
+    }
+    const tiles = JSDOM.fragment(renderToStaticMarkup(<VestingCarousel rows={[row, other]} now={now} wallet={wallet} hidden />)).querySelectorAll("a");
+    assert.equal(tiles.length, 2);
+    const digits = [...tiles].map(tile => /\d/.test(tile.querySelector("strong")!.textContent!));
+    assert.deepEqual(digits.toSorted(), [false, true]);
+    assert.ok([...tiles].some(tile => tile.getAttribute("aria-label")!.startsWith("Hidden amount of NOVA locked")));
+  }
 });
 
 test("one-time cards show the exact unlock, a single self address, and the public QR", () => {

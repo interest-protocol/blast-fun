@@ -3,7 +3,7 @@
 [data-blast-ui] .panel:global(.k-card) {
   container-type: inline-size;
   padding: clamp(1rem, 3vw, 1.5rem);
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-l);
 }
 [data-blast-ui] .panel :global(.card.cr-card) {
   padding: 0;
@@ -18,7 +18,7 @@
   padding-block-start: .25rem;
   border-top: 1px solid var(--hair);
 }
-[data-blast-ui] .panel :global(.cr-fold-h) :global(.cr-fold-row) { --control-height: 3.375rem; --control-pad: var(--blast-space-3); }
+[data-blast-ui] .panel :global(.cr-fold-h) :global(.cr-fold-row) { --control-height: 3.5rem; --control-pad: var(--blast-space-3); }
 .panel :global(.cr-fold-label) { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-3); }
 .panel :global(.cr-fold-label) > :first-child { flex: none; font-size: .9375rem; font-weight: 700; }
 .panel :global(.cr-fold-label) > :global(.cr-disclosure-note) { min-width: 0; font-size: .8125rem; text-align: end; text-wrap: balance; overflow-wrap: anywhere; }

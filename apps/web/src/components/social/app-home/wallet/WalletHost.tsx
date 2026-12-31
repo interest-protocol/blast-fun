@@ -22,7 +22,7 @@ import { SellAllPage } from "../portfolio/SellAllPage.tsx";
 import { loadWallet, warmWallet } from "./wallet-code.ts";
 import type { OpenWallet } from "./OpenWallet.tsx";
 import { WalletFrame } from "./WalletFrame.tsx";
-import { closeWallet, showWallet, useWallet, type WalletPlace } from "./wallet-store.ts";
+import { closeWallet, openHolding, showWallet, useWallet, useWalletReturn, type WalletPlace } from "./wallet-store.ts";
 import styles from "./WalletHost.module.css";
 
 /** A download that hangs is said to have failed, or the window would wait without a way on. */
@@ -101,6 +101,7 @@ export function WalletHost({ frame, portfolio = null, sellAll = null, place = "s
   }, [opened, viewer.signedIn, viewer.sessionPending, run, router, gate.signInHref]);
 
   useEffect(() => signedIn ? idleCode(warmWallet) : undefined, [signedIn]);
+  useWalletReturn(signedIn && frame === "phone" && place === "sheet");
   const phoneOpen = frame === "phone" && open;
   useEffect(() => { if (phoneOpen) warmSellAll(); }, [phoneOpen]);
 
@@ -119,8 +120,8 @@ export function WalletHost({ frame, portfolio = null, sellAll = null, place = "s
   if (!signedIn || session === 0) return null;
   return <Fragment key={session}>
     {frame === "phone" && place === "sheet" && <>
-      <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />
-      <SellAllSheet onBack={toWallet} open={opened === "sell-all"}><SellAllPage live={opened === "sell-all"} onBack={toWallet} phone source={sellAll} /></SellAllSheet>
+      <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio && { ...portfolio, onOpenCoin: openHolding, returnPosition: wallet.returnPosition }} />
+      <SellAllSheet onBack={toWallet} open={opened === "sell-all"}><SellAllPage live={opened === "sell-all"} onBack={toWallet} onOpenCoin={openHolding} phone source={sellAll} /></SellAllSheet>
     </>}
     <Suspense fallback={<WalletFrame frame={frame} panel={(tab) => <WalletWait tab={tab} />} place={place} view={view} />}>
       <Wallet active={active} frame={frame} place={place} view={view} />

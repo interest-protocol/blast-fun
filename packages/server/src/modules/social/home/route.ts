@@ -106,8 +106,8 @@ const FILTERED_READS = 2;
 /** How long one app Home read waits for its turn, as long as it would for a connection (`DATABASE_CONNECT_TIMEOUT_MS`). */
 const BUILD_READ_WAIT_MS = 5_000;
 /**
- * Ours: how long a read waits behind its own build's other reads (a filter's rows, a background refresh). They are sent
- * together and run two at a time, so on a slow database the last of them waits longer than one for a free turn should.
+ * Ours: how long a read waits behind its own build's other reads. They are sent
+ * together and run two or three at a time, so on a slow database the last of them waits longer than one for a free turn should.
  */
 const OWN_READ_WAIT_MS = 10_000;
 
@@ -191,7 +191,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   const buildReadSlots = dependencies.buildReads === undefined ? null : createSemaphore(dependencies.buildReads);
   // A refresh nobody waits for leaves one of the builds' turns to a person's build (a cold window, a filter).
   const backgroundReadSlots = dependencies.buildReads === undefined ? null : createSemaphore(Math.max(1, dependencies.buildReads - 1));
-  const filteredReadSlots = createSemaphore(FILTERED_READS);
+  // Never more than the builds' turns, so a filter's reads wait behind each other here, where they may take longer.
+  const filteredReadSlots = createSemaphore(Math.min(FILTERED_READS, dependencies.buildReads ?? FILTERED_READS));
   const filteredCurvesSlots = createSemaphore(1);
   // Only a miss in both caches joins a build.
   const filteredBoard = createFilterBatches(createSemaphore(dependencies.filteredBuilds ?? 1), {
@@ -265,8 +266,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     return value;
   };
   /**
-   * The app Home (`contracts/app-home.ts`): three bases of the window (the
-   * fullest filling curves, the whole list, and that list with its presales and paid coins), cached like Discover's, and one
+   * The app Home (`contracts/app-home.ts`): two bases of the window (the
+   * fullest filling curves, and the whole list with its presales and paid coins), cached like Discover's, and one
    * answer per window, visibility and normalized options for the fleet. Every filtered board shares one base of
    * all filling curves in place of the first, so a new filter costs its own rows only, read two
    * at a time (`FILTERED_READS`), and filters pressed together share one build (`createFilterBatches`). One build carries
@@ -289,17 +290,21 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // The windows' refreshes take turns (`homeReadCaches`), but one alone is still a dozen reads and more: unlimited, they fill the replica
       // pool and slow each other and every other read. A Discover page waits with them only when it joins a base
       // they started.
-      const turns = buildReadSlots ? limitedReads(database(), buildReadSlots, BUILD_READ_WAIT_MS) : database();
+      // The one read outside these turns is the listed pools' quote prices (`readTrackedPoolMarket`): a lookup by key, kept for the whole process.
       // A filter is always somebody's, so it never runs in the background.
       const share = filters ? filteredReadSlots : background && backgroundReadSlots;
+      // Without a share of its own, a build waits here behind its own reads too.
+      const turns = buildReadSlots ? limitedReads(database(), buildReadSlots, share ? BUILD_READ_WAIT_MS : OWN_READ_WAIT_MS) : database();
       const db = share ? limitedReads(turns, share, OWN_READ_WAIT_MS) : turns;
-      const [curves, all, sales] = await Promise.all([
+      const [curves, sales] = await Promise.all([
         filters ? discoverBase(limitedReads(db, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, LANE_CURVES_BASE, ctxRead, readAt),
-        discoverBase(db, window, "all", ctxRead, readAt),
         // Trending's own base with its presales and paid coins (`presales=1&promoted=1`, shared with it): the lanes take the sales
-        // raising now (`raisingSales`) and the coins with a paid place (`paidLaneCoins`). Optional: a failed read leaves the curves' lanes as they were.
+        // raising now (`raisingSales`) and the coins with a paid place (`paidLaneCoins`), and Graduated its coins.
         optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true, includePromoted: promotedSpotsRead() }, readAt), undefined),
       ]);
+      // Without it the lanes hold their curves alone, and Graduated reads the plain list: read only then, and never for a build that failed.
+      // A copy, so Graduated is still assembled apart from the lanes' sales: how deep `readTopHolders` looks depends on the coins read together.
+      const all = sales ? { ...sales } : await discoverBase(db, window, "all", ctxRead, readAt);
       return assemble({ replica: db, primary: ledgerDatabase() }, ctxRead, { curves, all, ...(sales && { sales }) });
     };
     // Equal filters share one normalized key.

@@ -81,7 +81,6 @@ test("a signer the account does not list: background rechecks keep it steady; th
   // screen hear it: TanStack tells observers on a later timer, which `act` alone can beat, and the
   // "nothing changed" checks after a settle would otherwise pass on the previous render.
   const settle = async () => {
-    await waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
     await act(async () => settleQueries(client));
   };
   const settled = (screen: () => boolean, description: string) =>

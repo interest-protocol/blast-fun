@@ -17,7 +17,7 @@ import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
-import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
@@ -36,7 +36,7 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, signatureOwner, type Controllers } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, returnToTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, signatureOwner, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
 import { lookForOpenTrades } from "./open-trade";
 import { useOpenTrade, type LastTrade } from "./use-open-trade";
@@ -84,7 +84,7 @@ async function readBalances(chain: LaunchpadChain, owner: string, { quoteType, m
 function useLookOn({ client, deployment, launchId, coins }: Readonly<{ client: LaunchpadChain["client"]; deployment: BlastDeployment; launchId: string; coins: ReadonlyMap<string, ToastCoin> }>) {
   const queries = useAppQueryClient();
   const toast = useToast();
-  return (address: string, sameViewer: () => boolean) => lookForOpenTrades({ launchId, address }, (digest) => readTradeSettlement(client, digest), sameViewer, ({ digest, side }, end) => {
+  return (address: string, sameViewer: () => boolean) => lookForOpenTrades({ coin: launchId, address }, (trade) => readOpenTrade(client, trade), sameViewer, ({ digest, side }, end) => {
     const href = explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined;
     if (end === "failed") return void toast("Trade failed on Sui", { ...failedToast(digest, side), href });
     const coin = coins.get(launchId);
@@ -188,6 +188,7 @@ export function CurveTradeProvider({
     chain,
     signers,
     launchId,
+    coinType: () => tradedCoins.get(launchId)?.coinType,
     commitOutcome,
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
@@ -215,7 +216,7 @@ export function CurveTradeProvider({
         if (status === "pending" && !followed) {
           followed = true;
           // A wallet that drops out for a moment does not end it: only the viewer leaving does.
-          followPendingTrade(chain.client, controller, digest, show.sameViewer, () => lookOn(signer.address, show.sameViewer));
+          followPendingTrade(chain.client, controller, { digest, place: { coin: launchId, address: signer.address } }, show.sameViewer, () => lookOn(signer.address, show.sameViewer));
         }
         const coin = tradedCoins.get(launchId);
         const words = coin ? tradeWords(direction, status, coin) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };
@@ -345,13 +346,16 @@ export function CurveTradeProvider({
 
   // A trade whose form is gone.
   const lastTrade = useOpenTrade({
-    launchId,
+    coin: launchId,
     wallet,
     here: showPendingReceipt && curve.status === "ok",
     look: (address) => lookOn(address, captureViewer()),
     onOver: refresh,
   });
-  useEffect(() => () => leaveTrades(controllers), [controllers]);
+  useEffect(() => {
+    returnToTrades(controllers);
+    return () => leaveTrades(controllers);
+  }, [controllers]);
 
   // The wallet's balances, read on their own: a change made elsewhere never risks the curve on screen.
   const curveAnswered = curve.status !== "reading";

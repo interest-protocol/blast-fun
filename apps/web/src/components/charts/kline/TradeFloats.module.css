@@ -17,8 +17,8 @@
   line-height: 1.25rem;
   white-space: nowrap;
   transform: translateY(calc(var(--slot) * -1.25rem));
-  transition: transform 200ms var(--ease-std);
-  animation: pop 200ms var(--ease-std), fade 6s linear forwards;
+  transition: transform var(--t2) var(--ease-std);
+  animation: pop var(--t2) var(--ease-std), fade 6s linear forwards;
 }
 .float[data-slot="1"] { --slot: 1; }
 .float[data-slot="2"] { --slot: 2; }
@@ -27,7 +27,7 @@
 .float[data-side="buy"] { color: var(--up); }
 .float[data-side="sell"] { color: var(--down); }
 .float[data-tier="big"] { font-size: .875rem; font-weight: 700; }
-.float[data-tier="huge"] { font-size: 1rem; font-weight: 700; text-shadow: 0 0 .75rem var(--pink, currentColor); animation: pop 200ms var(--ease-std), beat 400ms 200ms var(--ease-std), fade 6s linear forwards; }
+.float[data-tier="huge"] { font-size: 1rem; font-weight: 700; text-shadow: 0 0 .75rem var(--pink, currentColor); animation: pop var(--t2) var(--ease-std), beat 400ms 200ms var(--ease-std), fade 6s linear forwards; }
 .float small { font-size: inherit; opacity: .8; }
 
 @keyframes pop { from { scale: .6; } }

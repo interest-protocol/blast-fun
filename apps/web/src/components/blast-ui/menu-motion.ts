@@ -4,14 +4,14 @@
  * (the rail's More, a sale's Share, a form's pickers).
  *
  * - **Desktop**: the menu grows from its trigger (`translateY(4px) scale(.98)` and opacity 0
- *   to rest, 160 ms `EASE_OUT`) and leaves shrinking to
- *   `scale(.97)` (130 ms `EASE_OUT`).
+ *   to rest, `T2` and `EASE_OUT`) and leaves shrinking to
+ *   `scale(.97)` (`T1`, `EASE_OUT`).
  * - **Phones** (≤760px): the menu is an action sheet docked to the bottom
  *   edge, so it rises from that edge like every other sheet
- *   (`translateY(calc(100% + 16px))` to rest, 240 ms
+ *   (`translateY(calc(100% + 16px))` to rest, `T3`
  *   `EASE_DRAWER`) and leaves the same way **from wherever it
- *   is** (180 ms `EASE_OUT`): mid-rise, it sinks from there.
- * - **Reduced motion**: a fade in place (120 ms in, 100 ms out, `EASE_OUT`), no movement.
+ *   is** (`T2`, `EASE_OUT`): mid-rise, it sinks from there.
+ * - **Reduced motion**: a fade in place (`T1`, `EASE_OUT`), no movement.
  * - **Keyboard**: immediate state changes, in place.
  * - **Caught while closing**: opening cancels every animation on the menu
  *   first (the gate's `getAnimations().forEach(x => x.cancel())`), so a close
@@ -25,18 +25,18 @@
  */
 
 import { keyboardInput } from "./feedback-motion";
-import { EASE_DRAWER, EASE_OUT } from "./motion-tokens";
+import { EASE_DRAWER, EASE_OUT, T1, T2, T3 } from "./motion-tokens";
 import { prefersReducedMotion } from "./use-shell-prefs";
 
 /** Phones: the menu docks to the bottom edge as an action sheet. */
 export const MENU_PHONE_QUERY = "(max-width: 760px)";
 
-export const MENU_GROW_MS = 160;
-export const MENU_SHRINK_MS = 130;
-export const MENU_RISE_MS = 240;
-export const MENU_SINK_MS = 180;
-export const MENU_FADE_IN_MS = 120;
-export const MENU_FADE_OUT_MS = 100;
+export const MENU_GROW_MS = T2;
+export const MENU_SHRINK_MS = T1;
+export const MENU_RISE_MS = T3;
+export const MENU_SINK_MS = T2;
+export const MENU_FADE_IN_MS = T1;
+export const MENU_FADE_OUT_MS = T1;
 
 export const MENU_EASE_GROW = EASE_OUT;
 export const MENU_EASE_RISE = EASE_DRAWER;

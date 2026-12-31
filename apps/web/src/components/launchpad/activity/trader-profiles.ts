@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
-  ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
+  ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
   type TraderProfile, type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
 } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -35,7 +35,8 @@ function oneAnswer(trader: TraderProfileRequest, answers: TraderProfiles): Trade
   return { [key]: answers[key] ?? null };
 }
 
-const FRESH_TRADE_MS = 60_000;
+/** A trade this new is still on every open page at once, and an ask by wallet is one read per page: it waits. */
+export const FRESH_TRADE_MS = 60_000;
 /** On a busy coin the next trades come within this time, and go in the same read. */
 const SHARE_READ_MS = 4_000;
 const ASK_AGAIN_MS = 4_000;
@@ -50,12 +51,73 @@ const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderP
   return (trader) => oneAnswer(trader, answers);
 }, ({ timestampMs }) => Date.now() - timestampMs < FRESH_TRADE_MS + SHARE_READ_MS ? SHARE_READ_MS : 0);
 
+/** The server names fewer traders in one read than the chart asks for: an older one, from before `TRADER_PROFILES_LIMIT`. */
+class TooManyTraders extends Error {}
+
+/** Once a server refused a full read, this tab asks in the size every server takes. */
+let refusesMany = false;
+
+const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  refusesMany = true;
+  return (trader) => oneAnswer(trader, answers);
+});
+
+const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  if (refusesMany) return loadFaceInFours;
+  try {
+    const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+    return (trader) => oneAnswer(trader, answers);
+  } catch (error) {
+    if (error instanceof TooManyTraders) return loadFaceInFours;
+    throw error;
+  }
+});
+
+/** After a failed read a moving chart must not send it again and again. */
+const FAILED_REST_MS = 60_000;
+/** Until when each tab's cache asks no chart names, after a failure. */
+const resting = new WeakMap<QueryClient, number>();
+
 /**
- * One wallet's name at one trade's time for the chart's Following marks, in the shared reads. Its answer stands for the
- * visit, under its own key: a row of the trade list asks by its trade's position and must not take this one for its answer.
+ * Asks who the traders on a chart are, all in one read, and leaves the answers where the trade list keeps its own, so
+ * neither asks for what the other knows. A failed read changes nothing on the page. `named`: these wallets have a name
+ * now, so an older trade answered without one leaves none of them out.
  */
-export function followedProfileQuery(trader: TraderProfileRequest) {
-  return { queryKey: [TRADER_PROFILES_QUERY, "followed", traderProfileKey(trader)], queryFn: () => loadTrader(trader), staleTime: Infinity, retry: false } as const;
+export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[], named = false): void {
+  if (Date.now() < (resting.get(client) ?? 0)) return;
+  const nameless = named ? NO_WALLETS : namelessWallets(client);
+  for (const trader of traders) {
+    if (nameless.has(trader.address.toLowerCase())) continue;
+    client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
+      .catch(() => { resting.set(client, Date.now() + FAILED_REST_MS); });
+  }
+}
+
+const NO_WALLETS: ReadonlySet<string> = new Set();
+
+/** Wallets some read answered without a name. */
+function namelessWallets(client: QueryClient): ReadonlySet<string> {
+  const wallets = new Set<string>();
+  for (const { state } of client.getQueryCache().findAll({ queryKey: [TRADER_PROFILES_QUERY] })) {
+    const { data } = state as { data?: TraderProfiles | Batch };
+    const profiles = data && ("positions" in data || "sellReturns" in data) ? (data as Batch).profiles : data as TraderProfiles | undefined;
+    for (const [key, profile] of Object.entries(profiles ?? {})) if (!profile) wallets.add(key.slice(0, key.lastIndexOf(":")).toLowerCase());
+  }
+  return wallets;
+}
+
+/**
+ * An answer of nobody says a trader took their name back, also for the earlier trades it was given for: those answers go,
+ * or a chart opened later would name them again.
+ */
+export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
+  for (const [key, profile] of Object.entries(answers)) {
+    if (profile) continue;
+    const split = key.lastIndexOf(":"), wallet = key.slice(0, split), until = Number(key.slice(split + 1));
+    client.removeQueries({ queryKey: [TRADER_PROFILES_QUERY, "trade"], type: "inactive", predicate: ({ state }) =>
+      Object.entries((state.data ?? {}) as TraderProfiles).some(([known, named]) => named && known.startsWith(`${wallet}:`) && Number(known.slice(wallet.length + 1)) <= until) });
+  }
 }
 
 type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;
@@ -130,6 +192,7 @@ export async function loadTradeDetails(traders: readonly TraderProfileRequest[],
     const legacy = traders.map(({ address, timestampMs }) => ({ address, timestampMs }));
     response = await request(traderProfilesPath(legacy), options);
   }
+  if (response.status === 400 && traders.length > RECENT_TRADES_LIMIT) throw new TooManyTraders("Trader profiles refused");
   if (!response.ok) throw new Error("Trader profiles unavailable");
   const body: unknown = await response.json();
   const enriched = traderProfilesWithReturnsSchema.safeParse(body);
@@ -191,6 +254,7 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
       const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
       // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
       for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
+      dropTakenBack(client, details.profiles);
       return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
     },
     enabled: active && traders.length > 0,

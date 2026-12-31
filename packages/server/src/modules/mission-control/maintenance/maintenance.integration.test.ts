@@ -288,17 +288,6 @@ test(
         );
       }
 
-      // What a trader asked for with an order stays a year.
-      for (const [digest, recordedIn] of [
-        ["orderRecordExpiredzzzzzzzzzzzzzzzzzzzzzzzzz", -366 * DAY],
-        ["orderRecordFreshzzzzzzzzzzzzzzzzzzzzzzzzzzz", -364 * DAY],
-      ] as const) {
-        await pool.query(
-          "INSERT INTO mission_control_order_records (tx_digest, wallet, kind, request, ticket, recorded_at) VALUES ($1, $2, 'limit', '{}', '{}', $3)",
-          [digest, `0x${"c0".repeat(32)}`, at(recordedIn)],
-        );
-      }
-
       // Presale outcomes (0043) mirror the launchpad's: kept for the reporting
       // policy's 90 days; an undecided commitment goes after the same window.
       for (const [digest, completedIn] of [
@@ -383,7 +372,6 @@ test(
           mission_control_wallet_challenges: [3, 2],
           presale_outcomes: [1, 1],
           presale_outcome_commitments: [1, 1],
-          mission_control_order_records: [1, 1],
         },
       );
 
@@ -447,7 +435,6 @@ test(
         ),
         [uuid(43), uuid(44)],
       );
-      assert.deepEqual(await labels("mission_control_order_records", "tx_digest"), ["orderRecordFreshzzzzzzzzzzzzzzzzzzzzzzzzzzz"]);
       assert.deepEqual(await labels("presale_outcomes", "tx_digest"), [
         "presaWipeFreshoutcomezzzzzzzzzzzzzzzzzzzzzzz",
       ]);
@@ -475,9 +462,6 @@ test(
     } finally {
       await pool
         .query("DELETE FROM presale_outcomes WHERE tx_digest LIKE 'presaWipe%'")
-        .catch(() => undefined);
-      await pool
-        .query("DELETE FROM mission_control_order_records WHERE tx_digest LIKE 'orderRecord%'")
         .catch(() => undefined);
       await pool
         .query(

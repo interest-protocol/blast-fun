@@ -4,7 +4,7 @@ import test from "node:test";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { trendingSwapMarkets } from "../swap/swap-market-model.ts";
 
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
@@ -338,18 +338,20 @@ test("a holding shows how much of it you hold, and a sub-cent value is never $0.
   assert.equal(portfolioCoinOf({ ...COIN, value_usd: "0.00", value_usd_exact: "0.004" }, false).value, "<$0.01");
 });
 
-test("the wallet's cash is a row of its own: an amount, no gain, no coin page and nothing to tap", () => {
+test("cash opens its coin page and keeps Swap instead of a quick buy or gain", () => {
   const sui = cashCoinOf("sui", { units: 140.1, usd: 507.16 }, false);
   assert.equal(sui.key, SUI_COIN_TYPE);
   assert.equal(sui.name, "Sui");
   assert.equal(sui.value, "$507.16");
   assert.equal(sui.amount, "140.1 SUI");
-  assert.equal(sui.href, undefined);
+  assert.equal(sui.href, `/coin/${encodeURIComponent(SUI_COIN_TYPE)}`);
   assert.equal(sui.buy, undefined);
   assert.equal(sui.gain, null);
   assert.equal(sui.gainMissing?.note, "Cash in your wallet, so there is no gain to measure.");
   // Dust reads as the amount it is, as it does in Withdraw; a sub-cent value is never $0.00.
   const usdc = cashCoinOf("usdc", { units: 0.0004, usd: 0.0004 }, false);
+  assert.equal(usdc.href, `/coin/${encodeURIComponent(USDC_COIN_TYPE)}`);
+  assert.equal(usdc.buy, undefined);
   assert.equal(usdc.amount, "0.0004 USDC");
   assert.equal(usdc.value, "<$0.01");
   assert.equal(cashCoinOf("usdc", { units: 1, usd: null }, false).value, "", "no dollar rate: nothing, never a dash");

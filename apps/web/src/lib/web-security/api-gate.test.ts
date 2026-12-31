@@ -199,8 +199,9 @@ test("every /api request needs a valid gate cookie; pages are not gated", () => 
     { kind: "refuse" },
     "the plain-HTTP name is not read over HTTPS",
   );
-  // Tamper with the signature's last character (one that differs: it was "A" one run in sixteen).
-  const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "Q" : "A"}`;
+  // A letter within the signature: the last one can hold bits that say nothing.
+  const at = token.length - 9;
+  const tampered = `${token.slice(0, at)}${token[at] === "A" ? "Q" : "A"}${token.slice(at + 1)}`;
   assert.deepEqual(verdict(withCookie(api("/api/social/feed"), tampered)), {
     kind: "refuse",
   });
@@ -785,6 +786,7 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   // Review H1, H2: counted after the dry run and per reservation.
   ["presale_sponsor_account_daily", "modules/sponsor/service.ts"],
   ["presale_sponsor_bad_signature", "modules/sponsor/execute.ts"],
+  ["presale_sponsor_failure", "modules/sponsor/execute.ts"],
   // Review M2, M3: API key lookups per IP; the public card image outside /api.
   ["presale_api_key_ip", "modules/presale/route-kit/route.ts"],
   [
@@ -807,6 +809,9 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ["social_me_read", "modules/social/notifications/route.ts"],
   ["social_app_wallet", "modules/social/app/route.ts"],
   ["social_app_session", "modules/social/app/route.ts"],
+  ["social_app_perps", "modules/social/app-orders/perps/book-routes.ts"],
+  ["social_app_perps_market", "modules/social/app-orders/perps/market-routes.ts"],
+  ["social_app_trending", "modules/social/app-trending/route.ts"],
 ];
 
 /** Read the canonical owner of a route or security primitive. */

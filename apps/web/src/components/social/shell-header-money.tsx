@@ -7,7 +7,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { headerToken, headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopMoney } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopBalance, DesktopServedBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import { quickPayCoin, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
@@ -32,7 +32,7 @@ import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./ap
 const slippageText = (bps: number) => String(bps / 100);
 
 /** The portfolio drawer's pages: the open one, and its panel: Sell all, or the wallet's from a host of their own. */
-function useDrawerPages(open: boolean, sellAll: SellAllSource | null) {
+function useDrawerPages(open: boolean, sellAll: SellAllSource | null, setOpen: (open: boolean) => void) {
   const wallet = useWallet();
   // Only Home keeps a wallet host mounted, so elsewhere nothing has asked for the pages' code yet.
   useEffect(() => {
@@ -47,7 +47,7 @@ function useDrawerPages(open: boolean, sellAll: SellAllSource | null) {
     // `live` goes false the moment Back is pressed, so a counting Undo stands down there and not
     // when the slide ends; the panel stays drawn for its way out.
     pageBody: (live: boolean, back: () => void) => page === "sell-all"
-      ? <SellAllPage live={open && live} onBack={back} source={sellAll} />
+      ? <SellAllPage live={open && live} onBack={back} onOpenCoin={() => setOpen(false)} source={sellAll} />
       : <WalletHost active={open && live} frame="desktop" place="drawer" />,
   };
 }
@@ -102,7 +102,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: R
   const loading = switching || accountState === "loading" || accountState === "guest-pending" || (signedIn && state.status === "loading");
   const served = useServedPill(portfolio, loading, amountsHidden);
   const payBalances = usePayBalanceText(signedIn, balances);
-  const pages = useDrawerPages(!loading && desktop?.open === true, portfolio.sellAll);
+  const pages = useDrawerPages(!loading && desktop?.open === true, portfolio.sellAll, portfolio.setOpen);
   const [quick, setQuick] = usePresetPrefs();
   const profile = useContext(ProfileAnchor);
   const [preset, setPreset] = useState<{ open: boolean; triggerId?: string }>({ open: false });
@@ -122,15 +122,15 @@ export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: R
       onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}
     />
   );
-  if (loading) return <><DesktopMoneySkeleton balance={served} switching={switching} />{presetPop}</>;
   const tokens = amountsHidden ? null : payTokens(balances);
   const drawer = desktop ? {
     ...desktop, hotkey: keys?.portfolio, swapHotkey,
     onSwap: (key: string) => run("openHomeSwap", key), onSwapKey: () => run("openSwapByKey"), ...pages,
   } : null;
-  return <>
-    <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />
+  return <DesktopMoney switching={switching}
+    balance={loading ? served
+      : <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />}
+    wallet={loading ? null : <HomeWalletSwitcher activeWallet={activeWallet} />}>
     {presetPop}
-    <HomeWalletSwitcher activeWallet={activeWallet} />
-  </>;
+  </DesktopMoney>;
 }

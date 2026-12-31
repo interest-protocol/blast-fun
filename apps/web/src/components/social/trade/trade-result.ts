@@ -2,7 +2,7 @@ import { amtExact, exactAtoms, ZERO_EXACT } from "@blast/core/web/exact-amount.t
 import { SOCIAL_TRADE_BASE_COINS, type SocialTrade } from "@blast/core/web/contracts/trades.ts";
 
 import { sameCoinType } from "../coins/pay-route";
-import type { TradeCoins } from "./trade-kit";
+import type { TradeCoin, TradeCoins } from "./trade-kit";
 
 /**
  * What a finished trade says (FEATURE-MAP-R3 §14.1, the gate's
@@ -12,6 +12,9 @@ import type { TradeCoins } from "./trade-kit";
  */
 
 export type TradeToast = Readonly<{ title: string; sub: string | null }>;
+
+/** What a buy pays: `10 SUI`. */
+export const paidText = (atoms: string, { symbol, decimals }: TradeCoin) => `${amtExact(exactAtoms(atoms, decimals) ?? ZERO_EXACT)} ${symbol}`;
 
 const isMoney = (coin: string) => Object.values(SOCIAL_TRADE_BASE_COINS).some((base) => sameCoinType(base, coin));
 

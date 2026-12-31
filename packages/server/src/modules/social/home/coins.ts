@@ -50,10 +50,10 @@ import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { createSemaphore, SemaphoreTimeoutError } from "@blast/server/lib/concurrency.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
-import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import { readDiscoverFacts, readPaidFacts, sharedAnswer, type DiscoverSharing, type DiscoverSnapshot } from "./discover-facts.ts";
 import { discoverPastLineOf, readPastLines } from "./past-lines.ts";
 import { createTrendingPages, trendingPosition } from "./trending-pages.ts";
-import { SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
+import { sharedLoad } from "../read-cache.ts";
 import { PROMOTED_TOP, type LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
 import { readLivePromotions } from "../promotions/orders.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
@@ -239,8 +239,9 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     SELECT s.savers, s.gained_1h, s.gained_24h FROM ${PRESALE_SAVERS} s WHERE p.presale_id IS NOT NULL AND p.lifecycle <> 'migrated' AND s.presale_id = p.presale_id OFFSET 0
   ) sv ON TRUE`,
   } : { columns: "", join: "" };
+  const fillingCurves = scope.kind === "discover" && Boolean(scope.filling);
   // A curve has no presale, and joining the sales' supplies cost a filtered board's thousand curves half their read (2026-12-23).
-  const saleSupply = scope.kind === "discover" && scope.filling ? { total: "NULL", join: "" } : {
+  const saleSupply = fillingCurves ? { total: "NULL", join: "" } : {
     total: "ps.total_supply",
     join: "LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token",
   };
@@ -250,13 +251,15 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   const earliest = `greatest(${cutoff}, ${trackingStart} - 1)`;
   const projectedAt = `CASE WHEN pr.usd_price IS NOT NULL AND pr.as_of_ms <= ${clock}
     THEN greatest(${earliest}, pr.as_of_ms) ELSE ${earliest} END`;
+  // Mostly quiet curves: their last price is rarely in the final minutes.
+  const curveList = scope.kind === "discover" && Boolean(scope.filling || scope.almost || scope.launched);
   const lastPrice = options.includeRollingChange ? `LEFT JOIN LATERAL (
     SELECT last.usd_price, last.as_of_ms
     FROM LATERAL (
       SELECT 1 WHERE p.lifecycle = 'migrated' AND (${projectedAt}) < ${clock}
       OFFSET 0
     ) needs_fallback
-    CROSS JOIN LATERAL (${latestWindowPriceSql("p.sale_token", projectedAt, clock)}) last
+    CROSS JOIN LATERAL (${latestWindowPriceSql("p.sale_token", projectedAt, clock, !curveList)}) last
   ) last_24h ON TRUE` : "";
   const price = options.includeRollingChange ? "coalesce(last_24h.usd_price, pr.usd_price)" : "pr.usd_price";
   const priceTime = options.includeRollingChange ? "coalesce(last_24h.as_of_ms, pr.as_of_ms)" : "pr.as_of_ms";
@@ -451,7 +454,9 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  *    rows are its 1,000 largest; a launch or sale coin sorts all its holders).
  * 2. `home_named`: the owners of those wallets, by address.
  * 3. `home_account_wallets`: every wallet of those owners, by account.
- * 4. `home_account_balances`: those wallets' balances of the coin (by
+ * 4. `home_coin_accounts`: which of those accounts hold each coin, found once. Joined in
+ *    the next step instead, it was found again for every wallet: 59 of 80 ms.
+ * 5. `home_account_balances`: those wallets' balances of the coin (by
  *    `(coin_type, owner)`, or among a tracked coin's 1,000 view rows), so
  *    each account sums all its wallets.
  *
@@ -476,14 +481,16 @@ const topHoldersSql = (services: boolean) => `WITH home_top AS MATERIALIZED (
     SELECT n.* FROM (${namedWalletsOfSql(`ARRAY(SELECT mine.address FROM (${addressesOfAccountsSql("ARRAY(SELECT DISTINCT hn.account_id FROM home_named hn)")}) mine)`)}) n
     WHERE n.named_from_ms <= $3::bigint AND n.account_id IN (SELECT hn.account_id FROM home_named hn)
   ),
+  home_coin_accounts AS MATERIALIZED (
+    SELECT DISTINCT t.coin_type, hn.account_id FROM home_top t JOIN home_named hn ON hn.address = t.owner
+  ),
   home_account_balances AS MATERIALIZED (
     SELECT home_coin.coin_type, held.owner, held.balance
     FROM (
-      SELECT t.coin_type, array_agg(DISTINCT w.address) AS addresses
-      FROM home_top t
-      JOIN home_named hn ON hn.address = t.owner
-      JOIN home_account_wallets w ON w.account_id = hn.account_id
-      GROUP BY t.coin_type
+      SELECT ca.coin_type, array_agg(DISTINCT w.address) AS addresses
+      FROM home_coin_accounts ca
+      JOIN home_account_wallets w ON w.account_id = ca.account_id
+      GROUP BY ca.coin_type
     ) home_coin
     CROSS JOIN LATERAL (
       SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
@@ -1491,7 +1498,7 @@ export async function readHomeDiscoverBase(
   window: HomeTrendingWindow,
   stage: HomeBaseStage,
   context: HomeReadContext,
-  cache?: Readonly<{ shared: SharedPublicRead; now: () => number; readAt: (ms: number) => void }>,
+  cache?: DiscoverSharing,
 ): Promise<HomeDiscoverBase> {
   const labels = { window, set: baseSetOf(stage), presales: basePresales(stage, context) };
   const step = readSteps("home_discover", labels);
@@ -1500,8 +1507,8 @@ export async function readHomeDiscoverBase(
   const sidesOf = ({ bounds, window, requestMs }: DiscoverSnapshot, sales: SaleScope) =>
     step("sides", () => readSides(db, { span: homeSpan(window, bounds), bounds, kinds, sales, actors: { kind: "everyone" } },
       context.includeRecentBuys ? requestMs - HOME_RECENT_BUY_MS : undefined));
-  // Started before the facts: the paid spots decide which coins they must reach. A failed read costs the spots, never Home.
-  const promotions = context.includePromoted ? readPaidSpots(db, context.nowMs, cache?.shared, step) : Promise.resolve([]);
+  // Started before the facts, so the list does not wait for the paid spots after it. A failed read costs the spots, never Home.
+  const promotions = context.includePromoted ? readPaidSpots(db, context.nowMs, cache, step) : Promise.resolve([]);
   const load = async () => {
     const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
     const snapshot = {
@@ -1511,24 +1518,16 @@ export async function readHomeDiscoverBase(
       requestMs: context.nowMs,
     };
     const { span, scope } = discoverScope(window, stage, context, kinds, bounds);
-    const facts = step("facts", () => readCoinFacts(db, scope, span, context));
-    const sides = sidesOf(snapshot, scope);
-    // Activity can fail before facts publish. The caller still awaits its original promise.
-    void sides.catch(() => {});
-    const listed = await facts;
-    const paid = await readUnlistedPaidFacts(db, listed, await promotions, span, context, step);
-    if (paid.size === 0) return { snapshot, facts: listed, sides };
-    // The listed coins' activity leaves these out, and a quiet coin can still have a few trades.
-    const paidSides = await optionalSource("home_promoted_sides", () => sidesOf(snapshot, idsScope([...paid.keys()])), []);
-    const allSides = sides.then((rows) => [...rows, ...paidSides]);
-    void allSides.catch(() => {});
-    return { snapshot, facts: new Map([...listed, ...paid]), sides: allSides };
+    return { snapshot, facts: await step("facts", () => readCoinFacts(db, scope, span, context)) };
   };
-  const { snapshot, facts, sides: pendingSides } = cache
-    ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
-      (snapshot, facts) => sidesOf(snapshot, selectedScope(facts.values(), baseSetOf(stage) !== "all")))
-    : await load();
-  const sides = await pendingSides;
+  // The list is shared without the paid coins it leaves out: it is then the 24-hour ranking's own (`readDiscoverRankSource`).
+  const listKey = homeDiscoverBaseKey(window, stage, { ...context, includePromoted: false });
+  const { snapshot, facts: listed } = cache ? await readDiscoverFacts(cache, listKey, load) : await load();
+  const paid = await readUnlistedPaidFacts(db, listKey, snapshot, listed, await promotions, context, step, cache);
+  const facts = paid.size === 0 ? listed : new Map([...listed, ...paid]);
+  // The activity of every coin, dust included, from the facts just read. Finding the same coins again from
+  // their sources took this read 120 ms for a few rows; from the facts it takes 3 (production, 2026-12-31).
+  const sides = await sidesOf(snapshot, selectedScope(facts.values(), baseSetOf(stage) !== "all"));
   const { asOf, bounds } = snapshot;
   const span = homeSpan(window, bounds);
   const counts = countsOf(sides);
@@ -1545,10 +1544,16 @@ export async function readHomeDiscoverBase(
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
     .filter((candidate) => ((stage === "new" || isFillingBase(stage)) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
       || !isBlastDust(candidate, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
-  const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
+  const volumesOf = (rows: readonly FactsRow[]) => step("base_dex_volumes", () =>
+    readDexVolumes(db, onDex(rows.filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds, (key, read) => sharedAnswer(cache, key, read)));
+  const shown = live.map((candidate) => candidate.facts);
+  const [{ candidates, markets: trackedMarkets }, listedVolumes, paidVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
-    context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
+    // Apart, so the listed coins' read is the same one with and without paid coins.
+    context.includeDexVolume ? volumesOf(paid.size === 0 ? shown : shown.filter((row) => !paid.has(row.presale_id ?? row.coin_type))) : undefined,
+    context.includeDexVolume && paid.size > 0 ? volumesOf(shown.filter((row) => paid.has(row.presale_id ?? row.coin_type))) : undefined,
   ]);
+  const dexVolumes = listedVolumes && paidVolumes ? new Map([...listedVolumes, ...paidVolumes]) : listedVolumes;
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
   const scored = candidates.map((candidate) => {
     const volume = dexVolumes?.get(candidate.coinType)?.volume;
@@ -1565,9 +1570,10 @@ export async function readHomeDiscoverBase(
  * clock is the request's, not the indexer's: we wrote these rows ourselves, so
  * indexer lag must not hold a day back or let an ended one stay.
  */
-function readPaidSpots(db: ReadableDatabase, nowMs: number, shared: SharedPublicRead | undefined, step: ReadSteps): Promise<readonly LivePromotion[]> {
+function readPaidSpots(db: ReadableDatabase, nowMs: number, cache: DiscoverSharing | undefined, step: ReadSteps): Promise<readonly LivePromotion[]> {
   const load = () => step("promoted", () => readLivePromotions(db, new Date(nowMs)));
-  return optionalSource("home_promoted", () => shared ? shared("home.promoted:v1", load, SHARED_READ_TTL_MS) : load(), []);
+  // The list is as old as its oldest part, and another process may have read these before the facts.
+  return optionalSource("home_promoted", () => sharedLoad(cache?.shared, "home.promoted:v2", load, cache?.now)((readAtMs) => cache?.readAt?.(readAtMs)), []);
 }
 
 /**
@@ -1578,15 +1584,18 @@ function readPaidSpots(db: ReadableDatabase, nowMs: number, shared: SharedPublic
  */
 async function readUnlistedPaidFacts(
   db: ReadableDatabase,
+  listKey: string,
+  snapshot: DiscoverSnapshot,
   listed: ReadonlyMap<string, FactsRow>,
   promotions: readonly LivePromotion[],
-  span: HomeSpan,
   context: HomeReadContext,
   step: ReadSteps,
+  cache?: DiscoverSharing,
 ): Promise<ReadonlyMap<string, FactsRow>> {
   const missing = promotions.map(({ coinKey }) => coinKey).filter((key) => !listed.has(key));
   if (missing.length === 0) return new Map();
-  const facts = await optionalSource("home_promoted_facts", () => step("promoted_facts", () => readCoinFacts(db, idsScope(missing), span, context)), new Map<string, FactsRow>());
+  const facts = await optionalSource("home_promoted_facts", () => readPaidFacts(cache, listKey, snapshot, missing,
+    () => step("promoted_facts", () => readCoinFacts(db, idsScope(missing), homeSpan(snapshot.window, snapshot.bounds), context))), new Map<string, FactsRow>());
   return new Map([...facts].filter(([, row]) => !isPresaleNotTrading(row)));
 }
 

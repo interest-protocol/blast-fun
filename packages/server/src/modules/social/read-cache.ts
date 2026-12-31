@@ -17,7 +17,13 @@ export type ReadCache<T> = Readonly<{
 }>;
 
 /** The fleet-wide public read tier (`publicReadCache`): one load of a key per `ttlMs` across every process. */
-export type SharedPublicRead = <T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number) => Promise<T>;
+export type SharedPublicRead = (<T>(key: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number) => Promise<T>) & Readonly<{
+  /** What is stored now, or null. It never loads and never holds up a load. */
+  peek?: SharedPeek;
+  /** Store an answer its caller read anyway (epoch ms `readAtMs`), for whoever asks next. It never fails its caller. */
+  put?: <T>(key: string, value: T, ttlMs: number, readAtMs: number) => Promise<void>;
+}>;
+type SharedPeek = <T>(key: string) => Promise<T | null>;
 
 /** How long one process's read is reused by the others: the CDN's `s-maxage=10`. */
 export const SHARED_READ_TTL_MS = 10_000;
@@ -26,20 +32,23 @@ export const SHARED_READ_TTL_MS = 10_000;
  * `load` through the fleet-wide tier, so the API's processes share one read
  * of a public answer instead of each running it against the replica. The
  * answer carries the time its read began, and the local entry ages from that
- * time: a reused answer is never sent as fresher than it is.
+ * time: a reused answer is never sent as fresher than it is. `ttlMs` is ten seconds at most.
  */
-export function sharedLoad<T>(shared: SharedPublicRead | undefined, key: string, load: ReadLoad<T>, now = Date.now): ReadLoad<T> {
+export function sharedLoad<T>(shared: SharedPublicRead | undefined, key: string, load: ReadLoad<T>, now = Date.now, ttlMs = SHARED_READ_TTL_MS): ReadLoad<T> {
   if (!shared) return load;
   return async (readAt, background) => {
     const stored = await shared(key, async () => {
       let readAtMs = now();
       const value = await load((ms) => { readAtMs = Math.min(readAtMs, ms); }, background);
       return { readAtMs, value };
-    }, SHARED_READ_TTL_MS, (value) => value.readAtMs);
+    }, ttlMs, (value) => value.readAtMs);
     readAt(stored.readAtMs);
     return stored.value;
   };
 }
+
+/** What another process stored with `sharedLoad`. */
+export const peekSharedLoad = <T>(peek: SharedPeek, key: string): Promise<Readonly<{ readAtMs: number; value: T }> | null> => peek(key);
 
 type Entry<T> = { startedMs: number; pending: boolean; value: Promise<T>; next?: Entry<T>; turn?: RefreshTurn };
 
@@ -55,7 +64,7 @@ type Entry<T> = { startedMs: number; pending: boolean; value: Promise<T>; next?:
  * With `stale.turns`, refreshes and `background` loads wait for their turn. A reader with no answer to be served
  * never does: its load starts at once, and one still in the line leaves it.
  */
-export function createReadCache<T>(ttlMs: number, maxEntries: number, now = Date.now, stale?: Readonly<{ ms: number; label: string; turns?: RefreshTurns }>): ReadCache<T> {
+export function createReadCache<T>(ttlMs: number, maxEntries: number, now = Date.now, stale?: Readonly<{ ms: number; label: string; turns?: RefreshTurns; /** A failed refresh that isn't worth counting. */ quiet?: (error: unknown) => boolean }>): ReadCache<T> {
   const staleMs = stale?.ms ?? 0;
   const label = stale?.label ?? "";
   const entries = new Map<string, Entry<T>>();
@@ -94,7 +103,7 @@ export function createReadCache<T>(ttlMs: number, maxEntries: number, now = Date
     const next = start(key, load, stale?.turns?.take());
     next.value.then(() => { if (entries.get(key) === held) keep(key, next); }, (error: unknown) => {
       if (held.next === next) held.next = undefined;
-      observeMetric("read_cache.refresh", { cache: label, outcome: "failed", cause: errorLabel(databaseErrorCause(error)) });
+      if (!stale?.quiet?.(error)) observeMetric("read_cache.refresh", { cache: label, outcome: "failed", cause: errorLabel(databaseErrorCause(error)) });
     });
     return next;
   };

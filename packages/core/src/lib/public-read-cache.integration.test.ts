@@ -272,3 +272,54 @@ test("cache outages fall back to one coalesced source read per process", async (
   assert.equal(await read("list", async () => ++loads, 10_000), 2);
   await assert.rejects(read("invalid-ttl", async () => 1, 10_001), /TTL/);
 });
+
+test("a newer answer in real Redis is never replaced by one read earlier, whoever stores last", {
+  skip: url ? false : "BLAST_TEST_REDIS_URL is not set",
+  timeout: 15_000,
+}, async (t) => {
+  assert.ok(url);
+  assert.ok(["localhost", "127.0.0.1"].includes(new URL(url).hostname));
+  const redis = createRedisConnection(url, "cache");
+  t.after(() => redis.close());
+  for (let attempt = 0; ; attempt++) {
+    try { await redis.execute(["PING"]); break; }
+    catch (error) { if (attempt >= 100) throw error; await setTimeout(10); }
+  }
+  const namespace = `cache-order-test:${randomUUID()}`;
+  const instance = () => createPublicReadCache(redis, namespace, "s".repeat(32), { expireFromReadStart: true });
+  const seen = () => instance().peek("list");
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const loading = instance()("list", async () => { started.resolve(); await release.promise; return "loaded first"; }, 10_000);
+  await started.promise;
+  await setTimeout(50);
+  await instance().put("list", "read later", 10_000, Date.now());
+  release.resolve();
+  assert.equal(await loading, "loaded first");
+  assert.equal(await seen(), "read later", "a loader that began earlier does not put its answer back");
+  await instance().put("list", "read long ago", 10_000, Date.now() - 5_000);
+  assert.equal(await seen(), "read later");
+  await setTimeout(5);
+  await instance().put("list", "read last", 10_000, Date.now());
+  assert.equal(await seen(), "read last");
+
+  // Commands already on their way when a later answer is stored: a scheduled reader's, then a loader's.
+  const delayed = () => createPublicReadCache({ execute: async (args, options) => {
+    if (String(args[0]).startsWith("EVAL") && args.some((arg) => arg.includes("slow command"))) await setTimeout(100);
+    return redis.execute(args, options);
+  } }, namespace, "s".repeat(32), { expireFromReadStart: true });
+  for (const store of [
+    (key: string) => delayed().put(key, "slow command", 10_000, Date.now()),
+    (key: string) => delayed()(key, async () => "slow command", 10_000),
+  ]) {
+    const key = randomUUID();
+    const late = store(key);
+    await setTimeout(50);
+    await instance().put(key, "read later", 10_000, Date.now());
+    await late;
+    assert.equal(await instance().peek(key), "read later");
+  }
+  await instance().put("large", "x".repeat(100_000), 10_000, Date.now());
+  await instance().put("large", "earlier", 10_000, Date.now() - 1_000);
+  assert.equal((await instance().peek<string>("large"))?.length, 100_000);
+});

@@ -15,8 +15,6 @@ export const MISSION_CONTROL_MODULES = [
   "x-verification",
   // Launchpad outcome telemetry: first coin views, verified outcomes and their visitors' digest commitments.
   "launchpad-telemetry",
-  // What traders asked Aftermath for with the orders they signed.
-  "order-records",
   // Launchpad identity: Wallet Proof challenges for protected launchpad writes.
   "launchpad-identity",
   "launchpad-discovery",
@@ -135,7 +133,6 @@ export const TABLE_OWNERSHIP = {
     "mission_control_launchpad_outcomes",
     "mission_control_launchpad_outcome_commitments",
   ],
-  "order-records": ["mission_control_order_records"],
   "launchpad-identity": ["mission_control_launchpad_wallet_challenges"],
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],

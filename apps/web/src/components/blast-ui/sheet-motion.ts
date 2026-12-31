@@ -9,15 +9,16 @@ import {
   SHEET_SCRIM_IN_MS,
   springHome,
 } from "./sheet-gesture-model";
+import { T1 } from "./motion-tokens";
 
 /**
  * A sheet's own motion on the Web Animations API, the gate's version 5
  * `openLayer`, `closeLayer` and `swapSheet` (OA-31): the scrim fades in over
- * 180 ms; the sheet rises 200 ms from the bottom on phones or pops 200 ms
- * from slightly below elsewhere; it leaves in 160 ms, or at the
+ * `T2`; the sheet rises in `T2` from the bottom on phones or pops in `T2`
+ * from slightly below elsewhere; it leaves in `T1`, or at the
  * finger's speed after a pull, always from where it is on screen at that
  * moment (mid-drag, mid-open); a step swap slides out left and in from the
- * right. Under reduced motion the scrim and the sheet fade over 160 ms where
+ * right. Under reduced motion the scrim and the sheet fade over `T1` where
  * they stand and step changes are immediate; from the keyboard (`instant`)
  * nothing animates.
  *
@@ -129,8 +130,8 @@ export function closeSheetMotion(
 }
 
 /**
- * A multi-step sheet's step change: the step slides out left (60 ms), then
- * `change` swaps it, then the next slides in from the right (120 ms); under
+ * A multi-step sheet's step change: the step slides out left (`T1`), then
+ * `change` swaps it, then the next slides in from the right (`T1`); under
  * reduced motion the step changes immediately.
  */
 export function swapSheetMotion(sheet: HTMLElement, change: () => void, { reduce }: Readonly<{ reduce: boolean }>): void {
@@ -145,7 +146,7 @@ export function swapSheetMotion(sheet: HTMLElement, change: () => void, { reduce
       { opacity, transform },
       { opacity: 0, transform: `translateX(${-dx}px)` },
     ],
-    { duration: 60, easing: SHEET_EASE_STD, fill: "forwards" },
+    { duration: T1, easing: SHEET_EASE_STD, fill: "forwards" },
   );
   out.onfinish = () => {
     change();
@@ -155,7 +156,7 @@ export function swapSheetMotion(sheet: HTMLElement, change: () => void, { reduce
         { opacity: 0, transform: `translateX(${dx}px)` },
         { opacity: 1, transform: "none" },
       ],
-      { duration: 120, easing: SHEET_EASE_OUT },
+      { duration: T1, easing: SHEET_EASE_OUT },
     );
   };
 }

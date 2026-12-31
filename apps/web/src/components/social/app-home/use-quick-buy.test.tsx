@@ -3,6 +3,9 @@ import test from "node:test";
 
 import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { ReactNode } from "react";
+
+import { PRESET_DEFAULT_PREFS, presetPrefsCookieLine, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import type { TradeKit } from "../trade/trade-kit";
 import type { UseSocialAccount } from "../use-social-account";
 import type { RowBuy } from "./phone-home-model";
@@ -21,8 +24,11 @@ const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { createQuickBuys } = await import("./use-home-controller");
 const { dropWaitingBuys, tradeRounds } = await import("../trade/trade-rounds.ts");
+const { keepOpenTrade } = await import("#web/components/launchpad/trade/open-trade.ts");
+const { fixtureTradeQuote } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
 const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
+const { PresetPrefsProvider, usePresetPrefs } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
 const { MOST_BUYS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { setDevicePref } = await import("#web/components/blast-ui/device-prefs.ts");
 
@@ -35,11 +41,11 @@ const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [{
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
 /** Home over the wallet in the shell, each with its own buy buttons. */
-async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]) {
+async function open(t: import("node:test").TestContext, quote: TradeKit["quote"], batch: () => Promise<unknown> = async () => ({ refused: "never sent" }), push: (href: string) => void = () => {}, row: ReactNode = null) {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
   const kit = {
     signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
-    quote, batch: async () => ({ refused: "never sent" }),
+    quote, batch,
   } as unknown as TradeKit;
   const quickBuys = createQuickBuys();
   const busy = () => quickBuys.read().busy.has("nova");
@@ -57,9 +63,9 @@ async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]
   });
   const other = createQuickBuys();
   const page = (home: boolean, session = "first") => act(async () => root.render(
-    <AppRouterContext value={{ push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
+    <AppRouterContext value={{ push, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
       {withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity={session} getAccessToken={async () => null}>
-        <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}<Board name="portfolio" store={other} /></ToastProvider></FeedOverlaysProvider></SocialAccountContext>
+        <SocialAccountContext value={ACCOUNT}><FeedOverlaysProvider value={{ tradeKit: kit, trading: true }}><ToastProvider>{home && <Board name="home" store={quickBuys} />}<Board name="portfolio" store={other} />{row}</ToastProvider></FeedOverlaysProvider></SocialAccountContext>
       </SocialViewerProvider>)}
     </AppRouterContext>,
   ));
@@ -229,4 +235,93 @@ test("Sign in again goes to the sign-in page where no sign-in window is there to
   await act(async () => signIn.click());
   await waitFor(() => opened.length > 0, "the sign-in page", 5_000);
   assert.deepEqual(opened.map((href) => href.split("?")[0]), ["/sign-in"]);
+});
+
+test("a last buy nobody can say the end of lets no second one go, in Blast mode too, and the message opens the coin's form", async (t) => {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  const signs = "0x00000000000000000000000000000000000000000000000000000000000a11ce";
+  const quote = (async (request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: { coins: [{ coin_type: request.in_coin, atoms: request.amount_in }] } as never }) })) as TradeKit["quote"];
+  const opened: string[] = [];
+  const { busy, taps } = await open(t, quote, async () => ({
+    api: { getAccessToken: async () => "token", fetch: () => assert.fail("nothing is asked of the server") },
+    canSubmit: () => true, stillActive: () => true, moved() {}, client: () => assert.fail("nothing is sent"),
+    wallet: async () => ({ address: signs, signer: "privy" }), embedded: () => ({ fee: "sponsored", address: signs, signTransaction: () => assert.fail("nothing is signed") }),
+  }), (href) => opened.push(href));
+  keepOpenTrade({ coin: NOVA, address: signs }, { digest: "lost", side: "buy", sponsored: false, lastEpoch: null }, Date.now() - 60_000);
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("button")].filter((button) => button.textContent === "Open NOVA");
+  for (const again of [undefined, true, true] as const) taps.home!(buy, { ...at, walletAddress: signs, ...(again && { again }) });
+  await waitFor(() => buttons().length > 0, "it says so");
+  await waitFor(() => !busy(), "and the button is free");
+  assert.ok(words().includes("Your last buy may still go through. Open the coin to check it."));
+  await act(async () => buttons()[0]!.click());
+  assert.deepEqual(opened, [at.href]);
+  assert.ok(!busy(), "opening it buys nothing");
+});
+
+test("regression: a press never buys an amount another tab set while the old one was on screen", async (t) => {
+  const quoted: string[] = [];
+  const preset = (amount: string, change: Partial<PresetPrefs> = {}): PresetPrefs => ({ ...PRESET_DEFAULT_PREFS, pay: "sui", amount, amounts: { ...PRESET_DEFAULT_PREFS.amounts, sui: amount }, ...change });
+  const store = createQuickBuys();
+  function Row() {
+    const [{ amount }, update] = usePresetPrefs();
+    const { tap } = useQuickBuy(store);
+    return <>
+      <button data-testid="buy" onClick={() => { quoted.push(`tap ${amount}`); tap({ ...buy, amount, pill: { ...buy.pill, amount } } as RowBuy, at); }}>Buy {amount}</button>
+      <button data-testid="set" onClick={() => update(() => preset("9"))}>Set 9</button>
+    </>;
+  }
+  document.cookie = presetPrefsCookieLine(preset("2"), false);
+  t.after(() => { document.cookie = presetPrefsCookieLine(PRESET_DEFAULT_PREFS, false); });
+  let quotes = 0;
+  await open(t, async () => { quotes += 1; throw new Error("offline"); }, undefined, undefined, <PresetPrefsProvider initial={preset("2")}><Row /></PresetPrefsProvider>);
+  let now = 100_000;
+  t.mock.method(performance, "now", () => now);
+  const button = (name = "buy") => document.querySelector<HTMLButtonElement>(`[data-testid=${name}]`)!;
+  /** Another tab saves a preset; coming back to this one shows it. */
+  const back = (prefs: PresetPrefs) => act(async () => {
+    document.cookie = presetPrefsCookieLine(prefs, false);
+    window.dispatchEvent(new window.Event("focus"));
+  });
+  const down = () => button().dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  const press = async (name = "buy") => {
+    button(name).dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+    await act(async () => button(name).click());
+  };
+  const bought = async (count: number, why: string) => {
+    await waitFor(() => quotes === count, why);
+    await waitFor(() => !words().includes("Buying"), "its end");
+  };
+
+  await back(preset("50"));
+  assert.equal(button().textContent, "Buy 50");
+  await press();
+  await waitFor(() => words().includes("Your Quick Buy just changed. Check it, then press again."), "the press that brought the tab back says why");
+  assert.equal(quotes, 0, "and buys nothing");
+  now += 1_000;
+  await press();
+  await bought(1, "the next one buys what it shows");
+
+  // The amount changes between the press and its release, however long the finger stays down.
+  down();
+  await back(preset("70"));
+  now += 5_000;
+  await act(async () => button().click());
+  assert.equal(quotes, 1);
+  // A click with no press before it, as assistive tools send.
+  await act(async () => button().click());
+  await bought(2, "a click after the amount was there to read");
+
+  // The other coin or price limit is a change too; new percents are not, and neither is the trader's own choice here.
+  await back(preset("70", { slippageBps: 700 }));
+  await press();
+  assert.equal(quotes, 2);
+  now += 1_000;
+  await back(preset("70", { slippageBps: 700, percents: [10, 20, 30] }));
+  await press();
+  await bought(3, "percents spend nothing");
+  await press("set");
+  await press();
+  await bought(4, "an amount set on this page");
+  assert.equal(quoted.at(-1), "tap 9");
 });

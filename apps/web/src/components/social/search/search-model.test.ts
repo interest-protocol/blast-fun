@@ -125,10 +125,10 @@ test("UI-12 (§12): the sheet's groups: Recent only while nothing is typed, Pres
   assert.deepEqual(people, ["blast", "lucaromano", "mirachen", "theopark", "anasouza"]);
   // A visitor: the server's sixth person is dropped instead.
   assert.deepEqual(searchGroups("", ANSWER, [], null).map((group) => [group.title, group.rows.length]), [["Presales", 2], ["People", 5]]);
-  // Typing hides Recent; a presale remembers its name, a person its callsign.
+  // Typing hides Recent.
   const typed = searchGroups(" me ", { ...ANSWER, people: [person("lucaromano")] }, ["Meridian"], null);
   assert.deepEqual(typed.map((group) => group.title), ["Presales", "People"]);
-  assert.deepEqual(typed.flatMap((group) => group.rows.map((row) => (row.kind === "recent" ? row.term : row.kind === "coin" ? row.coin.key : row.kind === "wallet" ? row.address : row.pick))), ["Meridian", "Tidal", "lucaromano"]);
+  assert.deepEqual(typed.flatMap((group) => group.rows.map((row) => (row.kind === "recent" ? row.term : row.kind === "coin" ? row.coin.key : row.kind === "wallet" ? row.address : row.kind === "presale" ? row.presale.name : row.person.callsign))), ["Meridian", "Tidal", "lucaromano"]);
   // Before any answer only Recent shows.
   assert.deepEqual(searchGroups("", null, ["a"], null).map((group) => group.id), ["recent"]);
 });

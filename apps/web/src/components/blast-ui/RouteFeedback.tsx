@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { idleCode } from "./idle-code.ts";
 import { ABANDONED_NAVIGATION_MS, dropCoinOnItsWay } from "./nav.ts";
-import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
+import { opensMarket, withLinkedSale, type OpeningCoin } from "./opening-coin.ts";
 
 const NavigationPending = createContext(false);
 
@@ -90,8 +90,9 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     setOpened(pending);
   }, [arrived, pending]);
 
-  const begin = useCallback((href: string, coin?: OpeningCoin) => {
+  const begin = useCallback((href: string, pressed?: OpeningCoin) => {
     const destination = new URL(href, window.location.href);
+    const coin = pressed && withLinkedSale(destination.pathname, pressed);
     if (destination.origin !== window.location.origin) return;
     if (destination.pathname === window.location.pathname) return clear();
 

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-sdk/deployments";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { PUBLIC_READ_SCOPES, publicReadNamespace } from "@blast/server/modules/public-reads/namespace.ts";
 import { parseRuntimeConfig, promotionsFor } from "./runtime-config.ts";
@@ -104,6 +105,14 @@ test("each new required value stops boot when unset, naming only the variable", 
   }
 });
 
+test("Trending uses the configured order of canonical types and rejects duplicate or malformed entries", () => {
+  const first = (value: string) => parseRuntimeConfig({ ...base, BLAST_APP_TRENDING_FIRST: value }).appTrendingFirst;
+  const types = [2, 1].map((n) => `0x${String(n).padStart(64, "0")}::test::T`);
+  assert.deepEqual(first(types.join(", ")), types);
+  assert.throws(() => first([...types, ...types].join(",")), /BLAST_APP_TRENDING_FIRST/);
+  assert.throws(() => first("ABC"), /BLAST_APP_TRENDING_FIRST/);
+});
+
 // This fails if an unset optional turned its feature on, or stopped boot.
 test("unset optionals leave their features off", () => {
   const config = parseRuntimeConfig(base);
@@ -113,6 +122,8 @@ test("unset optionals leave their features off", () => {
   assert.equal(config.creatorClaimSigner, null);
   assert.equal(config.launchAssetBlobToken, null);
   assert.equal(config.tradeFee, null);
+  assert.equal(config.appPerpsReads, false);
+  assert.deepEqual(config.appTrendingFirst, [SUI_COIN_TYPE]);
   assert.equal(config.publicReadNamespaces, null, "no replica: public reads go uncached");
   assert.equal(config.cardImages.store.blobToken, null);
   assert.equal(config.social.routeMetricSampleRate, undefined);
@@ -233,6 +244,9 @@ test("filtered App Home builds are bounded per process", () => {
 test("App Home build reads are bounded per process, four by default", () => {
   assert.equal(parseRuntimeConfig(base).homeBuildReads, 4);
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: " 6 " }).homeBuildReads, 6);
+  for (const [pool, reads] of [["8", 4], ["5", 4], ["4", 3], ["2", 1], ["1", 1]] as const) {
+    assert.equal(parseRuntimeConfig({ ...base, DATABASE_REPLICA_POOL_MAX: pool }).homeBuildReads, reads, `a pool of ${pool}`);
+  }
   for (const value of ["0", "51", "1.5"]) {
     assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_BUILD_READS: value }), /BLAST_HOME_BUILD_READS/);
   }

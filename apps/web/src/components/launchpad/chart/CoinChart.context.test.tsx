@@ -44,7 +44,7 @@ const cases = [
 function markerTrades(scenario: typeof cases[number]["scenario"]) {
   if (scenario !== "marker" && scenario !== "crowded") return null;
   return Array.from({ length: scenario === "crowded" ? 22 : 1 }, (_, index) => ({
-    address: "0x" + (1234 + index), id: `15:0:${index + 1}:0`, timestampMs: now - hour / 2 + index, side: "sell" as const, usd: 20, labels: [],
+    address: "0x" + (1234 + index), id: `15:0:${index + 1}:0`, timestampMs: now - hour / 2 + index, side: "sell" as const, usd: 120, labels: [],
   }));
 }
 
@@ -61,7 +61,7 @@ async function openTraderCard(container: HTMLElement, crowded: boolean) {
   if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   await act(async () => trigger.click());
   await waitFor(() => !document.querySelector('[role="dialog"]') || null, "trader controls closed");
-  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label*=" traders"]' : "[data-anonymous]"), "trader marker", 3_000);
+  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? '[data-traders="22"]' : "[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
   assert.equal(card.querySelector('[data-result="gain"]')?.textContent, "Return on tokens sold 3×");
@@ -145,6 +145,8 @@ for (const { title, scenario } of cases) {
       for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
     }
     window.history.replaceState(null, "", "/coin/test");
+    // A choice pressed in one case is a saved preference in the next.
+    t.after(() => window.localStorage.clear());
     const gate = Promise.withResolvers<void>();
     let refreshing = false;
     let requested = 0;
@@ -311,11 +313,11 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
     if (stage === "retry") expectedPools.push("curve");
     assert.deepEqual(pools, expectedPools);
     assert.equal(container.querySelector('[data-return-window="1h"]')?.getAttribute("aria-pressed"), "true");
-    assert.match(container.textContent!, stage === "firstSwap" ? /Includes earlier candles/ : /Last candle · 3h ago/);
+    assert.match(plot.getAttribute("aria-label")!, /Includes earlier candles/, "a screen reader still hears what the range holds");
+    assert.doesNotMatch(container.textContent!, /earlier candles|Last candle/);
     assert.doesNotMatch(container.textContent!, /Quiet in this range|Show all trades/);
     await act(async () => plot.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
     await waitFor(() => container.querySelector("[data-kline-readout]"), "inspect old volume");
-    assert.doesNotMatch(container.textContent!, /Last candle/);
   });
 }
 

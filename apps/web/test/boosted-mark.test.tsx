@@ -254,7 +254,7 @@ test("the Boosted mark stands on the picture: no words under it, the picture sti
   for (const page of [phone, desktop, tablet]) await page.route("**/*", route => route.abort());
   const cases: readonly (readonly [string, Page, readonly number[], (places: Places, on: boolean) => ReactNode, finger?: number])[] = [
     ["phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, false), 44],
-    ["Focus phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, true), 36],
+    ["Focus phone rows", phone, [320, 390], (places, on) => phoneRows(places, on, true), 44],
     ["phone cards", phone, [320, 390], phoneCards],
     ["phone strip", phone, [320, 390], strip],
     ["strip", desktop, [768, 1440], strip],

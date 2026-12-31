@@ -160,6 +160,7 @@ test("without a record the card says so and never reads $0.00; what is owed stil
   assert.match(failed, /Trading record unavailable\./);
   const quiet = { ...PROFILE_PNL, assets: [], totals: { total_usd: "0.00", realized_usd: "0.00", unrealized_usd: "0.00" } };
   assert.match(text(screen({ read: { ...NONE, pnl: { status: "ready", value: quiet } } })), /\$0\.00.*No trades yet/, "a wallet that never traded made nothing, which is a result");
+  assert.doesNotMatch(text(screen({ read: { ...NONE, pnl: { status: "ready", value: { ...quiet, totals: { ...quiet.totals, total_usd: "12.00" } } } } })), /No trades yet/, "a result came from trades");
 });
 
 test("the record reads the total first, then its parts, then the coins that made it; a sync keeps the known total", () => {
@@ -224,11 +225,10 @@ test("your page and anyone else's are one layout: yours adds Edit, the menu and 
   }
 });
 
-test("a thesis stands under the name; only its owner is asked for one", () => {
+test("a thesis stands under the name; nobody is asked for one", () => {
   const written = { ...KAI, bio: "Sui gaming <first>" };
   for (const own of [true, false]) assert.match(screen({ own }, written), /Sui gaming &lt;first&gt;/);
-  assert.match(text(screen({ own: true })), /Add a bio/);
-  assert.doesNotMatch(text(screen({ own: false })), /Add a bio/);
+  for (const own of [true, false]) assert.doesNotMatch(text(screen({ own })), /Add a bio/);
 });
 
 test("the claim row shows only when something is owed and amounts are shown", () => {

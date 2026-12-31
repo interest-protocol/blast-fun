@@ -94,8 +94,8 @@ for (const [name, path, measure, ready] of PAGES) {
 
 // On an ultrawide screen the header and the page stop at Home's measure; the dock once ran on to the window's edges.
 test("desktop: the dock keeps the header's edges on every wide screen", async (t) => {
-  const { page } = await openHome(t, { frame: "desktop", path: "/claims", reducedMotion: true });
-  await page.waitForLoadState("load");
+  const { page } = await openHome(t, { frame: "desktop", path: "/claims", signedIn: true, reducedMotion: true });
+  await page.locator("[data-shell-dock]").waitFor();
   for (const width of [1194, 1728, 2560, 3440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(250);

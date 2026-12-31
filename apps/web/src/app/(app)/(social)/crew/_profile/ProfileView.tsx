@@ -12,7 +12,6 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialProfileEdit } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
-import type { ProfileEditField } from "#web/components/social/profile/edit-profile.ts";
 import { EditProfileSheet, type ProfilePreview } from "#web/components/social/profile/EditProfileSheet.tsx";
 import { ProfileScreen, type ProfileScreenProfile } from "./ProfileScreen.tsx";
 import { shareProfile } from "#web/components/social/profile/share-profile.tsx";
@@ -81,7 +80,6 @@ export function ProfileView({
   useRecordVisit(pending || own ? null : { kind: "profile", key: profile.callsign });
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [editField, setEditField] = useState<ProfileEditField>("name");
   const xHandle = account.account?.x_handle ?? null;
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own, xHandle);
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
@@ -99,10 +97,7 @@ export function ProfileView({
   return <>
     {previewing ? <VisitorPreview {...screen} exit={() => setPreviewing(false)} profile={confirmed} /> : <OwnerProfile
       {...screen}
-      onEdit={(field = "name") => {
-        setEditField(field);
-        setEditing(true);
-      }}
+      onEdit={() => setEditing(true)}
       onPreview={() => setPreviewing(true)}
       profile={shown}
       trading={trading}
@@ -113,7 +108,6 @@ export function ProfileView({
       avatarUrl={shown.avatar_url}
       coverUrl={shown.cover_url}
       callsign={profile.callsign}
-      field={editField}
       onClose={() => setEditing(false)}
       onPreview={setPreview}
       onReopen={() => {

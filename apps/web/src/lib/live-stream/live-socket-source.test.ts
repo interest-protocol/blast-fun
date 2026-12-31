@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { browserConnectivity } from "./connectivity.ts";
 import {
   LIVE_BACKOFF_MS,
   LIVE_OFF_MS,
@@ -12,6 +13,9 @@ import {
   type LiveGrant,
   type LiveSocketLike,
 } from "./live-socket-source.ts";
+
+const network = { onLine: true };
+Object.defineProperty(globalThis, "window", { value: Object.assign(new EventTarget(), { navigator: network }), configurable: true });
 
 const PATH = "/api/launchpad/market/stream?activity=true&pool=p";
 const GRANT: LiveGrant = { url: "wss://live.blast.test/v1/socket", ticket: "t" };
@@ -483,3 +487,20 @@ for (const [status, delay] of [[204, LIVE_OFF_MS], [429, 120_000]] as const) {
     assert.equal(tab.sockets.length, 1);
   });
 }
+
+test("a ticket nothing answers takes back that a wrongly offline browser is online, and an answer proves it", async (t) => {
+  network.onLine = false;
+  t.after(() => { network.onLine = true; });
+  const heard: boolean[] = [];
+  t.after(browserConnectivity.subscribe(() => heard.push(browserConnectivity.online())));
+  const answers = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  await assert.rejects(fetchLiveTicket());
+  assert.deepEqual(heard, [true], "any answer");
+  answers.mock.mockImplementation(async () => { throw new TypeError("Failed to fetch"); });
+  await assert.rejects(fetchLiveTicket());
+  assert.deepEqual(heard, [true, false], "no way through");
+  browserConnectivity.asking()(true);
+  answers.mock.mockImplementation((_path, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))));
+  await assert.rejects(fetchLiveTicket(5), { name: "TimeoutError" });
+  assert.deepEqual(heard, [true, false, true, false], "nor within the time it has");
+});

@@ -25,6 +25,7 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { setAccountSwitchVerifying } = await import("../account-selection.ts");
+const { sentTrades } = await import("./sent-trades.ts");
 const { useTradeHost } = await import("./TradeHost");
 const { walletIdentityQuery, walletIdentityScope } = await import("../queries");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -96,7 +97,7 @@ test("the shell looks for a trade that is still on its way after its panel is do
   t.mock.method(GrpcCoreClient.prototype, "getTransaction", async () => {
     looks += 1;
     if (!settled) throw new TypeError("Failed to fetch");
-    return { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
+    return { $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
   });
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const asked = String(url instanceof Request ? url.url : url);
@@ -112,14 +113,16 @@ test("the shell looks for a trade that is still on its way after its panel is do
   t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   const render = (callsign: string) => act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><SocialViewerProvider signedIn callsign={callsign}><Host /></SocialViewerProvider></AppRouterContext>)));
   await render("kai");
-  const sent = await kit!.send({ quote, trackPending: true, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
+  const sent = await kit!.send({ quote, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
   assert.equal(sent.status, "pending");
   await waitFor(() => looks > 0, "the shell asks the chain by itself", 6_000);
   assert.equal(moved, 1);
   await render("mia");
   settled = true;
-  assert.equal(sent.status === "pending" && await sent.recheck!(), "confirmed");
+  await new Promise((resolve) => setTimeout(resolve, 4_500));
   assert.equal(moved, 1);
+  assert.deepEqual(sentTrades(fixtureWallet("wallet").address!).map((trade) => trade.digest), [digest], "it stays open for the day its trader is back");
+  window.localStorage.clear();
 });
 
 const OTHER_WALLET = normalizeSuiAddress("0xb0b");

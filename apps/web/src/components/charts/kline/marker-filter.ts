@@ -16,7 +16,7 @@ type Sized = Readonly<{ usd: number | null; side: "buy" | "sell"; dev?: boolean;
 /**
  * Whether a trade clears the size filter. A dev sell always shows, whatever its size, and so do the viewer's own
  * trades. A trade whose dollar size is unknown (no rate yet, or a source without one) is drawn: the filter hides
- * only what it can show is small, so the note never counts a trade "under $10" that nobody measured.
+ * only what it can show is small, so the note never counts a trade "under $100" that nobody measured.
  */
 export function clearsMinimum({ usd, side, dev, own }: Sized, min: MinTradeSize): boolean {
   if (min === 0 || own || (dev && side === "sell") || usd === null) return true;

@@ -643,6 +643,13 @@ test("withdraw: the sender's USDC, SUI or sale coin to any address is allowed fo
   assert.deepEqual(evaluateWithdrawPolicy({ kind: await kindOf(withdrawal(QUOTE, SENDER)), sender: SENDER }), { allowed: true });
 });
 
+test("withdraw: an address of Sui itself is nobody's wallet and is refused", async () => {
+  for (const digits of ["0", "2", "dee9"]) {
+    const kind = await kindOf(withdrawal(QUOTE, `0x${digits.padStart(64, "0")}`));
+    assertRefused(evaluateWithdrawPolicy({ kind, sender: SENDER }), /an address of Sui itself/);
+  }
+});
+
 test("no presale call passes the withdraw policy", async () => {
   const commit = sdkCommit("open");
   const coin = commit.add(coinWithBalance({ type: QUOTE, balance: 5n, useGasCoin: false }));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -22,7 +22,7 @@ const bar = (timestamp: number, open: number, high: number, low: number, close: 
 test("a coin's bars are priced per whole token, in USD when the quote rate is known, and the migration bucket is one bar", () => {
   // SUI at 3.12 USDC is 0.00312 quote atoms per SUI atom (9 vs 6 decimals).
   const sui = klineBars([series("venue", [[T0, "0.003", "0.0033", "0.0029", "0.00312", 5_000_000n]])], 9, 6, "1");
-  assert.deepEqual(sui, [bar(T0, 3, 3.3, 2.9, 3.12, 5)]);
+  assert.deepEqual(sui, [{ ...bar(T0, 3, 3.3, 2.9, 3.12, 5), turnover: 5 }]);
   const joined = klineBars([
     series("curve", [[T0, "1", "2", "1", "2", 1_000_000_000n]]),
     series("venue", [[T0, "2", "4", "0.5", "3", 2_000_000_000n], [T0 + MINUTE, "3", "3", "3", "3", 0n]]),
@@ -90,6 +90,13 @@ test("a trade extends its open bar or opens the next one at the previous close",
   assert.deepEqual(foldTrade(bars, "1m", { timestampMs: T0 + MINUTE + 1, price: 1.5, volume: 3 }), bar(T0 + MINUTE, 2, 2, 1.5, 1.5, 3));
   assert.deepEqual(foldTrade(bars, "1s", { timestampMs: T0 + 1_500, price: 3, volume: 1 }), bar(T0 + 1_000, 2, 3, 2, 3, 1));
   assert.equal(foldTrade(bars, "1m", { timestampMs: T0 - 1, price: 9, volume: 1 }), null, "history already holds it");
+  const counted = [{ ...bars[0]!, bought: 6 }];
+  assert.equal(foldTrade(counted, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4, bought: 1.6 })?.bought, 7.6);
+  assert.equal(foldTrade(counted, "1m", { timestampMs: T0 + 30_000, price: 2.5, volume: 4 })?.bought, undefined, "one trade that does not say leaves it unknown");
+  const [last] = counted;
+  assert.equal(barChanges([last!], [{ ...last!, bought: 5 }]).kind === "update" && (barChanges([last!], [{ ...last!, bought: 5 }]) as { bars: readonly unknown[] }).bars.length, 1, "a corrected count reaches the plot");
+  const older = (bought: number) => [{ ...bars[0]!, bought }, bar(T0 + MINUTE, 2, 2, 2, 2, 1)];
+  assert.equal(barChanges(older(.1 + .2), older(.3)).kind, "update", "a sum's last digits reload no chart");
   assert.equal(foldTrade(bars, "1m", { timestampMs: T0 + 1, price: 0, volume: 1 }), null);
 });
 
@@ -189,7 +196,7 @@ test("the price axis reaches the price now when the candles in view closed elsew
 
 test("price padding keeps its grid without negative market caps", () => {
   const ticks = ["-8000", 0, 8000, 16000].map(value => ({ value, text: String(value) }));
-  assert.deepEqual(blankTicks(ticks, [2]).map(tick => tick.text), ["", "0", "", "16000"]);
+  assert.deepEqual(shownTicks(ticks, [2]).map(tick => tick.text), ["0", "16000"], "no number, no line");
 });
 
 test("an overview keeps trader markers clear of duplicate high and low labels", () => {
@@ -201,11 +208,19 @@ test("an overview keeps trader markers clear of duplicate high and low labels", 
   assert.deepEqual(priceMarks(bars, null, y, 400, false), { high: true, low: true }, "inspection restores labels");
 });
 
+test("the readout's market caps have the axis's decimals, also on a candle of one price", () => {
+  const axis = capTickLabels([1_229.6, 1_229.8, 1_230]);
+  assert.deepEqual(axis, ["1.2296K", "1.2298K", "1.23K"]);
+  assert.equal(capDecimals(axis), 4);
+  assert.deepEqual(capLabels([1_229.8, 1_229.8, 1_229.8, 1_229.8], capDecimals(axis)), ["1.2298K", "1.2298K", "1.2298K", "1.2298K"]);
+  assert.equal(capDecimals(capTickLabels([84_000, 85_000])), 0);
+});
+
 test("the current-price tag covers no axis label and no high or low mark", () => {
   const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
   const covered = ticksUnderTag(ticks, 25_210, 320);
   assert.deepEqual(covered, [1], "$25.21K covers the 25.2K beside it");
-  assert.deepEqual(blankTicks(ticks, covered).map((tick) => tick.text), ["25100", "", "25300", "25400"], "its grid line stays");
+  assert.deepEqual(shownTicks(ticks, covered).map((tick) => tick.text), ["25100", "25300", "25400"], "its grid line goes with it");
   assert.deepEqual(ticksUnderTag(ticks, null, 320), [], "no tag, every label");
   // A close far above the bars in view: the tag is drawn at 5% of a 320 px axis (16 px), over a label at 30 px.
   const edge = [{ coord: 300, value: 25_100, text: "25100" }, { coord: 30, value: 25_400, text: "25400" }];
@@ -303,3 +318,12 @@ test("graduation keeps the time axis legible on a phone", () => {
   assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });
 
+
+test("a crowded axis keeps every second number, and the same prices as it moves", () => {
+  const ticks = (from: number, gap: number) => Array.from({ length: 10 }, (_, index) => ({ coord: 400 - index * gap, value: String(from + index * 10), text: "" }));
+  const kept = (from: number, gap: number) => fewerTicks(ticks(from, gap)).map(({ value }) => Number(value));
+  assert.deepEqual(kept(960, 34), [960, 980, 1_000, 1_020, 1_040]);
+  assert.deepEqual(kept(970, 34), [980, 1_000, 1_020, 1_040, 1_060]);
+  assert.equal(kept(960, 60).length, 10, "a roomy axis keeps them all");
+  assert.equal(fewerTicks(ticks(960, 34).slice(0, 2)).length, 2, "two give the axis its scale");
+});

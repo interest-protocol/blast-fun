@@ -5,7 +5,7 @@
   min-inline-size: 0;
   gap: .5rem;
   padding: 1rem 1.5rem;
-  border-radius: var(--rd-f);
+  border-radius: var(--rd-l);
   font-variant-numeric: tabular-nums;
 }
 .head {

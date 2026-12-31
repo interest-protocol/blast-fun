@@ -13,7 +13,6 @@ import {
   CALLSIGN_ATTEMPT_WINDOW_MS,
   CLEANUP_GRACE_MS,
   MEMBER_SESSION_RETENTION_MS,
-  ORDER_RECORD_RETENTION_MS,
   type CleanupTable,
 } from "@blast/core/modules/mission-control/maintenance/contracts.ts";
 
@@ -72,7 +71,6 @@ const LAUNCHPAD_TELEMETRY_RETENTION_MS =
  *   policy's retention, the lifetime of the visitor cookie that links them; a
  *   commitment no report has decided goes after the same window
  *   (`LAUNCHPAD_OUTCOME_COMMITMENT_WINDOW_MINUTES`, never past the retention).
- * - Order records (modules/order-records) stay ORDER_RECORD_RETENTION_MS.
  *
  * Events, idempotency, operator audit, memberships, and every other table are
  * never touched.
@@ -181,12 +179,6 @@ export const CLEANUP_TARGETS: readonly CleanupTarget[] = [
         ),
       ),
     ],
-  },
-  {
-    module: "order-records",
-    table: "mission_control_order_records",
-    eligible: "recorded_at < $2",
-    parameters: (now) => [before(now, ORDER_RECORD_RETENTION_MS)],
   },
 ];
 

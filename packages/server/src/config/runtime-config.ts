@@ -9,6 +9,8 @@ import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.
 import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { boundedInteger } from "@blast/core/lib/config/bounded-integer.ts";
 import {
   PROMOTION_DEFAULT_HOURS,
@@ -31,6 +33,7 @@ import {
   type RatePolicyRegistryOptions,
 } from "@blast/core/lib/web-security/rate-limits.ts";
 import { assertPublishedProfile, parseProfile } from "@blast/core/modules/defillama/contracts.ts";
+import { replicaPoolSettingsFromEnvironment } from "@blast/core/modules/database/pool-settings.ts";
 import { reportingConnectionUrl } from "@blast/core/modules/database/topology.ts";
 import type { DefillamaSettings } from "@blast/core/modules/defillama/runtime.ts";
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
@@ -121,8 +124,12 @@ export type RuntimeConfig = Readonly<{
   tradeBatchConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
-  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
+  /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits Bridge from Sui on the verified relays of blast.fun and dev; its name predates production. */
   mayanBridgeOutDev: boolean;
+  /** `BLAST_APP_PERPS_READS=1`: the iPhone app may look at the perps markets. It trades none of them. */
+  appPerpsReads: boolean;
+  /** Listed coin types to place before quiet launches, in display order. */
+  appTrendingFirst: readonly string[];
   /** `BLAST_TRADE_FEE_BPS` + `BLAST_TRADE_FEE_RECEIVER`; null for no fee. */
   tradeFee: BlastTradeFee | null;
   /** Null while `PRESALE_SPONSOR_ADDRESS` is unset (sponsoring answers service_unavailable). */
@@ -178,7 +185,7 @@ export type RuntimeConfig = Readonly<{
   coinThesesPerCoinHour: number;
   /** Concurrent uncached App Home threshold builds in this API process. */
   homeFilteredBuilds: number;
-  /** `BLAST_HOME_BUILD_READS`, else 4 (1–50): replica reads the app Home's builds send at once in this API process. Keep it below `DATABASE_REPLICA_POOL_MAX`. */
+  /** `BLAST_HOME_BUILD_READS`, else 4 (1–50): replica reads the app Home's builds send at once in this API process, always at least one fewer than `DATABASE_REPLICA_POOL_MAX` (unless that is 1): the other reads keep a connection. */
   homeBuildReads: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
@@ -285,6 +292,13 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
+    appPerpsReads: environment.BLAST_APP_PERPS_READS === "1",
+    appTrendingFirst: parsed("BLAST_APP_TRENDING_FIRST must list distinct canonical coin types.", () => {
+      const value = environment.BLAST_APP_TRENDING_FIRST?.trim();
+      if (!value) return [SUI_COIN_TYPE];
+      return z.array(z.string().trim().regex(COIN_TYPE)).max(100)
+        .refine((types) => new Set(types).size === types.length).parse(value.split(","));
+    }),
     tradeFee,
     sponsor: sponsorConfigFromEnvironment(environment, tradeFee),
     gasPool: gasPoolSettings(environment),
@@ -315,7 +329,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     walletMapLimit: boundedInteger(environment, "BLAST_WALLET_MAP_LIMIT", 12, 1, 50),
     routedTradeLimit: boundedInteger(environment, "BLAST_ROUTED_TRADE_LIMIT", 2, 1, 8),
     homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
-    homeBuildReads: concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50),
+    homeBuildReads: Math.min(concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50), Math.max(1, replicaPoolSettingsFromEnvironment(environment).max - 1)),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
     homeTradersInfraRank: switchFromEnvironment(environment, "BLAST_HOME_TRADERS_INFRA_RANK", false),
     coinThesesPerCoinHour: boundedInteger(environment, "BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR", 60, 1, 10_000),

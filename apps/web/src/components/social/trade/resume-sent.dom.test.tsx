@@ -25,11 +25,11 @@ test("trades sent before a reload say how they ended, each on its own coin, and 
   await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
   t.after(async () => act(async () => root.unmount()));
   const wallet = normalizeSuiAddress("0xf1");
-  const place = { launchId: normalizeSuiAddress("0x1a"), address: wallet };
+  const place = { coin: normalizeSuiAddress("0x1a"), address: wallet };
   const [landed, stopped] = ["A".repeat(43), "B".repeat(43)];
   const coin = (side: "buy" | "sell", symbol: string) => ({ side, coin: fixtureCoinType(symbol), symbol, amount: side === "buy" ? "1 SUI" : "25%" });
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
-    { digest: landed, sentAt: Date.now(), coins: [{ ...coin("buy", "MOON"), launchId: place.launchId }, coin("sell", "NOVA")], objects: [] },
+    { digest: landed, sentAt: Date.now(), coins: [{ ...coin("buy", "MOON"), launchId: place.coin }, coin("sell", "NOVA")], objects: [] },
     { digest: stopped, sentAt: Date.now(), coins: [coin("buy", "KITE")], objects: [] },
   ]));
   // The coin's page looks for it too, and may be the first to know.
@@ -53,14 +53,15 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
   t.after(async () => act(async () => root.unmount()));
   const wallet = normalizeSuiAddress("0xf2");
-  const place = { launchId: normalizeSuiAddress("0x1b"), address: wallet };
+  const place = { coin: normalizeSuiAddress("0x1b"), address: wallet };
   const [digest, sentAt] = ["D".repeat(43), Date.now() - 16 * 60_000];
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
-    { digest, sentAt, sponsored: true, coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.launchId }], objects: [] },
+    { digest, sentAt, sponsored: true, lastEpoch: "7", coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.coin }], objects: [] },
   ]));
-  keepOpenTrade(place, { digest, side: "buy", sponsored: true, tapped: true }, sentAt);
+  keepOpenTrade(place, { digest, side: "buy", sponsored: true, lastEpoch: "7", tapped: true }, sentAt);
   const world = batchWorld(wallet);
   world.outcome = () => null;
+  world.epoch = 8;
   void resumeSentTrades({ batch: async () => world.deps });
   await waitFor(() => /LOST: Couldn’t check the trade\. See your activity before trying again\./.test(words()) && !/Buying LOST/.test(words()), "the coin's end");
   assert.doesNotMatch(words(), /LOST not bought|Bought LOST/);
@@ -88,7 +89,7 @@ test("the coins of a Sell all have one message after a reload, however many they
   const wallet = normalizeSuiAddress("0xf3");
   const [landed, stopped, lost] = ["E", "F", "G"].map((letter) => letter.repeat(43)) as [string, string, string];
   const sale = (digest: string, sentAt: number, symbols: readonly string[]) => ({
-    digest, sentAt, sponsored: true, sellAll: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
+    digest, sentAt, sponsored: true, lastEpoch: "7", sellAll: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
   });
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
     sale(landed, Date.now(), ["ONE", "TWO", "THREE"]), sale(stopped, Date.now(), ["FOUR", "FIVE"]), sale(lost, Date.now() - 16 * 60_000, ["SIX", "SEVEN", "EIGHT", "NINE"]),
@@ -96,6 +97,7 @@ test("the coins of a Sell all have one message after a reload, however many they
   const world = batchWorld(wallet);
   const known = new Map([[landed, RAN_WELL], [stopped, stoppedAt(0)]]);
   world.outcome = (digest) => known.get(digest) ?? null;
+  world.epoch = 8;
   await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
   await waitFor(() => /Sold 3 coins/.test(words()) && /The sale failed on Sui\. You still have your coins/.test(words()) && /4 coins: Couldn’t check the trade/.test(words()), "how each sale ended");
   assert.doesNotMatch(words(), /ONE|FOUR|SIX/, "no coin has a message of its own");

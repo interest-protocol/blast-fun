@@ -18,7 +18,7 @@
 
 .view {
   min-height: 32px;
-  padding: 0 6px;
+  padding: 0 0.5rem;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 6px 6px 0 0;
@@ -94,7 +94,7 @@
     "identity identity identity"
     "fact fact fact";
   grid-template-columns: 32px minmax(0, 1fr) auto;
-  column-gap: 10px;
+  column-gap: 0.5rem;
   padding: 8px 8px 8px 12px;
   border-radius: 8px;
   color: var(--lp-ink);
@@ -140,7 +140,7 @@
   overflow: hidden;
   color: var(--lp-muted);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 1.25rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -154,7 +154,7 @@
 .lifecycle {
   grid-area: lifecycle;
   align-self: start;
-  padding: 0 6px;
+  padding: 0 0.5rem;
   border-radius: 6px;
   background: var(--lp-badge);
   font-size: 12px;
@@ -190,7 +190,7 @@
   justify-self: start;
   min-height: 36px;
   margin-top: 8px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--lp-line);
   border-radius: 8px;
   background: var(--lp-surface);

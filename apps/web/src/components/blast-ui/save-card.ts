@@ -12,7 +12,7 @@ export async function cardCanvas(node: SVGSVGElement): Promise<HTMLCanvasElement
   return canvas;
 }
 
-function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
+export function canvasFile(canvas: HTMLCanvasElement, name: string): Promise<File> {
   return new Promise<File>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(new File([b], name, { type: "image/png" })) : reject(Error("PNG unavailable")))),
   );

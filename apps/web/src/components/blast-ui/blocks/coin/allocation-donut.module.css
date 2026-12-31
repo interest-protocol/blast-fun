@@ -39,7 +39,7 @@
 }
 .legend:not(:has(button)) { --legend-row: 1.75rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .ring .share { transition: stroke-dasharray 240ms var(--ease-std), stroke-dashoffset 240ms var(--ease-std); }
+  .ring .share { transition: stroke-dasharray var(--t2) var(--ease-std), stroke-dashoffset var(--t2) var(--ease-std); }
 }
 /* Fields need the width: the ring stands over them. */
 @container (max-width: 40rem) {

@@ -6,6 +6,7 @@ import { paymentAmounts, paymentNumber, requiredBalance } from "#web/components/
 import { LaunchUnit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { legTitle, routedLegText } from "./launch-pay-plan";
 import type { LaunchPayment } from "./launch-payment";
@@ -58,8 +59,10 @@ export function launchFinePrint(state: LaunchState, payment: LaunchPayment, amou
   ];
 }
 
-function available({ costs, available: held, other }: LaunchPayment, amountsHidden: boolean) {
+function available({ costs, available: held, other, loading, failed }: LaunchPayment, amountsHidden: boolean) {
   if (amountsHidden) return "Hidden";
+  // A dash says there is no figure. While the wallet is read the figure keeps its place, so nothing beside it moves.
+  if (loading && !failed && (held === null || (costs?.separate && other === null))) return <SkeletonText>000.0 <LaunchUnit symbol="SUI" /></SkeletonText>;
   const { number, buyAmount } = paymentAmounts(costs);
   return <>{number(held, 9, "SUI", true)}{costs?.separate && <> + {buyAmount(other, true)}</>}</>;
 }

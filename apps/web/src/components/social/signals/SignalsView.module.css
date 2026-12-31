@@ -10,20 +10,19 @@
 .kinds { flex: none; }
 .people { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; min-block-size: 2.75rem; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .people::-webkit-scrollbar { display: none; }
-[data-blast-ui] .people > .personPick { block-size: 2.5rem; padding-inline: .5rem .875rem; border-radius: var(--rd-f); font-size: .875rem; }
-.pendingPerson { flex: none; display: inline-flex; align-items: center; gap: .5rem; block-size: 2.5rem; padding-inline: .5rem .875rem; font-size: .875rem; line-height: 1.25rem; }
+[data-blast-ui] .people > .personPick { block-size: 2.5rem; padding-inline: .5rem 1rem; border-radius: var(--rd-f); font-size: .875rem; }
+.pendingPerson { flex: none; display: inline-flex; align-items: center; gap: .5rem; block-size: 2.5rem; padding-inline: .5rem 1rem; font-size: .875rem; line-height: 1.25rem; }
 .pendingPerson > :first-child { inline-size: 1.5rem; block-size: 1.5rem; }
 
-.board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1rem; }
+.board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1rem; }
 /* Do now with nothing beside it takes the whole line, and so does a last group with nothing beside it. */
 .board > :last-child:nth-child(odd), .board > [data-group="do"]:not(:has(+ [data-group="you"])) { grid-column: 1 / -1; }
 .board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ [data-group]:last-child { grid-column: auto; }
 .board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ [data-group]:last-child:nth-child(even) { grid-column: 1 / -1; }
-.opened { margin-block-end: 1.75rem; }
+.opened { margin-block-end: 1.5rem; }
 
 .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2rem; margin-block-end: .5rem; }
 .heading h2 { margin: 0; display: flex; align-items: baseline; gap: .5rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 650; letter-spacing: -.01em; }
-.fresh { font-size: .8125rem; line-height: 1.25rem; font-weight: 600; letter-spacing: 0; color: var(--pink-text); }
 .sum { font-size: .875rem; line-height: 1.25rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sum > b, .all > b { color: var(--ink); font-weight: 700; }
 [data-blast-ui] .all.all { margin-inline-end: -.5rem; padding-inline: .5rem; gap: .25rem; font-size: .875rem; color: var(--ink-2); }
@@ -34,7 +33,7 @@
 .older > p { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 
 [data-blast-ui] .do.do { inline-size: 4.5rem; padding-inline: 0; gap: .25rem; }
-[data-blast-ui] .bolt.bolt { color: var(--pink-ink); }
+[data-blast-ui] .bolt.bolt { color: var(--ink-2); }
 .bolt[data-short] { opacity: .6; }
 .invites { display: grid; place-items: center; border-radius: var(--rd-m); background: var(--board-tint-8); color: var(--ink-2); }
 .invites > svg { inline-size: 1.25rem; block-size: 1.25rem; }
@@ -49,15 +48,15 @@
   .narrow > :last-child { flex: none; }
 }
 
-[data-blast-ui] .week.week { display: flex; align-items: center; gap: .75rem 1rem; margin-block-end: 1.75rem; padding: 1rem; border-radius: var(--rd-l); }
+[data-blast-ui] .week.week { display: flex; align-items: center; gap: .75rem 1rem; margin-block-end: 1.5rem; padding: 1rem; border-radius: var(--rd-l); }
 .who { flex: 1; min-inline-size: 0; }
-.who > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.25rem; line-height: 1.625rem; font-weight: 700; }
+.who > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; }
 .who > span, .week dt { font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 .week dl { display: flex; gap: 2rem; margin: 0 1rem 0 0; }
 .week dd { margin: 0; font-size: 1.125rem; line-height: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
-  .filters { flex-direction: column-reverse; align-items: stretch; gap: .75rem; margin-block-end: 1.25rem; }
+  .filters { flex-direction: column-reverse; align-items: stretch; gap: .75rem; margin-block-end: 1rem; }
   /* The faces scroll to the edges of the screen. */
   .people { margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter); }
   [data-blast-ui] .people > .personPick, .pendingPerson { block-size: 2.75rem; }

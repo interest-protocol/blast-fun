@@ -8,6 +8,13 @@ import type { RedisCommands } from "./redis.ts";
 /** A command-level fixture: signed envelopes are made by the production writer. */
 function fixture() {
   const values = new Map<string, string>();
+  /** Both store scripts' rule: an answer that expires first never replaces one that expires later. */
+  const setNewer = (key: string, value: string, expiresAt: number) => {
+    const held = values.get(key);
+    if (held !== undefined && (JSON.parse(held) as { expiresAt: number }).expiresAt >= expiresAt) return 0;
+    values.set(key, value);
+    return 1;
+  };
   let gets = 0;
   let contention = 0;
   const redis: RedisCommands = { execute: async (args) => {
@@ -19,10 +26,11 @@ function fixture() {
     }
     if (args[0] === "EVALSHA" && args[2] === "2") {
       if (values.get(args[3]) !== args[5]) return 0;
-      values.set(args[4], args[6]);
+      setNewer(args[4], args[6], Number(args[8]));
       values.delete(args[3]);
       return 1;
     }
+    if (args[0] === "EVALSHA" && args.length === 7) return setNewer(args[3], args[4], Number(args[6]));
     if (args[0] === "EVALSHA" && args[2] === "1") {
       if (values.get(args[3]) === args[4]) values.delete(args[3]);
       return 1;
@@ -255,4 +263,31 @@ test("an answer expires ttl after it was stored, or after its read began only wh
     await other("list", async () => { loads++; return "again"; }, 1_000);
     assert.equal(loads, expireFromReadStart ? 1 : 0, "a slow short-TTL read stays shared unless the cache opts in");
   }
+});
+
+test("a peek finds what another process stored, and never loads or takes the writer's lease", async () => {
+  const { read, redis, values, contention } = fixture();
+  const other = createPublicReadCache(redis, "test", "s".repeat(32));
+  assert.equal(await other.peek("list"), null);
+  assert.equal(values.size, 0);
+  await read("list", async () => "stored", 1_000);
+  assert.deepEqual([await other.peek("list"), contention()], ["stored", 0]);
+  const away = createPublicReadCache({ execute: async () => { throw new Error("away"); } }, "test", "s".repeat(32));
+  assert.equal(await away.peek("list"), null);
+});
+
+test("an answer its caller read anyway is there for the next reader until ttl after that read, and never fails its caller", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
+  const { redis, read, gets } = fixture();
+  await read.put("list", { rows: [1] }, 10_000, 94_000);
+  assert.equal(gets(), 0, "it takes no lease and reads nothing first");
+  const other = createPublicReadCache(redis, "test", "s".repeat(32));
+  assert.deepEqual(await other("list", async () => assert.fail("The stored answer must be reused"), 10_000), { rows: [1] });
+  t.mock.timers.tick(4_000);
+  assert.equal(await createPublicReadCache(redis, "test", "s".repeat(32)).peek("list"), null, "ten seconds after its read it is gone");
+
+  await read.put("late", "old", 10_000, 90_000);
+  assert.equal(await other.peek("late"), null, "an answer already that old is not stored");
+  await createPublicReadCache({ execute: async () => { throw new Error("Redis down"); } }, "test", "s".repeat(32)).put("list", 1, 10_000, Date.now());
+  await assert.rejects(read.put("list", 1, 10_001, Date.now()), /TTL must be at most/);
 });

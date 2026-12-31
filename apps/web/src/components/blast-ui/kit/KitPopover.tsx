@@ -8,7 +8,7 @@ import { useId, useRef, useState, type ComponentProps, type HTMLAttributes, type
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
-import { CloseIcon } from "../Icons.tsx";
+import { CheckIcon, CloseIcon } from "../Icons.tsx";
 import { pressMenuOnce } from "../menu-keys.ts";
 import { PopoverSurface } from "../Popover.tsx";
 import styles from "./KitPopover.module.css";
@@ -95,7 +95,7 @@ export function KitPopoverNote({ children, label, side = "top", align = "end" }:
 }
 
 /** Tall panels that can flip or slide at the viewport edge. Keep scrolling inside the body. */
-export function KitPopoverPanel({ title, end, children, beside = false, sideOffset = 8, className }: Readonly<{ sideOffset?: number; className?: string; beside?: boolean; title: string; end?: ReactNode; children: ReactNode }>) {
+export function KitPopoverPanel({ title, end, children, beside = false, sideOffset = 8, anchor, className }: Readonly<{ anchor?: ComponentProps<typeof Popover.Positioner>["anchor"]; sideOffset?: number; className?: string; beside?: boolean; title: string; end?: ReactNode; children: ReactNode }>) {
   const panel = useRef<HTMLDivElement>(null);
   const heading = useId();
   return (
@@ -103,7 +103,7 @@ export function KitPopoverPanel({ title, end, children, beside = false, sideOffs
       positioner={{
         side: beside ? "right" : "bottom", align: beside ? "start" : "end",
         collisionAvoidance: beside ? { side: "flip", align: "shift", fallbackAxisSide: "none" } : undefined,
-        sideOffset, collisionPadding: 12, className: styles.panelLayer,
+        anchor, sideOffset, collisionPadding: 12, className: styles.panelLayer,
       }}
       popup={{ className: clsx(styles.panel, className), ref: panel, initialFocus: panel }}
     >
@@ -221,6 +221,20 @@ export function KitMenuItem({ onClick, disabled, "aria-keyshortcuts": shortcut, 
     <Menu.Item aria-keyshortcuts={shortcut} aria-label={label} aria-haspopup={popup} className={clsx("mm-i", row.className)} disabled={disabled} nativeButton onClick={onClick} render={<button type="button" />}>
       <RowContent {...row} />
     </Menu.Item>
+  );
+}
+
+/** Rows of which one is chosen (`KitMenuRadioItem`), named by the menu around them. */
+export function KitMenuRadioGroup<Value extends string>({ value, onValueChange, children }: Readonly<{ value: Value; onValueChange: (value: Value) => void; children: ReactNode }>) {
+  return <Menu.RadioGroup value={value} onValueChange={onValueChange}>{children}</Menu.RadioGroup>;
+}
+
+/** One of a group's rows: a check at its end while it is the chosen one. Closes the menu on click. */
+export function KitMenuRadioItem({ value, icon, children }: Readonly<{ value: string; icon?: ReactNode; children: ReactNode }>) {
+  return (
+    <Menu.RadioItem className="mm-i" closeOnClick nativeButton render={<button type="button" />} value={value}>
+      <RowContent end={<Menu.RadioItemIndicator><CheckIcon size={14} /></Menu.RadioItemIndicator>} icon={icon}>{children}</RowContent>
+    </Menu.RadioItem>
   );
 }
 

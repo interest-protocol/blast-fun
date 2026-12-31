@@ -33,6 +33,7 @@ import type {
   PresaleCommitment,
   PresaleOutcomeRecord,
 } from "./store.ts";
+import { runAsOwnWork, trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { createPresaleOutcomeRecorder } from "./recorder.ts";
 import { createPresaleOutcomeRoutes, parsePresaleOutcomeRequest } from "./routes.ts";
 import { createPresaleVisitorRouteHandler } from "./visitor.ts";
@@ -122,6 +123,29 @@ test("the verifier never waits on the node: unconfigured, wrong chain, down and 
     { status: "unavailable", reason: "node-unavailable" },
   );
   assert.ok(performance.now() - started < 1_000);
+});
+
+// Astra, 2026-12-31: a node answered with another buyer's transaction, and that wallet was recorded under this digest.
+test("a node's answer about another transaction says nothing about this one, whether it went through or failed", async () => {
+  const node = createPresaleOutcomeFixtureNode();
+  const verify = createPresaleOutcomeVerifier(async () => node.source);
+  for (const other of [digests.secondCommit, digests.failed]) {
+    node.transactions.set(digests.commit, node.transactions.get(other)!);
+    assert.deepEqual(await verify({ presaleId, txDigest: digests.commit }), { status: "unavailable", reason: "node-unavailable" });
+  }
+});
+
+test("a read nobody waits for any more is stopped, so a node that never answers gives its place back", async () => {
+  const node = createPresaleOutcomeFixtureNode({ reads: "hang" });
+  // As outside a request.
+  const trackWork = () => { throw new Error("no request"); };
+  const verify = createPresaleOutcomeVerifier(async () => node.source, { trackWork, maxConcurrent: 1 });
+  const report = { presaleId, txDigest: digests.commit };
+  for (let turn = 0; turn < 3; turn += 1) {
+    assert.deepEqual(await verify(report), { status: "unavailable", reason: "node-unavailable" });
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(node.chainReads(), 3, "each one was asked");
 });
 
 // --- Routes -----------------------------------------------------------------
@@ -763,6 +787,21 @@ test("AC-4: the recorder links a sponsored commit's Privy account to its outcome
       [digests.commit, senders.committer, null, null],
     ],
   );
+});
+
+test("regression: a buy recorded outside a request never takes one of the node's places for good, and its job records it", async () => {
+  const node = createPresaleOutcomeFixtureNode();
+  const store = new MemoryStore();
+  const verify = createPresaleOutcomeVerifier(async () => node.source, { trackWork: trackRequestWork, maxConcurrent: 2 });
+  const recorder = createPresaleOutcomeRecorder({
+    store, verify, embeddedWallet: (did) => trackRequestWork(Promise.resolve(did === DID_EMBEDDED ? senders.embedded : null)), pendingRetryDelaysMs: [0, 0, 0],
+  });
+  const buy = { presaleId, txDigest: digests.sponsored, privyDid: DID_EMBEDDED };
+  assert.deepEqual(await recorder.recordSponsoredCommit(buy), { status: "unavailable", reason: "node-unavailable" });
+  assert.deepEqual(await recorder.recordSponsoredCommit(buy), { status: "unavailable", reason: "node-unavailable" });
+  assert.deepEqual(await runAsOwnWork(() => recorder.recordSponsoredCommit(buy)), { status: "recorded" }, "its places came back");
+  assert.equal(store.outcomes.length, 1);
+  assert.equal(store.outcomes[0]!.privyDid, DID_EMBEDDED);
 });
 
 test("the sponsored recorder waits out a pending transaction within its retries, never throws, and counts a buy it could not record", async (t) => {

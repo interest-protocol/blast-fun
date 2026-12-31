@@ -9,6 +9,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { showTrade, type ShownTrade } from "#web/components/blast-feel/trade-show.ts";
 import { MOST_BUYS } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { pressedForOldPreset } from "#web/components/blast-ui/preset-press.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { quickBuyWaitText, showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
@@ -86,7 +87,7 @@ function shortPillError(buy: RowBuy) {
 
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
- * buys nothing and says so; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
+ * buys nothing and says so, and so does a press that began before its amount could be read; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
  * (the press explains and sends nothing). Otherwise the button goes busy in place, the coin itself or one toast says
  * what is being bought, and the press joins the wallet's next round (`trade-rounds.ts`), which goes on
  * whatever page comes next. The outcome is told in the same place, by a toast where the coin cannot, and
@@ -256,6 +257,10 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       case "buy":
         break;
     }
+    if (pressedForOldPreset()) {
+      showToast("Your Quick Buy just changed. Check it, then press again.", { tone: "neutral", id: "quick-buy-amount" });
+      return;
+    }
     if (!walletAddress) return;
     countBuying(lock, 1);
     const { pill } = buy;
@@ -264,7 +269,9 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     const shown: ShownTrade = { side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, ...(atoms === null ? {} : { pays: { coin: pill.coin, atoms } }), iconUrl: buy.action.coin.icon_url };
     const show = showTrade(shown);
     const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
-    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
+    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show,
+      openForm: () => { if (isCurrentViewer() && !run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href); },
+    };
     dispatch({ type: "start", key: coin.key });
     if (!kit?.signedIn) return onSettled(job, { kind: "fallback" });
     warmThesisTurn();

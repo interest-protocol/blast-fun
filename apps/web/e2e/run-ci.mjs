@@ -27,7 +27,7 @@ for (let tries = 0; tries < 60; tries++) {
   await new Promise((resolve) => setTimeout(resolve, 2_000));
 }
 const { PAGES } = await import("./pages/addresses.ts");
-for (const path of [...Object.values(PAGES), "/no-such-page"]) {
+for (const path of [...Object.values(PAGES), "/dev/ui/frame/bridge-live", "/no-such-page"]) {
   const started = performance.now();
   let status;
   // A rewritten address, such as a profile's, gives up on a slow first build: the second request finds it built.

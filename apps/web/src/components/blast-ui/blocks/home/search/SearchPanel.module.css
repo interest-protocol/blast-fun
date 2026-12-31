@@ -69,6 +69,7 @@
   .panel :global(.sr-r)[aria-selected="true"] { background: var(--board-tint-8); }
   .panel :global(.sr-m), .panel :global(.sr-v) { display: grid; min-width: 0; gap: .25rem; font-size: .9375rem; }
   .panel :global(.sr-v) { text-align: end; }
+  .panel :global(.sr-n), .panel :global(.sr-v) { color: var(--ink); font-weight: 600; }
   .panel :global(.sr-n), .panel :global(.sr-s) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .panel :global(.sr-s), .panel :global(.sr-ago) { color: var(--muted); font-size: .8125rem; }
 }

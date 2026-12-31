@@ -6,6 +6,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
+import { inStep } from "#web/components/social/trade/trade-turns.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -27,9 +28,8 @@ import {
   type Credential,
   type DcaOrder,
   type LimitOrder,
+  type OrderSteps,
 } from "./aftermath-orders.ts";
-import { inTime, STEP_MS } from "#web/components/social/trade/trade-turns.ts";
-import { recordOrder, type OrderTicketRecord } from "./order-record.ts";
 import { orderDiffers, spendDiffers, type OrderToPlace } from "./order-transaction.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
@@ -100,56 +100,50 @@ export async function ensureCredential(signer: LaunchpadSigner): Promise<Credent
   if (!signer.signPersonalMessage) throw new OrderSignError("This wallet cannot sign messages, which orders need.");
   const message = new TextEncoder().encode(TERMS_MESSAGE);
   const credential = { bytes: toBase64(message), signature: await signer.signPersonalMessage(message) };
-  await inTime(async () => {
-    if (!(await isRegistered(signer.address))) await register(signer.address, credential);
-  }, STEP_MS, () => new OrderSignError("Aftermath took too long to answer, so no order was sent. Try again."));
+  if (!(await isRegistered(signer.address))) await register(signer.address, credential);
   saveCredential(signer.address, credential);
   return credential;
 }
 
-/** Stops an order whose transaction differs in some part from the one asked for. */
+export type Placed = Readonly<{ digest: string; ok: boolean }>;
+
+/** Stops an order at the first part that is not what the trader asked for. */
 function asAskedFor(part: string | null): void {
   if (part === "network fee") throw new OrderSignError("Sui’s network fee is unusually high, so the order was not signed. Try again later.");
   if (part) throw new OrderSignError(`Aftermath’s order isn’t the one you asked for (${part}), so it was not signed.`);
 }
 
-/** The order's transaction as Aftermath builds it, once it is the order asked for and Sui has tried it. */
-async function buildOrder(client: ReturnType<typeof createMainnetClient>, order: OrderToPlace, signature: string): Promise<Uint8Array<ArrayBuffer>> {
+/** The order's transaction as Aftermath builds it, once it says what was asked and Sui has tried it and takes no more than that. */
+async function buildOrder(client: ReturnType<typeof createMainnetClient>, wallet: string, order: OrderToPlace, signature: string): Promise<Uint8Array<ArrayBuffer>> {
   const transaction = Transaction.fromKind(order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request));
   const differs = orderDiffers(transaction, order, signature);
   // The saved signature may be the damaged part: the next press asks the wallet for it again.
-  if (differs === "wallet") forgetCredential(order.request.walletAddress);
+  if (differs === "wallet") forgetCredential(wallet);
   asAskedFor(differs);
-  transaction.setSender(order.request.walletAddress);
-  const bytes = await transaction.build({ client });
-  const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } });
-  if (simulated.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain, so it was not signed.");
-  asAskedFor(spendDiffers(transaction, simulated.Transaction, order));
+  transaction.setSender(wallet);
+  const bytes = await inStep(() => transaction.build({ client }));
+  const tried = await inStep(() => client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true, effects: true } }));
+  if (tried.$kind !== "Transaction") throw new OrderSignError("The order would fail on chain, so it was not signed.");
+  asAskedFor(spendDiffers(transaction, tried.Transaction, order));
   return bytes;
 }
-
-export type Placed = Readonly<{ digest: string; ok: boolean }>;
 
 /**
  * Builds the order's transaction, has the wallet sign exactly it, and sends it. The wallet pays gas.
  * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
  * as the market moves while Aftermath builds the order.
  */
-export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, ticket: OrderTicketRecord, checkPrice: () => Promise<void>): Promise<Placed> {
+export async function placeOrder(signer: LaunchpadSigner, order: OrderToPlace, { checkPrice, beforeSend, sent }: OrderSteps): Promise<Placed> {
   const { signature } = await ensureCredential(signer);
   const client = createMainnetClient();
-  // The ticket is held until this ends, and a swap may already have paid for the order.
-  const bytes = await inTime(() => buildOrder(client, order, signature), STEP_MS, () => new OrderSignError("The order took too long to prepare, so it was not signed. Try again."));
+  const bytes = await buildOrder(client, signer.address, order, signature);
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
-  const lost = () => new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
-  const sending = inTime(() => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }), STEP_MS, lost).catch(() => {
-    throw lost();
+  await beforeSend();
+  const answer = await sent(bytes, () => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] })).catch(() => {
+    throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
   });
-  // The order is on its way: nothing here can hold it up.
-  recordOrder(bytes, order, ticket);
-  const answer = await sending;
   return answer.$kind === "Transaction"
     ? { digest: answer.Transaction.digest, ok: true }
     : { digest: answer.FailedTransaction.digest, ok: false };

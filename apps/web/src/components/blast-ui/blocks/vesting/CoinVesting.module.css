@@ -26,7 +26,7 @@ svg.bar, .stats > svg.bar.bar {
   .figures b { font-size: .875rem; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .strip .lock { transition: transform 160ms ease-out; }
+  .strip .lock { transition: transform var(--t1) ease-out; }
   .jump:hover .lock { transform: translateY(-.125rem) rotate(-7deg); }
 }
 .coverage { color: var(--ink-2); font-weight: 500; font-size: .8125rem; }

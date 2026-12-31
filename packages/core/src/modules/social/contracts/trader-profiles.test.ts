@@ -3,10 +3,14 @@ import test from "node:test";
 import { parseTradeTraderRequest, parseTraderProfilesRequest, tradeTraderPath, traderProfilesPath } from "./trader-profiles.ts";
 const trader = { address: `0x${"a".repeat(64)}`, timestampMs: 10 };
 const parse = (rows: unknown) => parseTraderProfilesRequest(new URL(`https://blast.fun/api?traders=${encodeURIComponent(JSON.stringify(rows))}`), 20);
+const people = (count: number) => Array.from({ length: count }, (_, index) => ({ address: `0x${index.toString(16).padStart(64, "0")}`, timestampMs: 10 }));
 test("trader lookups bound input and preserve separate trade times", () => {
   assert.deepEqual(parse([trader, trader, { ...trader, timestampMs: 11 }]), [trader, { ...trader, timestampMs: 11 }]);
-  for (const rows of [[], Array(5).fill(trader), [{ ...trader, address: "0x1" }], [{ ...trader, timestampMs: 21 }], [{ ...trader, timestampMs: 1.5 }], [{ ...trader, extra: true }]]) assert.equal(parse(rows), null);
+  for (const rows of [[], people(21), people(5).map((one, index) => ({ ...one, position: `150:0:0:${index}` })), [{ ...trader, address: "0x1" }], [{ ...trader, timestampMs: 21 }], [{ ...trader, timestampMs: 1.5 }], [{ ...trader, extra: true }]]) assert.equal(parse(rows), null);
   assert.deepEqual(parseTraderProfilesRequest(new URL(traderProfilesPath([trader]), "https://blast.fun"), 20), [trader]);
+  for (const count of [4, 20]) assert.deepEqual(parseTraderProfilesRequest(new URL(traderProfilesPath(people(count)), "https://blast.fun"), 20), people(count));
+  const sold = people(20).map((one, index) => index < 4 ? { ...one, position: `150:0:0:${index}` } : one);
+  assert.deepEqual(parse(sold), sold, "four sell results at most, as before");
   for (const query of ["", "?traders=oops", "?traders=[]&traders=[]", "?traders=[]&extra=1"]) assert.equal(parseTraderProfilesRequest(new URL(`https://blast.fun/${query}`), 20), null);
 });
 

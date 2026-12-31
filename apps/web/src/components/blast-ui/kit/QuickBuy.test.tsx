@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { QuickBuy } from "./QuickBuy.tsx";
-import { QuickBuyWalletPending } from "./quick-buy-wallet.ts";
+import { QuickBuyGuest, QuickBuyWalletPending } from "./quick-buy-wallet.ts";
 
 /**
  * While the signing wallet loads, only a ⚡ that signs shows the waiting look. A presale join opens
@@ -84,6 +84,37 @@ test("a desktop ⚡ describes its Shift line and never falls back to the browser
   assert.equal(plain!.hasAttribute("data-base-ui-tooltip-trigger"), true, "the drawer's ⚡ shows the styled tip");
   await act(async () => root.unmount());
   host.remove();
+});
+
+test("a buy on its way keeps the name it was sent with, whatever the preset is changed to", async () => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const name = async (amount: string, busy: boolean) => {
+    await act(async () => root.render(<QuickBuy amount={amount} busy={busy} coin="SUI" form="phone" label={`Quick buy ${amount} SUI of Cat`} signs />));
+    return host.querySelector("button")!.getAttribute("aria-label");
+  };
+  assert.equal(await name("2", false), "Quick buy 2 SUI of Cat");
+  assert.equal(await name("2", true), "Quick buy 2 SUI of Cat");
+  assert.equal(await name("50", true), "Quick buy 2 SUI of Cat");
+  assert.equal(await name("50", false), "Quick buy 50 SUI of Cat");
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+/** What a press does other than its label says is spoken too: the tip is for the eyes only. */
+test("a desktop ⚡ says what stands in a buy's place: one on its way, or a guest's sign-in", () => {
+  const said = (guest: boolean, props: Partial<Parameters<typeof QuickBuy>[0]> = {}) => renderToStaticMarkup(<QuickBuyGuest value={guest}>
+    <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" signs tip={{ say: "Buy 2 SUI in one tap", hint: "Shift-click to set the amount" }} {...props} />
+  </QuickBuyGuest>).match(/<span hidden="" id="[^"]+">([^<]+)/)?.[1];
+  assert.equal(said(false), "Shift-click to set the amount");
+  assert.equal(said(false, { busy: true }), "Buying…");
+  const phone = renderToStaticMarkup(<QuickBuy amount="5" busy coin="SUI" form="phone" label="Quick buy 5 SUI of Cat" signs />);
+  assert.match(phone, /title="Buying…"/, "the preset can change while a buy is on its way");
+  assert.equal(said(true), "Sign in to buy");
+  assert.equal(said(true, { presale: true, signs: false }), "Sign in to join");
 });
 
 test("every Buy writes a short amount and the coin's mark, and still says the exact buy", () => {

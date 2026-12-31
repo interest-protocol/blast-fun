@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { type HeaderStart, HomeFrameExample } from "../desktop/example-bar.tsx";
-import { BOARD_CASH } from "../desktop/example-cash-data.ts";
+import { BOARD_CASH, SUI_ROW, USDC_ROW } from "../desktop/example-cash-data.ts";
 import type { DesktopPortfolioCoin } from "../desktop/DesktopPortfolio.tsx";
 import { PhoneWalletSheet } from "../wallet/PhoneWalletSheet.tsx";
 import type { PortfolioWalletProps } from "./PortfolioWallet.tsx";
@@ -95,8 +95,8 @@ const PHONE_WALLET: PortfolioWalletProps = {
   total: "$14,251.38",
   today: { text: "+0.68%", dir: "up" },
   balances: [
-    { key: "sui", symbol: "SUI", pay: "SUI", amount: "140.1", usd: "$507.16" },
-    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
+    { ...SUI_ROW, pay: "SUI", amount: "140.1", usd: "$507.16" },
+    { ...USDC_ROW, pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
     { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1.2M", usd: "$4,298.00" },
     { key: "0xstone::stone::STONE", symbol: "STONE", amount: "88.1K", usd: "$2,677.60" },
     { key: "0xvela::vela::VELA", symbol: "VELA", amount: "412K", usd: "$982.01" },
@@ -114,8 +114,8 @@ export const DOWN_DAY: PortfolioWalletProps = {
   total: "$412.98",
   today: { text: "−8.02%", dir: "down" },
   balances: [
-    { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.42", usd: "$1.52" },
-    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "0", usd: null },
+    { ...SUI_ROW, pay: "SUI", amount: "0.42", usd: "$1.52" },
+    { ...USDC_ROW, pay: "USDC", amount: "0", usd: null },
     { key: "0xdrift::drift::DRIFT", symbol: "DRIFT", amount: "9,120", usd: "$411.46" },
     { key: "0xfog::fog::FOG", symbol: "FOG", amount: "2.4M", usd: null },
   ],

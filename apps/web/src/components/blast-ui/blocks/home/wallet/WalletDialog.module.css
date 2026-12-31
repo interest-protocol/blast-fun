@@ -1,5 +1,6 @@
 /* The wallet's line is as tall before its address is read as after it (CopyAddress, a small button). */
 .wallet { display: grid; align-items: center; block-size: 2rem; }
+.named { justify-self: center; max-inline-size: 100%; overflow: hidden; color: var(--muted); font-size: .8125rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The kit dialog's own padding, which the docked button's ground fills. */
 .dialog { --sheet-px: 1.5rem; }

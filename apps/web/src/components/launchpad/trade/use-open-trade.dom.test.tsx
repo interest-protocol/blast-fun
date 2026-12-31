@@ -3,8 +3,9 @@ import test, { type TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
-import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { defineBlastDeployment, getBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
@@ -19,13 +20,14 @@ const { createRoot } = await import("react-dom/client");
 // After the test browser is there: a stop signal made before it is not one of its own.
 const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await import("./curve-trade-provider-model");
 const { switchAccountSession } = await import("#web/components/social/account-selection.ts");
-const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("./open-trade");
-const { useOpenTrade } = await import("./use-open-trade");
+const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades, unattended } = await import("./open-trade");
+const { useOpenTrade, useTradeQuestions } = await import("./use-open-trade");
+const { readOpenTrade } = await import("#web/components/social/trade/sent-trade-check.ts");
 const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
 
 const signer = fixtureWalletSigner();
-const place = { launchId: TRADE_LAUNCH_ID, address: signer.address };
+const place = { coin: TRADE_LAUNCH_ID, address: signer.address };
 
 /** A 10 SUI buy whose answer got lost, by the controllers a form holds. */
 async function lostBuy(t: TestContext) {
@@ -57,12 +59,12 @@ type Ask = (digest: string) => Promise<TradeSettlement>;
 
 const sui = ({ client }: Awaited<ReturnType<typeof lostBuy>>["fixture"]): Ask => (digest) => readTradeSettlement(client, digest);
 
-const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ask, () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
+const lookOn = (ask: Ask, ends: string[]) => lookForOpenTrades(place, ({ digest }) => ask(digest), () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
 
 async function form(t: TestContext, ask: Ask, ends: string[] = []) {
   let last: LastTrade | null = null;
   function Form() {
-    last = useOpenTrade({ launchId: place.launchId, wallet: place, here: true, look: () => lookOn(ask, ends), onOver() {} });
+    last = useOpenTrade({ coin: place.coin, wallet: place, here: true, look: () => lookOn(ask, ends), onOver() {} });
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -75,7 +77,7 @@ async function form(t: TestContext, ask: Ask, ends: string[] = []) {
 test("after a reload the form knows of the lost buy: it warns, and says so once when the buy lands after all", async (t) => {
   const { fixture, controllers } = await lostBuy(t);
   const before = await form(t, sui(fixture));
-  assert.equal(before.last(), null, "its own form is still on it");
+  assert.deepEqual(before.last(), { side: "buy", now: "checking" }, "the coin's other forms wait with its own");
   await before.close();
   reload(controllers);
   const page = await form(t, sui(fixture));
@@ -85,6 +87,25 @@ test("after a reload the form knows of the lost buy: it warns, and says so once 
   await waitFor(() => page.last() === null, "the landed buy", 5_000);
   assert.deepEqual(page.ends, ["buy confirmed"]);
   assert.deepEqual(leftOpen(place), [], "and nothing is left to look for");
+});
+
+test("a lost curve buy that the wallet paid for is over once another transaction used up its coins, and not before", async (t) => {
+  const { controllers } = await lostBuy(t);
+  reload(controllers);
+  const [kept] = leftOpen(place);
+  assert.equal(kept!.lastEpoch, null, "it has no last epoch, so no time ends it");
+  const [coin] = kept!.objects!;
+  const other = "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA";
+  let version = coin!.version;
+  const core = {
+    getObject: async () => ({ object: { version, previousTransaction: other } }),
+    getTransaction: async ({ digest }: { digest: string }) => digest === kept!.digest ? notFound(digest)
+      : { Transaction: { digest: other, checkpoint: "9", effects: { status: { success: true }, transactionDigest: other, changedObjects: [{ objectId: coin!.id, inputVersion: coin!.version }] } } },
+  };
+  const read = () => readOpenTrade({ core } as unknown as ClientWithCoreApi, kept!);
+  await assert.rejects(read(), { reason: "notFound" });
+  version = "99999";
+  assert.equal(await read(), "failed");
 });
 
 /** Lets the time pass, second by second. */
@@ -103,7 +124,7 @@ for (const back of [false, true]) {
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
     const wait = waiter(t);
     const ends: string[] = [];
-    followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => lookOn(sui(fixture), ends));
+    followPendingTrade(fixture.client, controllers.buy, { digest: state.digest, place }, () => true, () => lookOn(sui(fixture), ends));
     leaveTrades(controllers);
     await wait(40_000);
     const page = back ? await form(t, sui(fixture), ends) : null;
@@ -121,11 +142,11 @@ test("a form waits half a minute for a lost buy, then is free with the amount in
   const state = controllers.buy.getState();
   if (state.phase !== "ambiguous") return assert.fail(state.phase);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => {});
+  followPendingTrade(fixture.client, controllers.buy, { digest: state.digest, place }, () => true, () => {});
   const wait = waiter(t);
   await wait(29_000);
   assert.equal(controllers.buy.getState().phase, "ambiguous");
-  assert.deepEqual(leftOpen(place), []);
+  assert.deepEqual(unattended(place), [], "its own form is on it");
   await wait(2_000);
   assert.deepEqual([controllers.buy.getState().phase, controllers.buy.getState().input.amount], ["editing", "10"]);
   assert.deepEqual(leftOpen(place).map(({ digest }) => digest), [state.digest]);
@@ -207,8 +228,8 @@ function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; sid
 /** Asks a Sui that answers each look with `answer`, through the app's own read. */
 const askSui = (answer: (digest: string) => object): Ask => (digest) =>
   readTradeSettlement({ core: { getTransaction: async () => answer(digest) } } as unknown as ClientWithCoreApi, digest);
-/** How the Sui client says that no such transaction exists. */
-const notFound = (digest: string): never => { throw new TransactionError("notFound", digest); };
+/** How the Sui client says that no such transaction exists, with what the node says of itself. */
+const notFound = (digest: string, meta: Record<string, string> = {}): never => { throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
 
 test("a trade past its time stays open while Sui does not answer or still settles it, and closes without a word once Sui does not know it", async (t) => {
   const wait = open(t, { digest: "past", side: "buy", minutes: 20 });
@@ -220,8 +241,14 @@ test("a trade past its time stays open while Sui does not answer or still settle
   await wait(120_000);
   assert.equal(page.last()?.now, "unsure", "executed, and not in a checkpoint yet");
   assert.equal(leftOpen(place).length, 1);
-  answer = notFound;
+  answer = (digest) => notFound(digest);
   await wait(240_000);
+  assert.equal(page.last()?.now, "unsure", "no time that goes by here ends it");
+  // It was kept without its last epoch, so the node's own time has to be past any that Blast's gas could give it.
+  answer = (digest) => notFound(digest, { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-timestamp-ms": String(Date.now() + 4 * 24 * 60 * 60_000) });
+  await wait(600_000);
+  assert.equal(page.last()?.now, "unsure", "nor does a node days ahead of this device");
+  await wait(4 * 24 * 60 * 60_000);
   assert.equal(page.last(), null);
   assert.deepEqual([leftOpen(place), page.ends], [[], []]);
 });
@@ -241,13 +268,13 @@ test("a later trade of the coin does not hide an open one: each is told, and the
   await wait(1_000);
   assert.deepEqual(page.last(), { side: "sell", now: "checking" });
   await wait(35_000);
-  assert.deepEqual(page.last(), { side: "buy", now: "unsure" }, "the oldest one");
+  assert.deepEqual(page.last(), { side: "buy", now: "unsure", digests: ["older", "newer"], both: true }, "the oldest one");
   keepOpenTrade(place, { digest: "newest", side: "sell", sponsored: true });
   assert.equal(dropOpenTrade(place, "newest"), true);
   assert.equal(leftOpen(place).length, 2);
   landed.add("older");
   await wait(60_000);
-  assert.deepEqual([page.ends, page.last()], [["buy confirmed"], { side: "sell", now: "unsure" }]);
+  assert.deepEqual([page.ends, page.last()], [["buy confirmed"], { side: "sell", now: "unsure", digests: ["newer"] }]);
   landed.add("newer");
   await wait(120_000);
   assert.deepEqual([page.ends, page.last()], [["buy confirmed", "sell confirmed"], null]);
@@ -262,4 +289,154 @@ test("a one-tap trade is told by its own coin only, and a clock that was set bac
   end = "confirmed";
   await wait(60_000);
   assert.deepEqual([page.ends, page.last(), leftOpen(place)], [[], null, []]);
+});
+
+/** The curve's buys, through the controllers a form holds: every way one can end, and whether its record stays (the table of `trade-ends.test.ts`). */
+const CURVE_ENDS = [
+  ["Sui confirms it", "goes", "succeeded", {}],
+  ["Sui says that it failed", "goes", "failed", { execution: "abort" }],
+  ["no checkpoint holds it", "stays", "editing", { confirmation: "pending" }],
+  ["the connection is lost and Sui does not show it", "stays", "editing", { execution: "unknown", confirmation: "pending" }],
+  ["the request to send it never answers", "stays", "editing", { never: "send" }],
+  ["the wallet never answers", "never made", "failed", { never: "sign" }],
+  ["its price is never read", "never made", "blocked", { never: "prepare" }],
+] as const;
+
+for (const [what, record, phase, how] of CURVE_ENDS) test(`a curve buy, ${what}: the record ${record}`, async (t) => {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  const { never, ...chain } = how as Readonly<{ never?: string; execution?: "abort"; confirmation?: "pending" }>;
+  const fixture = createTradeFixtureChain(chain);
+  const stuck = () => new Promise<never>(() => {});
+  if (never === "send") t.mock.method(fixture.client.core, "executeTransaction", stuck);
+  if (never === "prepare") t.mock.method(fixture.client.core, "simulateTransaction", stuck);
+  const wallet = never === "sign" ? { ...signer, signTransaction: stuck } : signer;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  let sentAt = 0;
+  let freeAt = 0;
+  const controllers = createCurveTradeControllers({
+    chain: { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" },
+    signers: { kinds: ["wallet"], current: () => wallet, connect: async () => wallet },
+    launchId: TRADE_LAUNCH_ID,
+    commitOutcome: () => { sentAt = Date.now(); },
+    captureReceipt: (_side, _signer, controller) => ({ digest, status }) => {
+      if (status === "pending") followPendingTrade(fixture.client, controller, { digest, place }, () => true, () => {});
+    },
+  });
+  controllers.buy.subscribe(() => { if (["editing", "failed", "blocked", "succeeded"].includes(controllers.buy.getState().phase)) freeAt ||= Date.now(); });
+  controllers.buy.edit({ ...controllers.buy.getState().input, amount: "10" });
+  freeAt = 0;
+  const pressedAt = Date.now();
+  controllers.buy.submit({ confirmInWallet: true });
+  for (let passed = 0; freeAt === 0 && passed < 130; passed += 1) await waiter(t)(1_000);
+  assert.equal(controllers.buy.getState().phase, phase);
+  assert.equal(leftOpen(place).length, record === "stays" ? 1 : 0);
+  assert.equal(sentAt === 0, record === "never made");
+  assert.ok(freeAt - (sentAt || pressedAt) <= (sentAt ? 34_000 : 121_000), `free after ${freeAt - (sentAt || pressedAt)} ms`);
+});
+
+test("a curve buy whose page is left while it is sent holds the coin's next form at once", async (t) => {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  const fixture = createTradeFixtureChain();
+  t.mock.method(fixture.client.core, "executeTransaction", () => new Promise<never>(() => {}));
+  const controllers = createCurveTradeControllers({
+    chain: { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" },
+    signers: { kinds: ["wallet"], current: () => signer, connect: async () => signer }, launchId: TRADE_LAUNCH_ID, commitOutcome: () => {},
+  });
+  controllers.buy.edit({ ...controllers.buy.getState().input, amount: "10" });
+  controllers.buy.submit({ confirmInWallet: true });
+  await waitFor(() => window.localStorage.length > 0, "the record");
+  const page = await form(t, async () => "pending");
+  assert.equal(page.last(), null, "its own form is on it");
+  await act(async () => leaveTrades(controllers));
+  assert.deepEqual(page.last(), { side: "buy", now: "checking" });
+});
+
+type Questions = Parameters<typeof useTradeQuestions>[0];
+const UNSURE = { side: "buy", now: "unsure", digests: ["one"] } as const;
+
+/** A form's questions, over a buy that can be changed one part at a time. */
+async function questions(t: TestContext, first: Partial<Questions> = {}) {
+  let trade: Questions = { last: null, side: "buy", terms: ["wallet-1", "market", "SUI", "TOAD", "10", "100"], fee: undefined, forgetFee: () => { forgotten += 1; }, ...first };
+  let forgotten = 0;
+  /** The open trades each press was asked about. */
+  const besides: (readonly string[] | undefined)[] = [];
+  let form!: ReturnType<typeof useTradeQuestions>;
+  function Form() {
+    form = useTradeQuestions(trade);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  t.after(() => act(async () => root.unmount()));
+  const change = (next: Partial<Questions>) => act(async () => { trade = { ...trade, ...next }; root.render(<Form />); });
+  await change({});
+  const press = async (minimumOut = 100n) => {
+    let agreed!: ReturnType<typeof form.press>;
+    await act(async () => { agreed = form.press(minimumOut); });
+    besides.push(agreed?.beside);
+    return agreed && { minimumOut: agreed.minimumOut, maxFeeMist: agreed.maxFeeMist };
+  };
+  return { change, press, besides, question: () => form.question, forgotten: () => forgotten };
+}
+
+/** Everything that makes it another trade, one at a time. */
+const CHANGES: readonly (readonly [string, Partial<Questions>])[] = [
+  ["wallet", { terms: ["wallet-2", "market", "SUI", "TOAD", "10", "100"] }],
+  ["order type", { terms: ["wallet-1", "limit", "SUI", "TOAD", "10", "100"] }],
+  ["coin that pays", { terms: ["wallet-1", "market", "USDC", "TOAD", "10", "100"] }],
+  ["coin that is bought", { terms: ["wallet-1", "market", "SUI", "FROG", "10", "100"] }],
+  ["amount", { terms: ["wallet-1", "market", "SUI", "TOAD", "11", "100"] }],
+  ["slippage", { terms: ["wallet-1", "market", "SUI", "TOAD", "10", "500"] }],
+  ["side", { side: "sell", last: { ...UNSURE, both: true } }],
+  ["list of open trades", { last: { ...UNSURE, digests: ["one", "two"] } }],
+];
+
+for (const [name, change] of CHANGES) {
+  test(`another ${name} drops a yes, and coming back to the first does not bring it back`, async (t) => {
+    const first = { side: "buy", last: UNSURE, terms: ["wallet-1", "market", "SUI", "TOAD", "10", "100"] } as const;
+    const twice = await questions(t, first);
+    assert.equal(await twice.press(), null, "the first press only asks");
+    assert.equal(twice.question(), "You may buy twice. Confirm buy");
+    await twice.change(change);
+    assert.equal(twice.question(), null);
+    await twice.change(first);
+    assert.equal(twice.question(), null);
+    assert.equal(await twice.press(), null, "it is asked about anew");
+
+    const fee = await questions(t, { ...first, last: null });
+    assert.deepEqual(await fee.press(), { minimumOut: 100n, maxFeeMist: undefined });
+    await fee.change({ fee: 5n });
+    assert.equal(fee.forgotten(), 0);
+    await fee.change(change);
+    assert.equal(fee.forgotten(), 1, "the form takes the fee question back");
+    await fee.change({ ...first, last: null });
+    assert.deepEqual(await fee.press(), { minimumOut: 100n, maxFeeMist: undefined }, "no yes is left for the fee");
+  });
+}
+
+test("a yes covers the fee on screen and never brings less than what it was asked at, while a shown change starts from its own price", async (t) => {
+  const form = await questions(t);
+  await form.press(100n);
+  await form.change({ fee: 5n });
+  assert.deepEqual(await form.press(90n), { minimumOut: 100n, maxFeeMist: 5n }, "the price fell while it was asked");
+  await form.change({ fee: 8n });
+  assert.deepEqual(await form.press(120n), { minimumOut: 120n, maxFeeMist: 8n }, "a higher fee is a new question, and its own yes");
+  await form.change({ fee: undefined, last: UNSURE });
+  assert.equal(await form.press(120n), null);
+  assert.deepEqual(await form.press(80n), { minimumOut: 120n, maxFeeMist: undefined });
+  await form.change({ changed: true });
+  assert.equal(form.question(), "You may buy twice. Confirm buy");
+  assert.deepEqual(await form.press(80n), { minimumOut: 80n, maxFeeMist: undefined }, "nobody is locked out by a price that moved");
+});
+
+test("with the last buy unsure and a network fee to agree to, three presses buy: one answers both questions", async (t) => {
+  const form = await questions(t, { last: UNSURE });
+  assert.equal(await form.press(), null);
+  assert.deepEqual(await form.press(), { minimumOut: 100n, maxFeeMist: undefined });
+  assert.equal(form.question(), null);
+  await form.change({ fee: 5n });
+  assert.equal(form.question(), "You may buy twice. Confirm buy");
+  assert.deepEqual(await form.press(), { minimumOut: 100n, maxFeeMist: 5n });
+  assert.deepEqual(form.besides, [undefined, ["one"], ["one"]], "the yes names the trades it was asked about");
 });

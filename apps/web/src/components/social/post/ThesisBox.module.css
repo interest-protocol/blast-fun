@@ -29,4 +29,4 @@
 @media (max-width: 760px) { .tall { grid-template-rows: auto 1.25rem minmax(2.5rem, auto); } }
 
 /* The words start under the name, as on a posted thesis; a phone gives them the whole line. */
-@media (min-width: 761px) { .open .row { margin-inline-start: 3.25rem; } }
+@media (min-width: 761px) { .open .row { margin-inline-start: calc(2.5rem + .75rem); } }
