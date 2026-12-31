@@ -87,6 +87,7 @@ export type SocialCoinThesesDependencies = Readonly<{
 
 const cursorSchema = z.string().regex(COIN_THESES_CURSOR_PATTERN);
 const feedSchema = z.enum(THESIS_FEEDS);
+const onlySchema = z.literal("positions");
 const holdingIdsSchema = z.array(socialUuidSchema).min(1).max(THESIS_HOLDINGS_MAX);
 
 /** The `before` parameter, a previous page's `next_cursor`. */
@@ -199,7 +200,8 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  *
  * `HOLDINGS`: a session if there is one, refused when it does not check out (blocks need the reader), bucket `social_read`, `private`: three statements on the replica (the theses,
  * the authors' wallets, what those hold), one on the primary (which of them are shared with this reader) and, for each
- * coin with a shown position, one read of blast-infra that every reader shares for some seconds.
+ * coin with a shown position, one read of blast-infra that every reader shares for some seconds, unless only the
+ * positions are asked for.
  *
  * `CREATE`: account required, bucket `social_why`, on the primary. The body, the why text rules, the blocked
  * terms, the gate and the stamp, then one transaction: the author's and the coin's locks and the capped insert.
@@ -275,10 +277,12 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     };
   }
 
-  /** For one reader and one answer: who shares it, and with whom, is asked every time. */
-  async function readHoldings(ids: readonly string[], hiddenKinds: readonly string[], readerId: string | null): Promise<ThesisHoldings> {
+  /** For one reader and one answer: who shares it, and with whom, is asked every time. `positionsOnly` spares the reads of blast-infra. */
+  async function readHoldings(ids: readonly string[], hiddenKinds: readonly string[], readerId: string | null, positionsOnly: boolean): Promise<ThesisHoldings> {
     const rows = await readThesesById(database(), ids);
     const positions = await shownPositions(rows, hiddenKinds, { readerId });
+    const words = Object.fromEntries([...positions].map(([id, { position }]) => [id, position]));
+    if (positionsOnly) return { positions: words, holdings: {} };
     const shown = rows.flatMap((row) => {
       const position = positions.get(row.thesis_id);
       return position ? [{ ...position, thesis_id: row.thesis_id, coin: { coin_type: row.coin_type, presale_id: row.presale_id } }] : [];
@@ -289,7 +293,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       return [type, await optionalWithinBudget("thesis_profits", read, PROFITS_BUDGET_MS, null) ?? new Map()] as const;
     })));
     const current = await optionalSource("thesis_profits_moved", () => withoutMoved(database(), profits), new Map());
-    return { holdings: Object.fromEntries(shown.map(({ thesis_id, seen, wallets, coin }) => [thesis_id, thesisHoldingOf(seen.held, wallets, current.get(coin.coin_type))])) };
+    return { positions: words, holdings: Object.fromEntries(shown.map(({ thesis_id, seen, wallets, coin }) => [thesis_id, thesisHoldingOf(seen.held, wallets, current.get(coin.coin_type))])) };
   }
 
   async function readPage(coinType: string, author: string | null, before: string | null): Promise<CoinThesesPage> {
@@ -377,8 +381,11 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
       return cachedResponse(ctx, dependencies.cache, JSON.stringify([coin, author, before]), () => readPage(coin, author, before), { fresh: true });
     }),
     HOLDINGS: kit.route({ name: SOCIAL_THESIS_HOLDINGS_ROUTE, auth: "if_sent", account: "resolve", bucket: "social_read", cache: "private" }, async (ctx) => {
-      const ids = socialParameter(holdingIdsSchema, (socialSingle(new URL(ctx.request.url).searchParams, "theses") ?? "").split(","), "theses");
-      return ctx.json(await readHoldings([...new Set(ids)], ctx.hiddenKinds, ctx.account?.account_id ?? null));
+      const params = new URL(ctx.request.url).searchParams;
+      const ids = socialParameter(holdingIdsSchema, (socialSingle(params, "theses") ?? "").split(","), "theses");
+      const only = socialSingle(params, "only");
+      if (only !== null) socialParameter(onlySchema, only, "only");
+      return ctx.json(await readHoldings([...new Set(ids)], ctx.hiddenKinds, ctx.account?.account_id ?? null, only !== null));
     }),
     ELIGIBILITY: kit.route(
       { name: SOCIAL_COIN_THESIS_ELIGIBILITY_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },

@@ -10,7 +10,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
-import { useThesisFeed, type ThesisOrder, type ThesesRead } from "../../theses/use-theses.ts";
+import { useHeldTheses, useThesisFeed, type ThesisOrder, type ThesesRead } from "../../theses/use-theses.ts";
 
 /** The theses shown first and with each press of Show more. */
 const STEP = 12;
@@ -23,7 +23,8 @@ export function useHomeTheses(order: ThesisOrder) {
   const theses = useMemo(() => written?.filter(({ coin }) => !hasSlur(coin)), [written]);
   const [open, setOpen] = useState({ order, count: STEP });
   const count = open.order === order ? open.count : STEP;
-  const rows = useMemo(() => theses?.slice(0, count) ?? [], [theses, count]);
+  const listed = useMemo(() => theses?.slice(0, count) ?? [], [theses, count]);
+  const rows = useHeldTheses(listed, read.data?.readAtMs).theses ?? listed;
   const loaded = theses?.length ?? 0;
   const guest = order === "following" && !signedIn;
   return {

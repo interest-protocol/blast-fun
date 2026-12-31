@@ -179,6 +179,7 @@ test("holdings are asked for by one to fifty thesis ids", async () => {
     assert.deepEqual([response.status, (await errorCode(response)).code], [400, "invalid_parameter"]);
   }
   assert.equal((await fixture.holdings("/api/social/home/theses/holdings")).status, 400);
+  assert.equal((await fixture.holdings(`${socialThesisHoldingsPath(ids.slice(0, 1))}&only=profits`)).status, 400);
   assert.deepEqual(fixture.statements, []);
 });
 
@@ -189,7 +190,7 @@ test("a reader's holdings fail when the positions can't be read, and are empty o
   assert.equal(failed.status, 503, "an empty answer would take every position off the page");
   assert.match(failed.headers.get("cache-control")!, /no-store/);
   const unshared = await routes({ ...held, down: POSITIONS_SQL, shared: false }).holdings(asked);
-  assert.deepEqual([unshared.status, await unshared.json()], [200, { holdings: {} }]);
+  assert.deepEqual([unshared.status, await unshared.json()], [200, { positions: {}, holdings: {} }]);
 });
 
 test("the list refuses bad parameters and a coin that is not a tracked pool's", async () => {
