@@ -128,6 +128,8 @@ export function usePriceAlerts(): PriceAlerts | null {
 }
 
 export type PriceAlertCalls = Readonly<{
+  /** The account that these change the alerts of. */
+  accountId: string;
   /** Sets the alert under the page's own id, or moves the one that has it. False when the server did not say it stands. */
   save: (alertId: string, put: PriceAlertPut) => Promise<boolean>;
   remove: (alertId: string) => Promise<boolean>;
@@ -165,7 +167,7 @@ export function usePriceAlertCalls(): PriceAlertCalls | null {
       return false;
     };
     return {
-      read,
+      accountId, read,
       save: (alertId, put) => change(async (now, options) => {
         const answer = await putPriceAlert(options, alertId, put);
         if (answer.status !== "ok" || !now.mine()) return failed(now, "Couldn’t set the alert", "code" in answer ? answer.code : undefined);

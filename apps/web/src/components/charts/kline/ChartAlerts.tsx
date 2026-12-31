@@ -52,7 +52,7 @@ type Draft = Readonly<{ value: number; step: number | null; level?: string; move
 /** The viewer's price alerts on the coin's chart: their lines, the button that follows the pointer, and the panel that sets one. */
 export function ChartAlerts(props: AlertsProps) {
   const choice = useContext(AlertsOnChart);
-  return choice && <CoinAlerts key={choice.coin} {...props} choice={choice} />;
+  return choice && <CoinAlerts key={`${choice.accountId} ${choice.coin}`} {...props} choice={choice} />;
 }
 
 const scaleOf = ({ dollar, quote, marketCap }: AlertPlot) => `${dollar} ${quote} ${marketCap}`;
@@ -106,7 +106,8 @@ function useAlertLines({ chart, pointer, plot, now, anchor, theme, touch, paint,
     const press = held.current;
     held.current = null;
     pointer.release();
-    if (id === DRAFT || !press?.moved) return;
+    // One that was reached or removed while it was dragged stays gone.
+    if (id === DRAFT || !press?.moved || !choice.alerts.some(({ alert_id }) => alert_id === id)) return;
     const put = value === undefined ? null : alertAt(value, now, plot, choice.coin);
     if (put && !isSet(choice.alerts, put, id)) await choice.save(id, put);
     setPutBack((times) => times + 1);

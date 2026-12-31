@@ -1,6 +1,7 @@
 import type { PriceAlert } from "@blast/core/web/contracts/price-alerts.ts";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 
+import { signal, useSignal } from "#web/components/charts/kline/signal.ts";
 import { levelKey } from "./price-alert-model.ts";
 import type { PriceAlertCalls } from "./use-price-alerts.ts";
 
@@ -12,29 +13,24 @@ export type AlertChanges = Pick<PriceAlertCalls, "save" | "remove"> & Readonly<{
   busy: ReadonlySet<string>;
 }>;
 
-/**
- * One change of an alert at a time, and one alert for an amount: what is asked of one that has a change on its way is not
- * done. Kept above the chart, which is drawn anew for each candle size.
- */
+/** What has a change on its way, on every chart of the page: one that is drawn anew finds it still busy. An account that leaves ends its own changes. */
+const taken = signal<ReadonlySet<string>>(new Set());
+
+async function change(names: readonly string[], work: () => Promise<boolean>): Promise<boolean> {
+  if (names.some((name) => taken.get().has(name))) return false;
+  taken.set(new Set([...taken.get(), ...names]));
+  return work().finally(() => taken.set(new Set([...taken.get()].filter((name) => !names.includes(name)))));
+}
+
+/** One change of an alert at a time, and one alert for an amount: what is asked of one that has a change on its way is not done. */
 export function useAlertChanges(calls: PriceAlertCalls | null, alerts: readonly PriceAlert[] | undefined): AlertChanges | null {
-  const under = useRef(new Set<string>());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const busy = useSignal(taken);
   return useMemo(() => {
     if (!calls || !alerts) return null;
-    const change = (names: readonly string[], work: () => Promise<boolean>) => {
-      const { current } = under;
-      if (names.some((name) => current.has(name))) return Promise.resolve(false);
-      for (const name of names) current.add(name);
-      setBusy(new Set(current));
-      return work().finally(() => {
-        for (const name of names) current.delete(name);
-        setBusy(new Set(current));
-      });
-    };
     const isKnown = (id: string) => alerts.some(({ alert_id }) => alert_id === id);
     return {
       busy,
-      save: (id, put) => change([isKnown(id) ? id : NEW_ALERT, `${put.coin_type} ${levelKey(put)}`], () => calls.save(id, put)),
+      save: (id, put) => change([id, ...isKnown(id) ? [] : [NEW_ALERT], `${put.coin_type} ${levelKey(put)}`], () => calls.save(id, put)),
       remove: (id) => change([id], () => calls.remove(id)),
     };
   }, [calls, alerts, busy]);

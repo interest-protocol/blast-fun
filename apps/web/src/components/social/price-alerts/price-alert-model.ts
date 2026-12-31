@@ -24,7 +24,8 @@ export function alertLevel(value: number): string | null {
   return levelDecimal(value);
 }
 
-const TYPED = /^\$?\s*(\d{1,18}(?:\.\d{0,24})?|\.\d{1,24})\s*([kmb]?)$/i;
+const TYPED = /^\$?\s*([\d.,]+)\s*([kmb]?)$/i;
+const DIGITS = /^(?:\d{1,18}(?:\.\d{0,24})?|\.\d{1,24})$/;
 const SHORT = { "": 0, k: 3, m: 6, b: 9 } as const;
 /** Digits an amount can be shown in, whole. */
 const SHOWN_DIGITS = 21;
@@ -41,10 +42,9 @@ function plainLevel(text: string, places = 0): string | null {
 
 /** A level written by hand, every digit of it kept: `4,962,317`, `$4.962317M` or `0.0021`. Null for anything else, also for commas that group no thousands. */
 export function typedLevel(text: string): string | null {
-  const [number = ""] = /[\d.,]+/.exec(text) ?? [];
-  if (number.includes(",") && !isGrouped(number)) return null;
-  const [, digits, short = ""] = TYPED.exec(text.trim().replaceAll(",", "")) ?? [];
-  return digits ? plainLevel(digits.replace(/^0+(?=\d)/, "").replace(/^\./, "0.").replace(/\.$/, ""), SHORT[short.toLowerCase() as keyof typeof SHORT]) : null;
+  const [, number = "", short = ""] = TYPED.exec(text.trim()) ?? [];
+  const digits = isGrouped(number) ? number.replaceAll(",", "") : number;
+  return DIGITS.test(digits) ? plainLevel(digits.replace(/^0+(?=\d)/, "").replace(/^\./, "0.").replace(/\.$/, ""), SHORT[short.toLowerCase() as keyof typeof SHORT]) : null;
 }
 
 /** One name for what an alert waits for, however its amount is written. */

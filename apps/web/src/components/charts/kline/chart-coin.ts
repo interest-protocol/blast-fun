@@ -84,7 +84,7 @@ export type ChartDrawingChoice = Readonly<{
   undo?: (() => void) | null; redo?: (() => void) | null;
 }>;
 /** The viewer's price alerts that wait on the coin, and the panel that sets one. Null where none can be set. */
-export type ChartAlertChoice = AlertChanges & Pick<PriceAlertCalls, "read"> & Readonly<{
+export type ChartAlertChoice = AlertChanges & Pick<PriceAlertCalls, "read" | "accountId"> & Readonly<{
   coin: string; alerts: readonly PriceAlert[]; open: boolean; setOpen: (open: boolean) => void;
 }>;
 export const AlertsOnChart = createContext<ChartAlertChoice | null>(null);

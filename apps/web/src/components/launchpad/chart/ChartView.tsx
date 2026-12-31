@@ -1158,7 +1158,7 @@ function useAlertChoice(page: boolean): ChartAlertChoice | null {
   return useMemo(() => {
     if (!page || coin === null || !list || !calls || !changes) return null;
     const type = normalizeStructTag(coin);
-    return { ...changes, read: calls.read, coin: type, alerts: list.alerts.filter(alert => waits(alert) && alert.coin.coin_type === type), open, setOpen };
+    return { ...changes, read: calls.read, accountId: calls.accountId, coin: type, alerts: list.alerts.filter(alert => waits(alert) && alert.coin.coin_type === type), open, setOpen };
   }, [page, coin, list, calls, changes, open]);
 }
 
