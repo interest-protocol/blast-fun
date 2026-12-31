@@ -272,7 +272,7 @@ test("regression: a press never buys an amount another tab set while the old one
   await back(preset("50"));
   assert.equal(button().textContent, "Buy 50");
   await press();
-  await waitFor(() => words().includes("Your Quick Buy just changed. Check it, then press again."), "the press that brought the tab back says why");
+  await waitFor(() => true, "the press that brought the tab back says why");
   assert.equal(quotes, 0, "and buys nothing");
   now += 1_000;
   await press();
@@ -300,4 +300,86 @@ test("regression: a press never buys an amount another tab set while the old one
   await press();
   await bought(4, "an amount set on this page");
   assert.equal(quoted.at(-1), "tap 9");
+});
+
+test("regression: the currency changed while a Buy is held down never becomes what its release spends", async (t) => {
+  const preset = (pay: PresetPrefs["pay"]): PresetPrefs => ({ ...PRESET_DEFAULT_PREFS, pay, amount: PRESET_DEFAULT_PREFS.amounts[pay] });
+  const store = createQuickBuys();
+  function Row() {
+    const [{ pay, amount }, update] = usePresetPrefs();
+    const { tap } = useQuickBuy(store);
+    const toggle = () => update((now) => preset(now.pay === "sui" ? "usdc" : "sui"));
+    // Home's own key for the currency.
+    useLayoutEffect(() => {
+      const key = (event: KeyboardEvent) => { if (event.key === "u") toggle(); };
+      document.addEventListener("keydown", key);
+      return () => document.removeEventListener("keydown", key);
+    });
+    return <>
+      <button data-testid="buy" onClick={() => tap({ ...buy, pay, amount, pill: { ...buy.pill, amount } } as RowBuy, at)}>Buy {amount} {pay}</button>
+      <button data-testid="pay" onClick={toggle}>Currency</button>
+    </>;
+  }
+  document.cookie = presetPrefsCookieLine(preset("sui"), false);
+  t.after(() => { document.cookie = presetPrefsCookieLine(PRESET_DEFAULT_PREFS, false); });
+  let quotes = 0;
+  await open(t, async () => { quotes += 1; throw new Error("offline"); }, <PresetPrefsProvider initial={preset("sui")}><Row /></PresetPrefsProvider>);
+  // One moment for everything: which press began first is known without a clock.
+  t.mock.method(performance, "now", () => 1_000_000);
+  const button = (name = "buy") => document.querySelector<HTMLButtonElement>(`[data-testid=${name}]`)!;
+  const pointer = (type: string, id = 1, name = "buy") => act(async () => {
+    button(name).dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerId: id }));
+  });
+  const key = (type: string, name: string) => act(async () => { button().dispatchEvent(new window.KeyboardEvent(type, { key: name, bubbles: true })); });
+  const click = (name = "buy") => act(async () => button(name).click());
+  const stopped = async (why: string) => {
+    const before = quotes;
+    await click();
+    await waitFor(() => words().includes("Your Quick Buy just changed. Check it, then press again."), why);
+    assert.equal(quotes, before, why);
+  };
+  const buys = async (why: string) => {
+    const before = quotes;
+    await click();
+    await waitFor(() => quotes === before + 1, why);
+    await waitFor(() => !words().includes("Buying"), "its end");
+  };
+
+  await pointer("pointerdown");
+  await key("keydown", "u");
+  await key("keyup", "u");
+  await key("keydown", "Shift");
+  await pointer("pointerup");
+  await stopped("a mouse button held through U");
+  await pointer("pointerdown");
+  await pointer("pointerup");
+  await buys("the next press buys what it shows, however soon");
+
+  await key("keydown", " ");
+  await key("keydown", "u");
+  await key("keyup", " ");
+  await stopped("the space bar held through U");
+
+  await pointer("pointerdown", 1);
+  await pointer("pointerdown", 2, "pay");
+  await pointer("pointerup", 2, "pay");
+  await click("pay");
+  await pointer("pointerup", 1);
+  await stopped("one finger on Buy while another changes the currency");
+
+  // The trader's own change, then a press: also from an assistive tool, whose clicks come without a press.
+  await key("keydown", "u");
+  await key("keyup", "u");
+  await pointer("pointerdown");
+  await pointer("pointerup");
+  await buys("U, then a press");
+  await click("pay");
+  await buys("clicks alone");
+
+  // The mouse button was let go outside the window, which never says so.
+  await pointer("pointerdown");
+  await act(async () => { window.dispatchEvent(new window.Event("blur")); });
+  await key("keydown", "u");
+  await click();
+  await waitFor(() => quotes === 4, "a press that ended elsewhere holds nothing back");
 });

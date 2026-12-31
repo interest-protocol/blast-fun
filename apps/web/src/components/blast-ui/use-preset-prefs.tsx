@@ -13,7 +13,7 @@ import {
   type PresetPrefs,
   type QuickPercents,
 } from "./preset-prefs.ts";
-import { presetReplaced, watchPresses } from "./preset-press.ts";
+import { presetChosen, presetReplaced, watchPresses } from "./preset-press.ts";
 
 function cookieValue(name: string): string | undefined {
   const pair = document.cookie.split("; ").find((part) => part.startsWith(`${name}=`));
@@ -129,6 +129,7 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     // Nothing changed. Percents always store: ones that read the same here can be news to another tab.
     if (keyOf(changed) === keyOf(now) && !ownPercents) return;
     if (spendOf(next) !== spendOf(changed)) presetReplaced();
+    if (spendOf(changed) !== spendOf(now)) presetChosen();
     latest.current = next;
     setPrefs(next);
     const before = seen.current;
