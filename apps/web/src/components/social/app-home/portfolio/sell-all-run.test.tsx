@@ -45,7 +45,7 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const asked: SellAllInput[] = [];
   const sellAll = async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
-    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false, sold: 0, walletPays: false });
+    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false, sold: 0, walletPays: false, kept: new Map() });
     given.meanwhile?.(queue);
     return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
   };

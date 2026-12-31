@@ -716,7 +716,10 @@ test("only an answer that proves it says that nothing was sent", async (t) => {
   });
 });
 
-const onSui = (digest: string, success: boolean) => ({ $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } });
+const onSui = (digest: string, success: boolean) => {
+  const kind = success ? "Transaction" : "FailedTransaction";
+  return { $kind: kind, [kind]: { digest, checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } };
+};
 
 test("a lost answer to a buy that landed is the normal success, once a checkpoint holds it", async () => {
   const { result, digest, waits } = await lostBuy((look, asked) => {

@@ -7,6 +7,10 @@ export function loadTrade() {
   return Promise.all([import("./trade-send"), loadSigning(), import("../trades/trade-flow")]);
 }
 
+export function loadLook() {
+  return Promise.all([import("./sent-trade-check"), import("@mysten/sui/grpc")]);
+}
+
 export function loadPrices() {
   return import("../app-home/quick-price.ts");
 }

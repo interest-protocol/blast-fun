@@ -1,7 +1,7 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-import { dropOpenTrade, keepOpenTrade, lateOpenTrade, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
-import { browserLists } from "#web/lib/browser-storage.ts";
+import { dropOpenTrade, keepOpenTrade, lateOpenTrade, openTradeGrowth, type Bounds, type TradeEnd } from "#web/components/launchpad/trade/open-trade.ts";
+import { browserHasRoom, browserLists } from "#web/lib/browser-storage.ts";
 
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
 export type SentTrade = Readonly<{
@@ -15,15 +15,13 @@ export type SentTrade = Readonly<{
   sellAll?: true;
   /** Other forms it could be repeated in: X sold for Y is a sale of X too. */
   also?: readonly Readonly<{ side: "buy" | "sell"; coin: string }>[];
-  /** The wallet's own objects it uses, at the version it uses them. */
-  objects: readonly Readonly<{ id: string; version: string }>[];
-}>;
+}> & Pick<Bounds, "objects"> & Partial<Bounds>;
 
 const prefix = "blast:sent-trades:";
 /** Signed bytes run in the epoch they were made for or the next one, and an epoch is a day. */
 const KEPT_MS = 3 * 24 * 60 * 60_000;
 
-const kept = browserLists(isSentTrade);
+const kept = browserLists(isSentTrade, (sent) => ({ ...sent, lastEpoch: undefined }));
 /** The digests this page already follows. */
 const followed = new Set<string>();
 
@@ -70,14 +68,33 @@ export function leavePress(key: string): void {
   if (digest) lateOpenTrade(digest);
 }
 
-/** Written before it is sent. */
-export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): void {
-  const { digest, sentAt, sponsored } = sent;
+/** What the forms of its coins keep of it. What proves that a trade can never run is in the wallet's record. That one is read for days only, and a trade the wallet pays for may have no last epoch, so the forms keep its proof too. */
+function formRecords(wallet: string, sent: SentTrade) {
+  const { digest, sponsored, objects, lastEpoch } = sent;
+  const proof = sponsored ? {} : { objects, lastEpoch };
+  return placesOf(wallet, sent).map(({ place, side }) => ({ place, trade: { digest, side, sponsored, ...proof, tapped: true } }));
+}
+
+const withSentTrade = (wallet: string, sent: SentTrade) => [...sentTrades(wallet).filter(({ digest }) => digest !== sent.digest), sent];
+
+/**
+ * Whether the browser has room for all that `saveSentTrade` writes. With less, a sale of several coins could be known
+ * after a reload for some of them only.
+ */
+export const roomForSentTrade = (wallet: string, sent: SentTrade): boolean => browserHasRoom(
+  formRecords(wallet, sent).reduce((sum, { place, trade }) => sum + openTradeGrowth(place, trade, sent.sentAt), kept.growth(prefix + wallet, withSentTrade(wallet, sent))),
+);
+
+/** Written before it is sent. False when the browser did not take all of it, so a reload could forget the trade, or some of its coins. */
+export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): boolean {
+  const { digest, sentAt } = sent;
   if (press) pressed.set(press, digest);
   followed.add(digest);
-  kept.write(prefix + wallet, [...sentTrades(wallet), sent]);
-  for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, tapped: true }, sentAt);
+  // The coins' forms first, for a storage that is nearly full.
+  const written = formRecords(wallet, sent).map(({ place, trade }) => keepOpenTrade(place, trade, sentAt));
+  written.push(kept.write(prefix + wallet, withSentTrade(wallet, sent)));
   if (press && left.has(press)) lateOpenTrade(digest);
+  return !written.includes(false);
 }
 
 /** Its end is known, or never will be: nobody has to look for it any more, the pages of its coins included. */

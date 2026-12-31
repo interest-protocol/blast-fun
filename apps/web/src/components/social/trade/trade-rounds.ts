@@ -73,7 +73,8 @@ export type PressEnd =
   /** Sui does not show it yet, and `recheck` finds out. */
   | Readonly<{ kind: "ok"; sent: true; digest: string; paid?: string; recheck: () => Promise<TradeLook> }>
   /** `unsure`: it may have been sent, and nobody could say. */
-  | Readonly<{ kind: "failed"; message: string; unsure?: true }>
+  /** `repeat`: nothing was sent, because another trade of the coin may still go through. The coin's own form can ask. */
+  | Readonly<{ kind: "failed"; message: string; unsure?: true; repeat?: true }>
   /** The trader said no: nothing was sent. `together`: with every other buy that waited, which one message says. */
   | Readonly<{ kind: "cancelled"; message: string; together?: true }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. */
@@ -340,7 +341,7 @@ function walletRounds(wallet: string) {
     return checked.flatMap(({ press, why }) => {
       const message = why ?? others;
       if (message === null) return press;
-      finish(round, press, failed(message));
+      finish(round, press, { ...failed(message), ...(why !== null && { repeat: true }) });
       return [];
     });
   }

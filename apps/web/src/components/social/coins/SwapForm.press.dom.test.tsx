@@ -72,7 +72,7 @@ async function openPage(t: test.TestContext, { price = () => 100n, quoted = asyn
     return <SwapForm active={active} persistent {...pair} field={field} onField={setField}
       detail onDetail={() => undefined} onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
       trading={{ signedIn: true, walletAddress: place.address, onSignIn: () => undefined, listCoins: async () => [], trade,
-        look: (where) => lookForOpenTrades(where, async (digest) => sui.get(digest) ?? "pending", () => mounted, () => {}),
+        look: (where) => lookForOpenTrades(where, async ({ digest }) => sui.get(digest) ?? "pending", () => mounted, () => {}),
         requestQuote: async (body) => {
           const quote = fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
           await quoted();

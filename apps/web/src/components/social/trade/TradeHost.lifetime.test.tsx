@@ -97,7 +97,7 @@ test("the shell looks for a trade that is still on its way after its panel is do
   t.mock.method(GrpcCoreClient.prototype, "getTransaction", async () => {
     looks += 1;
     if (!settled) throw new TypeError("Failed to fetch");
-    return { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
+    return { $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
   });
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const asked = String(url instanceof Request ? url.url : url);
