@@ -15,7 +15,7 @@ import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { readSentCoin } from "../coin-messages/sent-coin.ts";
 import { noteLeaderboard, resetProTraders } from "../home/pro-traders.ts";
 import type { PadReader } from "../pads/read.ts";
-import { readFollowedWallets } from "./read.ts";
+import { readFollowedWallets, readOwnWallets } from "./read.ts";
 import { createKnownBuysRoute } from "./route.ts";
 
 /** Buys by followed people and known traders over the web migrations, as the web and replica roles. */
@@ -88,6 +88,7 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     await follow("friend");
 
     const followed = async (of?: "holdings") => [...(await readFollowedWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"), of)).keys()];
+    assert.deepEqual(await readOwnWallets(autocommitReader(web, "social", { label: "test" }), idOf("viewer"), 5), [walletOf("viewer")], "their own wallets, and nobody else's");
     // What someone holds is said under their name only once they share their portfolio.
     const share = (shown: boolean) => admin.query("UPDATE social_accounts SET portfolio_public = $2 WHERE account_id = $1", [idOf("friend"), shown]);
     await share(false);

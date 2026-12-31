@@ -3,11 +3,11 @@ import { z } from "zod";
 import { routeParams } from "@blast/core/modules/backend-api/route-path.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PAD_AMONG, PAD_COIN_WALLETS_MAX, padAmongRead, type PadAmong } from "@blast/core/modules/launchpad-contract/pads.ts";
-import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/following-pads.ts";
+import { FOLLOWING_PAD_PATHS, MY_PAD_TRADES_PATH } from "@blast/core/modules/social/contracts/following-pads.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { MARKET_BODY_LIMIT_BYTES, marketQuery, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
-import { readFollowedWallets, type NamedWallets } from "../known-buys/read.ts";
+import { readFollowedWallets, readOwnWallets, type NamedWallets } from "../known-buys/read.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
 
 const TIMEOUT_MS = 3_000;
@@ -33,8 +33,9 @@ function lacksRoute(text: string): boolean {
 }
 
 /**
- * `GET /api/social/me/following/pads/coins/{launch_id}/{trades|holders|traders}` (`contracts/following-pads.ts`). The
- * follows come from the primary, so one just written counts. `not_found` says only that there is no such list here
+ * `GET /api/social/me/following/pads/coins/{launch_id}/{trades|holders|traders}` and
+ * `GET /api/social/me/pads/coins/{launch_id}/trades` (`contracts/following-pads.ts`). The follows and the wallets come
+ * from the primary, so one just written counts. `not_found` says only that there is no such list here
  * yet: the page then doesn't offer it. A coin that isn't there is `coin_not_found`.
  */
 export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
@@ -55,12 +56,12 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
     return pageSchema.parse(JSON.parse(text));
   }
 
-  const route = (list: PadAmong) => kit.route(
-    { name: `GET ${FOLLOWING_PAD_PATHS[list]}`, auth: "account", account: "required", bucket: "social_read", cache: "private" },
+  const route = (list: PadAmong, path: (typeof FOLLOWING_PAD_PATHS)[PadAmong] | typeof MY_PAD_TRADES_PATH, pageOf: (accountId: string, ask: (wallets: readonly string[]) => Promise<unknown>) => Promise<unknown>) => kit.route(
+    { name: `GET ${path}`, auth: "account", account: "required", bucket: "social_read", cache: "private" },
     async (context) => {
       if (!context.trading) throw new SocialRouteError("not_found");
       const url = new URL(context.request.url);
-      const launchId = routeParams(FOLLOWING_PAD_PATHS[list], url.pathname)?.launch_id ?? "";
+      const launchId = routeParams(path, url.pathname)?.launch_id ?? "";
       const readOf = (wallets: readonly string[]) => {
         try {
           return padAmongRead(list, launchId, wallets, marketQuery(url.searchParams, Object.keys(PAD_AMONG[list]).filter((name) => name !== "trader")));
@@ -69,12 +70,16 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
         }
       };
       readOf([]);
-      const wallets = await readFollowedWallets(primary(), context.account!.account_id, list === "trades" ? "trades" : "holdings");
-      const page = await read(readOf([...wallets.keys()].slice(0, PAD_COIN_WALLETS_MAX)), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
+      return context.json(await pageOf(context.account!.account_id, (wallets) => read(readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
         throw error instanceof SocialRouteError ? error : new SocialRouteError("service_unavailable");
-      });
-      return context.json(list === "trades" ? namedTrades(page, wallets) : page);
+      })));
     },
   );
-  return Object.freeze({ trades: route("trades"), holders: route("holders"), traders: route("traders") });
+  const following = (list: PadAmong) => route(list, FOLLOWING_PAD_PATHS[list], async (accountId, ask) => {
+    const wallets = await readFollowedWallets(primary(), accountId, list === "trades" ? "trades" : "holdings");
+    const page = await ask([...wallets.keys()].slice(0, PAD_COIN_WALLETS_MAX));
+    return list === "trades" ? namedTrades(page, wallets) : page;
+  });
+  const mine = route("trades", MY_PAD_TRADES_PATH, async (accountId, ask) => ask(await readOwnWallets(primary(), accountId, PAD_COIN_WALLETS_MAX)));
+  return Object.freeze({ trades: following("trades"), holders: following("holders"), traders: following("traders"), mine });
 }

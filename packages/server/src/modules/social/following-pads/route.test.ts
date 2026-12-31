@@ -31,7 +31,7 @@ function world({ trading = true, follows = [FRIEND], visible = true, answer = ()
     }),
   });
   const get = (list: keyof typeof routes, query = "", launch = LAUNCH) =>
-    (routes[list] as unknown as (request: Request) => Promise<Response>)(new Request(`https://blast.fun/api/social/me/following/pads/coins/${launch}/${list}${query}`));
+    (routes[list] as unknown as (request: Request) => Promise<Response>)(new Request(`https://blast.fun/api/social/me/${list === "mine" ? `pads/coins/${launch}/trades` : `following/pads/coins/${launch}/${list}`}${query}`));
   return { get, sent };
 }
 
@@ -53,6 +53,14 @@ test("a trade from before its wallet was linked is left out, and the page keeps 
   const trade = (trader: string | null, at: number) => ({ trader, timestamp_ms: at, action: "buy" });
   const { get } = world({ answer: () => Response.json({ pads_checkpoint: 7, next_before: "9-1-2", trades: [trade(FRIEND, 1_001), trade(FRIEND, 1_000), trade(OTHER, 2_000), trade(null, 2_000)] }) });
   assert.deepEqual(await (await get("trades")).json(), { pads_checkpoint: 7, next_before: "9-1-2", trades: [trade(FRIEND, 1_001)] });
+});
+
+test("the viewer's own list is every trade of their linked wallets, also from before they linked them", async () => {
+  const trade = { trader: FRIEND, timestamp_ms: 1, action: "buy" };
+  const { get, sent } = world({ answer: () => Response.json({ next_before: null, trades: [trade] }) });
+  assert.deepEqual(await (await get("mine", "?side=sell")).json(), { next_before: null, trades: [trade] });
+  assert.deepEqual(sent, [{ path: "/v1/pads/trades", body: { wallets: [FRIEND], launch_ids: [LAUNCH], side: "sell" } }]);
+  await assert.rejects(get("mine", `?trader=${OTHER}`), failsWith("invalid_parameter"));
 });
 
 test("someone who follows nobody gets the empty list blast-infra answers", async () => {

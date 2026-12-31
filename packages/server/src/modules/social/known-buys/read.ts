@@ -33,6 +33,13 @@ export async function readFollowedWallets(primary: ReadableDatabase, viewerAccou
   return new Map(rows.map((row) => [row.address, { accountId: String(row.account_id), fromMs: Math.ceil(Number(row.named_from_ms)) }]));
 }
 
+/** The wallets of $1, at most $2. */
+const OWN_WALLETS_SQL = `SELECT own.address FROM (${addressesOfAccountsSql("ARRAY[$1::uuid]")}) own LIMIT $2::int`;
+
+export async function readOwnWallets(primary: ReadableDatabase, accountId: string, atMost: number): Promise<readonly string[]> {
+  return (await primary.read<{ address: string }>(OWN_WALLETS_SQL, [accountId, atMost])).rows.map(({ address }) => address);
+}
+
 /**
  * $1 coin types, $2 wallets, $3 when each is named from, $4 from (exclusive), $5 to, $6 the market checkpoint: each
  * coin's newest buys by those wallets. One range of `activity (actor, coin_type, timestamp_ms …)` per wallet and coin,
