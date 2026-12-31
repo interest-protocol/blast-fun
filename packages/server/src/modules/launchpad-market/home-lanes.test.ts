@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { homeLaneStatSchema, type HomeLanesSnapshot } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
+import { applyHomeLaneFrame, EMPTY_HOME_LANE, homeLaneFrameSchema, homeLaneStatSchema, type HomeLanesSnapshot, type HomeLaneState } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 
 import { droppedBlocksOf, HomeLanes } from "./home-lanes.ts";
 
@@ -42,15 +42,17 @@ function oneCoin() {
     type: "coin_stats", coin: COIN, pool_key: POOL, checkpoint: at, timestamp_ms: at, cursor: `${at}:0:0:0`, market, holders: 5, progress_bps: 6_000, windows: day ? { "24h": day } : null,
     provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: at, timestamp_ms: at, observed_ms: at, lag_ms: 0 },
   });
+  // A tab as the website holds it, with its own merge.
   const tab = () => {
-    const seen: { m?: unknown; c?: unknown; w?: Record<string, [unknown, unknown]> } = {};
+    let state: HomeLaneState | null = EMPTY_HOME_LANE;
     const send = (bytes: Uint8Array) => {
       const text = new TextDecoder().decode(bytes);
-      const frame = JSON.parse(text.slice(text.indexOf("data: ") + 6));
-      Object.assign(seen, frame.add?.[0]?.s, frame.stat?.[0]);
+      state = applyHomeLaneFrame(state!, homeLaneFrameSchema.parse(JSON.parse(text.slice(text.indexOf("data: ") + 6))));
+      assert.ok(state, "no frame breaks the sequence");
     };
     lanes.join("graduating", send);
-    return { figures: () => [seen.m, seen.c, seen.w?.["24h"]], close: () => lanes.leave("graduating", send) };
+    const row = () => state!.view!.coins.get(0)!.s;
+    return { figures: () => [row().m, row().c, row().w["24h"]], close: () => lanes.leave("graduating", send) };
   };
   const open = tab();
   return {
@@ -66,26 +68,46 @@ function oneCoin() {
 }
 const market = (cap: string | null, change: string | null) => ({ market_cap_usd: cap, change_24h_bps: change });
 
-test("a figure the newest message leaves unknown is the newest read's, not the stream's own older one", (t) => {
+const day = (volume: string | null, change: string | null) => ({ volume_usd: volume, change_bps: change, trades: 3 });
+
+test("a message without its figures brings no older one back", (t) => {
   const one = oneCoin();
   t.after(() => one.lanes.stop());
+  one.read(1_000, 900, "77", 200, "30");
+  one.stats(2_000, market("90", "400"), day("45", "400"));
+  one.stats(3_000, null);
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]]);
+  one.read(3_500, 1_900, "78", 210, "31");
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "a read priced before the figure was given");
+  one.stats(2_500, market("1", "1"), day("1", "1"));
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "an older message says nothing");
+  one.read(3_600, 3_600, "79", 220, "32");
+  assert.deepEqual(one.figures(), ["90", 400, ["45", 400]], "a read with no price time of its own");
+  one.read(4_000, 2_900, "95", 450, "50");
+  assert.deepEqual(one.figures(), ["95", 450, ["50", 450]], "a read priced after them, though an empty message came since");
+  one.read(4_500, 2_900, null, null, "50");
+  assert.deepEqual(one.figures(), ["95", 450, ["50", 450]], "a read that knows nothing takes nothing away");
+});
+
+test("while messages keep coming without a figure, it follows each read priced later", (t) => {
+  const one = oneCoin();
+  t.after(() => one.lanes.stop());
+  // A coin from a presale: no message gives its daily move.
   one.read(1_000, 900, "1000", 4_000, "500");
-  one.stats(2_000, market("990", "4100"), { volume_usd: "510", change_bps: "4100", trades: 3 });
-  assert.deepEqual(one.figures(), ["990", 4_100, ["510", 4_100]]);
-  one.read(2_500, 2_000, "985", 4_050, "505");
-  assert.deepEqual(one.figures(), ["990", 4_100, ["510", 4_100]], "what the stream knows is the stream's");
-  one.stats(3_000, market("980", null), { volume_usd: null, change_bps: null, trades: 4 });
-  assert.deepEqual(one.figures(), ["980", 4_050, ["505", null]]);
-  one.read(3_500, 2_000, "970", 3_000, "620");
-  assert.deepEqual(one.figures(), ["980", 3_000, ["620", null]], "and it goes on with each read");
-  one.read(4_000, 2_000, "970", null, "620");
-  assert.deepEqual(one.figures(), ["980", null, ["620", null]], "nobody knows the move any more");
-  one.stats(5_000, null);
-  assert.deepEqual(one.figures(), ["970", null, ["620", null]], "a message without its blocks");
-  one.stats(4_500, market("1", "1"), { volume_usd: "1", change_bps: "1", trades: 1 });
-  assert.deepEqual(one.figures(), ["970", null, ["620", null]], "an older message says nothing");
-  one.stats(6_000, market("960", "-20"), { volume_usd: "700", change_bps: "-20", trades: 5 });
-  assert.deepEqual(one.figures(), ["960", -20, ["700", -20]]);
-  one.read(7_500, 7_000, "950", -30, "710");
-  assert.deepEqual(one.figures(), ["950", -30, ["710", -30]], "a read priced later has them all");
+  one.stats(2_000, market("990", null), day("510", null));
+  assert.deepEqual(one.figures(), ["990", 4_000, ["510", null]]);
+  one.read(2_500, 1_900, "985", 3_000, "505");
+  assert.deepEqual(one.figures(), ["990", 3_000, ["510", 3_000]], "the move is the read's, the rest the stream's");
+  one.stats(3_000, market("980", null), day("515", null));
+  one.read(3_500, 2_900, "970", 2_000, "512");
+  assert.deepEqual(one.figures(), ["980", 2_000, ["515", 2_000]]);
+  // A trade without a price: no day's volume from then on.
+  one.stats(4_000, market("960", null), day(null, null));
+  one.read(4_500, 3_900, "965", 1_000, "600");
+  assert.deepEqual(one.figures(), ["960", 1_000, ["600", 1_000]]);
+  one.stats(5_000, market("950", null), day(null, null));
+  one.read(5_500, 4_900, "955", 0, "700");
+  assert.deepEqual(one.figures(), ["950", 0, ["700", 0]]);
+  one.stats(6_000, market("940", "-20"), day("800", "-20"));
+  assert.deepEqual(one.figures(), ["940", -20, ["800", -20]], "the stream has them again");
 });

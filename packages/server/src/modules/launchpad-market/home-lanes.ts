@@ -116,6 +116,7 @@ export class HomeLaneFeed {
 }
 
 type Send = (bytes: Uint8Array) => void;
+type Given = Readonly<{ m?: number; c?: number; volume: Partial<Record<HomeWindow, number>> }>;
 type Lane = {
   coins: Map<number, HomeLaneCoin>;
   /** Coin key (normalized type) to id. */
@@ -131,9 +132,8 @@ type Lane = {
   changed: Set<number>;
   dropped: Set<number>;
   orderChanged: boolean;
-  /** Each coin's newest `coin_stats` as it came, and the newest read's numbers for it. A read priced later ends the first. */
-  said: Map<number, HomeLaneStat>;
-  read: Map<number, HomeLaneStat>;
+  /** When `coin_stats` last gave each of a coin's figures: a message can leave some out. */
+  given: Map<number, Given>;
   /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
   launched: Map<number, number>;
   newestBorn: number;
@@ -171,41 +171,36 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, compare: typeof
 /** A presale past its end and short of its target leaves with the next read, so it holds no seat, and does not stand first in New, until then. */
 const holdsSeat = (sale: HomeLaneCoin["r"], nowMs: number) => sale !== undefined && (sale[4] > nowMs || BigInt(sale[0]) >= BigInt(sale[1]));
 
-/**
- * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
- * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
- * numbers win, under the stream's checkpoint so a tab's merge still takes them. The read names
- * only the daily move. A read with no price time (`t` is its clock) never wins.
- */
-function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
-  if (current.k === 0) return read;
-  if (read.t !== clockMs && read.t > current.t) {
-    const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
-    for (const window of HOME_WINDOWS) {
-      const volume = read.w[window]?.[0];
-      if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
-    }
-    // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
-    // Replace both together, even if this read had no new volume for the day.
-    const day = w["24h"];
-    if (day && read.c !== null) w["24h"] = [day[0], read.c];
-    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
-  }
-  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
+/** `given` after one more message. */
+function givenBy(known: Given | undefined, { t, m, c, w }: HomeLaneStat): Given {
+  const volume = { ...known?.volume };
+  for (const window of HOME_WINDOWS) if (w[window]?.[0] != null) volume[window] = t;
+  return { m: m === null ? known?.m : t, c: c === null ? known?.c : t, volume };
 }
 
 /**
- * A figure the newest `coin_stats` leaves unknown is the newest read's, as on a row nothing streams for: a message comes
- * every minute, so the stream's own older figure would stand as new for a day.
+ * The read's numbers against the stream's. A streamed coin keeps each figure the stream gave until a read was priced
+ * later than that message: messages can keep coming without the figure, or stop. A figure the stream never gave is the
+ * read's. It keeps the stream's checkpoint, so a tab's merge still takes it. The read names only the daily move. A read
+ * with no price time (`t` is its clock) never replaces what the stream gave.
  */
-function withUnknown(stat: HomeLaneStat, said: HomeLaneStat | undefined, read: HomeLaneStat | undefined): HomeLaneStat {
-  if (!said || !read) return stat;
-  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...stat.w };
+function withRead(current: HomeLaneStat, read: HomeLaneStat, given: Given | undefined, clockMs: number): HomeLaneStat {
+  if (current.k === 0) return read;
+  const newer = (at: number | undefined) => at === undefined || (read.t !== clockMs && read.t > at);
+  const pick = <T>(at: number | undefined, own: T | null, now: T | null) => newer(at) ? now ?? own : own ?? now;
+  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
   for (const window of HOME_WINDOWS) {
-    const [own, now] = [said.w[window], read.w[window]];
-    if (own || now) w[window] = [own?.[0] ?? now?.[0] ?? null, own ? own[1] : w[window]?.[1] ?? null];
+    const [own, now] = [current.w[window], read.w[window]];
+    if (now) w[window] = [pick(given?.volume[window], own?.[0] ?? null, now[0]), own?.[1] ?? null];
   }
-  return { ...stat, m: said.m ?? read.m, c: said.c ?? read.c, w };
+  // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
+  // Replace both together, even if this read had no new volume for the day.
+  const day = w["24h"];
+  if (day && read.c !== null && newer(given?.c)) w["24h"] = [day[0], read.c];
+  return {
+    ...current, t: newer(current.t) ? read.t : current.t, m: pick(given?.m, current.m, read.m), c: pick(given?.c, current.c, read.c),
+    h: pick(current.t, current.h, read.h), p: pick(current.t, current.p, read.p), w, ...lastTrade(current.a, read.a),
+  };
 }
 
 /**
@@ -234,7 +229,7 @@ export class HomeLanes {
     this.#flushMs = flushMs;
     const lane = (): Lane => ({
       coins: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
-      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, said: new Map(), read: new Map(), launched: new Map(), newestBorn: 0, listeners: new Set(),
+      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, given: new Map(), launched: new Map(), newestBorn: 0, listeners: new Set(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
   }
@@ -316,8 +311,8 @@ export class HomeLanes {
       if (!coin) continue;
       const merged = mergeHomeLaneStat(coin.s, stat);
       if (merged.k !== stat.k || merged.t !== stat.t) continue;
-      lane.said.set(coin.i, stat);
-      this.#setStat(lane, coin, withUnknown(merged, stat, lane.read.get(coin.i)));
+      lane.given.set(coin.i, givenBy(lane.given.get(coin.i), stat));
+      this.#setStat(lane, coin, merged);
     }
   }
 
@@ -427,7 +422,7 @@ export class HomeLanes {
 
   #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
     if (lane.next + membership.coins.length > MAX_ID) {
-      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, said: new Map(), read: new Map(), launched: new Map() });
+      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, given: new Map(), launched: new Map() });
       lane.whole = true;
     }
     if (!lane.loaded) lane.whole = true;
@@ -458,10 +453,7 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const s = known ? withRead(known.s, read.s, clockMs) : read.s;
-      if (s.t !== known?.s.t) lane.said.delete(id);
-      lane.read.set(id, read.s);
-      const coin: HomeLaneCoin = { ...read, i: id, s: withUnknown(s, lane.said.get(id), read.s) };
+      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, lane.given.get(id), clockMs) : read.s };
       if (!known || identity(known) !== identity(coin)) lane.added.add(id);
       else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
       lane.coins.set(id, coin);
@@ -529,8 +521,7 @@ export class HomeLanes {
 
   #drop(lane: Lane, id: number): void {
     lane.coins.delete(id);
-    lane.said.delete(id);
-    lane.read.delete(id);
+    lane.given.delete(id);
     lane.launched.delete(id);
     lane.added.delete(id);
     lane.changed.delete(id);
