@@ -42,6 +42,9 @@ const UNKNOWN: WithdrawSendResult = {
   message: diagnosticMessage("We can’t tell if this was sent. Check your wallet before trying again.", { code: "execution_unconfirmed" }),
 };
 
+/** Its coins on screen may be gone: the wallet has to be read before anything goes out. */
+export const WALLET_UNREAD = diagnosticMessage("Your wallet could not be read again, so nothing was sent. Try again.", { code: "service_unavailable" });
+
 export type WithdrawalPreference =
   | { status: "pending" }
   | { status: "error"; retry: () => void }
@@ -168,6 +171,13 @@ export function useWalletWithdraw({ active, canSign, coins, fee, own, send, onRe
     };
   }, [active, own, undoAccount, undo]);
 
+  // So does a wallet that can't be read, also when the next read works. The form is still on screen, so it says why.
+  useLayoutEffect(() => {
+    if (canSign || timer.current === null) return;
+    undo();
+    setFailure({ message: WALLET_UNREAD, cancelled: false });
+  }, [canSign, undo]);
+
   const name = dotSuiName(to);
   useEffect(() => {
     if (name === null) return;
@@ -194,6 +204,7 @@ export function useWalletWithdraw({ active, canSign, coins, fee, own, send, onRe
   // Another account starts with an empty form.
   const id = useId();
   useEffect(() => whenViewerLeaves(`withdraw-form:${id}`, () => {
+    undo();
     setSent(null);
     setDone(null);
     setFailure(null);

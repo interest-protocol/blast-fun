@@ -272,7 +272,9 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
     return { status: "failed", message: FAILED_ON_SUI, digest };
   }
 
-  return settledResult(await settle(deps, request, digest, bytes), digest);
+  // The signed bytes make the server keep it as sent, for good. One that Blast turned away stays open, so that a later check can still find that it never went out.
+  const turnedAway = sent.status === "executed" && sent.turnedAway;
+  return settledResult(await settle(deps, request, digest, turnedAway ? undefined : bytes), digest);
 }
 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {

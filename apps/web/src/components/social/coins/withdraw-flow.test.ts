@@ -658,6 +658,50 @@ test("a withdrawal is said not sent only when Sui does not have it and its reser
   assert.equal(signed.length, 1, "asking never signs");
 });
 
+// Astra, 2026-12-31: the signed bytes of a withdrawal that Blast turned away made its record say sent, so it stayed on "Sending" for good.
+for (const [why, answers, vouched] of [
+  ["Blast is too busy three times", [503, 503, 503], false],
+  ["Blast is too busy, and then the reservation is over", [503, 410], false],
+  ["Blast is too busy, and then the answer is lost", [503, 0], true],
+] as const) {
+  test(`when ${why}, the signed bytes ${vouched ? "go" : "do not go"} to the server with the digest`, async (t) => {
+    const key = `viewer|wallet|sui|${why}`;
+    t.after(() => clearWithdrawReceipt(key));
+    const signed: Uint8Array[] = [];
+    const codes = { 503: "service_unavailable", 410: "reservation_expired" } as const;
+    const left = [...answers];
+    let status = "pending";
+    let digest: string | null = null;
+    const api: typeof globalThis.fetch = async (path, init) => {
+      const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
+      if (String(path).endsWith("/execute")) {
+        const answer = left.shift() ?? 410;
+        if (answer === 0) throw new TypeError("Failed to fetch");
+        return Response.json({ error: { code: codes[answer] } }, { status: answer });
+      }
+      if (String(path).endsWith("/sponsor")) return Response.json(sponsor()(body)[1]);
+      // As the server does: the signed bytes vouch for a digest that Sui does not have, and then its record says sent.
+      if (body.transaction_bytes) [status, digest] = ["submitted", String(body.digest)];
+      else if (body.digest && digest === null) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+      const [code, answer] = transfer(status, digest)(body);
+      return Response.json(answer, { status: code });
+    };
+    const press = () => {
+      const attempt = withdrawAttempt(key, { key, requestId: REQUEST, digest: null });
+      return runWithdraw({
+        api: { getAccessToken: async () => "t", fetch: api }, signer: sponsoredSigner(signed), knownDigest: attempt.digest, reservation: attempt.reservation,
+        client: { core: { ...client.core, getTransaction: nodeWithoutAt(SETTLED_MS + 1) } } as unknown as ClientWithCoreApi,
+        onDigest: (sent, reservation) => rememberWithdrawDigest(attempt, sent, reservation),
+      }, request);
+    };
+    assert.equal((await press()).status, "pending");
+    assert.equal(digest !== null, vouched);
+    const checked = await press();
+    assert.deepEqual([checked.status, checked.status === "failed" && checked.neverSent === true], vouched ? ["pending", false] : ["failed", true]);
+    assert.equal(signed.length, 1);
+  });
+}
+
 for (const [why, coinType, saved] of [
   ["a receipt saved before reservations were kept", SUI_COIN_TYPE, { requestId: REQUEST, digest: DIGEST }],
   ["native USDC, which Blast's gas never sends", USDC_COIN_TYPE, null],

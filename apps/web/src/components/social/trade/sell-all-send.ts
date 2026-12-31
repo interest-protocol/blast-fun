@@ -41,8 +41,8 @@ export type SellAllInput = Readonly<{
   coins: readonly SaleCoin[];
   /** The wallet the list on screen belongs to. */
   walletAddress: string;
-  /** Its page is still open. Once it is closed, a wallet that asks opens no window for the coins that did not fit in the first sale. */
-  isOpen?: () => boolean;
+  /** Ends once the page it was pressed on closes. A wallet that asks then opens no window, and nothing it signed goes out. */
+  press?: AbortSignal;
   onStep?: (step: SellAllStep) => void;
 }>;
 
@@ -150,7 +150,7 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet" };
   // A wallet that asks sells only what its trader still looks at. The Blast wallet goes on, as the press said.
-  const checkOpen = () => { if (step.asks && input.isOpen?.() === false) throw new BatchStopped(closedWords(step.sale), "cancelled"); };
+  const checkOpen = () => { if (step.asks && input.press?.aborted) throw new BatchStopped(closedWords(step.sale), "cancelled"); };
   const asking = () => {
     checkOpen();
     input.onStep?.({ phase: "signing", ...now });
@@ -163,7 +163,12 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   input.onStep?.({ phase: "selling", ...now });
   const sells = trades.map((trade) => own(trade.coin_type));
   const types = sells.map(({ coinType }) => coinType);
-  const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true });
+  // It can close while Blast looks up the account, too: `sendBatch` throws only while nothing has gone out.
+  const api = step.asks ? { ...deps.api, leave: input.press } : deps.api;
+  const end = await sendBatch({ ...deps, api }, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true }).catch((error: unknown) => {
+    checkOpen();
+    throw error;
+  });
   if (end.status === "sent") throw new SaleStopped({ kind: "unsettled", coins: types, digest: end.digest, check: end.check });
   if (end.status === "failed") {
     const failed = { stop: stoppedBy(SALE_FAILED, "execution_failed", end.digest), transaction: end.transaction };

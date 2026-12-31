@@ -34,13 +34,12 @@ import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
-import { useWalletWithdraw, type SentAttempt, type WithdrawalPreference, type WithdrawSendResult } from "./use-wallet-withdraw.ts";
+import { useWalletWithdraw, WALLET_UNREAD, type SentAttempt, type WithdrawalPreference, type WithdrawSendResult } from "./use-wallet-withdraw.ts";
 import { qrPath } from "./wallet-model.ts";
 import { WalletFrame } from "./WalletFrame.tsx";
 import type { WalletHostProps } from "./WalletHost.tsx";
 import { closeWallet, showWallet, type MoneyView, type WalletPlace } from "./wallet-store.ts";
 
-const WALLET_UNREAD = "Your wallet could not be read again, so nothing was sent. Try again.";
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
 // Opening Withdraw warms the transaction code during amount entry.
@@ -237,7 +236,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     // What is already sent is asked after all the same.
     if (read.isError && !check) {
       void refetch();
-      return stopped(WALLET_UNREAD, "service_unavailable");
+      return { status: "failed", message: WALLET_UNREAD, digest: null };
     }
     if (!check) dismissToast(withdrawToastId(NOT_SENT));
     const onPage = pressOnPage(press, wallet.signer);

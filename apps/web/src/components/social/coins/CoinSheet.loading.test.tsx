@@ -90,7 +90,7 @@ test("an odd amount typed in Withdraw stays on screen, marked, and its button is
     await type(amount, "10.123456");
     await act(async () => { amount.select(); pasteText(amount, text); });
     assert.equal(amount.value, "", text);
-    assert.equal(button("Enter an amount")?.disabled, true, text);
+    assert.equal(isOff(button("Enter an amount")!), true, text);
   }
   await type(amount, "10.123456");
   assert.equal(amount.getAttribute("aria-invalid"), null);

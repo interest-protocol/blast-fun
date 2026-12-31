@@ -111,8 +111,9 @@ type SponsorRefusal = Extract<ApiRefusal, { status: "refused" }>;
 /**
  * Submitted, or possibly submitted: `unknown` means it may be on Sui. Only a
  * sponsor answer that executed (`success` or `failure`) carries `digest`.
+ * `turnedAway`: every answer to an `unknown` said that nothing was submitted, so nobody may record it as sent.
  */
-type Executed = Readonly<{ status: "executed"; executed: "success" | "failure" | "unknown"; requestId?: string; digest?: string }>;
+type Executed = Readonly<{ status: "executed"; executed: "success" | "failure" | "unknown"; requestId?: string; digest?: string; turnedAway?: true }>;
 
 export type Sent = Executed | Readonly<{ status: "refused"; refusal: SponsorRefusal }>;
 
@@ -199,6 +200,10 @@ function isBusy(answer: ApiResult<unknown>): boolean {
   return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
 }
 
+/** The answer, when it says that nothing was submitted and nothing will be. */
+const refusedUnsent = (answer: ApiResult<unknown>): SponsorRefusal | null =>
+  answer.status === "refused" && answer.code !== "execution_unconfirmed" && (answer.httpStatus ?? 500) < 500 ? answer : null;
+
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let answer = await executeSponsored(api, reservationId, signature);
   if (answer.status === "refused" && isUnsent(answer)) return { status: "refused", refusal: answer };
@@ -214,11 +219,12 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  if (!repeated && answer.status === "refused" && answer.code !== "execution_unconfirmed" && (answer.httpStatus ?? 500) < 500) {
-    return { status: "refused", refusal: answer };
-  }
+  const refusal = refusedUnsent(answer);
+  if (refusal && !repeated) return { status: "refused", refusal };
 
-  return { status: "executed", executed: "unknown", ...(answer.requestId ? { requestId: answer.requestId } : {}) };
+  // Only a busy answer is asked again, so this one and all before it say the same.
+  const turnedAway = refusal !== null || isBusy(answer);
+  return { status: "executed", executed: "unknown", ...(turnedAway && { turnedAway }), ...(answer.requestId ? { requestId: answer.requestId } : {}) };
 }
 
 /** Executes signed bytes on the fullnode; a throw may follow a send, so it is `unknown`. */

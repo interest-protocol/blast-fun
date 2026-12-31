@@ -333,6 +333,31 @@ test("a double tap on Undo stops the withdrawal and never starts it again", asyn
   assert.equal(send.mock.callCount(), 0);
 });
 
+// Astra, 2026-12-31: the countdown went on after the wallet could not be read, and sent with the next read.
+test("a wallet that can't be read, or another account, ends Undo's countdown for good", async (t) => {
+  const { form, host, press, render, send, signIn, view } = await ready(t, { status: "ready", undoAccount: "alice" });
+  const countdowns = new Map<number, () => void>();
+  t.mock.method(window, "setInterval", ((tick: () => void) => countdowns.set(countdowns.size + 1, tick).size) as typeof window.setInterval);
+  /** Longer than the countdown, also one that was stopped. */
+  const wait = () => act(async () => { for (let second = 0; second < 5; second += 1) for (const tick of countdowns.values()) tick(); });
+  const read = (known: boolean) => render({ status: "ready", undoAccount: "alice" }, undefined, undefined, undefined, true, known);
+  await press();
+  assert.equal(form().counting, true);
+  await read(false);
+  assert.equal(form().counting, false);
+  assert.match(host.textContent, /Your wallet could not be read again, so nothing was sent/);
+  await read(true);
+  await wait();
+  assert.equal(send.mock.callCount(), 0);
+
+  await press();
+  assert.equal(form().counting, true, "the next press counts anew");
+  await signIn("did:privy:bob");
+  await wait();
+  assert.equal(view().step, "list");
+  assert.equal(send.mock.callCount(), 0);
+});
+
 test("leaving the page cancels an opted-in withdrawal", async (t) => {
   const { form, send } = await ready(t, { status: "ready", undoAccount: "alice" });
   await act(async () => form().action.onPress());
