@@ -20,6 +20,8 @@ const TOUCH_INTERVAL_MS = 10 * 60_000;
 const SIGNER_CHECK_INTERVAL_MS = 24 * 60 * 60_000;
 /** When to ask again after no node could say. */
 const SIGNER_CHECK_RETRY_MS = 10 * 60_000;
+/** Longer than a check can take (`signer-check.ts`). One whose server stopped is asked again after this. */
+const SIGNER_CHECK_LASTS_MS = 15_000;
 /** Expired rows a new session sweeps, oldest first. */
 const SWEEP_BATCH = 100;
 
@@ -75,6 +77,9 @@ export type WalletSession = Readonly<{ sessionId: string; address: string; expir
 /** Whether the chain still lets the key `signer` sign for `address`; rejects when no node can say. */
 export type WalletSignerCheck = (signer: string, address: string) => Promise<boolean>;
 
+/** A session whose key is due to be checked: `signer` opened it for `address`. */
+export type DueSignerCheck = Readonly<{ sessionId: string; signer: string; address: string }>;
+
 /** Recheck revocation of an authenticated session in the same snapshot as account ownership. */
 export const WALLET_SESSION_ACTIVE_SQL = `(
   $2::uuid IS NULL OR EXISTS (
@@ -123,11 +128,11 @@ export async function createWalletSession(
 /**
  * The live session a token names, or null: unknown, revoked, past its 30
  * days, or idle for 7. A live session older than ten minutes since its last
- * use records this use (which keeps it from going idle). Once a day the chain
- * is asked about the key that opened it: a replaced key ends the session, and
- * no answer keeps it.
+ * use records this use (which keeps it from going idle). Once a day its key is
+ * due to be checked and `onSignerDue` hears of it; the request doesn't wait
+ * for `checkSessionSigner`, which ends the session for the ones after it.
  */
-export async function liveWalletSession(pool: Pool, token: string, now: Date, signerAllowed: WalletSignerCheck): Promise<WalletSession | null> {
+export async function liveWalletSession(pool: Pool, token: string, now: Date, onSignerDue: (due: DueSignerCheck) => void): Promise<WalletSession | null> {
   const { rows } = await autocommitRead<{ session_id: string; wallet_address: string; expires_at: Date; last_used_at: Date; signer_address: string | null; signer_check_at: Date | null }>(
     pool, "social",
     `SELECT session_id, wallet_address, expires_at, last_used_at, signer_address, signer_check_at
@@ -138,8 +143,6 @@ export async function liveWalletSession(pool: Pool, token: string, now: Date, si
   );
   const row = rows[0];
   if (!row) return null;
-  if (row.signer_address !== null && row.signer_check_at !== null && row.signer_check_at <= now &&
-    !(await signerStillAllowed(pool, row.session_id, row.signer_address, row.wallet_address, now, signerAllowed))) return null;
   if (now.getTime() - row.last_used_at.getTime() >= TOUCH_INTERVAL_MS) {
     // Revalidate in the write itself: a concurrent revocation or expiry must not be revived.
     const touched = await autocommitWrite(
@@ -151,36 +154,45 @@ export async function liveWalletSession(pool: Pool, token: string, now: Date, si
     );
     if (touched.rowCount !== 1) return null;
   }
+  if (row.signer_address !== null && row.signer_check_at !== null && row.signer_check_at <= now) {
+    onSignerDue({ sessionId: row.session_id, signer: row.signer_address, address: row.wallet_address });
+  }
   return { sessionId: row.session_id, address: row.wallet_address, expiresAt: row.expires_at };
 }
 
-/** The daily check of a session's key. Of the requests that find it due, one asks; the others go on. */
-async function signerStillAllowed(
-  pool: Pool, sessionId: string, signer: string, address: string, now: Date, signerAllowed: WalletSignerCheck,
-): Promise<boolean> {
+/**
+ * The daily check of a session's key: a replaced key ends the session, and no
+ * answer keeps it. Of the requests that find it due, one asks, on whichever
+ * server. No connection is held while the chain is asked.
+ */
+export async function checkSessionSigner(
+  pool: Pool, { sessionId, signer, address }: DueSignerCheck, clock: () => Date, signerAllowed: WalletSignerCheck,
+): Promise<void> {
+  const now = clock();
   const claimed = await autocommitWrite(
     pool, "social", "social_wallet_sessions",
     "UPDATE social_wallet_sessions SET signer_check_at = $3 WHERE session_id = $1 AND revoked_at IS NULL AND signer_check_at <= $2",
-    [sessionId, now, new Date(now.getTime() + SIGNER_CHECK_RETRY_MS)],
+    [sessionId, now, new Date(now.getTime() + SIGNER_CHECK_LASTS_MS)],
   );
-  if (claimed.rowCount !== 1) return true;
-  let allowed: boolean;
+  if (claimed.rowCount !== 1) return;
+  let outcome: "kept" | "ended" | "unavailable";
+  let failure: unknown;
   try {
-    allowed = await signerAllowed(signer, address);
+    outcome = (await signerAllowed(signer, address)) ? "kept" : "ended";
   } catch (error) {
-    recordMetric("social.wallet_session_signer", { outcome: "unavailable", error: errorLabel(error) });
-    return true;
+    outcome = "unavailable";
+    failure = error;
   }
-  if (!allowed) recordMetric("social.wallet_session_signer", { outcome: "ended" });
   // A sign-out while the node was asked stands.
-  const recorded = await autocommitWrite(
+  const written = await autocommitWrite(
     pool, "social", "social_wallet_sessions",
-    allowed
-      ? "UPDATE social_wallet_sessions SET signer_check_at = $2 WHERE session_id = $1 AND revoked_at IS NULL"
-      : "UPDATE social_wallet_sessions SET revoked_at = $2 WHERE session_id = $1 AND revoked_at IS NULL",
-    [sessionId, allowed ? new Date(now.getTime() + SIGNER_CHECK_INTERVAL_MS) : now],
+    outcome === "ended"
+      ? "UPDATE social_wallet_sessions SET revoked_at = GREATEST($2, created_at) WHERE session_id = $1 AND revoked_at IS NULL"
+      : "UPDATE social_wallet_sessions SET signer_check_at = $2 WHERE session_id = $1 AND revoked_at IS NULL",
+    [sessionId, outcome === "ended" ? clock() : new Date(clock().getTime() + (outcome === "kept" ? SIGNER_CHECK_INTERVAL_MS : SIGNER_CHECK_RETRY_MS))],
   );
-  return allowed && recorded.rowCount === 1;
+  if (outcome === "unavailable") recordMetric("social.wallet_session_signer", { outcome, error: errorLabel(failure) });
+  else if (outcome === "ended" && written.rowCount === 1) recordMetric("social.wallet_session_signer", { outcome });
 }
 
 /** Revokes the session a token names; false when there was no live one. */

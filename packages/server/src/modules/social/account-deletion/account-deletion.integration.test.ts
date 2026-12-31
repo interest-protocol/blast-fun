@@ -183,6 +183,10 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2), ($2, $1)", [ada, friend]);
   await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [ada, hex("1")]);
   await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($2, $1, 'slush', now())", [ada, hex("51")]);
+  // One session the person ended and one that is open, each naming the key that opened it.
+  await admin.query(`INSERT INTO social_wallet_sessions (session_id, token_hash, wallet_address, challenge_id, created_at, expires_at, last_used_at, signer_address, signer_check_at)
+    SELECT gen_random_uuid(), repeat(n, 64), $1, gen_random_uuid(), now(), now() + interval '1 day', now(), $2, now() + interval '1 day' FROM unnest(ARRAY['a', 'b']) n`, [hex("51"), hex("52")]);
+  await admin.query("UPDATE social_wallet_sessions SET revoked_at = now() WHERE token_hash = repeat('a', 64)");
   await admin.query("INSERT INTO social_creator_commitments (account_id, commitment) VALUES ($1, decode(repeat('ab', 32), 'hex'))", [ada]);
   await admin.query(`INSERT INTO social_transactions (tx_id, account_id, kind, state, digest, idempotency_key, created_at_ms, settled_at_ms)
     VALUES ($1, $2, 'withdraw', 'confirmed', $3, 'k1', 1, 2)`, [randomUUID(), ada, "1".repeat(44)]);
@@ -194,6 +198,7 @@ test("an erasure leaves nothing personal, keeps money records, and the same sign
   // The names are reserved, and the picture waits for removal from storage. Nothing else names the person.
   assert.deepEqual(await holding(admin, MARK), ["mission_control_reserved_callsigns", "social_erased_media"]);
   assert.deepEqual(await holding(admin, "919191919191919"), []);
+  assert.deepEqual(await holding(admin, hex("52")), [], "no session says which key opened it");
   const count = async (sql: string) => (await admin.query(sql)).rowCount;
   assert.equal(await count("SELECT 1 FROM social_follows"), 0);
   assert.equal(await count("SELECT 1 FROM social_watchlist"), 0);

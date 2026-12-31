@@ -154,6 +154,8 @@ export type RuntimeConfig = Readonly<{
   /** Existing SocialData key, usable for new fee assignments only when explicitly enabled. */
   launchCreatorXSocialDataKey: string | null;
   launchCreatorXLookupConcurrency: number;
+  /** Daily checks of the keys behind open wallet sessions that run at once. */
+  signerCheckConcurrency: number;
   launchPostQuantum: ReturnType<typeof postQuantumSignerFromEnvironment>;
   /** `SOCIAL_DATA_API_KEY`: SocialData key for Home creators' X follower counts; null keeps them off. */
   homeSocialDataKey: string | null;
@@ -319,6 +321,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       ? environment.SOCIAL_DATA_API_KEY?.trim() || null
       : null,
     launchCreatorXLookupConcurrency: concurrencyFromEnvironment(environment, "LAUNCH_CREATOR_X_LOOKUP_CONCURRENCY", 4, 16),
+    signerCheckConcurrency: concurrencyFromEnvironment(environment, "SOCIAL_SIGNER_CHECK_CONCURRENCY", 4, 32),
     launchPostQuantum: postQuantumSignerFromEnvironment(environment),
     homeSocialDataKey: environment.SOCIAL_DATA_API_KEY?.trim() || null,
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
