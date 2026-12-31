@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import { Secp256k1Keypair } from "@mysten/sui/keypairs/secp256k1";
 import { Secp256r1Keypair } from "@mysten/sui/keypairs/secp256r1";
 import { MultiSigPublicKey } from "@mysten/sui/multisig";
@@ -10,6 +11,7 @@ import {
   getZkLoginSignature,
   toZkLoginPublicIdentifier,
 } from "@mysten/sui/zklogin";
+import { aliasNode } from "../../../../test/fixtures/lib/alias-node.ts";
 import { createSuiPersonalMessageVerifier } from "./service.ts";
 
 /** The scheme flag and the 64 signature bytes, as a caller sends them when the public key is left off. */
@@ -17,7 +19,7 @@ function withoutPublicKey(signature: string): string {
   return Buffer.from(signature, "base64").subarray(0, 65).toString("base64");
 }
 
-test("ordinary wallet proofs bind the exact signer address without calling the node", async () => {
+test("a key signing for its own address is checked without calling the node", async () => {
   const signer = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(19));
   const message = new TextEncoder().encode("synthetic wallet proof");
   const { signature } = await signer.signPersonalMessage(message);
@@ -26,7 +28,20 @@ test("ordinary wallet proofs bind the exact signer address without calling the n
     fetch: async () => assert.fail("ordinary wallet proofs verify offline"),
   });
   assert.equal(await verify(message, signature, signer.toSuiAddress()), true);
-  assert.equal(await verify(message, signature, `0x${"1".repeat(64)}`), false);
+  assert.equal(await verify(new TextEncoder().encode("other words"), signature, `0x${"1".repeat(64)}`), false);
+});
+
+test("regression (Slush quantum-safe key): another key's proof counts only where the chain accepts that key", async () => {
+  const address = `0x${"1".repeat(64)}`;
+  const message = new TextEncoder().encode("synthetic wallet proof");
+  const down = createSuiPersonalMessageVerifier({ client: { core: { verifySignature: async () => { throw new Error("node down"); } } } as never });
+  for (const signer of [MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(20)), Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(21))]) {
+    const { signature } = await signer.signPersonalMessage(message);
+    const accepted = createSuiPersonalMessageVerifier({ client: aliasNode({ [address]: [signer.toSuiAddress()] }) });
+    assert.equal(await accepted(message, signature, address), true);
+    assert.equal(await accepted(message, signature, `0x${"2".repeat(64)}`), false, "an address that never accepted the key");
+    await assert.rejects(down(message, signature, address), /node down/, "an outage is not a wrong signature");
+  }
 });
 
 test("a plain-key signature without its public key is not valid, and is counted by its kind only", async (t) => {

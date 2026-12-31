@@ -176,6 +176,10 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
       outcomes: presaleOutcomeRecorder(),
       reserveBackground: reserveAfterResponse,
       limits: presaleRateLimiter(),
+      failures: {
+        countRefusal: (...args) =>
+          new PostgresSponsorReservations(databaseFor("write")).countRefusal(...args),
+      },
     }, { allowMayanBridgeOut });
   });
 }
