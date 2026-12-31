@@ -46,7 +46,7 @@ const render = async (setup: SearchSetup, callsign: string | null = "kaimoreno",
   queries.setQueryData([...queryKeys.search(""), "coins"], setup.client?.rememberedCoins("") ?? []);
   const coins = setup.client?.rememberedCoins(term);
   if (coins) queries.setQueryData([...queryKeys.search(term), "coins"], coins);
-  window.localStorage.setItem("blast.recents", JSON.stringify(setup.initialRecents ?? []));
+  window.localStorage.setItem("blast.recentSales", JSON.stringify(setup.initialRecents ?? []));
   const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
   const root = createRoot(container);
   cleanup.push(async () => { await act(async () => root.unmount()); container.remove(); });
@@ -116,7 +116,7 @@ test("Search announces its first pending results instead of showing an empty ans
 });
 
 test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the first highlighted, the viewer left out", async () => {
-  const html = await render({ client: client({ "": SUGGESTED }), initialRecents: ["Meridian", "luca"], initiallyOpen: true });
+  const html = await render({ client: client({ "": SUGGESTED }), initialRecents: ["Meridian", "Sable"], initiallyOpen: true });
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
   assert.match(html, /placeholder="Coins, presales, people"/);
@@ -125,7 +125,7 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
   assert.doesNotMatch(html, /<kbd>/); // no 11px key hint: Escape still closes
   // "S": the letter mark of a sale without an icon (OA-13).
   // OA-41: SUI leads Coins (no price read yet: its ticker alone, no move).
-  assert.equal(text(html), "Search Recent Meridian luca Coins Sui SUI Presales Meridian MRDN · Live Sable SABL · Upcoming People Blast @blast Theo Park @theopark");
+  assert.equal(text(html), "Search Recent Meridian Sable Coins Sui SUI Presales Meridian MRDN · Live Sable SABL · Upcoming People Blast @blast Theo Park @theopark");
   // Exactly one highlighted option, the first; the field points at it.
   assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
   const first = /id="([^"]+-row-0)"/.exec(html)?.[1];

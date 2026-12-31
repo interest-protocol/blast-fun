@@ -61,6 +61,7 @@ import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balanc
 import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
+import { useForgetPeople } from "./search/forget-people.ts";
 import { SearchSheet } from "./search/SearchSheet";
 import { AfterBuy } from "./theses/AfterBuy.tsx";
 import { ThesisWindow } from "./theses/ThesisWindow.tsx";
@@ -103,6 +104,7 @@ export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode
   const warmProfile = useWarmProfile();
   const client = useAppQueryClient();
   useFirstCoinTap();
+  useForgetPeople();
   return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
     if (!opensMarket(pathname, coin) && !pathname.startsWith("/coin/")) return warmProfile(pathname);
     readPressedCoin(client, pathname, coin);
