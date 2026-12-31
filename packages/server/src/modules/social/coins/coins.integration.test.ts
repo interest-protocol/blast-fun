@@ -315,6 +315,20 @@ test("UI-14: a digest settles the withdrawal against the fullnode: 202 until vis
     fullnode.executedBy.set(abortedDigest, { success: false, sender: W.kai, balanceChanges: [] });
     const failed = await answer<SocialTransfer>(await transfer(aborted, withdrawal({ digest: abortedDigest }), { authorization: KAI }), 201, "transfer-response");
     assert.deepEqual([failed.status, failed.failure], ["failed", "execution_failed"]);
+
+    // Only a new withdrawal is refused for its recipient: one already sent still settles.
+    const system = `0x${"2".padStart(64, "0")}`;
+    const systemDigest = "5fHnLqYw4vScU8xZd3MjPr6tEgF9kAb7piQ2Cu1Wz4oX";
+    fullnode.executedBy.set(systemDigest, {
+      success: true,
+      sender: W.kai,
+      balanceChanges: [
+        { address: W.kai, coinType: USDC, amount: "-100000000" },
+        { address: system, coinType: USDC, amount: "100000000" },
+      ],
+    });
+    const settled = await answer<SocialTransfer>(await transfer(randomUUID(), withdrawal({ recipient: system, digest: systemDigest }), { authorization: KAI }), 201, "transfer-response");
+    assert.equal(settled.status, "confirmed");
   });
 });
 
@@ -408,5 +422,40 @@ test("an empty wallet still offers all three preferred coins with exact zero bal
       assert.equal(coin.value_usd, "0.00");
       assert.ok(coin.decimals !== null);
     }
+  });
+});
+
+test("a new withdrawal to one of Sui's own addresses leaves no row, and one recorded earlier can only be settled or asked after", { skip }, async () => {
+  await withFixture(async ({ transfer, admin, fullnode }) => {
+    const system = `0x${"2".padStart(64, "0")}`;
+    const id = randomUUID();
+    const put = (body: ReturnType<typeof withdrawal>) => transfer(id, body, { authorization: KAI });
+    await refused(await put(withdrawal({ recipient: system })), 422, "invalid_recipient");
+    for (const table of ["social_coin_transfers", "social_transactions"]) {
+      assert.deepEqual((await admin.query(`SELECT count(*)::int AS n FROM ${table}`)).rows, [{ n: 0 }], table);
+    }
+
+    await answer<SocialTransfer>(await put(withdrawal()), 201, "transfer-response");
+    await admin.query("UPDATE social_coin_transfers SET recipient = $1 WHERE request_id = $2::uuid", [system, id]);
+    await refused(await put(withdrawal({ recipient: system })), 422, "invalid_recipient");
+    fullnode.executedBy.set(DIGEST, {
+      success: true,
+      sender: W.kai,
+      balanceChanges: [
+        { address: W.kai, coinType: USDC, amount: "-100000000" },
+        { address: system, coinType: USDC, amount: "100000000" },
+      ],
+    });
+    assert.equal((await answer<SocialTransfer>(await put(withdrawal({ recipient: system, digest: DIGEST })), 200, "transfer-response")).status, "confirmed");
+    const lost = await answer<SocialTransfer>(await put(withdrawal({ recipient: system })), 200, "transfer-response");
+    assert.equal(lost.digest, DIGEST, "a retry that lost the reply gets its digest back");
+
+    // A sponsored one that never went out: the page lets go of it only when it hears that no digest was recorded.
+    const sponsoredId = randomUUID();
+    const sponsored = (recipient: string) => transfer(sponsoredId, withdrawal({ coin_type: SUI, recipient }), { authorization: KAI });
+    await answer<SocialTransfer>(await sponsored(RECIPIENT), 201, "transfer-response");
+    await admin.query("UPDATE social_coin_transfers SET recipient = $1 WHERE request_id = $2::uuid", [system, sponsoredId]);
+    const unsent = await answer<SocialTransfer>(await sponsored(system), 200, "transfer-response");
+    assert.deepEqual([unsent.status, unsent.digest], ["pending", null]);
   });
 });
