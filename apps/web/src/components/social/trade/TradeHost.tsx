@@ -1,5 +1,6 @@
 "use client";
 
+import { lookForOpenTrades } from "#web/components/launchpad/trade/open-trade.ts";
 import { accountSwitchPending, accountSwitchSignal } from "../account-selection.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
@@ -30,7 +31,7 @@ import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { loadResume, loadSigning, loadTrade } from "./load-trade";
 import { anySentTrade } from "./sent-trades";
 import type { TradeSendDependencies } from "./trade-send";
-import { followTrade } from "./trade-settlement";
+import { followTrade, readTradeSettlement } from "./trade-settlement";
 
 /** The browser's route estimate, loaded at the first estimate. */
 const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate").then(({ findBrowserRoute: find }) => find(request));
@@ -120,6 +121,11 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   }, [toast, feel, balances, readyViewer]);
 
   const tradeKit = useMemo<TradeKit>(() => {
+    /** The one client of this tab, made at its first use. */
+    const chain = (Client: typeof SuiGrpcClient) => {
+      if (client.current === null) client.current = new Client({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
+      return client.current;
+    };
     /** The account that may send now, or why none may. */
     const sender = (): Readonly<{ account: string }> | Readonly<{ code: string | null; message: string }> => {
       if (accountSwitchPending()) return { code: null, message: "Switching wallets." };
@@ -136,10 +142,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
       if (privy.current) void loadPrivyKey().catch(() => undefined);
       const signing = (Client: typeof SuiGrpcClient, walletSigner: TradeSendDependencies["walletSigner"]) => ({
         api,
-        client: () => {
-          if (client.current === null) client.current = new Client({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
-          return client.current;
-        },
+        client: () => chain(Client),
         wallet: async () => {
           const identity = await wallet;
           return account === latest.current.readyViewer ? identity : null;
@@ -204,6 +207,11 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
           }, () => { /* An unknown result must not re-arm this quote. */ });
         }
         return outcome;
+      },
+      look(place) {
+        const settlement = (digest: string) => loadSigning().then(([, { SuiGrpcClient }]) => readTradeSettlement(chain(SuiGrpcClient), digest));
+        // The press, or `resume-sent.ts` after a reload, says how it ended.
+        lookForOpenTrades(place, settlement, captureViewer(), () => {});
       },
       async batch() {
         const now = sender();

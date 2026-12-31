@@ -479,7 +479,8 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
     throw new ContractViolation(`${field}.lifecycle`, "is set on lifecycle rows, at sub 1 and up, only");
   }
   const amountsValue = record(row.amounts, `${field}.amounts`);
-  const names = Object.keys(amountsValue).sort();
+  const known: readonly string[] = rules.amounts.flat();
+  const names = Object.keys(amountsValue).filter((name) => known.includes(name)).sort();
   if (!rules.amounts.some((allowed) => [...allowed].sort().join() === names.join())) {
     throw new ContractViolation(`${field}.amounts`, `are not ${kind}'s`);
   }

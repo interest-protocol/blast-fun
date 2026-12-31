@@ -1,0 +1,53 @@
+/* Who a row is about. In a list under 44rem (`coin-list`) the face takes both of the row's lines. */
+.person {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: .5rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+}
+:is(button, a).person { cursor: pointer; }
+.person small { flex: none; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.person:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+.face { position: relative; display: grid; flex: none; place-items: center; }
+.ball { inline-size: 1.5rem; block-size: 1.5rem; }
+.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The press covers the whole row, the nearest box that is positioned. */
+.whole::after { position: absolute; inset: 0; border-radius: var(--rd-m); content: ""; -webkit-tap-highlight-color: transparent; }
+.whole:focus-visible { outline: none; }
+.whole:focus-visible::after { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+.whole:active::after { background: var(--track); }
+
+@media (hover: hover) and (pointer: fine) {
+  :is(button, a).person:hover .name { text-decoration: underline; text-underline-offset: .2em; }
+}
+
+/* A finger gets 44px round a name that stands by itself. */
+@media (pointer: coarse) {
+  :is(button, a).person:not(.whole) { position: relative; }
+  :is(button, a).person:not(.whole)::before { position: absolute; inset: 50% 0 auto; block-size: 44px; translate: 0 -50%; content: ""; }
+}
+
+@container coin-list (min-width: 44rem) {
+  .person { min-block-size: 2rem; }
+}
+@container coin-list (width < 44rem) {
+  .face { position: absolute; inset-inline-start: .5rem; inset-block-start: 50%; translate: 0 -50%; }
+  /* Its press takes both lines too, so a finger never has only the name to hit. */
+  :is(button, a).person:not(.whole) { position: static; }
+  :is(button, a).person:not(.whole)::before { position: absolute; inset: 0 auto 0 0; inline-size: 3.5rem; block-size: auto; translate: none; content: ""; }
+  .face > :global(.k-av.xs) { --k-s: 2.25rem; font-size: .875rem; }
+  .ball { inline-size: 2.25rem; block-size: 2.25rem; }
+  .name { font-size: .9375rem; line-height: 1.25rem; }
+  .person:not(.whole) > .name { position: relative; margin-block: -.75rem; padding-block: .75rem; }
+}

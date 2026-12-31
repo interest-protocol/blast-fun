@@ -6,6 +6,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
+import { inStep } from "#web/components/social/trade/trade-turns.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -31,6 +32,7 @@ import {
   type DcaOrderRequest,
   type LimitOrder,
   type LimitOrderRequest,
+  type OrderSteps,
 } from "./aftermath-orders.ts";
 
 /** Open orders move only when a keeper fills a part or one expires: a half-minute read is fresh enough. */
@@ -113,7 +115,7 @@ export type Placed = Readonly<{ digest: string; ok: boolean }>;
  * `checkPrice` throws when the order's price is no longer the coin's. It is the last thing before the wallet is asked,
  * as the market moves while Aftermath builds the order.
  */
-export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, checkPrice: () => Promise<void>): Promise<Placed> {
+export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind: "limit"; request: LimitOrderRequest } | { kind: "dca"; request: DcaOrderRequest }>, { checkPrice, beforeSend, sent }: OrderSteps): Promise<Placed> {
   await ensureCredential(signer);
   const txKind = order.kind === "limit" ? await limitOrderKind(order.request) : await dcaOrderKind(order.request);
   const client = createMainnetClient();
@@ -124,12 +126,13 @@ export async function placeOrder(signer: LaunchpadSigner, order: Readonly<{ kind
     throw new OrderSignError("The DCA recipient could not be verified. No order was signed.");
   }
   transaction.setSender(signer.address);
-  const bytes = await transaction.build({ client });
+  const bytes = await inStep(() => transaction.build({ client }));
   await checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new OrderSignError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] }).catch(() => {
-    throw new OrderUncertainError("The order may have been placed. Check Your orders before trying again.");
+  await beforeSend();
+  const answer = await sent(bytes, () => client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature] })).catch(() => {
+    throw new OrderUncertainError("The order may have been placed. Check the You tab before trying again.");
   });
   return answer.$kind === "Transaction"
     ? { digest: answer.Transaction.digest, ok: true }

@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode, type TouchEvent } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type Ref, type TouchEvent } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { TradeDockLoading } from "./CoinLoading.tsx";
@@ -10,6 +10,9 @@ import { CoinDetailsRow, CoinHeaderRow, type CoinHeaderMeta } from "./CoinMetada
 import { CoinScrollHeader } from "./CoinScrollHeader.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
+import { CoinSidePanel } from "./side-panel.ts";
+import { CoinTableDock } from "./table-dock.ts";
+import { CoinTradesSide, useTradesSide } from "./trades-side.ts";
 import { CoinFlowPlacement, CoinFlowSlot, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
@@ -17,6 +20,22 @@ import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/brow
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import fade from "../../FadeCard.module.css";
 import styles from "./bonding-coin.module.css";
+
+/** What the page opened in the trade box's place. The cards under it stay mounted, so a typed amount waits there. */
+function useSidePanel(beside: boolean) {
+  const side = useContext(CoinSidePanel);
+  const place = side?.place;
+  const column = useRef<HTMLDivElement>(null);
+  const panel = beside ? side?.panel ?? null : null;
+  const shown = panel !== null;
+  useEffect(() => {
+    if (!beside) return;
+    place?.(true);
+    return () => place?.(false);
+  }, [beside, place]);
+  useLayoutEffect(() => { if (column.current) column.current.scrollTop = 0; }, [shown]);
+  return { panel, column, uncover: side?.close };
+}
 
 /** Two rows over the chart: who the coin is, how safe it looks and what to do with it, then its figures. */
 function CoinChartHeader({ coin, identity, price, meta, narrow, phone, recentCoins }: Readonly<{
@@ -95,11 +114,15 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
   }, [narrow, panel, phone]);
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   const historyBelow = narrow && !phone;
-  return <>
+  const { side, setSlot } = useTradesSide();
+  return <CoinTradesSide value={side}>
     <ChartCard head={<CoinChartHeader coin={coin} identity={identity} price={price} meta={meta} narrow={narrow} phone={phone}
       recentCoins={!historyBelow && history} />} foot={foot}>
       <CoinChartToolsOpen value={narrow ? panel === "tools" : null}>
-        <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+        <div className={styles.plotRow} data-coin-chart="">
+          <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
+          {side?.beside && <div ref={setSlot} className={styles.tradesSlot} />}
+        </div>
       </CoinChartToolsOpen>
       {narrow && <div className={styles.chartActions} data-coin-chart-actions="">
         <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
@@ -117,7 +140,7 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
       {overview}
     </ChartCard>
     {activity}
-  </>;
+  </CoinTradesSide>;
 }
 
 export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;
@@ -155,6 +178,25 @@ function DockButton({ side, onPress }: Readonly<{ side: TradeSideRequest["side"]
   }} size="lg" className={buy ? undefined : toolbar.action} variant={buy ? "primary" : "default"}>{buy ? "Buy" : "Sell"}</KitButton>;
 }
 
+/** The docked bar: Buy and Sell, the table's tabs over them on a phone, the risk beside them on a tablet. */
+function TradeDock({ prepare, phone, verdict, onTrade }: Readonly<{ prepare: Ref<HTMLDivElement> | undefined; phone: boolean; verdict: ReactNode; onTrade: (side: TradeSideRequest["side"]) => void }>) {
+  const holdTable = useContext(CoinTableDock)?.hold;
+  return <div ref={prepare} className={styles.tradeDock} data-coin-trade-dock="">
+    {phone && holdTable && <div ref={holdTable} className={styles.dockTable} data-coin-table-tabs="" />}
+    {!phone && verdict}<DockButton side="buy" onPress={onTrade} /><DockButton side="sell" onPress={onTrade} />
+  </div>;
+}
+
+/** The ticket in its column. The page's HTML holds it in place until the browser moves the working one in. */
+function ColumnTicket({ hydrated, place, children }: Readonly<{ hydrated: boolean; place: Ref<HTMLElement>; children: ReactNode }>) {
+  return <>
+    <CoinFlowSlot />
+    <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? place : undefined}>
+      {hydrated ? null : children}
+    </section>
+  </>;
+}
+
 export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, resumeWallet = false, sheet: TradeSheet }: Readonly<{
   /** What the coin owes the viewer, right under the ticket: it arrives after the page and must not move the ticket. */
   claim?: ReactNode;
@@ -171,28 +213,22 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<TradeSideRequest | null>(null);
   const { host, placeExecution, prepareTicket } = useTicketHost(resumeWallet && !open);
-  const resume = useCallback(() => {
-    setRequest(null);
+  const { panel, column, uncover } = useSidePanel(!docked && hydrated);
+  const show = useCallback((next: TradeSideRequest | null) => {
+    if (!docked) return uncover?.();
+    setRequest(next);
     setOpen(true);
-  }, []);
-  // "Set a limit" or "Start DCA" on the orders card opens the docked ticket; the rail takes the mode itself.
-  useEffect(() => onTradeModeRequest(({ side }) => {
-    if (!docked) return;
-    setRequest({ side });
-    setOpen(true);
-  }), [docked]);
-  const visible = !docked || open;
-  const trade = (side: TradeSideRequest["side"]) => {
-    setRequest({ side });
-    setOpen(true);
-  };
+  }, [docked, uncover]);
+  const resume = useCallback(() => show(null), [show]);
+  // "Set a limit" or "Start DCA" on the orders card opens the docked ticket, or uncovers the rail's, which takes the mode itself.
+  useEffect(() => onTradeModeRequest(({ side }) => show({ side })), [show]);
+  // Under an open trader the ticket is as out of sight as in a closed sheet, so what comes of a press is said in a toast.
+  const visible = docked ? open : panel === null;
   return <>
     {!hydrated && <TradeDockLoading checks={Boolean(verdict)} />}
     {docked && (
       <>
-        <div ref={prepareTicket} className={styles.tradeDock} data-coin-trade-dock="">
-          {!phone && verdict}<DockButton side="buy" onPress={trade} /><DockButton side="sell" onPress={trade} />
-        </div>
+        <TradeDock prepare={prepareTicket} phone={phone} verdict={verdict} onTrade={side => show({ side })} />
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
         </TradeSheet>
@@ -200,13 +236,9 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     )}
     {!phone && (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
-        <div className={styles.pinZone}>
-          {!docked && <>
-            <CoinFlowSlot />
-            <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
-              {hydrated ? null : execution}
-            </section>
-          </>}
+        <div className={styles.pinZone} ref={column} data-panel={panel ? "" : undefined}>
+          {panel && <div data-side-panel="" data-coin-surface="" className={clsx(styles.card, fade.solid)}>{panel}</div>}
+          {!docked && <ColumnTicket hydrated={hydrated} place={placeExecution}>{execution}</ColumnTicket>}
           {claim}
           <CoinPositionSlot />
           {checks}

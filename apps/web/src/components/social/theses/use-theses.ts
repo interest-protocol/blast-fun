@@ -9,6 +9,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { healsByItself } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinLink } from "#web/lib/coin-link.ts";
 import { copyText } from "#web/lib/copy-text.ts";
@@ -22,7 +23,7 @@ import { withOwn, type OwnTheses } from "./thesis-view.ts";
 
 export type { ThesisOrder };
 
-/** A list this old is read again on a return to it. Nothing polls: results come from live prices, and new words wait for the reader. */
+/** A list this old is read again on a return to it. Results come from live prices; only a coin's own page reads by itself. */
 const FEED_FRESH_MS = 60_000;
 
 const signedOut = async () => null;
@@ -47,36 +48,46 @@ type About = Readonly<{ coin: string } | { author: string }>;
 const isAbout = (about: About | undefined, card: ThesisCard) =>
   !about || ("coin" in about ? card.coin.coin_type === about.coin : card.author.callsign === about.author);
 
-/** The theses over every coin, on one, or by one author with their record, a page at a time; Following is the signed-in viewer's own. */
-export function useThesisFeed(order: ThesisOrder, about?: About) {
+/** The theses over every coin, on one, or by one author with their record, a page at a time; Following is the signed-in viewer's own, over every coin or on one. */
+export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const scope = scopeOf(viewer);
   const mine = order === "following";
+  const coin = about && "coin" in about ? about.coin : undefined;
   const read = useInfiniteQuery({
-    queryKey: mine ? queryKeys.me.thesesFollowing.list(scope) : queryKeys.home.theses(order, about),
+    queryKey: mine ? queryKeys.me.thesesFollowing.list(scope, coin) : queryKeys.home.theses(order, about),
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
       const page = mine
-        ? await fetchThesesFollowing(viewer.getAccessToken ?? signedOut, pageParam ?? undefined, signal)
+        ? await fetchThesesFollowing(viewer.getAccessToken ?? signedOut, { coin, before: pageParam ?? undefined }, signal)
         : await fetchThesisFeed(order, { ...about, before: pageParam ?? undefined }, signal);
       return { ...page, readAtMs: Date.now() };
     },
     select: listOf,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
-    enabled: !mine || viewer.signedIn,
+    enabled: wanted && (!mine || viewer.signedIn),
     // Between Home's two public orders the list stays until the new one is here, so the page under it does not jump
     // twice. Following is one viewer's own: it never stands in for another list, nor another for it.
     placeholderData: (previous, query) => mine || about || query?.queryKey[1] === "me" ? undefined : previous,
     staleTime: FEED_FRESH_MS,
+    // On a coin's own page the author's holding stands beside a live price, so a sale since must reach it. A list the
+    // reader took further waits for them to come back to it.
+    refetchInterval: (query) => coin !== undefined && (query.state.data?.pages.length ?? 0) < 2 && pollInterval(FEED_FRESH_MS, query),
     refetchOnMount: readAgain,
     refetchOnWindowFocus: readAgain,
     refetchOnReconnect: readAgain,
     retryOnMount: (query) => healsByItself(query.state.error),
   }, client);
   const own = useOwnTheses(scope);
-  const stands = order === "new" && own.posted !== undefined && isAbout(about, own.posted.card);
-  const theses = useMemo(() => read.data && withOwn(read.data.theses, stands ? own : { deleted: own.deleted }, read.data.readAtMs), [read.data, stands, own]);
+  // On one coin Top has it too: whoever just wrote looks for it there.
+  const stands = (order === "new" || (order === "top" && coin !== undefined)) && own.posted !== undefined && isAbout(about, own.posted.card);
+  const theses = useMemo(() => {
+    if (!read.data) return undefined;
+    // An older server answers Following for every coin at once. Under this coin's price another's thesis would be a lie.
+    const about = coin === undefined ? read.data.theses : read.data.theses.filter((card) => coinKey(card.coin.coin_type) === coinKey(coin));
+    return withOwn(about, stands ? own : { deleted: own.deleted }, read.data.readAtMs);
+  }, [read.data, stands, own, coin]);
   // A post the list does not have yet is not in its count either.
   const record = read.data?.record;
   const added = stands && theses !== undefined && theses[0] === own.posted?.card;

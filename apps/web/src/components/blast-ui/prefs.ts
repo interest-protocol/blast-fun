@@ -31,9 +31,20 @@ export type ShellPrefs = Readonly<{
   amountsHidden: boolean;
   /** Omit holdings below one whole coin from lists, without changing totals. */
   hideSmallBalances: boolean;
+  /** The coin page's trades sit beside its chart, where the window has the room. */
+  tradesBeside: boolean;
+  /** How wide that list was dragged, and how tall the table under the chart, in rem. Null until the reader drags one. */
+  tradesWidth: number | null;
+  tableHeight: number | null;
   /** Not a choice: the last coin page's stream answered with buys and sells, so the next one opens with their place over the ticket. */
   coinFlow: boolean;
 }>;
+
+/** How far each edge drags, in rem. `bootShellPrefs` repeats them. */
+export const TABLE_LIMITS = Object.freeze({
+  tradesWidth: { min: 16, max: 36, start: 18 },
+  tableHeight: { min: 16, max: 60, start: 30 },
+});
 
 export type ShellPrefName = keyof ShellPrefs;
 
@@ -42,6 +53,9 @@ export const SHELL_PREF_KEYS: Readonly<Record<ShellPrefName, string>> = {
   theme: "blast.theme",
   amountsHidden: "blast.hideBal",
   hideSmallBalances: "blast.hideSmallBalances",
+  tradesBeside: "blast.tradesBeside",
+  tradesWidth: "blast.tradesWidth",
+  tableHeight: "blast.tableHeight",
   coinFlow: "blast.coinFlow",
 };
 
@@ -50,6 +64,9 @@ export const DEFAULT_SHELL_PREFS: ShellPrefs = Object.freeze({
   theme: "dark",
   amountsHidden: false,
   hideSmallBalances: true,
+  tradesBeside: false,
+  tradesWidth: null,
+  tableHeight: null,
   coinFlow: false,
 });
 
@@ -68,6 +85,12 @@ function isTheme(value: unknown): value is ThemeSetting {
   return value === "system" || value === "light" || value === "dark";
 }
 
+/** A dragged size this device may use: a number within the limits, else none. */
+function draggedSize(name: keyof typeof TABLE_LIMITS, value: unknown): number | null {
+  const { min, max } = TABLE_LIMITS[name];
+  return typeof value === "number" && value >= min && value <= max ? value : null;
+}
+
 /** The device's preferences. Missing or unreadable values fall back to the defaults. */
 export function readShellPrefs(storage: PrefStorage | null): ShellPrefs {
   const theme = stored(storage, SHELL_PREF_KEYS.theme);
@@ -76,6 +99,9 @@ export function readShellPrefs(storage: PrefStorage | null): ShellPrefs {
     theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     amountsHidden: amountsHidden === true,
     hideSmallBalances: stored(storage, SHELL_PREF_KEYS.hideSmallBalances) !== false,
+    tradesBeside: stored(storage, SHELL_PREF_KEYS.tradesBeside) === true,
+    tradesWidth: draggedSize("tradesWidth", stored(storage, SHELL_PREF_KEYS.tradesWidth)),
+    tableHeight: draggedSize("tableHeight", stored(storage, SHELL_PREF_KEYS.tableHeight)),
     coinFlow: stored(storage, SHELL_PREF_KEYS.coinFlow) === true,
   };
 }
@@ -99,9 +125,28 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
     "data-theme-setting": prefs.theme,
     "data-amounts": prefs.amountsHidden ? "hidden" : "shown",
     "data-small-balances": prefs.hideSmallBalances ? "hidden" : "shown",
+    "data-trades-beside": prefs.tradesBeside ? "" : null,
+    "data-trades-width": prefs.tradesWidth === null ? null : String(prefs.tradesWidth),
+    "data-table-height": prefs.tableHeight === null ? null : String(prefs.tableHeight),
     "data-coin-flow-place": prefs.coinFlow ? "" : null,
   };
 }
+
+/** Puts the preferences on the page root: attributes for the CSS, and the dragged sizes as lengths it can use. */
+export function applyShellPrefs(root: HTMLElement, prefs: ShellPrefs): void {
+  for (const [name, value] of Object.entries(shellPrefAttributes(prefs))) {
+    if (value === null) root.removeAttribute(name);
+    else root.setAttribute(name, value);
+  }
+  for (const name of ["tradesWidth", "tableHeight"] as const) {
+    const size = prefs[name];
+    if (size === null) root.style.removeProperty(TABLE_SIZE_VARS[name]);
+    else root.style.setProperty(TABLE_SIZE_VARS[name], size + "rem");
+  }
+}
+
+/** Where the CSS reads the dragged sizes. */
+export const TABLE_SIZE_VARS = Object.freeze({ tradesWidth: "--trades-width", tableHeight: "--table-height" });
 
 /** Reads the preferences back from a root's attributes (the client's source of truth after boot). */
 export function shellPrefsFromAttributes(read: (name: string) => string | null): ShellPrefs {
@@ -110,6 +155,9 @@ export function shellPrefsFromAttributes(read: (name: string) => string | null):
     theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     amountsHidden: read("data-amounts") === "hidden",
     hideSmallBalances: read("data-small-balances") !== "shown",
+    tradesBeside: read("data-trades-beside") !== null,
+    tradesWidth: draggedSize("tradesWidth", Number(read("data-trades-width"))),
+    tableHeight: draggedSize("tableHeight", Number(read("data-table-height"))),
     coinFlow: read("data-coin-flow-place") !== null,
   };
 }
@@ -195,9 +243,18 @@ function bootShellPrefs(
   applyThemeColor();
   root.setAttribute("data-amounts", read("blast.hideBal") === true ? "hidden" : "shown");
   root.setAttribute("data-small-balances", read("blast.hideSmallBalances") !== false ? "hidden" : "shown");
+  // The coin page's table opens where and as large as it was left (`applyShellPrefs`).
+  if (read("blast.tradesBeside") === true) root.setAttribute("data-trades-beside", "");
+  const dragged = (name: string, size: unknown, max: number) => {
+    if (typeof size !== "number" || !(size >= 16 && size <= max)) return;
+    root.setAttribute("data-" + name, String(size));
+    root.style.setProperty("--" + name, size + "rem");
+  };
+  dragged("trades-width", read("blast.tradesWidth"), 36);
+  dragged("table-height", read("blast.tableHeight"), 60);
   if (read("blast.coinFlow") === true) root.setAttribute("data-coin-flow-place", "");
 
-  // A reload can paint the market before React knows whether the account has cards.
+  // A reload can paint the market before React knows whether the account has a position.
   // Consume the tab's last measurements once, never on a new visit or after a resize.
   const restoreCoinLayout = () => {
     try {
@@ -209,12 +266,10 @@ function bootShellPrefs(
       const saved = JSON.parse(raw);
       const age = Date.now() - saved.at;
       if (saved.width !== width || !Number.isFinite(age) || age < 0 || age > 30_000) return;
-      for (const card of ["position", "orders"]) {
-        const height = saved[card];
-        if (!Number.isFinite(height) || height <= 0 || height > 4096) continue;
-        root.style.setProperty("--coin-" + card + "-height", height + "px");
-        root.setAttribute("data-restore-" + card, "");
-      }
+      const height = saved.position;
+      if (!Number.isFinite(height) || height <= 0 || height > 4096) return;
+      root.style.setProperty("--coin-position-height", height + "px");
+      root.setAttribute("data-restore-position", "");
     } catch { /* Storage can be unavailable or malformed. */ }
   };
   restoreCoinLayout();

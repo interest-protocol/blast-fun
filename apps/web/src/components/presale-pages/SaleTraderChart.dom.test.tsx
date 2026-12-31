@@ -5,7 +5,7 @@ import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import type { KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import type { AxisRange, YAxis } from "klinecharts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { proofThread } from "../../../test/fixtures/workspace/redesign-fixtures.ts";
@@ -225,7 +225,7 @@ test("with other traders off, the viewer's own $1 buy is marked by name and stay
   assert.equal(markers(), 1, "off the feed, with the history read still open");
   assert.ok(read.mock.callCount() > 0);
   refuse();
-  await waitFor(() => client.isFetching() === 0, "the history read to settle", 5_000);
+  await act(async () => settleQueries(client));
   assert.equal(markers(), 1, "and once it is refused");
 });
 
@@ -268,7 +268,7 @@ test("with other traders off, a followed person's trade is marked by the name a 
   )));
   const markers = () => [...container.querySelectorAll("[data-side=buy][aria-label]")].map(marker => marker.getAttribute("aria-label"));
   await show(false);
-  await waitFor(() => client.isFetching() === 0 || null, "the followed wallets", 2_000);
+  await act(async () => settleQueries(client));
   assert.deepEqual(asked, [], "nothing is asked while the layer is off");
   await show(true);
   await waitFor(() => markers().length === 1 || null, "the followed person's marker", 3_000);

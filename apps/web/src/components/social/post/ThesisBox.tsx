@@ -14,14 +14,16 @@ import styles from "./ThesisBox.module.css";
  * The one box a thesis is written in: on a coin, on your own trade and on a presale commitment. The same card, the same
  * field and the same rules; each place brings its head and what its button does.
  */
-export function ThesisCard({ head, open = false, children }: Readonly<{
+export function ThesisCard({ head, open = false, slim = false, children }: Readonly<{
   head: ReactNode;
   /** The head has the writer's picture, so the row starts under their name. */
   open?: boolean;
+  /** One line over a list: the head, then the rest beside it. */
+  slim?: boolean;
   children: ReactNode;
 }>) {
   return (
-    <FieldGroup className={clsx(styles.card, open && styles.open)} variant="amount">
+    <FieldGroup className={clsx(styles.card, open && styles.open, slim && styles.slim)} variant="amount">
       <div className={styles.head}>{head}</div>
       <div className={styles.row}>{children}</div>
     </FieldGroup>
@@ -37,7 +39,7 @@ export function ThesisCardTitle({ children }: Readonly<{ children: ReactNode }>)
 const COUNT_FROM = WHY_MAX_CODE_POINTS - 40;
 
 /** The words, with one line kept under them for a failure or the count, beside the button that posts them. */
-export function ThesisField({ text, onText, label, placeholder, describedBy, disabled, failure = null, onSubmit, onEscape, action, fieldId, fieldRef, tall = false }: Readonly<{
+export function ThesisField({ text, onText, label, placeholder, describedBy, disabled, failure = null, onSubmit, onEscape, action, note, fieldId, fieldRef, tall = false }: Readonly<{
   text: string;
   onText: (text: string) => void;
   label: string;
@@ -50,6 +52,8 @@ export function ThesisField({ text, onText, label, placeholder, describedBy, dis
   onEscape?: () => void;
   /** The button beside the words, which says what stops them. Without one the line under them does. */
   action?: ReactNode;
+  /** Stands on the line under the words until there is a failure to say. */
+  note?: ReactNode;
   fieldId?: string;
   fieldRef?: Ref<HTMLTextAreaElement>;
   /** Room for several lines from the start, with the button under them. */
@@ -82,7 +86,7 @@ export function ThesisField({ text, onText, label, placeholder, describedBy, dis
           onChange={(event) => onText(event.target.value)} onKeyDown={onKeyDown} />
         <span className={styles.line}>
           <span className={line ? styles.failure : "sr-only"} aria-live="polite" id={said}>{line ? <DiagnosticText message={line} /> : stopped}</span>
-          {line ? null : <Counter text={text} />}
+          {line ? null : <>{note}<Counter text={text} /></>}
         </span>
       </label>
       {action ? <div className={styles.action}>{action}</div> : null}

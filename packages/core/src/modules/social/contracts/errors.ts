@@ -16,6 +16,8 @@ export const SOCIAL_ERRORS = {
   origin_invalid: { status: 403, retryAfter: false },
   portfolio_private: { status: 403, retryAfter: false },
   not_found: { status: 404, retryAfter: false },
+  // A coin isn't there, on a route whose `not_found` says that the list itself isn't.
+  coin_not_found: { status: 404, retryAfter: false },
   account_required: { status: 409, retryAfter: false },
   onboarding_required: { status: 409, retryAfter: false },
   body_too_large: { status: 413, retryAfter: false },
@@ -23,6 +25,8 @@ export const SOCIAL_ERRORS = {
   invalid_reaction: { status: 422, retryAfter: false },
   cannot_follow_self: { status: 422, retryAfter: false },
   follow_limit: { status: 422, retryAfter: false },
+  // One coin's lists read at most `PAD_WALLETS_MAX` wallets at once: over it, a part would pass for the whole.
+  following_too_many: { status: 422, retryAfter: false },
   watchlist_limit: { status: 422, retryAfter: false },
   invalid_callsign: { status: 422, retryAfter: false },
   invalid_display_name: { status: 422, retryAfter: false },
@@ -79,6 +83,8 @@ export const SOCIAL_ERRORS = {
   message_refused: { status: 403, retryAfter: false },
   message_blocked: { status: 403, retryAfter: false },
   message_conflict: { status: 409, retryAfter: false },
+  // The iPhone app's Trending: the order that a cursor belongs to is gone.
+  list_expired: { status: 409, retryAfter: false },
   message_limit: { status: 429, retryAfter: false },
   // Whys (T-021): the text rules, the author and window checks, the per-item limits.
   why_empty: { status: 422, retryAfter: false },
@@ -172,6 +178,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   origin_invalid: "The request origin could not be verified.",
   portfolio_private: "This portfolio is private.",
   not_found: "Not found.",
+  coin_not_found: "We couldn’t find that coin.",
   account_required: "Create your Blast account to continue.",
   onboarding_required: "Finish setting up your Blast account first.",
   body_too_large: "The request is too large.",
@@ -179,6 +186,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   invalid_reaction: "That reaction is not available.",
   cannot_follow_self: "You cannot follow yourself.",
   follow_limit: "You follow the most accounts and presales allowed. Unfollow one first.",
+  following_too_many: "You follow too many wallets to list them here.",
   watchlist_limit: "You follow as many coins as you can. Unfollow one first.",
   invalid_callsign: "Use 3 to 20 lowercase letters, digits or underscores, starting and ending with a letter or digit.",
   invalid_display_name: "Use a display name of 1 to 32 characters.",
@@ -223,6 +231,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   message_refused: "You can send one message until this person accepts it, follows you or answers.",
   message_blocked: "You blocked this person. Unblock them to write.",
   message_conflict: "This message was already sent differently. Write it again.",
+  list_expired: "This list is too old. Load it again.",
   message_limit: "That’s all the messages you can send for now. Try again tomorrow.",
   why_empty: "Write your why first.",
   why_too_long: "Keep it to 280 characters.",

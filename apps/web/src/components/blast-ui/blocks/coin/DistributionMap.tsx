@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { atomsValue, countWords, localDay, shortQty } from "@blast/core/web/format.ts";
+import { atomsValue, countWords, HIDDEN_AMOUNT, localDay, shortQty } from "@blast/core/web/format.ts";
 import { holderAddress } from "./holder-address.ts";
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -27,6 +27,7 @@ import { distributionView, share, type Receipt, type Recipient } from "./distrib
 import styles from "./DistributionMap.module.css";
 
 const ZERO = 0n;
+const hidesNone = () => false;
 
 type Measure = "balance" | "received";
 type Props = Readonly<{ snapshot: CoinDistributions; namesActive?: boolean; units: LinkedUnits; dev: string | null }>;
@@ -194,14 +195,15 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
 }
 
 /** A holder can be a grouped account. Balance size is the only evidence on this view. */
-export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonly HomeHolderPosition[]; units: LinkedUnits }>) {
-  const rows = useMemo(() => holderRows(holders, null).map((row, i) => ({
+export function CurrentHolderMap({ holders, units, hides = hidesNone }: Readonly<{ holders: readonly HomeHolderPosition[]; units: LinkedUnits; /** Whether the viewer hides what a wallet or callsign holds. */ hides?: (who: string) => boolean }>) {
+  const rows = useMemo(() => holderRows(holders).map((row, i) => ({
     ...row, balance: BigInt(holders[i]!.balance),
   })).filter(row => row.balance > ZERO && !row.service), [holders]);
-  const bubbles = useMemo(() => rows.map((row): PlotBubble => {
-    const held = row.share ?? quantity(row.balance, units);
+  const told = (row: (typeof rows)[number], amount: string | null) => hides(row.key) ? HIDDEN_AMOUNT : amount;
+  const bubbles = rows.map((row): PlotBubble => {
+    const held = told(row, row.share ?? quantity(row.balance, units));
     return { id: row.key, size: Number(row.balance), title: row.name + " · " + (held ?? "Share unavailable"), share: held ?? "—", hue: "none" };
-  }), [rows, units]);
+  });
   const [picked, pick] = useState(() => rows[0]?.key);
   if (!rows.length) return <EmptyState title="No current holders to map" />;
   const chosen = rows.find(row => row.key === picked);
@@ -219,12 +221,12 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
         <div className={styles.inspect}>
           <SelectField aria-label="Current holder" value={chosen?.key ?? ""} onChange={event => pick(event.target.value)}>
             {!chosen && <option value="" disabled>Choose a holder</option>}
-            {rows.map(row => <option key={row.key} value={row.key}>#{row.rank} · {row.name} · {row.share ?? "—"}</option>)}
+            {rows.map(row => <option key={row.key} value={row.key}>#{row.rank} · {row.name} · {told(row, row.share) ?? "—"}</option>)}
           </SelectField>
           {chosen ? <>
             <dl className={styles.values}>
-              <div><dt>Held</dt><dd>{quantity(chosen.balance, units) ?? "—"}</dd></div>
-              <div><dt>Supply share</dt><dd>{chosen.share ?? "—"}</dd></div>
+              <div><dt>Held</dt><dd>{told(chosen, quantity(chosen.balance, units)) ?? "—"}</dd></div>
+              <div><dt>Supply share</dt><dd>{told(chosen, chosen.share) ?? "—"}</dd></div>
             </dl>
             {chosen.path ? <KitButtonLink href={chosen.path} variant="line">Open profile</KitButtonLink>
               : chosen.address && <KitButtonLink href={walletPagePath(chosen.address)} variant="line">Open wallet</KitButtonLink>}

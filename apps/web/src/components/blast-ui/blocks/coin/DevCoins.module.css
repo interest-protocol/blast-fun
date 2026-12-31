@@ -1,0 +1,22 @@
+/* One coin a dev made: a row of the coin's table, wholly a link to that coin. */
+/* The names scroll with this list: it starts halfway down the tab, where the card has no single fill to sit on. */
+.coins .head { position: static; background: none; }
+.mark { inline-size: 2rem; block-size: 2rem; border-radius: var(--rd-m); }
+.ticker { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.open { position: absolute; inset: 0; border-radius: var(--rd-m); }
+.open:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+[data-blast-ui] .row > .open { position: absolute; pointer-events: auto; z-index: 0; }
+.age, .graduated { color: var(--muted); }
+.graduated[data-yes] { color: var(--up); }
+.bag[data-left] { color: var(--warn); }
+
+@container coin-list (min-width: 44rem) {
+  .coins .row { grid-template-columns: minmax(8rem, 1.8fr) minmax(3.5rem, .6fr) minmax(5.5rem, .8fr) minmax(5rem, .8fr) minmax(6rem, .9fr) minmax(8.5rem, 1.1fr); }
+}
+@container coin-list (width < 44rem) {
+  .coins .row { padding-inline-start: .5rem; }
+  .coins .line { margin-inline-start: 2.5rem; }
+  .row > :is(.age, .graduated, .high) { display: none; }
+  .row > .bag { grid-area: second; justify-self: end; font-size: .8125rem; line-height: 1rem; }
+  .row > .bag:not([data-left]) { color: var(--muted); }
+}

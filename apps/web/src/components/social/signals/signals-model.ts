@@ -1,4 +1,5 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { NO_VALUE } from "@blast/core/lib/format.ts";
 import type { SignalPerson, SignalTrade, SocialSignals } from "@blast/core/web/contracts/signals.ts";
 import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT, lineDollars, namesText, personName, shortQty, signPct, sumDollars, timeUntil } from "@blast/core/web/format.ts";
 import { bondingPercent } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -275,7 +276,8 @@ function tradeRow({ trade, ...item }: Extract<SignalItem, { trade: SignalTrade }
     ...NO_FIGURES, key: item.key, at: item.at, isNew: item.isNew,
     mark: coinMark(coin), name: coin.symbol || coin.name, faces: who, role,
     sub: line(held ? `You hold ${held}` : namesText(who), count, pastText(trade.last_ms, now)),
-    value: usd === null ? "" : dollars(usd), note: since.text, noteTone: since.tone,
+    // The coin's price now comes after the row: a dash holds the place of how far it moved.
+    value: usd === null ? "" : dollars(usd), note: since.text || (Number(trade.price_usd) > 0 ? NO_VALUE : ""), noteTone: since.tone,
     href: coinPagePath(coin.coin_type), buy: side === "buy" ? coin.coin_type : null,
   };
 }

@@ -37,7 +37,7 @@ export function CoinLoading({ identity, price, chart, cover = false }: Readonly<
                 <SkeletonBox className={pending.actions} />
                 <div className={styles.headerPrice}>{price ?? <FiguresLoading />}</div>
               </div>
-              {chart ? chart(plot) : plot}
+              <div className={styles.plotRow}>{chart ? chart(plot) : plot}</div>
             </div>
             <SkeletonBox className={pending.activity} />
           </div>
@@ -85,6 +85,7 @@ export function TradeBoundary({ children, fallback }: Readonly<{ children: React
 
 export function TradeDockLoading({ checks }: Readonly<{ checks: boolean }>) {
   return <div className={clsx(styles.tradeDock, pending.phoneDock)} data-trade-placeholder="" aria-hidden="true">
+    <span className={styles.dockTable} />
     {checks && <span className={styles.dockVerdict} />}
     <SkeletonBox className={pending.action} />
     <SkeletonBox className={pending.action} />

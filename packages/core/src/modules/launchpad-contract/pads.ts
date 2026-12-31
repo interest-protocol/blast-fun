@@ -4,39 +4,101 @@ import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { CursorError } from "./cursor.ts";
 import { candleQuery, type CandleRequest } from "./venue-history.ts";
 
+/** A coin's place in the list of the coins closest to graduating. */
+export const PAD_LIST_PLACE = /^[0-2]-[0-9]{0,19}-[0-9]{1,16}-0x[0-9a-f]{64}$/;
+
 /**
- * Every Sui launchpad's coins in one shape, Blast's as pad `blast`, for the iPhone app (blast-infra's docs/api.md, "Every
- * launchpad's coins"). No page of blast.fun reads them. `launch_id` is the pad's own curve object; a new pad is only a
+ * Every Sui launchpad's coins in one shape, Blast's as pad `blast`, for the iPhone app and the coin page's table (blast-infra's docs/api.md,
+ * "Every launchpad's coins"). A page of blast.fun asks for `pad=blast`: the other pads' coins are not shown there (Jose, 2026-12-30). `launch_id` is the pad's own curve object; a new pad is only a
  * new name.
  */
+const PAD_COIN_TYPES_MAX = 50;
+/** A long query doesn't fit into a request. */
+const PAD_COIN_TYPES_BYTES = 10_000;
 const LISTS = {
   pad: z.string().regex(/^[a-z0-9]{1,32}$/),
   status: z.enum(["bonding", "graduated"]),
-  sort: z.enum(["new", "volume", "active"]),
-  /** Text in a name or symbol, or a whole coin type or launch id. */
+  sort: z.enum(["new", "volume", "active", "graduation"]),
+  /** Text in a name or symbol, a whole coin type or launch id, or the address a coin type starts with. The best match comes first. */
   q: z.string().min(1).regex(/^\P{Cc}*$/u).refine((text) => new TextEncoder().encode(text).length <= 128),
   coin_type: z.string().regex(COIN_TYPE),
+  /** The wallet that launched the coins, on every pad unless `pad` names one. */
+  creator: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  /** The launchpads whose coins count before they graduate, `blast,suipump`. Graduated coins always do; without it, all do. */
+  ungraduated: z.string().regex(/^[a-z0-9]{1,32}(,[a-z0-9]{1,32}){0,9}$/),
+  /** What a wallet holds, in one read, between commas. A type that no launchpad launched is missing from the answer. No launchpad's coin has type arguments, so those are refused. */
+  coin_types: z.string().refine((text) => {
+    const types = text.split(",");
+    return types.length <= PAD_COIN_TYPES_MAX && types.every((type) => COIN_TYPE.test(type)) && encodeURIComponent(text).length <= PAD_COIN_TYPES_BYTES;
+  }),
   limit: z.string().regex(/^([1-9][0-9]?|100)$/),
   offset: z.string().regex(/^(0|[1-9][0-9]{0,5})$/),
+  /** `next_cursor` of the page before, only with `sort=graduation`: coins overtake each other there, and an offset would leave some out. */
+  cursor: z.string().regex(PAD_LIST_PLACE),
+  /** With each coin's prices of the day, for a small chart in its row. */
+  line: z.literal("1"),
 } as const;
 export const PAD_COINS_QUERY = Object.keys(LISTS) as readonly (keyof typeof LISTS)[];
-export const PAD_PAGE_QUERY = ["limit", "before"] as const;
 
 /** Blast's trades can have a fourth number. */
 const TRADE_CURSOR = /^[0-9]{1,16}(?:-[0-9]{1,10}){2,3}$/;
+const MILLIS = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
+const ORDER = z.enum(["desc", "asc"]);
+
+const TRADES = {
+  limit: z.string().regex(/^([1-9][0-9]?|1[0-9]{2}|200)$/),
+  before: z.string().regex(TRADE_CURSOR),
+  side: z.enum(["buy", "sell"]),
+  /** In one spelling, so that viewers who pick the same size share an answer. */
+  min_usd: z.string().regex(/^[1-9][0-9]{0,8}$/),
+  /** Milliseconds, both included. */
+  from: MILLIS,
+  to: MILLIS,
+  trader: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  label: z.enum(["dev", "whale", "sniper", "top_trader"]),
+} as const;
+export const PAD_TRADES_QUERY = Object.keys(TRADES) as readonly (keyof typeof TRADES)[];
+
+const HOLDERS = {
+  sort: z.enum(["balance", "value", "profit", "profit_bps", "avg_buy", "bought", "sold", "held_since", "last_action"]),
+  order: ORDER,
+  pnl: z.enum(["profit", "loss"]),
+  /** What a holder did in the last seven days. */
+  trend: z.enum(["buying", "selling", "holding"]),
+  label: z.enum(["dev", "sniper", "top_trader"]),
+  limit: LISTS.limit,
+  offset: LISTS.offset,
+} as const;
+export const PAD_HOLDERS_QUERY = Object.keys(HOLDERS) as readonly (keyof typeof HOLDERS)[];
+
+const TRADERS = {
+  period: z.enum(["24h", "7d", "30d", "all"]),
+  sort: z.enum(["profit", "realized", "bought", "sold"]),
+  order: ORDER,
+  /** Adds this wallet's own row and rank, wherever it stands. */
+  wallet: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  limit: LISTS.limit,
+  offset: LISTS.offset,
+} as const;
+export const PAD_TRADERS_QUERY = Object.keys(TRADERS) as readonly (keyof typeof TRADERS)[];
+
+function checked(values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): [string, string][] {
+  return Object.entries(shapes).flatMap(([name, shape]): [string, string][] => {
+    const value = values.get(name);
+    if (value === undefined) return [];
+    if (!shape.safeParse(value).success) throw new CursorError(`${name} is invalid`);
+    return [[name, value]];
+  });
+}
 
 function queryPath(path: string, values: ReadonlyMap<string, string>, shapes: Readonly<Record<string, z.ZodType>>): string {
-  const params = new URLSearchParams();
-  for (const [name, shape] of Object.entries(shapes)) {
-    const value = values.get(name);
-    if (value === undefined) continue;
-    if (!shape.safeParse(value).success) throw new CursorError(`${name} is invalid`);
-    params.set(name, value);
-  }
+  const params = new URLSearchParams(checked(values, shapes));
   return params.size > 0 ? `${path}?${params}` : path;
 }
 
 export function padCoinsPath(values: ReadonlyMap<string, string>): string {
+  if (values.has("coin_type") && values.has("coin_types")) throw new CursorError("coin_type and coin_types exclude each other");
+  if (values.has("cursor") && (values.has("offset") || values.get("sort") !== "graduation")) throw new CursorError("cursor goes with sort=graduation and without offset");
   return queryPath("/v1/pads/coins", values, LISTS);
 }
 
@@ -46,11 +108,22 @@ export function padCoinPath(launchId: string): string {
 }
 
 export function padTradesPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return queryPath(`${padCoinPath(launchId)}/trades`, values, { limit: LISTS.limit, before: z.string().regex(TRADE_CURSOR) });
+  return queryPath(`${padCoinPath(launchId)}/trades`, values, TRADES);
 }
 
 export function padHoldersPath(launchId: string, values: ReadonlyMap<string, string>): string {
-  return queryPath(`${padCoinPath(launchId)}/holders`, values, { limit: LISTS.limit });
+  return queryPath(`${padCoinPath(launchId)}/holders`, values, HOLDERS);
+}
+
+/** Who made the most of a coin in a period. */
+export function padTradersPath(launchId: string, values: ReadonlyMap<string, string>): string {
+  return queryPath(`${padCoinPath(launchId)}/traders`, values, TRADERS);
+}
+
+/** One wallet in one coin, for all time. */
+export function padWalletPath(launchId: string, address: string): string {
+  if (!SUI_OBJECT_ID_PATTERN.test(address)) throw new CursorError("address must be a canonical address");
+  return `${padCoinPath(launchId)}/wallets/${address}`;
 }
 
 export function padCandlesPath(launchId: string, request: CandleRequest): string {
@@ -60,8 +133,29 @@ export function padCandlesPath(launchId: string, request: CandleRequest): string
 /** The trades of some wallets, newest first: a `POST` of {@link PadWalletTrades}. */
 export const PAD_WALLET_TRADES_PATH = "/v1/pads/trades";
 export const PAD_WALLETS_MAX = 500;
+/** The most wallets a `POST` about named coins takes: as many as the accounts one person can follow. */
+export const PAD_COIN_WALLETS_MAX = 5_000;
 /** `limit` counts for each coin of `launch_ids`, at most 10. */
 export type PadWalletTrades = Readonly<{ wallets: readonly string[]; launch_ids: readonly string[]; side: "buy"; limit: number }>;
+
+/** The lists of one coin that can be read for some wallets alone, with the query keys of the same list for everybody. */
+export const PAD_AMONG = {
+  trades: TRADES,
+  holders: HOLDERS,
+  traders: TRADERS,
+} as const;
+export type PadAmong = keyof typeof PAD_AMONG;
+/** blast-infra reads these from a JSON body as numbers. */
+const NUMBERS = new Set(["limit", "offset", "from", "to"]);
+
+/** One coin's trades, holders or top traders among `wallets` alone, in the list's own shape: a `POST`, as so many wallets don't fit a query. */
+export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly string[], values: ReadonlyMap<string, string>): Readonly<{ path: string; body: string }> {
+  const coin = padCoinPath(launchId);
+  const asked = Object.fromEntries(checked(values, PAD_AMONG[list]).map(([name, value]) => [name, NUMBERS.has(name) ? Number(value) : value]));
+  return list === "trades"
+    ? { path: PAD_WALLET_TRADES_PATH, body: JSON.stringify({ ...asked, wallets, launch_ids: [launchId] }) }
+    : { path: `${coin}/${list}`, body: JSON.stringify({ ...asked, wallets }) };
+}
 
 const dollarsSchema = z.string().regex(/^[0-9]+(\.[0-9]+)?$/).nullable();
 

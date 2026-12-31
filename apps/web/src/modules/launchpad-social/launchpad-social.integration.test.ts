@@ -8,6 +8,8 @@ import { createSyntheticPrivyGateway, SYNTHETIC_SUI_ADDRESS } from "../../../../
 import type { RateBucket, RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import { CursorError, encodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { createLaunchpadWalletProofRoutes } from "@blast/server/modules/launchpad-identity/route.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
+import { aliasNode } from "../../../../../packages/server/test/fixtures/lib/alias-node.ts";
 import { LaunchpadIdentityService } from "@blast/server/modules/launchpad-identity/service.ts";
 import { resetDatabase } from "@blast/core/modules/database/migrations.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
@@ -130,6 +132,7 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
       createNonce: () => Buffer.alloc(32, nonce++).toString("base64url"),
       limiter,
       subjectPepper: SUBJECT_PEPPER,
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ clients: [aliasNode()] }),
       verifyPrivySession: (token) =>
         createPrivySessionVerifier({
           appId: "synthetic-privy-app",

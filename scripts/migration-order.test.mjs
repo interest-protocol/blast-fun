@@ -11,6 +11,8 @@ test('a new migration goes after every one either branch holds', () => {
   assert.deepEqual(faults({ ...main, ...files('0003_names') }), []);
   assert.match(faults({ ...main, ...files('0002_names') })[0], /^0002_names: another branch already holds 0002/);
   assert.match(faults({ ...main, ...files('0003_names') }, { ...main, ...files('0003_boosts') })[0], /already holds 0003/);
+  assert.match(faults({ ...main, ...files('0003_coins') })[0], /^0003_coins: 0002_coins is there already/);
+  assert.match(faults({ ...main, ...files('0003_names', '0004_names') }).join(), /^0004_names: 0003_names is there already/);
   assert.equal(faults({ ...main, ...files('0003_names', '0003_boosts') }).length, 2, 'two of one number in one change');
 });
 

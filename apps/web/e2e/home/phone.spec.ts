@@ -14,7 +14,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
-import { eventually, openHome, stub, VIEWER } from "../lib/home.ts";
+import { eventually, openHome, passDoubleTap, stub, VIEWER } from "../lib/home.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -862,6 +862,8 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await profile.tap();
   const item = page.getByRole("menuitem", { name: /^Service status:/ });
   await item.locator('[data-tone="healthy"]').waitFor();
+  // Status opens under the finger that tapped Profile.
+  await passDoubleTap(page);
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   // Signing in opens a second socket, and the prices read "Reconnecting" until it answers.
@@ -877,6 +879,24 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await profile.and(page.locator(":focus")).waitFor();
   assert.equal(await nav.getByRole("link").or(nav.getByRole("button")).count(), 5);
   assert.equal(await page.getByRole("button", { name: /^Service status:/ }).count(), 0);
+});
+
+// Fails if a message that comes by itself takes the tap meant for a place in the menu.
+test("phone: a message stands over the open profile menu, on the smallest screen too", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", signedIn: true });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await row("MOON").first().waitFor();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Your profile/ }).tap();
+  const menu = page.getByRole("menu", { name: "Profile menu" });
+  await menu.waitFor();
+  const message = page.locator("[data-sonner-toast]", { hasText: "Vesting ready to claim" });
+  await message.waitFor({ timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const [toast, sheet] = ["[data-sonner-toast]", "[role=menu]"].map((what) => document.querySelector(what)!.getBoundingClientRect());
+    return toast!.top >= 0 && toast!.bottom <= sheet!.top;
+  });
+  await message.getByRole("button", { name: "Dismiss" }).tap();
+  await message.waitFor({ state: "detached" });
 });
 
 test("phone: Back in every sheet the profile menu opens returns to it, and Close leaves it shut", async (t) => {
@@ -910,9 +930,10 @@ test("phone: guests can check a price delay in Profile and see it recover in the
   await profile.click();
   const item = page.getByRole("menuitem", { name: /^Service status:/ });
   await item.locator('[data-tone="degraded"]').waitFor();
+  await passDoubleTap(page);
   await item.click();
   const sheet = page.getByRole("dialog", { name: "Service status" });
-  await sheet.getByText(/Prices may be delayed/).waitFor();
+  await sheet.getByText(/Prices may be delayed/).waitFor().catch(async (error: Error) => { throw new Error(`${error.message}\nThe window says: ${await sheet.innerText()}`); });
   await stub.laneMode("full");
   await sheet.getByText("Live", { exact: true }).waitFor();
   await page.keyboard.press("Escape");

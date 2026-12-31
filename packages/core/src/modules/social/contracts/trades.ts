@@ -198,6 +198,10 @@ export function walletTradeGasBudget(gas: bigint): bigint {
     : padded;
 }
 
+/** The most the wallet can pay for it: the whole gas budget, in MIST. */
+export const tradeMaxFee = ({ feeMist, requiredMist }: TradeFeeRequired): string =>
+  requiredMist ?? walletTradeGasBudget(BigInt(feeMist)).toString();
+
 /** Who pays the network fee of the executed trade, and the gate's words for it. */
 export const socialTradeNetworkFeeSchema = z.strictObject({
   payer: z.enum(["blast", "wallet"]),
@@ -299,15 +303,17 @@ export const SOCIAL_TRADE_BASE_COINS = Object.freeze({
  * `private, no-store`. The closed body is the quote's own numbers, which must
  * match it exactly (the client cannot widen its slippage), and the client's
  * key for this trade; `accept_fee: true` asks for a trade the wallet pays the
- * fee of when Blast will not sponsor it.
+ * fee of when Blast will not sponsor it, and `max_fee_mist` is the most it may
+ * cost: a trade that needs a higher budget is asked about again.
  *
  * - 201: built now (`status: "built"`, the bytes to sign) or refused now
  *   (`status: "failed"` with its code; nothing was built or sent);
  * - 200: this key was already answered: the first answer, never a second build;
  * - 409 `trade_conflict`: this key was used for another quote;
  * - 409 `sponsorship_unavailable` with `fee_mist`: Blast sponsorship is
- *   unavailable; send again with
- *   `accept_fee: true` to pay it from the wallet's SUI. Nothing is recorded.
+ *   unavailable, or the fee is above `max_fee_mist`; send again with
+ *   `accept_fee: true` and `required_mist` as `max_fee_mist` to pay it from the
+ *   wallet's SUI. Nothing is recorded.
  *
  * Refusals that record a failed trade answer 201 with `status: "failed"` and
  * `failure_code` one of `quote_expired`, `price_moved`, `insufficient_balance`
@@ -321,8 +327,8 @@ export const SOCIAL_TRADES_PATH = "/api/social/trades";
  * from the chain by its digest. Account required (the trade's own), bucket
  * `social_transfer`, `private, no-store`. 200 with the trade: `confirmed`
  * with what filled, `failed` with `execution_failed` (it aborted on Sui) or
- * `expired` (it never landed before its bytes expired), or still `built`
- * while the chain does not show it (ask again shortly).
+ * `expired` (it did not run, and the chain proves that it never will), or
+ * still `built` while that is not known (ask again shortly).
  */
 export const SOCIAL_TRADE_SETTLE_ROUTE =
   "POST /api/social/trades/{trade_id}/settle";
@@ -338,11 +344,12 @@ export const socialTradeRequestSchema = z
     min_out: financialAtomsSchema,
     idempotency_key: financialRequestIdSchema,
     accept_fee: z.boolean().optional(),
+    max_fee_mist: financialPositiveAtomsSchema.optional(),
   })
   .meta({
     title: "Build a trade",
     description:
-      "POST /api/social/trades: an offered quote's id with its own amount_in and min_out (which must match it), the client's key for this trade (a UUID v4, resent on every retry), and accept_fee to pay the network fee from the wallet when Blast will not sponsor it.",
+      "POST /api/social/trades: an offered quote's id with its own amount_in and min_out (which must match it), the client's key for this trade (a UUID v4, resent on every retry), accept_fee to pay the network fee from the wallet when Blast will not sponsor it, and max_fee_mist, the most that fee may cost.",
   });
 
 export type SocialTradeRequest = FinancialReadonly<

@@ -114,23 +114,6 @@ export function matchesScope(row: DirectoryRow, scope: Scope, dev: boolean, now:
   return next !== null && next.time <= now + 7n * DAY;
 }
 
-export function coinSummary(rows: readonly DirectoryRow[], now: bigint) {
-  const first = rows[0];
-  if (!first) return null;
-  let locked = 0n, ready = 0n, made = false, receives = false;
-  for (const row of rows) {
-    if (row.coin_type !== first.coin_type || row.coin_decimals !== first.coin_decimals) return null;
-    if (row.status !== "active" || row.total === row.released) continue;
-    const amounts = directoryAmounts(row, now);
-    if (!amounts) return null;
-    locked += amounts.unvested;
-    ready += amounts.releasable;
-    if (row.developer && row.creator === row.developer) made = true;
-    if (row.developer && row.beneficiary === row.developer) receives = true;
-  }
-  return { locked, ready, made, receives };
-}
-
 /** Only unvested coins count here. A sender's transferable balance is unrelated. */
 export function lockedRecipients(rows: readonly DirectoryRow[], now: bigint) {
   return new Set(rows.filter(row => row.status === "active" && directoryAmounts(row, now)?.unvested)

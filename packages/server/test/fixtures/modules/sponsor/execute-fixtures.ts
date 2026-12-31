@@ -7,6 +7,7 @@
  * Runtime code must not import it.
  */
 import { bcs } from "@mysten/sui/bcs";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
@@ -348,15 +349,21 @@ export function executeHarness(
     PresaleOutcomeRecorder["recordSponsoredCommit"]
   >[0][] = [];
   const background: Promise<unknown>[] = [];
+  const failures: string[] = [];
   const route = createPresaleSponsorExecuteRoute({
     kit: fixtureKit(limiter),
     executions: executions.store,
     pool: () => pool.executor,
     transactions: pool.lookup,
-    // Plain keys verify offline; no fixture signature carries a zkLogin proof.
-    verifySignature: createSponsorSignatureVerifier(() => {
-      throw new Error("The execute fixture has no node for zkLogin proofs.");
-    }),
+    // No fixture address has another key, so the fixture's node refuses every one.
+    verifySignature: createSponsorSignatureVerifier(
+      () =>
+        ({
+          core: {
+            verifySignature: async () => ({ valid: false, reason: "not an alias" }),
+          },
+        }) as unknown as ClientWithCoreApi,
+    ),
     outcomes: {
       async recordSponsoredCommit(input) {
         recorded.push(input);
@@ -380,6 +387,11 @@ export function executeHarness(
     sleep: time.sleep,
     // The same limiter as the kit's: one list of counts, in order.
     limits: limiter,
+    failures: {
+      async countRefusal(reason) {
+        failures.push(reason);
+      },
+    },
     ...overrides,
   });
   /** The budget units execute consumed. */
@@ -395,6 +407,7 @@ export function executeHarness(
     recorded,
     background,
     limiter,
+    failures,
     consumed,
   };
 }

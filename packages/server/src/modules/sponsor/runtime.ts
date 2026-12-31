@@ -161,15 +161,14 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
         unconfirm: (...args) => store().unconfirm(...args),
       },
       async authorizeSubmission(row, signal) {
-        if (!signingCheck(row.intent).identity) return;
+        if (!signingCheck(row.intent).identity) return true;
         const state = presaleDeploymentGate().state;
         const manifest = state.status === "ready" ? state.identity.manifest : undefined;
-        if (manifest && row.deploymentFingerprint !== deploymentFingerprint(manifest)) {
-          throw new PresaleRouteError("reservation_expired");
-        }
+        if (manifest && row.deploymentFingerprint !== deploymentFingerprint(manifest)) return false;
         await authorizeSponsorSigning(row.intent, signal).catch(() => {
           throw new PresaleRouteError("service_unavailable");
         });
+        return true;
       },
       pool: () => gasPoolExecutor(config.gasPool),
       transactions: presaleSponsorTransactionLookup(),
@@ -177,6 +176,10 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
       outcomes: presaleOutcomeRecorder(),
       reserveBackground: reserveAfterResponse,
       limits: presaleRateLimiter(),
+      failures: {
+        countRefusal: (...args) =>
+          new PostgresSponsorReservations(databaseFor("write")).countRefusal(...args),
+      },
     }, { allowMayanBridgeOut });
   });
 }
@@ -185,7 +188,7 @@ export function presaleSponsorExecuteRoute(allowMayanBridgeOut = false): (
  * The presale identity's node (the runtime config's `presaleDeployment` and
  * `suiNodeUrl`), built on first use. Without a ready identity it throws.
  */
-function presaleNodeClient(): SuiGrpcClient {
+export function presaleNodeClient(): SuiGrpcClient {
   return processSingleton("presale.sponsor-node", () => {
     const config = runtimeConfig();
     const state = config.presaleDeployment;

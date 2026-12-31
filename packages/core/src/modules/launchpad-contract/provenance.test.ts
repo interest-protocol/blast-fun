@@ -64,7 +64,6 @@ test("a provenance that breaks the contract is refused, never defaulted", () => 
     { ...WIRE, observed_ms: null },
     { ...WIRE, lag_ms: -1 },
     { ...WIRE, checkpoint: null },
-    { ...WIRE, extra: true },
   ]) {
     assert.throws(() => parseInfraProvenance(bad), ContractViolation, JSON.stringify(bad));
   }

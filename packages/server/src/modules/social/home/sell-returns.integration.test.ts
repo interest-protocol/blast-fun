@@ -25,7 +25,9 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
     };
     const first = { address, timestampMs, position: "170:0:1:0" };
     const second = { ...first, position: "170:0:2:0" };
-    const profile = { callsign: "maya", avatarUrl: null };
+    const profile = { callsign: "maya", avatarUrl: null, sharesPortfolio: true };
+    // One trade's answer is kept by a shared cache: it never says whether they show their portfolio.
+    const traded = { callsign: "maya", avatarUrl: null };
     const gain = { costAtoms: "3002399751580331041", proceedsAtoms: "9007199254740993123" };
     const loss = { costAtoms: "100", proceedsAtoms: "70" };
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [accountId(1)]);
@@ -40,8 +42,8 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
       FROM unnest($4::text[]) WITH ORDINALITY AS w(wallet,n)`,
     [timestampMs, activityAssets.standalone, activityAssets.quote,
       [address, address, activityWallets.anonymous, activityWallets.private, activityWallets.late, address, address, address, address]]);
-    assert.deepEqual(await tape(first.position), { profile, sellReturn: gain });
-    assert.deepEqual(await tape(second.position), { profile, sellReturn: loss });
+    assert.deepEqual(await tape(first.position), { profile: traded, sellReturn: gain });
+    assert.deepEqual(await tape(second.position), { profile: traded, sellReturn: loss });
     assert.deepEqual(await batch([first, second]), {
       profiles: { [traderProfileKey(first)]: profile },
       sellReturns: { [first.position]: gain, [second.position]: loss },
@@ -55,12 +57,12 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
     assert.ok(batched[0]!.includes(loss.proceedsAtoms));
     assert.deepEqual(batched.slice(1), [batched[0], batched[0]]);
     assert.deepEqual(await tape("170:0:9:0"), { profile: null }, "hidden coin");
-    for (const n of [6, 7, 8]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile }, "buy, migrated swap or unknown");
+    for (const n of [6, 7, 8]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile: traded }, "buy, migrated swap or unknown");
     assert.deepEqual((await batch([{ ...first, timestampMs: now }, { ...second, address: activityWallets.anonymous }])).sellReturns, {});
     assert.deepEqual((await batch([first], false)).sellReturns, {});
     assert.deepEqual(await tape(first.position, false), { profile: null });
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(1)]);
-    assert.deepEqual(await tape(first.position), { profile });
+    assert.deepEqual(await tape(first.position), { profile: traded });
     assert.deepEqual((await batch([first])).sellReturns, {});
     // A second owner removes the address from the canonical owner view: it is unnamed, and answers as any unnamed wallet.
     await admin.query("INSERT INTO presale_embedded_wallets (privy_did,address) VALUES ($1,$2)", ["did:privy:activity-private", address]);
@@ -68,6 +70,6 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
     assert.deepEqual((await batch([first])).sellReturns, { [first.position]: gain }, "conflicting owners");
     await admin.query("DELETE FROM presale_embedded_wallets WHERE address = $1", [address]);
     await admin.query("DROP VIEW chain_read_v1.curve_sell_returns");
-    assert.deepEqual(await tape(first.position), { profile }, "older indexer keeps the name");
+    assert.deepEqual(await tape(first.position), { profile: traded }, "older indexer keeps the name");
   } finally { await fixture.close(); }
 });

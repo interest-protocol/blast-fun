@@ -46,13 +46,14 @@ test("a row that breaks the contract makes the section Unavailable, never a part
     { lifecycle: "trending" },
     { launchId: "0x2" },
     { createdAtMs: "1790235061218" },
-    { score: 99 },
   ];
   for (const change of broken) {
     const rows = body.section.data.rows.map((row, index) => (index === 1 ? { ...row, ...change } : row));
     const parsed = parseDiscoveryResponse({ ...body, section: { ...body.section, data: { ...body.section.data, rows } } });
     assert.deepEqual(parsed.section, { state: "unavailable", reason: "contract-violation" }, JSON.stringify(change));
   }
+  const later = body.section.data.rows.map((row) => ({ ...row, added_later: 1 }));
+  assert.deepEqual(parseDiscoveryResponse({ ...body, section: { ...body.section, data: { ...body.section.data, rows: later } } }), parseDiscoveryResponse(body), "a field added later is left out");
   assert.throws(() => parseDiscoveryResponse({ view: "hot", section: body.section }));
 });
 

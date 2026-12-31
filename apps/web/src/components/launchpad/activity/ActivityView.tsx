@@ -1,26 +1,37 @@
-import { useFillFilter } from "./TradeInspection.tsx";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { HistoryMore } from "#web/components/blast-ui/blocks/coin/HistoryMore.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import Link from "next/link";
-import { shortAddress as shortId } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, Transaction, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
+import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfiles, type TraderProfilesWithReturns } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { ActivityAmount, CompactTradeList, Transaction, useTradeVisibility } from "./CompactTradeList";
+import { FoundTrades, useSearchesTrades } from "./FoundTrades.tsx";
+import { headsOf } from "./pad-trades.ts";
+import { INITIAL_ACTIVITY_BUDGET, PoolHistoryMore, type PoolHistory } from "./PoolHistoryMore.tsx";
+import { tradeDid, type TradeFacts } from "./trade-did.ts";
+import { whoShows, type Who } from "./who-shows.ts";
+import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
+import { useTradeFacts } from "./use-pad-trades.ts";
+import { useFillFilter, useInspection, usePublishTrades, useSmartWallets } from "./trade-view.ts";
+import { TradeListSkeleton, TradeRow, type TradeExplorer, type TradeRowFacts, type TradeRowState, type TransactionExplorer } from "./TradeRow.tsx";
 import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
-import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
+import { dustQuoteUsd, isTradeUnderDollar } from "./small-trades";
 import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
 import { TradeListRequested } from "./trade-list-requested";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { tradeWalletLabels } from "./wallet-labels";
-import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
+import { inOrder } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
+import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
+import { useSettledSuiName } from "./settled-sui-name.ts";
+import { useRowTrader } from "./trader-names.ts";
+import { useTraderProfiles } from "./trader-profiles";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { filledAt, tradeWorth } from "./trade-worth.ts";
@@ -29,7 +40,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
-import { memo, useContext, useState, type ReactNode } from "react";
+import { memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Fact, Facts } from "../coin/Facts";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
@@ -55,7 +66,7 @@ import {
 import { isActivityTrade, WINDOW_NAMES, type ActivityRow, type WindowName } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-export { TradeListSkeleton, type TransactionExplorer } from "./CompactTradeList";
+export { TradeListSkeleton, type TransactionExplorer } from "./TradeRow.tsx";
 
 /** The coin's and its Quote's symbols and decimals; null decimals keep compact values unavailable. */
 export type ActivityUnits = Readonly<{
@@ -85,7 +96,7 @@ export type ActivityViewProps = Readonly<{
   confirmedActivity?: ListState<ActivityRow>;
   launchId: string;
   activity: ListState<ActivityRow>;
-  tape?: Readonly<{ recent: TradeTapeSnapshot; hold: (hold: boolean) => void }>;
+  tape?: Readonly<{ recent: TradeTapeSnapshot }>;
   flow: FlowState;
   window: WindowName;
   units: ActivityUnits;
@@ -97,8 +108,6 @@ export type ActivityViewProps = Readonly<{
   onMoreActivity: () => void;
   onShowNewerActivity: () => void;
   onWindow: (window: WindowName) => void;
-  /** The "Hide trades under $1" switch, when the feed behind the list acts on it; else the list keeps its own. */
-  smallTradeFilter?: SmallTradeFilter;
 }>;
 
 // --- Amounts ---------------------------------------------------------------------------------------
@@ -144,7 +153,8 @@ function unitOf(units: ActivityUnits, unit: Unit) {
 }
 
 function Amounts({ row, units }: Readonly<{ row: ActivityRow; units: ActivityUnits }>) {
-  const { amounts } = row;
+  const { amounts } = row, { hides } = useOwnAmounts();
+  if (row.actor && hides(row.actor)) return <span>{HIDDEN_AMOUNT}</span>;
   const received = TRADE_RECEIVED[row.kind];
   const paid = received === "quote" ? "meme" : "quote";
   const definitions: readonly AmountEntry[] = received ? [
@@ -458,38 +468,24 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
   );
 }
 
-const INITIAL_ACTIVITY_BUDGET = 200;
-
-/** Trades use the same paged feed; lifecycle records remain in the detailed ledger. */
-function useTradePaging(props: ActivityViewProps, cursor: string | null | undefined, failed: boolean) {
-  const holdTape = props.tape?.hold;
-  const [reading, setReading] = useState(false);
-  const load = props.onMoreActivity;
-  const hold = useCallback((active: boolean) => {
-    setReading(active);
-    holdTape?.(active);
-  }, [holdTape]);
-  const end = useEndReached(cursor && !reading && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
-  return { hold, end, load, reading };
-}
-
 function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
-  const filter = useState(true);
   const display = listDisplay(props.activity);
   const page = display.kind === "rows" ? display : null;
-  const tape = props.tape;
-  const cursor = page?.view.next;
+  const recent = props.tape?.recent;
+  const cursor = page?.view.next, pageRows = page?.view.rows, load = props.onMoreActivity;
   const failed = !!props.activity.moreFailed;
-  const { hold, end, load, reading } = useTradePaging(props, cursor, failed);
-  if (!tape?.recent.rows.length && !page) return <TradePlaceholder kind={display.kind} retry={props.onRefresh} />;
-  const rows = page?.view.rows.filter(isActivityTrade) ?? tape?.recent.rows ?? [];
+  // Trades use the same paged feed; lifecycle records remain in the detailed ledger.
+  const end = useEndReached(cursor && !failed && !props.pending ? load : null, cursor ?? "", 160, "[data-activity-panel]");
+  const rows = useMemo(() => pageRows?.filter(isActivityTrade) ?? recent?.rows ?? [], [pageRows, recent?.rows]);
+  const searching = useSearchesTrades();
+  if (!recent?.rows.length && !page) return <TradePlaceholder kind={display.kind} retry={props.onRefresh} />;
   const profileSource = props.confirmedActivity ? { launchId: props.launchId, activity: props.confirmedActivity } : undefined;
   return <>
-    <TradeStatus props={props} stale={!!page?.stale} reading={reading} />
-    <TradeList launchId={props.launchId} rows={rows} pageMarker={cursor ? end : undefined} activityCount={page?.view.rows.length}
+    <TradeStatus props={props} stale={!!page?.stale} />
+    <TradeList rows={rows} pageMarker={cursor ? end : undefined} activityCount={pageRows?.length}
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
-      entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
-    {!reading && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
+      entering={recent?.entering} slide={recent?.slide} />
+    {!searching && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
       loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />}
   </>;
 }
@@ -517,16 +513,15 @@ function TradeGap({ onShow, reading }: Readonly<{ onShow: () => void; reading: b
   </div>;
 }
 
-function TradeStatus({ props, stale, reading }: Readonly<{ props: ActivityViewProps; stale: boolean; reading: boolean }>) {
+function TradeStatus({ props, stale }: Readonly<{ props: ActivityViewProps; stale: boolean }>) {
   return <>
     {props.status && !stale && <span role="status" className={props.status === "live" || props.status === "connecting" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
     {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Retry</KitButton></p>}
-    {props.activity.newer && <TradeGap onShow={props.onShowNewerActivity} reading={reading || !!props.anchor} />}
+    {props.activity.newer && <TradeGap onShow={props.onShowNewerActivity} reading={!!props.anchor} />}
   </>;
 }
 
 type TradeListProps = Readonly<{
-  launchId?: string;
   units: ActivityUnits;
   explorer: TradeExplorer;
   profileSource?: Readonly<{ launchId: string; activity: ListState<ActivityRow> }>;
@@ -542,7 +537,16 @@ function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnit
   return { ...units, ...quote, quoteUsd: null };
 }
 
-export const TradeList = memo(function TradeList({ launchId, rows, availableRows, history, units, explorer, profileSource, next, entering, leaving, slide, hold, filter, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
+/** What each trade was to its trader, for the rows down to the last one seen. A search reads its own. */
+function useRowFacts(rows: readonly ActivityRow[], seen: ReadonlySet<string> | null, decimals: number | null) {
+  const requested = useContext(TradeListRequested);
+  const searching = useSearchesTrades() && requested;
+  const head = rows[0]?.position ?? null;
+  const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, seen ? rows.findLast(row => seen.has(row.position))?.position ?? null : null, decimals);
+  return { requested, searching, factsOf: (row: ActivityRow) => factsAt({ digest: row.digest, side: tradeSide(row), wallet: row.actor ?? null, atoms: row.amounts.meme?.toString() ?? null }) };
+}
+
+export const TradeList = memo(function TradeList({ rows, availableRows, history, units, explorer, profileSource, next, entering, leaving, slide, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
   rows: readonly ActivityRow[];
   availableRows?: readonly ActivityRow[];
   history?: PoolHistory;
@@ -551,131 +555,119 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   entering?: string | null;
   leaving?: ActivityRow | null;
   slide?: boolean;
-  hold?: (hold: boolean) => void;
-  filter?: SmallTradeFilter;
   quotes?: ReadonlyMap<string, TradeQuoteUnits>;
 }>) {
   const currency = useCoinPriceCurrency();
-  const worth = tradeWorth(useContext(ChartMarketCapSupply));
-  const ownFilter = useState(true);
+  const supply = useContext(ChartMarketCapSupply);
+  const deployer = useLaunchWallet(), smart = useSmartWallets();
   const [limit, setLimit] = useState(25);
-  const inspect = useFillFilter((row: ActivityRow) => {
-    const quote = tradeUnits(units, quotes?.get(row.position));
-    return {
-      id: row.position, address: row.actor ?? null, side: tradeSide(row), timestampMs: row.timestampMs,
-      usd: executionUsd(row.volumeUsd, quote.quoteType, exactAtoms(row.amounts.quote, quote.quoteDecimals)),
-      atoms: row.amounts.meme?.toString() ?? null, decimals: units.memeDecimals,
-    };
-  });
+  const unitsOf = (row: ActivityRow) => tradeUnits(units, quotes?.get(row.position));
+  const usdOf = (row: ActivityRow) => tradeUsd(row, unitsOf(row));
+  const inspect = useFillFilter((row: ActivityRow) => ({
+    id: row.position, address: row.actor ?? null, side: tradeSide(row), timestampMs: row.timestampMs,
+    usd: usdOf(row), atoms: row.amounts.meme?.toString() ?? null, decimals: units.memeDecimals, labels: row.labels,
+  }));
   const visibility = useTradeVisibility(rows, availableRows,
     (row, floor) => {
-      const quote = tradeUnits(units, quotes?.get(row.position));
+      const quote = unitsOf(row);
       const quoteUsd = dustQuoteUsd(quote.quoteType, currency, quote.quoteUsd);
       return isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: quote.quoteDecimals, quoteUsd }, floor);
-    },
-    filter ?? ownFilter, inspect,
+    }, inspect,
   );
   // The newest trades are read together and kept fresh. An older one is read once, when its row is seen.
   const newest = visibility.rows.slice(0, RECENT_TRADES_LIMIT);
   const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, newest, leaving);
   const [seen, observe] = useRowsInView(profileSource !== undefined, SEEN_MS);
-  usePublishWalletSellReturns(sellReturns);
+  const profileOf = (row: ActivityRow): Who => profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })];
+  usePublishWalletSellReturns(useTellableReturns(leaving ? [...newest, leaving] : newest, profiles, sellReturns));
+  const returnOf = (row: ActivityRow) => row.kind === "curve_sell" ? sellReturns[row.position] : undefined;
   // Keep the chart's return markers current even before the first visit to Trades.
-  const requested = useContext(TradeListRequested);
+  const { requested, searching, factsOf } = useRowFacts(rows, seen, units.memeDecimals);
+  usePublishTrades(searching ? null : rows, row => tradeFacts(row, { units: unitsOf(row), supply, deployer, smart, explorer, profile: profileOf(row), facts: factsOf(row), sellReturn: returnOf(row) }));
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
   if (!requested) return null;
+  if (searching) return <FoundTrades headOf={headsOf(rows, row => row.actor ?? null)} explorer={explorer} sample={rows.map(usdOf)}
+    units={{ symbol: units.symbol, decimals: units.memeDecimals, quote: { symbol: units.quoteSymbol, decimals: units.quoteDecimals } }} />;
   const page = history ? { limit, onReading: history.onReading, footer: (visible: number) =>
-    <PoolHistoryMore history={history} visible={visible} held={visibility.held}
-      limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;
+    <PoolHistoryMore history={history} visible={visible} limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;
   const fill = visibility.rows.length < 25 && activityCount < INITIAL_ACTIVITY_BUDGET;
   return <>
     {fill && pageMarker && <div aria-hidden="true" data-trade-page="" ref={pageMarker} className={styles.pageMarker} />}
     {!rows.length ? <EmptyState icon={<SwapIcon />} title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} /> :
-    <CompactTradeList page={page} visibility={visibility} marketSide={tradeSide} worth={worth} entering={entering} leaving={leaving} slide={slide} hold={hold}>
-    {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
-      sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
+    <CompactTradeList page={page} visibility={visibility} side={tradeSide} usd={usdOf} did={row => returnOf(row) !== undefined || !!factsOf(row)?.action} sample={rows.map(usdOf)}
+      columns={{ worth: tradeWorth(supply), symbol: units.symbol }} entering={entering} leaving={leaving} slide={slide}>
+    {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={unitsOf(row)} explorer={explorer}
+      facts={factsOf(row)}
+      sellReturn={returnOf(row)}
       observe={observe}
       seen={seen?.has(row.position) ?? false}
-      profile={newest.includes(row) || row === leaving ? profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })] ?? null : undefined}
+      asks={!newest.includes(row) && row !== leaving}
+      profile={profileOf(row)}
     />}
     </CompactTradeList>}
     {!rows.length && page?.footer(0)}
   </>;
 });
 
-type PoolHistory = Readonly<{ onReading: (reading: boolean) => void; scanned: number; pending: boolean; failed: boolean; load?: () => void }>;
-
-function PoolHistoryMore({ history, visible, held, limit, reveal }: Readonly<{
-  history: PoolHistory; visible: number; held: boolean; limit: number; reveal: () => void;
-}>) {
-  const { pending, failed, scanned, load } = history;
-  const buffered = visible > limit;
-  const autoFill = !held && !pending && !failed && visible < limit && scanned < INITIAL_ACTIVITY_BUDGET + limit - 25;
-  useEffect(() => {
-    if (autoFill) load?.();
-  }, [autoFill, load]);
-  if (!buffered && !load && !pending) return null;
-  function showMore() {
-    if (!buffered) load?.();
-    if (buffered || !failed) reveal();
-  }
-  return <HistoryMore load={showMore} disabled={held && !buffered} loading={!buffered && pending}
-    retry={!buffered && failed ? "Retry older trades" : undefined} label="Loading more trades" />;
-}
-
 function tradeSide(row: ActivityRow) {
   return row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy";
 }
 
-function executionFigures(row: ActivityRow, units: ActivityUnits, supply: MarketCapSupply | null | undefined) {
-  const paid = exactAtoms(row.amounts.quote, units.quoteDecimals);
-  const usd = executionUsd(row.volumeUsd, units.quoteType, paid);
-  const amount = exactAtoms(row.amounts.meme, units.memeDecimals);
+function tradeUsd(row: ActivityRow, units: ActivityUnits) {
+  return executionUsd(row.volumeUsd, units.quoteType, exactAtoms(row.amounts.quote, units.quoteDecimals));
+}
+
+/** Everything a row of a Blast coin's trades says, from the trade and what the page knows about its wallet. */
+function tradeFacts(row: ActivityRow, { units, supply, deployer, smart, explorer, profile, facts, sellReturn }: Readonly<{
+  units: ActivityUnits; supply: MarketCapSupply | null | undefined; deployer: string | null; smart: ReadonlySet<string>; explorer: TradeExplorer;
+  profile: Who; facts: TradeFacts | null; sellReturn?: SellReturn;
+}>): TradeRowFacts {
+  const paid = exactAtoms(row.amounts.quote, units.quoteDecimals), coins = exactAtoms(row.amounts.meme, units.memeDecimals);
+  const usd = tradeUsd(row, units), dollars = exactDecimal(usd);
+  const labels = tradeWalletLabels(row, deployer);
+  const tags = row.actor && smart.has(row.actor.toLowerCase()) ? inOrder([...labels, "smart-money"]) : labels;
   return {
-    value: usd ? readableUsd(usd) : paid ? compactTradeValue(paid, units.quoteSymbol) : "—",
-    worth: tradeWorth(supply),
-    at: usd && amount ? filledAt(exactDecimal(usd)!, amount, supply) : null,
+    position: row.position, side: tradeSide(row), timestampMs: row.timestampMs, digest: row.digest, explorer,
+    value: usd ? readableUsd(usd) : paid ? compactTradeValue(paid, units.quoteSymbol) : "—", usd,
+    at: dollars && coins?.n ? filledAt(dollars, coins, supply) : null,
+    did: tradeDid(facts, { usd: dollars, coins }, sellReturn),
+    coins: { atoms: row.amounts.meme, decimals: units.memeDecimals, symbol: units.symbol, fee: row.fees?.meme },
+    paid: row.amounts.quote == null ? null : { atoms: row.amounts.quote, decimals: units.quoteDecimals, symbol: units.quoteSymbol, fee: row.fees?.quote },
+    profile, wallet: row.actor,
+    tags, tagged: tagSentence(tags, row.labelReasons),
   };
 }
 
-const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, explorer, profile: given, seen, observe, sellReturn, ...state }: TradeRowState & Readonly<{
-  launchId?: string;
+/** The chart puts its own name beside these, so it gets what a sale made only once that may stand beside whoever made it, and never what the viewer hides. */
+function useTellableReturns(rows: readonly ActivityRow[], profiles: TraderProfiles, returns: TraderProfilesWithReturns["sellReturns"]) {
+  const { owns, hides } = useOwnAmounts();
+  return Object.fromEntries(rows.flatMap(({ actor, timestampMs, position }) => {
+    const profile = profiles[traderProfileKey({ address: actor ?? "", timestampMs })], made = returns[position];
+    return made && !hides(actor) && whoShows(profile, owns(actor)).figures ? [[position, made]] : [];
+  }));
+}
+
+const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, asks, profile: given, seen, observe, facts, sellReturn, ...state }: TradeRowState & Readonly<{
   row: ActivityRow;
   units: ActivityUnits;
   explorer: TradeExplorer;
-  /** Who made one of the newest trades, null when nobody is named. Undefined for an older one: its row asks. */
-  profile: TraderProfile | null | undefined;
+  /** One of the newest trades comes with who made it (`profile`). An older one's row asks. */
+  asks: boolean;
+  profile: Who;
   /** The row is on screen. */
   seen: boolean;
   observe: (row: HTMLElement | null) => (() => void) | undefined;
+  /** What the trade was to its wallet. */
+  facts: TradeFacts | null;
   sellReturn?: SellReturn;
 }>) {
-  const asked = useTraderProfile(row, seen && given === undefined);
-  const profile = given === undefined ? asked : given;
+  const asked = useRowTrader(row, seen && asks);
   const supply = useContext(ChartMarketCapSupply);
-  const deployer = useLaunchWallet();
-  const labels = tradeWalletLabels(row, deployer);
-  return <CompactTradeRow
-    tags={labels}
-    figures={{
-      href: launchId ? `/coin/${launchId}?activity=${row.position}` : undefined,
-      ...executionFigures(row, units, supply),
-    }}
-    {...state}
-    position={row.position}
-    observe={observe}
-    side={tradeSide(row)}
-    trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" tagWords
-      copyName={profile ? `@${profile.callsign}` : shortId(row.actor)} /> : <span className={styles.tradeWallet}>Unknown trader</span>}
-    profile={profile}
-    sellReturn={sellReturn}
-    wallet={row.actor}
-    timestampMs={row.timestampMs}
-    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact iconOnly />}
-    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact iconOnly />}
-    digest={row.digest}
-    explorer={explorer}
-  />;
+  const deployer = useLaunchWallet(), smart = useSmartWallets();
+  const profile = asks ? asked : given;
+  const name = useSettledSuiName(row.actor, row.timestampMs, seen && profile === null);
+  return <TradeRow {...state} observe={observe} name={name}
+    {...tradeFacts(row, { units, supply, deployer, smart, explorer, profile, facts, sellReturn })} />;
 });

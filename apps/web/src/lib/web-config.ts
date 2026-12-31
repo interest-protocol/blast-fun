@@ -7,7 +7,7 @@ import { configuredSigningChain, type SigningChainConfig } from "@blast/core/mod
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { PresaleDeploymentState } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
-import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+import { isMayanBridgeOutOrigin } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 
@@ -57,11 +57,9 @@ export type WebConfig = Readonly<{
   signingChain: SigningChainConfig | null;
   presaleDeployment: PresaleDeploymentState;
   presale: PresaleConfig;
-  /**
-   * `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` off production; false hides Bridge to Sui.
-   * Our hold: production stays off until one small real bridge per call shape arrives.
-   */
+  /** `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1`, in production too; anything else hides Bridge to Sui. */
   bridge: boolean;
+  /** Bridge from Sui: Bridge is on, `NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV=1` (its name predates production) and an allowed site. */
   bridgeOut: boolean;
   /** The dev component catalog (`/dev/ui`) is on in every deployment but production. */
   catalog: boolean;
@@ -93,7 +91,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
   const { branch, production, target } = deploymentIdentity(environment);
   const relay = parseRelayConfig(environment);
   const presale = readPresaleConfig(environment);
-  const bridge = readBridgeEnabled(environment) && !production;
+  const bridge = readBridgeEnabled(environment);
   const accountId = environment.BLAST_TELEGRAM_OWNER_ACCOUNT_ID?.trim();
   const did = environment.BLAST_TELEGRAM_OWNER_DID?.trim();
   const canonicalDev = target === "dev" && branch === "dev" && !production && relay.siteOrigin === "https://dev.blast.fun";
@@ -115,7 +113,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presaleDeployment: readPresaleDeploymentIdentity(environment),
     presale,
     bridge,
-    bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
+    bridgeOut: bridge && isMayanBridgeOutOrigin(relay.siteOrigin) && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
     canonicalDev,

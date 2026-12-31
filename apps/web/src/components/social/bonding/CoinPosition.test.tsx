@@ -8,9 +8,9 @@ import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts"
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinOrdersPlacement, CoinPositionPlacement, CoinPositionProvider, CoinPositionSlot, CoinPosition } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
+const { CoinPositionPlacement, CoinPositionProvider, CoinPositionSlot, CoinPosition } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
 
-test("the position and order history follow the new slot even if the old rail detaches last", async t => {
+test("the position follows the new slot even if the old rail detaches last", async t => {
   const mount = dom.document.createElement("div");
   dom.document.body.append(mount);
   const root = createRoot(mount);
@@ -19,20 +19,18 @@ test("the position and order history follow the new slot even if the old rail de
   assert.ok(line);
   const render = (phone: boolean, rail: boolean) => act(async () => root.render(<CoinPositionProvider>
     <CoinPositionPlacement><CoinPosition line={line} balance="10 MOON" label="Your position">Inline</CoinPosition></CoinPositionPlacement>
-    <CoinOrdersPlacement><span data-orders="">History</span></CoinOrdersPlacement>
     <main>{phone && <CoinPositionSlot />}</main>
     <aside>{rail && <CoinPositionSlot />}</aside>
   </CoinPositionProvider>));
   await render(false, true);
-  assert.ok(mount.querySelector("aside [data-orders]"));
+  assert.equal(mount.querySelector("aside strong")?.textContent, "$15");
   await render(true, true);
   await render(true, false);
-  assert.equal(mount.querySelector("main [data-orders]")?.textContent, "History");
   assert.equal(mount.querySelector("main strong")?.textContent, "$15");
   await render(true, true);
   await render(false, true);
-  assert.ok(mount.querySelector("aside [data-orders]"));
-  assert.equal(mount.querySelectorAll("[data-orders]").length, 1);
+  assert.equal(mount.querySelector("aside strong")?.textContent, "$15");
+  assert.equal(mount.querySelectorAll("strong").length, 1);
 });
 
 for (const phone of [false, true]) {
@@ -60,7 +58,7 @@ for (const phone of [false, true]) {
     t.mock.method(card, "getBoundingClientRect", () => ({ height: 87.125 }));
     dom.window.dispatchEvent(new dom.window.Event("pagehide"));
     const saved = JSON.parse(dom.window.sessionStorage.getItem("blast.coinLayout")!);
-    assert.deepEqual(saved, { at: saved.at, width: dom.window.innerWidth, position: 87.125, orders: 0 });
+    assert.deepEqual(saved, { at: saved.at, width: dom.window.innerWidth, position: 87.125 });
     if (phone) card.setAttribute("open", "");
     await render("50");
     assert.equal(card.querySelectorAll("dd")[1]?.textContent, "−$5");

@@ -20,7 +20,7 @@ const STONE = coin("STONE");
 const market = (symbol: string, change: string, column: SwapMarket["column"] = "new"): SwapMarket => ({ coin: tradeCoin(symbol), column, marketCap: "$40.6K", price: "$0.01", change: { text: change, dir: change.startsWith("+") ? "up" : "down" } });
 
 const idle: ControlsState = { cta: { label: "Buy STONE", enabled: true, busy: false, action: "trade" }, successful: false,
-  pending: false, waiting: false, review: null, quoteError: null, reading: false,
+  waiting: false, review: null, quoteError: null, reading: false,
   rows: { facts: { minimum: null, blastFee: null, network: null, rate: null, slippage: null, route: null } } };
 
 test("kind and title follow the coins: buy a coin, sell a coin, else swap", () => {

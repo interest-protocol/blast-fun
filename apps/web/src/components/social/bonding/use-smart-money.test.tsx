@@ -10,7 +10,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { useTradeLevels } = await import("#web/components/launchpad/chart/use-trade-levels.ts");
-const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
+const { CoinHolders } = await import("./CoinPeople.tsx");
+const { TradeInspection } = await import("#web/components/launchpad/activity/TradeInspection.tsx");
 const { nextSmartMoneyRead, useSmartMoney } = await import("./use-smart-money.ts");
 
 const TRADES = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
@@ -98,7 +99,7 @@ test("the chart and the Holders tab mark one wallet from one request", async t =
   const coinType = `0x${"5a".repeat(32)}::bell::BELL`;
   const holder = { actor: { type: "address", address: TRADER, short: "0x9f33…7aac" }, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, why: null };
   let lists = 0;
-  const { host } = await mount(t, <><Chart /><CoinHoldersTape coinType={coinType} source={{ symbol: "BELL" }} /></>, path => {
+  const { host } = await mount(t, <TradeInspection coin={null} dev={null}><Chart /><CoinHolders coin={{ coinType, launchId: null, symbol: "BELL" }} /></TradeInspection>, path => {
     if (path.startsWith(SMART_MONEY_PATH)) { lists++; return listOf([TRADER]); }
     if (path.startsWith(SOCIAL_HOME_HOLDERS_PATH)) return Response.json({ coin_type: coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, holders: [holder], next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } });
     const provenance = { ...TRADES.provenance, observed_ms: Date.now(), timestamp_ms: Date.now(), lag_ms: 0 };

@@ -1,0 +1,24 @@
+/* One row over the list: what is shown on the left, how to change it on the right. It never wraps, so turning a filter on moves no row. */
+.row:not([hidden]) { display: flex; flex: none; box-sizing: border-box; inline-size: 100%; align-items: center; gap: .75rem; min-inline-size: 0; padding-block: .5rem .25rem; outline: none; }
+.choices { display: flex; flex: 1; align-items: center; gap: .125rem; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.group { display: flex; gap: .125rem; }
+.rule { flex: none; inline-size: 1px; block-size: 1rem; margin-inline: .5rem; background: var(--hair-2); }
+.tools { display: flex; flex: none; align-items: center; gap: .25rem; }
+.find { display: flex; align-items: center; }
+.find input { inline-size: 11rem; }
+/* The button beside the field clears it. */
+[data-blast-ui] .find input::-webkit-search-cancel-button { display: none; }
+
+/* A choice that is off is only its word. */
+[data-blast-ui] .row :global(.k-chip) { flex: none; gap: .25rem; block-size: 2rem; border-radius: var(--rd-m); font-size: .8125rem; }
+[data-blast-ui] .row :global(.k-chip):not([aria-pressed="true"], [aria-checked="true"]) { background: transparent; box-shadow: none; }
+[data-blast-ui] .row :global(.k-chip):is([aria-pressed="true"], [aria-checked="true"]) { background: var(--toolbar-selected); box-shadow: none; color: var(--ink); }
+/* Inside the word's own edge: the strip clips what is outside it. */
+[data-blast-ui] .row :global(.k-chip):focus-visible { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
+
+@media (max-width: 760px), (pointer: coarse) {
+  [data-blast-ui] .row :global(.k-chip) { min-block-size: 44px; }
+  .tools button { min-block-size: 44px; }
+}
+/* The last choice shows that there is more to the side. */
+.row[data-narrow] > .choices { padding-inline-end: 1rem; mask-image: linear-gradient(to left, transparent, black 1rem); }

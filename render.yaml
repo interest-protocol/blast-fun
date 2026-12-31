@@ -36,6 +36,8 @@ projects:
                 sync: false
               - key: ADMISSION_TOKEN_HMAC_KEY
                 sync: false
+              - key: BLAST_APP_TRENDING_FIRST
+                sync: false
               - key: BLAST_BACKEND_EXPECTED_QUOTA_NAMESPACE
                 sync: false
               - key: BLAST_BACKEND_EXTRA_SITES

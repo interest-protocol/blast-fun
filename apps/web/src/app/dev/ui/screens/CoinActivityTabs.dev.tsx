@@ -1,63 +1,91 @@
 "use client";
 
+import type { TradeWorthUnit } from "#web/components/launchpad/activity/trade-columns.ts";
 import { useState } from 'react';
 import type { ComponentProps } from 'react';
 import { CoinTradingActivity } from '#web/components/social/bonding/CoinPageParts.tsx';
-import { HoldersTape } from '#web/components/blast-ui/blocks/coin/HoldersTape.tsx';
-import { TraderResults } from '#web/components/blast-ui/blocks/coin/TraderResults.tsx';
-import { ActivityAmount, CompactTradeList, CompactTradeRow, useTradeVisibility, type TradeWorthUnit } from '#web/components/launchpad/activity/CompactTradeList.tsx';
-import { WalletAddress } from '#web/components/launchpad/activity/WalletAddress.tsx';
-import { WalletTradesProvider } from '#web/components/launchpad/activity/wallet-trades.tsx';
+import { PeopleExample } from '#web/components/blast-ui/blocks/coin/PeopleTable.example.client.tsx';
+import { CompactTradeList, useTradeVisibility } from '#web/components/launchpad/activity/CompactTradeList.tsx';
 import { isTradeUnderDollar } from '#web/components/launchpad/activity/small-trades.ts';
+import { ChartMarketCapSupply } from '#web/components/launchpad/chart/chart-market-cap.ts';
+import type { TradeDid } from '#web/components/launchpad/activity/trade-did.ts';
+import { useFillFilter, usePublishTrades } from '#web/components/launchpad/activity/trade-view.ts';
+import { TradeInspection } from '#web/components/launchpad/activity/TradeInspection.tsx';
+import { TradeRow, type TradeRowFacts } from '#web/components/launchpad/activity/TradeRow.tsx';
+import type { WalletConcept } from '#web/components/blast-ui/blocks/coin/wallet-concepts.tsx';
+import { CoinTerminal, CoinTradePlacement } from '#web/components/blast-ui/blocks/coin/CoinTerminal.tsx';
+import { ExampleSheet } from '#web/components/blast-ui/blocks/coin/CoinTerminal.example.client.tsx';
+import { TextField } from '#web/components/blast-ui/kit/FormFields.tsx';
+import { DevCoinsSkeleton } from '#web/components/blast-ui/blocks/coin/DevCoins.tsx';
+import { VestingPanel } from '#web/components/blast-ui/blocks/vesting/CoinVesting.tsx';
+import { coinRows, now as vestingNow } from '#web/components/blast-ui/blocks/vesting/example-data.ts';
 import { MarketsOlderTheses } from './Markets.dev.tsx';
-import { shortAddress } from '@blast/core/lib/format.ts';
 import layout from '#web/components/blast-ui/blocks/coin/bonding-coin.module.css';
+import screens from './screens.module.css';
 
-const samples: readonly (readonly ["buy" | "sell", string | null, string, string, string])[] = [
-  ['buy', 'nova', '57.00', '19M', '150'],
-  ['sell', null, '15.20', '5.07M', '40'],
-  ['buy', 'longest_name_1234567', '3.80', '1.27M', '10'],
-  ['buy', null, '0.38', '127K', '1'],
+type Sample = readonly [side: "buy" | "sell", name: string | null, usd: string, coins: number, cap: string, did: TradeDid | null, ageMs: number, tag?: WalletConcept];
+const MINUTE = 60_000;
+const samples: readonly Sample[] = [
+  ['buy', 'mika', '620', 132_700, '$4.671M', { word: 'Bought more', note: 'holds $1.1K' }, 2 * MINUTE, 'smart-money'],
+  ['buy', null, '16.18', 3_460, '$4.668M', { word: 'First buy', note: null }, 3 * MINUTE],
+  ['sell', 'kraken', '810', 174_000, '$4.655M', { word: 'Sold half', note: 'holds $794' }, 9 * MINUTE, 'whale'],
+  ['sell', null, '1.76', 376, '$4.667M', { word: 'Sold all', note: '+$0.40 (+29%)', tone: 'up' }, 10 * MINUTE],
+  ['buy', 'neon_otter', '62', 13_200, '$4.701M', { word: 'Bought back', note: 'holds $62' }, 14 * MINUTE],
+  ['sell', 'longest_name_1234567', '15.20', 5_070_000, '$4.709M', { word: 'Sold 99%', note: 'holds $12.4K' }, 31 * MINUTE, 'sniper'],
+  ['sell', 'nova', '240', 51_000, '$4.712M', { word: 'Sold all', note: '−$41.20 (−14.7%)', tone: 'down' }, 34 * MINUTE, 'deployer'],
+  ['buy', null, '0.38', 81, '$4.712M', null, 40 * MINUTE],
 ];
-const trades = samples.map(([side, name, usd, amount, paid], index) => ({
-  position: `${10-index}:1:1:0`, name, usd, side, amount, paid,
-  wallet: '0x' + (index + 1).toString().repeat(64),
+const wallet = (index: number) => '0x' + (index + 1).toString().repeat(64);
+const trades = samples.map(([side, name, usd, coins, cap, did, ageMs, tag], index) => ({
+  position: `${10-index}:1:1:0`, side, name, usd, coins, cap, did, ageMs, tag, wallet: wallet(index),
 }));
-const holders: ComponentProps<typeof HoldersTape>['holders'] = trades.slice(0, 3).map(({ name, wallet }, index) => ({
-  actor: name ? { type: 'account' as const, callsign: name, path: '/@' + name, display_name: null, avatar_url: null, x_handle: null, verified: index === 0 }
-    : { type: 'address' as const, address: wallet, short: '0x2222…2222' },
-  ...(index === 0 ? { holder_wallet: wallet } : {}),
-  balance: '1000', share_bps: [500, 268, 26][index] ?? 0, value_usd: ['60.00', '32.18', '3.14'][index] ?? '0',
-  average_buy_usd: name ? ['0.000003', null, '0.0000482'][index] ?? null : null, average_entry_usd: null, why: index === 0 ? 'I like the artwork.' : null,
-  basis_usd: index === 0 ? '40.00' : null, basis_complete: index === 0,
-  pnl_usd: index === 0 ? '20.00' : null, pnl_multiple: index === 0 ? '1.5000' : null,
-}));
-
 type Trade = (typeof trades)[number];
 
 /** `Price` is a coin whose supply is unknown, such as SUI. */
 function Trades({ worth }: Readonly<{ worth: TradeWorthUnit }>) {
-  const filter = useState(false);
   const [now] = useState(() => Date.now());
-  const visibility = useTradeVisibility(trades, undefined, isTradeUnderDollar, filter);
-  return <WalletTradesProvider deployer={trades[1].wallet}><CompactTradeList marketSide={(row: Trade) => row.side} worth={worth} visibility={visibility}>
-    {(row: Trade, state) => <CompactTradeRow key={row.position} {...state} wallet={row.wallet} side={row.side}
-      profile={row.name ? { callsign: row.name, avatarUrl: null } : null}
-      trader={<WalletAddress address={row.wallet} label="trader address" copyName={row.name ? '@' + row.name : shortAddress(row.wallet)} />} digest={"1".repeat(32)} explorer="suiscan"
-      timestampMs={now - 10000 - trades.indexOf(row) * 65000}
-      figures={{ href: '?activity=' + row.position, worth, at: worth === 'MC' ? '$3K' : '$0.0₅3', value: '$' + row.usd }}
-      tokens={<ActivityAmount compact iconOnly amount={BigInt(Math.round(parseFloat(row.amount) * (row.amount.endsWith('M') ? 1e6 : 1e3)))} decimals={0} symbol="PICO" iconUrl="/blast-star-eyes-logo.png" />}
-      quote={<ActivityAmount compact iconOnly amount={BigInt(row.paid)} decimals={0} symbol="SUI" coinType="0x2::sui::SUI" />} />}
-  </CompactTradeList></WalletTradesProvider>;
+  const facts = (row: Trade): TradeRowFacts => ({
+    position: row.position, side: row.side, value: '$' + row.usd, usd: row.usd, at: worth === 'MC' ? row.cap : '$0.0₅3', did: row.did,
+    coins: { atoms: String(row.coins), decimals: 0, symbol: 'PICO' }, paid: { atoms: '150', decimals: 0, symbol: 'SUI' },
+    profile: row.name ? { callsign: row.name, avatarUrl: null } : null, wallet: row.wallet, tags: row.tag ? [row.tag] : [],
+    timestampMs: now - row.ageMs, digest: '1'.repeat(32), explorer: 'suiscan',
+  });
+  const filter = useFillFilter((row: Trade) => ({
+    id: row.position, address: row.wallet, callsign: row.name, side: row.side, usd: row.usd, atoms: String(row.coins), decimals: 0,
+    timestampMs: now - row.ageMs, labels: row.tag ? [row.tag] : [],
+  }));
+  usePublishTrades(trades, facts);
+  return <CompactTradeList visibility={useTradeVisibility(trades, undefined, isTradeUnderDollar, filter)} side={row => row.side} usd={row => row.usd}
+    did={row => row.did !== null} sample={trades.map(trade => trade.usd)} columns={{ worth, symbol: 'PICO' }}>
+    {(row, state) => <TradeRow key={row.position} {...state} {...facts(row)} />}
+  </CompactTradeList>;
 }
 
 export type ActivityTab = NonNullable<ComponentProps<typeof CoinTradingActivity>['defaultTab']>;
 
-export function CoinActivityTabs({ tab = 'trades', worth = 'MC' }: Readonly<{ tab?: ActivityTab; worth?: TradeWorthUnit }>) {
-  return <div data-bonding-coin="" className={layout.page}>
-    <CoinTradingActivity coin defaultTab={tab} key={tab} trades={<Trades worth={worth} />}
-      holders={<HoldersTape holders={holders} suiNames={new Map([[trades[1].wallet, "luna.sui"]])} supply={{atoms:"1000000000", decimals:0}} emptyNote="No holders reported." />}
-      top={<TraderResults data={{ through_ms: 0, buyers_today: null, public_traders: [] }} />}
-      posts={<MarketsOlderTheses />} />
-  </div>;
+type SampleProps = Readonly<{ tab?: ActivityTab; worth?: TradeWorthUnit }>;
+
+function Activity({ tab = 'trades', worth = 'MC' }: SampleProps) {
+  return <CoinTradingActivity coin counts={{ holders: '2,031', posts: '4', vestings: '5' }} defaultTab={tab} key={tab} trades={<ChartMarketCapSupply value={worth === 'MC' ? { atoms: '1000000000', decimals: 0 } : null}><Trades worth={worth} /></ChartMarketCapSupply>}
+    holders={<PeopleExample kind="holders" />}
+    top={<PeopleExample kind="traders" />}
+    posts={<MarketsOlderTheses />}
+    vestings={<VestingPanel rows={coinRows} now={vestingNow} partial={false} coin={{ symbol: 'QUARK', priceUsd: '0.42', marketCapUsd: '4200000' }} wallet={null} />}
+    dev={<DevCoinsSkeleton />} />;
+}
+
+export function CoinActivityTabs(props: SampleProps) {
+  return <TradeInspection coin={null} dev={trades[6].wallet}><div data-bonding-coin="" className={layout.page}><Activity {...props} /></div></TradeInspection>;
+}
+
+/** The table where it lives: under the chart, beside the trade box a trader opens in. */
+export function CoinActivityOnPage(props: SampleProps) {
+  return <TradeInspection coin={null} dev={trades[6].wallet}><div data-bonding-coin="" data-coin-page="" className={layout.page}>
+    <div className={layout.layout}>
+      <div className={layout.market}>
+        <CoinTerminal coin={{ key: "quark", coinType: "0x1::quark::QUARK", iconUrl: null, symbol: "QUARK" }} identity="Quark Star" meta={{ addresses: undefined, chips: "Graduated" }} price="$4.67M" chart={<div className={screens.samplePlot} />} overview={null} activity={<Activity {...props} />} foot={null} returns={{}} />
+      </div>
+      <CoinTradePlacement sheet={ExampleSheet} execution={<TextField aria-label="Amount" placeholder="Amount" />} symbol="QUARK" />
+    </div>
+  </div></TradeInspection>;
 }

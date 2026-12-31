@@ -930,6 +930,16 @@ A native range input with the kit's track: ink fill up to the thumb, 44px tall h
 | --- | --- | --- |
 | `range-slider-replay` | Position in a video (40%) | both |
 
+### ResizeEdge
+
+[kit/ResizeEdge.tsx](kit/ResizeEdge.tsx) · examples [kit/ResizeEdge.example.tsx](kit/ResizeEdge.example.tsx) · `/dev/ui#kit/ResizeEdge`
+
+The edge of a panel, dragged to resize it; a double click gives it back its own size.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `resize-edge` | Edges that drag to resize a panel | desktop |
+
 ### RetryButton
 
 [kit/RetryButton.tsx](kit/RetryButton.tsx) · examples [kit/RetryButton.example.tsx](kit/RetryButton.example.tsx) · `/dev/ui#kit/RetryButton`
@@ -1278,6 +1288,18 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | --- | --- | --- |
 | `bubble-map` | Wallet map: groups, a developer, services and holders in no group | both |
 
+### BuyerMetric
+
+[blocks/coin/BuyerMetric.tsx](blocks/coin/BuyerMetric.tsx) · examples [blocks/coin/BuyerMetric.example.tsx](blocks/coin/BuyerMetric.example.tsx) · `/dev/ui#blocks/coin/BuyerMetric`
+
+The Checks card's New to Blast row.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
+| `coin-buyers-pending` | New to Blast on its way | both |
+| `coin-buyers` | New to Blast | both |
+
 ### CardActions
 
 [blocks/coin/CardActions.tsx](blocks/coin/CardActions.tsx) · examples [blocks/coin/CardActions.example.tsx](blocks/coin/CardActions.example.tsx) · `/dev/ui#blocks/coin/CardActions`
@@ -1524,7 +1546,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | --- | --- | --- |
 | `coin-held` | Open gain | both |
 | `coin-loss` | Open loss | both |
-| `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
 | `coin-transfer` | Every token received | both |
 | `coin-received-part` | Part of the tokens received | both |
@@ -1646,6 +1667,17 @@ The one Buy/Sell card on every coin page, whatever trades the coin underneath (i
 | `trade-card-review` | The price changed: a second press | both |
 | `trade-card-failed` | A press that failed | both |
 
+### DevCoins
+
+[blocks/coin/DevCoins.tsx](blocks/coin/DevCoins.tsx) · examples [blocks/coin/DevCoins.example.tsx](blocks/coin/DevCoins.example.tsx) · `/dev/ui#blocks/coin/DevCoins`
+
+Every other coin a dev made: how far each got, and whether they stayed in it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `dev-coins` | A dev’s other coins: how far each got, and whether they stayed | both |
+| `dev-coins-pending` | On their way | both |
+
 ### DevSignals
 
 [blocks/coin/DevSignals.tsx](blocks/coin/DevSignals.tsx) · examples [blocks/coin/DevSignals.example.tsx](blocks/coin/DevSignals.example.tsx) · `/dev/ui#blocks/coin/DevSignals`
@@ -1694,6 +1726,26 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | `coin-fees-claimed` | Fully claimed | both |
 | `coin-fee-amounts` | One party's balance in both tokens | both |
 
+### FilterRow
+
+[blocks/coin/FilterRow.tsx](blocks/coin/FilterRow.tsx) · examples [blocks/coin/FilterRow.example.tsx](blocks/coin/FilterRow.example.tsx) · `/dev/ui#blocks/coin/FilterRow`
+
+The one row over a coin's list: what is shown, on the left, and how to change it, on the right (`tools`).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-filter-row` | Choices, an order and a search | both |
+
+### FilterSheet
+
+[blocks/coin/FilterSheet.tsx](blocks/coin/FilterSheet.tsx) · examples [blocks/coin/FilterSheet.example.tsx](blocks/coin/FilterSheet.example.tsx) · `/dev/ui#blocks/coin/FilterSheet`
+
+The funnel at the end of a list's filters, and every choice behind it.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-filter-sheet` | Every choice of a list, behind its funnel | both |
+
 ### HeaderFacts
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
@@ -1719,24 +1771,6 @@ The press under a coin's list that brings rows the page does not have yet.
 | `coin-history-loading` | Loading another page | both |
 | `coin-history-retry` | Retry older trades | both |
 
-### HolderResults
-
-[blocks/coin/HolderResults.tsx](blocks/coin/HolderResults.tsx) · examples [blocks/coin/HolderResults.example.tsx](blocks/coin/HolderResults.example.tsx) · `/dev/ui#blocks/coin/HolderResults`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-holders-wallets` | Individual wallets and grouped accounts | both |
-| `coin-holders-dev-launcher` | The launcher passed the creator fees to another wallet | both |
-| `coin-holders-dev-unread` | The dev's line before its balance is read | both |
-| `coin-holders-dev-unknown` | The dev's balance could not be read | both |
-| `coin-holders-dev-sold` | The dev holds none | both |
-| `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
-| `coin-holders-changed` | Wallet balances moved between pages | both |
-| `coin-holders-more-pending` | Loading another page | both |
-| `coin-holders-more-retry` | Retry the next page | both |
-| `coin-holders-limited` | End of the available ranking | both |
-| `coin-holders-recovery` | Waiting for the next read | both |
-
 ### HoldersShortcut
 
 [blocks/coin/HoldersShortcut.tsx](blocks/coin/HoldersShortcut.tsx) · examples [blocks/coin/HoldersShortcut.example.tsx](blocks/coin/HoldersShortcut.example.tsx) · `/dev/ui#blocks/coin/HoldersShortcut`
@@ -1747,31 +1781,6 @@ A holder count that opens the coin page's Holders tab, scrolled into view and fo
 | --- | --- | --- |
 | `holders-shortcut` | Holder count that opens the Holders tab | both |
 | `holders-shortcut-header` | In the coin header's facts | both |
-
-### HoldersSkeleton
-
-[blocks/coin/HoldersSkeleton.tsx](blocks/coin/HoldersSkeleton.tsx) · examples [blocks/coin/HoldersSkeleton.example.tsx](blocks/coin/HoldersSkeleton.example.tsx) · `/dev/ui#blocks/coin/HoldersSkeleton`
-
-The Holders tape waiting for its read.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-holders-pending` | Loading holders | both |
-
-### HoldersTape
-
-[blocks/coin/HoldersTape.tsx](blocks/coin/HoldersTape.tsx) · examples [blocks/coin/HoldersTape.example.tsx](blocks/coin/HoldersTape.example.tsx) · `/dev/ui#blocks/coin/HoldersTape`
-
-Holder balances and public wallet actions with one expandable published thesis per wallet.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-holders-signals` | Tagged and untagged positions | both |
-| `coin-holders` | Accounted position | both |
-| `coin-holders-vested` | Locked recipient | both |
-| `coin-holders-services` | Service wallets tagged among positions | both |
-| `coin-holders-stale` | Previous snapshot | both |
-| `coin-holders-empty` | No holders | both |
 
 ### LinkedHolders
 
@@ -1895,7 +1904,7 @@ Limit and DCA under Buy and Sell: what you pay, then what sets the order off at 
 
 [blocks/coin/OrdersCard.tsx](blocks/coin/OrdersCard.tsx) · examples [blocks/coin/OrdersCard.example.tsx](blocks/coin/OrdersCard.example.tsx) · `/dev/ui#blocks/coin/OrdersCard`
 
-The coin's open limit and DCA orders, under the position.
+The coin's open limit and DCA orders, in the You tab.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1906,6 +1915,35 @@ The coin's open limit and DCA orders, under the position.
 | `orders-detail` | One order open | both |
 | `orders-cancel` | Confirming a cancel | both |
 | `orders-error` | Orders could not load | both |
+
+### PeopleTable
+
+[blocks/coin/PeopleTable.tsx](blocks/coin/PeopleTable.tsx) · examples [blocks/coin/PeopleTable.example.tsx](blocks/coin/PeopleTable.example.tsx) · `/dev/ui#blocks/coin/PeopleTable`
+
+Everybody in one coin: its holders, or its traders by profit.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-people-holders` | Holders: worth, share, profit, entry, how long, what they did lately, and wallets likely of one owner | both |
+| `coin-people-traders` | Top traders, the viewer’s own place on top | both |
+| `coin-people-recent` | Top traders of a coin launched elsewhere: its latest swaps, by volume | both |
+| `coin-people-counted` | Holders of a coin launched elsewhere: only what is known | both |
+| `coin-people-stale` | Another order on its way | both |
+| `coin-people-pending` | Holders on their way, in a row’s own columns | both |
+| `coin-people-traders-pending` | Top traders on their way | both |
+
+### PersonCell
+
+[blocks/coin/PersonCell.tsx](blocks/coin/PersonCell.tsx) · examples [blocks/coin/PersonCell.example.tsx](blocks/coin/PersonCell.example.tsx) · `/dev/ui#blocks/coin/PersonCell`
+
+Who a row is about: face, tags and name, the same three in every tab of a coin's table.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-person` | A named trader with tags | both |
+| `coin-person-wallet` | A wallet nobody named | both |
+| `coin-person-sui-name` | A wallet with a .sui name | both |
+| `coin-person-pending` | On the way | both |
 
 ### PlotSkeleton
 
@@ -1924,19 +1962,6 @@ The price grid and axes, with no line that could read as a trade.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-split-loading` | Loading pool fee split | both |
-
-### PoolTraders
-
-[blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
-
-`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `coin-pool-traders` | Volume by trader | both |
-| `coin-pool-swaps` | Listed pool swaps | both |
-| `coin-pool-partial` | Recent volume | both |
-| `coin-pool-pending` | Top traders on their way, in a row's own columns | both |
 
 ### PositionStamp
 
@@ -1963,7 +1988,7 @@ A thesis's well: what the position or coin is on the left, up to three figures i
 
 [blocks/coin/PostedThesis.tsx](blocks/coin/PostedThesis.tsx) · examples [blocks/coin/PostedThesis.example.tsx](blocks/coin/PostedThesis.example.tsx) · `/dev/ui#blocks/coin/PostedThesis`
 
-A person's words about a coin: who and when, what became of their position, what the price did since on the right edge, then the words, first and large.
+A person's words about a coin.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2070,6 +2095,17 @@ The whole supply on one line: who holds which part of it, in the map's own colou
 | `supply-split-sliver` | Supply: a group too small to measure still shows | both |
 | `supply-key` | Supply key: all groups together, and services | both |
 
+### TabFigures
+
+[blocks/coin/TabFigures.tsx](blocks/coin/TabFigures.tsx) · examples [blocks/coin/TabFigures.example.tsx](blocks/coin/TabFigures.example.tsx) · `/dev/ui#blocks/coin/TabFigures`
+
+What a tab of the coin's table comes to, over its list: a few figures, each under its name.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `tab-figures` | What a dev did, one figure on its way and one not known | both |
+| `tab-figures-led` | Two that lead: what the viewer holds and made | both |
+
 ### ThesisActions
 
 [blocks/coin/ThesisActions.tsx](blocks/coin/ThesisActions.tsx) · examples [blocks/coin/ThesisActions.example.tsx](blocks/coin/ThesisActions.example.tsx) · `/dev/ui#blocks/coin/ThesisActions`
@@ -2129,20 +2165,15 @@ Which way a trade went, in every card over a chart mark: an arrow and the word, 
 | `coin-trade-unavailable` | Trading unavailable | both |
 | `coin-trade-diagnostic` | Trading unavailable with an error code | both |
 
-### TraderResults
+### TraderLink
 
-[blocks/coin/TraderResults.tsx](blocks/coin/TraderResults.tsx) · examples [blocks/coin/TraderResults.example.tsx](blocks/coin/TraderResults.example.tsx) · `/dev/ui#blocks/coin/TraderResults`
+[blocks/coin/TraderLink.tsx](blocks/coin/TraderLink.tsx) · examples [blocks/coin/TraderLink.example.tsx](blocks/coin/TraderLink.example.tsx) · `/dev/ui#blocks/coin/TraderLink`
 
-`names`: a name for an unnamed wallet by address (the viewer's own wallets); the wallet still opens its own page.
+A trader's name, wherever a coin page lists people.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
-| `coin-traders-retry` | Recover and show empty ranking | both |
-| `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
-| `coin-buyers-pending` | New to Blast on its way | both |
-| `coin-buyers` | New to Blast | both |
+| `trader-link` | A trader's name | both |
 
 ### TraderSignals
 
@@ -3491,9 +3522,10 @@ The chosen coin's facts in one row of equal boxes, always open: the exact balanc
 | --- | --- | --- |
 | `vesting-empty-panel` | No vestings | both |
 | `vesting-allocation-bar` | Paid, ready and locked | both |
-| `vesting-coin-vesting` | Coin supply | both |
-| `vesting-coin-partial` | Outstanding across pages | both |
-| `vesting-coin-tape` | Coin vestings | both |
+| `vesting-coin-tape` | A coin's vestings | both |
+| `vesting-coin-unpriced` | Before the price is known | both |
+| `vesting-coin-partial` | More to load | both |
+| `vesting-locked-curve` | What stays locked | both |
 
 ### CreationReview
 
@@ -3626,7 +3658,6 @@ Export only public facts.
 | `vesting-explore` | Explore schedules | both |
 | `vesting-explore-names` | Public names and self lock | both |
 | `vesting-explore-claim` | Explore as recipient | both |
-| `vesting-coin-claim` | Coin panel with claim and recipient | both |
 | `vesting-shield` | Irrevocable | both |
 | `vesting-receiving` | Available to claim | both |
 | `vesting-public` | Public schedules | both |

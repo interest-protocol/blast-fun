@@ -48,7 +48,15 @@ const request = z.array(trader).min(1).max(TRADER_PROFILES_LIMIT)
  * deploys from `main` ahead of the web, so a strict parse here would make a tab already open throw on
  * the first field we add and drop every name on the tape.
  */
-const profile = z.object({ callsign: z.string().refine(isSocialCallsign), avatarUrl: z.string().nullable() });
+const profile = z.object({
+  callsign: z.string().refine(isSocialCallsign), avatarUrl: z.string().nullable(),
+  /**
+   * The account shows its portfolio too. Without it this name is for a trade alone: never put it beside what the wallet
+   * holds or made. Left out, nobody said: an older server never does, nor does the answer about one trade, which a shared
+   * cache keeps.
+   */
+  sharesPortfolio: z.boolean().optional(),
+});
 export const traderProfilesSchema = z.record(z.string(), profile.nullable());
 /** One trade's answer: the person who made it, or `null` when the naming rule names nobody. */
 export const traderProfileSchema = profile.nullable();

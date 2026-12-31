@@ -1,11 +1,8 @@
-import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
-import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
+import { askNodes, mainnetNodes, type SuiNodeOptions } from "@blast/server/lib/sui-nodes.ts";
+import { createSuiSignatureVerifier, type SuiSignatureVerifier } from "@blast/server/lib/sui-signature.ts";
 import { z } from "zod";
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { parseSerializedSignature } from "@mysten/sui/cryptography";
-import { SuiGrpcClient } from "@mysten/sui/grpc";
-import { isValidPersonalMessageSignature } from "@mysten/sui/verify";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -35,11 +32,7 @@ import {
 } from "@blast/server/modules/mission-control/wallet-challenges/repository.ts";
 
 
-export type WalletPersonalMessageVerifier = (
-  message: Uint8Array,
-  signature: string,
-  address: string,
-) => Promise<boolean>;
+export type WalletPersonalMessageVerifier = SuiSignatureVerifier;
 
 export interface WalletChallengeServiceDependencies {
   rateLimiter: WalletChallengeRateLimiter;
@@ -52,62 +45,23 @@ export interface WalletChallengeServiceDependencies {
 
 const encoder = new TextEncoder();
 
-// Signatures carrying a zkLogin proof need a fullnode.
+// A fullnode says whether the key may still sign for the wallet. While none answers, the proof is refused as unavailable and stays unspent.
 let suiVerifier: WalletPersonalMessageVerifier | undefined;
 
 /**
  * Construction-only transport seam; request data cannot select an RPC
- * endpoint. The node defaults to the process's mainnet node
- * (`RuntimeConfig.suiNodeUrl`).
+ * endpoint. A node that says "not valid" is final (`askNodes`).
  */
-export function createSuiPersonalMessageVerifier(
-  options: Readonly<{
-    baseUrl?: string;
-    fetch?: typeof globalThis.fetch;
-    timeoutMs?: number;
-  }> = {},
-): WalletPersonalMessageVerifier {
-  const timeoutMs = options.timeoutMs ?? 8_000;
-  const baseUrl = options.baseUrl ?? runtimeConfig().suiNodeUrl;
-  const client = new SuiGrpcClient({
-    network: "mainnet",
-    baseUrl,
-    format: "text",
-    timeout: timeoutMs,
-    fetch: boundedFetch(timeoutMs, options.fetch),
-  });
-  return async (message, signature, address) => {
-    let parsed: ReturnType<typeof parseSerializedSignature>;
-    try {
-      parsed = parseSerializedSignature(signature);
-    } catch {
-      return false;
-    }
-    if (
-      parsed.signatureScheme === "ZkLogin" ||
-      (parsed.signatureScheme === "MultiSig" &&
-        parsed.multisig.sigs.some((partial) => "ZkLogin" in partial))
-    ) {
-      return isValidPersonalMessageSignature(message, signature, {
-        address,
-        client,
-        checkAddressAliases: false,
-      });
-    }
-    try {
-      return await isValidPersonalMessageSignature(message, signature, { address, offline: true });
-    } catch (error) {
-      // No node is asked here, so a throw is a malformed signature, never an
-      // outage: the SDK throws when a plain-key signature has the wrong length.
-      // Counted by kind, so a wallet the SDK stops reading does not go unseen.
-      recordMetric("wallet_challenge.verify", {
-        error: errorLabel(error),
-        outcome: "malformed",
-        scheme: parsed.signatureScheme,
-      });
-      return false;
-    }
-  };
+export function createSuiPersonalMessageVerifier(options: Partial<SuiNodeOptions> = {}): WalletPersonalMessageVerifier {
+  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 8_000 });
+  // Malformed ones are counted by kind, so a wallet the SDK stops reading does not go unseen.
+  return (message, signature, address) =>
+    askNodes(
+      nodes,
+      (node) => createSuiSignatureVerifier("personalMessage", () => node, (error, scheme) =>
+        recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "malformed", scheme }))(message, signature, address),
+      (error, node) => recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "node_failed", node }),
+    );
 }
 
 /** Verifies a Sui personal-message signature (shared with launchpad-identity). */
@@ -219,67 +173,59 @@ export class WalletChallengeService {
       throw new WalletChallengeError("WALLET_PROOF_INVALID");
     }
 
-    return withTransaction(this.#pool, async (transaction) => {
-      const database = transaction.forModule("wallet-challenge");
-      const stored = await this.#repository.lockById(
-        database,
-        request.challengeId,
+    // The signature check can wait seconds on a node, so it holds no connection.
+    const stored = await this.#repository.find(this.#pool, request.challengeId);
+    const nonce = extractWalletChallengeNonce(request.message);
+
+    if (
+      !stored ||
+      stored.consumedAt !== null ||
+      this.#clock().getTime() >= stored.expiresAt.getTime() ||
+      stored.action !== request.action ||
+      stored.address !== request.address ||
+      stored.origin !== request.origin ||
+      !sameContext(stored.context, request.context) ||
+      stored.messageHash !== sha256(request.message) ||
+      !nonce ||
+      stored.nonceHash !== sha256(nonce)
+    ) {
+      throw new WalletChallengeError("WALLET_PROOF_INVALID");
+    }
+
+    let signatureIsValid: boolean;
+    try {
+      signatureIsValid = await this.#verifyPersonalMessage(
+        encoder.encode(request.message),
+        request.signature,
+        stored.address,
       );
-      const verifiedAt = this.#clock();
-      const nonce = extractWalletChallengeNonce(request.message);
+    } catch (error) {
+      recordMetric("wallet_challenge.verify", {
+        error: errorLabel(error),
+        outcome: "error",
+      });
+      throw new WalletChallengeError("WALLET_PROOF_UNAVAILABLE");
+    }
+    if (!signatureIsValid) {
+      throw new WalletChallengeError("WALLET_PROOF_INVALID");
+    }
 
-      if (
-        !stored ||
-        stored.consumedAt !== null ||
-        verifiedAt.getTime() >= stored.expiresAt.getTime() ||
-        stored.action !== request.action ||
-        stored.address !== request.address ||
-        stored.origin !== request.origin ||
-        !sameContext(stored.context, request.context) ||
-        stored.messageHash !== sha256(request.message) ||
-        !nonce ||
-        stored.nonceHash !== sha256(nonce)
-      ) {
-        throw new WalletChallengeError("WALLET_PROOF_INVALID");
-      }
-
-      let signatureIsValid: boolean;
-      try {
-        signatureIsValid = await this.#verifyPersonalMessage(
-          encoder.encode(request.message),
-          request.signature,
-          stored.address,
-        );
-      } catch (error) {
-        recordMetric("wallet_challenge.verify", {
-          error: errorLabel(error),
-          outcome: "error",
-        });
-        throw new WalletChallengeError("WALLET_PROOF_UNAVAILABLE");
-      }
-      if (!signatureIsValid) {
-        throw new WalletChallengeError("WALLET_PROOF_INVALID");
-      }
-
-      if (
-        !(await this.#repository.consume(
-          database,
-          stored.challengeId,
-          verifiedAt,
-        ))
-      ) {
-        throw new WalletChallengeError("WALLET_PROOF_INVALID");
-      }
-
-      return {
-        proofType: "sui_personal_message",
-        challengeId: stored.challengeId,
-        action: stored.action,
-        address: stored.address,
-        origin: stored.origin,
-        context: stored.context,
-        verifiedAt: verifiedAt.toISOString(),
-      };
+    const verifiedAt = await withTransaction(this.#pool, async (transaction) => {
+      // Read once a connection is held, so a wait for one counts against the expiry.
+      const now = this.#clock();
+      const spent = await this.#repository.consume(transaction.forModule("wallet-challenge"), stored.challengeId, now);
+      if (!spent) throw new WalletChallengeError("WALLET_PROOF_INVALID");
+      return now;
     });
+
+    return {
+      proofType: "sui_personal_message",
+      challengeId: stored.challengeId,
+      action: stored.action,
+      address: stored.address,
+      origin: stored.origin,
+      context: stored.context,
+      verifiedAt: verifiedAt.toISOString(),
+    };
   }
 }

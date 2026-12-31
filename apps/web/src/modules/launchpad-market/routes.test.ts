@@ -105,10 +105,16 @@ const ROUTES: readonly [MarketRouteName, string, string][] = [
   ["partner_launches", `/partners/${PARTNER}/launches?limit=100`, `/v1/partners/${PARTNER}/launches?limit=100`],
   ["policy", "/launchpad/policy", "/v1/launchpad/policy"],
   ["coin", `/pads/coins?sort=volume&pad=blast&q=caf%C3%A9%20%26&limit=100`, `/v1/pads/coins?pad=blast&sort=volume&q=caf%C3%A9+%26&limit=100`],
+  ["coin", `/pads/coins?line=1&status=bonding&sort=graduation&offset=20`, `/v1/pads/coins?status=bonding&sort=graduation&offset=20&line=1`],
+  ["coin", `/pads/coins?sort=graduation&cursor=0-5-9-${LAUNCH}`, `/v1/pads/coins?sort=graduation&cursor=0-5-9-${LAUNCH}`],
   ["coin", `/pads/coins/${LAUNCH}`, `/v1/pads/coins/${LAUNCH}`],
   ["candles", `/pads/coins/${LAUNCH}/candles?interval=1m`, `/v1/pads/coins/${LAUNCH}/candles?interval=1m&limit=500`],
   ["trades", `/pads/coins/${LAUNCH}/trades?before=9-1-2-3`, `/v1/pads/coins/${LAUNCH}/trades?before=9-1-2-3`],
   ["holders", `/pads/coins/${LAUNCH}/holders?limit=10`, `/v1/pads/coins/${LAUNCH}/holders?limit=10`],
+  ["coin", `/pads/coins?creator=${WALLET}&pad=blast`, `/v1/pads/coins?pad=blast&creator=${WALLET}`],
+  ["trades", `/pads/coins/${LAUNCH}/trades?limit=200&min_usd=250&side=sell&label=dev&from=1&to=2`, `/v1/pads/coins/${LAUNCH}/trades?limit=200&side=sell&min_usd=250&from=1&to=2&label=dev`],
+  ["holders", `/pads/coins/${LAUNCH}/holders?trend=buying&pnl=loss&order=asc&sort=held_since&label=sniper&offset=100`, `/v1/pads/coins/${LAUNCH}/holders?sort=held_since&order=asc&pnl=loss&trend=buying&label=sniper&offset=100`],
+  ["holders", `/pads/coins/${LAUNCH}/traders?sort=realized&period=24h&order=asc&limit=50&offset=50`, `/v1/pads/coins/${LAUNCH}/traders?period=24h&sort=realized&order=asc&limit=50&offset=50`],
 ];
 
 test("each route relays exactly its /v1 read with the key, counts in its own bucket per client IP, and is public on the CDN briefly unless it is a wallet's", async () => {
@@ -126,6 +132,22 @@ test("each route relays exactly its /v1 read with the key, counts in its own buc
   }
   assert.deepEqual(Object.values(MARKET_ROUTE_BUCKETS).sort(), [...LAUNCHPAD_MARKET_RATE_BUCKETS].sort());
   for (const bucket of LAUNCHPAD_MARKET_RATE_BUCKETS) assert.equal(DEFAULT_RATE_POLICIES[bucket].subjectScope, "ip", bucket);
+});
+
+test("one wallet's part in a coin is read for its viewer alone", async () => {
+  for (const [bucket, path] of [
+    ["launchpad_market_trades", `/pads/coins/${LAUNCH}/trades?trader=${WALLET}`],
+    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/traders?wallet=${WALLET}`],
+    ["launchpad_market_holders", `/pads/coins/${LAUNCH}/wallets/${WALLET}`],
+  ]) {
+    const blast = infra();
+    const counts = limiter();
+    const response = await testMarketRoutes(INFRA, { fetch: blast.fetcher, limiter: counts.port }).handle(get(path), testClient());
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("Cache-Control"), PRIVATE, path);
+    assert.deepEqual(counts.counted, [{ bucket, ip: "203.0.113.7" }], path);
+    assert.deepEqual(blast.seen, [{ path: `/v1${path}`, key: TEST_BLAST_INFRA_KEY }], path);
+  }
 });
 
 test("distribution reads have their own budget and share the linked holders cache lifetime", async () => {
@@ -195,6 +217,14 @@ test("parameters are strict: only the page's query keys, once each, canonical ID
     `/pools/bluefin/${POOL}/trades?before=1:2:3`,
     `/pools/bluefin/${POOL}/trades?limit=201`,
     `/pools/bluefin/${POOL}/trades?cursor=x`,
+    `/pads/coins/${LAUNCH}/trades?limit=201`,
+    `/pads/coins/${LAUNCH}/trades?min_usd=010`,
+    `/pads/coins/${LAUNCH}/trades?trader=0x1`,
+    `/pads/coins/${LAUNCH}/holders?label=whale`,
+    `/pads/coins/${LAUNCH}/holders?wallets=${WALLET}`,
+    `/pads/coins/${LAUNCH}/traders?period=1h`,
+    `/pads/coins/${LAUNCH}/wallets/0x1`,
+    `/pads/coins/${LAUNCH}/wallets/${WALLET}?period=7d`,
     // Only the chart menu's sizes, each in one spelling and with one limit: any other would be a cache key of its own.
     `/pools/bluefin/${POOL}/trades?limit=150&min_usd=11`,
     `/coins/${COIN}/trades?limit=150&min_usd=0`,

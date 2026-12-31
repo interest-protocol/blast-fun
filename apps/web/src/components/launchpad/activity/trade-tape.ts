@@ -73,8 +73,6 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
   const initial: TradeTapeSnapshot<Row> = seedRows ? { ...EMPTY, rows: seedRows.slice(0, limit) } : EMPTY;
   let snapshot = initial;
   let ready = false;
-  let focused = false;
-  let quietThrough: string | null = null;
   let cancelBeat: (() => void) | null = null;
   let stopWatching: (() => void) | null = null;
   const listeners = new Set<() => void>();
@@ -90,12 +88,6 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
     ready = true;
     cancelBeat?.();
     cancelBeat = null;
-    if (focused) {
-      if (quiet && latest[0]) quietThrough = latest[0].position;
-      publish(settled, null, null, false);
-      return;
-    }
-    quietThrough = null;
     const head = settled[0];
     const next = latest[0];
     const entering = !quiet && next && (!head || compareEventCursors(next.position, head.position) > 0 || snapshot.entering === next.position)
@@ -107,7 +99,6 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
     const activity = feed.state();
     if (!activity) {
       ready = false;
-      quietThrough = null;
       publish([], null, null, false);
       return;
     }
@@ -121,16 +112,14 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
       return;
     }
 
-    if (cancelBeat || focused) {
-      publish(settled, cancelBeat ? snapshot.entering : null, cancelBeat ? snapshot.leaving : null, cancelBeat !== null);
+    if (cancelBeat) {
+      publish(settled, snapshot.entering, snapshot.leaving, true);
       return;
     }
     // Only the newest four can wait. Play those oldest first so a busy feed stays current.
-    const after = quietThrough && (!head || compareEventCursors(quietThrough, head.position) > 0)
-      ? quietThrough : head?.position;
+    const after = head?.position;
     const next = latest.slice(0, RECENT_TRADES_LIMIT).findLast((row) => !after || compareEventCursors(row.position, after) > 0);
     if (!next) {
-      quietThrough = null;
       publish(latest, null, null, false);
       return;
     }
@@ -139,10 +128,7 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
       cancelBeat = null;
       sync();
     }, T3);
-    const through = quietThrough;
-    const baseline = through ? latest.filter((row) => compareEventCursors(row.position, through) <= 0) : settled;
-    quietThrough = null;
-    publish([next, ...baseline].slice(0, limit), next.position, baseline[limit - 1] ?? null, true);
+    publish([next, ...settled].slice(0, limit), next.position, settled[limit - 1] ?? null, true);
   }
 
   return {
@@ -163,16 +149,9 @@ export function createRecentTradeTape<Row extends PositionedTrade>(
         stopWatching = null;
         cancelBeat?.();
         cancelBeat = null;
-        focused = false;
-        quietThrough = null;
         ready = false;
         snapshot = initial;
       };
-    },
-    hold(hold: boolean) {
-      if (hold === focused) return;
-      focused = hold;
-      if (!hold) sync();
     },
   };
 }

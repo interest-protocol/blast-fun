@@ -237,6 +237,11 @@ test(
       return { origin, child };
     };
     const first = await start("../src/main.ts");
+    assert.match(
+      captured,
+      /"count":1,"metric":"backend.signature_nodes"/,
+      "Without a node of its own, only the public one checks signatures.",
+    );
     let second = await start("../src/main.ts");
     const relay = await start("./relay-process.ts", { TEST_BACKEND_ORIGIN: first.origin });
     const call = (

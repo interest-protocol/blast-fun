@@ -154,9 +154,9 @@ function Composer({ coinType, shows, symbol, tall = false, request, onPosted }: 
 
   return (
     <form className={tall ? undefined : styles.box} aria-label="Post a thesis" ref={form} {...mainActionForm}>
-      <ThesisCard open head={<><Me /><span className={styles.shows} id={position}>{shows}</span></>}>
+      <ThesisCard open={tall} slim={!tall} head={tall ? <><Me /><span className={styles.shows} id={position}>{shows}</span></> : <MyFace />}>
         <ThesisField tall={tall} text={posted ?? text} onText={(next) => { setText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
-          describedBy={position} disabled={settled} failure={failure} onSubmit={() => void submit()}
+          describedBy={position} note={tall ? undefined : <span className={styles.under} id={position}>{shows}</span>} disabled={settled} failure={failure} onSubmit={() => void submit()}
           action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
@@ -166,14 +166,23 @@ function Composer({ coinType, shows, symbol, tall = false, request, onPosted }: 
 /** The question a thesis answers, in the field and on the box that can't take one yet. */
 const whyThis = (symbol: string) => `Why $${symbol}?`;
 
-/** The viewer as their theses show them. */
-function Me() {
+function useMe() {
   const viewer = useSocialViewer();
   const account = useContext(SocialAccountContext)?.account;
-  const person = account ?? { callsign: viewer.callsign ?? "you" };
+  return { account, person: account ?? { callsign: viewer.callsign ?? "you" } };
+}
+
+function MyFace() {
+  const { account, person } = useMe();
+  return <div className={styles.me}><AvatarBall decorative name={personName(person)} src={account?.avatar_url} toneKey={person.callsign} /></div>;
+}
+
+/** The viewer as their theses show them. */
+function Me() {
+  const { account, person } = useMe();
   return (
     <div className={styles.me}>
-      <AvatarBall decorative name={personName(person)} src={account?.avatar_url} toneKey={person.callsign} />
+      <MyFace />
       <ThesisCardTitle>{personName(person, "@")}</ThesisCardTitle>
       {account?.verified ? <VerifiedMark size="s" tip /> : null}
     </div>
@@ -184,7 +193,7 @@ function Me() {
 function ClosedBox({ symbol, children }: Readonly<{ symbol: string; children: ReactNode }>) {
   return (
     <div className={styles.box}>
-      <ThesisCard head={<ThesisCardTitle>{whyThis(symbol)}</ThesisCardTitle>}>{children}</ThesisCard>
+      <ThesisCard slim head={<ThesisCardTitle>{whyThis(symbol)}</ThesisCardTitle>}><div className={styles.fix}>{children}</div></ThesisCard>
     </div>
   );
 }
@@ -198,10 +207,7 @@ function EmptyBox() {
 function BoxSkeleton() {
   return (
     <SkeletonRegion className={styles.box} label="Checking your position">
-      <ThesisCard open head={<>
-        <div className={styles.me}><SkeletonBox className={styles.face} round /><ThesisCardTitle><SkeletonText>Your name</SkeletonText></ThesisCardTitle></div>
-        <span className={styles.shows}><SkeletonText>Shows if you add or sell</SkeletonText></span>
-      </>}><SkeletonText>Why this coin?</SkeletonText></ThesisCard>
+      <ThesisCard slim head={<SkeletonBox className={styles.face} round />}><SkeletonText>Why this coin?</SkeletonText></ThesisCard>
     </SkeletonRegion>
   );
 }

@@ -8,26 +8,30 @@ import { traderProfileKey, type TraderProfile, type TradeTraderWithReturn, type 
 import { readSellReturns } from "./sell-returns.ts";
 import { homeListCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
-/** Public identities only, named at each trade's time; one bounded indexed lookup. */
+/**
+ * Public identities only, named at each trade's time; one bounded indexed lookup. Each says whether the account shows
+ * its portfolio as well: the rule for a trade's name is wider than the one for a holding's (`sharedWalletsOfSql`).
+ */
 export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[]): Promise<TraderProfiles> {
-  const { rows } = await db.read<{ address: string; timestamp_ms: string; callsign: string | null; avatar_url: string | null }>(`
+  const { rows } = await db.read<{ address: string; timestamp_ms: string; callsign: string | null; avatar_url: string | null; shares_portfolio: boolean | null }>(`
     SELECT * FROM (WITH requested AS (
       SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(address text, timestamp_ms bigint)
     ), named AS MATERIALIZED (
       ${namedWalletsOfSql("ARRAY(SELECT r.address FROM requested r)")}
     )
-    SELECT r.address, r.timestamp_ms::text, p.callsign, p.avatar_url
+    SELECT r.address, r.timestamp_ms::text, p.callsign, p.avatar_url, p.shares_portfolio
     FROM requested r
     LEFT JOIN LATERAL (
-      SELECT i.callsign, i.avatar_url
+      SELECT i.callsign, i.avatar_url, a.portfolio_public AS shares_portfolio
       FROM named n JOIN social_account_identities i ON i.account_id = n.account_id
+      JOIN social_accounts a ON a.account_id = n.account_id
       WHERE n.address = r.address AND n.named_from_ms <= r.timestamp_ms
       ORDER BY n.named_from_ms DESC, i.account_id
       LIMIT 1
     ) p ON true) AS profiles`, [JSON.stringify(traders.map(({ address, timestampMs }) => ({ address, timestamp_ms: timestampMs })))]);
   return Object.fromEntries(rows.map((row) => [
     traderProfileKey({ address: row.address, timestampMs: Number(row.timestamp_ms) }),
-    row.callsign ? { callsign: row.callsign, avatarUrl: row.avatar_url } : null,
+    row.callsign ? { callsign: row.callsign, avatarUrl: row.avatar_url, sharesPortfolio: row.shares_portfolio === true } : null,
   ]));
 }
 
@@ -114,7 +118,8 @@ export async function readTradeTrader(db: ReadableDatabase, activityId: string, 
     readTraderProfiles(db, [trader]),
     withReturn && row.kind === "trade_sell" ? readSellReturns(db, [{ ...trader, position: activityId }]) : null,
   ]);
-  const profile = profiles[traderProfileKey(trader)] ?? null;
+  // A shared cache keeps this answer, so it does not say whether they show their portfolio: that ends the moment they stop.
+  const named = profiles[traderProfileKey(trader)], profile = named ? { callsign: named.callsign, avatarUrl: named.avatarUrl } : null;
   if (!withReturn) return profile;
   const sellReturn = returns?.[activityId];
   return sellReturn ? { profile, sellReturn } : { profile };
