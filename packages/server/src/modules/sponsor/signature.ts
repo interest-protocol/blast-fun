@@ -1,5 +1,5 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { parseSerializedSignature, type PublicKey } from "@mysten/sui/cryptography";
+import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import { MultiSigPublicKey } from "@mysten/sui/multisig";
 import { isValidTransactionSignature, verifyTransactionSignature } from "@mysten/sui/verify";
 import { ZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
@@ -47,13 +47,11 @@ export function createSponsorSignatureVerifier(
         checkAddressAliases: !signsFor(parsed, address),
       });
     }
-    let signer: PublicKey;
-    try {
-      signer = await verifyTransactionSignature(txBytes, signature, { offline: true });
-    } catch {
-      // No key signed these bytes: wrong without asking the node.
-      return false;
-    }
+    const signer = await verifyTransactionSignature(txBytes, signature, {
+      offline: true,
+    }).catch(() => null);
+    // No key signed these bytes: wrong without asking the node.
+    if (signer === null) return false;
     // The key an account began with needs no node. One its owner removed since
     // passes too, as it always has: the chain refuses it at execution.
     if (signer.verifyAddress(address)) return true;
