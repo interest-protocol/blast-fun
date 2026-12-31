@@ -37,7 +37,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
 }>) {
   const { signedIn } = useSocialViewer();
   const { order, pick, read, theses: listed, late } = useOrderedTheses(coinType, signedIn);
-  const theses = useHeldTheses(listed);
+  const theses = useHeldTheses(listed, read.data?.readAtMs);
   const [holding, setHolding] = useState(false);
   const author = useDevProfile(dev);
   if (!theses && order === "top") {

@@ -45,6 +45,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.coin_balances",
   "chain_read_v1.dex_swap_volume",
   "chain_read_v1.wallet_balances",
+  "chain_read_v1.wallet_coin_changes",
   "chain_read_v1.wallet_services",
   "chain_read_v1.wallet_sync",
   "chain_read_v1.coin_holder_history",

@@ -231,6 +231,26 @@ test("what an author has and made is its own request, for the theses on screen t
   assert.equal(count("holdings"), 2);
 });
 
+test("a position and a profit nobody has confirmed for six minutes go", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const holdings = { [THESES[0]!.thesis_id]: { balance_atoms: "144000000000000000", profit_usd: "812.50", profit_bps: 7_800 } };
+  const { container, routes, client } = await tab(t, { holdings: { body: { holdings } } });
+  await waitFor(() => /Their position now/.test(text(rowsOf(container)[0])), "the first one's bag");
+  assert.match(text(rowsOf(container)[1]), /Added 38%/);
+  // The list fails from here on, and the author's own answer still comes.
+  routes.theses = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(5 * 60_000); });
+  await act(() => client.refetchQueries());
+  await act(async () => { t.mock.timers.tick(61_000); });
+  assert.match(text(rowsOf(container)[0]), /Their position now.*Still holds/, "said again a minute ago");
+  assert.doesNotMatch(text(rowsOf(container)[1]), /Added/, "the list said it six minutes ago");
+  // Then neither does.
+  routes.holdings = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(5 * 60_000); });
+  assert.doesNotMatch(text(rowsOf(container)[0]), /Still holds|Their position now/);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+});
+
 test("a server from before that request leaves the theses as they are", async (t) => {
   const { container, count } = await tab(t, { holdings: refused("read_forbidden", 403) });
   await waitFor(() => rowsOf(container).length === THESES.length && count("holdings") === 1, "the theses");
