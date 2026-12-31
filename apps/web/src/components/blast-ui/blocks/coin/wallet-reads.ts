@@ -35,7 +35,7 @@ export function createWalletReader(limit: number, spacingMs: number) {
       const cancel = () => { waiting.delete(job); reject(signal.reason); };
       const job = { start: () => {
         signal.removeEventListener("abort", cancel);
-        withAnyAbort([signal], 12_000, async (deadline) => read(deadline)).then(resolve, reject).finally(() => { active--; pump(); });
+        withAnyAbort([signal], 12_000, (deadline) => Promise.resolve().then(() => read(deadline))).then(resolve, reject).finally(() => { active--; pump(); });
       } };
       waiting.add(job);
       signal.addEventListener("abort", cancel, { once: true });

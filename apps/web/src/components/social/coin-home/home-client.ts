@@ -35,7 +35,7 @@ import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSc
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
 import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
-import { publicJson, publicReadSignal } from "../public-json.ts";
+import { publicJson, withinReadTime } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
 import { cleanTrending } from "#web/lib/clean-coins.ts";
@@ -48,10 +48,10 @@ import { cleanTrending } from "#web/lib/clean-coins.ts";
  * body `QueryTransientError` (retried with backoff).
  */
 function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
-  return publicJson(path, what, contract, {
-    signal: publicReadSignal(signal),
+  return withinReadTime(signal, (deadline) => publicJson(path, what, contract, {
+    signal: deadline,
     networkError: () => new QueryTransientError(`${what} did not answer. Check your connection and try again.`),
-  });
+  }));
 }
 
 export function fetchHomePage(query: HomeQuery, cursor: string | null, signal?: AbortSignal, marketDetails = false): Promise<HomeCoinsPage> {

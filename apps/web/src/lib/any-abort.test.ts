@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { once } from "node:events";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
 
 import { anyAbort, withAnyAbort } from "./any-abort.ts";
 
@@ -55,4 +58,42 @@ test("the work's signals are let go of once it has its answer, or none", async (
   assert.equal(removed.mock.callCount(), 1);
   await assert.rejects(withAnyAbort([page.signal], 60_000, () => Promise.reject(new Error("network"))), /network/);
   assert.equal(removed.mock.callCount(), 2);
+});
+
+/** A server whose answers begin and never end, and what it still has open. */
+async function endless(t: TestContext, status: number) {
+  const answers: ServerResponse[] = [];
+  const server = createServer((_, response) => {
+    answers.push(response);
+    response.writeHead(status, { "content-type": "application/json" }).write("{");
+  }).listen(0);
+  await once(server, "listening");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, answers };
+}
+
+// Astra, 2026-12-31: letting go of the signals alone left an error's unread body on its way, with nothing to end it.
+test("an answer that is refused unread is cancelled", async (t) => {
+  const { url, answers } = await endless(t, 503);
+  await assert.rejects(withAnyAbort([new AbortController().signal], 60_000, async (signal) => {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error("refused");
+    return response.json();
+  }), /refused/);
+  await once(answers[0]!, "close");
+});
+
+test("leaving while the answer is read ends it", async (t) => {
+  const { url, answers } = await endless(t, 200);
+  const page = new AbortController();
+  const reading = Promise.withResolvers<void>();
+  const read = withAnyAbort([page.signal], 60_000, async (signal) => {
+    const response = await fetch(url, { signal });
+    reading.resolve();
+    return response.json();
+  });
+  await reading.promise;
+  page.abort(new Error("left"));
+  await assert.rejects(read, /left/);
+  await once(answers[0]!, "close");
 });

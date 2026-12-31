@@ -133,6 +133,24 @@ test("a payment is routed in older Safari too, until the trader leaves, and noth
   assert.equal(listening(), 0);
 });
 
+test("a swap price that never comes is given up after 15 seconds, and nothing can be sent", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked = Promise.withResolvers<void>();
+  const hangs: TradeQuoteRead = (_, signal) => new Promise((_resolve, reject) => {
+    signal!.addEventListener("abort", () => reject(signal!.reason));
+    asked.resolve();
+  });
+  let settled = false;
+  const planned = plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, buy: 50_000_000n, read: hangs }).finally(() => { settled = true; });
+  await asked.promise;
+  t.mock.timers.tick(14_999);
+  await new Promise(setImmediate);
+  assert.equal(settled, false);
+  t.mock.timers.tick(1);
+  const result = await planned;
+  assert.ok(!("plan" in result), JSON.stringify(result, (_, value) => typeof value === "bigint" ? String(value) : value));
+});
+
 test("a short first buy is swapped from SUI after the launch’s own SUI and gas are kept", async () => {
   const { read } = router();
   const fee = SUI_ATOMS;

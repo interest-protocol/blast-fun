@@ -18,14 +18,14 @@ import {
   type ThesisTurn,
 } from "@blast/core/web/contracts/coin-theses.ts";
 import { z } from "@blast/core/lib/zod.ts";
-import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
+import { publicJson, withinReadTime } from "#web/components/social/public-json.ts";
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 
 /** A page of theses over every coin, or over one. */
 export function fetchThesisFeed(order: ThesisFeedOrder, options: Readonly<{ coin?: string; author?: string; before?: string }>, signal: AbortSignal): Promise<ThesisFeed> {
-  return publicJson<ThesisFeed>(socialThesisFeedPath(order, options), "The theses", thesisFeedSchema, { signal: publicReadSignal(signal) });
+  return withinReadTime(signal, (deadline) => publicJson<ThesisFeed>(socialThesisFeedPath(order, options), "The theses", thesisFeedSchema, { signal: deadline }));
 }
 
 /** A page of the theses by the people the signed-in viewer follows. */

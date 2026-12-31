@@ -6,7 +6,7 @@ import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import type { AppHome } from "@blast/core/web/contracts/app-home.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
-import { publicJson, publicReadSignal } from "../public-json.ts";
+import { publicJson, withinReadTime } from "../public-json.ts";
 import { homeMarketBatchReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { socialHomeCoinsPath, withHomeMarketDetails, withHomeRowDetails, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
@@ -172,8 +172,8 @@ export function marketPoll(query: Parameters<typeof pollInterval>[1] & { state: 
 type Rows = ReadonlyMap<string, MarketSnapshot>;
 
 async function readMarkets(ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal?: AbortSignal): Promise<Rows> {
-  const page = await publicJson<MarketPage>(marketBatchPath(ids, window, detail) + "&by_coin=1&visibility=1",
-    "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
+  const page = await withinReadTime(signal, (deadline) => publicJson<MarketPage>(marketBatchPath(ids, window, detail) + "&by_coin=1&visibility=1",
+    "Your followed coins", homeMarketBatchReadSchema, { signal: deadline }));
   if (page.window !== window) throw new Error("Wrong market window");
   return marketSnapshots(page);
 }
@@ -209,7 +209,7 @@ export async function readMarketList(
   client: QueryClient, key: QueryKey, ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal?: AbortSignal,
 ): Promise<MarketPage> {
   // Only an explicit single-key read can resolve a pre-catalog market.
-  if (ids.length > 1 && ids.some(exactOnly)) return publicJson<MarketPage>(marketBatchPath(ids, window, detail), "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
+  if (ids.length > 1 && ids.some(exactOnly)) return withinReadTime(signal, (deadline) => publicJson<MarketPage>(marketBatchPath(ids, window, detail), "Your followed coins", homeMarketBatchReadSchema, { signal: deadline }));
   const now = Date.now();
   const rows = client.getQueryState(key)?.isInvalidated ? new Map<string, MarketSnapshot>() : cachedMarkets(client, ids, window, detail, now);
   const misses = ids.filter(id => {

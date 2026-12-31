@@ -1,4 +1,4 @@
-import { anyAbort } from "#web/lib/any-abort.ts";
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { responseDiagnostic, responseError } from "#web/lib/errors.ts";
 import { QueryTransientError } from "#web/lib/query/client.ts";
@@ -12,9 +12,9 @@ type PublicJsonOptions = Readonly<{
   invalidResponse?: () => Error;
 }>;
 
-export function publicReadSignal(signal?: AbortSignal): AbortSignal {
-  return anyAbort([signal, AbortSignal.timeout(15_000)]).signal;
-}
+/** Gives public reads 15 seconds together, or until `signal` ends. */
+export const withinReadTime = <Answer>(signal: AbortSignal | undefined, read: (signal: AbortSignal) => Promise<Answer>): Promise<Answer> =>
+  withAnyAbort([signal], 15_000, read);
 
 export async function publicJson<Body>(
   path: string,

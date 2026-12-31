@@ -1,4 +1,4 @@
-import { anyAbort } from "#web/lib/any-abort.ts";
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { socialPortfolioReadPath, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import type { ServedWallet } from "#web/components/social/served-wallet.tsx";
@@ -35,18 +35,19 @@ async function readSummary(
   const startedMs = performance.now();
   const deadline = AbortSignal.timeout(HEADER_WALLET_TIMEOUT_MS);
   try {
-    const signal = anyAbort([request.signal, deadline]).signal;
-    const url = new URL(socialPortfolioReadPath({ summary: true, wallet: address }), request.url);
-    const response = await read(new Request(url, { headers: pageReadHeaders(request, token), signal }));
-    if (!response.ok) {
-      recordHeaderRead("social.header_wallet", startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
-      return null;
-    }
-    const portfolio = socialPortfolioSchema.parse(await response.json());
-    signal.throwIfAborted();
-    const ready = portfolio.wallet_sync?.status === "ready";
-    recordHeaderRead("social.header_wallet", startedMs, ready ? "ready" : "syncing");
-    return ready ? { did, address, portfolio, readAtMs: Date.now() } : null;
+    return await withAnyAbort([request.signal, deadline], undefined, async (signal) => {
+      const url = new URL(socialPortfolioReadPath({ summary: true, wallet: address }), request.url);
+      const response = await read(new Request(url, { headers: pageReadHeaders(request, token), signal }));
+      if (!response.ok) {
+        recordHeaderRead("social.header_wallet", startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
+        return null;
+      }
+      const portfolio = socialPortfolioSchema.parse(await response.json());
+      signal.throwIfAborted();
+      const ready = portfolio.wallet_sync?.status === "ready";
+      recordHeaderRead("social.header_wallet", startedMs, ready ? "ready" : "syncing");
+      return ready ? { did, address, portfolio, readAtMs: Date.now() } : null;
+    });
   } catch {
     recordHeaderRead("social.header_wallet", startedMs, cutShort(request, deadline) ?? "failed");
     return null;
