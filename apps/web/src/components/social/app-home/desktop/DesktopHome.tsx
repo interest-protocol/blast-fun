@@ -27,7 +27,6 @@ import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.t
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
-import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { TRENDING_AGE } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { trendingRanges } from "#web/components/blast-ui/blocks/home/money-range.ts";
 import { TRENDING_SORTS, trendingSortOf, type TrendingSortKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
@@ -68,11 +67,11 @@ import { closeWallet, WalletHost } from "../wallet";
 import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
 import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
-import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, shownRows } from "./desktop-home-model";
 import { ageOf, trendingFiltersOn, withAge, withRange } from "../tab-filters";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { DesktopSide } from "./DesktopSide.tsx";
-import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
+import { GridFilters, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
 /** The tabs with a list that grows: Launches, and Trending (with a tabs-row Filters). */
@@ -254,10 +253,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     }
     if (tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
     if (tab !== "launches" || home.view !== "grid") return undefined;
-    const lane = home.lane;
-    return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
-      onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
-      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
+    return <GridFilters home={home} key={home.lane} onOpenChange={setFiltersOpen} open={filtersOpen} />;
   };
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">

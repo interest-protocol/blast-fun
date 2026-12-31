@@ -10,6 +10,8 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { Board } = await import("../../../../e2e/stub/home-read.ts");
 const { useFilteredLaunches } = await import("./use-filtered-launches.ts");
+const { laneFiltersOn } = await import("./tab-filters.ts");
+const { filterName } = await import("#web/components/blast-ui/blocks/home/filter-name.ts");
 
 type Rows = Readonly<Record<string, string>>;
 const NONE: Rows = {};
@@ -49,23 +51,31 @@ async function open(t: TestContext, { fresh = NONE, graduating = NONE, graduated
       const { active, failed, partly, stale } = now.status(column);
       return { rows: now.lanes[column]?.length, active, failed, partly, stale };
     },
+    /** The column's chips over its rows, as the phone and the desktop write them. */
+    chips: (column: "new" | "graduating" | "graduated") => laneFiltersOn(column, choices[column], () => {}, now.status(column).notApplied)
+      .map((one) => filterName(one.label, one.notApplied)),
     all: { new: all.new.length, graduating: all.graduating.length, graduated: all.graduated.length },
   };
 }
 
 test("a filter the server does not know fails alone: the other columns' filters stay on, and so do that column's own", async (t) => {
-  const { asked, of, all } = await open(t, { fresh: { mcMin: "1" }, graduating: { liq: "1000" }, graduated: { liq: "1000", mcMin: "1" } });
+  const { asked, of, all, chips } = await open(t, { fresh: { mcMin: "1" }, graduating: { liq: "1000" }, graduated: { liq: "1000", mcMin: "1" } });
   assert.deepEqual(asked, ["new_min_cap,graduating_min_liquidity,graduated_min_cap,graduated_min_liquidity", "new_min_cap,graduated_min_cap"]);
   assert.deepEqual(of("new"), { rows: 1, active: true, failed: false, partly: false, stale: false });
   assert.deepEqual(of("graduating"), { rows: all.graduating, active: true, failed: true, partly: false, stale: false }, "it says that it shows them all");
   assert.deepEqual(of("graduated"), { rows: 1, active: true, failed: true, partly: true, stale: false });
+  assert.deepEqual(chips("new"), ["MCap $1+"]);
+  assert.deepEqual(chips("graduating"), ["Liq $1K+, not applied"]);
+  assert.deepEqual(chips("graduated"), ["MCap $1+", "Liq $1K+, not applied"], "each filter says for itself whether the rows go by it");
 });
 
 test("a refusal of the only filters is final until Retry, and a server that knows them all is asked once", async (t) => {
   const refused = await open(t, { graduating: { win: "60" } });
   assert.deepEqual(refused.asked, ["graduating_age_minutes"]);
   assert.deepEqual(refused.of("graduating"), { rows: refused.all.graduating, active: true, failed: true, partly: false, stale: false });
+  assert.deepEqual(refused.chips("graduating"), ["Under 1h old, not applied"]);
   const known = await open(t, { graduating: { win: "60" }, fresh: { win: "20000" } }, true);
   assert.deepEqual(known.asked, ["new_age_minutes,graduating_age_minutes"]);
+  assert.deepEqual([...known.chips("new"), ...known.chips("graduating")], ["Under 20000m old", "Under 1h old"]);
   assert.deepEqual(known.of("graduating"), { rows: 1, active: true, failed: false, partly: false, stale: false });
 });

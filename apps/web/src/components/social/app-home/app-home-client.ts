@@ -65,7 +65,7 @@ export function filteredLaunchesQuery(path: string, known: string) {
       }
     },
     staleTime: PUBLIC_STALE_MS,
-    // The same refusal comes back every time: Retry asks again.
-    refetchInterval: (query) => refused(query.state.error) ? false : 30_000,
+    // The same refusal comes back every time: Retry asks again. An answer that left a filter out took two requests.
+    refetchInterval: (query) => refused(query.state.error) ? false : query.state.data?.whole === false ? 60_000 : 30_000,
   });
 }

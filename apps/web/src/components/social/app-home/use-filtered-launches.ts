@@ -43,9 +43,16 @@ function everyServersFilters(filters: AppHomeFilters): AppHomeFilters {
     .filter(([field, value]) => field === "age_minutes" ? column === "new" && value <= 10_080 : field !== "min_liquidity"))]));
 }
 
+/** Each API filter as the lane's own chip names it (`laneFiltersOn`). */
+const CHIP_KEYS: Readonly<Record<string, string>> = {
+  min_cap: "mc", max_cap: "mc", min_volume: "vol", min_liquidity: "liq", min_holders: "hold", verified: "known",
+  age_minutes: "win", progress_bps: "prog", trade_seconds: "last",
+};
+
 type BoardRead = Pick<ReturnType<typeof useHomeBoard>, "board" | "live" | "read" | "stats">;
 
-export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices, personalKey: string, nowMs: number) {
+/** The filtered read of these choices, and what it did not go by. Every caller with the same choices shares one request. */
+export function useFilteredRead(choices: PhoneChoices) {
   const client = useAppQueryClient();
   const filters: AppHomeFilters = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     const filter = launchFilter(column, choices[column]);
@@ -60,12 +67,19 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
   const settled = useDebouncedValue(path, 250);
   const read = useQuery({ ...filteredLaunchesQuery(path, pathOf(known)), enabled: !!path && path === settled }, client);
   const data = read.data?.home;
-  // What the answer went by, and the columns it left a filter out of.
-  const answered = read.data && !read.data.whole ? known : filters;
-  const leftOut = (column: AppHomeColumn) => Object.keys(answered[column] ?? {}).length < Object.keys(filters[column] ?? {}).length;
-  useHomeFreshness("Filtered launches", path ? data?.as_of : null);
   // A retry of the same filter keeps the live fallback until a filtered answer succeeds.
   const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
+  // What the rows go by: nothing after a failure with no answer to keep.
+  const answered = read.data && !read.data.whole ? known : failed && !data ? {} : filters;
+  const notApplied = (column: AppHomeColumn): ReadonlySet<string> => new Set(Object.keys(filters[column] ?? {})
+    .flatMap((field) => field in (answered[column] ?? {}) ? [] : CHIP_KEYS[field] ?? []));
+  return { read, path, filters, answered, data, failed, notApplied };
+}
+
+export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices, personalKey: string, nowMs: number) {
+  const { read, path, filters, answered, data, failed, notApplied } = useFilteredRead(choices);
+  const leftOut = (column: AppHomeColumn) => !!data && notApplied(column).size > 0;
+  useHomeFreshness("Filtered launches", path ? data?.as_of : null);
   const isFiltered = (column: AppHomeColumn) => isSet(filters[column]);
   const activeFilters = Object.fromEntries(Object.entries(answered).filter(([, filter]) => isSet(filter)));
   const resolved = data && liveBoard(withLiveRaises(data.columns, board), [], stats, nowMs, activeFilters);
@@ -86,6 +100,8 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
       current,
       failed: active ? failed || leftOut(column) : !current && boardRead.isError,
       stale: active && failed && !!data,
+      /** The chips the rows do not go by. */
+      notApplied: notApplied(column),
       /** Some of its filters are on. */
       partly: active && !failed && leftOut(column) && isSet(answered[column]),
       fetching: active ? read.isFetching : boardRead.fetchStatus !== "idle",

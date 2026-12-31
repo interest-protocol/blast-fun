@@ -89,14 +89,14 @@ const LANE_WORDS: Readonly<Partial<Record<string, (value: string) => string>>> =
   last: (value) => `Traded in ${Number(value) < 60 ? `${value}s` : minutes(Math.round(Number(value) / 60))}`,
 };
 
-/** A lane's filters that are on. Market cap's two ends are one. */
-export function laneFiltersOn(column: AppHomeColumn, { rows, known }: LaneChoice, onChange: (next: LaneChoice) => void): readonly FilterOn[] {
+/** A lane's filters that are on. Market cap's two ends are one. `notApplied`: the keys the rows do not go by. */
+export function laneFiltersOn(column: AppHomeColumn, { rows, known }: LaneChoice, onChange: (next: LaneChoice) => void, notApplied?: ReadonlySet<string>): readonly FilterOn[] {
   const without = (...keys: readonly string[]) => () => {
     const gone = new Set(keys);
     onChange({ known, rows: Object.fromEntries(Object.entries(rows).filter(([key]) => !gone.has(key))) });
   };
   const cap = rangeText(capNumber(rows.mcMin), capNumber(rows.mcMax));
-  return [
+  const on: readonly FilterOn[] = [
     ...(cap ? [{ key: "mc", label: `MCap ${cap}`, onClear: without("mcMin", "mcMax") }] : []),
     ...PHONE_FILTER_KEYS[column].flatMap((key) => {
       const word = LANE_WORDS[key];
@@ -105,4 +105,5 @@ export function laneFiltersOn(column: AppHomeColumn, { rows, known }: LaneChoice
     }),
     ...(known ? [{ key: "known", label: "Verified", onClear: () => onChange({ rows, known: false }) }] : []),
   ];
+  return on.map((filter) => notApplied?.has(filter.key) ? { ...filter, notApplied: true } : filter);
 }

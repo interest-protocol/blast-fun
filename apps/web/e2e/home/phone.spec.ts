@@ -564,6 +564,26 @@ test("phone: Trending's timeframe asks the Home read for that window", async (t)
   assert.equal(await list.getByText(/Brook/i).count(), 0);
 });
 
+test("phone: a coin that leaves Trending while its reader holds the list stands there without a place", async (t) => {
+  const { page } = await openHome(t, { frame: "phone" });
+  let gone = false;
+  const coins = POPULATED.slice(0, 5);
+  await page.route(/\/api\/social\/home(\?|$)/, (route) => route.fulfill({ json: {
+    ...homePage(gone ? coins.slice(1) : coins), window: windowOf(new URL(route.request().url()).searchParams), total: gone ? 4 : 5, pages: 1,
+  } }));
+  await page.getByRole("tab", { name: /^Trending/ }).click();
+  const rows = page.getByRole("tabpanel", { name: "Trending", exact: true }).locator("[data-list-row]");
+  const places = () => rows.evaluateAll((all) => all.map((row) => [...row.querySelectorAll(".num")].map((one) => one.textContent!).find((text) => /^#\d+$/.test(text)) ?? null));
+  await eventually(async () => (await places()).join() === "#1,#2,#3,#4,#5", "five coins, each with its place");
+  // A finger on the list holds its rows where they are.
+  await rows.nth(4).dispatchEvent("pointerdown", { pointerType: "touch", bubbles: true });
+  await rows.nth(4).dispatchEvent("pointerup", { pointerType: "touch", bubbles: true });
+  gone = true;
+  // The next read brings it.
+  await rows.first().and(page.locator("[inert]")).waitFor({ state: "attached", timeout: 40_000 });
+  assert.deepEqual(await places(), [null, "#1", "#2", "#3", "#4"], "one coin is first");
+});
+
 test("phone: Trending's list end reads ten more rows while the read holds more", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const asked = await answerTrending(home.page, 25);

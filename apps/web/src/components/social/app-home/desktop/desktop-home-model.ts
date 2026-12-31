@@ -12,7 +12,7 @@ import { coinMarks, coreCoin } from "@blast/core/modules/social/coins/coin-catal
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import type { ChipField, DesktopLaneFilter, LaneFilterName } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
@@ -50,6 +50,13 @@ function chip(choice: LaneChoice, key: string): number | undefined {
   const value = Number(raw);
   return Number.isFinite(value) ? value : undefined;
 }
+
+const POPOVER_NAMES: Readonly<Record<string, LaneFilterName>> = {
+  win: "age", mc: "marketCap", vol: "volume", liq: "liquidity", hold: "holders", prog: "progress", last: "lastTrade", known: "verified",
+};
+
+/** The filters not applied (`useFilteredLaunches`), by their names in the popover. */
+export const popoverNames = (keys: ReadonlySet<string>): ReadonlySet<LaneFilterName> => new Set([...keys].flatMap((key) => POPOVER_NAMES[key] ?? []));
 
 /** A lane's saved choice as the desktop popover shows it (market caps as text, last trade in minutes). */
 export function laneFilterOf(column: AppHomeColumn, choice: LaneChoice): DesktopLaneFilter {
