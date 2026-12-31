@@ -795,6 +795,9 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
   ],
   // Review L3 to L6: the lows' buckets.
   ["wallet_ip", "lib/web-security/rate-limits.ts"],
+  ["wallet_sign_in_ip", "modules/social/wallet-sign-in/runtime.ts"],
+  ["social_wallet_sign_out", "modules/social/wallet-sign-in/routes.ts"],
+  ["social_account_create_ip", "modules/social/accounts/creation-routes.ts"],
   ["social_auth_failure", "modules/social/route-kit/route.ts"],
   ["social_read_search", "modules/social/search/route.ts"],
   ["social_read_presales", "modules/social/presales/route.ts"],

@@ -23,6 +23,8 @@ export type SocialRouteSpec = Readonly<{
   account?: SocialAccountMode;
   /** The bucket every request counts in, after auth and before the account and the handler. */
   bucket?: SocialRateBucket;
+  /** Counted first, per client IP: what people on one network share, beside `bucket`. */
+  ipBucket?: SocialRateBucket;
   /**
    * `private`: every answer, success or error, is `Cache-Control: private,
    * no-store` (an account's own data).

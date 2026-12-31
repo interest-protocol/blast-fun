@@ -12,8 +12,9 @@ import { socialUuidSchema } from "./primitives.ts";
  * 1. `POST /api/social/sign-in/challenge { address }` → 200
  *    `{ challenge_id, message, expires_at_ms }`: a one-time message bound to
  *    the address, the site origin, a fresh attempt id and a 256-bit nonce. It
- *    expires after five minutes. Buckets `social_wallet_sign_in` (per IP) and
- *    Mission Control's `wallet` (per IP, address and operation).
+ *    expires after five minutes. Buckets `social_wallet_sign_in` and
+ *    `wallet_sign_in_ip` (per IP) and Mission Control's `wallet` (per IP,
+ *    address and operation). Signing out has its own, `social_wallet_sign_out`.
  * 2. The wallet signs `message` as a Sui personal message.
  * 3. `POST /api/social/sign-in/session { challenge_id, address, message,
  *    signature }` → 201 `{ expires_at_ms }` with two cookies: the session

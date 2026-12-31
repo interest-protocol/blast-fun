@@ -76,8 +76,8 @@ async function requestedIdentity(body: SocialCreateAccountRequest, findBlockedTe
  * Blast Account creation (contracts in `contracts/accounts.ts`). An empty
  * body saves random defaults and completes onboarding in one transaction.
  *
- * - `create`: `POST /api/social/accounts`. Order: kit (origin, auth, bucket
- *   `social_account_create` per IP and per account, the caller's account),
+ * - `create`: `POST /api/social/accounts`. Order: kit (origin, auth, buckets
+ *   `social_account_create_ip` per IP and `social_account_create` per account, the caller's account),
  *   `account_exists`, the closed body, the callsign's format, the display
  *   name when sent, blocked terms in either, the caller's Privy user (outside
  *   any transaction; a failure creates the account without X fields), the
@@ -127,7 +127,7 @@ export function createSocialAccountCreationRoutes(dependencies: SocialAccountCre
   return Object.freeze({
     create: Object.freeze({
       POST: kit.route(
-        { name: SOCIAL_ACCOUNTS_ROUTE, auth: "account", account: "resolve", bucket: "social_account_create", cache: "private" },
+        { name: SOCIAL_ACCOUNTS_ROUTE, auth: "account", account: "resolve", ipBucket: "social_account_create_ip", bucket: "social_account_create", cache: "private" },
         async (context) => {
           if (context.account) throw new SocialRouteError("account_exists");
           const body = await readSocialJsonWithSchema(context.request, socialCreateAccountRequestSchema);

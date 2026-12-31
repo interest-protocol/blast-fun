@@ -11,8 +11,8 @@ import { createSocialWalletSignInRoutes } from "@blast/server/modules/social/wal
 
 /**
  * The process's wallet sign-in handlers: the shared social kit, Mission
- * Control's wallet challenges on the social primary pool with the `wallet`
- * bucket per IP and address. Nothing to configure beyond the database and
+ * Control's wallet challenges on the social primary pool with the
+ * `wallet_sign_in_ip` bucket per IP and `wallet` per IP and address. Nothing to configure beyond the database and
  * `RATE_LIMIT_SUBJECT_PEPPER`.
  */
 export function socialWalletSignInRoutes(): ReturnType<typeof createSocialWalletSignInRoutes> {
@@ -22,6 +22,7 @@ export function socialWalletSignInRoutes(): ReturnType<typeof createSocialWallet
       challenges ??= new WalletChallengeService(primaryPool(), {
         rateLimiter: walletChallengeRateLimiter(
           new PostgresRateLimitEnforcer({ pool: databaseFor("write"), subjectPepper: runtimeConfig().subjectPepper }),
+          "wallet_sign_in_ip",
         ),
       });
       return challenges;

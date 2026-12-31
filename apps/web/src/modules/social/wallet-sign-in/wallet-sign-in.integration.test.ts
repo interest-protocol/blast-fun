@@ -206,7 +206,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     const keys: Fixture["keys"] = { [syntheticSlushSigner.toSuiAddress()]: [syntheticSlushSigner.toSuiAddress(), QUANTUM_KEY.toSuiAddress()] };
     const challenges = new WalletChallengeService(web, {
       clock: () => clock.now,
-      rateLimiter: walletChallengeRateLimiter(limiter),
+      rateLimiter: walletChallengeRateLimiter(limiter, "wallet_sign_in_ip"),
       // The real check, on a node that knows one account's replacement key and cannot check zkLogin.
       verifyPersonalMessage: createSuiPersonalMessageVerifier({
         clients: [aliasNode(keys)],
@@ -294,7 +294,7 @@ test("automatic wallet onboarding recovers from the missing callsign migration a
     const down = await readFile(new URL("../../../../../../packages/core/src/modules/database/migrations/0113_social_callsign_history.down.sql", import.meta.url), "utf8");
     await admin.query(down);
     await admin.query("DELETE FROM mission_control_schema_migrations WHERE name = '0113_social_callsign_history'");
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       const failed = await loadAccount(fixture, cookie);
       assert.ok(failed.requestId);
       assert.match(failed.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -556,6 +556,10 @@ test("UI-08: sign-in attempts are limited per IP (100 per 10 minutes) and per IP
     }
     const perIp = await routes.challenge.POST(...request("challenge", { body: { address: new Ed25519Keypair().toSuiAddress() }, ip }));
     await refusal(perIp, 429, "rate_limited");
+    // Signing out has its own count: 20.
+    const signOut = () => routes.session.DELETE(...request("session", { method: "DELETE", ip }));
+    for (let index = 0; index < 20; index += 1) assert.equal((await signOut()).status, 200, String(index));
+    await refusal(await signOut(), 429, "rate_limited");
     // Another IP is unaffected.
     assert.equal((await signIn(new Ed25519Keypair())).status, 201);
   }));

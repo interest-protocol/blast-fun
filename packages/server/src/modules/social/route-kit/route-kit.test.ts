@@ -267,16 +267,17 @@ test("specs that could not keep their promise are refused at construction", () =
   assert.throws(() => social.route({ name: "x", auth: "none", account: "resolve" }, handler), /must read the caller/);
   assert.throws(() => social.route({ name: "x", auth: "optional", bucket: "social_follow" }, handler), /must require one/);
   assert.throws(() => social.route({ name: "x", auth: "none", bucket: "social_account_create" }, handler), /must require one/);
+  assert.throws(() => social.route({ name: "x", auth: "account", ipBucket: "social_account_create" }, handler), /counts per account/);
   social.route({ name: "x", auth: "none", bucket: "social_read" }, handler);
 });
 
-test("rate limits: buckets count per DID or IP, social_account_create counts both, a full one is 429 with Retry-After", async () => {
+test("rate limits: buckets count per DID or IP, a new account counts both, a full one is 429 with Retry-After", async () => {
   const { kit: social, limiter } = kit();
   const follow = social.route({ name: "POST /api/social/follows", auth: "account", bucket: "social_follow" }, async (context) =>
     context.json({}));
   const read = social.route({ name: "GET /api/social/feed", auth: "optional", bucket: "social_read" }, async (context) =>
     context.json({}));
-  const create = social.route({ name: "POST /api/social/accounts", auth: "account", bucket: "social_account_create" }, async (context) =>
+  const create = social.route({ name: "POST /api/social/accounts", auth: "account", ipBucket: "social_account_create_ip", bucket: "social_account_create" }, async (context) =>
     context.json({}));
   const ip = { "x-forwarded-for": "203.0.113.9" };
   await follow(request({ ...signedIn(), ...ip }), testClient("203.0.113.9"));
@@ -285,11 +286,11 @@ test("rate limits: buckets count per DID or IP, social_account_create counts bot
   assert.deepEqual(limiter.calls, [
     { bucket: "social_follow", subject: { accountId: DID } },
     { bucket: "social_read", subject: { ip: "203.0.113.9" } },
-    { bucket: "social_account_create", subject: { ip: "203.0.113.9" } },
+    { bucket: "social_account_create_ip", subject: { ip: "203.0.113.9" } },
     { bucket: "social_account_create", subject: { accountId: DID } },
   ]);
 
-  // Either part of social_account_create being full refuses the request.
+  // Either of the two being full refuses the request.
   limiter.refuse = (subject) => subject.accountId === DID;
   const refused = await create(request({ ...signedIn(), ...ip }), testClient("203.0.113.9"));
   assert.equal(refused.headers.get("retry-after"), "42");
@@ -614,7 +615,7 @@ test("optional auth keeps anonymous reads available and observes token failures 
 test("social quotas use the attested client network despite forged address headers", async () => {
   const { kit: social, limiter } = kit();
   const client = testClient("2001:db8:1:2::7");
-  const route = social.route({ name: "POST /api/social/accounts", auth: "account", account: "required", bucket: "social_account_create" }, async (context) => {
+  const route = social.route({ name: "POST /api/social/accounts", auth: "account", account: "required", ipBucket: "social_account_create_ip", bucket: "social_account_create" }, async (context) => {
     assert.equal(context.client, client);
     await context.consume("social_read");
     await context.consumeAccount("social_workspace_save");
@@ -626,7 +627,7 @@ test("social quotas use the attested client network despite forged address heade
 
   assert.equal(response.status, 200);
   assert.deepEqual(limiter.calls, [
-    { bucket: "social_account_create", subject: { ip: "2001:db8:1:2::/64" } },
+    { bucket: "social_account_create_ip", subject: { ip: "2001:db8:1:2::/64" } },
     { bucket: "social_account_create", subject: { accountId: DID } },
     { bucket: "social_read", subject: { ip: "2001:db8:1:2::/64" } },
     { bucket: "social_workspace_save", subject: { accountId: ACCOUNT.account_id } },

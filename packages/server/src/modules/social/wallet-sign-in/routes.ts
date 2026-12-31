@@ -145,7 +145,7 @@ export function createSocialWalletSignInRoutes(dependencies: SocialWalletSignInD
           walletSessionCookies(token, Math.floor(SOCIAL_WALLET_SESSION_TTL_MS / 1_000)),
         );
       }),
-      DELETE: kit.route({ name: SOCIAL_WALLET_SESSION_DELETE_ROUTE, auth: "none", bucket: "social_wallet_sign_in" }, async (context) => {
+      DELETE: kit.route({ name: SOCIAL_WALLET_SESSION_DELETE_ROUTE, auth: "none", bucket: "social_wallet_sign_out" }, async (context) => {
         requireOrigin(context.request, true);
         if ((await readSocialBody(context.request)).byteLength > 0) throw new SocialRouteError("invalid_request");
         const token = readWalletSessionToken(context.request);

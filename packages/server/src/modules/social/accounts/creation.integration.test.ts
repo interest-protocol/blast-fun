@@ -547,9 +547,9 @@ test("T-014-AC-5 (AC-011, AC-126): display name bounds, blocked terms in either 
     assert.equal(await stored(admin, did("blocked-1")), null);
     assert.equal(await stored(admin, did("blocked-2")), null);
 
-    // Per account: twenty tries an hour, refusals included; the next is 429 with Retry-After.
+    // Per account: five tries an hour, refusals included; the sixth is 429 with Retry-After.
     const busy = did("busy");
-    for (let index = 0; index < 20; index += 1) {
+    for (let index = 0; index < 5; index += 1) {
       await refusal(await routes.create.POST(...create(busy, { callsign: "k", display_name: "Kai" })), 422, "invalid_callsign");
     }
     const limited = await routes.create.POST(...create(busy, { callsign: "busy_one", display_name: "Kai" }));

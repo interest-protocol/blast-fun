@@ -11,7 +11,6 @@ import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits
 import {
   DEFAULT_RATE_POLICIES,
   type RateLimitPort,
-  type RateLimitSubject,
   type SocialRateBucket,
 } from "@blast/core/lib/web-security/rate-limits.ts";
 import {
@@ -187,6 +186,9 @@ function assertSpec(spec: SocialRouteSpec): void {
       throw new TypeError(`${spec.bucket} counts per account, so ${spec.name} must require one.`);
     }
   }
+  if (spec.ipBucket && DEFAULT_RATE_POLICIES[spec.ipBucket].subjectScope !== "ip") {
+    throw new TypeError(`${spec.ipBucket} counts per account, so it is ${spec.name}'s bucket.`);
+  }
 }
 
 function visibility(trading: boolean): Pick<SocialRequestContext, "trading" | "hiddenKinds"> {
@@ -204,8 +206,8 @@ function visibility(trading: boolean): Pick<SocialRequestContext, "trading" | "h
  *    counts per client IP (`social_auth_failure`); once that is full, no
  *    cookie from the IP is looked up until the window ends (`rate_limited`,
  *    or anonymous on an `optional` route).
- * 3. Rate limit: the spec's bucket, per caller (Privy DID or `sui:<address>`)
- *    or client IP.
+ * 3. Rate limit: the spec's `ipBucket`, then its bucket, per caller (Privy DID
+ *    or `sui:<address>`) or client IP.
  * 4. Account: the caller's Blast Account on the primary, when the spec asks;
  *    `required` refuses a caller without one (`account_required`).
  * 5. Visibility: `tradingVisible`, read once, gives `trading` and `hiddenKinds`.
@@ -296,17 +298,9 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
 
   async function consume(bucket: SocialRateBucket, caller: SocialCaller | null, ip: string, accountId = caller?.subject): Promise<void> {
     const scope = DEFAULT_RATE_POLICIES[bucket].subjectScope;
-    const subjects: RateLimitSubject[] =
-      scope === "ip"
-        ? [{ ip }]
-        : scope === "ip_and_account"
-          ? [{ ip }, { accountId }]
-          : [{ accountId }];
     if (!caller && scope !== "ip") throw new SocialRouteError("unauthorized");
-    for (const subject of subjects) {
-      const decision = await dependencies.limiter.consume(bucket, subject);
-      if (!decision.allowed) throw new SocialRouteError("rate_limited", { retryAfterSeconds: decision.retryAfterSeconds });
-    }
+    const decision = await dependencies.limiter.consume(bucket, scope === "ip" ? { ip } : { accountId });
+    if (!decision.allowed) throw new SocialRouteError("rate_limited", { retryAfterSeconds: decision.retryAfterSeconds });
   }
 
   async function resolveAccount(mode: NonNullable<SocialRouteSpec["account"]>, caller: SocialCaller | null): Promise<SocialAccount | null> {
@@ -338,6 +332,7 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
           const authenticated = await authenticate(spec, request, client);
           const caller = authenticated.caller;
           clearWallet = authenticated.clearWallet;
+          if (spec.ipBucket) await consume(spec.ipBucket, caller, client.rateKey);
           if (spec.bucket) await consume(spec.bucket, caller, client.rateKey);
           const account = await resolveAccount(accountMode, caller);
           const response = await handler(Object.freeze({
