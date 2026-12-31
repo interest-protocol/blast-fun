@@ -2,13 +2,14 @@ import { getQueryClient } from "#web/lib/query/client.ts";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test, { mock, type TestContext } from "node:test";
 
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
+import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
 import { launchCosts, payRouteBase } from "./launch-payment.ts";
@@ -419,6 +420,45 @@ test("an older draft response cannot reopen publishing, but a newer server row c
   assert.equal(adoptLaunchDraft({ ...reopened, publishing: true }, "save"), false);
   assert.equal(launchStore.get().publishedLaunchId, launchId, "a late reply cannot unpublish a finished launch");
 });
+
+for (const { outcome, answers, uploads, conflict } of [
+  { outcome: "is sent again by itself", answers: ["busy", "stored"], uploads: 2, conflict: false },
+  { outcome: "leaves the launch page open for another try", answers: ["busy", "busy", "busy"], uploads: 3, conflict: false },
+  { outcome: "after an unclear answer still holds the page", answers: ["service_unavailable"], uploads: 1, conflict: true },
+] as const) {
+  test(`A picture Blast had no place for ${outcome}`, async (t) => {
+    launchStore.reset(launching({ publishing: false, dirty: false }));
+    let calls = 0;
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async () => {
+        const answer = answers[calls++]!;
+        return answer === "stored" ? Response.json({ ...stored(), draft: launchStore.get().draft, publishing: false, logo_url: "https://example.com/pip.png" })
+          : Response.json({ error: { code: answer } }, { status: 503, headers: { "retry-after": "1" } });
+      },
+    });
+    let upload!: Promise<void>;
+    function Probe() {
+      const images = useLaunchImages(api, async () => {});
+      return <ButtonBase onClick={() => { upload = images.upload("logo", new File(["image"], "pip.png", { type: "image/png" })); }}>Upload</ButtonBase>;
+    }
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = () => "blob:logo";
+    URL.revokeObjectURL = () => undefined;
+    const host = document.createElement("div");
+    const view = createRoot(host);
+    t.after(async () => {
+      mock.restoreAll();
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+      await act(async () => view.unmount());
+    });
+    await act(async () => view.render(<Probe />));
+    fastTimeouts(undefined, DRAFT_REQUEST_TIMEOUT_MS);
+    await act(async () => { host.querySelector("button")?.click(); await upload; });
+    assert.equal(calls, uploads);
+    assert.equal(launchStore.get().saveConflict, conflict);
+  });
+}
 
 for (const change of ["replacement draft", "same-draft conflict"] as const) {
   test(`An upload waiting for a save doesn't attach after a ${change}`, async (t) => {

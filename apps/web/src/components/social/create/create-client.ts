@@ -25,6 +25,7 @@ import { socialSaleMetadataResponseSchema, type SocialSaleMetadataResponse } fro
 
 import { parseSocialResponse, socialErrorBody, type SocialResponseBody } from "../social-api.ts";
 import { socialRequestAuth, type AccessTokenSource } from "../social-fetch";
+import { whileBusy, type BusyOptions } from "../while-busy.ts";
 
 /**
  * The Create page's calls (contract in `contracts/create.ts`), each with the
@@ -38,7 +39,7 @@ export type CreateApiResult<Body> =
   | Readonly<{ status: "refused"; code: string; httpStatus: number; error: Readonly<Record<string, unknown>>; requestId?: string }>
   | Readonly<{ status: "error"; code?: string; httpStatus?: number; requestId?: string }>;
 
-export type CreateApiOptions = Readonly<{ getAccessToken: AccessTokenSource; signal?: AbortSignal; fetch?: typeof globalThis.fetch }>;
+export type CreateApiOptions = Readonly<{ getAccessToken: AccessTokenSource; fetch?: typeof globalThis.fetch }> & BusyOptions;
 
 /** Wire validation precedes the existing domain normalization for legacy optional draft fields. */
 const draftResponseContract: SocialResponseBody<CreateDraftResponse> = {
@@ -53,10 +54,18 @@ const draftResponseContract: SocialResponseBody<CreateDraftResponse> = {
   },
 };
 
-export async function call<Body>(
+type CreateApiInit = Readonly<{ method: "GET" | "PUT" | "POST" | "DELETE"; json?: unknown; raw?: Blob; form?: FormData }>;
+
+/** As `callSocialApi`: an action is sent again while Blast is busy. */
+export function call<Body>(options: CreateApiOptions, path: string, init: CreateApiInit, contract: SocialResponseBody<Body>): Promise<CreateApiResult<Body>> {
+  const send = () => sendCall(options, path, init, contract);
+  return init.method === "GET" ? send() : whileBusy(send, options);
+}
+
+async function sendCall<Body>(
   options: CreateApiOptions,
   path: string,
-  init: Readonly<{ method: "GET" | "PUT" | "POST" | "DELETE"; json?: unknown; raw?: Blob; form?: FormData }>,
+  init: CreateApiInit,
   contract: SocialResponseBody<Body>,
 ): Promise<CreateApiResult<Body>> {
   const auth = await socialRequestAuth(options.getAccessToken);
@@ -137,7 +146,11 @@ export function recordPublished(options: CreateApiOptions, draftId: string, pres
 }
 
 /** The presale allowlist upload (`POST /api/presale/allowlists`, a Privy sign-in only): the CSV and the Quote. */
-export async function uploadAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders = false, fileName = "allowlist.csv"): Promise<CreateApiResult<AllowlistResponse>> {
+export function uploadAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders = false, fileName = "allowlist.csv"): Promise<CreateApiResult<AllowlistResponse>> {
+  return whileBusy(() => sendAllowlist(options, file, quote, includeHolders, fileName), options);
+}
+
+async function sendAllowlist(options: CreateApiOptions, file: Blob, quote: string, includeHolders: boolean, fileName: string): Promise<CreateApiResult<AllowlistResponse>> {
   const auth = await socialRequestAuth(options.getAccessToken);
   if (!auth) return { status: "error", code: "authentication_unavailable" };
   if (!auth.headers.authorization) return { status: "refused", code: "unauthorized", httpStatus: 401, error: {} };

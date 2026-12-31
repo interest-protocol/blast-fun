@@ -92,7 +92,7 @@ function quoteBusyRetryMs(seconds: number | null): number {
  * before it expires (at least 1 s on), a browser-routed estimate after `shownRefreshMs`
  * (a coin not trading yet, or a pool out for a moment, is retried until it is; `no_pool` is not: nothing routes it, so
  * it waits for another amount or pair), `rate_limited` after its `Retry-After`,
- * `pool_unavailable` and `service_unavailable` after their `Retry-After` or 5 s on every surface, another failure after
+ * `pool_unavailable`, `service_unavailable` and `busy` after their `Retry-After` or 5 s on every surface, another failure after
  * its `Retry-After` or `retryMs` where the surface re-asks failures. Null:
  * not until the question changes.
  */
@@ -106,7 +106,7 @@ export function tradeQuoteDueInMs(
     if (state.failure.code === "quote_busy") return quoteBusyRetryMs(state.failure.retryAfterSeconds);
     if (state.failure.code === "rate_limited") return after ?? policy.rateLimitedMs;
     // A moved pool or an outage passes: ask again on its own, so no surface needs a Retry button for it.
-    if (state.failure.code === "pool_unavailable" || state.failure.code === "service_unavailable") return after ?? TRADE_QUOTE_RETRY_MS;
+    if (["pool_unavailable", "service_unavailable", "busy"].includes(state.failure.code ?? "")) return after ?? TRADE_QUOTE_RETRY_MS;
     return policy.retryMs === null ? null : (after ?? policy.retryMs);
   }
   if (state.quote === null) return null;

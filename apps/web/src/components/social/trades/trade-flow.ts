@@ -83,6 +83,8 @@ export type TradeResult =
 
 /** The gate's failure words (§14.1): `Not enough ${symbol}` and `That didn’t go through`. */
 export const TRADE_FAILED = "That didn’t go through";
+/** The server had no free place for it, through every try. */
+const TRADE_BUSY = "Blast is busy right now. Nothing was sent. Try again in a moment.";
 const EXPIRED_UNSENT = "The price expired. Nothing was sent. Try again.";
 const FEE_NOT_TAKEN = "Your wallet can’t pay the network fee right now. Nothing was sent. Try again in a few minutes.";
 export const TRADE_NOT_SIGNED = "You didn’t confirm it. Nothing was sent.";
@@ -90,7 +92,7 @@ export const TRADE_BYTES_CHANGED = "Your wallet signed a different transaction. 
 export const TRADE_BYTES_UNEXPECTED = "Blast returned a different transaction. Nothing was signed.";
 
 function failure(code: string | null, inSymbol: string, trade: SocialTrade | null, diagnostic: ErrorDiagnostic = {}, inDecimals = 9): Extract<TradeResult, { status: "failed" }> {
-  let message = TRADE_FAILED;
+  let message = code === "busy" ? TRADE_BUSY : TRADE_FAILED;
   if (code === "insufficient_balance") {
     message = trade?.balance_failure
       ? tradeBalanceMessage(trade.balance_failure, inSymbol, inDecimals)

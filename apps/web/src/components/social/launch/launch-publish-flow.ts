@@ -530,6 +530,7 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
   if (code === "service_unavailable") {
     return error.reason === "step_saved" ? "This step is taking longer than usual. Resume to go on." : "Blast couldn’t prepare this launch step. Try again.";
   }
+  if (code === "busy") return "Blast is busy right now. This step didn’t start. Resume to go on.";
   return "Launching was refused.";
 }
 

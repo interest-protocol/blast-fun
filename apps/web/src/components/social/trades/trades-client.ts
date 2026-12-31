@@ -17,6 +17,7 @@ import {
 
 import { callSocialApi, isRecord, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { socialRequestAuth } from "../social-fetch";
+import { whileBusy } from "../while-busy.ts";
 
 /**
  * The trade surfaces' calls (social feed R3-30), through the shared session
@@ -40,7 +41,8 @@ export function isSocialTradeQuote(value: unknown): value is SocialTradeQuote {
  * quote without a route is still `ok`, with its `unavailable_reason`.
  */
 export function requestTradeQuote(options: SocialApiOptions, body: SocialTradeQuoteRequest): Promise<ApiResult<SocialTradeQuote>> {
-  return callSocialApi(options, SOCIAL_TRADE_QUOTE_PATH, { method: "POST", body }, socialTradeQuoteSchema);
+  // A price that found no place is asked for again on its own time (`tradeQuoteDueInMs`), by then for what is on screen.
+  return callSocialApi({ ...options, busyWaitsMs: [] }, SOCIAL_TRADE_QUOTE_PATH, { method: "POST", body }, socialTradeQuoteSchema);
 }
 
 /** `POST /api/social/trades`'s answer: the trade, or the fee prompt (`sponsorship_unavailable` with the fee), or a refusal. */
@@ -59,9 +61,14 @@ function feeRequiredOf(error: Record<string, unknown>): TradeFeeRequired | null 
 /**
  * `POST /api/social/trades`. Through the shared session helper's own auth
  * (`socialRequestAuth`, OA-16) rather than `callSocialApi`, whose refusal
- * carries no field but the code: the fee prompt carries `fee_mist`.
+ * carries no field but the code: the fee prompt carries `fee_mist`. A repeat
+ * while Blast is busy carries the same idempotency key, so it is one trade.
  */
-export async function createTrade(options: SocialApiOptions, body: SocialTradeRequest): Promise<CreatedTrade> {
+export function createTrade(options: SocialApiOptions, body: SocialTradeRequest): Promise<CreatedTrade> {
+  return whileBusy(() => sendCreateTrade(options, body), options);
+}
+
+async function sendCreateTrade(options: SocialApiOptions, body: SocialTradeRequest): Promise<CreatedTrade> {
   const auth = await socialRequestAuth(options.getAccessToken);
   if (!auth) return { status: "error", code: "authentication_unavailable" };
   let response: Response;

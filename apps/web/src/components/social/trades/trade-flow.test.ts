@@ -316,6 +316,29 @@ test("a signed trade the server answers busy (503) is sent again with the same s
 });
 
 
+test("a trade that found no free place is asked for again as the same trade, and says nothing was sent when none comes free", async () => {
+  for (const free of [true, false]) {
+    const calls: Call[] = [];
+    const base = api({ status: 201, body: trade() }, [trade({ status: "confirmed", amount_out_filled: trade().amount_out, transaction_bytes: null })], calls);
+    let asked = 0;
+    const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url) === SOCIAL_TRADES_PATH && (asked++ < 2 || !free)) {
+        calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+        return Response.json({ error: { code: "busy" } }, { status: 503, headers: { "retry-after": "1" } });
+      }
+      return base.fetch(url, init);
+    }) as typeof globalThis.fetch;
+    const wallet = signer();
+    const result = await runTrade({ api: { ...base, fetch }, client: fullnode(), signer: wallet }, request);
+    const builds = calls.filter((call) => call.url === SOCIAL_TRADES_PATH);
+    assert.equal(builds.length, 3);
+    for (const build of builds) assert.deepEqual(build.body, builds[0]!.body, "one idempotency key, so one trade");
+    assert.equal(result.status, free ? "traded" : "failed");
+    assert.equal(wallet.signed.length, free ? 1 : 0);
+    if (result.status === "failed") assert.equal(result.message, "Blast is busy right now. Nothing was sent. Try again in a moment. Code: busy.");
+  }
+});
+
 test("an expired quote never reaches the wallet", async () => {
   const wallet = signer();
   const calls: Call[] = [];

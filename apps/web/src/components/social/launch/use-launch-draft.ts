@@ -30,6 +30,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { COIN_STAYS_ADVICE } from "./launch-review-model";
+import { isBusy } from "../while-busy.ts";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, creationFeeOf, launchFeeOf, launchRecoveredLaunch, launchRefundNotice, launchStore, matchesStoredDraft, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 import { abandonUnlessSavedSince, reloadAfterAbandonConflict } from "./launch-abandon-conflict";
@@ -544,7 +545,8 @@ export async function saveWithReloadWarning(save: () => Promise<void>): Promise<
 }
 
 type WriteResponse = Awaited<ReturnType<typeof saveLaunchDraft>>;
-const writeIsUncertain = (answer: WriteResponse) => answer.status !== "ok"
+/** Whether the server may have stored a write it did not confirm. A busy server never looked at it. */
+const writeIsUncertain = (answer: WriteResponse) => answer.status !== "ok" && !isBusy(answer)
   && (answer.code === "network_unavailable" || answer.code === "invalid_response" || (answer.httpStatus ?? 0) >= 500);
 
 type SaveAttempt = Readonly<{ write: DraftWrite; answer: WriteResponse }>;

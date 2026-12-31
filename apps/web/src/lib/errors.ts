@@ -63,6 +63,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   "evidence-missing": "The transaction completed, but its expected Blast record could not be verified. Check it before signing again.",
   BAD_INPUT: "The supplied input is invalid. Review it and try again.",
   request_failed: "That action could not finish. Try again.",
+  busy: "Blast is busy right now. Try again in a moment.",
   request_refused: "That action was refused. Review it and try again.",
   network_unavailable: "Blast could not be reached. Check your connection and try again.",
   authentication_unavailable: "Sign-in could not be checked. Sign in again and retry.",
