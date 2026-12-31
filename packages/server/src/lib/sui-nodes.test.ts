@@ -6,7 +6,11 @@ import { GrpcTypes } from "@mysten/sui/grpc";
 import { toBase58 } from "@mysten/sui/utils";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 
+import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
+
+import { signatureNodeCount } from "./sui-nodes.ts";
 
 const OWNER = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(19));
 const MESSAGE = new TextEncoder().encode("synthetic wallet proof");
@@ -185,4 +189,13 @@ test("the public node written without its port is the same node", async () => {
   const { signature } = await OWNER.signPersonalMessage(MESSAGE);
   await assert.rejects(verify(MESSAGE, signature, OWNER.toSuiAddress()), /fetch failed/);
   assert.equal(asked, 1);
+});
+
+test("the API can say how many separate nodes it asks", () => {
+  const config = processSingleton<{ suiNodeUrl: string }>("runtimeConfig", () => ({ suiNodeUrl: "https://provider.test/key" }));
+  assert.equal(signatureNodeCount(), 2);
+  for (const suiNodeUrl of [SUI_MAINNET_GRPC_URL, "https://fullnode.mainnet.sui.io", "https://fullnode.mainnet.sui.io/"]) {
+    config.suiNodeUrl = suiNodeUrl;
+    assert.equal(signatureNodeCount(), 1, suiNodeUrl);
+  }
 });
