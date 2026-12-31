@@ -11,6 +11,7 @@ import { PageCoins } from "#web/components/PageCoins.tsx";
 import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
+import { ForgetPeople } from "#web/components/social/search/forget-people.ts";
 import { geist } from "#web/components/blast-ui/geist-font.ts";
 
 export const metadata: Metadata = siteMetadata();
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <PageCoins>
           <GateAwareFetch />
           <DisclosureMotion />
+          <ForgetPeople />
           {children}
           <SiteAnalytics />
           <script

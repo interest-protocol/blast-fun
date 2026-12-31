@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { PAYMENT_SETTLES_WITHIN_MS, readUnansweredBuys } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
@@ -27,7 +28,7 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
     pool, clock: () => now,
     ask: (request) => chainPayment(request, async (digest) => (has.includes(digest) ? { digest, status: "success", gasUsed: 1n } : { missingAtMs: now.getTime() }), async () => neverRuns),
     // A record that fails stops neither the settling nor the other buys: the recorder counts it as lost.
-    record: async (buy) => { recorded.push(buy); return { status: "unavailable", reason: "storage-unavailable" }; },
+    record: async (buy) => { recorded.push(await trackRequestWork(Promise.resolve(buy))); return { status: "unavailable", reason: "storage-unavailable" }; },
   });
   const sent = (digest: string, accountKey: string, presaleId: string, state: "submitted" | "unconfirmed") => pool.query(
     `INSERT INTO presale_sponsor_reservations

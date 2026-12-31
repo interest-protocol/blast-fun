@@ -44,12 +44,16 @@ export const readHomeTerms: PresaleTermsReader = (presaleId, signal) =>
     return createPresaleTermsReader({ origin: () => infra.origin, fetch: blastInfraFetch({ infra }), timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000 });
   })(presaleId, signal), null);
 
-/** Pin the rank, window bounds and covered-swap count to one cut on the public read replica. */
+/**
+ * Pin the rank, window bounds and covered-swap count to one cut on the public read replica. It reads every five seconds
+ * what Trending's 24-hour list needs, so it leaves that for the API's processes and their requests need not read it again.
+ */
 export function readPublicHomeRank(signal: AbortSignal) {
+  const snapshotMs = Date.now();
   return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
-  }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_24h", signal });
+  }, 1, { shared: publicReadCache("social"), now: Date.now, snapshotMs }), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_24h", signal });
 }
 
 /** The board Launches shows, as a visitor reads it (`GET /api/app/home`), from the route's caches. */

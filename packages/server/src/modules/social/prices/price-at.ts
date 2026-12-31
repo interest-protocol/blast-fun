@@ -1,4 +1,8 @@
 const PRICE_AT_LOOKBACK_MS = 3_600_000;
+/** Ours: how far back the latest price is looked for before the whole window. Three five-minute prices. */
+const LATEST_PRICE_FIRST_LOOK_MS = 900_000;
+/** `coin_price_in_window` answers nothing for a longer window. */
+const PRICE_WINDOW_MAX_MS = 86_400_000;
 
 /** Latest observed 5m USD price in the hour leading up to a cutoff. */
 export function recentPriceAtSql(coin: string, cutoff: string, requirePositive = false, trackingStart?: string): string {
@@ -33,9 +37,23 @@ export function rollingPriceAtSql(coin: string, cutoff: string, windowEnd?: stri
   WHERE NOT EXISTS (SELECT 1 FROM prior)`;
 }
 
-/** Latest dated USD observation newer than the current projection. */
-export function latestWindowPriceSql(coin: string, from: string, to: string): string {
-  return `SELECT usd_price, as_of_ms FROM chain_read_v1.coin_price_in_window(${coin}, ${from}, ${to}, FALSE)`;
+/**
+ * Latest dated USD observation newer than the current projection. The function reads every five-minute price of its
+ * window to keep the last one: a day of them for a coin whose shown price is missing or newer than the clock. The last
+ * price of the final minutes is the window's too, so `recentFirst` looks there first, and further back only when the
+ * window goes further. A list of quiet coins finds little there and would look twice. A window the function refuses
+ * (no start, one before the epoch, more than a day) has no price in its final minutes either.
+ */
+export function latestWindowPriceSql(coin: string, from: string, to: string, recentFirst: boolean): string {
+  const latest = (start: string) => `SELECT usd_price, as_of_ms FROM chain_read_v1.coin_price_in_window(${coin}, ${start}, ${to}, FALSE)`;
+  if (!recentFirst) return latest(from);
+  const lately = `${to} - ${LATEST_PRICE_FIRST_LOOK_MS}`;
+  return `WITH recent AS MATERIALIZED (
+      ${latest(`greatest(${from}, ${lately})`)} WHERE (${from}) >= 0 AND ${to} - (${from}) <= ${PRICE_WINDOW_MAX_MS}
+    )
+    SELECT usd_price, as_of_ms FROM recent
+    UNION ALL
+    ${latest(from)} WHERE (${from}) < ${lately} AND NOT EXISTS (SELECT 1 FROM recent)`;
 }
 
 /**
