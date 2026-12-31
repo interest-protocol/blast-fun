@@ -13,13 +13,15 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinLink } from "#web/lib/coin-link.ts";
 import { copyText } from "#web/lib/copy-text.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { refusesRoute } from "#web/lib/unknown-route.ts";
 import { readBoughtName } from "../coin-names/coin-names-client.ts";
 import { WHY_DELETED_TOAST, WHY_REPORTED_TOAST, deleteWhyFailureMessage, reportWhyFailureMessage } from "../post/why-client.ts";
 import type { ApiResult, SocialApiOptions } from "../social-api.ts";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate.tsx";
 import type { ThesisOrder } from "../app-home/app-home-model.ts";
-import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisTurn, positionUnseen, postThesis, reportThesis } from "./thesis-client.ts";
-import { withOwn, type OwnTheses } from "./thesis-view.ts";
+import { deleteThesis, fetchThesesFollowing, fetchThesisFeed, fetchThesisHoldings, fetchThesisTurn, positionUnseen, postThesis, reportThesis } from "./thesis-client.ts";
+import { withOwn, type HeldThesis, type OwnTheses } from "./thesis-view.ts";
 
 export type { ThesisOrder };
 
@@ -95,6 +97,28 @@ export function useThesisFeed(order: ThesisOrder, about?: About, wanted = true) 
 }
 
 export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
+
+/**
+ * The theses with what each author has in the coin and made on it. No list carries that: it is asked for one viewer at a
+ * time, and again as often as a coin's own list, because an author can stop sharing it at any moment.
+ */
+export function useHeldTheses(theses: readonly ThesisCard[] | undefined): readonly HeldThesis[] | undefined {
+  const viewer = useSocialViewer();
+  // In one order, so a list that only moved is not a new question.
+  const ids = useMemo(() => (theses ?? []).filter(({ position }) => position !== null).map(({ thesis_id }) => thesis_id).toSorted(), [theses]);
+  const scope = scopeOf(viewer);
+  const { data } = useQuery({
+    queryKey: queryKeys.me.thesisHoldings(scope, ids),
+    queryFn: ({ signal }) => fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, signal),
+    enabled: ids.length > 0 && !viewer.sessionPending,
+    // While a longer list is asked about, the rows it had keep what they said. Never what another viewer was told.
+    placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
+    staleTime: FEED_FRESH_MS,
+    refetchInterval: (query) => !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && pollInterval(FEED_FRESH_MS, query),
+    refetchOnWindowFocus: true,
+  }, useAppQueryClient());
+  return useMemo(() => data ? theses?.map((card) => ({ ...card, holding: data[card.thesis_id] })) : theses, [data, theses]);
+}
 
 /** What this viewer did to their theses on this visit. */
 function useOwnTheses(scope: string): OwnTheses {

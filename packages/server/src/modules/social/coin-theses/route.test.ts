@@ -3,7 +3,7 @@ import test from "node:test";
 import type { QueryResultRow } from "pg";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { coinThesesPageSchema, coinThesisEligibilitySchema, socialCoinThesesPath, socialCoinThesisEligibilityPath, type CoinThesesPage } from "@blast/core/modules/social/contracts/coin-theses.ts";
+import { coinThesesPageSchema, coinThesisEligibilitySchema, socialCoinThesesPath, socialCoinThesisEligibilityPath, socialThesisHoldingsPath, type CoinThesesPage } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { coinSql } from "@blast/server/modules/social/home/holders.ts";
@@ -114,6 +114,7 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
   return {
     statements,
     list: (query: string, method = "GET") => theses.LIST(new Request(`${ORIGIN}${query}`, { method }), testClient()),
+    holdings: (query: string) => theses.HOLDINGS(new Request(`${ORIGIN}${query}`), testClient()),
     eligibility: (query: string, method = "GET") => theses.ELIGIBILITY(new Request(`${ORIGIN}${query}`, { method, headers: auth }), testClient()),
     create: (body: unknown) => theses.CREATE(new Request(`${ORIGIN}/api/social/me/home/theses`, {
       method: "POST", headers: { ...auth, origin: ORIGIN, "content-type": "application/json" }, body: JSON.stringify(body),
@@ -164,6 +165,17 @@ test("the list pages by an opaque cursor and reads one author's theses with auth
   assert.equal("earlier_count" in own.theses[0]!, false);
   assert.equal(own.next_cursor, null);
   assert.ok(author.statements.includes("author_page"));
+});
+
+test("holdings are asked for by one to fifty thesis ids", async () => {
+  const ids = Array.from({ length: 51 }, (_, n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
+  const fixture = routes();
+  for (const asked of [[], ["x"], ids]) {
+    const response = await fixture.holdings(socialThesisHoldingsPath(asked));
+    assert.deepEqual([response.status, (await errorCode(response)).code], [400, "invalid_parameter"]);
+  }
+  assert.equal((await fixture.holdings("/api/social/home/theses/holdings")).status, 400);
+  assert.deepEqual(fixture.statements, []);
 });
 
 test("the list refuses bad parameters and a coin that is not a tracked pool's", async () => {

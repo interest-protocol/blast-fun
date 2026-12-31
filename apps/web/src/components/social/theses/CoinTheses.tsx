@@ -14,7 +14,7 @@ import { LiveTheses } from "./LiveTheses.tsx";
 import { ThesesUnavailable, type OlderPlace } from "./ThesisPages.tsx";
 import { ThesisWriter } from "./ThesisWriter.tsx";
 import { stillIn } from "./thesis-view.ts";
-import { useThesisFeed, type ThesisOrder } from "./use-theses.ts";
+import { useHeldTheses, useThesisFeed, type ThesisOrder } from "./use-theses.ts";
 import styles from "./theses.module.css";
 
 const ORDERS: readonly Readonly<{ value: ThesisOrder; label: string }>[] = [{ value: "top", label: "Top" }, { value: "new", label: "Newest" }];
@@ -36,7 +36,8 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   older: (under?: OlderPlace) => ReactNode;
 }>) {
   const { signedIn } = useSocialViewer();
-  const { order, pick, read, theses, late } = useOrderedTheses(coinType, signedIn);
+  const { order, pick, read, theses: listed, late } = useOrderedTheses(coinType, signedIn);
+  const theses = useHeldTheses(listed);
   const [holding, setHolding] = useState(false);
   const author = useDevProfile(dev);
   if (!theses && order === "top") {

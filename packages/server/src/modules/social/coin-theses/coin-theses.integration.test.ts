@@ -18,9 +18,11 @@ import {
   socialCoinThesisEligibilityPath,
   socialThesesFollowingPath,
   socialThesisFeedPath,
+  socialThesisHoldingsPath,
   socialThesisPath,
   thesisEntryId,
   thesisFeedSchema,
+  thesisHoldingsSchema,
   thesisPostedSchema,
   thesisTurnSchema,
   type CoinThesesPage,
@@ -29,6 +31,7 @@ import {
   type CoinThesisSharedStamp,
   type CoinThesisStamp,
   type ThesisFeed,
+  type ThesisHoldings,
 } from "@blast/core/modules/social/contracts/coin-theses.ts";
 import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/config.ts";
 import { socialReactionPath } from "@blast/core/modules/social/contracts/item-routes.ts";
@@ -98,6 +101,8 @@ type Fixture = Readonly<{
   /** Six hours pass: every thesis is that much older, so its author may post again. */
   later(): Promise<void>;
   feed(query: Parameters<typeof socialThesisFeedPath>[1] & Readonly<{ feed?: "top" | "new" }>): Promise<ThesisFeed>;
+  /** What a reader, or somebody signed out, is told of these theses' authors. */
+  holdings: (thesisIds: readonly string[], reader?: string) => Promise<ThesisHoldings["holdings"]>;
   following(callsign: string, coin?: string): Promise<ThesisFeed>;
   like(method: "PUT" | "DELETE", callsign: string, thesisId: string): Promise<number>;
   remove(callsign: string, thesisId: string): Promise<number>;
@@ -147,7 +152,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     wallets: accounts,
     authorWallets: new PostgresSocialAccounts(() => replicaPool),
     findBlockedTerm: async () => null,
-    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { boughtUsd: "10", profitUsd: "5" }])); },
+    profits: async (_coin, wallets) => { asked.push([...wallets].sort()); return new Map(wallets.map((wallet) => [wallet, { checkpoint: PROFITS_OF, traded: true, balance: "1000", boughtUsd: "10", profitUsd: "5" }])); },
     perCoinHour: options.perCoinHour ?? 60,
     rowsPerWallet: options.rowsPerWallet,
   });
@@ -168,6 +173,11 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
         const response = await routes().LIST(new Request(`${ORIGIN}${socialThesisFeedPath(feed, query)}`), testClient());
         assert.equal(response.headers.get("cache-control"), "public, s-maxage=10", await response.clone().text());
         return thesisFeedSchema.parse(await response.json());
+      },
+      holdings: async (thesisIds, reader) => {
+        const response = await standard.HOLDINGS(new Request(`${ORIGIN}${socialThesisHoldingsPath(thesisIds)}`, { headers: reader ? { authorization: bearer(did(reader)) } : {} }), testClient());
+        assert.equal(response.headers.get("cache-control"), "private, no-store", await response.clone().text());
+        return thesisHoldingsSchema.parse(await response.json()).holdings;
       },
       following: async (callsign, coin) => {
         const response = await standard.FOLLOWING(new Request(`${ORIGIN}${socialThesesFollowingPath({ coin })}`, { headers: { authorization: bearer(did(callsign)) } }), testClient());
@@ -588,6 +598,10 @@ test("the list pages by keyset, one row per author, and leaves out closed accoun
     assert.equal(authors.length, 22);
   }));
 
+const BOUGHT_AT = NOW - 500_000;
+/** The checkpoint blast-infra's profits are of. */
+const PROFITS_OF = 85_000;
+
 /** The coin's price now. */
 const priceAt = async (admin: Pool, usd: string) => {
   await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type = $1", [COIN]);
@@ -595,7 +609,7 @@ const priceAt = async (admin: Pool, usd: string) => {
 };
 
 test("a card keeps the price at the post, and says sold, moved or neither only from what the shared wallets show", { skip }, () =>
-  withFixture(async ({ admin, post, feed, hold, profitsAsked }) => {
+  withFixture(async ({ admin, post, feed, holdings, hold, remove, profitsAsked }) => {
     await priceAt(admin, "0.5");
     const card = async (callsign: string) => {
       const response = await post(callsign, { coin_type: COIN, text: `From ${callsign}`, card: true });
@@ -604,16 +618,40 @@ test("a card keeps the price at the post, and says sold, moved or neither only f
     };
     await setPortfolio(admin, A.leo, false);
     for (const wallet of Object.values(W)) await hold(wallet, "1000");
+    const swap = (wallet: string, at: number, kind: "trade_buy" | "trade_sell" = "trade_buy") => ({ ...trade(wallet, COIN, at, kind), digest: `${kind}${at}${wallet.slice(-4)}`.replace("_", "").padEnd(44, "1"), tx_slot: Number(`0x${wallet.slice(-2)}`) });
+    await seedChainRead(admin, { activity: [W.maya, W.nova, W.kai].map((wallet) => swap(wallet, BOUGHT_AT)) });
     const posted = [await card("maya"), await card("nova"), await card("kai"), await card("leo")];
     assert.deepEqual(posted.map((thesis) => [thesis.author.callsign, thesis.posted.price_usd, thesis.position]), [
       ["maya", "0.5", { state: "holds" }], ["nova", "0.5", { state: "holds" }], ["kai", "0.5", { state: "holds" }], ["leo", "0.5", null]]);
 
-    // One coin's list says what each author has and made; a private one's wallet is not even asked about.
+    // What each author has and made comes for one reader at a time, one read a coin; a private one's wallet is not even asked about.
     const holding = { balance_atoms: "1000", profit_usd: "5.00", profit_bps: 5_000 };
-    assert.deepEqual(Object.fromEntries((await feed({ coin: COIN })).theses.map((thesis) => [thesis.author.callsign, thesis.holding])), { maya: holding, nova: holding, kai: holding, leo: null });
+    const held = async (reader?: string) => {
+      const found = await holdings(posted.map((thesis) => thesis.thesis_id), reader);
+      return Object.fromEntries(posted.flatMap(({ author, thesis_id }) => found[thesis_id] ? [[author.callsign, found[thesis_id]]] : []));
+    };
+    assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
     assert.deepEqual(profitsAsked, [[W.maya, W.nova, W.kai].sort()]);
-    assert.ok((await feed({})).theses.every((thesis) => thesis.holding === undefined), "a list over every coin asks for none");
-    assert.equal(profitsAsked.length, 1);
+    // Since those profits were worked out Nova bought and sold as much again, and Kai sent it all away and got it back:
+    // the balances are the same and what they cost is not. Nova's two trades have one time, as those of near checkpoints can. What Maya got before is in Maya's profit.
+    const balanceMoved = (wallet: string, checkpoint: number, change: number) => admin.query("INSERT INTO blast_infra_fixture.wallet_coin_changes (owner, coin_type, checkpoint, tx_slot, change) VALUES ($1, $2, $3, 0, $4)", [wallet, COIN, checkpoint, change]);
+    await balanceMoved(W.maya, PROFITS_OF, 1_000);
+    assert.deepEqual(await held(), { maya: holding, nova: holding, kai: holding });
+    await seedChainRead(admin, { activity: [swap(W.nova, BOUGHT_AT + 1), { ...swap(W.nova, BOUGHT_AT + 1, "trade_sell"), checkpoint: PROFITS_OF + 1 }] });
+    await balanceMoved(W.kai, PROFITS_OF + 1, -1_000);
+    await balanceMoved(W.kai, PROFITS_OF + 2, 1_000);
+    const unsaid = { balance_atoms: "1000", profit_usd: null, profit_bps: null };
+    assert.deepEqual(await held(), { maya: holding, nova: unsaid, kai: unsaid });
+    assert.ok(![...(await feed({ coin: COIN })).theses, ...posted].some((thesis) => "holding" in thesis), "no list has them");
+    // Somebody an author has blocked, and an author who goes private, from the next answer on.
+    await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [A.maya, A.kai]);
+    assert.deepEqual([Object.keys(await held("kai")), Object.keys(await held("nova")), Object.keys(await held())], [["nova", "kai"], ["maya", "nova", "kai"], ["maya", "nova", "kai"]]);
+    await setPortfolio(admin, A.nova, false);
+    assert.deepEqual(Object.keys(await held()), ["maya", "kai"]);
+    await setPortfolio(admin, A.nova, true);
+    await remove("kai", posted[2]!.thesis_id);
+    assert.deepEqual(Object.keys(await held()), ["maya", "nova"], "a thesis that was taken down has none");
+    await admin.query("UPDATE social_coin_theses SET state = 'active', removed_at = NULL, removed_by = NULL WHERE thesis_id = $1", [posted[2]!.thesis_id]);
 
     await priceAt(admin, "2");
     for (const wallet of Object.values(W)) await hold(wallet, "0");

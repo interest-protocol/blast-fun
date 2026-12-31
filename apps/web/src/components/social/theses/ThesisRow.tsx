@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { thesisEntryId, type ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
+import { thesisEntryId } from "@blast/core/web/contracts/coin-theses.ts";
 import { PostedThesis } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
 import { ThesisActions } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import type { ThesisOpen } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
@@ -12,14 +12,14 @@ import { useHidesOwn } from "../app-home/use-own-wallets.ts";
 import { RocketButton } from "../post/RocketButton.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { thesisAuthor } from "./thesis-author.tsx";
-import { postedThesisView, thesisCoinHref, type CoinFigures } from "./thesis-view.ts";
+import { postedThesisView, thesisCoinHref, type CoinFigures, type HeldThesis } from "./thesis-view.ts";
 import { useThesisActions } from "./use-theses.ts";
 
 const NO_FIGURES: CoinFigures = { priceUsd: null, marketCapUsd: null };
 
 /** One person's thesis with its live result, its likes, Share, and Delete for its author or Report for anybody else. */
 export function ThesisRow({ card, figures, nowMs, coin, dev, press, buy }: Readonly<{
-  card: ThesisCard;
+  card: HeldThesis;
   /** The coin's live price and market cap. Until the first ones the card shows those it was read with, and never again after. */
   figures: CoinFigures | undefined;
   nowMs: number;
