@@ -414,8 +414,9 @@ export function createPresaleSponsorExecuteRoute(
     const now = clock();
     if (now.getTime() >= row.expiresAt.getTime())
       return expired(context, work, row, now);
-    // The reservation's exact sender must sign its exact bytes. A node that
-    // cannot check a zkLogin proof is not a wrong signature: it is not counted.
+    // A key allowed to sign for the reservation's exact sender must sign its
+    // exact bytes. A node that cannot answer is not a wrong signature: it is
+    // not counted.
     const valid = await dependencies
       .verifySignature(row.txBytes, userSignature, row.sender)
       .catch((error: unknown) => {
