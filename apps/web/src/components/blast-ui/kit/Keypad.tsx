@@ -63,14 +63,20 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
     answered.current = true;
     onPress();
   }
+  /** Off the key with the press still on: a mouse lets go elsewhere, where no key hears it. */
+  function leave(pointerId: number) {
+    if (press.current?.id !== pointerId) return;
+    end();
+    answered.current = true;
+  }
   function onPointerDown({ pointerId, isPrimary, button, clientX, clientY }: PointerEvent) {
     if (disabled || button !== 0) return;
     clearTimeout(hold.current);
     answered.current = !ready();
     if (answered.current) return;
     const before = downRef.current;
-    if (before && (isPrimary || before.id === pointerId)) before.drop();
-    else before?.type();
+    const settle = isPrimary || before?.id === pointerId ? before?.drop : before?.type;
+    settle?.();
     press.current = { id: pointerId, x: clientX, y: clientY };
     downRef.current = { id: pointerId, type: finish, drop: end };
     if (onHold) hold.current = setTimeout(() => {
@@ -83,12 +89,6 @@ function Key({ label, disabled, downRef, ready, onPress, onHold, children }: Rea
   function onPointerMove({ pointerId, clientX, clientY }: PointerEvent) {
     const began = press.current;
     if (began && Math.hypot(clientX - began.x, clientY - began.y) >= SLIP_PX) leave(pointerId);
-  }
-  /** Off the key with the press still on: a mouse lets go elsewhere, where no key hears it. */
-  function leave(pointerId: number) {
-    if (press.current?.id !== pointerId) return;
-    end();
-    answered.current = true;
   }
   function onPointerUp({ pointerId }: PointerEvent) {
     if (press.current?.id === pointerId) finish();
