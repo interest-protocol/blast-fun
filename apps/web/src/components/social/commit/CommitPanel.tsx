@@ -30,7 +30,7 @@ import { WHY_TEXT_MESSAGES } from "../post/why-client";
 import { presaleViewerQuery } from "../queries";
 import { useSignInDraft } from "../sign-in-draft";
 import { useSocialViewer } from "../SignInGate";
-import { parseAtoms, plainText, sellPresetAtoms, typedPreset, typedProblem } from "../trade/trade-ticket.ts";
+import { parseAtoms, plainText, sellPresetAtoms, typedPreset, typedProblem, type TradeBlock } from "../trade/trade-ticket.ts";
 import { isOffered } from "../trades/trade-quote-view";
 import { commitButton, type CommitButton } from "./commit-button.ts";
 import type { CommitPhase } from "./commit-flow";
@@ -250,7 +250,7 @@ function useCommitPayment({ direct, swapCoin, quoteCoin, routed, active, busy, w
   const insufficient = exceedsSpendable(inputAtoms, spendableAtoms(payBase, balance, walletFee));
   const refusal = commitRefusal(input) ?? (!routed && insufficient ? "insufficient" : null);
   const problem = typedProblem(direct.typed, payCoin.decimals);
-  return { balance, payCoin, allocationUsed, payment, input, amounts: commitAmounts(input), insufficient, refusal, problem, wrong: problem !== null || insufficient || WRONG_AMOUNT.has(refusal) };
+  return { balance, payCoin, allocationUsed, payment, input, amounts: commitAmounts(input), insufficient, refusal, problem, wrong: isWrong(problem, insufficient, refusal) };
 }
 
 const noToken = async () => null;
@@ -272,6 +272,7 @@ const NO_COINS: readonly WalletCoinView[] = [];
 const SHUT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["closed", "full", "allowlist"]);
 /** What the trader typed cannot go: the field turns red with the button. */
 const WRONG_AMOUNT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["min", "cap", "insufficient"]);
+const isWrong = (problem: TradeBlock | null, short: boolean, refusal: CommitRefusal) => problem !== null || short || WRONG_AMOUNT.has(refusal);
 
 /** A press while the last one still runs does nothing. */
 function useOneAtATime(run: () => Promise<void>): () => void {

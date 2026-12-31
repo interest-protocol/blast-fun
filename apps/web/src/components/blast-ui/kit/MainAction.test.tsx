@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 
-type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
+type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
 
 /** Pointer 1 is the mouse; every other one is a finger, the first on the screen and so primary, as the mouse always is. */
 const pointer = (pointerId: number, at: number) => ({ at, pointerId, pointerType: pointerId === 1 ? "mouse" : "touch" });
