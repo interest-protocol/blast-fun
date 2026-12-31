@@ -7,7 +7,7 @@ import { CoinFlow, CoinFlowSkeleton } from "./CoinFlow.tsx";
 import type { CoinFlowModel, FlowDollars, FlowReading } from "./flow-windows.ts";
 
 const UNKNOWN: FlowReading = { move: null, trades: null };
-const DOLLARS: FlowDollars = { bought: 100, sold: 300, boughtText: "$100", soldText: "$300", netText: "Net −$200", buyers: 4, sellers: 1, ownRates: false };
+const DOLLARS: FlowDollars = { bought: 100, sold: 300, boughtText: "$100", soldText: "$300", netText: "Net −$200", buyers: 4, sellers: 1, pricedIn: "SUI" };
 const paint = (day: FlowReading, rest: FlowReading = UNKNOWN) => {
   const model: CoinFlowModel = { "5m": rest, "1h": rest, "6h": rest, "24h": day };
   const block = JSDOM.fragment(renderToStaticMarkup(<CoinFlow model={model} />)).querySelector("[data-coin-flow]")!;
@@ -46,11 +46,11 @@ test("one sell without a price: $100 against $1 never reads 99% buying", () => {
 test("an answer says its time in the line and in words, and beside dollars at one rate that they are", () => {
   for (const dollars of [DOLLARS, undefined]) {
     const { sides, said } = paint({ move: 0, trades: { buys: 3, sells: 1 }, dollars, asOf: "12:04" });
-    assert.equal(sides.textContent, dollars ? "Buys 3$100Net −$200as of 12:04, at that rateSells 1$300" : "Buys 3By tradesas of 12:04Sells 1");
-    assert.equal(said!.split(":").slice(0, 2).join(":"), `Last 24 hours, as of 12:04${dollars ? ", at that rate" : ""}`);
+    assert.equal(sides.textContent, dollars ? "Buys 3$100Net −$200at the 12:04 SUI priceSells 1$300" : "Buys 3By tradesas of 12:04Sells 1");
+    assert.ok(said!.startsWith(`Last 24 hours, as of 12:04${dollars ? ", in dollars at the 12:04 SUI price" : ""}: 3 buys`), said!);
   }
-  const own = paint({ move: 0, trades: { buys: 3, sells: 1 }, dollars: { ...DOLLARS, ownRates: true }, asOf: "12:04" });
-  assert.equal(own.sides.textContent, "Buys 3$100Net −$200as of 12:04Sells 1$300", "each trade at its own rate needs no word");
+  const own = paint({ move: 0, trades: { buys: 3, sells: 1 }, dollars: { ...DOLLARS, pricedIn: null }, asOf: "12:04" });
+  assert.equal(own.sides.textContent, "Buys 3$100Net −$200as of 12:04Sells 1$300", "each trade at its own time's price needs no word");
   const outlived = paint({ ...UNKNOWN, asOf: "30 Dec" });
   assert.equal(outlived.sides.textContent, "Buys —as of 30 DecSells —");
   assert.equal(outlived.said, "Buys and sells not known, as of 30 Dec");

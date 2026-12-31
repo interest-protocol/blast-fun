@@ -31,23 +31,23 @@ function netText(bought: number, sold: number): string {
 }
 
 /** Both sides' dollars. Null unless every side that traded has a price: a side recorded with $0 has none. */
-function dollarsOf({ buys, sells, boughtUsd, soldUsd, buyers, sellers, ownRates }: LiveCoinStats["windows"][FlowWindow], onCurve: boolean): FlowDollars | null {
+function dollarsOf({ buys, sells, boughtUsd, soldUsd, buyers, sellers, ownRates }: LiveCoinStats["windows"][FlowWindow], onCurve: boolean, quote: string): FlowDollars | null {
   if (boughtUsd === null || soldUsd === null) return null;
   const [bought, sold] = [Number(boughtUsd), Number(soldUsd)];
   if ((buys! > 0) !== (bought > 0) || (sells! > 0) !== (sold > 0)) return null;
   return {
     bought, sold, boughtText: readableUsd(numberDecimal(bought)), soldText: readableUsd(numberDecimal(sold)), netText: netText(bought, sold),
     // They are the curve's own wallets, so after graduation they are not the coin's.
-    buyers: onCurve ? buyers : null, sellers: onCurve ? sellers : null, ownRates,
+    buyers: onCurve ? buyers : null, sellers: onCurve ? sellers : null, pricedIn: ownRates ? null : quote,
   };
 }
 
 /** One window of the coin's stream message: dashes when the message does not have it, or has outlived it. */
-function streamedWindow(window: FlowWindow, { windows, asOfMs, lifecycle }: LiveCoinStats, now: number): FlowReading {
+function streamedWindow(window: FlowWindow, { windows, asOfMs, lifecycle }: LiveCoinStats, now: number, quote: string): FlowReading {
   const sent = windows[window];
   const asOf = countedAt(asOfMs, now);
   if (sent.buys === null || sent.sells === null || now - asOfMs > WINDOW_MS[window]) return { ...NOT_KNOWN, asOf };
-  return { move: sent.changeBps, trades: { buys: sent.buys, sells: sent.sells }, dollars: dollarsOf(sent, lifecycle === "live"), unpriced: sent.unpriced, asOf };
+  return { move: sent.changeBps, trades: { buys: sent.buys, sells: sent.sells }, dollars: dollarsOf(sent, lifecycle === "live", quote), unpriced: sent.unpriced, asOf };
 }
 
 /** The DEXes' own count of a listed coin's day: no dollars and no move. */
@@ -59,6 +59,8 @@ function countedDay(day: HomeCoin["dex_swaps"], now: number): FlowReading {
 type Known = Readonly<{
   /** The stream's newest message. */
   stats: LiveCoinStats | null;
+  /** The symbol of the coin it is priced in. */
+  quote: string;
   /**
    * `launch`: the server counts its four windows. `listed`: until its message has windows, the DEXes' day stands alone.
    * Both keep their place whatever is known. `other`: nothing is drawn before its message has windows.
@@ -70,9 +72,9 @@ type Known = Readonly<{
 }>;
 
 /** The windows to draw. None for a coin that nobody counts. */
-export function flowOf({ stats, kind, day, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
+export function flowOf({ stats, quote, kind, day, waiting = false, now }: Known & Readonly<{ now: number | null }>): CoinFlowModel {
   if (stats && now !== null && FLOW_WINDOWS.some((window) => stats.windows[window].buys !== null)) {
-    const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, stats, now)]));
+    const windows = Object.fromEntries(FLOW_WINDOWS.map((window) => [window, streamedWindow(window, stats, now, quote)]));
     // A day the message lacks, or has outlived, is the DEXes' own where they count one, with its own time.
     return day?.sides && !windows["24h"]!.trades ? { ...windows, "24h": { move: null, ...countedDay(day, now) } } : windows;
   }

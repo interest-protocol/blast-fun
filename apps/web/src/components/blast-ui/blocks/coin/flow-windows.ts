@@ -9,8 +9,8 @@ export type FlowDollars = Readonly<{
   netText: string;
   /** The wallets behind them; null where nobody counted them. */
   buyers: number | null; sellers: number | null;
-  /** Each trade at the rate of its own time, and not all of them at the rate of the count's (`asOf`). */
-  ownRates: boolean;
+  /** The coin whose one price, at the time of the count (`asOf`), turns every trade into dollars: "SUI". Null where each trade has the price of its own time. */
+  pricedIn: string | null;
 }>;
 /** One window. A reading is undefined on its way and null without an answer. */
 export type FlowReading = Readonly<{

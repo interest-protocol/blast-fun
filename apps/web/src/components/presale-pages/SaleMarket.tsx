@@ -348,8 +348,8 @@ function PoolOverview({ claim, facts, inHeader, timing, tradeId }: Readonly<{
 }
 
 /** The pool's moves and trades by window, once the server sends them for a coin that graduated from a sale. Others can open pools for it that Blast does not follow. */
-function SaleFlow({ stats }: Readonly<{ stats: LiveCoinStats | null }>) {
-  return <CoinFlow tracked model={useCoinFlow({ stats, kind: "other" })} />;
+function SaleFlow({ stats, quote }: Readonly<{ stats: LiveCoinStats | null; quote: string }>) {
+  return <CoinFlow tracked model={useCoinFlow({ stats, quote, kind: "other" })} />;
 }
 
 /** No pool to read: every move is known to be missing, so nothing in the block waits. */
@@ -445,7 +445,7 @@ export function SaleMarketView({
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: activity?.(holders), facts: poolFacts,
-    flow: <SaleFlow stats={latest} />, recordedHigh: coin?.recorded_high, tradeId });
+    flow: <SaleFlow stats={latest} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market) }) : note}

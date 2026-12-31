@@ -25,7 +25,7 @@ function message(sent: Sent | Partial<Record<FlowWindow, Sent>>, top: Record<str
     provenance: {}, lifecycle: "live", quote_decimals: "9", quote_usd: { price: "200000000", expo: -8, publish_time: NOW / 1_000, age_ms: 0 }, windows, ...top,
   }));
 }
-const flow = (over: Partial<Parameters<typeof flowOf>[0]>) => flowOf({ stats: null, kind: "launch", now: NOW, ...over });
+const flow = (over: Partial<Parameters<typeof flowOf>[0]>) => flowOf({ stats: null, quote: "SUI", kind: "launch", now: NOW, ...over });
 const DAY = { scope: "cetus_bluefin", count: 1_183, sides: { buys: 456, sells: 727 }, to_ms: NOW - 3 * MINUTE, market_checkpoint: 90 } as const;
 const COUNTED = { trades: { buys: 456, sells: 727 }, asOf: clock(DAY.to_ms) };
 const NOT_KNOWN = { move: null, trades: null };
@@ -38,7 +38,7 @@ test("a launch shows its message's own windows, whole", () => {
   assert.deepEqual(Object.keys(all), [...FLOW_WINDOWS]);
   assert.deepEqual(all["5m"], {
     move: 120, trades: { buys: 5, sells: 2 }, unpriced: 0,
-    dollars: { bought: 50, sold: 8, boughtText: "$50", soldText: "$8", netText: "Net +$42", buyers: 4, sellers: 1, ownRates: false }, asOf: clock(NOW),
+    dollars: { bought: 50, sold: 8, boughtText: "$50", soldText: "$8", netText: "Net +$42", buyers: 4, sellers: 1, pricedIn: "SUI" }, asOf: clock(NOW),
   });
   const graduated = flow({ stats: message(LAUNCH, { lifecycle: "migrated" }) })["24h"]!.dollars!;
   assert.deepEqual([graduated.bought, graduated.buyers, graduated.sellers], [50, null, null], "its wallets are the curve's alone");
@@ -70,7 +70,7 @@ test("the server's windows for a listed coin or a graduated presale appear by th
     assert.deepEqual(Object.keys(all), [...FLOW_WINDOWS]);
     assert.deepEqual(all["24h"], {
       move: -35, trades: { buys: 9, sells: 2 }, unpriced: 0,
-      dollars: { bought: 100, sold: 1, boughtText: "$100", soldText: "$1", netText: "Net +$99", buyers: null, sellers: null, ownRates: true }, asOf: clock(NOW),
+      dollars: { bought: 100, sold: 1, boughtText: "$100", soldText: "$1", netText: "Net +$99", buyers: null, sellers: null, pricedIn: null }, asOf: clock(NOW),
     });
     assert.deepEqual(all["6h"], LACKS, "our record of its pools does not reach back that far");
   }

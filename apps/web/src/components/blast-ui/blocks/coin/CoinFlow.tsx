@@ -49,22 +49,22 @@ function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): r
     over,
     weighedDollars(reading) ? "The bar compares dollars bought with dollars sold."
       : `${unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade has" : "trades have"} no price` : "The dollars on each side are not known"}, so the bar compares the number of trades.`,
-    ...dollars ? dollarFacts(dollars, Boolean(unpriced)) : [],
+    ...dollars ? dollarFacts(dollars, Boolean(unpriced), asOf) : [],
   ];
 }
 
 const wallets = (count: number, did: string) => `${qty(count)} ${count === 1 ? "wallet" : "wallets"} ${did}`;
 
-/** Beside dollars that are all at one rate, the line says so with its time. */
+/** When it was counted. Dollars all at one price say which, with that time. */
 function counted({ asOf }: FlowReading, dollars: FlowDollars | null | undefined) {
-  return asOf && `as of ${asOf}${dollars && !dollars.ownRates ? ", at that rate" : ""}`;
+  return asOf && (dollars?.pricedIn ? `at the ${asOf} ${dollars.pricedIn} price` : `as of ${asOf}`);
 }
 
-/** What stands behind the dollars: their net or, when some trades have none, what the others come to; the rate, and the wallets on each side. */
-function dollarFacts({ netText, boughtText, soldText, buyers, sellers, ownRates }: FlowDollars, some: boolean): readonly string[] {
+/** What stands behind the dollars: their net or, when some trades have none, what the others come to; the price they use, and the wallets on each side. */
+function dollarFacts({ netText, boughtText, soldText, buyers, sellers, pricedIn }: FlowDollars, some: boolean, asOf = ""): readonly string[] {
   return [
     some ? `The other trades: ${boughtText} bought, ${soldText} sold` : netText,
-    ownRates ? "" : "Dollars use the rate at that time for every trade, not each trade\u2019s own.",
+    pricedIn ? `Every trade is in dollars at the ${asOf} ${pricedIn} price, not at the price when it was made.` : "",
     [buyers !== null && wallets(buyers, "bought"), sellers !== null && wallets(sellers, "sold")].filter(Boolean).join(", "),
   ].filter(Boolean);
 }
@@ -83,7 +83,7 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 function spoken(window: FlowWindow, reading: FlowReading): string {
   const { trades } = reading;
   const dollars = weighedDollars(reading);
-  const time = counted(reading, dollars);
+  const time = reading.asOf && `as of ${reading.asOf}${dollars?.pricedIn ? `, in dollars ${counted(reading, dollars)}` : ""}`;
   if (!trades) return trades === undefined ? "Reading buys and sells" : `Buys and sells not known${time ? `, ${time}` : ""}`;
   const sides = [`${qty(trades.buys)} buys`, dollars?.boughtText, `${qty(trades.sells)} sells`, dollars?.soldText, dollars ? dollars.netText : buyShare(reading) !== null && "by trades"];
   return `Last ${WINDOW_WORDS[window]}${time ? `, ${time}` : ""}: ${sides.filter(Boolean).join(", ")}`;
