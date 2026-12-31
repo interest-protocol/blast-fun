@@ -13,7 +13,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import type { ReactElement } from "react";
 import type { ToastT } from "sonner";
 
-import { answers, DIGEST, early, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, DIGEST, early, presses, signals } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
@@ -234,6 +234,17 @@ test("a withdrawal that was never sent is let go, so the next press is a new one
   const [first, second] = [await press(), await press()];
   assert.equal(second.knownDigest, null);
   assert.notEqual(second.requestId, first.requestId);
+  await close();
+});
+
+test("a withdrawal ends with its page, and not when another wallet hides it to ask", async (t) => {
+  answers.push(() => new Promise(() => undefined));
+  const { close, press } = await withdrawal(t);
+  await press();
+  document.dispatchEvent(testEvent("visibilitychange"));
+  assert.equal(signals.at(-1)!.aborted, false);
+  window.dispatchEvent(testEvent("pagehide"));
+  assert.equal(signals.at(-1)!.aborted, true);
   await close();
 });
 

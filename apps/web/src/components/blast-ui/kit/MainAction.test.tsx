@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 
-type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
+type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture" | "keydown" | "keyup" | "click" | "contextmenu", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
 
 /** Pointer 1 is the mouse; every other one is a finger, the first on the screen and so primary, as the mouse always is. */
 const pointer = (pointerId: number, at: number) => ({ at, pointerId, pointerType: pointerId === 1 ? "mouse" : "touch" });
@@ -320,11 +320,28 @@ test("sliding off the button and lifting is a way out, on every way the button o
     };
     await go("lifted where it pressed", [625], 0, ["trade"]);
     await go("a slide along the button", [620, 340], 0, ["trade"]);
-    await go("a finger's middle just past the edge", [653], 0, ["trade"]);
+    await go("on the very edge", [648], 0, ["trade"]);
+    await go("the button drifting under a finger that stays on it", [602], 5, []);
+    await go("the same, the finger still on the button", [606], 5, ["trade"]);
+    await go("a finger's middle just past the edge", [649]);
     await go("up onto the keys", [500]);
     await go("out to the side", [620, 390]);
     await go("pulling the sheet down, the button under the finger", [720], 100);
     await go("the button gone from under a still finger", [620], 100);
+  }
+});
+
+test("a menu that opens under a press takes it over, also when the browser clicks after it", async (t) => {
+  const view = await mount(t);
+  for (const asPressed of [true, false]) {
+    await view.draw({ asPressed });
+    await view.send(down(), ["contextmenu"], ...up());
+    assert.deepEqual(view.ran, []);
+    await view.settle(1_000);
+    view.pause();
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["trade"], "the next press counts");
+    view.pause();
   }
 });
 

@@ -224,3 +224,12 @@ test("the account switch says what is wrong with this wallet: short of the coin,
   assert.equal(withdrawSwitchReason(USDC, USDC.atoms + 1n), "Not enough USDC");
   assert.equal(withdrawSwitchReason(USDC, USDC.atoms), "That’s this wallet");
 });
+
+// Astra, 2026-12-31: a coin whose decimals are missing showed its base units as an amount, and could be sent by them.
+test("a coin whose details are missing cannot be withdrawn, whatever is typed", () => {
+  const coin = { ...KSTL, metadataAvailable: false };
+  for (const amountText of ["", "1"]) for (const to of ["", A3]) {
+    const { ready, label } = withdrawCheck({ coin, amountText, to, touched: true, fee: "sponsored", own: FIXTURE_WALLET_ADDRESS, suiAtoms: SUI.atoms });
+    assert.deepEqual([ready, label], [false, "KSTL’s details are missing, so it can’t be sent"]);
+  }
+});

@@ -178,7 +178,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const sell = async () => {
     if (!kit || running) return;
     setChoices((now) => ({ ...now, stopped: null, chose: true }));
-    const result = await runSellAll({ sellAll: (input) => sellAllCoins(kit, input), queue, source, payout, picks, sameViewer: captureViewer() });
+    const result = await runSellAll({ sellAll: (input) => sellAllCoins(kit, input), queue, source, payout, picks, sameViewer: captureViewer(), isOpen: () => onScreen.current });
     if (!result) return;
     const { kept, stopped } = result;
     if (kept.size === 0 && stopped === null) {

@@ -12,7 +12,7 @@ import {
 } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
-import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, isUnsent, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
@@ -188,6 +188,9 @@ export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
  * submitted) is sent again, twice at most, with the same signature: the
  * server submits one reservation at most once, so a repeat either submits it
  * now or answers what the first call did. Any other answer is final here.
+ *
+ * `api.leave` ends it while nothing has gone out: `refused`. After the first call it only ends the repeats, and what
+ * that call did stays `unknown`.
  */
 function isBusy(answer: ApiResult<unknown>): boolean {
   return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
@@ -195,10 +198,12 @@ function isBusy(answer: ApiResult<unknown>): boolean {
 
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let answer = await executeSponsored(api, reservationId, signature);
+  if (answer.status === "refused" && isUnsent(answer)) return { status: "refused", refusal: answer };
+  const over = () => api.signal?.aborted || api.leave?.aborted;
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
-    if (!isBusy(answer) || api.signal?.aborted) break;
+    if (!isBusy(answer) || over()) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
-    if (api.signal?.aborted) break;
+    if (over()) break;
     answer = await executeSponsored(api, reservationId, signature);
   }
   if (answer.status === "ok") {

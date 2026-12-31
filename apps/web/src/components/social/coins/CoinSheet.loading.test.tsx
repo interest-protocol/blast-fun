@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 
-import { installTestDom, isOff, pasteText, pressDuring, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pasteText, pressDuring, recordAnimations, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
 import { ACCESS_TOKEN, WALLET_FACTS, installWalletReads, walletReads } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
 
@@ -130,6 +130,38 @@ test("a press on Withdraw sends nothing when the amount or address changed befor
   assert.equal(press.aborted, false);
   await render(false);
   assert.equal(press.aborted, true, "a closed sheet sends nothing more");
+});
+
+// Astra, 2026-12-31: Back slides the form away first, and a withdrawal could still leave from it meanwhile.
+test("Back ends the press as it starts, before the form has slid away", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const motion = recordAnimations();
+  let press: AbortSignal | undefined;
+  const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (_ask, signal) => { press = signal; return false; };
+  await act(async () => root.render(<CoinSheet first={{ kind: "pick", mode: "withdraw" }} listHoldings={async () => ({ coins: FIXTURE_COINS, total: FIXTURE_COINS.length, page: 1 })} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={trading} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />));
+  const button = (name: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((each) => name.test(each.getAttribute("aria-label") ?? each.textContent));
+  await waitFor(() => button(/^USDC/), "the coin");
+  await act(async () => button(/^USDC/)!.click());
+  await act(async () => motion.finishAll());
+  await act(async () => {
+    for (const [selector, value] of [['input[inputmode="decimal"]', "1"], ['input[aria-describedby$="-msg"]', `0x${"a3".repeat(32)}`]] as const) {
+      const input = document.querySelector<HTMLInputElement>(selector)!;
+      setInputValue(input, value);
+      input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+  });
+  await act(async () => button(/^Withdraw 1/)!.click());
+  assert.equal(press?.aborted, false);
+  await act(async () => button(/^Back/)!.click());
+  assert.ok(button(/^Withdraw 1/), "the form is still drawn");
+  assert.equal(press?.aborted, true);
 });
 
 // Astra, 2026-12-31: 5 typed beside USDC, which stood in while the wallet was read, became 5 of the coin that was asked for.

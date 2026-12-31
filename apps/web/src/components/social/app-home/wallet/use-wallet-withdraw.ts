@@ -11,6 +11,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
+import { useCaptureViewerScope } from "../../SignInGate.tsx";
 import { useFormPress } from "../../coins/use-form-press.ts";
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
@@ -126,7 +127,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
-  const pressOf = useFormPress(active);
+  const pressOf = useFormPress(active, own);
+  const captureViewer = useCaptureViewerScope();
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
   const held = useRef(false);
@@ -234,15 +236,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const fire = async (ready: Ready, check?: WithdrawWaiting) => {
     held.current = true;
     setSending(ready);
+    const sameViewer = captureViewer();
     // A check that broke off knows no more than before it.
     const result = await send(ready.coin, ready.atoms, ready.recipient, pressOf(), check?.attempt).catch(() => check ?? UNKNOWN);
     held.current = false;
-    const here = mounted.current && shown.current.own === ready.own;
+    // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
+    const mine = sameViewer();
+    const here = mine && mounted.current && shown.current.own === ready.own;
     const seen = here && shown.current.active;
-    onResult(result, ready.amountText, seen);
+    if (mine) onResult(result, ready.amountText, seen);
     if (!mounted.current) return;
     setSending(null);
-    const waits = result.status === "pending" && result.attempt !== undefined;
+    const waits = mine && result.status === "pending" && result.attempt !== undefined;
     setSent(waits ? { ready, result } : null);
     // Another wallet's form hears of it by the toast alone.
     if (here && !waits) settle(result, ready, seen);

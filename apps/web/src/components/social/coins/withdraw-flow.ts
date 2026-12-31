@@ -55,7 +55,7 @@ export type WithdrawRequest = Readonly<{
 
 export type WithdrawDependencies = Readonly<{
   api: SocialApiOptions;
-  /** Ends when the trader leaves the form. Nothing goes out after that; a withdrawal already on its way is followed to its end. */
+  /** Ends when the trader leaves the form, its page or its wallet. Nothing goes out after that; a withdrawal already on its way is followed to its end. */
   press?: AbortSignal;
   /** Mainnet, to resolve the wallet's coins while building. */
   client: ClientWithCoreApi;
@@ -243,7 +243,7 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
     return refusedWithdrawal(sponsorship);
   }
 
-  const signed = await signSponsored({ api: deps.api, sponsorship: sponsorship.body, kind, signer, signal: press });
+  const signed = await signSponsored({ api: { ...deps.api, leave: press }, sponsorship: sponsorship.body, kind, signer, signal: press });
   if (signed.status === "unsigned") {
     return signed.reason === "mismatch" && signed.error === undefined
       ? notSent(diagnosticMessage("Blast returned a different transaction. Nothing was signed.", { code: "invalid_response" }))

@@ -32,6 +32,7 @@ import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWa
 import { coinDraftKey, exactCoinAmt, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { useSignInDraft } from "../sign-in-draft";
 import { accountSwitchSignal } from "../account-selection";
+import { pressOnPage } from "./use-form-press";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "./signers";
 import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
@@ -305,9 +306,13 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
 
   const sheetWallet = coinSheetWallet(viewer, read, unheldKey !== null && !selectedCoin.data, selectedCoin.isPending, selectedCoin.error);
 
+  const captureViewer = useCaptureViewerScope();
   const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, press: AbortSignal) => {
     if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return false;
     const signal = walletSession.current?.signal;
+    const sameViewer = captureViewer();
+    // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
+    const tell = (result: Awaited<ReturnType<typeof runWithdraw>>) => { if (sameViewer()) withdrawToast(toast, ask, result); };
     const wallet = read.wallet;
     const signer = blastWalletSigner(wallet, () => privy.current?.signer(wallet.address) ?? null, walletSessionSigner);
     if (!signer || signer.address !== wallet.address) {
@@ -328,7 +333,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return runWithdraw(
         {
           api: { ...api, signal: accountSwitchSignal },
-          press,
+          press: pressOnPage(press, wallet.signer),
           client: client.current,
           signer,
           knownDigest: current.digest,
@@ -344,12 +349,12 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     }
     if (result.status === "pending") {
       rememberDigest(result.digest);
-      withdrawToast(toast, ask, result);
+      tell(result);
       balances.changed();
       return "pending";
     }
     if (result.status === "failed") {
-      withdrawToast(toast, ask, result);
+      tell(result);
       if (result.digest || result.neverSent) {
         // It reached Sui, so the balances may have changed, or it never will: the next press is a new withdrawal.
         balances.changed();
@@ -361,7 +366,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     }
     releaseAttempt();
     if (!signal?.aborted) setOpen(false);
-    withdrawToast(toast, ask, result);
+    tell(result);
     balances.changed();
     void load(signal);
     return true;
@@ -415,7 +420,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     trade: runTradeAsk,
   };
 
-  const captureViewer = useCaptureViewerScope();
   const listHoldings = useCallback(async (page: number, search: string, mode: string, signal: AbortSignal) => {
     // A cancel from a sign-out or switch is not read again: the picker's signal aborts only after the viewer clear.
     const result = await rereadCancelled(() => queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode })), signal, captureViewer());

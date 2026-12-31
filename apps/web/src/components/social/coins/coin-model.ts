@@ -316,6 +316,10 @@ export function maxWithdrawAtoms(coin: WalletCoinView, fee: SocialTransferFee): 
   return coin.atoms;
 }
 
+/** Without its decimals nobody can say how much an amount of a coin is, so nothing of it is sent (trades say the same, `canTrade`). */
+export const amountsUnknown = (coin: Pick<WalletCoinView, "metadataAvailable">) => coin.metadataAvailable === false;
+export const unknownAmounts = ({ symbol }: Pick<WalletCoinView, "symbol">) => `${symbol}’s details are missing, so it can’t be sent`;
+
 /** A recipient as the transfer records it: trimmed and lowercase. */
 export function canonicalRecipient(value: string): string {
   return String(value).trim().toLowerCase();
@@ -381,7 +385,7 @@ export function withdrawCheck(input: Readonly<{
   const tooMuch = atoms !== null && atoms > maxWithdrawAtoms(coin, fee);
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;
   const minimum = coin.coinType === USDC_COIN_TYPE ? USDC_MIN_WITHDRAW_ATOMS : 1n;
-  const prompt = refusal?.reason ?? withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
+  const prompt = amountsUnknown(coin) ? unknownAmounts(coin) : refusal?.reason ?? withdrawPrompt(atoms, tooMuch, address, ok && !own, needsFee, minimum);
   return { ready: prompt === null, label: prompt ?? `Withdraw ${exactCoinAmt(coin, atoms ?? 0n)}`, message, bad, recipientValid: ok, value, atoms, amount, refused: refusal !== null };
 }
 

@@ -32,6 +32,7 @@ import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CheckIcon, PinIcon, SwapIcon, W
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
+  amountsUnknown,
   canonicalRecipient,
   coinAmt,
   coinCount,
@@ -210,7 +211,17 @@ function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | 
 }
 
 function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "open" | "trading" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
-  const { swap } = useSheet();
+  const sheet = useSheet();
+  // The old screen stays drawn while it slides out.
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && !props.open) setLeaving(false);
+  const swap = (change: () => void) => {
+    setLeaving(true);
+    sheet.swap(() => {
+      setLeaving(false);
+      change();
+    });
+  };
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
     const swapScreen: CoinScreen = { kind: "trade", key: trade.pair.in };
@@ -290,7 +301,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       props.onScreen?.(props.first);
     }
   };
-  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
+  return { screen, leaving, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
 }
 
 function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: boolean, pending: boolean) {
@@ -387,7 +398,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
   const hidden = useShellPrefs().amountsHidden;
   const { hasOther } = useAccountWallets();
-  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
+  const { screen, leaving, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
   const extraCoins = props.extraCoins ?? [];
   const [purchaseDrafts, setPurchaseDrafts] = useState<Readonly<Record<string, CommitDraft>>>({});
   // A coin page's ticket chooses its own max slippage; the wallet sheet keeps the draft's.
@@ -545,6 +556,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
         {head(`Withdraw ${coin.symbol}`)}
         <WithdrawForm
           active={props.open}
+          leaving={leaving}
           address={wallet.address}
           coin={coin}
           fee={wallet.fee}
@@ -793,7 +805,7 @@ function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; 
 function WithdrawAvailable({ coin, known, pending }: Readonly<{ coin: WalletCoinView; known: boolean; pending: boolean }>) {
   const hidden = useShellPrefs().amountsHidden;
   if (!known) return pending ? <span>Available <SkeletonLine label="Checking balance" /></span> : null;
-  return <span>Available {hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</span>;
+  return <span>Available {amountsUnknown(coin) ? "—" : hidden ? HIDDEN_AMOUNT : coinAmt(coin, coin.amount)}</span>;
 }
 
 function coinAtBalance(coin: WalletCoinView, balance: WalletCoinBalance) {
@@ -945,6 +957,7 @@ const askTerms = (ask: WithdrawAsk | null, address: string | null, fee: SocialTr
 
 function WithdrawForm({
   active,
+  leaving,
   coin: selectedCoin,
   fee,
   address,
@@ -957,6 +970,8 @@ function WithdrawForm({
   draftSurface,
 }: Readonly<{
   active: boolean;
+  /** Another screen is on its way in. */
+  leaving: boolean;
   coin: WalletCoinView;
   fee: SocialTransferFee;
   address: string | null;
@@ -989,7 +1004,7 @@ function WithdrawForm({
   };
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const pressOf = useFormPress(active);
+  const pressOf = useFormPress(active && !leaving, address);
   const [failed, setFailed] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas });

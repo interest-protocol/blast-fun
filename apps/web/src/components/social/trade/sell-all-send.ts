@@ -40,6 +40,8 @@ export type SellAllInput = Readonly<{
   coins: readonly SaleCoin[];
   /** The wallet the list on screen belongs to. */
   walletAddress: string;
+  /** Its page is still open. Once it is closed, a wallet that asks opens no window for the coins that did not fit in the first sale. */
+  isOpen?: () => boolean;
   onStep?: (step: SellAllStep) => void;
 }>;
 
@@ -68,6 +70,7 @@ const HELD_UP_MS = 3 * 60_000;
 /** After this many transactions that failed on Sui the trader decides. Each names its coin, which then stays. */
 const FAILURES_MAX = 3;
 const NOT_STARTED = "The sale could not start. Check your connection and try again.";
+const CLOSED = "Sell all was closed, so your wallet did not open again. Nothing was sent.";
 const STILL_GOING = "Your last sale is still going through. Try again in a minute.";
 
 class SaleStopped extends Error {
@@ -145,7 +148,11 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const { payer } = transaction;
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet" };
-  const batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), "Sell all");
+  const asking = () => {
+    if (step.sale > 1 && step.asks && input.isOpen?.() === false) throw new BatchStopped(CLOSED, "cancelled");
+    input.onStep?.({ phase: "signing", ...now });
+  };
+  const batch = await signBatch(deps, signer, { ...build, transaction }, asking, "Sell all");
   const selling = new Map(trades.map(({ coin_type }) => [normalizeStructTag(coin_type), own(coin_type)]));
   const twice = await soldTwice(deps, signer.address, open, selling, batch.bytes);
   if (twice) throw stoppedBy(`Your last sale of ${twice.symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");

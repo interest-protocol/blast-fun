@@ -13,7 +13,7 @@ import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { USDC_MIN_WITHDRAW_ATOMS } from "@blast/core/lib/sui/coin-types.ts";
-import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
+import { amountsUnknown, maxWithdrawAtoms, unknownAmounts, type WalletCoinView } from "../../coins/coin-model.ts";
 import { parseAtoms, typedProblem, type TradeBlock } from "../../trade/trade-ticket.ts";
 import { TRANSACTION_DELAY_SECONDS } from "../../transaction-delay.ts";
 
@@ -266,14 +266,15 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   const amountText = `${groupDigits(exactText({ n: atoms, scale: coin.decimals }))} ${coin.symbol}`;
   const usdText = coin.price === null ? null : usd(amount * coin.price);
   const toBlock = recipientBlock(to, paths);
-  const block = withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
+  const unknown = amountsUnknown(coin);
+  const block = unknown ? { reason: unknownAmounts(coin), tone: "wrong" as const } : withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);
   const recipient = block === null ? to.recipient : null;
   const working = workingWords(input);
   const name = to.lookup === null ? "" : ` ${to.toText}`;
   const send = recipient === null ? NO_LINE : { text: `Send ${amountText}${usdText === null ? "" : ` (${usdText})`} to${name}`, address: recipient, err: false };
 
   return {
-    available: `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,
+    available: unknown ? "Available —" : `Available ${kfmt(Number(atomsText(max, coin.decimals)))}\u00a0${coin.symbol}`,
     usd: usdText === null ? "" : `≈ ${usdText}`,
     amountBad: problem !== null || over || (tooSmall && toBlock === null),
     toBad: toBlock !== null && !over && problem === null,

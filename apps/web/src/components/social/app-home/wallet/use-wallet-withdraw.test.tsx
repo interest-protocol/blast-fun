@@ -21,6 +21,7 @@ const { act } = await import("react");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { createRoot } = await import("react-dom/client");
 const { useWalletWithdraw } = await import("./use-wallet-withdraw.ts");
+const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { WalletWithdraw } = await import("#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx");
 
 async function ready(t: TestContext, initial: WithdrawalPreference = { status: "ready" }) {
@@ -40,7 +41,17 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
     view = useWalletWithdraw({ preference, own, coins, active, fee, send, onResult: told, onDone: () => undefined });
     return <WalletWithdraw view={view} />;
   }
-  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins: WalletWithdrawInput["coins"] = sui, fee: WalletWithdrawInput["fee"] = "sponsored", active = true) => act(async () => root.render(<Form active={active} coins={coins} fee={fee} own={own} preference={preference} />));
+  let identity = "did:privy:alice";
+  let drawn: Parameters<typeof render>;
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins: WalletWithdrawInput["coins"] = sui, fee: WalletWithdrawInput["fee"] = "sponsored", active = true) => {
+    drawn = [preference, own, coins, fee, active];
+    return act(async () => root.render(<SocialViewerProvider getAccessToken={async () => null} sessionIdentity={identity} signedIn><Form active={active} coins={coins} fee={fee} own={own} preference={preference} /></SocialViewerProvider>));
+  };
+  /** The same page and wallet for whoever is signed in now. */
+  const signIn = (next: string) => {
+    identity = next;
+    return render(...drawn);
+  };
   await render(initial);
   await act(async () => {
     assert.equal(view.step, "list");
@@ -61,7 +72,7 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
     button().click();
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
-  return { button, form, host, press, render, send, sui, told, view: () => view };
+  return { button, form, host, press, render, send, signIn, sui, told, view: () => view };
 }
 
 test("the withdraw list draws and says the check of a verified coin, with amounts hidden too", async (t) => {
@@ -271,6 +282,32 @@ test("leaving Withdraw ends the press, so a signature that comes after sends not
   assert.equal(signal.aborted, false);
   await render({ status: "ready" }, undefined, undefined, undefined, false);
   assert.equal(signal.aborted, true);
+});
+
+for (const [who, own] of [["another wallet", "0x" + "c".repeat(64)], ["none", ""]] as const) {
+  test(`a press ends when the form's wallet becomes ${who}`, async (t) => {
+    const { press, render, send } = await ready(t);
+    send.mock.mockImplementationOnce(() => new Promise(() => undefined));
+    await press();
+    const signal = send.mock.calls[0]!.arguments[3];
+    assert.equal(signal.aborted, false);
+    await render({ status: "ready" }, own);
+    assert.equal(signal.aborted, true);
+  });
+}
+
+// Astra, 2026-12-31: a result came in after another account had signed in, and its message showed there.
+test("nobody but the account that sent it hears of a withdrawal", async (t) => {
+  for (const [identity, heard] of [["did:privy:alice", 1], ["did:privy:bob", 0]] as const) {
+    const { form, press, send, signIn, told } = await ready(t);
+    const answer = Promise.withResolvers<Awaited<ReturnType<WalletWithdrawInput["send"]>>>();
+    send.mock.mockImplementationOnce(() => answer.promise);
+    await press();
+    await signIn(identity);
+    await act(async () => answer.resolve({ status: "failed", message: "Withdrawals are paused.", digest: null }));
+    assert.equal(told.mock.callCount(), heard, identity);
+    assert.equal(form().action.working ?? null, null, "the button is free again");
+  }
 });
 
 test("a double tap on Undo stops the withdrawal and never starts it again", async (t) => {

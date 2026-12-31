@@ -5,7 +5,7 @@ import test, { type TestContext } from "node:test";
 import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { answers, early, presses } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, early, presses, signals } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import type { WithdrawResult } from "./withdraw-flow.ts";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
@@ -105,7 +105,8 @@ async function mount(t: TestContext, {
     globalThis.fetch = originalFetch;
   });
   const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }), batch: async () => ({ refused: "fixture" }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  let identity = "did:privy:alice";
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken} sessionIdentity={identity}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -113,7 +114,12 @@ async function mount(t: TestContext, {
     await act(async () => button.click());
     await act(async () => settleQueries(client));
   };
-  return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
+  /** The same page for whoever is signed in now. */
+  const signIn = (next: string) => {
+    identity = next;
+    return render(null);
+  };
+  return { motion, click, render, signIn, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
 test("an unheld coin opens its trade without a balance", async (t) => {
@@ -395,7 +401,7 @@ const dialogButton = '[role="dialog"] button';
 /** The wallet sheet's own Withdraw: "1 SUI to a friend" typed. */
 async function sheetWithdrawal(t: TestContext) {
   const toasts: string[] = [];
-  const { click } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: (title) => { toasts.push(title); } });
+  const { click, signIn } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: (title) => { toasts.push(title); } });
   const type = async (selector: string, text: string) => {
     const input = document.querySelector<HTMLInputElement>(`[role="dialog"] ${selector}`)!;
     await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
@@ -414,7 +420,7 @@ async function sheetWithdrawal(t: TestContext) {
     await act(async () => button()!.click());
   };
   const said = () => toasts.join(" ");
-  return { fill, press, said, close: () => click("Close", dialogButton) };
+  return { fill, press, said, signIn, close: () => click("Close", dialogButton) };
 }
 
 test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
@@ -441,6 +447,35 @@ function hangNextSend(t: TestContext) {
   t.after(() => { early.on = false; });
   return () => act(async () => answer.resolve(SENT));
 }
+
+// Astra, 2026-12-31: a result came in after another account had signed in, and its message showed there.
+test("nobody but the account that sent it hears of a withdrawal from the wallet sheet", async (t) => {
+  for (const [identity, heard] of [["did:privy:alice", true], ["did:privy:bob", false]] as const) await t.test(identity, async (t) => {
+    const { fill, press, said, signIn } = await sheetWithdrawal(t);
+    const end = hangNextSend(t);
+    await fill();
+    const before = presses.length;
+    await press();
+    await waitFor(() => presses.length === before + 1, "the send");
+    await signIn(identity);
+    await end();
+    assert.equal(/Sent|sent/.test(said()), heard, said());
+  });
+});
+
+test("a withdrawal from the wallet sheet ends with its page, and not when another wallet hides it to ask", async (t) => {
+  const { fill, press } = await sheetWithdrawal(t);
+  const end = hangNextSend(t);
+  await fill();
+  const before = signals.length;
+  await press();
+  await waitFor(() => signals.length === before + 1, "the send");
+  document.dispatchEvent(testEvent("visibilitychange"));
+  assert.equal(signals.at(-1)!.aborted, false);
+  window.dispatchEvent(testEvent("pagehide"));
+  assert.equal(signals.at(-1)!.aborted, true);
+  await end();
+});
 
 test("the wallet sheet never sends a withdrawal beside itself, also closed and opened again", async (t) => {
   const { close, fill, press, said } = await sheetWithdrawal(t);
@@ -476,7 +511,7 @@ for (const from of ["the wallet sheet", "the wallet window"] as const) {
     document.body.appendChild(host);
     await act(async () => root.render(withQueryClient(createTestQueryClient(),
       <AppRouterContext value={{ push: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance}><PathnameContext value="/">
-        <SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"}>
+        <SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"} sessionIdentity="did:privy:alice">
           <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
             <BridgeProvider enabled={false}><WalletHost frame="desktop" /></BridgeProvider>
           </SocialAccountContext>

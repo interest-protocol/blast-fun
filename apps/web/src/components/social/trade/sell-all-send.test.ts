@@ -248,3 +248,41 @@ test("a sale waits for the wallet's trade before it, and its prices are asked on
   await buying;
   assert.equal((await selling).sold.length, 3);
 });
+
+// Astra, 2026-12-31: Sell all went on by itself after its page was closed.
+test("once its page is closed, also while the next prices are asked, a wallet that asks opens no second window, and a Blast wallet sells the rest", async () => {
+  for (const [wallet, signer, sold] of [["0xf1", "wallet", [MOON, NOVA]], ["0xf2", "privy", [MOON, NOVA, KITE]]] as const) {
+    const { world, input } = seller(wallet, signer);
+    let open = true;
+    world.answer = (build) => {
+      if (world.requests.length === 1) return without(build, { later: [KITE] });
+      open = false;
+      return build;
+    };
+    const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, isOpen: () => open });
+    assert.deepEqual(end.sold, sold, signer);
+    assert.equal(world.signed.length, signer === "wallet" ? 1 : 2);
+    assert.deepEqual(end.stopped, signer === "wallet" ? { kind: "cancelled", message: "Sell all was closed, so your wallet did not open again. Nothing was sent." } : null);
+  }
+});
+
+test("a sale whose account changed or whose prices ran out during its last look at Sui is not sent", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  for (const [wallet, why] of [["0xf3", "account"], ["0xf4", "prices"]] as const) {
+    const { address, world, sell } = seller(wallet);
+    saveSentTrade(address, { digest: "9".repeat(44), sentAt: Date.now() - 4 * 60_000, sponsored: true, coins: [{ side: "sell", coin: MOON, symbol: "MOON", amount: "100%" }], objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] });
+    world.outcome = () => null;
+    world.answer = (build) => ({ ...build, transaction: build.transaction && { ...build.transaction, expires_at_ms: Date.now() + 1_000 } });
+    world.look = async () => {
+      if (world.signed.length === 0) return;
+      if (why === "account") world.here = false;
+      else t.mock.timers.tick(1_000);
+    };
+    const selling = sell();
+    await pass(t.mock.timers, 50_000);
+    const { sold, stopped } = await selling;
+    assert.deepEqual([sold, world.signed.length, world.sent], [[], 1, []], why);
+    assert.match((stopped as { message: string }).message, why === "account" ? /account changed/ : /Prices/i);
+    assert.deepEqual(sentTrades(address).map(({ digest }) => digest), ["9".repeat(44)], "nothing is kept as sent");
+  }
+});

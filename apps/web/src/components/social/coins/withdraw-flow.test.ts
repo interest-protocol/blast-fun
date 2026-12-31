@@ -429,6 +429,41 @@ test("a withdrawal already on its way when the form is left is followed to its e
   assert.equal(result.status, "sent");
 });
 
+// Astra, 2026-12-31: a signed withdrawal went out when its form was closed while the account was looked up.
+test("a signed withdrawal whose form is left before Blast is asked to send it never goes out", async () => {
+  const form = new AbortController();
+  const signed: Uint8Array[] = [];
+  const digests: (string | null)[] = [];
+  const { fetch, calls } = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
+  const getAccessToken = async () => {
+    if (signed.length > 0) form.abort();
+    return "t";
+  };
+  const result = await runWithdraw({ api: { getAccessToken, fetch }, press: form.signal, client, signer: sponsoredSigner(signed), onDigest: (digest) => digests.push(digest) }, request);
+  assert.deepEqual(result, { status: "failed", message: "Withdrawal cancelled. Nothing was sent.", digest: null, cancelled: true });
+  assert.equal(signed.length, 1);
+  assert.deepEqual(calls.filter(({ path }) => path.includes("/execute")), []);
+  assert.equal(digests.at(-1), null, "its receipt is let go");
+});
+
+test("once Blast was asked to send it, leaving the form ends the repeats and is never called cancelled", async () => {
+  const form = new AbortController();
+  const signed: Uint8Array[] = [];
+  const digests: (string | null)[] = [];
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("submitted", DIGEST), transfer("submitted", DIGEST), transfer("submitted", DIGEST)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => {
+      form.abort();
+      return [503, { error: { code: "busy" } }];
+    }],
+  });
+  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, press: form.signal, client, signer: sponsoredSigner(signed), onDigest: (digest) => digests.push(digest) }, request);
+  assert.equal(calls.filter(({ path }) => path.includes("/execute")).length, 1);
+  assert.deepEqual([result.status, result.digest], ["pending", TransactionDataBuilder.getDigestFromBytes(signed[0]!)]);
+  assert.equal(digests.at(-1), result.digest, "its receipt stays");
+});
+
 test("a SUI withdrawal never takes the sponsor's gas coin", () => {
   const sui = { coinType: SUI_COIN_TYPE, atoms: 5n, recipient: RECIPIENT };
   const intent = withdrawTransaction(sui, SENDER).getData().commands.find((command) => command.$Intent)?.$Intent?.data as { type?: string } | undefined;

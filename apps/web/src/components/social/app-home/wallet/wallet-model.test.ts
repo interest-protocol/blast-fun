@@ -156,3 +156,10 @@ test("the QR leaves the coin mark's middle clear", () => {
   assert.ok(d.startsWith("M0 0h1v1h-1z"));
   assert.ok(!d.includes("M14 14h"));
 });
+
+// Astra, 2026-12-31: a coin whose decimals are missing showed its base units as an amount, and could be sent by them.
+test("a coin whose details are missing cannot be withdrawn and shows no amount", () => {
+  const unknown = form({ coin: { ...AUG, metadataAvailable: false }, amount: "1", to: FRIEND });
+  assert.equal(unknown.ready, null);
+  assert.deepEqual([unknown.block?.reason, unknown.block?.tone, unknown.available], ["AUG’s details are missing, so it can’t be sent", "wrong", "Available —"]);
+});
