@@ -13,7 +13,7 @@ const CANDIDATES_SQL = `SELECT ${TRADE_COLUMNS} FROM social_swap_intents
 /** Recover outcomes even when the browser closed before calling settle. One bounded page, serial RPCs. */
 export async function collectSwapReceipts(deps: Readonly<{
   database: ReadableDatabase;
-  transactions: TradeLookup;
+  transactions: Pick<TradeLookup, "executed">;
   transaction: <T>(operation: (social: ModuleTransaction<"social">) => Promise<T>) => Promise<T>;
 }>, after?: SwapTrackingCursor) {
   const { rows } = await deps.database.read<TradeRow>(CANDIDATES_SQL, [
