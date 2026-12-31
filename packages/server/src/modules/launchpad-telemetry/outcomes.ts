@@ -228,6 +228,8 @@ export function createCompletedEventVerifier<
       throw error;
     }
     const transaction = result.Transaction ?? result.FailedTransaction;
+    // An answer about another transaction says nothing about this one, not even that it failed.
+    if (transaction && transaction.digest !== report.txDigest) return { status: "unavailable", reason: "node-unavailable" };
     if (!transaction?.status.success) return { status: "refused", reason: "failed" };
     if (transaction.checkpoint === null || transaction.timestampMs === null) {
       return { status: "refused", reason: "not-checkpointed" };
@@ -267,14 +269,14 @@ export function createCompletedEventVerifier<
       }, timeoutMs);
     });
     try {
-      const reading = (input.trackWork ?? ((promise) => promise))(
-        Promise.resolve().then(() => read(configured, report, controller.signal)),
-      );
+      const reading = Promise.resolve().then(() => read(configured, report, controller.signal));
+      // Before `trackWork`, which throws outside a request: the slot comes back all the same.
       // A visible timeout cannot free the actual provider concurrency slot.
       void reading.then(() => { inFlight -= 1; }, () => { inFlight -= 1; });
-      reading.catch(() => undefined);
-      return await Promise.race([reading, deadline]);
+      return await Promise.race([(input.trackWork ?? ((promise) => promise))(reading), deadline]);
     } catch {
+      // Nobody waits for the read any more; until it ends it holds its slot.
+      controller.abort();
       return { status: "unavailable", reason: "node-unavailable" };
     } finally {
       clearTimeout(timer);

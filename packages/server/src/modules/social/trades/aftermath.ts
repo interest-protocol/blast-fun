@@ -4,7 +4,7 @@ import type { Transaction, TransactionObjectArgument } from "@mysten/sui/transac
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { blastTradeFeeAtoms, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
-import { AFTERMATH_DAO, AFTERMATH_DAO_SWAP } from "@blast/core/modules/sponsor/aftermath-dao.ts";
+import { AFTERMATH_DAO, AFTERMATH_DAO_PACKAGES, AFTERMATH_DAO_SWAP } from "@blast/core/modules/sponsor/aftermath-dao.ts";
 import { grossForNetOut, TRADE_ROUTE_MAX_PATHS, type TradePath, type TradeRoute, type TradeRouteAnswer, type TradeRouter, type TradeRouteRequest } from "@blast/server/modules/social/trades/aggregator.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 
@@ -416,7 +416,9 @@ export function createAftermathDaoRouter(input: Readonly<{
       if (!leg || route.paths.findLastIndex((path) => path.provider === AFTERMATH_DAO_PROVIDER) !== at) {
         throw new Error("An Aftermath route has exactly one DAO-fee leg.");
       }
-      if (!leg.lpType || normalizeSuiAddress(leg.publishedAt) !== AFTERMATH_DAO.package) throw new Error("The DAO-fee leg is not Aftermath's pinned swap.");
+      // A quote sealed over an earlier reviewed version is built with the current one: the pool and its prices are the same.
+      const named = normalizeSuiAddress(leg.publishedAt);
+      if (!leg.lpType || !AFTERMATH_DAO_PACKAGES.some((reviewed) => reviewed === named)) throw new Error("The DAO-fee leg is not Aftermath's pinned swap.");
       const prefix = route.paths.slice(0, at);
       const suffix = route.paths.slice(at + 1);
       const minimum = minOut(route.amountOut, slippageBps);
