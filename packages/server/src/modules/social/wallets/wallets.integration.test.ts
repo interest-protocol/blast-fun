@@ -117,7 +117,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     const challenges = new WalletChallengeService(web, {
       clock: () => new Date(clock.now),
       rateLimiter: walletChallengeRateLimiter(limiter),
-      verifyPersonalMessage: createSuiPersonalMessageVerifier({ client: aliasNode({ [REKEYED]: [QUANTUM_KEY.toSuiAddress()] }) }),
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ clients: [aliasNode({ [REKEYED]: [QUANTUM_KEY.toSuiAddress()] })] }),
     });
     const accounts = new PostgresSocialAccounts(() => web);
     const kit = createSocialRouteKit({
@@ -396,6 +396,15 @@ test("regression (Slush quantum-safe key): a wallet that replaced its key links 
     // The bug behind the bug: the longer signature did not fit the route's 4 KiB body.
     assert.ok((await linkRequest[0].clone().arrayBuffer()).byteLength > 4_096);
     await json(await routes.link.POST(...linkRequest), 201, "wallet-link-response");
+    assert.deepEqual((await meWallets(me, KAI.did)).map((entry) => entry.address), [REKEYED]);
+
+    // The key it replaced neither links nor unlinks.
+    const replaced = signer(91);
+    const old = await challenge(routes, NOVA.did, REKEYED);
+    await refusal(await routes.link.POST(...post(linkPath, NOVA.did, linkBody({ ...old, address: REKEYED }, await signed(replaced, old)))), 400, "invalid_signature");
+    const oldProof = await unlinkProof(routes, { authorization: `Bearer ${token(KAI.did)}` }, replaced, REKEYED);
+    await refusal(await routes.unlink.DELETE(unlinkRequest({ account_id: KAI.id, address: REKEYED, confirm_account_deletion: false, ...oldProof },
+      { authorization: `Bearer ${token(KAI.did)}` }), testClient()), 400, "invalid_signature");
     assert.deepEqual((await meWallets(me, KAI.did)).map((entry) => entry.address), [REKEYED]);
 
     // The same key cannot sign for an address that never accepted it.

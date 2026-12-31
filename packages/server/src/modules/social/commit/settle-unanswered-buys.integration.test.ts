@@ -23,9 +23,9 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
   const later = (ms: number) => new Date(sentAt.getTime() + ms);
   const recorded: unknown[] = [];
   /** One pass of the job at `now`, against a node whose own time is `now` too. */
-  const pass = (now: Date, has: readonly string[]) => settleUnansweredBuys({
+  const pass = (now: Date, has: readonly string[], neverRuns = false) => settleUnansweredBuys({
     pool, clock: () => now,
-    ask: (request) => chainPayment(request, async (digest) => (has.includes(digest) ? { digest, status: "success", gasUsed: 1n } : { missingAtMs: now.getTime() })),
+    ask: (request) => chainPayment(request, async (digest) => (has.includes(digest) ? { digest, status: "success", gasUsed: 1n } : { missingAtMs: now.getTime() }), async () => neverRuns),
     // A record that fails stops neither the settling nor the other buys: the recorder counts it as lost.
     record: async (buy) => { recorded.push(buy); return { status: "unavailable", reason: "storage-unavailable" }; },
   });
@@ -37,7 +37,7 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
   );
   const open = async (presaleId: string, now: Date) => (await readUnansweredBuys(pool, BUYER, presaleId, now)).map((buy) => buy.digest);
   const state = async (digest: string) => (await pool.query("SELECT state FROM presale_sponsor_reservations WHERE digest = $1", [digest])).rows[0].state;
-  const [landed, byWallet, lost] = ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL"];
+  const [landed, byWallet, lost, never] = ["8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu", "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL", "5vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3"];
   try {
     await sent(landed, "did:privy:settle-unanswered", SALE, "unconfirmed");
     await sent(byWallet, `sui:${BUYER}`, OTHER_SALE, "submitted");
@@ -57,10 +57,17 @@ test("a presale buy whose answer got lost holds back the next one, and settles w
     assert.deepEqual(await open(SALE, later(120_000)), [lost], "this one may still land");
 
     const over = later(60_000 + PAYMENT_SETTLES_WITHIN_MS + 1);
-    assert.deepEqual(await open(SALE, over), [], "now it cannot, so the next buy is free to go");
+    assert.deepEqual(await open(SALE, over), [], "the next buy is free to go");
     await pass(over, []);
-    assert.equal(await state(lost), "expired");
-    assert.equal(recorded.length, 2);
+    assert.equal(await state(lost), "unconfirmed", "its signed bytes can still run, so it is asked about again");
+    await pass(later(86_400_000), [lost]);
+    assert.equal(await state(lost), "executed");
+    assert.equal(recorded.length, 3, "one that landed late counts for its account");
+
+    await sent(never, "did:privy:settle-unanswered", SALE, "unconfirmed");
+    await pass(later(3 * 86_400_000), [], true);
+    assert.equal(await state(never), "expired");
+    assert.equal(recorded.length, 3);
   } finally {
     await pool.end();
     await database.drop();
