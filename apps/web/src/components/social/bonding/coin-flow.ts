@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "#web/components/blast-ui/blocks/coin/flow-windows.ts";
 import { rememberShellPref, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -187,26 +187,31 @@ export function flowOf({ now, ...known }: Known & Readonly<{ now: number | null 
 
 /**
  * Whether the block has a place on a listed coin's page; a launch's always has one. A server that sends the windows sends
- * them as the page joins its stream, and one that does not would leave dashes over the ticket. So the first answer of this
- * visit decides for the next: the block never comes or goes over a ticket someone is reading. Null for a page without the block.
- * Every server sending the windows makes `coinFlow` true from the start.
+ * them as the page joins its stream, and one that does not would leave dashes over the ticket. So this visit decides for the
+ * next: numbers that come at any time give it the place, also late on a slow connection or gone again before the page
+ * closes, and a first answer without any takes it away. The block never comes or goes over a ticket someone is reading.
+ * Null for a page without the block. Every server sending the windows makes `coinFlow` true from the start.
  */
 export function useListedFlowPlace(model: CoinFlowModel | null) {
   const counts = model !== null;
-  const seen = useEffectEvent(() => FLOW_WINDOWS.some((window) => model?.[window]?.trades || model?.[window]?.dollars));
+  const came = FLOW_WINDOWS.some((window) => model?.[window]?.trades || model?.[window]?.dollars);
+  const place = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (!came) return;
+    place.current = true;
+    rememberShellPref("coinFlow", true);
+  }, [came]);
   useLayoutEffect(() => {
     if (!counts) return;
-    let decided: boolean | null = null;
     const timer = window.setTimeout(() => {
       // A page nobody looks at has not joined.
-      if (document.visibilityState === "hidden") return;
-      decided = seen();
-      rememberShellPref("coinFlow", decided);
+      if (place.current || document.visibilityState === "hidden") return;
+      place.current = false;
+      rememberShellPref("coinFlow", false);
     }, JOIN_HOLD_MS);
     return () => {
       window.clearTimeout(timer);
-      const next = decided ?? (seen() || null);
-      if (next !== null) setShellPref("coinFlow", next);
+      if (place.current !== null) setShellPref("coinFlow", place.current);
     };
   }, [counts]);
 }

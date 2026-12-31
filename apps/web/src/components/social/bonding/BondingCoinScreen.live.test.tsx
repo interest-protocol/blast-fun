@@ -36,7 +36,8 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
 const { coinOpensQuery } = await import("#web/components/social/prices/use-coin-returns.ts");
 const { useCoinPriceCurrency } = await import("#web/components/launchpad/chart/CoinPriceCurrency.tsx");
-const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { setShellPref, useShellPrefs } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { JOIN_HOLD_MS } = await import("#web/components/launchpad/coin/live-coin.ts");
 const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
@@ -182,6 +183,39 @@ test("a listed coin's first answer decides the block's place for the next page, 
   assert.equal(await visit(null), null);
   assert.equal(await visit({ checkpoint: 1, atMs: Date.now() }), "true");
 });
+
+for (const late of [true, false]) {
+  test(`numbers that come ${late ? "after the first answer" : "at once"} and go again give the block its place on the next page, and leave the open page as it is`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    localStorage.removeItem("blast.coinFlow");
+    const Flow = (known: Parameters<typeof useCoinFlow>[0]) => { useListedFlowPlace(useCoinFlow(known)); return String(useShellPrefs().coinFlow); };
+    // The page's own root carries the choice of the page on screen.
+    const page = document.body.appendChild(document.createElement("div"));
+    page.dataset.blastUi = "";
+    const root = createRoot(page);
+    t.after(() => {
+      setShellPref("coinFlow", false);
+      page.remove();
+    });
+    const remembered = () => localStorage.getItem("blast.coinFlow");
+    const draw = (quiet: Parameters<typeof useCoinFlow>[0]["quiet"]) => act(async () => root.render(<Flow stats={null} quote="SUI" quiet={quiet} />));
+    const hold = () => act(async () => t.mock.timers.tick(JOIN_HOLD_MS));
+    await draw(null);
+    if (late) {
+      await hold();
+      assert.equal(remembered(), "false", "no numbers in time");
+    }
+    await draw({ checkpoint: 1, atMs: Date.now() });
+    assert.equal(remembered(), "true", "a reload or a closed tab opens with the place");
+    await draw(null);
+    if (!late) await hold();
+    assert.equal(remembered(), "true", "they came during this visit");
+    assert.equal(page.textContent, "false", "the page on screen keeps its own");
+    await act(async () => root.unmount());
+    assert.equal(remembered(), "true", "the next coin has the place too");
+    assert.equal(page.hasAttribute("data-coin-flow-place"), true, "from its first paint");
+  });
+}
 
 /** What a skeleton stands in for: the text it hides, in the size of the figure to come. */
 const WAITING = "00.0K";
