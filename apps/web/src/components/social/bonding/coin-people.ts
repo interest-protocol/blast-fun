@@ -58,23 +58,27 @@ export function tradersPath(launchId: string, { by, order }: PeopleSorting, peri
 
 /** How long a tab leaves a server alone that cannot answer these reads yet, and uses the older ones. */
 const REST_MS = 600_000;
-let restUntil = 0;
+/** Until when, by coin and list. */
+const resting = new Map<string, number>();
 
 /** One page of the coin's people, or null from a server that does not know the read, its order or its totals yet. */
 async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema, signal: AbortSignal, request: typeof fetch): Promise<z.infer<Schema> | null> {
-  if (Date.now() < restUntil) return null;
+  // What this address is about, whichever page or order of it: a wallet's own read is one list with every other's.
+  const list = path.split("?")[0]!.replace(/\/wallets\/.*/, "/wallets");
+  if (Date.now() < (resting.get(list) ?? 0)) return null;
   const response = await request(path, { credentials: "same-origin", headers: { accept: "application/json" }, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) });
   if (response.ok) {
     const page = schema.safeParse(await response.json());
     if (page.success) return page.data;
   } else if (response.status !== 400 && response.status !== 404) throw httpError(response.status, "The list");
-  restUntil = Date.now() + REST_MS;
+  resting.set(list, Date.now() + REST_MS);
   return null;
 }
 
-/** The same lists with only the people the viewer follows, by the viewer's own read. */
-async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page> {
+/** The same lists with only the people the viewer follows, by the viewer's own read. Null from a server that does not have it yet. */
+async function readFollowed<Page>(path: string, schema: SocialResponseBody<Page>, signal: AbortSignal, getAccessToken: TokenSource): Promise<Page | null> {
   const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) }, path, { method: "GET" }, schema);
+  if (answer.httpStatus === 404) return null;
   if (answer.status !== "ok") throw new Error("Could not load");
   return answer.body;
 }
@@ -89,7 +93,7 @@ export const readHolders = (path: string, signal: AbortSignal, request: typeof f
 export const readTraders = (path: string, signal: AbortSignal, request: typeof fetch = gatedFetch) => readPeople(path, padTradersSchema, signal, request);
 
 /** For a test that reads twice from servers that differ. */
-export function askAgain() { restUntil = 0; }
+export function askAgain() { resting.clear(); }
 
 type Units = Readonly<{ symbol?: string; decimals: number | null | undefined }>;
 
@@ -97,13 +101,22 @@ function amountText(atoms: string, { symbol, decimals }: Units): string | null {
   return decimals == null ? null : atomsGrouped(BigInt(atoms), decimals) + (symbol ? " " + symbol : "");
 }
 
+/** The last thing it did, as far as that is known: part of a history cannot say that a buy was the first, or a sale the last. */
+function lastAction({ last_action: action, history_known: known, balance }: PadHolder | PadTrader): PersonRow["action"] {
+  if (action === null) return null;
+  if (!known) return action === "sell_part" || action === "sell_all" ? "sell" : "buy";
+  return action === "sell_all" && balance !== "0" ? "sell_part" : action;
+}
+
+/** Every figure over a wallet's whole history is left out when a part of it is not known. */
 function fromPad(row: PadHolder | PadTrader, units: Units) {
+  const known = row.history_known;
   return {
     key: row.address, wallet: row.address, profile: null, tags: walletTags(row.labels), service: row.service,
     amount: amountText(row.balance, units),
-    profitUsd: row.profit_usd, profitBps: row.profit_bps === null ? null : Number(row.profit_bps),
-    partial: !row.history_known, boughtUsd: row.bought_usd, soldUsd: row.sold_usd, buyCapUsd: row.avg_buy_market_cap_usd,
-    action: row.last_action, actionMs: row.last_action_ms,
+    profitUsd: known ? row.profit_usd : null, profitBps: known && row.profit_bps !== null ? Number(row.profit_bps) : null,
+    partial: !known, boughtUsd: known ? row.bought_usd : null, soldUsd: known ? row.sold_usd : null, buyCapUsd: known ? row.avg_buy_market_cap_usd : null,
+    action: lastAction(row), actionMs: row.last_action_ms,
   };
 }
 
@@ -112,14 +125,27 @@ export function padHolderRow(row: PadHolder, rank: number | null, units: Units):
     ...fromPad(row, units), rank, valueUsd: row.value_usd, shareBps: row.share_bps === null ? null : Number(row.share_bps),
     // Only a whole history can say that somebody never bought.
     received: row.bought === "0" && row.balance !== "0" && row.history_known,
-    sellCapUsd: null, heldSinceMs: row.held_since_ms, heldBps: null,
+    sellCapUsd: null, heldSinceMs: row.history_known ? row.held_since_ms : null, heldBps: null,
   };
+}
+
+/** The part of all it bought that is left. Nothing is only what the balance says is nothing, and a part of an unknown whole is not told. */
+function heldOf({ balance, held_bps: bps, history_known: known }: PadTrader): number | null {
+  if (balance === "0") return 0;
+  return known && bps !== null ? Math.max(1, Number(bps)) : null;
+}
+
+/** Whether a holder looked up by itself belongs in the list under its filter. What is not known of it keeps it out. */
+export function passes({ profit_usd: profit, history_known: known, trend, labels }: PadHolder, filter: HolderFilter): boolean {
+  const made = known && profit !== null ? Number(profit) : null;
+  return (filter.pnl === "all" || (made !== null && (filter.pnl === "profit" ? made > 0 : made < 0)))
+    && (filter.trend === "any" || trend === filter.trend) && (!filter.snipers || labels.includes("sniper"));
 }
 
 export function padTraderRow(row: PadTrader, units: Units): PersonRow {
   return {
     ...fromPad(row, units), rank: row.rank, valueUsd: null, shareBps: null, received: false,
-    sellCapUsd: row.avg_sell_market_cap_usd, heldSinceMs: null, heldBps: row.held_bps === null ? row.balance === "0" ? 0 : null : Number(row.held_bps),
+    sellCapUsd: row.history_known ? row.avg_sell_market_cap_usd : null, heldSinceMs: null, heldBps: heldOf(row),
   };
 }
 

@@ -33,7 +33,7 @@ test("the longest held come first, which is the earliest start", () => {
 test("a holder keeps unknown figures unknown, and is only called sent when its whole history says so", () => {
   const bare = padHolderRow(padHolderSchema.parse(base), 7, units);
   assert.deepEqual([bare.rank, bare.valueUsd, bare.shareBps, bare.profitUsd, bare.profitBps, bare.received, bare.amount], [7, null, null, null, null, false, "1.5 NOGAS"]);
-  const sent = padHolderSchema.parse({ ...base, bought: "0", labels: ["dev", "top_trader"] });
+  const sent = padHolderSchema.parse({ ...base, bought: "0", labels: ["dev", "top_trader"], history_known: true });
   assert.equal(padHolderRow(sent, 1, units).received, true);
   assert.deepEqual(padHolderRow(sent, 1, units).tags, ["deployer"]);
   const cut = padHolderRow({ ...sent, history_known: false }, 1, units);
@@ -45,10 +45,13 @@ test("a kind of trade this page does not know yet costs one word, not the list",
 });
 
 test("a trader without a balance has sold all, and one whose share is unknown says nothing", () => {
-  const trader = (more: object) => padTraderRow(padTraderSchema.parse({ ...base, rank: 3, ...more }), units);
+  const trader = (more: object) => padTraderRow(padTraderSchema.parse({ ...base, rank: 3, history_known: true, ...more }), units);
   assert.equal(trader({ held_bps: "8140" }).heldBps, 8_140);
   assert.equal(trader({ balance: "0" }).heldBps, 0);
   assert.equal(trader({}).heldBps, null);
+  assert.equal(trader({ held_bps: "0" }).heldBps, 1, "a balance too small for a share is still held");
+  const cut = trader({ history_known: false, held_bps: "8140", bought_usd: "0.00", sold_usd: "9.00", profit_usd: "9.00", last_action: "sell_all" });
+  assert.deepEqual([cut.heldBps, cut.boughtUsd, cut.soldUsd, cut.profitUsd, cut.action], [null, null, null, null, "sell"], "a part of a history gives no totals and no full exit");
 });
 
 const counted = {

@@ -33,7 +33,7 @@ export async function findWallets(find: string, search: Search, signal: AbortSig
   return [...new Set(pages.flatMap(({ accountWallets, publicWallets }) => accountWallets ?? publicWallets ?? []))].slice(0, SEARCH_WALLETS);
 }
 
-export type FoundWallets = Readonly<{ wallets: readonly string[]; pending: boolean; failed: boolean; retry: () => void; /** The name is nobody's that trades in the open. */ nobody: boolean }>;
+export type FoundWallets = Readonly<{ wallets: readonly string[]; pending: boolean; failed: boolean; retry: () => void; /** They were found by a Blast name, not by an address or a `.sui` name. */ byName: boolean; /** The name is nobody's that trades in the open. */ nobody: boolean }>;
 const NO_WALLETS: readonly string[] = [];
 
 export function useFoundWallets(find: string): FoundWallets {
@@ -46,5 +46,6 @@ export function useFoundWallets(find: string): FoundWallets {
   }, client);
   const wallets = term ? read.data ?? NO_WALLETS : NO_WALLETS;
   const named = term !== "" && !partOfAddress(term);
-  return { wallets, pending: term !== "" && read.isPending, failed: named && read.isError, retry: () => void read.refetch(), nobody: named && read.isSuccess && !wallets.length };
+  const byName = named && !dotSuiName(term);
+  return { wallets, byName, pending: term !== "" && read.isPending, failed: named && read.isError, retry: () => void read.refetch(), nobody: named && read.isSuccess && !wallets.length };
 }

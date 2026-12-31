@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
 import { SMART_MONEY_PATH } from "@blast/core/web/contracts/smart-money.ts";
+import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
@@ -18,7 +19,7 @@ const wallet = (n: number) => "0x" + String(n).padStart(4, "7").repeat(16);
 const person = (n: number, more: object = {}) => ({ address: wallet(n), balance: "1000000", value_usd: String(1_000 - n), share_bps: "10", profit_usd: "5", profit_bps: "100", ...more });
 
 /** What each read of the Smart Money list, and of somebody's public wallets, answers. */
-const smart = { list: [] as string[], of: {} as Record<string, string[]> };
+const smart = { list: [] as string[], of: {} as Record<string, string[]>, /** Who trades in the open and keeps what they hold to themselves. */ hidden: new Set<string>() };
 
 async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) => Response) {
   askAgain();
@@ -26,6 +27,8 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
     if (url.pathname === SMART_MONEY_PATH) return Response.json({ asOfMs: Date.now(), checkpoint: "1", trades: [], next: null, wallets: url.searchParams.has("leaderboard") ? smart.list.map(address => ({ wallet: address, callsign: null, avatarUrl: null, smart: true })) : [], accountWallets: smart.of[url.searchParams.get("callsign") ?? ""] });
+    const about = /^\/api\/social\/wallets\/(0x\w+)$/.exec(url.pathname)?.[1];
+    if (about) return Response.json({ address: about, callsign: Object.keys(smart.of).find(name => smart.of[name]!.includes(about) && !smart.hidden.has(name)) ?? null, pnl: PROFILE_PNL, coins: [] });
     if (url.pathname === "/api/social/search") return Response.json({ query: url.searchParams.get("q"), presales: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, people: Object.keys(smart.of).map(callsign => ({ callsign, display_name: null, avatar_url: null, verified: false })) });
     if (!/\/pads\/|\/holders$/.test(url.pathname)) return Response.json({}, { status: 404 });
     asked.push(url.pathname.split("/").at(-1) + url.search);
@@ -92,7 +95,7 @@ test("a server that cannot sort yet still shows the count, with nothing to sort 
 
 test("traders open by profit over all time, and a period asks for its own ranking", async t => {
   const { asked, press, text } = await open(t, <CoinTraders coin={coin} />, url => Response.json(
-    url.searchParams.get("period") === "24h" ? { traders: [], total: 0, next_offset: null } : { traders: [person(1, { rank: 1, held_bps: "0" })], total: 1, next_offset: null }));
+    url.searchParams.get("period") === "24h" ? { traders: [], total: 0, next_offset: null } : { traders: [person(1, { rank: 1, balance: "0" })], total: 1, next_offset: null }));
   assert.match(asked[0]!, /^traders\?/);
   assert.match(text(), /Sold all/);
   await press("24h");
@@ -138,7 +141,7 @@ test("Smart Money is looked for down the whole list, and taken off again", async
 
 // Fails if a name finds only somebody the page has loaded.
 test("a name finds its wallets wherever they stand, and says when nobody has it", async t => {
-  t.after(() => { smart.of = {}; });
+  t.after(() => { smart.of = {}; smart.hidden.clear(); });
   smart.of = { nova: [wallet(9)] };
   const { asked, press, rows, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(
     url.pathname.includes("/wallets/") ? { wallet: person(9) } : { holders: [person(1)], total: 900, next_offset: 50 }));
@@ -147,8 +150,11 @@ test("a name finds its wallets wherever they stand, and says when nobody has it"
   assert.equal(asked.at(-1), wallet(9));
   assert.equal(rows().length, 1);
   assert.match(text(), /\$991/);
-  await type("nobody_here", () => /Nobody found/.test(text()));
-  assert.match(text(), /Nobody found for “nobody_here”/);
+  smart.hidden.add("mika");
+  smart.of.mika = [wallet(8)];
+  await type("mika", () => /Nobody found for “mika”/.test(text()));
+  assert.ok(!asked.includes(wallet(8)), "what somebody holds is not looked up under a name they keep off it");
+  await type("nobody_here", () => /Nobody found for “nobody_here”/.test(text()));
   await press("Clear the search");
   assert.match(text(), /\$999/);
 });

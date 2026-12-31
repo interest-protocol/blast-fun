@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { CoinOrdersPlacement, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
-import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
+import { OrdersCard, type CancelStates, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -59,6 +59,23 @@ export function useCoinOrdersLink({ coinType: pageCoin, poolKey, quoteType, capU
   return <WalletOrders coinType={coinType} units={units} />;
 }
 
+/** The cancels asked for on this page, for as long as it is open: hidden amounts or another tab take the card away, not these. */
+function useCancels(send: (id: string) => Promise<unknown>) {
+  const [cancels, setCancels] = useState<CancelStates>(() => new Map());
+  const put = (id: string, state?: "busy" | "failed") => setCancels((held) => {
+    const next = new Map(held);
+    if (state) next.set(id, state);
+    else next.delete(id);
+    return next;
+  });
+  const onCancel = (id: string) => {
+    if (cancels.get(id) === "busy") return;
+    put(id, "busy");
+    void send(id).then(() => put(id), () => put(id, "failed"));
+  };
+  return { cancels, onCancel, onKeep: (id: string) => put(id) } as const;
+}
+
 /** Reads the orders for as long as the page is open, so a fill is said on any tab; the You tab lists them. */
 function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: Units }>) {
   const { wallet } = useActiveWallet();
@@ -73,9 +90,6 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
   const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, poolKey: figures?.poolKey ?? "", cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
   useFillNotices(query.orders, address, coinType, units);
-  if (!address) return null;
-  const now = query.dataUpdatedAt;
-  const rows = query.orders ? orderRows(query.orders, market, now) : query.isError ? [] : null;
   const withSigner = async (act: (current: LaunchpadSigner) => Promise<unknown>) => {
     if (!signer || signer.address !== address) {
       setError("Open Buy or Sell once so your wallet can sign, then try again.");
@@ -84,13 +98,17 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
     setError(null);
     await act(signer).finally(() => refresh(address));
   };
+  const cancelling = useCancels((id) => withSigner((current) => cancelOpenOrder(current, query.orders?.dca.some((order) => order.objectId === id) ? "dca" : "limit", id)));
+  if (!address) return null;
+  const now = query.dataUpdatedAt;
+  const rows = query.orders ? orderRows(query.orders, market, now) : query.isError ? [] : null;
   return <CoinOrdersPlacement><OrdersCard
     rows={rows}
     history={<Suspense fallback={null}><OrderHistory key={address} coinType={coinType} address={address} /></Suspense>}
     limitHidden={query.orders?.limit === null}
     error={error ?? (query.isError ? "Your orders could not load. They still fill." : null)}
     onShowLimit={() => void withSigner((current) => ensureCredential(current)).catch(() => undefined)}
-    onCancel={(id) => withSigner((current) => cancelOpenOrder(current, query.orders?.dca.some((order) => order.objectId === id) ? "dca" : "limit", id))}
+    {...cancelling}
     onNew={(mode) => requestTradeMode({ mode, side: "buy" })}
   /></CoinOrdersPlacement>;
 }

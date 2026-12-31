@@ -66,3 +66,28 @@ test("the history a trader is reading stays open when their last order fills", a
   assert.equal(history()?.textContent, "History open");
   assert.match(container.textContent ?? "", /No open orders/);
 });
+
+test("a cancellation under way, or one nobody could confirm, still says so after the You tab was left and opened again", async (t) => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const kept: string[] = [];
+  let root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const show = async (state?: "busy" | "failed") => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<OrdersCard rows={[row(1)]} cancels={new Map(state ? [["1", state]] : [])} onCancel={() => undefined} onKeep={(id) => kept.push(id)} onNew={() => undefined} />));
+  };
+  const button = (name: string) => [...container.querySelectorAll("button")].find((node) => (node.getAttribute("aria-label") ?? node.textContent) === name);
+  await show();
+  assert.equal(button("Keep"), undefined);
+  await show("busy");
+  assert.equal(button("Cancel this limit buy")?.disabled, true, "it can't be sent twice");
+  await show("failed");
+  assert.match(container.querySelector('[role="alert"]')?.textContent ?? "", /Cancellation unconfirmed/);
+  await act(async () => button("Keep")!.click());
+  assert.deepEqual(kept, ["1"]);
+});

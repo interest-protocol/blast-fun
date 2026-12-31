@@ -1,71 +1,94 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
-import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { fetchWalletTrades } from "#web/components/social/profile/wallet-trades.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
+import { spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
+import { wholeAmount } from "./trade-amount.ts";
 import { filledAt } from "./trade-worth.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
 
 type Fill = WalletTrades["trades"][number];
 export type Totals = NonNullable<WalletTrades["summary"]>;
 
-/** One wallet's public page, read again each minute: who they are, what they hold and what they made. Offline it fails, and is not waited for. */
-export function useWalletPage(address: string) {
+/** Who a wallet is, from its public page. The figures beside it are `useWalletInCoin`'s, which reads the same page again each minute. */
+export function useWalletName(address: string) {
   const hidden = useHidesOwn()(address);
-  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always" }, useAppQueryClient());
-  return { hidden, pending: !hidden && read.isPending, page: hidden || read.isError ? undefined : read.data, updatedAt: read.dataUpdatedAt, refetch: read.refetch };
+  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: false, refetchOnWindowFocus: false }, useAppQueryClient());
+  return { pending: !hidden && read.isPending, callsign: hidden ? null : read.data?.callsign ?? null };
 }
 
-type FillPages = InfiniteData<WalletTrades, string | null>;
+type Trades = Readonly<{ fills: readonly Fill[]; next: string | null; totals: Totals | undefined; through: Readonly<{ market: string; receipts: string }> }>;
+/** What a wallet holds and what it traded, asked for together and shown together. A part that did not answer is null. */
+type Story = Readonly<{ page: WalletPageAnswer | null; trades: Trades | null; whole: boolean }>;
 
-/** The newest page put over the ones already read. Where the two do not meet, trades are missing between them and the list starts again. */
-export function withNewest(kept: FillPages, newest: WalletTrades): FillPages {
-  const known = new Set(kept.pages.flatMap(page => page.trades.map(fill => fill.id)));
-  const fresh = newest.trades.filter(fill => !known.has(fill.id)), [first, ...older] = kept.pages;
-  if (!first || (known.size > 0 && fresh.length === newest.trades.length)) return { pages: [newest], pageParams: [null] };
-  return { ...kept, pages: [{ ...newest, trades: [...fresh, ...first.trades], next: known.size ? first.next : newest.next }, ...older] };
-}
+const MOST_FILLS = 1_000;
+const tradesOf = ({ trades, next, summary, market_through: market, receipts_through: receipts }: WalletTrades): Trades => ({ fills: trades, next, totals: summary, through: { market, receipts } });
 
 /**
- * Every trade Blast has for this wallet in this coin, newest first, with the totals over all of them. Each time the
- * wallet's page is read again the newest trades are too, so what it holds and what it sold tell one story. One page
- * is read, however many are open.
+ * The newest page over the trades already read. As far as it reaches it is the whole truth, so a corrected trade replaces
+ * the one held. Where the two do not meet, trades are missing between them and the list starts again; so does one that
+ * new trades alone made very long.
  */
-export function useWalletFills(address: string, coin: string | null) {
-  const type = coin && normalizeStructTag(coin), client = useAppQueryClient();
-  const queryKey = useMemo(() => ["coin-wallet-fills", type, address], [type, address]);
-  const read = useInfiniteQuery({
-    queryKey,
-    initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => fetchWalletTrades(address, pageParam, signal, undefined, type!),
-    getNextPageParam: page => page.next,
-    enabled: type !== null,
-    gcTime: 0, staleTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, networkMode: "always",
-  }, client);
-  const readNewest = useCallback(async () => {
-    if (!client.getQueryData(queryKey) || client.isFetching({ queryKey, exact: true })) return;
-    // A failed one is asked for again with the next minute's page.
-    const newest = await fetchWalletTrades(address, null, AbortSignal.timeout(15_000), undefined, type!).catch(() => null);
-    if (newest) client.setQueryData<FillPages>(queryKey, kept => kept && withNewest(kept, newest));
-  }, [client, queryKey, address, type]);
-  const { updatedAt } = useWalletPage(address), seen = useRef(0);
-  useEffect(() => {
-    if (seen.current && updatedAt !== seen.current) void readNewest();
-    seen.current = updatedAt;
-  }, [updatedAt, readNewest]);
-  const pages = read.data?.pages;
-  const fills = useMemo(() => [...new Map(pages?.flatMap(page => page.trades).map(fill => [fill.id, fill])).values()], [pages]);
-  return { read, fills, totals: pages?.[0]?.summary };
+export function withNewest(held: Trades | null | undefined, newest: WalletTrades): Trades {
+  const page = tradesOf(newest), known = new Set(page.fills.map(fill => fill.id));
+  const meets = held?.fills.findLastIndex(fill => known.has(fill.id)) ?? -1;
+  if (!held || meets < 0) return page;
+  const older = held.fills.slice(meets + 1), fills = [...page.fills, ...older];
+  if (!older.length || fills.length > Math.max(MOST_FILLS, held.fills.length)) return page;
+  return { ...page, fills, next: held.next };
 }
+
+const REFRESH_MS = 60_000, FAILED_MS = 15_000;
+
+/**
+ * One wallet in one coin: what it holds, what it made, and every trade Blast has for it, newest first. All of it comes
+ * from one read, so a sale is never in the trades and still in the holding. A refresh that fails in part changes nothing
+ * and is told (`delayed`). `coin`: null where the coin's history is not all known, and only the holding is read.
+ */
+export function useWalletInCoin(address: string, coin: string | null) {
+  const type = coin && normalizeStructTag(coin), client = useAppQueryClient(), hidden = useHidesOwn()(address);
+  const queryKey = useMemo(() => ["coin-wallet", type, address, hidden], [type, address, hidden]);
+  const read = useQuery({
+    queryKey,
+    queryFn: async ({ signal }): Promise<Story> => {
+      const held = client.getQueryData<Story>(queryKey);
+      const [page, trades] = await Promise.allSettled([
+        hidden ? null : client.fetchQuery({ ...walletPageQuery(address), staleTime: 0, networkMode: "always" as const }),
+        type ? fetchWalletTrades(address, null, signal, undefined, type) : null,
+      ]);
+      const failed = [page, trades].find(part => part.status === "rejected");
+      if (failed && (held?.whole || (page.status === "rejected" && (trades.status === "rejected" || !type)))) throw failed.reason;
+      const newest = trades.status === "fulfilled" ? trades.value : null;
+      return { page: page.status === "fulfilled" ? page.value : null, trades: newest && withNewest(held?.trades, newest), whole: !failed };
+    },
+    gcTime: 0, staleTime: FAILED_MS, retry: false, networkMode: "always", refetchOnWindowFocus: true, refetchOnReconnect: "always", structuralSharing: false,
+    refetchInterval: ({ state: { data, error, dataUpdatedAt, errorUpdatedAt } }) => error || (data && !data.whole) ? spreadMs(FAILED_MS, Math.max(dataUpdatedAt, errorUpdatedAt)) : spreadMs(REFRESH_MS, dataUpdatedAt),
+  }, client);
+  const { data, refetch } = read, trades = data?.trades, next = trades?.next ?? null;
+  const older = useMutation({
+    mutationFn: (before: string) => fetchWalletTrades(address, before, AbortSignal.timeout(15_000), undefined, type!),
+    onSuccess: (page, before) => client.setQueryData<Story>(queryKey, held => held?.trades && held.trades.next === before
+      ? { ...held, trades: { ...held.trades, fills: [...held.trades.fills, ...page.trades], next: page.next } } : held),
+  }, client);
+  const refresh = useCallback(() => void refetch(), [refetch]);
+  return {
+    hidden, pending: read.isPending, page: data?.page ?? undefined, trades: trades ?? undefined, refresh,
+    /** A refresh failed: what shows is from the one before. */ delayed: read.isError && data !== undefined,
+    /** The trades did not answer, and there are none from before. */ tradesFailed: type !== null && !read.isPending && !trades,
+    older: { pending: older.isPending, failed: older.isError, load: next ? () => older.mutate(next) : undefined },
+  };
+}
+export type WalletInCoin = ReturnType<typeof useWalletInCoin>;
 
 const fillUsd = (fill: Fill) => executionUsd(fill.usd_value ?? undefined, fill.quote_type, exactAtoms(fill.quote_atoms, fill.quote_decimals));
 
@@ -101,17 +124,32 @@ function atLivePrice(balance: string, value: string | null, pnl: string | null, 
   return { value: exactText(now), pnl: (total < 0n ? "-" : "") + exactText({ n: total < 0n ? -total : total, scale: 6 }) };
 }
 
-/** Positions include transfers and full exits. Never infer a balance or a profit from the trade rows. */
-export function holdingOf(page: WalletPageAnswer | undefined, coin: string | null, bought: string | null | undefined, live?: LiveCap | null) {
+/**
+ * Whether the trades are the ones the profit was worked out from: what they leave is what the profit counts as held, or
+ * they reach at least as far as it does.
+ */
+function sameStory(page: WalletPageAnswer, tracked: string, trades: Trades): boolean {
+  const atoms = (kind: Fill["kind"]) => { const side = trades.totals?.find(total => total.kind === kind); return side ? side.coin_atoms : "0"; };
+  const bought = atoms("trade_buy"), sold = atoms("trade_sell"), at = page.pnl.wallet_sync.checkpoint;
+  if (bought !== null && sold !== null && BigInt(bought) - BigInt(sold) === BigInt(tracked)) return true;
+  return at !== null && [trades.through.market, trades.through.receipts].every(through => BigInt(through) >= BigInt(at));
+}
+
+/** Positions include transfers and full exits. Never infer a balance or a profit from the trade rows. `exact`: every digit of what is held, with its coin. */
+export function holdingOf(page: WalletPageAnswer | undefined, coin: string | null, trades?: Trades, live?: LiveCap | null) {
   const type = coin && normalizeStructTag(coin);
   const holding = page?.coins?.find(item => item.coin_type === type);
   const synced = page?.pnl.wallet_sync.status === "ready", asset = page?.pnl.assets.find(item => item.coin_type === type);
-  // The page lists at most 250 coins, so one it leaves out may still be held. Only the index can say that it was all sold.
-  const balance = holding?.balance ?? (synced && asset?.tracked_balance === "0" ? "0" : null);
+  // Nothing is held only where the node answered without the coin and the index has none left of what was bought. The
+  // index alone is not enough: coins somebody sent are not in its count.
+  const none = page?.coins != null && !holding && synced && asset?.tracked_balance === "0";
+  const balance = holding?.balance ?? (none ? "0" : null);
   const pnl = synced && asset && asset.tracked_balance === balance ? asset.total_usd : null;
-  if (balance === "0") return { value: "$0", ...profitOf(pnl, bought) };
+  const bought = pnl && page && asset && trades && sameStory(page, asset.tracked_balance, trades) ? trades.totals?.find(total => total.kind === "trade_buy")?.usd_value : null;
+  if (balance === "0") return { value: "$0", exact: null, ...profitOf(pnl, bought) };
+  const exact = holding ? wholeAmount({ atoms: holding.balance, decimals: holding.decimals ?? null, symbol: holding.symbol }) || null : null;
   const now = live && balance ? atLivePrice(balance, holding?.value_usd ?? null, pnl, live) : { value: holding?.value_usd, pnl };
-  return { value: now.value ? readableUsd(now.value) : null, ...profitOf(now.pnl, bought) };
+  return { value: now.value ? readableUsd(now.value) : null, exact, ...profitOf(now.pnl, bought) };
 }
 
 /** What a side came to: "$0" when it has no trade, null while a part of it is not known. */

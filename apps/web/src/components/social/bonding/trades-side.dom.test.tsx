@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
@@ -9,6 +9,8 @@ const { TradeInspection } = await import("#web/components/launchpad/activity/Tra
 const { ShowOnChart } = await import("#web/components/launchpad/activity/trade-columns.ts");
 const { CoinTerminal, CoinTradePlacement } = await import("#web/components/blast-ui/blocks/coin/CoinTerminal.tsx");
 const { CoinTradingActivity } = await import("./CoinPageParts.tsx");
+const { CoinTradeVisibility, requestTradeMode } = await import("#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts");
+const { TradeRow } = await import("#web/components/launchpad/activity/TradeRow.tsx");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
 function TradesOf() {
@@ -90,15 +92,20 @@ test("an edge resizes by drag and by key, keeps the size on release, and a doubl
   await close();
 });
 
-test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it away", async () => {
+const onPhone = () => {
   localStorage.clear();
   window.matchMedia = ((query: string) => ({ matches: /max-width: 7\d\dpx|width < 80rem|max-width: 1024px/.test(query), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+};
+
+test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it away", async () => {
+  onPhone();
   const page = dom.document.createElement("div");
   page.dataset.blastUi = page.dataset.coinPage = "";
   dom.document.body.append(page);
   const client = createTestQueryClient();
   const root = createRoot(page);
   await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>
+    <div data-coin-chart=""><p data-kline-plot="" tabIndex={0} /></div>
     <CoinTradingActivity coin defaultTab="trades" trades={<TradesOf />} holders={<p>A holder</p>} />
     <CoinTradePlacement sheet={({ children }) => <div hidden>{children}</div>} execution={<input aria-label="Amount" />} symbol="PICO" />
   </TradeInspection>)));
@@ -112,7 +119,7 @@ test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it 
   const chart = [...dock.querySelectorAll("button")].find(button => button.textContent === "Chart")!;
   await act(async () => chart.click());
   assert.deepEqual([selected(), page.dataset.coinTable], [null, undefined]);
-  assert.equal(dom.document.activeElement, tab("Holders"));
+  await waitFor(() => dom.document.activeElement?.hasAttribute("data-kline-plot"), "the focus on the chart");
   await act(async () => tab("Trades").click());
   await act(async () => { tab("Trades").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
   assert.equal(page.dataset.coinTable, undefined);
@@ -127,4 +134,56 @@ test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it 
   await act(async () => root.unmount());
   client.clear();
   page.remove();
+});
+
+test("a link to one trade opens a phone on its table, and the browser's Back puts away one opened by a press", async (t: TestContext) => {
+  onPhone();
+  const page = dom.document.createElement("div");
+  page.dataset.blastUi = page.dataset.coinPage = "";
+  dom.document.body.append(page);
+  const client = createTestQueryClient();
+  let root = createRoot(page);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); });
+  const show = (linked: boolean) => act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>
+    <CoinTradingActivity coin linked={linked} defaultTab="trades" trades={<TradesOf />} holders={<p>A holder</p>} />
+    <CoinTradePlacement sheet={({ children }) => <div hidden>{children}</div>} execution={<input aria-label="Amount" />} symbol="PICO" />
+  </TradeInspection>)));
+  const button = (name: string) => [...page.querySelectorAll<HTMLElement>('[role="tab"], button')].find(item => item.textContent === name)!;
+  const entries = window.history.length;
+  await show(true);
+  assert.equal(page.dataset.coinTable, "open");
+  assert.equal(window.history.length, entries, "Back still leaves the page it was opened on");
+  await act(async () => button("Chart").click());
+  assert.equal(page.dataset.coinTable, undefined);
+  await act(async () => root.unmount());
+  root = createRoot(page);
+  await show(false);
+  await act(async () => button("Holders").click());
+  assert.equal(page.dataset.coinTable, "open");
+  await act(async () => window.history.back());
+  await waitFor(() => page.dataset.coinTable === undefined, "the chart after Back");
+});
+
+test("under an open trader the ticket counts as out of sight, and Set a limit gives it its place back", async (t: TestContext) => {
+  localStorage.clear();
+  window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  const page = dom.document.createElement("div");
+  page.dataset.blastUi = "";
+  dom.document.body.append(page);
+  const client = createTestQueryClient();
+  const root = createRoot(page);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); });
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  const Ticket = () => <output>{useContext(CoinTradeVisibility) ? "seen" : "covered"}</output>;
+  await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>
+    <ol><TradeRow entering={false} leaving={false} big={false} position="1" side="buy" value="$2" usd="2" at={null} did={null} coins={{ atoms: "1", decimals: 0, symbol: "PICO" }} paid={null} profile={{ callsign: "nova", avatarUrl: null, sharesPortfolio: false }} wallet={"0x" + "1".repeat(64)} tags={[]} timestampMs={100} digest={null} explorer={null} /></ol>
+    <CoinTradePlacement sheet={({ children }) => <div hidden>{children}</div>} execution={<Ticket />} symbol="PICO" />
+  </TradeInspection>)));
+  const ticket = () => [page.querySelector("output")?.textContent, page.querySelector("[data-side-panel]") !== null];
+  await waitFor(() => page.querySelector("output"), "the ticket");
+  assert.deepEqual(ticket(), ["seen", false]);
+  await act(async () => page.querySelector<HTMLElement>("ol button[aria-expanded]")!.click());
+  assert.deepEqual(ticket(), ["covered", true]);
+  await act(async () => requestTradeMode({ mode: "limit", side: "buy" }));
+  assert.deepEqual(ticket(), ["seen", false]);
 });

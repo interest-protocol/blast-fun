@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
@@ -11,12 +11,13 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
+import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { tradeFloor } from "./small-trades";
 import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending } from "./SmallTrades";
 import { bigTradeFloor, isBigTrade } from "./trade-size.ts";
-import { useTradeSize, type useFillFilter } from "./trade-view.ts";
+import { feedPlace, TOP, useInspection, useTradeSize, type FeedPlace, type useFillFilter } from "./trade-view.ts";
 import { TradeColumns, type TradeWorthUnit } from "./trade-columns.ts";
 import { TradeHead, TradeRows, useTransactionUrl, type TradeExplorer, type TradeRowState } from "./TradeRow.tsx";
 import rowStyles from "./TradeRow.module.css";
@@ -65,25 +66,64 @@ function withLeavingTrade<Row extends { position: string }>(shown: readonly Row[
   return leaving && allows(leaving) && !shown.some(row => row.position === leaving.position) ? [...shown, leaving] : shown;
 }
 
+/** How long after the last move a pointer still aims at a row. One left resting on the list does not stop it. */
+const AIM_MS = 2_000;
+
+/**
+ * The rows stay where they are while somebody aims at one: under a moving or pressing pointer, and while the keyboard is
+ * in the list. What arrives meanwhile waits behind the count, as it does for a reader further down.
+ */
+function useAimedRows() {
+  const [aimed, setAimed] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const rest = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => rest.current?.(), []);
+  function release() {
+    rest.current?.();
+    setAimed(null);
+    setFocused(null);
+  }
+  return { anchors: [aimed, focused], release, handlers(first: string | null) {
+    function aim() {
+      rest.current?.();
+      rest.current = scheduleDelay(() => setAimed(null), AIM_MS);
+      setAimed(held => held ?? first);
+    }
+    return {
+      onPointerMove: aim, onPointerDown: aim,
+      onPointerLeave: ({ pointerType }: PointerEvent) => { if (pointerType === "mouse") { rest.current?.(); setAimed(null); } },
+      onFocusCapture: ({ target }: FocusEvent) => { if (target.matches(":focus-visible")) setFocused(held => held ?? first); },
+      onBlurCapture: ({ currentTarget, relatedTarget }: FocusEvent) => { if (!currentTarget.contains(relatedTarget)) setFocused(null); },
+    };
+  } };
+}
+
+/** The feed's place outlives its list, which a search over the whole history puts away. */
+function useFeedPlace(): FeedPlace {
+  const [own] = useState(feedPlace);
+  return useInspection()?.feedPlace ?? own;
+}
+
 /** Keep a separate event anchor and scroll location for the market and the current search.
  * Capture pixels on scroll, while the full list still exists. A shorter result can clamp scrollTop. */
 function useReadingPosition(controls: RefObject<HTMLDivElement | null>, rows: readonly { position: string }[],
   selection: object | undefined, switching: boolean, onReading?: (reading: boolean) => void) {
   const panel = useRef<HTMLElement | null>(null);
-  const [feed, setFeed] = useState<string | null>(null);
+  const place = useFeedPlace();
+  const [feed, setFeed] = useState(() => selection ? null : place.read().anchor);
   const [search, setSearch] = useState<{ key?: object; anchor: string | null }>({ anchor: null });
   const first = rows[0]?.position;
   const anchor = selection ? (search.key === selection ? search.anchor : null) : feed;
   const offset = anchor ? Math.max(0, rows.findIndex(row => row.position === anchor)) : 0;
-  const feedTop = useRef(0);
-  const previous = useRef(selection);
+  // Not any selection yet: a list that has just come up starts at its own place too.
+  const previous = useRef<object | null | undefined>(null);
   useLayoutEffect(() => {
     const port = controls.current?.closest<HTMLElement>("[data-activity-panel]");
     if (!port || switching) return;
     panel.current = port;
     if (previous.current !== selection) {
       previous.current = selection;
-      port.scrollTop = selection ? 0 : feedTop.current;
+      port.scrollTop = selection ? 0 : place.read().top;
       onReading?.(port.scrollTop > 24);
     }
     function remember() {
@@ -97,19 +137,20 @@ function useReadingPosition(controls: RefObject<HTMLDivElement | null>, rows: re
           return last.key === selection && last.anchor === next ? last : { key: selection, anchor: next };
         });
       } else {
-        feedTop.current = top;
-        setFeed(last => reading ? last ?? first ?? null : null);
+        const anchor = reading ? place.read().anchor ?? first ?? null : null;
+        place.keep({ top, anchor });
+        setFeed(anchor);
       }
     }
     port.addEventListener("scroll", remember, { passive: true });
     return () => port.removeEventListener("scroll", remember);
-  }, [first, controls, onReading, selection, switching]);
+  }, [first, controls, onReading, place, selection, switching]);
   function showLatest() {
     if (panel.current) panel.current.scrollTop = 0;
     onReading?.(false);
     if (selection) setSearch({ key: selection, anchor: null });
     else {
-      feedTop.current = 0;
+      place.keep(TOP);
       setFeed(null);
     }
   }
@@ -166,7 +207,10 @@ export function CompactTradeList<Row extends { position: string }>({
   const { rows: visibleRows, inspection, onlySmall, hideSmallTrades, showSmall, allows } = visibility;
   const list = useRef<HTMLOListElement>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const { offset, showLatest } = useReadingPosition(controls, visibleRows, inspection?.view.filters, switching, page?.onReading);
+  const reading = useReadingPosition(controls, visibleRows, inspection?.view.filters, switching, page?.onReading);
+  const aimed = useAimedRows();
+  const offset = Math.max(reading.offset, ...aimed.anchors.map(anchor => anchor ? visibleRows.findIndex(row => row.position === anchor) : 0));
+  const showLatest = () => { aimed.release(); reading.showLatest(); };
   const animate = useTradeMotion(list, visibleRows[0], entering, offset > 0, slide, !!page, side);
   const floor = bigTradeFloor(sample);
   const didShown = useLatched(!!did && visibleRows.some(did));
@@ -182,7 +226,7 @@ export function CompactTradeList<Row extends { position: string }>({
     <TradeHead><LatestTrades count={offset} show={showLatest} /></TradeHead>
     {visibleRows.length ? (
       <TradeRows>
-        <ol ref={list} className={rowStyles.list} aria-label="Recent trades">
+        <ol ref={list} className={rowStyles.list} aria-label="Recent trades" {...aimed.handlers(shown[0]?.position ?? null)}>
           {rendered.map((row) => children(row, {
             entering: !page && row.position === entering, leaving: row === leaving, big: isBigTrade(usd(row), floor),
           }))}

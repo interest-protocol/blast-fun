@@ -27,6 +27,7 @@ import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts
 import { CompactTradeList, useTradeVisibility } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import { TradeListSkeleton, TradeRow, type TradeRowFacts } from "#web/components/launchpad/activity/TradeRow.tsx";
 import { FoundTrades, useSearchesTrades } from "#web/components/launchpad/activity/FoundTrades.tsx";
+import { headsOf } from "#web/components/launchpad/activity/pad-trades.ts";
 import { tradeDid, type TradeFacts } from "#web/components/launchpad/activity/trade-did.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { useTradeFacts } from "#web/components/launchpad/activity/use-pad-trades.ts";
@@ -357,12 +358,15 @@ function useSaleTape(presaleId: string) {
   return { read, rows, ...motion };
 }
 
+/** Null where the feed names the trader instead. */
+const saleWallet = ({ actor }: SaleTradeEvent) => actor.type === "address" ? actor.address : null;
+
 /** What each trade was to its trader. A search reads its own. */
 function useSaleFacts(rows: readonly SaleTradeEvent[], decimals: number | null) {
   const searching = useSearchesTrades(), requested = useContext(TradeListRequested);
   const head = rows[0]?.position ?? null;
   const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, null, decimals);
-  return { searching, head, factsOf: (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row) }) };
+  return { searching, factsOf: (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row), wallet: saleWallet(row), atoms: row.event.tokens ?? null }) };
 }
 
 /** Whom the viewer follows, by the names the sale's feed gives them. */
@@ -377,7 +381,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const data = read?.data;
   const supply = useContext(ChartMarketCapSupply);
   const decimals = sale.sale_decimals ?? null;
-  const { searching, head, factsOf } = useSaleFacts(rows, decimals);
+  const { searching, factsOf } = useSaleFacts(rows, decimals);
   const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
   const following = useFollowedTraders();
   const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
@@ -390,7 +394,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), inspect);
 
   if (!read) return null;
-  if (searching) return <FoundTrades head={head} explorer={explorer} sample={(data?.rows ?? rows).map(saleTradeUsd)}
+  if (searching) return <FoundTrades headOf={headsOf(rows, saleWallet)} explorer={explorer} sample={(data?.rows ?? rows).map(saleTradeUsd)}
     units={{ symbol: sale.symbol, decimals, quote: { symbol: sale.quote_symbol, decimals: sale.quote_decimals } }} />;
   const { error, failed, isPending, isPlaceholderData, retry, touched } = read;
   // The first read holds the list's place; once the controls showed (a failure) or were used, even a read with

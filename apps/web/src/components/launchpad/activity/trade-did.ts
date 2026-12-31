@@ -1,5 +1,6 @@
 import { addExact, divideExact, exactDecimal, exactText, multiplyExact, subtractExact, type Exact } from "@blast/core/web/exact-amount.ts";
-import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import type { SellReturn, TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { isHalf } from "#web/components/blast-ui/blocks/coin/people.ts";
 import { sellReturnLabel } from "#web/components/blast-ui/sell-return.ts";
 import { gainOver, readableUsd } from "#web/lib/market-format.ts";
 
@@ -14,14 +15,25 @@ export type TradeFacts = Readonly<{
   gainUsd: string | null;
 }>;
 
+/** What a part of the sentence gives away, beyond the trade itself: how much they hold, or what the trade made them. */
+type Tells = "holding" | "result";
 /** `word` says it; `note` is the quieter second part, coloured when it is a gain or a loss. */
-export type TradeDid = Readonly<{ word: string; note: string | null; tone?: "up" | "down" }>;
+export type TradeDid = Readonly<{ word: string; tells?: Tells; note: string | null; noteTells?: Tells; tone?: "up" | "down" }>;
+
+/**
+ * The parts a viewer may read. `hidden`: it is the viewer's own and their amounts are hidden, so neither part that gives
+ * something away. `named`: the row carries the name of somebody who does not show their portfolio, so not what they hold.
+ */
+export function didShown(did: TradeDid | null, { hidden, named }: Readonly<{ hidden: boolean; named: boolean }>): Readonly<{ word: string | null; note: string | null }> {
+  const may = (tells: Tells | undefined) => !tells || (!hidden && (tells === "result" || !named));
+  return { word: did && may(did.tells) ? did.word : null, note: did && may(did.noteTells) ? did.note : null };
+}
 
 type Fill = Readonly<{ usd: Exact | null; coins: Exact | null }>;
 
 function soldWord(bps: number | null) {
   if (bps === null) return "Sold some";
-  if (bps >= 4_500 && bps <= 5_500) return "Sold half";
+  if (isHalf(bps)) return "Sold half";
   if (bps < 100) return "Sold under 1%";
   // Rounded down: a wallet that still holds never reads as sold out.
   return "Sold " + Math.min(99, Math.floor(bps / 100)) + "%";
@@ -33,7 +45,7 @@ function holds(held: Exact | null, { usd, coins }: Fill): string | null {
   return worth && "holds " + readableUsd(exactText(worth));
 }
 
-function gain(gainUsd: string | null, usd: Exact | null): Omit<TradeDid, "word"> {
+function gain(gainUsd: string | null, usd: Exact | null): Pick<TradeDid, "note" | "tone"> {
   const move = exactDecimal(gainUsd?.replace(/^-/, ""));
   if (!move || !usd) return { note: null };
   const cost = gainUsd!.startsWith("-") ? addExact(usd, move) : subtractExact(usd, move);
@@ -47,17 +59,22 @@ function gain(gainUsd: string | null, usd: Exact | null): Omit<TradeDid, "word">
 function returned(value: SellReturn | undefined): TradeDid | null {
   const note = sellReturnLabel(value);
   if (!note) return null;
-  if (note === "1×") return { word: "Sold at cost", note: null };
-  return note.startsWith("−") ? { word: "Sold at a loss", note, tone: "down" } : { word: "Sold at a gain", note, tone: "up" };
+  if (note === "1×") return { word: "Sold at cost", tells: "result", note: null };
+  const [word, tone] = note.startsWith("−") ? ["Sold at a loss", "down"] as const : ["Sold at a gain", "up"] as const;
+  return { word, tells: "result", note, noteTells: "result", tone };
 }
 
 export function tradeDid(facts: TradeFacts | null | undefined, fill: Fill, sold?: SellReturn): TradeDid | null {
   switch (facts?.action) {
     case "first_buy": return { word: "First buy", note: null };
-    case "buy_more": return { word: "Bought more", note: holds(facts.held, fill) };
-    case "buy_back": return { word: "Bought back", note: holds(facts.held, fill) };
-    case "sell_part": return { word: soldWord(facts.soldBps), note: holds(facts.held, fill) };
-    case "sell_all": return { word: "Sold all", ...gain(facts.gainUsd, fill.usd) };
+    case "buy_more": return { word: "Bought more", note: holds(facts.held, fill), noteTells: "holding" };
+    case "buy_back": return { word: "Bought back", note: holds(facts.held, fill), noteTells: "holding" };
+    case "sell_part": return { word: soldWord(facts.soldBps), tells: "holding", note: holds(facts.held, fill), noteTells: "holding" };
+    // The indexer calls it all with up to a hundredth left. What is left is there, so it was not all.
+    case "sell_all": if (facts.held?.n) return { word: soldWord(facts.soldBps), tells: "holding", note: holds(facts.held, fill), noteTells: "holding" }; return { word: "Sold all", tells: "holding", ...gain(facts.gainUsd, fill.usd), noteTells: "result" };
     default: return returned(sold);
   }
 }
+
+/** Somebody known here only by the trade: what they hold is not told under that name. */
+export const namedByTrade = (profile: TraderProfile | null, own: boolean) => profile !== null && !profile.sharesPortfolio && !own;

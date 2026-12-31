@@ -464,6 +464,44 @@ test("a link to a trade marks its row", async t => {
   await page.locator('[id="activity-' + position + '"][aria-current="true"]').first().waitFor({ state: "attached" });
 });
 
+test("a trade opens in full: its exact amounts, and a link that leads back to its row", async t => {
+  const { page, context } = await openHome(t, { frame: "desktop", path });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const row = page.locator('[aria-label="Recent trades"] > li').nth(3);
+  const position = (await row.getAttribute("data-stat"))!;
+  const opener = row.getByRole("button", { name: /Trade details$/ });
+  await opener.click();
+  const details = page.getByRole("dialog", { name: /^(Buy|Sell)$/ });
+  await details.getByRole("button", { name: /^Copy full amount: / }).waitFor();
+  await details.getByRole("button", { name: /^Copy full link to this trade/ }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(link.endsWith("?activity=" + encodeURIComponent(position)), link);
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "hidden" });
+  await page.goto(link, { waitUntil: "domcontentloaded" });
+  await page.locator('[id="activity-' + position + '"][aria-current="true"]').first().waitFor({ state: "attached" });
+});
+
+for (const width of [320, 360, 390, 430]) test("on a phone " + width + " wide the edge cuts through a tab's name, so the row says that it goes on", async t => {
+  const { page } = await openHome(t, { frame: "phone", path });
+  await page.setViewportSize({ width, height: 660 });
+  await drawn(page);
+  const shown = () => page.getByRole("region", { name: "Trading activity" }).getByRole("tab").evaluateAll((tabs, edge) => tabs.map(tab => {
+    // The name alone: a cut in its number, or in the room kept for one, says nothing.
+    const name = document.createRange();
+    name.selectNodeContents(document.createTreeWalker(tab, NodeFilter.SHOW_TEXT).nextNode()!);
+    const { left, width } = name.getBoundingClientRect();
+    return (edge - left) / width;
+  }).filter(part => part > 0 && part < 1), width);
+  let parts = await shown();
+  for (let i = 0; i < 20 && parts.length !== 1; i++) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    parts = await shown();
+  }
+  assert.equal(parts.length, 1, "one name is cut");
+  assert.ok(parts[0]! >= .2 && parts[0]! <= .85, String(parts[0]));
+});
+
 test("signed-out fees show both assets, distributions and actual burns without a reward feed", async t => {
   const { page } = await openHome(t, { frame: "phone", path });
   const details = page.getByRole("region", { name: "Coin details" });

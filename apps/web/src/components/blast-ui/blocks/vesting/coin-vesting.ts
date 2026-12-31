@@ -2,7 +2,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import { numberDecimal } from "#web/lib/market-format.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
-import { directoryAmounts, duration, ownSchedule, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { directoryAmounts, duration, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { releaseDate } from "#web/lib/vesting/discovery.ts";
 import { lockedAt, nextRelease } from "#web/lib/vesting/locked-curve.ts";
 import { scheduleBounds, unlockDate } from "#web/lib/vesting/schedule-display.ts";
@@ -25,7 +25,7 @@ const DAY = 86_400_000;
 /** "on 12 Jan", or how long until it once that is under a day. */
 export const onDate = (at: number, nowMs: number) => at - nowMs < DAY ? duration(BigInt(at - nowMs), false) : "on " + releaseDate(BigInt(at), BigInt(nowMs));
 
-export type Shared = Readonly<{ nowMs: number; words: Words; wallet: string | null; /** The reader hides their amounts. */ amountsHidden: boolean }>;
+export type Shared = Readonly<{ nowMs: number; words: Words; wallet: string | null; /** Whether a schedule's amounts are the reader's own and hidden. */ hides: (row: DirectoryRow) => boolean }>;
 
 export const NONE = "—";
 
@@ -36,14 +36,13 @@ function endsOn(row: DirectoryRow): string {
 }
 
 /** The row's figures in words. Amounts of the reader's own stay hidden while they hide theirs. */
-export function figuresOf(row: DirectoryRow, { nowMs, words: { say, share }, wallet, amountsHidden }: Shared) {
+export function figuresOf(row: DirectoryRow, { nowMs, words: { say, share }, hides }: Omit<Shared, "wallet">) {
   const amounts = directoryAmounts(row, BigInt(nowMs)), one = [row], total = BigInt(row.total);
   const always = { released: amounts && total ? Number(amounts.vested * 100n / total) + "%" : NONE, ends: endsOn(row) };
-  const hide = amountsHidden && ownSchedule(row, wallet);
   if (!amounts) return { ...always, locked: NONE, share: NONE, next: null };
   const locked = lockedAt(one, nowMs), next = row.coin_decimals !== null && amounts.unvested > 0n ? nextRelease(one, nowMs) : null;
   const when = next && (next.at === null ? "a day" : onDate(next.at, nowMs));
-  if (hide) return { ...always, locked: HIDDEN_AMOUNT, share: NONE, next: when ? { amount: HIDDEN_AMOUNT, when } : null };
+  if (hides(row)) return { ...always, locked: HIDDEN_AMOUNT, share: NONE, next: when ? { amount: HIDDEN_AMOUNT, when } : null };
   if (row.coin_decimals === null) return { ...always, locked: compactVestingAmount(amounts.unvested, null), share: NONE, next: null };
   return { ...always, locked: say(locked), share: (locked > 0 && share(locked)) || NONE, next: next && when ? { amount: say(next.amount), when } : null };
 }

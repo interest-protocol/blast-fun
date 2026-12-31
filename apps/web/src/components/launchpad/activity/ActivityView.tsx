@@ -11,6 +11,7 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, Transaction, useTradeVisibility } from "./CompactTradeList";
 import { FoundTrades, useSearchesTrades } from "./FoundTrades.tsx";
+import { headsOf } from "./pad-trades.ts";
 import { INITIAL_ACTIVITY_BUDGET, PoolHistoryMore, type PoolHistory } from "./PoolHistoryMore.tsx";
 import { tradeDid, type TradeFacts } from "./trade-did.ts";
 import { useTradeFacts } from "./use-pad-trades.ts";
@@ -538,7 +539,7 @@ function useRowFacts(rows: readonly ActivityRow[], seen: ReadonlySet<string> | n
   const searching = useSearchesTrades() && requested;
   const head = rows[0]?.position ?? null;
   const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, seen ? rows.findLast(row => seen.has(row.position))?.position ?? null : null, decimals);
-  return { requested, searching, head, factsOf: (row: ActivityRow) => factsAt({ position: row.position, digest: row.digest, side: tradeSide(row) }) };
+  return { requested, searching, factsOf: (row: ActivityRow) => factsAt({ position: row.position, digest: row.digest, side: tradeSide(row), wallet: row.actor ?? null, atoms: row.amounts.meme?.toString() ?? null }) };
 }
 
 export const TradeList = memo(function TradeList({ rows, availableRows, history, units, explorer, profileSource, next, entering, leaving, slide, quotes, pageMarker, activityCount = 0 }: TradeListProps & Readonly<{
@@ -577,13 +578,13 @@ export const TradeList = memo(function TradeList({ rows, availableRows, history,
   const profileOf = (row: ActivityRow) => profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })] ?? null;
   const returnOf = (row: ActivityRow) => row.kind === "curve_sell" ? sellReturns[row.position] : undefined;
   // Keep the chart's return markers current even before the first visit to Trades.
-  const { requested, searching, head, factsOf } = useRowFacts(rows, seen, units.memeDecimals);
+  const { requested, searching, factsOf } = useRowFacts(rows, seen, units.memeDecimals);
   usePublishTrades(searching ? null : rows, row => tradeFacts(row, { units: unitsOf(row), supply, deployer, smart, explorer, profile: profileOf(row), facts: factsOf(row), sellReturn: returnOf(row) }));
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
   if (!requested) return null;
-  if (searching) return <FoundTrades head={head} explorer={explorer} sample={rows.map(usdOf)}
+  if (searching) return <FoundTrades headOf={headsOf(rows, row => row.actor ?? null)} explorer={explorer} sample={rows.map(usdOf)}
     units={{ symbol: units.symbol, decimals: units.memeDecimals, quote: { symbol: units.quoteSymbol, decimals: units.quoteDecimals } }} />;
   const page = history ? { limit, onReading: history.onReading, footer: (visible: number) =>
     <PoolHistoryMore history={history} visible={visible} limit={limit} reveal={() => setLimit(value => value + 25)} /> } : undefined;

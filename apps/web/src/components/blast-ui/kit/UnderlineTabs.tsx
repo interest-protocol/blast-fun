@@ -34,7 +34,7 @@ type Props<T extends string> = Readonly<{
   unread?: Readonly<Partial<Record<T, boolean>>>;
   /** How many each tab holds, beside its name. A tab without one says nothing. */
   counts?: Readonly<Partial<Record<T, string>>>;
-  /** A usual number for each tab that will have one: its room is kept until the number is known, so no tab moves. */
+  /** A usual number for each tab that will have one. Its room is always kept, so no number moves the tabs after it. */
   usual?: Readonly<Partial<Record<T, string>>>;
   onTab: (tab: T) => void;
   className?: string;
@@ -83,6 +83,11 @@ function useUnderline(tab: string | null, motion?: TabMotion, instant?: boolean)
   }, [instant, local, motion, tab]);
 }
 
+function Count({ value, usual }: Readonly<{ value: string | undefined; usual: string | undefined }>) {
+  if (!value && !usual) return null;
+  return <span className={styles.count}>{value}{usual && <span aria-hidden="true" className={styles.room}>{usual}</span>}</span>;
+}
+
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
 export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, counts, usual, onTab, className, motion, instant, panelGroup, shortNames, locked = false }: Props<T>) {
   const underline = useUnderline(tab, motion, instant);
@@ -99,7 +104,7 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
               className={styles.tab} disabled={locked && id !== tab} key={id} value={id}>
               <span className={styles.label} data-short-name={shortNames?.[id]}>
                 {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
-                {counts?.[id] ? <span className={styles.count}>{counts[id]}</span> : usual?.[id] && <span aria-hidden="true" className={styles.count} data-awaited="">{usual[id]}</span>}
+                <Count value={counts?.[id]} usual={usual?.[id]} />
                 {dot && <span aria-hidden="true" className={styles.dot} />}
                 {id === tab && <span aria-hidden="true" className={styles.line} ref={underline} />}
               </span>

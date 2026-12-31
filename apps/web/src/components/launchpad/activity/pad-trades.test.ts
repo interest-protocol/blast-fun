@@ -8,7 +8,7 @@ const launchId = "0x" + "a".repeat(64), nova = "0x" + "1".repeat(64), mika = "0x
 const NOW = 1_800_000_000_000, nobody = { mine: [], found: [] };
 const trade = (checkpoint: number, trader = nova, extra: object = {}) => ({
   cursor: `${checkpoint}-1-0`, timestamp_ms: checkpoint, digest: "d" + checkpoint, venue: "curve", trader, side: "buy", quote_amount: "10", coin_amount: "100",
-  amount_usd: "5.00", action: "first_buy", ...extra,
+  amount_usd: "5.00", action: "first_buy", history_known: true, ...extra,
 });
 const row = (checkpoint: number, extra: object = {}) => ({ ...padTradesPageSchema.parse({ trades: [trade(checkpoint, nova, extra)], next_before: null }).trades[0]!, position: `${checkpoint}:1:0:0` }) as PadTradeRow;
 const search = (filters: Partial<Filters>, size: 0 | 1 | 100 = 1, people: { mine: readonly string[]; found: readonly string[] } = nobody) => tradeSearch({ ...CLEAR, ...filters }, size, people, NOW);
@@ -79,10 +79,16 @@ test("a server that does not keep these trades is left alone for a while", async
   delete old.action;
   server(t, { "": [old] }, 5);
   await assert.rejects(readTradePage(request, { sources: [{}], asked: {} }, null, 5), TradesNotKept);
-  assert.equal(padTradesKnown(), false);
+  assert.equal(padTradesKnown(request.launchId), false);
+  assert.equal(padTradesKnown("0x" + "c".repeat(64)), true, "another coin is still asked about");
 });
 
 test("a wallet of unknown history is never said to hold or have made anything", () => {
-  assert.deepEqual(factsOf(row(1, { action: "sell_all", held: "0", gain_usd: "4.00", history_known: false }), 0), { action: "sell_all", soldBps: null, held: null, gainUsd: null });
+  assert.deepEqual(factsOf(row(1, { action: "sell_all", held: "0", gain_usd: "4.00", history_known: false }), 0), { action: null, soldBps: null, held: null, gainUsd: null });
+  const early = padTradesPageSchema.parse({ trades: [trade(1, nova, { history_known: null })], next_before: null }).trades[0]!;
+  assert.equal(early.history_known, false, "a trade read before its wallet is counted is one of unknown history, not a broken page");
+  const older = { ...trade(1) } as Record<string, unknown>;
+  delete older.history_known;
+  assert.equal(padTradesPageSchema.parse({ trades: [older], next_before: null }).trades[0]!.history_known, false, "a server that does not say is not taken to know");
   assert.equal(factsOf(row(1, { action: "a_new_kind" }), 0).action, null);
 });

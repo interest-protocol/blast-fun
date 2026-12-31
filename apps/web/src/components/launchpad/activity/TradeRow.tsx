@@ -1,25 +1,25 @@
 "use client";
 
 import clsx from "clsx";
-import { useContext, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { exactAtoms, exactText, groupDigits, numShortExact, type Exact } from "@blast/core/web/exact-amount.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useWalletFilter } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
 import { PersonCell, PersonSkeleton } from "#web/components/blast-ui/blocks/coin/PersonCell.tsx";
 import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
+import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { compactFigure } from "#web/lib/market-format.ts";
 import { explorerTransactionUrl } from "../transaction/explorer";
 import { tradeAge } from "./trade-age.ts";
-import { ShowOnChart, TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
-import type { TradeDid } from "./trade-did.ts";
+import { shortAmount, wholeAmount, wholeFee, type TradeAmount } from "./trade-amount.ts";
+import { OpenTrade, ShowOnChart, TradeColumns, WORTH_NAMES } from "./trade-columns.ts";
+import { TradeDetails } from "./TradeDetails.tsx";
+import { didShown, namedByTrade, type TradeDid } from "./trade-did.ts";
 import styles from "./TradeRow.module.css";
 
 export type TransactionExplorer = Readonly<{ environment: string; explorer: Readonly<{ baseUrl: string }> }>;
@@ -35,8 +35,6 @@ export function useTransactionUrl(digest: string | null, explorer: TradeExplorer
 }
 
 export type TradeRowState = Readonly<{ entering: boolean; leaving: boolean; /** One of the coin's largest trades lately. */ big: boolean }>;
-
-export type TradeAmount = Readonly<{ atoms: bigint | string | null | undefined; decimals: number | null; symbol: string; fee?: bigint }>;
 
 export type TradeRowProps = TradeRowState & Readonly<{
   /** Tells the list that this row, the trade at `position`, is on screen. */
@@ -71,17 +69,9 @@ export type TradeRowProps = TradeRowState & Readonly<{
 /** The trade itself, without how its list shows it. */
 export type TradeRowFacts = Omit<TradeRowProps, keyof TradeRowState | "observe">;
 
-/** `132.7K`, `376`, `0.0125`: short, and never zero for an amount above it. */
-function shortAmount({ atoms, decimals }: TradeAmount): string {
-  const amount = exactAtoms(atoms, decimals);
-  if (!amount) return "—";
-  return amount.n >= 1_000n * 10n ** BigInt(amount.scale) ? numShortExact(amount) : compactFigure(atoms?.toString(), decimals) ?? "—";
-}
-
-function exactAmount({ atoms, decimals, symbol, fee }: TradeAmount): string {
-  const text = (value: Exact | null) => value ? groupDigits(exactText(value)) + " " + symbol : "";
-  const amount = text(exactAtoms(atoms, decimals));
-  return fee && amount ? amount + " (fee " + text(exactAtoms(fee, decimals)) + ")" : amount;
+function exactAmount(amount: TradeAmount): string {
+  const whole = wholeAmount(amount), fee = wholeFee(amount);
+  return fee && whole ? whole + " (fee " + fee + ")" : whole;
 }
 
 /** The whole trade in one sentence: the row's tooltip and what it is called to assistive tech. */
@@ -94,22 +84,30 @@ function tradeSentence({ side, coins, paid, gross }: Pick<TradeRowProps, "side" 
 }
 
 /** What the trade was to its trader, and what they hold after it. */
-function Did({ did, hidden }: Readonly<{ did: TradeRowProps["did"]; hidden: boolean }>) {
-  if (!did) return <span className={styles.did} />;
-  const note = hidden ? null : did.note;
-  return <span className={styles.did} title={[did.word, note].filter(Boolean).join(" ")}>
-    <b>{did.word}</b>{note && <> <span data-tone={did.tone}>{note}</span></>}
+function Did({ word, note, tone }: ReturnType<typeof didShown> & Readonly<{ tone: TradeDid["tone"] }>) {
+  if (!word && !note) return <span className={styles.did} />;
+  return <span className={styles.did} title={[word, note].filter(Boolean).join(" ")}>
+    {word && <b>{word}</b>}{note && <> <span data-tone={tone}>{note}</span></>}
   </span>;
 }
 
-/** The dollars, and the word for a big one. */
-function Value({ value, big, hidden }: Readonly<{ value: ReactNode; big: boolean; hidden: boolean }>) {
-  if (hidden) return <span className={styles.value}><span>{HIDDEN_AMOUNT}</span></span>;
-  return <span className={styles.value} data-big={big || undefined}><span>{value}</span>{big && <span className="sr-only"> Big trade</span>}</span>;
+/** The dollars, and the word for a big one. A press opens the trade in full. */
+function Value({ value, big, hidden, onOpen }: Readonly<{ value: ReactNode; big: boolean; hidden: boolean; onOpen: (() => void) | null }>) {
+  const said = <><span>{hidden ? HIDDEN_AMOUNT : value}</span>{big && !hidden && <span className="sr-only"> Big trade</span>}</>;
+  const marked = big && !hidden || undefined;
+  return onOpen
+    ? <ButtonBase className={styles.value} data-big={marked} aria-haspopup="dialog" title="Trade details" onClick={onOpen}>{said}<span className="sr-only">. Trade details</span></ButtonBase>
+    : <span className={styles.value} data-big={marked}>{said}</span>;
 }
 
 function Coins({ coins, hidden }: Readonly<{ coins: TradeAmount; hidden: boolean }>) {
   return <span className={styles.amount}>{hidden ? HIDDEN_AMOUNT : shortAmount(coins)}<span className="sr-only"> {coins.symbol}</span></span>;
+}
+
+function Trader({ wallet, profile, name, tags, tagged, gross }: TradeRowProps) {
+  return <span className={styles.trader}><PersonCell wallet={wallet} profile={profile} name={name} tags={tags} tagged={tagged}>
+    {gross && <small title="Swap amounts before wallet fees">Gross</small>}
+  </PersonCell></span>;
 }
 
 /** The trader whose panel is open: their rows stand out in a list of everybody. */
@@ -125,21 +123,21 @@ function useIsOpen(wallet: string | null): boolean {
  */
 export function TradeRow(props: TradeRowProps) {
   const { observe, position, side, at, did, coins, wallet, timestampMs, digest, explorer, entering, leaving } = props;
-  const hidden = useHidesOwn()(wallet), open = useIsOpen(wallet);
+  const { hides, owns } = useOwnAmounts();
+  const hidden = hides(wallet), own = owns(wallet), open = useIsOpen(wallet);
   const columns = useContext(TradeColumns);
-  const show = useContext(ShowOnChart);
+  const show = useContext(ShowOnChart), openTrade = useContext(OpenTrade);
   const sentence = tradeSentence(props, hidden);
+  const shown = didShown(did, { hidden, named: namedByTrade(props.profile, own) });
   return <li ref={observe} data-stat={position} data-side={side} title={show ? undefined : sentence} className={styles.row} data-live-trade={entering ? side : undefined}
     data-selected={(open && columns.trader) || undefined}
     data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     {show && <ButtonBase className={styles.spot} title={sentence} aria-label={sentence + ". Show on chart"}
       onClick={() => show({ position, timestampMs, side })} />}
-    {columns.trader && <span className={styles.trader}><PersonCell wallet={wallet} profile={props.profile} name={props.name} tags={props.tags} tagged={props.tagged}>
-      {props.gross && <small title="Swap amounts before wallet fees">Gross</small>}
-    </PersonCell></span>}
-    <b className={styles.type} data-folded={(columns.did && did !== null) || undefined}>{side === "sell" ? "Sell" : "Buy"}</b>
-    <Value value={props.value} big={props.big} hidden={hidden} />
-    {columns.did && <Did did={did} hidden={hidden} />}
+    {columns.trader && <Trader {...props} />}
+    <b className={styles.type} data-folded={(columns.did && shown.word !== null) || undefined}>{side === "sell" ? "Sell" : "Buy"}</b>
+    <Value value={props.value} big={props.big} hidden={hidden} onOpen={openTrade && (() => openTrade(props))} />
+    {columns.did && <Did {...shown} tone={did?.tone} />}
     <Coins coins={coins} hidden={hidden} />
     <span className={styles.worth}>{at ?? "—"}<span className="sr-only"> {WORTH_NAMES[columns.worth].label.toLowerCase()}</span></span>
     <Age at={timestampMs} href={digest} explorer={explorer} />
@@ -176,10 +174,14 @@ export function TradeHead({ children }: Readonly<{ children?: ReactNode }>) {
   </div>;
 }
 
-/** The box a list of trades sits in: it measures its own width, and its rows fold by it. */
+/** The box a list of trades sits in: it measures its own width, its rows fold by it, and one trade at a time opens over it. */
 export function TradeRows({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
   const columns = useContext(TradeColumns);
-  return <div className={clsx(styles.table, className)} data-did={columns.did || undefined} data-trader={columns.trader || undefined}>{children}</div>;
+  const [opened, open] = useState<TradeRowFacts | null>(null);
+  return <OpenTrade value={open}>
+    <div className={clsx(styles.table, className)} data-did={columns.did || undefined} data-trader={columns.trader || undefined}>{children}</div>
+    <TradeDetails trade={opened} close={() => open(null)} />
+  </OpenTrade>;
 }
 
 export function TradeListSkeleton({ count = RECENT_TRADES_LIMIT }: Readonly<{ count?: number }> = {}) {

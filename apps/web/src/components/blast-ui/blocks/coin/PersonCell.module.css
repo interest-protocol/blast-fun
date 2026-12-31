@@ -42,4 +42,5 @@
   .face > :global(.k-av.xs) { --k-s: 2.25rem; font-size: .875rem; }
   .ball { inline-size: 2.25rem; block-size: 2.25rem; }
   .name { font-size: .9375rem; line-height: 1.25rem; }
+  .person:not(.whole) > .name { position: relative; margin-block: -.75rem; padding-block: .75rem; }
 }

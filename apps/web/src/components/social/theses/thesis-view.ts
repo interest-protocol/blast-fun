@@ -1,4 +1,5 @@
 import { ago, atomsValue, multiple, px, short } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { ThesisCard, ThesisPosition } from "@blast/core/web/contracts/coin-theses.ts";
 import type { PostedThesisView, ThesisBag, ThesisHold, ThesisResult } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
@@ -36,13 +37,19 @@ function soldWords({ sold_at_ms: at, sold_price_usd: price }: ThesisPosition, ca
   return result ? `sold at ${result.text}, ${when}` : `sold ${when}`;
 }
 
-/** What the author did with the coin since the post, in a few words; null when they share no position. */
-export function holdOf(card: ThesisCard): ThesisHold | null {
+const VEILED: Readonly<Record<NonNullable<ThesisCard["position"]>["state"], ThesisHold>> = {
+  holds: { text: "still holds", tone: "up" }, added: { text: "added more", tone: "up" }, sold_part: { text: "sold some", tone: "sold" },
+  sold: { text: "sold", tone: "sold" }, moved: { text: "moved the coins" }, left: { text: "no longer holds" },
+};
+
+/** What the author did with the coin since the post, in a few words; null when they share no position. `hidden` leaves out how much. */
+export function holdOf(card: ThesisCard, hidden = false): ThesisHold | null {
   const { position } = card;
+  if (hidden) return position ? VEILED[position.state] : null;
   switch (position?.state) {
     case "holds": return { text: "still holds", tone: "up" };
     case "added": return { text: `added ${position.pct}%`, tone: "up" };
-    case "sold_part": return { text: `sold ${position.pct}%`, tone: "sold" };
+    case "sold_part": return { text: `sold ${position.pct}%${card.holding?.balance_atoms === "0" ? ", holds none" : ""}`, tone: "sold" };
     case "sold": return { text: soldWords(position, card), tone: "sold" };
     case "moved": return { text: "moved the coins" };
     case "left": return { text: "no longer holds" };
@@ -50,14 +57,15 @@ export function holdOf(card: ThesisCard): ThesisHold | null {
   }
 }
 
-/** Whether the author still has any of it, as far as they share. */
-export const stillIn = ({ position }: ThesisCard) => position?.state === "holds" || position?.state === "added" || position?.state === "sold_part";
+/** Whether the author still has any of it, as far as they share. Somebody who sold a part and sent the rest away has none. */
+export const stillIn = ({ position, holding }: ThesisCard) => holding?.balance_atoms !== "0" && (position?.state === "holds" || position?.state === "added" || position?.state === "sold_part");
 
 /** What the author has in the coin at its live price, and what they made on it; null when private or when the coins went somewhere unknown. */
-function bagOf(card: ThesisCard, priceUsd: string | null): ThesisBag | null {
+function bagOf(card: ThesisCard, priceUsd: string | null, hidden: boolean): ThesisBag | null {
   const { holding, position } = card;
   const closed = position?.state === "sold";
   if (!holding || !(closed || stillIn(card))) return null;
+  if (hidden) return { value: closed ? null : HIDDEN_AMOUNT, profit: null };
   const held = atomsValue(holding.balance_atoms, card.coin.decimals);
   const profit = profitText({ profitUsd: holding.profit_usd, profitBps: holding.profit_bps });
   const value = closed || held === null || !priceUsd ? null : dollars(numberDecimal(held * Number(priceUsd)));
@@ -83,16 +91,16 @@ function valuesOf({ posted }: ThesisCard, now: CoinFigures): Pick<PostedThesisVi
   return known(prices) > known(caps) ? prices : caps;
 }
 
-/** A thesis as its card draws it. `live` is the coin's live figures; without them, the ones the thesis was read with. */
-export function postedThesisView(card: ThesisCard, live: CoinFigures | undefined, nowMs: number): PostedThesisView {
+/** A thesis as its card draws it. `live` is the coin's live figures; without them, the ones the thesis was read with. `hidden`: it is the viewer's own, and they hide their amounts. */
+export function postedThesisView(card: ThesisCard, live: CoinFigures | undefined, nowMs: number, hidden = false): PostedThesisView {
   const now = live ?? { priceUsd: card.coin.price_usd, marketCapUsd: card.coin.market_cap_usd };
   return {
     id: card.thesis_id,
     symbol: card.coin.symbol,
     text: card.text,
     ago: ago(card.created_at_ms, nowMs),
-    hold: holdOf(card),
-    bag: bagOf(card, now.priceUsd),
+    hold: holdOf(card, hidden),
+    bag: bagOf(card, now.priceUsd, hidden),
     result: resultOf(card.posted.price_usd, now.priceUsd),
     ...valuesOf(card, now),
   };

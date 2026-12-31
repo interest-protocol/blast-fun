@@ -5,7 +5,7 @@ import { ALL_FACTS, factsOf, latelyText, profitText, spanText, stillHolds, widen
 const HOUR = 3_600_000, DAY = 24 * HOUR, now = Date.UTC(2026, 11, 30);
 
 test("how long reads in one unit and is never rounded up", () => {
-  assert.deepEqual([0, 59_000, 61_000, 23.9 * HOUR, 6.9 * DAY, 45 * DAY, 364 * DAY, 400 * DAY].map(spanText), ["1m", "1m", "1m", "23h", "6d", "1mo", "12mo", "1y"]);
+  assert.deepEqual([0, 59_000, 61_000, 23.9 * HOUR, 6.9 * DAY, 45 * DAY, 364 * DAY, 400 * DAY].map(spanText), ["<1m", "<1m", "1m", "23h", "6d", "1mo", "12mo", "1y"]);
 });
 
 test("Lately says the last trade, and after a month without one that nothing happened", () => {
@@ -23,10 +23,10 @@ test("Lately says the last trade, and after a month without one that nothing hap
 
 test("whether a trader still holds, from the part left or, without it, from the dollars", () => {
   const row = { received: false, valueUsd: null };
-  assert.deepEqual([10_000, 9_950, 8_140, 5_500, 4_500, 4_499, 60, 0].map(heldBps => stillHolds({ ...row, heldBps })),
-    ["Holds all", "Holds all", "Holds 81%", "Holds half", "Holds half", "Holds 44%", "Holds under 1%", "Sold all"]);
+  assert.deepEqual([10_000, 9_950, 8_140, 5_500, 5_020, 4_499, 60, 0].map(heldBps => stillHolds({ ...row, heldBps })),
+    ["Holds all", "Holds 99%", "Holds 81%", "Holds 55%", "Holds half", "Holds 44%", "Holds under 1%", "Sold all"]);
   assert.equal(stillHolds({ ...row, heldBps: null }), null);
-  assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "0.00" }), "Sold all");
+  assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "0.00" }), "Holds under 1¢", "dollars to the cent cannot say that nothing is left");
   assert.equal(stillHolds({ ...row, heldBps: null, valueUsd: "3.10" }), "Still holds");
 });
 

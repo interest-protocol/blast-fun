@@ -150,6 +150,6 @@ test("the reader's own vesting offers what is ready, and hides its amounts with 
   const mine = coinRows[2]!;
   const own = [...coinPanel({ wallet: mine.beneficiary }).querySelectorAll("li")].find(item => item.dataset.stat === mine.schedule_id)!;
   assert.match(own.textContent!, /You.*Claim/);
-  const facts = figuresOf(mine, { nowMs: Number(now), words: { say: coins => "$" + coins, share: () => "1%" }, wallet: mine.beneficiary, amountsHidden: true });
+  const facts = figuresOf(mine, { nowMs: Number(now), words: { say: coins => "$" + coins, share: () => "1%" }, hides: () => true });
   assert.doesNotMatch(facts.locked + facts.next?.amount + facts.share, /\d/);
 });

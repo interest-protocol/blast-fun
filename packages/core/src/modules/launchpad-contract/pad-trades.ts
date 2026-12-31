@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { padActionSchema } from "./pad-people.ts";
+import { historyKnown, padActionSchema } from "./pad-people.ts";
 
 /**
  * A coin's trades with what each was to its wallet, as blast-infra answers them (its docs/api.md, "Every launchpad's
@@ -30,8 +30,7 @@ export const padTradeSchema = z.object({
   sold_bps: z.string().regex(/^[0-9]+$/).nullable().default(null),
   held: atoms.nullable().default(null),
   gain_usd: signedUsd,
-  /** False: coins came or went that nobody can place in time, so what it held and made is not the whole of it. */
-  history_known: z.boolean().default(true),
+  history_known: historyKnown,
 });
 export type PadTradeFacts = Readonly<z.infer<typeof padTradeSchema>>;
 

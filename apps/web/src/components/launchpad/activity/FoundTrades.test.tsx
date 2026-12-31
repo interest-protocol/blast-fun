@@ -15,11 +15,11 @@ const launch = "0x" + "a".repeat(64), dev = "0x" + "1".repeat(64), other = "0x" 
 const units = { symbol: "PICO", decimals: 0, quote: { symbol: "SUI", decimals: 9 } };
 const trade = (checkpoint: number, more: object = {}) => ({
   cursor: `${checkpoint}-1-0`, timestamp_ms: 1_000 + checkpoint, digest: "d" + checkpoint, venue: "curve", trader: dev, side: "sell", quote_amount: "10", coin_amount: "100",
-  amount_usd: "50.00", action: "sell_part", sold_bps: "5000", held: "100", labels: ["dev"], ...more,
+  amount_usd: "50.00", action: "sell_part", sold_bps: "5000", held: "100", labels: ["dev"], history_known: true, ...more,
 });
 
 function Table({ head }: Readonly<{ head: string }>) {
-  return useSearchesTrades() ? <FoundTrades head={head} units={units} explorer={null} sample={[]} /> : <p>The page’s own trades</p>;
+  return useSearchesTrades() ? <FoundTrades headOf={() => head} units={units} explorer={null} sample={[]} /> : <p>The page’s own trades</p>;
 }
 
 async function open(t: TestContext, answer: (query: URLSearchParams) => Response) {

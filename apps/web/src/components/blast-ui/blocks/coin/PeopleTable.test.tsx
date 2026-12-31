@@ -29,9 +29,16 @@ test("coins somebody was sent read Received, and a figure nobody knows is a dash
   assert.doesNotMatch(unknown!, /\$0/);
 });
 
-test("a profit that misses older trades says so", () => {
-  const partial = draw({ rows: [person("a", { partial: true })] }).querySelector("[data-partial]");
-  assert.match(partial?.getAttribute("title") ?? "", /before our records begin/);
+test("a profit that can't be worked out says why", () => {
+  const row = draw({ rows: [person("a", { partial: true, profitUsd: null, profitBps: null }), person("b")] }).querySelector("li")!;
+  assert.ok(row.querySelector('[title^="Blast doesn’t have all of this wallet’s trades"]'));
+});
+
+// Fails if the line that stands in for a phone's hidden columns is kept from a screen reader.
+test("what a narrow row says under the name is said aloud too", () => {
+  const line = [...draw({ rows: [person("a")] }).querySelectorAll("li > span")].at(-1)!;
+  assert.match(said(line), /4\.8%/);
+  assert.equal(line.getAttribute("aria-hidden"), null);
 });
 
 test("a large share is marked, but not a service's", () => {

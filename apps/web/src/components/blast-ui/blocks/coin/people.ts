@@ -5,7 +5,7 @@ import type { Person } from "./PersonCell.tsx";
 import type { HolderService } from "./service-wallets.ts";
 
 /** What a wallet's last trade was to it. */
-export type PersonAction = "first_buy" | "buy_more" | "buy_back" | "sell_part" | "sell_all";
+export type PersonAction = "buy" | "sell" | "first_buy" | "buy_more" | "buy_back" | "sell_part" | "sell_all";
 
 /** One wallet in one coin. Whatever is not known is null, and never reads as zero. */
 export type PersonRow = Person & Readonly<{
@@ -24,7 +24,7 @@ export type PersonRow = Person & Readonly<{
   profitBps: number | null;
   /** It holds coins and bought none: somebody sent them. */
   received: boolean;
-  /** Coins came or went before our records, so the profit counts only its trades since. */
+  /** Not every coin that came or went is accounted for, so no figure over its whole history is given. */
   partial: boolean;
   boughtUsd: string | null;
   soldUsd: string | null;
@@ -46,14 +46,14 @@ export type SortOrder = "desc" | "asc";
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const SPANS = [[365 * DAY, "y"], [30 * DAY, "mo"], [DAY, "d"], [HOUR, "h"], [MINUTE, "m"]] as const;
 
-/** `8mo`, `1y`, `6d`, `12m`: how long, in one unit and never rounded up. */
+/** `8mo`, `1y`, `6d`, `12m`, `<1m`: how long, in one unit and never rounded up. */
 export function spanText(ms: number): string {
-  const [size, unit] = SPANS.find(([least]) => ms >= least) ?? [MINUTE, "m"];
-  return Math.max(1, Math.floor(ms / size)) + unit;
+  const [size, unit] = SPANS.find(([least]) => ms >= least) ?? [0, ""];
+  return size ? Math.floor(ms / size) + unit : "<1m";
 }
 
 const LATELY: Readonly<Record<PersonAction, string>> = {
-  first_buy: "First buy", buy_more: "Bought more", buy_back: "Bought back", sell_part: "Sold some", sell_all: "Sold all",
+  buy: "Bought", sell: "Sold", first_buy: "First buy", buy_more: "Bought more", buy_back: "Bought back", sell_part: "Sold some", sell_all: "Sold all",
 };
 /** A wallet that did nothing for this long is not selling: that says more than its last trade. */
 const QUIET_MS = 30 * DAY;
@@ -70,12 +70,16 @@ export function latelyText({ action, actionMs }: Pick<PersonRow, "action" | "act
   return `${action ? LATELY[action] : "Traded"} ${since < MINUTE ? "just now" : span + " ago"}`;
 }
 
+/** Half, to the nearest percent. */
+export const isHalf = (bps: number) => bps >= 4_950 && bps < 5_050;
+
 /** Whether a trader is still in: what is left of all it ever bought. */
 export function stillHolds({ heldBps, received, valueUsd }: Pick<PersonRow, "heldBps" | "received" | "valueUsd">): string | null {
-  if (heldBps === null) return valueUsd === null ? null : usdIsZero(valueUsd) ? "Sold all" : "Still holds";
+  // Dollars alone, rounded to the cent, cannot tell nothing from next to nothing.
+  if (heldBps === null) return valueUsd === null ? null : usdIsZero(valueUsd) ? "Holds under 1¢" : "Still holds";
   if (heldBps <= 0) return received ? "Still holds" : "Sold all";
-  if (heldBps >= 9_950) return "Holds all";
-  if (heldBps >= 4_500 && heldBps <= 5_500) return "Holds half";
+  if (heldBps >= 10_000) return "Holds all";
+  if (isHalf(heldBps)) return "Holds half";
   return heldBps < 100 ? "Holds under 1%" : `Holds ${Math.floor(heldBps / 100)}%`;
 }
 

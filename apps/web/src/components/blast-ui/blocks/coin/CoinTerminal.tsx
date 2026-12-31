@@ -34,7 +34,7 @@ function useSidePanel(beside: boolean) {
     return () => place?.(false);
   }, [beside, place]);
   useLayoutEffect(() => { if (column.current) column.current.scrollTop = 0; }, [shown]);
-  return { panel, column };
+  return { panel, column, uncover: side?.close };
 }
 
 /** Two rows over the chart: who the coin is, how safe it looks and what to do with it, then its figures. */
@@ -205,27 +205,22 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<TradeSideRequest | null>(null);
   const { host, placeExecution, prepareTicket } = useTicketHost(resumeWallet && !open);
-  const resume = useCallback(() => {
-    setRequest(null);
+  const { panel, column, uncover } = useSidePanel(!docked && hydrated);
+  const show = useCallback((next: TradeSideRequest | null) => {
+    if (!docked) return uncover?.();
+    setRequest(next);
     setOpen(true);
-  }, []);
-  // "Set a limit" or "Start DCA" on the orders card opens the docked ticket; the rail takes the mode itself.
-  useEffect(() => onTradeModeRequest(({ side }) => {
-    if (!docked) return;
-    setRequest({ side });
-    setOpen(true);
-  }), [docked]);
-  const visible = !docked || open;
-  const { panel, column } = useSidePanel(!docked && hydrated);
-  const trade = (side: TradeSideRequest["side"]) => {
-    setRequest({ side });
-    setOpen(true);
-  };
+  }, [docked, uncover]);
+  const resume = useCallback(() => show(null), [show]);
+  // "Set a limit" or "Start DCA" on the orders card opens the docked ticket, or uncovers the rail's, which takes the mode itself.
+  useEffect(() => onTradeModeRequest(({ side }) => show({ side })), [show]);
+  // Under an open trader the ticket is as out of sight as in a closed sheet, so what comes of a press is said in a toast.
+  const visible = docked ? open : panel === null;
   return <>
     {!hydrated && <TradeDockLoading checks={Boolean(verdict)} />}
     {docked && (
       <>
-        <TradeDock prepare={prepareTicket} phone={phone} verdict={verdict} onTrade={trade} />
+        <TradeDock prepare={prepareTicket} phone={phone} verdict={verdict} onTrade={side => show({ side })} />
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => { setOpen(false); setRequest(null); }}>
           <div ref={placeExecution} data-coin-execution="" />
         </TradeSheet>

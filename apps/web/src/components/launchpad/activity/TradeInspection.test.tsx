@@ -44,7 +44,7 @@ function TradeBox() {
   useEffect(() => { place?.(true); return () => place?.(false); }, [place]);
   return <div data-pin="">{side?.panel}<input aria-label="Amount" /></div>;
 }
-const Chart = () => <output>{JSON.stringify([useContext(ChartMoment)?.position ?? null, useContext(ChartTrader)?.fills.map(fill => fill.id) ?? null])}</output>;
+const Chart = () => <output>{JSON.stringify([useContext(ChartMoment)?.position ?? null, useContext(ChartTrader)?.fills.map(fill => fill.id) ?? null, useContext(ChartMoment)?.request ?? null])}</output>;
 
 async function page(t: TestContext, { box = false }: { box?: boolean } = {}) {
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
@@ -76,14 +76,37 @@ async function page(t: TestContext, { box = false }: { box?: boolean } = {}) {
 const rows = [trade("3"), trade("2", other), trade("1", wallet, "0.20")];
 const next = [trade("5"), trade("4", other), ...rows];
 
-test("the list never pauses at the top, and holds still for a reader further down", async t => {
-  const { container, render, ids, scroll, press, button, port } = await page(t);
+test("rows stay under a pointer that aims at one, and go on once it rests or leaves", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { container, render, ids, press, button } = await page(t);
+  const point = (type: string) => act(async () => {
+    const event = new dom.window.MouseEvent(type, { bubbles: true, relatedTarget: type === "pointerout" ? container : null });
+    Object.defineProperty(event, "pointerType", { value: "mouse" });
+    container.querySelector("ol li")!.dispatchEvent(event);
+  });
   await render(rows);
-  const over = new dom.window.MouseEvent("pointerover", { bubbles: true });
-  Object.defineProperty(over, "pointerType", { value: "mouse" });
-  await act(async () => { container.querySelector("ol")!.dispatchEvent(over); });
+  await point("pointermove");
   await render(next);
-  assert.deepEqual(ids(), ["5", "4", "3", "2"], "a pointer over the list does not stop it");
+  assert.deepEqual(ids(), ["3", "2"], "what was aimed at is still there");
+  assert.ok(button("↑ 2 new trades"));
+  await act(async () => t.mock.timers.tick(2_100));
+  assert.deepEqual(ids(), ["5", "4", "3", "2"], "a pointer left on the list does not stop it");
+  await point("pointermove");
+  await render([trade("6"), ...next]);
+  assert.deepEqual(ids(), ["5", "4", "3", "2"]);
+  await point("pointerout");
+  assert.deepEqual(ids(), ["6", "5", "4", "3", "2"]);
+  await point("pointermove");
+  await render([trade("7"), trade("6"), ...next]);
+  await press(button("↑ 1 new trade"));
+  assert.deepEqual(ids(), ["7", "6", "5", "4", "3", "2"], "asking for the newest shows them at once");
+});
+
+test("the list goes on at the top, and holds still for a reader further down", async t => {
+  const { render, ids, scroll, press, button, port } = await page(t);
+  await render(rows);
+  await render(next);
+  assert.deepEqual(ids(), ["5", "4", "3", "2"]);
   await scroll(115);
   await render([trade("7"), trade("6"), ...next]);
   assert.deepEqual(ids(), ["5", "4", "3", "2"]);
@@ -168,6 +191,9 @@ test("pressing the rest of a row asks the chart for that trade, again on a secon
   const spot = container.querySelector<HTMLButtonElement>('li[data-stat="2"] button[aria-label$="Show on chart"]')!;
   await press(spot);
   assert.equal(chart()[0], "2");
+  const first = chart()[2];
+  await press(spot);
+  assert.notEqual(chart()[2], first, "a chart that has moved since goes back to it");
 });
 
 test("one candle's trades: offered only by a chart that can answer, and off again in one press", async t => {

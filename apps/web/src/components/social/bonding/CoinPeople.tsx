@@ -56,17 +56,19 @@ export function CoinHolders({ coin }: Readonly<{ coin: PeopleCoin }>) {
   const [visible, observe] = useRowsInView(true);
   const supply = useContext(ChartMarketCapSupply);
   const everybody = useHolderRows(coin, sorting, { pnl, trend, snipers: narrowing.who === "sniper" }, supply, visible === null || visible.size > 0, narrowing.who === "following");
-  const list = useNarrowed("holders", coin, everybody, narrowing, sorting);
+  const list = useNarrowed("holders", coin, everybody, narrowing, sorting, { filter: { pnl, trend, snipers: narrowing.who === "sniper" } });
   const linked = narrowing.who === "linked" && !narrowing.find;
   const owners = useOwners(list.rows, visible, coin, linked);
   const order = orderOf(sorting, list.sortable, sorting => change({ sorting }));
   const place = useContext(HoldersTools);
+  // The likely owners come whole from the coin's map, which knows neither profit nor trades: one choice puts the other out.
+  const among = (next: Partial<typeof ALL_HOLDERS>) => change({ ...next, ...(narrowing.who === "linked" && { narrowing: { ...narrowing, who: "all" } }) });
   // Only a launch's holders can be told apart by profit; nothing is offered that would answer nothing.
-  const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing })} offered={{ sniper: true, linked: owners.any }}
+  const tools = list.whole && <PeopleTools label="Filter holders" order={order} narrowing={narrowing} narrow={narrowing => change({ narrowing, ...(narrowing.who === "linked" && { pnl: "all", trend: "any" }) })} offered={{ sniper: true, linked: owners.any }}
     on={pnl !== "all" || trend !== "any"} clear={() => change({ pnl: "all", trend: "any", narrowing: EVERYBODY })}
-    sheet={<><SheetChoices label="Profit" options={PNL} value={pnl} onPick={pnl => change({ pnl })} /><SheetChoices label="What they did in the last 7 days" options={TRENDS} value={trend} onPick={trend => change({ trend })} /></>}
+    sheet={<><SheetChoices label="Profit" options={PNL} value={pnl} onPick={pnl => among({ pnl })} /><SheetChoices label="What they did in the last 7 days" options={TRENDS} value={trend} onPick={trend => among({ trend })} /></>}
     removes={trend !== "any" && <RemoveFilter onRemove={() => change({ trend: "any" })}>{TRENDS.find(({ value }) => value === trend)?.label ?? trend}</RemoveFilter>}>
-    <FilterChoices label="Profit or loss" options={PNL} value={pnl} onPick={pnl => change({ pnl })} />
+    <FilterChoices label="Profit or loss" options={PNL} value={pnl} onPick={pnl => among({ pnl })} />
   </PeopleTools>;
   return <>
     {place ? createPortal(tools, place) : tools}
@@ -80,7 +82,7 @@ export function CoinTraders({ coin }: Readonly<{ coin: PeopleCoin & Readonly<{ l
   const [{ sorting, period, narrowing }, change] = useKept("traders", coin, ALL_TRADERS);
   const [visible, observe] = useRowsInView(true);
   const everybody = useTraderRows(coin, sorting, period, visible === null || visible.size > 0, narrowing.who === "following");
-  const list = useNarrowed("traders", coin, everybody, narrowing, sorting, period);
+  const list = useNarrowed("traders", coin, everybody, narrowing, sorting, { period });
   const mine = useOwnTrader(coin, sorting, period, list.whole);
   const rows = usePeople(mine ? [mine, ...list.rows] : list.rows, visible);
   const order = orderOf(sorting, list.sortable, sorting => change({ sorting }));
@@ -143,7 +145,8 @@ function PeopleList({ kind, label, rows, own, order, facts, openGroups, empty, w
   const recovery = <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (failed && !rows.length) return <EmptyState role="alert" title={NAMES[kind] + " could not load"} action={recovery} />;
   if (waiting) return <EmptyState title={waiting} />;
-  if (!rows.length) return <EmptyState title={empty} />;
+  // Not found so far, with more of the list to go through.
+  if (!rows.length) return <EmptyState title={empty} action={more && <KitButton loading={loadingMore} loadingLabel="Looking" onClick={more}>Look further</KitButton>} />;
   return <>
     <PeopleTable kind={kind} label={label} rows={rows} own={own} order={order} now={now} observe={observe} facts={facts} openGroups={openGroups} stale={changing || (failed && !moreFailed)} />
     {failed && !moreFailed

@@ -28,6 +28,13 @@ export type OrderRowView = Readonly<{
 
 export type OrderMode = "limit" | "dca";
 
+/**
+ * Where each asked-for cancel stands, by order. The caller holds it, not the row: the card leaves the page with its
+ * tab or with hidden amounts, and a cancel still out, or one nobody could confirm, must be there when it comes back.
+ */
+export type CancelStates = ReadonlyMap<string, "busy" | "failed">;
+const NO_CANCELS: CancelStates = new Map();
+
 /** Rows before "Show all": a long list must not push the trader's own trades away. */
 const SHOWN = 3;
 
@@ -35,14 +42,17 @@ const SHOWN = 3;
  * The coin's open limit and DCA orders, in the You tab. Each row says what it does, its size and how it stands,
  * with Cancel at its end, which confirms and says what comes back; a tap on the rest opens its facts.
  */
-export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, onCancel, onNew, error = null, initialOpen = null, initialConfirming = false }: Readonly<{
+export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, cancels = NO_CANCELS, onCancel, onKeep, onNew, error = null, initialOpen = null, initialConfirming = false }: Readonly<{
   history?: ReactNode;
   /** Null while the first read is out. */
   rows: readonly OrderRowView[] | null;
   /** Limit orders need the wallet's one free signature before they can be read. */
   limitHidden?: boolean;
   onShowLimit?: () => void;
-  onCancel: (id: string) => Promise<void>;
+  cancels?: CancelStates;
+  onCancel: (id: string) => void;
+  /** "Keep" under a cancel that failed: its warning goes. */
+  onKeep?: (id: string) => void;
   onNew: (mode: OrderMode) => void;
   error?: string | null;
   /** Catalog only: the row open at first, and whether its cancel is confirming. */
@@ -55,7 +65,7 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
   // One tree for every state: the history's open sheet stays open when the last order fills.
   return <section className={styles.orders} aria-label="Your orders" aria-busy={rows === null || undefined}>
     <OrdersHead count={count} history={history} loading={rows === null} onNew={onNew} quiet={quiet} />
-    {rows === null || quiet ? null : <OrdersList rows={rows} limitHidden={limitHidden} onShowLimit={onShowLimit} onCancel={onCancel} onNew={onNew} initialOpen={initialOpen} initialConfirming={initialConfirming} />}
+    {rows === null || quiet ? null : <OrdersList rows={rows} limitHidden={limitHidden} onShowLimit={onShowLimit} cancels={cancels} onCancel={onCancel} onKeep={onKeep} onNew={onNew} initialOpen={initialOpen} initialConfirming={initialConfirming} />}
     {error && <p className={styles.note} role="alert">{error}</p>}
   </section>;
 }
@@ -72,11 +82,13 @@ function OrdersHead({ loading, quiet, count, history, onNew }: Readonly<{ loadin
 }
 
 /** The open orders, three at first, and what is not read yet. */
-function OrdersList({ rows, limitHidden, onShowLimit, onCancel, onNew, initialOpen, initialConfirming }: Readonly<{
+function OrdersList({ rows, limitHidden, onShowLimit, cancels, onCancel, onKeep, onNew, initialOpen, initialConfirming }: Readonly<{
   rows: readonly OrderRowView[];
   limitHidden: boolean;
   onShowLimit?: () => void;
-  onCancel: (id: string) => Promise<void>;
+  cancels: CancelStates;
+  onCancel: (id: string) => void;
+  onKeep: ((id: string) => void) | undefined;
   onNew: (mode: OrderMode) => void;
   initialOpen: string | null;
   initialConfirming: boolean;
@@ -86,7 +98,7 @@ function OrdersList({ rows, limitHidden, onShowLimit, onCancel, onNew, initialOp
   return <>
     <ul className={styles.rows}>
       {(all ? rows : rows.slice(0, SHOWN)).map((row) => <li key={row.id}>
-        <OrderRow row={row} onCancel={onCancel} open={initialOpen === row.id} confirming={initialOpen === row.id && initialConfirming} />
+        <OrderRow row={row} cancel={cancels.get(row.id)} onCancel={onCancel} onKeep={onKeep} open={initialOpen === row.id} confirming={initialOpen === row.id && initialConfirming} />
       </li>)}
     </ul>
     {rows.length > SHOWN && <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${rows.length}`}</KitButton>}
@@ -94,22 +106,14 @@ function OrdersList({ rows, limitHidden, onShowLimit, onCancel, onNew, initialOp
   </>;
 }
 
-function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly<{
-  row: OrderRowView; onCancel: (id: string) => Promise<void>; open: boolean; confirming: boolean;
+function OrderRow({ row, cancel, onCancel, onKeep, open, confirming: startConfirming }: Readonly<{
+  row: OrderRowView; cancel: "busy" | "failed" | undefined; onCancel: (id: string) => void; onKeep: ((id: string) => void) | undefined; open: boolean; confirming: boolean;
 }>) {
-  const [confirming, setConfirming] = useState(startConfirming);
-  const [cancelling, setCancelling] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const cancel = async () => {
-    setCancelling(true);
-    setFailed(false);
-    try {
-      await onCancel(row.id);
-      setConfirming(false);
-    } catch {
-      setFailed(true);
-    }
-    setCancelling(false);
+  const [asked, setAsked] = useState(startConfirming);
+  const cancelling = cancel === "busy", failed = cancel === "failed", confirming = asked || cancel !== undefined;
+  const keep = () => {
+    setAsked(false);
+    if (failed) onKeep?.(row.id);
   };
   return <div className={styles.row}>
     <details open={open || undefined}>
@@ -122,11 +126,11 @@ function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly
       </summary>
       <dl>{row.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
     </details>
-    <KitButton size="sm" aria-expanded={confirming} aria-label={`Cancel this ${row.name}`} disabled={cancelling} onClick={() => setConfirming(!confirming)}>Cancel</KitButton>
+    <KitButton size="sm" aria-expanded={confirming} aria-label={`Cancel this ${row.name}`} disabled={cancelling} onClick={() => confirming ? keep() : setAsked(true)}>Cancel</KitButton>
     {confirming && <div className={styles.confirm} role="group" aria-label={`Cancel this ${row.name}?`}>
       <p role={failed ? "alert" : undefined}>{failed ? "Cancellation unconfirmed. Check the order before retrying." : `${row.refund} reserved. Unspent funds return to your wallet. Trades can still happen until cancellation.`}</p>
-      <KitButton size="sm" variant="text" onClick={() => setConfirming(false)} disabled={cancelling}>Keep</KitButton>
-      <KitButton size="sm" variant="line" danger status={cancelling ? "busy" : "idle"} onClick={() => void cancel()}>Cancel order</KitButton>
+      <KitButton size="sm" variant="text" onClick={keep} disabled={cancelling}>Keep</KitButton>
+      <KitButton size="sm" variant="line" danger status={cancelling ? "busy" : "idle"} onClick={() => { setAsked(false); onCancel(row.id); }}>Cancel order</KitButton>
     </div>}
   </div>;
 }

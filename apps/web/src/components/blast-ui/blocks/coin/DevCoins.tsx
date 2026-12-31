@@ -25,7 +25,7 @@ function Row({ coin, now }: Readonly<{ coin: DevCoin; now: number }>) {
     <span className={cell("value")}><span className="sr-only">Market cap now </span><b>{dollars(coin.capUsd) ?? none}</b></span>
     <span className={cell("high")}><span className="sr-only">Highest market cap </span>{high ?? none}</span>
     <span className={cell("bag")} data-left={coin.bag === "sold_all" || undefined}><span className="sr-only">Dev’s own bag </span>{bag ?? none}</span>
-    <span className={clsx(table.line, styles.line)} aria-hidden="true">{[age, coin.graduated && "Graduated", high && `High ${high}`].filter(Boolean).join(" · ")}</span>
+    <span className={clsx(table.line, styles.line)}>{[age, coin.graduated && "Graduated", high && `High ${high}`].filter(Boolean).join(" · ")}</span>
     <IntentLink className={styles.open} href={coinPagePath(coin.coinType)} aria-label={`Open ${ticker}`} />
   </li>;
 }

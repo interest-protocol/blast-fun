@@ -15,11 +15,25 @@ export type OpenTrader = Readonly<{ address: string; name: string }>;
 export type LoadedTrader = Readonly<{ address: string; tags: readonly WalletConcept[]; /** Why they carry them. */ tagged: string; rows: readonly TradeRowFacts[] }>;
 export type TraderCohortLabel = "whale" | "sniper";
 
+/** How far down the trades somebody has read, and the newest trade that was there when they left the top. */
+type Place = Readonly<{ top: number; anchor: string | null }>;
+export type FeedPlace = Readonly<{ read: () => Place; keep: (place: Place) => void }>;
+export const TOP: Place = { top: 0, anchor: null };
+export function feedPlace(): FeedPlace {
+  let place = TOP;
+  return { read: () => place, keep: next => { place = next; } };
+}
+
 export type TradeView = Readonly<{
   /** The coin whose whole wallet history Blast has; null where only the loaded trades are known. */
   coin: string | null;
+  /** The coin on the page, whichever it is. */
+  type: string | null;
   /** The launch or sale whose every trade blast-infra keeps; null for a coin launched elsewhere. */
   launch: string | null;
+  /** The page where `?activity=` opens on one trade; null where nothing does. */
+  page: string | null;
+  feedPlace: FeedPlace;
   filters: Filters;
   audience: Audience;
   /** `jump`: also bring the Trades tab forward. */
@@ -36,6 +50,10 @@ export type TradeView = Readonly<{
   closeTrader: () => void;
   loaded: LoadedTrader | null;
   publishLoaded: (trader: LoadedTrader | null) => void;
+  /** The page's own trades of one more wallet, for a tab that has no other: `watch` names it. */
+  watched: LoadedTrader | null;
+  watch: (address: string | null) => void;
+  publishWatched: (trader: LoadedTrader) => void;
   mark: (marks: ChartTraderMarks | null) => void;
   /** The coin's circulating supply, told by its list: the open trader sits outside the chart's own provider. */
   supply: MarketCapSupply | null | undefined;
@@ -70,6 +88,12 @@ export function useFillFilter<Row>(describe: (row: Row) => Fill, following?: Rea
   } };
 }
 
+function tradesBy(address: string, rows: readonly TradeRowFacts[]): LoadedTrader {
+  const own = rows.filter(row => row.wallet?.toLowerCase() === address);
+  const labelled = own.find(row => row.tags?.length), tags = labelled?.tags ?? [];
+  return { address, tags, tagged: labelled?.tagged ?? tagSentence(tags), rows: own };
+}
+
 /** Tells the open trader's panel what the list already holds about them, and the filters which labels there are. Null: another list tells them. */
 export function usePublishTrades<Row extends { position: string }>(rows: readonly Row[] | null,
   facts: (row: Row) => TradeRowFacts) {
@@ -87,10 +111,13 @@ export function usePublishTrades<Row extends { position: string }>(rows: readonl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, see]);
   useEffect(() => {
-    if (!address || !rows) return;
-    const own = rows.map(facts).filter(row => row.wallet?.toLowerCase() === address);
-    const labelled = own.find(row => row.tags?.length), tags = labelled?.tags ?? [];
-    publish?.({ address, tags, tagged: labelled?.tagged ?? tagSentence(tags), rows: own });
+    if (address && rows) publish?.(tradesBy(address, rows.map(facts)));
+    // A supply that arrives late changes every row's market cap.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, address, publish]);
+  }, [rows, address, publish, supply]);
+  const watched = view?.watched?.address, publishWatched = view?.publishWatched;
+  useEffect(() => {
+    if (watched && rows) publishWatched?.(tradesBy(watched, rows.map(facts)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, watched, publishWatched, supply]);
 }

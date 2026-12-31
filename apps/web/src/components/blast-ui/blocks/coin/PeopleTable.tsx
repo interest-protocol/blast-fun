@@ -96,7 +96,9 @@ type RowProps = Readonly<{ as: "li" | "div"; kind: PeopleKind; row: PersonRow; c
 /** One likely owner on one row, their other wallets behind it until asked for. */
 function OwnerRows({ shareBps, others, defaultOpen, ...line }: NonNullable<PersonRow["group"]> & Omit<RowProps, "as" | "pinned" | "member" | "group"> & Readonly<{ defaultOpen: boolean }>) {
   const [open, setOpen] = useState(defaultOpen);
-  const id = useId(), share = supplyText({ shareBps }), words = `+${others.length} ${others.length === 1 ? "wallet" : "wallets"}`;
+  // Their other wallet's own share is on the page, so the joint one would give the viewer's away.
+  const own = [line.row, ...others].some(row => row.own === true), { amountsHidden } = useShellPrefs();
+  const id = useId(), share = amountsHidden && own ? null : supplyText({ shareBps }), words = `+${others.length} ${others.length === 1 ? "wallet" : "wallets"}`;
   return <>
     <Row as="li" {...line} group={<ButtonBase className={styles.group} aria-expanded={open} aria-controls={others.map((_, i) => id + i).join(" ")} onClick={() => setOpen(!open)}
       title={`Likely the same owner: ${others.length + 1} wallets${share ? ` that hold ${share} together` : ""}`}>
@@ -115,7 +117,7 @@ function Row({ as: Tag, kind, row, columns, now, pinned = false, member = false,
     {columns.map(({ key, label, start }) => <span key={key} className={clsx(styles[key], !start && styles.end)}>
       <span className="sr-only">{label} </span>{hidden ? HIDDEN_AMOUNT : member && key === "lately" ? <span className={styles.quiet}>{SAME_OWNER}</span> : CELLS[key](row, now)}
     </span>)}
-    {!hidden && <span className={styles.line} aria-hidden="true">{pinned && row.rank !== null && `#${row.rank.toLocaleString("en-US")} · `}{member ? [supplyText(row), SAME_OWNER].filter(Boolean).join(" · ") : lineOf(kind, row, now)}</span>}
+    {!hidden && <span className={styles.line}>{pinned && row.rank !== null && `#${row.rank.toLocaleString("en-US")} · `}{member ? [supplyText(row), SAME_OWNER].filter(Boolean).join(" · ") : lineOf(kind, row, now)}</span>}
   </Tag>;
 }
 
@@ -143,13 +145,13 @@ const CELLS: Readonly<Record<Column["key"], (row: PersonRow, now: number) => Rea
   now: row => stillHolds(row) ?? dash,
 };
 
-const PARTIAL = "Some of their coins moved before our records begin, so this counts only their trades since";
+const PARTIAL = "Blast doesn’t have all of this wallet’s trades and transfers yet";
 
 function Profit({ row }: Readonly<{ row: PersonRow }>) {
   if (row.received) return <span className={styles.quiet} title="Sent to this wallet, not bought">Received</span>;
   const profit = profitText(row);
-  if (!profit) return <span className={styles.none}>{dash}</span>;
-  return <span data-tone={profit.tone} data-partial={row.partial || undefined} title={row.partial ? PARTIAL : undefined}>
+  if (!profit) return <span className={styles.none} title={row.partial ? PARTIAL : undefined}>{dash}</span>;
+  return <span data-tone={profit.tone}>
     <b>{profit.text}</b>{profit.share && <> <span className={styles.over}>{profit.share}</span></>}
   </span>;
 }

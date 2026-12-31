@@ -39,6 +39,12 @@ function leastDollars(filters: Filters, size: TradeSize): string | undefined {
   return least > 0 && least < 1_000_000_000 ? String(least) : undefined;
 }
 
+function sourcesOf(cohort: Cohort, wallets: readonly string[]): readonly TradeSource[] {
+  if (cohort === "following") return [{ following: true }];
+  if (wallets.length || cohort === "mine") return wallets.slice(0, SEARCH_WALLETS).map(trader => ({ trader }));
+  return [{}];
+}
+
 /** What the filters ask of the server, and what is left for the page. `wallets`: whose trades, where the choice is by wallet. */
 export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<{ mine: readonly string[]; found: readonly string[] }>, now: number): TradeSearch {
   const { cohort, side, period, since, until } = filters;
@@ -47,31 +53,34 @@ export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<
     side: side === "both" ? undefined : side, min_usd: leastDollars(filters, size), label: LABELS[cohort],
     from: from === undefined ? undefined : String(from), to: until === undefined ? undefined : String(until),
   }).filter((entry): entry is [string, string] => entry[1] !== undefined));
-  // The people followed are the server's to know, so a name among them is looked for on the page.
+  // Whose trades the people followed and the viewer's own are is asked again of each row: a trade held from before an
+  // unfollow must go, and a viewer whose wallets are not read yet has none to ask for, which is not everybody's.
   const wallets = cohort === "following" ? [] : cohort === "mine" ? people.mine : people.found;
-  const known = cohort === "mine" || cohort === "following" || LABELS[cohort] !== undefined;
+  const known = LABELS[cohort] !== undefined;
   return {
-    sources: cohort === "following" ? [{ following: true }] : wallets.length ? wallets.slice(0, SEARCH_WALLETS).map(trader => ({ trader })) : [{}],
+    sources: sourcesOf(cohort, wallets),
     asked, rest: { ...filters, cohort: known ? "all" : cohort, find: cohort !== "mine" && wallets.length ? "" : filters.find },
   };
 }
 
 /** How long a tab leaves a server alone that cannot answer these reads yet. */
 const REST_MS = 600_000;
-let restUntil = 0;
+/** Until when, by coin and list: one coin's bad answer says nothing about another's. */
+const resting = new Map<string, number>();
+type Kept = "trades" | "following";
 const waiting = new Set<() => void>();
-export const padTradesKnown = () => Date.now() >= restUntil;
+export const padTradesKnown = (launchId: string, kept: Kept = "trades") => Date.now() >= (resting.get(kept + launchId) ?? 0);
 export function subscribePadTrades(tell: () => void) {
   waiting.add(tell);
   return () => { waiting.delete(tell); };
 }
 /** For a test that reads twice from servers that differ. */
-export function askTradesAgain() { restUntil = 0; }
+export function askTradesAgain() { resting.clear(); }
 
 export class TradesNotKept extends Error {}
 
-function notKept(): never {
-  restUntil = Date.now() + REST_MS;
+function notKept(launchId: string, kept: Kept): never {
+  resting.set(kept + launchId, Date.now() + REST_MS);
   for (const tell of waiting) tell();
   throw new TradesNotKept("This server does not keep these trades");
 }
@@ -85,14 +94,14 @@ async function readSource({ launchId, signal, getAccessToken, request = gatedFet
     if (!getAccessToken) throw new Error("Sign in to see the people you follow");
     const answer = await callSocialApi({ getAccessToken, signal: limits, fetch: request }, `${FOLLOWING_PAD_PATHS.trades.replace(":launch_id", launchId)}?${params}`, { method: "GET" }, padTradesPageSchema);
     if (answer.status === "ok") return answer.body;
-    if (answer.httpStatus === 404) notKept();
+    if (answer.httpStatus === 404) notKept(launchId, "following");
     throw new Error("Could not load");
   }
   const response = await request(`${MARKET_ROUTE_PREFIX}/pads/coins/${launchId}/trades?${params}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal: limits });
-  if (response.status === 400 || response.status === 404) notKept();
+  if (response.status === 400 || response.status === 404) notKept(launchId, "trades");
   if (!response.ok) throw new Error("Could not load");
   const page = padTradesPageSchema.safeParse(await response.json());
-  return page.success ? page.data : notKept();
+  return page.success ? page.data : notKept(launchId, "trades");
 }
 
 export type TradePage = Readonly<{ rows: readonly PadTradeRow[]; next: string | null }>;
@@ -113,24 +122,36 @@ export async function readTradePage(request: TradesRequest, { sources, asked }: 
   const rows = joinTrades([], pages.flatMap(page => page.trades.map(trade => ({ ...trade, position: padTradePosition(trade.cursor) }))));
   const ends = pages.flatMap(({ next_before: next }) => next ? [next] : [])
     .sort((a, b) => compareEventCursors(padTradePosition(b), padTradePosition(a)));
-  const next = ends[0] ?? null;
+  const end = ends[0] ?? null;
+  // A page that ends where it began, or later, would be asked for forever.
+  const next = end && before && compareEventCursors(padTradePosition(end), padTradePosition(before)) >= 0 ? null : end;
   return { rows: next ? rows.filter(row => compareEventCursors(row.position, padTradePosition(next)) >= 0) : rows, next };
 }
 
-/** The newest page over what is held. Pages that no longer meet leave trades out between them, so the older ones go. */
+/** The most trades new ones may grow a list to. Past it each new trade pushes the oldest out; a reader who went further keeps what they read. */
+export const HELD_TRADES = 1_000;
+
+/**
+ * The newest page over what is held. Where it reaches it is the whole truth: a trade it no longer has is gone. Pages that
+ * no longer meet leave trades out between them, so the older ones go.
+ */
 export function withNewest(held: TradePage | undefined, page: TradePage): TradePage {
-  if (!held) return page;
-  const last = page.rows.at(-1), newest = held.rows[0];
-  if (page.next && newest && (!last || compareEventCursors(last.position, newest.position) > 0)) return page;
-  return { rows: joinTrades(held.rows, page.rows), next: held.next };
+  if (!held || !page.next) return page;
+  const newest = held.rows[0], end = padTradePosition(page.next);
+  if (newest && compareEventCursors(end, newest.position) > 0) return page;
+  const rows = [...page.rows, ...held.rows.filter(row => compareEventCursors(row.position, end) < 0)];
+  const most = Math.max(HELD_TRADES, held.rows.length), last = rows[most - 1];
+  return rows.length > most ? { rows: rows.slice(0, most), next: last!.cursor } : { rows, next: held.next };
 }
 
 export function factsOf(row: PadTradeRow, decimals: number | null): TradeFacts {
-  return {
-    action: row.action, soldBps: row.sold_bps === null ? null : Number(row.sold_bps),
-    // What a wallet of unknown history holds, or made, would be a guess.
-    held: row.history_known ? exactAtoms(row.held, decimals) : null, gainUsd: row.history_known ? row.gain_usd : null,
-  };
+  // Of a wallet whose history is not all known, whether this was its first buy or its last coin would be a guess.
+  if (!row.history_known) return { action: null, soldBps: null, held: null, gainUsd: null };
+  return { action: row.action, soldBps: row.sold_bps === null ? null : Number(row.sold_bps), held: exactAtoms(row.held, decimals), gainUsd: row.gain_usd };
 }
 
 export const dollarsOf = (row: PadTradeRow) => exactDecimal(row.amount_usd)?.n ? row.amount_usd : null;
+
+/** The newest listed trade by one of some wallets, or by anybody. A row that names no wallet may be any of theirs. */
+export const headsOf = <Row extends { position: string }>(rows: readonly Row[], walletOf: (row: Row) => string | null) => (wallets: ReadonlySet<string> | null) =>
+  (wallets ? rows.find(row => { const wallet = walletOf(row); return wallet === null || wallets.has(wallet); }) : rows[0])?.position ?? null;

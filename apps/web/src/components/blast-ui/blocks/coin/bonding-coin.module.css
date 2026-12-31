@@ -205,7 +205,7 @@
   }
   .page[data-coin-page] .dockTabs .activityTabs.activityTabs[role="tablist"] {
     justify-content: start;
-    gap: 1.5rem;
+    gap: var(--tab-gap, 1.5rem);
     min-block-size: 0;
     block-size: var(--coin-tabs-height);
     margin: 0;
@@ -236,6 +236,8 @@
     overscroll-behavior: contain;
   }
   .phoneTable .activityPanel[hidden] { display: none; }
+  /* Nothing but the table scrolls while it is up, so the map scrolls in it. */
+  .page[data-coin-page] .phoneTable > .activityPanel.activityPanel:has([data-holders-map]) { overflow: hidden auto; }
   /* The end of the list loads as it is reached, so its button waits there, clear of the way back to the chart. */
   .phoneTable .historyEnd { position: static; }
   .phoneTable > .backToChart {
@@ -289,8 +291,9 @@
 .page[data-coin-page] .activityPanel:has([data-holders-map]) { overflow: visible; }
 .activityPanel:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 @media (max-width: 760px) {
-  /* The same tabs stand in the dock here once the page answers. Until then their row over Buy and Sell is kept empty. */
-  .card[data-docks]:has(> .activityLists) { display: none; }
+  /* The same tabs stand in the dock here once the page answers. Until then their row over Buy and Sell is kept empty.
+     A coin with no trade box has no dock, so its table stays under the chart. */
+  .layout:not([data-no-trade]) .card[data-docks]:has(> .activityLists) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .activityPanel:not([hidden], [data-activity-panel="posts"]) { animation: revealPanel var(--t1) ease-out; }

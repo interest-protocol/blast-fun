@@ -553,8 +553,8 @@ test("recent buys and sells show both amounts in their own units", () => {
     { ...sell, amounts: { meme: 2_500_000n, quote: 370_000_000n } },
   ];
   const html = render({ compact: true, activity: { ...state, view: { ...state.view!, rows } } });
-  assert.match(text(html), /Buy 100 SUI 9\.51M FROGGY/);
-  assert.match(text(html), /Sell 0\.37 SUI 2\.5 FROGGY/);
+  assert.match(text(html), /Buy 100 SUI \. Trade details 9\.51M FROGGY/);
+  assert.match(text(html), /Sell 0\.37 SUI \. Trade details 2\.5 FROGGY/);
   assert.match(html, /Bought 9,510,000 FROGGY for 100 SUI/);
   assert.match(html, /Sold 2\.5 FROGGY for 0\.37 SUI/);
 });
@@ -841,8 +841,8 @@ test("a trade paid in another stable shows its dollars and market cap, and one p
   const shown = (quoteType: string, quoteSymbol: string) => text(renderToStaticMarkup(
     <ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{activityElement({ compact: true,
       units: { ...UNITS, quoteType, quoteSymbol, quoteDecimals: 6 }, activity: { ...state, view: { ...state.view!, rows } } })}</ChartMarketCapSupply>));
-  assert.match(shown(listedType("BUCK"), "BUCK"), /Buy \$4 2 FROGGY \$25K market cap/);
-  assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /Buy 4 SUI 2 FROGGY — market cap/);
+  assert.match(shown(listedType("BUCK"), "BUCK"), /Buy \$4 \. Trade details 2 FROGGY \$25K market cap/);
+  assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /Buy 4 SUI \. Trade details 2 FROGGY — market cap/);
 });
 
 // This fails if a coin with no known supply (SUI) keeps an MC column of dashes, or the column's name and the rows disagree.
@@ -870,7 +870,7 @@ test("trade columns use exact USDC fills and keep events separate", () => {
   const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
   assert.doesNotMatch(output, /Events Flow/);
   assert.match(output, /Trader Type Value FROGGY Market cap Age/);
-  assert.match(output, /Buy \$4 2 FROGGY \$25K market cap/);
+  assert.match(output, /Buy \$4 \. Trade details 2 FROGGY \$25K market cap/);
   assert.doesNotMatch(output, /Launch activity/);
 });
 

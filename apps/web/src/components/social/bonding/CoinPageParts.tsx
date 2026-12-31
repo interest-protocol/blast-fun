@@ -11,11 +11,12 @@ import { ChartCandlesIcon, PanelRightIcon } from "#web/components/blast-ui/Icons
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ResizeEdge } from "#web/components/blast-ui/kit/ResizeEdge.tsx";
 import { TABLE_LIMITS } from "#web/components/blast-ui/prefs.ts";
+import { useCutTabs } from "#web/components/blast-ui/blocks/coin/tab-gap.ts";
 import { CoinTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.ts";
 import { CoinTradesSide } from "#web/components/blast-ui/blocks/coin/trades-side.ts";
 import { previewTableSize, setShellPref, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { HolderGroups, holderGroups } from "#web/components/blast-ui/blocks/coin/holder-groups.ts";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
@@ -283,7 +284,11 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}><HolderGroups value={groups}>{children}</HolderGroups></HoldersMapSwitch>;
 }
 
-const USUAL_COUNTS = { holders: "000", posts: "0", vestings: "0" };
+/** One arrival by a link to a trade. */
+const LINKED = {};
+
+/** Room for as many as most coins have. You stands last, so its orders move nothing. */
+const USUAL_COUNTS = { holders: "0,000", posts: "00", vestings: "00" };
 
 /** The lists that ask for their data only once their tab is opened. */
 const opensOnRequest = (key: ActivityTab, coin: boolean) => key === "vestings" || key === "posts" || key === "top" || key === "dev" || key === "you" || (coin && key === "holders");
@@ -301,19 +306,12 @@ function useTradesRequest(open: () => void, after: () => void) {
   useEffect(() => { if (request) answer(); }, [request]);
 }
 
-/** Whether a phone's table is up. A visit comes back with it as it was, and a link to the holders' map opens it. */
-function usePhoneTable(visitKey: string | null, map: object | null) {
+/** Where a phone's table stands and whether it is up. A link to the holders' map, or to one trade, opens it. */
+function usePhoneTable(link: object | null) {
   const dock = useContext(CoinTableDock);
-  const show = dock?.raise;
-  const up = dock?.raised === true;
-  const key = visitKey && visitKey + ":up";
-  const raise = useCallback((next: boolean) => {
-    show?.(next);
-    if (key) saveListContent(key, next);
-  }, [show, key]);
-  useEffect(() => { if (map) show?.(true); }, [map, show]);
-  useListContent(key, up, saved => show?.(saved), { restoreOnMount: true });
-  return { docks: dock !== null, place: dock?.place ?? null, up, raise };
+  const arrive = dock?.arrive;
+  useEffect(() => { if (link) arrive?.(); }, [link, arrive]);
+  return { docks: dock !== null, place: dock?.place ?? null, up: dock?.raised === true, raise: dock?.raise, lower: dock?.lower, showChart: dock?.showChart };
 }
 
 /** The numbers on the tabs, and the ones whose room is kept until they are known. */
@@ -354,13 +352,42 @@ function ActivityCard({ coin, docks, tabs, trades, children }: Readonly<{ coin: 
   </section>;
 }
 
+/** The open tab, and on a coin's page the ones opened so far: their lists stay. */
+function useOpenedTabs(first: ActivityTab, coin: boolean) {
+  const [tab, setTab] = useState(first);
+  const [visited, setVisited] = useState(() => new Set([first]));
+  function activate(key: ActivityTab) {
+    if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
+    setTab(key);
+  }
+  return { tab, visited, activate };
+}
+
+/** An address that names a map opens the tab the map is in, whichever tab the page opens on. Null: it names none. */
+function useNamedMap({ arrival }: ReturnType<typeof useMapLocation>, has: boolean, visitKey: string | null, open: () => void) {
+  const [arrived, setArrived] = useState(0);
+  const named = has && arrival.view ? arrival : null;
+  if (arrival.id !== arrived) {
+    setArrived(arrival.id);
+    // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render -- `open` sets the state of the same component, once per arrival.
+    if (named) open();
+  }
+  // It is this visit's choice, saved before the last one or the route's default is put back.
+  useLayoutEffect(() => {
+    if (named && visitKey) saveListContent(visitKey, "holders");
+  }, [named, visitKey]);
+  return named;
+}
+
 /**
  * Keep the Trades feed running for the chart while other tabs are visible.
  * Defer holder lookups, rankings and the Theses signing provider until requested.
  * Keep visited lists mounted so tab changes preserve filters and reading position.
  * Map links and a saved tab for this visit take precedence over the initial tab.
  */
-export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, dev, you, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false }: Readonly<{
+export function CoinTradingActivity({ trades, holders, holderMap, posts, top, vestings, dev, you, counted, counts: given, defaultTab, visitKey = null, visit, coin = false, lazy = false, linked = false }: Readonly<{
+  /** The address names one of the trades, so a phone opens on the table that holds it. */
+  linked?: boolean;
   /** What the tabs count: the coin, and where its older theses are. */
   counted?: Counted;
   /** The numbers themselves, for a sample with no reads behind it. */
@@ -375,26 +402,14 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   holderMap?: HolderMap;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
-  const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
   const { counts, usual } = useCounts(given, counted);
-  const [visited, setVisited] = useState(() => new Set([defaultTab]));
+  const { tab, visited, activate } = useOpenedTabs(defaultTab, coin);
   const location = useMapLocation();
-  const { arrival } = location;
-  const [arrived, setArrived] = useState(0);
-  const mapNamed = Boolean(arrival.view && holderMap);
-  function activate(key: ActivityTab) {
-    if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
-    setTab(key);
-  }
-  // An address that names a map opens the tab the map is in, whichever tab the page opens on.
-  if (arrival.id !== arrived) {
-    setArrived(arrival.id);
-    if (mapNamed) activate("holders");
-  }
+  const arrival = useNamedMap(location, holderMap !== undefined, visitKey, () => activate("holders"));
   /** The tab the viewer asked for: a phone's table comes up, the address follows, and this visit keeps it. */
   function bringUp(key: ActivityTab) {
-    raise(true);
+    raise?.();
     if (holderMap) location.front(key === "holders");
     if (visitKey) saveListContent(visitKey, key);
   }
@@ -402,7 +417,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     activate(key);
     bringUp(key);
   }
-  const { docks, place, up, raise } = usePhoneTable(visitKey, mapNamed ? arrival : null);
+  const { docks, place, up, raise, lower, showChart } = usePhoneTable(arrival ?? (linked ? LINKED : null));
   // Beside the chart the trades are always in view, so the table keeps its own tab.
   const slot = useSideSlot(), beside = slot !== null;
   useTradesRequest(() => { if (!beside) activate("trades"); }, () => { if (!beside) bringUp("trades"); });
@@ -413,10 +428,6 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   };
   const tabs = ACTIVITY_TABS.map(([key]) => key).filter(key => key === "trades" ? !beside : panels[key] != null);
   const open = tabs.includes(tab) ? tab : tabs[0];
-  // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.
-  useLayoutEffect(() => {
-    if (mapNamed && visitKey) saveListContent(visitKey, "holders");
-  }, [arrival, mapNamed, visitKey]);
   // Keep the tab through a remount or reload of this visit. A new entry uses the route default.
   useListContent(visitKey, tab, saved => {
     if (tabs.includes(saved)) activate(saved);
@@ -424,8 +435,8 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const tabRow = <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
     tabs={tabs} names={ACTIVITY_NAMES} tab={place && !up ? null : open ?? null} counts={counts} usual={usual} onTab={select} />;
   const lists = <ActivityLists group={id} tabs={tabs} open={open} panels={panels} mounted={key => (coin && visited.has(key)) || !(lazy || opensOnRequest(key, coin))} />;
-  if (place) return createPortal(<PhoneTable tabs={tabRow} up={up} close={() => {
-    raise(false);
+  if (place) return createPortal(<PhoneTable tabs={tabRow} names={tabs.join()} up={up} chart={showChart} close={() => {
+    lower?.();
     document.getElementById(id + "-" + open)?.focus({ preventScroll: true });
   }}>{lists}</PhoneTable>, place);
   return <>
@@ -442,17 +453,18 @@ function ActivityPanel({ name, group, open, children }: Readonly<{ name: Activit
 }
 
 /** A phone's table: the tabs over Buy and Sell, and the open one's list over the chart, with one button back to it. */
-function PhoneTable({ tabs, up, close, children }: Readonly<{ tabs: ReactNode; up: boolean; close: () => void; children: ReactNode }>) {
+function PhoneTable({ tabs, names, up, chart, close, children }: Readonly<{ tabs: ReactNode; /** Which tabs there are. */ names: string; up: boolean; chart: (() => void) | undefined; close: () => void; children: ReactNode }>) {
+  const row = useCutTabs(names);
   return <section aria-label="Trading activity" onKeyDown={event => {
     // A sheet over the table closes first. On a touch screen the focus stays behind it.
     if (event.key !== "Escape" || event.defaultPrevented || !up || modalOpen()) return;
     event.stopPropagation();
     close();
   }}>
-    <div className={styles.dockTabs}>{tabs}</div>
+    <div className={styles.dockTabs} ref={row}>{tabs}</div>
     <div className={styles.phoneTable} data-coin-table="" data-up={up || undefined} inert={!up}>
       {children}
-      <KitButton className={styles.backToChart} size="sm" onClick={close}><ChartCandlesIcon size={16} />Chart</KitButton>
+      <KitButton className={styles.backToChart} size="sm" onClick={chart}><ChartCandlesIcon size={16} />Chart</KitButton>
     </div>
   </section>;
 }
@@ -482,11 +494,13 @@ function TradesBeside({ children }: Readonly<{ children: ReactNode }>) {
 
 /** Moves the trades beside the chart or back under it. The list opens again in its new place, and so does the focus. */
 function MoveTrades() {
-  const side = useContext(CoinTradesSide);
+  const side = useContext(CoinTradesSide), view = useInspection();
   if (!side) return null;
   const label = side.beside ? "Move trades under the chart" : "Move trades beside the chart";
   return <IconButton size="sm" data-move-trades="" aria-label={label} title={label} onClick={() => {
     side.move(!side.beside);
+    // Back under the chart they are the open tab, not one behind the tab that was open there.
+    if (side.beside) view?.apply(view.filters, true);
     requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-move-trades]")?.focus({ preventScroll: true }));
   }}><PanelRightIcon /></IconButton>;
 }

@@ -5,6 +5,8 @@ import { exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { walletTags, inOrder } from "#web/components/blast-ui/blocks/coin/person-tags.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
+import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useCommitMinute } from "#web/components/social/commit/commit-clock.ts";
@@ -87,7 +89,7 @@ export function FoundTrades(props: Omit<ListProps, "view">) {
 }
 
 type ListProps = Readonly<{
-  view: TradeView; head: string | null; units: FoundUnits; explorer: TradeExplorer;
+  view: TradeView; /** The newest listed trade by one of these wallets, or by anybody. */ headOf: (wallets: ReadonlySet<string> | null) => string | null; units: FoundUnits; explorer: TradeExplorer;
   /** The dollars of the coin's latest trades of any kind: what a big one is measured against. */
   sample: readonly (string | null)[];
 }>;
@@ -99,12 +101,18 @@ function stateOf(found: ReturnType<typeof useFoundWallets>, { rows, standIn, pen
   return { failure: undefined, switching: !found.nobody && (found.pending || pending || standIn) };
 }
 
-function FoundList({ view, head, units, explorer, sample }: ListProps) {
+/** Whose trades are asked for: until one of them trades there is nothing new to find. Empty: anybody's. */
+const whoTrades = ({ sources }: ReturnType<typeof useMatches>["search"], { audience }: TradeView): ReadonlySet<string> =>
+  sources.some(source => source.following) ? audience.following : new Set(sources.flatMap(({ trader }) => trader ?? []));
+
+function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   const supply = useContext(ChartMarketCapSupply), smart = useSmartWallets();
   // "Last hour" moves on with the clock.
   const minute = useCommitMinute();
   const { found, search, matches } = useMatches(view, minute, supply, units.decimals);
-  const pages = useTradePages(view.launch, search, { enabled: !found.pending && !found.nobody && !found.failed, head, limit: TRADES_PAGE });
+  const who = whoTrades(search, view);
+  const pages = useTradePages(view.launch, search, { enabled: !found.pending && !found.nobody && !found.failed, head: headOf(who.size ? who : null), limit: TRADES_PAGE });
+  const { filters } = view, ownUnread = ownKeys(useContext(SocialAccountContext)) === null;
   const { rows: read, standIn, older } = pages;
   const [shown, setShown] = useState({ of: view.filters, limit: PAGE_ROWS });
   if (shown.of !== view.filters) setShown({ of: view.filters, limit: PAGE_ROWS });
@@ -112,14 +120,16 @@ function FoundList({ view, head, units, explorer, sample }: ListProps) {
   const [seen, observe] = useRowsInView(true, SEEN_MS);
   const rows = found.nobody ? [] : (read ?? []).filter(row => matches(row, standIn));
   usePublishTrades(standIn ? null : read ?? null, row => foundFacts(row, { units, supply, smart, explorer, profile: null }));
-  const { failure, switching } = stateOf(found, pages);
+  const { failure, switching: reading } = stateOf(found, pages);
+  // Whose wallets the viewer has is not read yet: that is no answer, least of all everybody's trades.
+  const switching = reading || (filters.cohort === "mine" && !search.sources.length && ownUnread);
   if (switching && !rows.length) return <TradeListSkeleton />;
   if (found.nobody) return <EmptyState compact title={`Nobody named “${view.filters.find}” shows their trades`} action={<KitButton size="sm" onClick={view.reset}>Clear filters</KitButton>} />;
   return <CompactTradeList sample={sample} side={row => row.side} usd={dollarsOf} did={row => row.action !== null}
     visibility={{ rows, inspection: { view, matches: row => matches(row) }, hideSmallTrades: false, onlySmall: false, showSmall: () => {}, allows: row => matches(row) }}
     switching={switching} failure={failure} columns={{ worth: tradeWorth(supply), symbol: units.symbol }}
     page={{ limit, footer: visible => <PoolHistoryMore visible={visible} limit={limit} reveal={() => setShown({ of: view.filters, limit: limit + PAGE_ROWS })}
-      history={{ onReading: () => {}, scanned: read?.length ?? 0, budget: FILL_BUDGET, ...older }} /> }}>
+      history={{ onReading: () => {}, scanned: pages.pages * TRADES_PAGE, budget: FILL_BUDGET, ...older }} /> }}>
     {(row, state) => <FoundRow key={row.position} {...state} row={row} units={units} explorer={explorer} observe={observe} seen={seen?.has(row.position) ?? false} />}
   </CompactTradeList>;
 }

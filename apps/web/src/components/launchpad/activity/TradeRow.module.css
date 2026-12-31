@@ -44,6 +44,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 .row > :not(.spot, .trader, .age) { position: relative; z-index: 1; pointer-events: none; }
+.row > button.value { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+button.value:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 .row > :is(.trader, .age) { position: relative; z-index: 1; }
 .row > :is(.trader, span.age) { pointer-events: none; }
 .trader > :is(button, a) { pointer-events: auto; }
@@ -56,6 +58,7 @@
 .trader { display: flex; justify-self: start; max-inline-size: 100%; }
 a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
 @media (hover: hover) and (pointer: fine) {
+  button.value:hover > span:first-child { text-decoration: underline; text-underline-offset: .2em; }
   a.age:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 }
 
@@ -129,6 +132,8 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
   .trader > * > :not(:first-child) { position: relative; }
   .value { font-size: .9375rem; line-height: 1.25rem; }
   .value { grid-area: value; justify-self: end; }
+  /* A finger opens the trade in full from the row's end: the dollars, and the age under them. */
+  button.value::after { position: absolute; inset: -.625rem -.5rem -1.875rem min(0px, calc(100% - 3.5rem)); content: ""; }
   .type, .did { grid-area: did; justify-self: start; max-inline-size: 100%; }
   .type[data-folded], .amount { display: none; }
   .row .did b { color: var(--side); font-weight: 500; }
@@ -161,6 +166,7 @@ a.age:focus-visible { outline: .125rem solid var(--focus-color); outline-offset:
   :is(.table, .names):not([data-trader]) .type { justify-self: start; }
   .table:not([data-trader]) a.age { display: grid; place-items: center end; }
   .table:not([data-trader]) .did { display: none; }
+  .table:not([data-trader]) button.value::after { inset: -.625rem 0; }
 }
 @media (pointer: coarse) {
   .table:not([data-trader]) > .list > .row { min-block-size: 44px; }

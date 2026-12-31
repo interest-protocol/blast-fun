@@ -36,29 +36,37 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   older: (under?: OlderPlace) => ReactNode;
 }>) {
   const { signedIn } = useSocialViewer();
-  const [order, pick] = useOrder(signedIn);
+  const { order, pick, read, theses, late } = useOrderedTheses(coinType, signedIn);
   const [holding, setHolding] = useState(false);
-  const { read, theses } = useThesisFeed(order, { coin: coinType });
   const author = useDevProfile(dev);
   if (!theses && order === "top") {
     return hasOlder && hasFailed(read) ? older() : <Unread read={read} />;
   }
   const filtered = holding || order === "following";
   // Nothing to choose from: the box and one line say it all.
-  const none = theses?.length === 0 && !filtered;
+  const none = theses?.length === 0 && !filtered && !late;
   const shown = holding ? theses?.filter(stillIn) : theses;
   return <>
     {!none && <ThesesFilter order={order} onOrder={pick} following={signedIn} holding={holding} onHolding={setHolding} />}
     <ThesisWriter coinType={coinType} symbol={symbol} />
-    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol)} /> : <Unread read={read} />)}
+    {!none && (shown ? <LiveTheses devCallsign={author?.callsign} read={read} theses={shown} empty={emptyWords(order, symbol, holding)} /> : <Unread read={read} />)}
     {theses && !filtered && <div className={none ? undefined : styles.after}>{older({ after: !none })}</div>}
   </>;
 }
 
-/** The chosen order. Signed out there is nobody to follow, so the top theses stand in. */
-function useOrder(signedIn: boolean) {
-  const [picked, pick] = useState<ThesisOrder>("top");
-  return [picked === "following" && !signedIn ? "top" : picked, pick] as const;
+/**
+ * The theses in the chosen order. Signed out there is nobody to follow, so the top ones stand in. An older server's Top
+ * goes back 30 days, so an empty one says nothing about older theses: Newest is asked, and shown until the reader picks.
+ */
+function useOrderedTheses(coin: string, signedIn: boolean) {
+  const [chosen, pick] = useState<ThesisOrder | null>(null);
+  const picked = chosen === "following" && !signedIn ? null : chosen, order = picked ?? "top";
+  const main = useThesisFeed(order, { coin });
+  const bare = order === "top" && main.theses?.length === 0;
+  const newest = useThesisFeed("new", { coin }, bare);
+  const late = bare && !!newest.theses?.length;
+  if (late && picked === null) return { read: newest.read, theses: newest.theses, order: "new" as const, pick, late };
+  return { read: main.read, theses: bare && newest.read.isPending ? undefined : main.theses, order, pick, late };
 }
 
 /** No list yet: it is on its way, or could not be read. */
@@ -77,5 +85,5 @@ function ThesesFilter({ order, onOrder, following, holding, onHolding }: Readonl
   </FilterRow>;
 }
 
-const emptyWords = (order: ThesisOrder, symbol: string) =>
-  order === "following" ? `No theses on $${symbol} from people you follow` : "No author here still holds";
+const emptyWords = (order: ThesisOrder, symbol: string, holding: boolean) =>
+  order === "following" ? `No theses on $${symbol} from people you follow` : holding ? "No author here still holds" : "No theses in the last 30 days";

@@ -15,6 +15,9 @@ const millis = z.number().int().nonnegative().nullable().default(null);
 /** What a wallet's trade was to it. */
 export const padActionSchema = z.enum(["first_buy", "buy_more", "buy_back", "sell_part", "sell_all"]);
 
+/** Whether every coin that came or went is accounted for. Not said, or not worked out yet, is no: a figure over part of a history is not the figure. */
+export const historyKnown = z.boolean().nullish().transform((known) => known === true);
+
 const person = {
   address: z.string().regex(SUI_OBJECT_ID_PATTERN),
   balance: atoms,
@@ -28,8 +31,7 @@ const person = {
   // A new kind of action, or of service, must not cost the reader the whole list.
   last_action: padActionSchema.nullable().catch(null).default(null),
   last_action_ms: millis,
-  /** False: coins came or went that we cannot place in time, so the profit counts only its trades. */
-  history_known: z.boolean().default(true),
+  history_known: historyKnown,
   service: z.object({ kind: z.string(), name: z.string() }).nullable().catch(null).default(null),
 };
 

@@ -9,6 +9,8 @@ export type CoinSidePanelState = Readonly<{
   panel: ReactNode;
   /** Called by the trade box's column: whether it is there to hold the panel. */
   place: (beside: boolean) => void;
+  /** Gives the trade box its place back, when something on the page asks for the ticket itself. */
+  close: () => void;
 }>;
 
 export const CoinSidePanel = createContext<CoinSidePanelState | null>(null);

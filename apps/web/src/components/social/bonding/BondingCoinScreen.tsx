@@ -952,7 +952,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const inHeader = Boolean(chart);
   return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
-    <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
+    <div className={styles.market} data-under-table="" {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
       <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<LaunchActivity creator={creator} page={page} view={view} details={details} poolKey={poolKey} expected={expected}><CoinHolderCount value={holders}>{activity}</CoinHolderCount></LaunchActivity>}
         identity={identity} meta={launchHeaderMeta({ expected, poolKey, page, view, details, share, sharePending: currency?.reading, risk })}
@@ -1595,8 +1595,8 @@ function LegacyMarketDetails({ market, decimals, symbol, name, promotions }: Rea
   }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",
     panel: <Card title="Pool fees"><dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl></Card> });
-  if (!about && !tabs.length) return promotions ? <div className={styles.details}>{promotions}</div> : null;
-  return <div className={styles.details}>
+  if (!about && !tabs.length) return promotions ? <div className={styles.details} data-under-table="">{promotions}</div> : null;
+  return <div className={styles.details} data-under-table="">
     <section className={styles.card} data-coin-surface="" aria-label="Coin details">
       {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} />
         : tabs[0] && <div className={styles.detailPanel} data-kind={tabs[0].value}>{tabs[0].panel}</div>}
@@ -1827,12 +1827,12 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-keep-top-bar={trade == null ? "" : undefined} data-timed-page="coin">
     {refresh}
     <PageBack header />
-    <TradeInspection key={coinType} coin={null} dev={null}><CoinPositionProvider>
+    <TradeInspection key={coinType} coin={null} type={coinType} dev={null}><CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
-          <div className={styles.market}>
+          <div className={styles.market} data-under-table="">
             <ChartMarketCapSupply value={supply}>
               <PoolTerminal coin={{ key: coinType, coinType, iconUrl: logoUrl, symbol }} venue={venue} tape={tape} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
@@ -1896,7 +1896,7 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
   anchored: boolean;
 }>) {
   const launcher = launchWallet(page), maker = devWallet(page) ?? launcher;
-  return <CoinTradingActivity coin counted={{ coinType, older: { launch: page.launchId } }} key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
+  return <CoinTradingActivity coin linked={anchored} counted={{ coinType, older: { launch: page.launchId } }} key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
     holders={coinType ? <VestedHolders coinType={coinType}>{slot("holders")}</VestedHolders> : slot("holders")}
     holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
     vestings={coinType ? <CoinVesting coinType={coinType} symbol={symbol} /> : null}
@@ -1938,7 +1938,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
-    <TradeInspection key={page.launchId} launch={page.launchId} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
+    <TradeInspection key={page.launchId} launch={page.launchId} page={`/coin/${page.launchId}`} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
@@ -1948,7 +1948,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
             activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
           >{ticket}</CoinMarket>
         ) : ticket}
-        <div className={styles.details} id="coin-details" tabIndex={-1}>
+        <div className={styles.details} id="coin-details" tabIndex={-1} data-under-table="">
           <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}

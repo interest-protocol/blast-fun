@@ -1331,7 +1331,7 @@ function TradingSale(props: TradingProps) {
     <PageBack header />
     <TradeInspection key={sale.presale_id} launch={sale.presale_id} coin={sale.sale_token} dev={creator}><CoinPositionProvider>
     <div className={coinStyles.layout} data-graduated="" data-no-trade={!supported || undefined}>
-      <div className={coinStyles.market}>
+      <div className={coinStyles.market} data-under-table="">
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
             header={{ coin: { ...identityOf(sale).coin, symbol: sale.symbol }, identity: <SaleIdentity {...identityOf(sale)} />, claim: underChart, meta: saleHeaderMeta({ detail, details, ticker }),
@@ -1349,7 +1349,7 @@ function TradingSale(props: TradingProps) {
       {supported && <CoinTradePlacement claim={underTicket} resumeWallet sheet={TradeSheet} verdict={<SaleCheckVerdict sale={sale} ticker={ticker} creator={creator} />}
         checks={<><SaleChecks sale={sale} ticker={ticker} creator={creator} /><SaleRewards coinType={sale.sale_token} source={detail} /></>}
         execution={<SaleTradePanel sale={sale} />} symbol={ticker} />}
-      <div className={coinStyles.details} id="coin-details" tabIndex={-1}>
+      <div className={coinStyles.details} data-under-table="" id="coin-details" tabIndex={-1}>
         {phoneChecks && <SaleRewards coinType={sale.sale_token} source={detail} />}
         <PresaleDetails {...props} claims={due ? null : claims} metadata={details.metadata} />
         <LiveCoinPromotions coin={promotedSale(sale)} />

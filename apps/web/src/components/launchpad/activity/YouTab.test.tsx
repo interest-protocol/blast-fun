@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { row as vesting } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
@@ -15,7 +16,6 @@ const { TradeInspection } = await import("./TradeInspection.tsx");
 const { useInspection } = await import("./trade-view.ts");
 const { YouTab } = await import("./YouTab.tsx");
 const { holdingOf, withNewest } = await import("./wallet-in-coin.ts");
-const { walletPageQuery } = await import("#web/components/social/profile/wallet-page-client.ts");
 const { onlineManager } = await import("@tanstack/react-query");
 
 const coin = "0x" + "1".repeat(64) + "::pico::PICO", me = "0x" + "2".repeat(64);
@@ -36,6 +36,7 @@ const history = {
   trades: [fill("b", "trade_sell", "50", "30.00"), fill("a", "trade_buy", "150", "60.00")],
   summary: [total("trade_buy", "150", "60.00", 1), total("trade_sell", "50", "30.00", 1)],
 };
+const traded = withNewest(null, history as never);
 
 function Supply() {
   const see = useInspection()?.seeSupply;
@@ -50,6 +51,7 @@ async function open(t: TestContext, signedIn: boolean, answer: (path: string, pa
     asked.push(pathname);
     const own = answer(pathname, searchParams);
     if (own) return own instanceof Response ? own : Response.json(own);
+    if (pathname === "/api/vesting") return Response.json({ schedules: [], next: null });
     if (pathname.endsWith("/trades")) return Response.json(history);
     return pathname.includes("/wallets/") ? Response.json(wallet()) : Response.json({}, { status: 404 });
   });
@@ -79,6 +81,15 @@ test("the You tab says what the viewer holds and made, their orders, and their o
   assert.equal(page.querySelectorAll("ol li").length, 2);
 });
 
+test("the viewer's own vestings of the coin stand in the You tab, and nobody else's", async t => {
+  const mine = { ...vesting, coin_type: coin, coin_symbol: "PICO", released: "0", beneficiary: me, developer: null };
+  const { page } = await open(t, true, path => path === "/api/vesting" ? { schedules: [mine, { ...mine, schedule_id: "0x" + "8".repeat(64), beneficiary: "0x" + "9".repeat(64) }], next: null } : null);
+  const listed = [...page.querySelectorAll('section[aria-label="Your vestings"] li')];
+  assert.deepEqual(listed.map(item => item.getAttribute("data-stat")), [vesting.schedule_id]);
+  assert.match(listed[0]!.textContent!, /You.*Locked/);
+  assert.equal(page.querySelectorAll('section[aria-label="Your trades"] li').length, 2);
+});
+
 test("a visitor is asked to sign in, and nothing is read for them", async t => {
   const { asked, page } = await open(t, false);
   assert.match(page.textContent!, /Sign in to see your position, orders and trades/);
@@ -86,26 +97,29 @@ test("a visitor is asked to sign in, and nothing is read for them", async t => {
 });
 
 test("the holding is worth the page's own price, and the profit moves with it", () => {
-  const live = (usd: string) => holdingOf(wallet() as never, coin, "60", { usd, atoms: "1000" });
+  const live = (usd: string) => { const { value, profit, tone } = holdingOf(wallet() as never, coin, traded, { usd, atoms: "1000" }); return { value, profit, tone }; };
+  assert.equal(holdingOf(wallet() as never, coin, traded).exact, "100 PICO", "every digit, to copy");
   assert.deepEqual(live("500"), { value: "$50", profit: "+$10 (+16.6%)", tone: "up" });
   assert.deepEqual(live("800"), { value: "$80", profit: "+$40 (+66.6%)", tone: "up" });
   assert.deepEqual(live("300"), { value: "$30", profit: "−$10 (−16.6%)", tone: "down" });
-  assert.equal(holdingOf(wallet({ tracked_balance: "90" }) as never, coin, "60", { usd: "800", atoms: "1000" }).profit, null, "a balance the index has not caught up with has no profit yet");
+  assert.equal(holdingOf(wallet({ tracked_balance: "90" }) as never, coin, traded, { usd: "800", atoms: "1000" }).profit, null, "a balance the index has not caught up with has no profit yet");
 });
 
 test("a coin the wallet's page leaves out is not known, and zero only when the index saw it sold", () => {
-  const without = (pnl: object) => holdingOf({ ...wallet(pnl), coins: [] } as never, coin, "60");
-  assert.deepEqual(without({}), { value: null, profit: null, tone: undefined });
-  assert.deepEqual(without({ tracked_balance: "0" }), { value: "$0", profit: "+$10 (+16.6%)", tone: "up" });
+  const without = (pnl: object) => holdingOf({ ...wallet(pnl), coins: [] } as never, coin, traded);
+  assert.deepEqual(without({}), { value: null, exact: null, profit: null, tone: undefined });
+  assert.deepEqual(without({ tracked_balance: "0" }), { value: "$0", exact: null, profit: "+$10 (+16.6%)", tone: "up" });
 });
 
 test("the newest trades join the ones already read, and a gap starts the list again", () => {
   const page = (ids: string[], next: string | null) => ({ ...history, next, trades: ids.map(id => fill(id, "trade_buy", "1", "1.00")) }) as never;
-  const ids = (kept: ReturnType<typeof withNewest>) => kept.pages.map(({ trades, next }) => [trades.map(trade => trade.id).join(""), next]);
-  const kept = { pages: [page(["d", "c"], "coin_1"), page(["b", "a"], null)], pageParams: [null, "coin_1"] };
-  assert.deepEqual(ids(withNewest(kept, page(["e", "d"], "coin_2"))), [["edc", "coin_1"], ["ba", null]]);
-  assert.deepEqual(ids(withNewest(kept, page(["g", "f"], "coin_3"))), [["gf", "coin_3"]]);
-  assert.deepEqual(ids(withNewest({ pages: [page([], null)], pageParams: [null] }, page(["a"], null))), [["a", null]]);
+  const read = (held: ReturnType<typeof withNewest> | null, ids: string[], next: string | null) => withNewest(held, page(ids, next));
+  const told = ({ fills, next }: ReturnType<typeof withNewest>) => [fills.map(({ id }) => id).join(""), next];
+  const held = { ...read(null, ["d", "c", "b", "a"], null) };
+  assert.deepEqual(told(read(held, ["e", "d"], "coin_2")), ["edcba", null]);
+  assert.deepEqual(told(read(held, ["e", "c"], "coin_2")), ["ecba", null], "a trade the newest page no longer has is gone");
+  assert.deepEqual(told(read(held, ["g", "f"], "coin_3")), ["gf", "coin_3"]);
+  assert.deepEqual(told(read(read(null, [], null), ["a"], null)), ["a", null]);
 });
 
 test("the trades are read again with the wallet, one page of them, so a full sale shows its sale", async t => {
@@ -116,7 +130,7 @@ test("the trades are read again with the wallet, one page of them, so a full sal
   assert.equal(figure("Sold"), "$30");
   sold = true;
   asked.length = 0;
-  await act(async () => { await client.refetchQueries({ queryKey: walletPageQuery(me).queryKey }); });
+  await act(async () => { await client.refetchQueries({ queryKey: ["coin-wallet"] }); });
   await waitFor(() => figure("Sold") === "$120", "the sale among the trades");
   assert.deepEqual(["You hold", "Sold"].map(figure), ["$0", "$120"]);
   assert.equal(page.querySelectorAll("ol li").length, 3);

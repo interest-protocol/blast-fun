@@ -21,6 +21,8 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { holderRows } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -34,8 +36,8 @@ export function usePoolActivity(coinType: string, symbol: string, presaleId: str
     vestings: <CoinVesting coinType={coinType} presaleId={presaleId} symbol={symbol} />,
     // Profit needs every trade a wallet made. A coin launched elsewhere has older ones than ours, so it has no ranking.
     top: presaleId ? <CoinTraders coin={{ coinType, launchId: presaleId, symbol }} /> : null,
-    dev: dev ? <DevTab dev={dev} coinType={coinType} launchId={presaleId} /> : null,
-    you: <YouTab />,
+    dev: dev ? <DevTab dev={dev} coinType={coinType} launchId={presaleId} presaleId={presaleId} /> : null,
+    you: <YouTab presaleId={presaleId} />,
     posts: presaleId ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={dev} />,
   };
 }
@@ -78,24 +80,31 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
  */
 function HolderThesisList({ holders, posts, nowMs, stamped = false }: Readonly<{ holders: readonly HomeHolderPosition[]; posts: readonly HomeHolderPosition[]; nowMs: number; stamped?: boolean }>) {
   const rows = holderRows(posts);
-  return <ThesisList label="Holder theses">{posts.map((holder, index) => {
-    const row = rows[index]!;
-    const rank = holders.indexOf(holder) + 1;
-    const stats = [{ label: "Position", value: row.value }, { label: "Profit", value: row.profit?.text ?? null, tone: row.profit?.direction }];
-    const at = holder.why_at_ms;
-    return <li key={holder.why_entry_id}>
-      <ThesisPost
-        avatar={<AvatarBall decorative name={row.name} src={row.avatar} toneKey={row.key} />}
-        author={<span className={holder.actor.type === "account" ? undefined : "mono"}>{row.name}</span>}
-        time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
-        body={holder.why ?? ""}
-        position={stamped ? null : { title: rank > 0 ? `Holder #${rank}` : "Holder", sub: row.share ? `${row.share} of supply` : undefined, stats }}
-        stamp={stamped ? <PositionStamp label="Position now" figures={holderFigures(holder)} live={HOLDS_NOW} facts={[
-          { label: "Holder", value: `#${rank}` },
-          ...(row.profit ? [{ label: "Profit", value: row.profit.text }] : []),
-        ]} /> : undefined}
-        rockets={holder.why_rockets ?? null}
-      />
-    </li>;
-  })}</ThesisList>;
+  return <ThesisList label="Holder theses">{posts.map((holder, index) =>
+    <li key={holder.why_entry_id}><HolderThesis holder={holder} row={rows[index]!} rank={holders.indexOf(holder) + 1} nowMs={nowMs} stamped={stamped} /></li>)}</ThesisList>;
+}
+
+/** A viewer's own position while they hide their amounts. */
+const VEILED = {
+  profit: null, sub: undefined, stamp: { share: HIDDEN_AMOUNT, value: HIDDEN_AMOUNT },
+  stats: [{ label: "Position", value: HIDDEN_AMOUNT }, { label: "Profit", value: HIDDEN_AMOUNT }],
+} as const;
+
+function HolderThesis({ holder, row, rank, nowMs, stamped }: Readonly<{ holder: HomeHolderPosition; row: ReturnType<typeof holderRows>[number]; rank: number; nowMs: number; stamped: boolean }>) {
+  const hidden = useHidesOwn()(holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address);
+  const at = holder.why_at_ms, title = rank > 0 ? `Holder #${rank}` : "Holder";
+  const { profit, sub, stats, stamp } = hidden ? VEILED : {
+    profit: row.profit, sub: row.share ? `${row.share} of supply` : undefined, stamp: holderFigures(holder),
+    stats: [{ label: "Position", value: row.value }, { label: "Profit", value: row.profit?.text ?? null, tone: row.profit?.direction }],
+  };
+  return <ThesisPost
+    avatar={<AvatarBall decorative name={row.name} src={row.avatar} toneKey={row.key} />}
+    author={<span className={holder.actor.type === "account" ? undefined : "mono"}>{row.name}</span>}
+    time={at == null ? null : <DateStamp at={new Date(at).toISOString()} displayText={bxAgo(at, nowMs)} label="thesis time" />}
+    body={holder.why ?? ""}
+    position={stamped ? null : { title, sub, stats }}
+    stamp={stamped ? <PositionStamp label="Position now" figures={stamp} live={HOLDS_NOW}
+      facts={[{ label: "Holder", value: `#${rank}` }, ...(profit ? [{ label: "Profit", value: profit.text }] : [])]} /> : undefined}
+    rockets={holder.why_rockets ?? null}
+  />;
 }

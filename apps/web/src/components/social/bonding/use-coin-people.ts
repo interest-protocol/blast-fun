@@ -1,7 +1,7 @@
 "use client";
 
-import { keepPreviousData, useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { useContext, useEffect, useMemo } from "react";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { countsHolders } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
@@ -22,12 +22,14 @@ import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-s
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { useOwnAmounts } from "#web/components/social/app-home/use-own-wallets.ts";
+import { walletPageQuery } from "#web/components/social/profile/wallet-page-client.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { retryOnce } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
+import { HOLDER_SORTABLE, countedHolderRow, holdersPath, mappedHolderRow, padHolderRow, passes, padTraderRow, rankedTraderRow, readFollowedHolders, readFollowedTraders, readHolder, readHolders, readTraders, TRADER_SORTABLE, tradersPath, type HolderFilter, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
 import { currentAccountRows } from "./holder-pages.ts";
 import { useSuiNames } from "./use-sui-names.ts";
 
@@ -70,18 +72,27 @@ function once(rows: readonly PersonRow[]): readonly PersonRow[] {
   return rows.filter(({ key }) => !seen.has(key) && seen.add(key));
 }
 
+/** Whose list it is, at the end of its key: null for everybody's, else the viewer and how many wallets they follow. */
+function useListViewer(following: boolean): string | null {
+  const { sessionIdentity } = useSocialViewer(), followed = useInspection()?.audience.following.size ?? 0;
+  return following ? `${sessionIdentity ?? ""}:${followed}` : null;
+}
+
+/** The last answer stays while another order or filter is on its way, but one viewer's own list never stands in for another's. */
+const keptFor = (viewer: string | null) => <Data>(previous: Data | undefined, query?: Readonly<{ queryKey: readonly unknown[] }>) => query?.queryKey.at(-1) === viewer ? previous : undefined;
+
 export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: HolderFilter, supply: MarketCapSupply | null | undefined, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
   const listening = useLiveListening();
-  const { getAccessToken, sessionIdentity } = useSocialViewer();
+  const { getAccessToken } = useSocialViewer(), viewer = useListViewer(following);
   const read = useInfiniteQuery({
-    queryKey: [...queryKeys.home.all, "coin-people", coinType, "holders", launchId, sorting, filter, following && sessionIdentity],
+    queryKey: [...queryKeys.home.all, "coin-people", coinType, "holders", launchId, sorting, filter, viewer],
     initialPageParam: { offset: 0, counted: launchId === null },
     queryFn: async ({ pageParam: { offset, counted }, signal }): Promise<HolderPage> => {
       if (launchId === null || counted) return countedPage(coinType, offset, signal);
       if (following) {
         const page = await readFollowedHolders(holdersPath(launchId, sorting, filter, offset, PAGE, { following }), signal, getAccessToken!);
-        return { rows: page.holders.map((row, i) => padHolderRow(row, offset + i + 1, { symbol, decimals })), next: page.next_offset, total: page.total, at: Date.now() };
+        if (page) return { rows: page.holders.map((row, i) => padHolderRow(row, offset + i + 1, { symbol, decimals })), next: page.next_offset, total: page.total, at: Date.now() };
       }
       const page = await readHolders(holdersPath(launchId, sorting, filter, offset, PAGE), signal);
       if (!page) return countedPage(coinType, 0, signal);
@@ -89,7 +100,7 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
     },
     getNextPageParam: (last) => last.next === null ? null : { offset: last.next, counted: last.counted !== undefined },
     // Whose wallet an account shows can change between visits: nothing of an earlier one is drawn first.
-    staleTime: 0, gcTime: 0, retry: retryOnce, placeholderData: keepPreviousData, refetchInterval: peoplePoll(listening, seen),
+    staleTime: 0, gcTime: 0, retry: retryOnce, placeholderData: keptFor(viewer), refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const counted = pages?.flatMap(page => page.counted ? [{ data: page.counted, dataUpdatedAt: page.at }] : []) ?? [];
@@ -112,21 +123,22 @@ export function useHolderRows(coin: PeopleCoin, sorting: PeopleSorting, filter: 
 export function useTraderRows(coin: PeopleCoin & Readonly<{ launchId: string }>, sorting: PeopleSorting, period: TraderPeriod, seen: boolean, following = false) {
   const { coinType, launchId, symbol, decimals } = coin;
   const listening = useLiveListening();
-  const { getAccessToken, sessionIdentity } = useSocialViewer();
+  const { getAccessToken } = useSocialViewer(), viewer = useListViewer(following);
   const units = { symbol, decimals };
   const read = useInfiniteQuery({
-    queryKey: [...queryKeys.home.all, "coin-people", coinType, "traders", launchId, sorting, period, following && sessionIdentity],
+    queryKey: [...queryKeys.home.all, "coin-people", coinType, "traders", launchId, sorting, period, viewer],
     initialPageParam: 0,
     queryFn: async ({ pageParam: offset, signal }): Promise<Page<PersonRow> & Readonly<{ ranked?: true }>> => {
-      const path = tradersPath(launchId, sorting, period, offset, PAGE, undefined, { following });
-      const page = following ? await readFollowedTraders(path, signal, getAccessToken!) : await readTraders(path, signal);
+      const path = (following: boolean) => tradersPath(launchId, sorting, period, offset, PAGE, undefined, { following });
+      const page = (following ? await readFollowedTraders(path(true), signal, getAccessToken!) : null) ?? await readTraders(path(false), signal);
       if (page) return { rows: page.traders.map(row => padTraderRow(row, units)), next: page.next_offset, total: page.total, at: Date.now() };
       const { coin_type, insights } = await fetchCoinHolders(coinType, signal, { limit: 1, insights: true, allTraders: true });
-      if (coin_type !== coinType || !insights?.public_traders) throw new Error("Traders unavailable");
-      return { rows: insights.public_traders.map((row, i) => rankedTraderRow(row, i + 1)), next: null, total: null, at: Date.now(), ranked: true };
+      if (coin_type !== coinType || !insights) throw new Error("Traders unavailable");
+      // An older ranking that is not worked out yet is an answer: nobody is in it so far.
+      return { rows: (insights.public_traders ?? []).map((row, i) => rankedTraderRow(row, i + 1)), next: null, total: null, at: Date.now(), ranked: true };
     },
     getNextPageParam: last => last.next,
-    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keepPreviousData, refetchInterval: peoplePoll(listening, seen),
+    staleTime: 15_000, gcTime: 60_000, retry: retryOnce, placeholderData: keptFor(viewer), refetchInterval: peoplePoll(listening, seen),
   }, useAppQueryClient());
   const pages = read.data?.pages;
   const ranked = pages?.[0]?.ranked === true;
@@ -170,58 +182,85 @@ const FILL = 25, FILL_BUDGET = 500;
 
 type List = ReturnType<typeof listState> & Readonly<{ rows: readonly PersonRow[]; whole: boolean }>;
 
-/** The wallets looked for, each with its own read: they are found wherever they stand in the list. */
-function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, decimals }: PeopleCoin, sorting: PeopleSorting, period: TraderPeriod, wallets: readonly string[]) {
+/** The wallets looked for, each with its own read: they are found wherever they stand in the list, where the list's own filter keeps them. */
+function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, decimals }: PeopleCoin, sorting: PeopleSorting, period: TraderPeriod, wallets: readonly string[], filter: HolderFilter | undefined) {
   const units = { symbol, decimals };
   const reads = useQueries({ queries: wallets.map(address => ({
     queryKey: [...queryKeys.home.all, "coin-people", coinType, "named", kind, launchId, address, ...(kind === "traders" ? [sorting, period] : [])],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       if (kind === "holders") {
         const holder = (await readHolder(launchId!, address, signal))?.wallet;
-        return holder && holder.balance !== "0" ? padHolderRow(holder, null, units) : null;
+        return holder && holder.balance !== "0" ? { row: padHolderRow(holder, null, units), holder } : null;
       }
       const page = await readTraders(tradersPath(launchId!, sorting, period, 0, 1, address), signal);
-      return page?.wallet && page.wallet.rank !== null ? padTraderRow(page.wallet, units) : null;
+      return page?.wallet && page.wallet.rank !== null ? { row: padTraderRow(page.wallet, units) } : null;
     },
     enabled: launchId !== null, staleTime: 15_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
   })) }, useAppQueryClient());
   return {
-    rows: reads.flatMap(({ data }) => data ? [data] : []), pending: reads.some(read => read.isPending),
+    rows: reads.flatMap(({ data }) => data && (!data.holder || !filter || passes(data.holder, filter)) ? [data.row] : []), pending: reads.some(read => read.isPending),
     failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }),
   };
 }
 
-/** While too few of a list's rows are picked, each page that lands asks for the next. */
-function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean): boolean {
-  const fill = on && !!more && !loadingMore && !moreFailed && rows.length < FILL_BUDGET;
+/**
+ * A name finds only the wallets that may be shown holding something under it. The wallet's own page says so, by the rule
+ * for a portfolio; the search itself knows everybody who trades in the open. An address or a `.sui` name names nobody here.
+ */
+function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>) {
+  const { owns } = useOwnAmounts();
+  const asked = byName ? wallets.filter(wallet => !owns(wallet)) : [];
+  const reads = useQueries({ queries: asked.map(wallet => ({ ...walletPageQuery(wallet), refetchInterval: false as const, refetchOnWindowFocus: false })) }, useAppQueryClient());
+  const shown = new Set(reads.flatMap(({ data }) => data?.callsign ? [data.address] : []));
+  return {
+    wallets: byName ? wallets.filter(wallet => owns(wallet) || shown.has(wallet)) : wallets,
+    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }),
+  };
+}
+
+/** While too few of a list's rows are picked, each page that lands asks for the next, up to a budget. `further` gives it another. */
+function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean) {
+  const [budget, setBudget] = useState(FILL_BUDGET);
+  const fill = on && !!more && !loadingMore && !moreFailed && rows.length < budget;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (fill) more?.(); }, [fill, rows.length]);
-  return fill;
+  return { fill, further: more && (() => { setBudget(rows.length + FILL_BUDGET); more(); }) };
 }
 
 /** The server looks a name or a whole address up; anything else is found in the list itself. */
-const looksUp = (find: string, { wallets, pending, nobody, failed }: ReturnType<typeof useFoundWallets>) =>
-  find !== "" && (wallets.length > 0 || pending || nobody || failed);
+const looksUp = (find: string, who: Who, { wallets, pending, nobody, failed }: ReturnType<typeof useFoundWallets>) =>
+  // The people followed are one short list, which is searched itself.
+  find !== "" && who !== "following" && (wallets.length > 0 || pending || nobody || failed);
+
+const hasWallet = (wallets: ReadonlySet<string>, wallet: string | null) => wallet !== null && wallets.has(wallet);
+
+type Read = Readonly<{ pending: boolean; failed: boolean; retry: () => void }>;
+/** Reads that answer only together: a press reads the first one that failed again. */
+const together = (reads: readonly Read[]): Read => ({
+  pending: reads.some(read => read.pending), failed: reads.some(read => read.failed),
+  retry: () => reads.find(read => read.failed)?.retry(),
+});
 
 /**
  * `list` narrowed to whom the viewer asked for. Names and whole addresses are looked up; Smart Money and part of an
  * address are picked out of the list, which reads on by itself until the first rows are full.
  */
-export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: PeopleCoin, list: L, { who, find }: Narrowing, sorting: PeopleSorting, period: TraderPeriod = "all"): L {
-  const smart = useInspection()?.audience.smart;
-  const found = useFoundWallets(list.whole ? find : "");
-  const named = useNamed(kind, coin, sorting, period, found.wallets);
-  const looks = looksUp(find, found);
-  // The people followed and the snipers are the server's own answer.
-  const among = who === "smart" ? smart : null;
-  const rows = (looks ? named.rows : list.rows).filter(({ wallet }) => (!among || (!!wallet && among.has(wallet))) && (looks || findsTrader(find, wallet)));
+export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: PeopleCoin, list: L, narrowing: Narrowing, sorting: PeopleSorting, { period = "all", filter }: Readonly<{ period?: TraderPeriod; filter?: HolderFilter }> = {}): L {
+  const audience = useInspection()?.audience;
+  // A server that can only list everybody offers no choice, so one kept from before narrows nothing.
+  const { who, find } = list.whole ? narrowing : EVERYBODY;
+  const found = useFoundWallets(find);
+  const shown = useShownByName(found);
+  const named = useNamed(kind, coin, sorting, period, shown.wallets, filter);
+  const looks = looksUp(find, who, found);
+  // Snipers are the server's own answer. So are the people followed, but a list read before an unfollow still has them.
+  const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(shown.wallets);
+  const rows = (looks ? named.rows : list.rows).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
-  const fill = useFill(list, picks && rows.length < FILL);
-  if (looks) return {
-    ...list, rows, pending: found.pending || named.pending, failed: found.failed || named.failed, changing: false, loadingMore: false, moreFailed: false, more: undefined,
-    retry: found.failed ? found.retry : named.retry,
-  };
-  return picks && !rows.length && (fill || list.loadingMore) ? { ...list, rows, pending: true } : { ...list, rows };
+  const { fill, further } = useFill(list, picks && rows.length < FILL);
+  if (looks) return { ...list, rows, ...together([found, shown, named]), changing: false, loadingMore: false, moreFailed: false, more: undefined };
+  if (!picks) return { ...list, rows };
+  return { ...list, rows, more: further, pending: list.pending || (!rows.length && (fill || list.loadingMore)) };
 }
 
 /** Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about. */
@@ -230,8 +269,7 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
   const audience = useInspection()?.audience;
   const vested = useContext(VestedWallets);
   const asked = useMemo(() => rows.flatMap(row => row.wallet && !row.profile && !row.service && visible?.has(row.key) ? [row.wallet] : []), [rows, visible]);
-  const profiles = usePersonProfiles(asked);
-  const nameless = asked.filter(wallet => !profiles.has(wallet));
+  const { profiles, nameless } = usePersonProfiles(asked);
   const suiNames = useSuiNames(nameless);
   const own = ownKeys(viewer), account = viewer?.account;
   return rows.map(row => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { row as vesting } from "#web/components/blast-ui/blocks/vesting/example-data.ts";
 import test, { type TestContext } from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -19,14 +20,15 @@ const made = (n: number, symbol: string, more: object = {}) => ({
 });
 const holding = { address: dev, balance: "400", share_bps: "4", value_usd: "2.00", sold_usd: "0", bought: "400" };
 
-async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object }>, launchId: string | null = id(1)) {
+async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[] }>, launchId: string | null = id(1), missing = 404) {
   askAgain();
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, search } = new URL(String(input), "https://blast.test");
+    if (pathname === "/api/vesting") return Response.json({ schedules: answers.vestings ?? [], next: null });
     if (pathname.includes("/pads/")) asked.push(pathname + search);
     const body = pathname.endsWith("/pads/coins") ? answers.coins : pathname.includes("/pads/coins/") ? answers.wallet : undefined;
-    return body ? Response.json(body) : Response.json({}, { status: 404 });
+    return body ? Response.json(body) : Response.json({}, { status: missing });
   });
   const page = dom.document.createElement("div");
   page.dataset.blastUi = "";
@@ -44,7 +46,7 @@ test("the Dev tab says what the dev holds and sold, and how each other coin of t
   const { page, figures, asked } = await open(t, {
     coins: { coins: [made(1, "PICO"), made(2, "NAP", { status: "graduated", dev: { status: "holds" } }), made(3, "FROGE"), made(4, "OTHER", { pad: "suipump" })], next_offset: null }, wallet: { wallet: holding },
   });
-  assert.deepEqual(figures(), { "Dev holds": "0.04%", "Dev sold": "$0", "Coins made": "3", Graduated: "1 of 3" });
+  assert.deepEqual(figures(), { "Dev holds": "0.04%", "Dev sold": "$0", "Dev locked": "None", "Coins made": "3", Graduated: "1 of 3" });
   assert.match(page.textContent!, /Made this coin 15d ago/);
   const rows = [...page.querySelectorAll("ol li")];
   assert.deepEqual(rows.map(row => row.querySelector("b")!.textContent), ["$NAP", "$FROGE"], "neither the coin on the page nor another launchpad's");
@@ -60,12 +62,19 @@ test("a dev who never held the coin holds 0%, and one coin is said to be the onl
   assert.match(page.textContent!, /This is their only coin on Blast/);
 });
 
+test("a server without the dev's coins shows no error, and is not asked again for the same", async t => {
+  const { asked, page, figures } = await open(t, {});
+  assert.deepEqual(figures(), { "Dev holds": "—", "Dev sold": "—", "Dev locked": "None" });
+  assert.equal(page.querySelector('[role="alert"]'), null);
+  assert.equal(asked.filter(path => path.includes("creator=")).length, 1);
+});
+
 test("a failed read says so and never reads as zero coins; a coin launched elsewhere has no holding", async t => {
-  const failed = await open(t, {});
-  assert.deepEqual(failed.figures(), { "Dev holds": "—", "Dev sold": "—", "Coins made": "—", Graduated: "—" });
+  const failed = await open(t, {}, id(1), 503);
+  assert.deepEqual(failed.figures(), { "Dev holds": "—", "Dev sold": "—", "Dev locked": "None", "Coins made": "—", Graduated: "—" });
   assert.ok(failed.page.querySelector('[role="alert"] button'));
   const listed = await open(t, { coins: { coins: [], next_offset: null } }, null);
-  assert.deepEqual(listed.figures(), { "Coins made": "0" });
+  assert.deepEqual(listed.figures(), { "Dev locked": "None", "Coins made": "0" });
   assert.match(listed.page.textContent!, /No other coins on Blast/);
 });
 
@@ -76,4 +85,19 @@ test("the dev's own bag is told in words", () => {
   assert.equal(bagText({ ...coin, bag: "sold_all", lastSellMs: null }), "Sold all");
   assert.equal(bagText({ ...coin, bag: "sold_all" }), "Sold all, day 1");
   assert.equal(bagText({ ...coin, bag: null }), null);
+});
+
+// Fails if a dev's locked coins are told on the Vestings tab alone, or somebody else's are counted as the dev's.
+test("the dev's own vestings and the ones they made for others or can take back are listed, and only their own count as locked", async t => {
+  const start = Date.now() + 30 * DAY, terms = { kind: "checkpoints", checkpoints: [{ timestamp_ms: String(start), cumulative_amount: vesting.total }] };
+  const schedule = (n: number, beneficiary: string, creator: string) => ({ ...vesting, schedule_id: id(n), coin_type: type(1, "PICO"), coin_symbol: "PICO", released: "0", terms, beneficiary, creator, developer: dev });
+  const { page, figures } = await open(t, {
+    coins: { coins: [made(1, "PICO")], next_offset: null }, wallet: { wallet: holding },
+    vestings: [schedule(5, dev, dev), schedule(6, id(7), dev), { ...schedule(4, id(7), id(9)), refund_recipient: dev }, schedule(8, id(9), id(9))],
+  });
+  assert.equal(figures()["Dev locked"], "100K PICO");
+  const listed = [...page.querySelectorAll('ol[aria-label="Vestings"] li')];
+  assert.deepEqual(listed.map(item => item.getAttribute("data-stat")), [id(5), id(6), id(4)]);
+  assert.match(listed[0]!.textContent!, /Locked 100K PICO/);
+  assert.equal(listed[0]!.querySelector('a[aria-label="Open this vesting"]')!.getAttribute("href"), "/vesting/" + id(5));
 });

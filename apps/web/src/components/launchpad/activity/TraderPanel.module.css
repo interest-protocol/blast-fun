@@ -17,6 +17,8 @@
 .position [data-tone="up"] { color: var(--up); }
 .position [data-tone="down"] { color: var(--down); }
 
+.thesis { margin: 0; padding-inline-start: .75rem; border-inline-start: .125rem solid var(--hair); color: var(--ink-2); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+
 .figures { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: .75rem; margin: 0; font-variant-numeric: tabular-nums; }
 .figures dt { color: var(--muted); font-size: .75rem; white-space: nowrap; }
 .figures dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }

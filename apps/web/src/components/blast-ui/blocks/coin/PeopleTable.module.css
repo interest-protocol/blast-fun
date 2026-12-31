@@ -40,7 +40,6 @@
 .row [data-tone="up"] { color: var(--up); }
 .row [data-tone="down"], .row [data-high] { color: var(--down); }
 .row [data-high] { font-weight: 600; }
-.row [data-partial] { text-decoration: underline dotted; text-underline-offset: .25em; }
 .quiet, .at, .held { color: var(--muted); }
 .over { margin-inline-start: .125rem; }
 

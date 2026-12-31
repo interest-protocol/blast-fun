@@ -290,8 +290,11 @@ export function useTraderProfiles(launchId: string, activity: ListState<Activity
 /** A name changes rarely, and one taken back must not stay: a list of people asks again this often, for the rows in view. */
 const PERSON_MS = 300_000;
 
-/** The names of a list's people as they are now, for the wallets in view, all in one read. */
-export function usePersonProfiles(wallets: readonly string[]): ReadonlyMap<string, TraderProfile> {
+/**
+ * The names of a list's people as they are now, for the wallets in view, all in one read: only those who show what they
+ * hold. `nameless`: the wallets that were answered and have none, which may still have a `.sui` name.
+ */
+export function usePersonProfiles(wallets: readonly string[]): Readonly<{ profiles: ReadonlyMap<string, TraderProfile>; nameless: readonly string[] }> {
   const reads = useQueries({ queries: wallets.map((address) => ({
     queryKey: [TRADER_PROFILES_QUERY, "person", address],
     queryFn: async () => {
@@ -301,10 +304,11 @@ export function usePersonProfiles(wallets: readonly string[]): ReadonlyMap<strin
     staleTime: PERSON_MS, gcTime: PERSON_MS, retry: false, refetchOnWindowFocus: false,
     refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(PERSON_MS, query),
   })) }, useAppQueryClient());
-  const named = new Map<string, TraderProfile>();
+  const profiles = new Map<string, TraderProfile>(), nameless: string[] = [];
   wallets.forEach((wallet, i) => {
-    const profile = reads[i]?.data;
-    if (profile) named.set(wallet, profile);
+    const read = reads[i], profile = read?.data;
+    if (profile?.sharesPortfolio) profiles.set(wallet, profile);
+    else if (read && !read.isPending) nameless.push(wallet);
   });
-  return named;
+  return { profiles, nameless };
 }
