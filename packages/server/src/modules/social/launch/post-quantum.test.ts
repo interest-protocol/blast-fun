@@ -3,9 +3,11 @@ import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { SimulationError } from "@mysten/sui/client";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import type { Transaction } from "@mysten/sui/transactions";
 
-import type { EffectsTransaction, PostQuantumPublisher, WorkerHandoff } from "./post-quantum.ts";
+import { createPostQuantumPublisher, type EffectsTransaction, type PostQuantumPublisher, type WorkerHandoff } from "./post-quantum.ts";
 import { deliverPostQuantum, type PrepaidDraft } from "./prepayment.ts";
 
 const id = (tag: string) => `0x${tag.padStart(64, "0")}`;
@@ -102,4 +104,19 @@ test("after a failed handoff the coin is delivered from its moved references, an
   assert.deepEqual([delivery.coin.ticket.version, delivery.coin.sealed_treasury_cap.version], ["14", "14"]);
   // Nor is the treasury due anything of a fee the creator still has to pay.
   assert.equal((await delivered({ ...input, prepaid: false })).handoff.treasuryMist, "0");
+});
+
+test("regression: an answer about another transaction never says how a payment or a refund ended", async () => {
+  const signer = new MLDSA65Keypair();
+  const OTHER = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
+  const read = (kind: "Transaction" | "FailedTransaction", digest: string, ofEffects: string) =>
+    createPostQuantumPublisher({
+      core: { getTransaction: async () => ({ $kind: kind, [kind]: { digest, effects: { transactionDigest: ofEffects } } }) },
+    } as unknown as SuiGrpcClient, signer, { worker: signer.toSuiAddress(), fee_mist: "1" }).read(DIGEST, AbortSignal.timeout(1_000));
+  for (const kind of ["Transaction", "FailedTransaction"] as const) {
+    assert.equal((await read(kind, DIGEST, DIGEST))?.$kind, kind);
+    await assert.rejects(read(kind, OTHER, OTHER), { code: "publish_unavailable" });
+    await assert.rejects(read(kind, DIGEST, OTHER), { code: "publish_unavailable" });
+    await assert.rejects(read(kind, OTHER, DIGEST), { code: "publish_unavailable" });
+  }
 });

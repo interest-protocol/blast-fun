@@ -327,8 +327,8 @@ export const SOCIAL_TRADES_PATH = "/api/social/trades";
  * from the chain by its digest. Account required (the trade's own), bucket
  * `social_transfer`, `private, no-store`. 200 with the trade: `confirmed`
  * with what filled, `failed` with `execution_failed` (it aborted on Sui) or
- * `expired` (it never landed before its bytes expired), or still `built`
- * while the chain does not show it (ask again shortly).
+ * `expired` (it did not run, and the chain proves that it never will), or
+ * still `built` while that is not known (ask again shortly).
  */
 export const SOCIAL_TRADE_SETTLE_ROUTE =
   "POST /api/social/trades/{trade_id}/settle";

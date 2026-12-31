@@ -24,7 +24,8 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { withdrawToastId } from "../../coins/withdraw-toast.ts";
+import { endOf, endWithdrawal, isSameSend, knownEnd, recordDigest, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
@@ -38,8 +39,6 @@ import type { WalletHostProps } from "./WalletHost.tsx";
 import { closeWallet, showWallet, type MoneyView, type WalletPlace } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
-const PENDING = "Still confirming. Press again to check; it won’t send twice.";
-const EARLIER_PENDING = "Your earlier withdrawal is still confirming, so nothing new was sent. Press again to check it.";
 
 // Opening Withdraw warms the transaction code during amount entry.
 // A failed warmup must not prevent a fresh attempt at send time.
@@ -48,13 +47,16 @@ const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts")
 const noToken = async () => null;
 
 function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
-  return { status: "pending", message: diagnosticMessage(attempt.earlier ? EARLIER_PENDING : PENDING, { code: "execution_unconfirmed" }), attempt };
+  const message = attempt.earlier
+    ? "Your earlier withdrawal is still confirming, so nothing new was sent. Press again to check it."
+    : "Still confirming. Press again to check; it won’t send twice.";
+  return { status: "pending", message: diagnosticMessage(message, { code: "execution_unconfirmed" }), attempt };
 }
-
-const withdrawToastId = (digest: string) => `withdraw:${digest}`;
 
 /** One toast per withdrawal, by its digest: on its way, then sent or failed. What never left the browser is said on the form alone while that is `seen`. */
 function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean): void {
+  // Its end was told already, also when another window heard of it.
+  if (result.status === "pending" ? result.attempt && endOf(result.attempt) : result.told) return;
   if (result.status === "sent") {
     const { digest } = result;
     showToast(result.earlier ? `Your earlier ${amountText} was sent` : `Sent ${amountText}`, { id: withdrawToastId(digest), transaction: { digest, status: "confirmed" } });
@@ -200,7 +202,11 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   }, [active, view]);
 
   /** Keeps the receipt of a withdrawal that is not confirmed yet, and lets go of one that has ended: the next press is a new one. */
-  const finishWithdrawal = (result: WithdrawResult, current: WithdrawAttempt, { signer, coinType, earlier }: Readonly<{ signer: string; coinType: string; earlier: boolean }>): WithdrawSendResult => {
+  const finishWithdrawal = (answer: WithdrawResult, current: WithdrawAttempt, { signer, coinType, earlier }: Readonly<{ signer: string; coinType: string; earlier: boolean }>): WithdrawSendResult => {
+    // An answer that comes late never takes back how it ended, which the trader has heard.
+    const known = knownEnd(current, answer);
+    const result = known ?? answer;
+    const told = known ? { told: true as const } : {};
     if (result.status === "pending") {
       rememberWithdrawDigest(current, result.digest);
       balances.changed();
@@ -210,11 +216,11 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       if (result.balanceChanged) void refreshWalletCoinBalance(queries, signer, coinType);
       return { status: "failed", message: result.message, digest: null, ...(result.cancelled && { cancelled: true }) };
     }
-    clearWithdrawReceipt(current.key);
-    if (attempt.current === current) attempt.current = null;
+    endWithdrawal(current, result);
+    if (attempt.current && isSameSend(attempt.current, current)) attempt.current = null;
     balances.changed();
-    if (result.status === "sent") return { status: "sent", digest: result.digest, earlier };
-    return { status: "failed", message: result.message, digest: result.digest, ...(result.neverSent && current.digest && { neverSent: current.digest }) };
+    if (result.status === "sent") return { status: "sent", digest: result.digest, earlier, ...told };
+    return { status: "failed", message: result.message, digest: result.digest, ...(result.neverSent && current.digest && { neverSent: current.digest }), ...told };
   };
 
   const send = async (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt): Promise<WithdrawSendResult> => {
@@ -227,7 +233,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     if (check && check.key !== key) return unconfirmed(check);
     const current: WithdrawAttempt = check ? { ...check } : withdrawAttempt(key, attempt.current);
     const result = await sendOnce(current, async (): Promise<WithdrawSendResult> => {
-      attempt.current = current;
+      if (!check) attempt.current = current;
       const signal = accountSwitchSignal;
       const modules = await loadWithdrawal().catch(() => null);
       if (!modules) return stopped("Withdraw couldn’t load. Try again.", "service_unavailable");
@@ -237,7 +243,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       // With a digest it only settles that one. Without `check` such a digest is an earlier press's, for the same coin, amount and address.
       const known = current.digest;
       const result = await runWithdraw(
-        { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(current, digest, reservation) },
+        { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => recordDigest(attempt, current, digest, reservation) },
         { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
       ).catch((error: unknown): WithdrawResult => {
         if (current.digest === null) throw error;

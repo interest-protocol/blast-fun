@@ -63,7 +63,7 @@ test(
     let now = new Date(baseTime);
     let id = 1;
     let nonceByte = 1;
-    const verifier = createSuiPersonalMessageVerifier({ client: aliasNode() });
+    const verifier = createSuiPersonalMessageVerifier({ clients: [aliasNode()] });
     let whileVerifying = async () => {};
     const service = new WalletChallengeService(pool, {
       rateLimiter: limiter,

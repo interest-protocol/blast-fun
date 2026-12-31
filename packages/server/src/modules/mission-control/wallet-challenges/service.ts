@@ -1,11 +1,8 @@
-import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
-import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
+import { askNodes, mainnetNodes, type SuiNodeOptions } from "@blast/server/lib/sui-nodes.ts";
 import { createSuiSignatureVerifier, type SuiSignatureVerifier } from "@blast/server/lib/sui-signature.ts";
 import { z } from "zod";
 import { randomBytes, randomUUID } from "node:crypto";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -48,34 +45,23 @@ export interface WalletChallengeServiceDependencies {
 
 const encoder = new TextEncoder();
 
-// A zkLogin proof, or a key that replaced the account's own, needs a fullnode.
+// A fullnode says whether the key may still sign for the wallet. While none answers, the proof is refused as unavailable and stays unspent.
 let suiVerifier: WalletPersonalMessageVerifier | undefined;
 
 /**
  * Construction-only transport seam; request data cannot select an RPC
- * endpoint. The node defaults to the process's mainnet node
- * (`RuntimeConfig.suiNodeUrl`).
+ * endpoint. A node that says "not valid" is final (`askNodes`).
  */
-export function createSuiPersonalMessageVerifier(
-  options: Readonly<{
-    /** Stands in for the node client; the settings below are then unused. */
-    client?: ClientWithCoreApi;
-    baseUrl?: string;
-    fetch?: typeof globalThis.fetch;
-    timeoutMs?: number;
-  }> = {},
-): WalletPersonalMessageVerifier {
-  const timeoutMs = options.timeoutMs ?? 8_000;
-  const client = options.client ?? new SuiGrpcClient({
-    network: "mainnet",
-    baseUrl: options.baseUrl ?? runtimeConfig().suiNodeUrl,
-    format: "text",
-    timeout: timeoutMs,
-    fetch: boundedFetch(timeoutMs, options.fetch),
-  });
-  // Counted by kind, so a wallet the SDK stops reading does not go unseen.
-  return createSuiSignatureVerifier("personalMessage", () => client, (error, scheme) =>
-    recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "malformed", scheme }));
+export function createSuiPersonalMessageVerifier(options: Partial<SuiNodeOptions> = {}): WalletPersonalMessageVerifier {
+  const nodes = mainnetNodes({ ...options, timeoutMs: options.timeoutMs ?? 8_000 });
+  // Malformed ones are counted by kind, so a wallet the SDK stops reading does not go unseen.
+  return (message, signature, address) =>
+    askNodes(
+      nodes,
+      (node) => createSuiSignatureVerifier("personalMessage", () => node, (error, scheme) =>
+        recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "malformed", scheme }))(message, signature, address),
+      (error, node) => recordMetric("wallet_challenge.verify", { error: errorLabel(error), outcome: "node_failed", node }),
+    );
 }
 
 /** Verifies a Sui personal-message signature (shared with launchpad-identity). */

@@ -55,7 +55,8 @@ const METRIC = "presale.sponsor_execute";
 export type PresaleSponsorExecuteDependencies = Readonly<{
   kit: PresaleRouteKit;
   executions: SponsorExecutionStore;
-  authorizeSubmission?: (row: SponsorExecutionRow, signal: AbortSignal) => Promise<void>;
+  /** Whether this process may still send the reservation; false once it was made for another deployment. */
+  authorizeSubmission?: (row: SponsorExecutionRow, signal: AbortSignal) => Promise<boolean>;
   /** The pool's execute client; throws `service_unavailable` when its settings are missing. Read before anything is submitted. */
   pool: () => PresaleGasPoolExecutor;
   /** The presale node's digest lookup. */
@@ -118,8 +119,10 @@ const unconfirmed = (digest: string) =>
  *    by step 6 without resubmitting. An `unconfirmed` one is not settled: one
  *    bounded digest lookup settles it when the transaction landed late,
  *    else it answers 504 with the digest.
- * 3. At or after `expires_at` by the route's clock: `expired`, 410, unless
- *    another request changed the row first; then its current state answers.
+ * 3. At or after `expires_at` by the route's clock, or made for another deployment (after step 4):
+ *    `expired`, 410, unless another request changed the row first; then its current state answers.
+ *    A 410 always means that the row is `expired`, so that no process can send it any more: pages
+ *    take it as proof that nothing was sent.
  * 4. `user_signature` must be the sender's over `tx_bytes`, else
  *    `invalid_signature`; nothing is submitted. Each wrong signature counts
  *    in `presale_sponsor_bad_signature` for this reservation; the third
@@ -297,23 +300,22 @@ export function createPresaleSponsorExecuteRoute(
   }
 
   /**
-   * Step 3's refusal. When the expire update matched nothing, another request
-   * changed the row first (it submitted it with an earlier clock, or settled
-   * it): the answer is the row's current state, never a 410 for a
-   * reservation that is executing (Q-001).
+   * Step 3's refusal: `end` moves the row from `reserved` to `expired`. When it
+   * matched nothing, another request changed the row first (it submitted it
+   * with an earlier clock, or settled it): the answer is the row's current
+   * state, never a 410 for a reservation that is executing (Q-001) or that
+   * can still be (`reserved` again, because its pool was not reached).
    */
   async function expired(
     context: PresaleRequestContext,
     work: ExecutionWork,
     row: SponsorExecutionRow,
-    now: Date,
+    end: () => Promise<boolean>,
   ): Promise<Response> {
-    if (await executions.expire(row.id, row.privyDid, now))
+    if (await end())
       throw new PresaleRouteError("reservation_expired");
     const current = await executions.find(row.id, row.privyDid);
     if (!current) throw new PresaleRouteError("not_found");
-    if (current.state === "reserved")
-      throw new PresaleRouteError("reservation_expired");
     return answer(context, work, current);
   }
 
@@ -444,7 +446,7 @@ export function createPresaleSponsorExecuteRoute(
   ): Promise<Response> {
     const now = clock();
     if (now.getTime() >= row.expiresAt.getTime())
-      return expired(context, work, row, now);
+      return expired(context, work, row, () => executions.expire(row.id, row.privyDid, now));
     // A key allowed to sign for the reservation's exact sender must sign its
     // exact bytes. A node that cannot answer is not a wrong signature: it is
     // not counted.
@@ -462,8 +464,9 @@ export function createPresaleSponsorExecuteRoute(
     // The node may have taken seconds: an expired reservation spends no budget.
     const checkedAt = clock();
     if (checkedAt.getTime() >= row.expiresAt.getTime())
-      return expired(context, work, row, checkedAt);
-    await dependencies.authorizeSubmission?.(row, context.request.signal);
+      return expired(context, work, row, () => executions.expire(row.id, row.privyDid, checkedAt));
+    if ((await dependencies.authorizeSubmission?.(row, context.request.signal)) === false)
+      return expired(context, work, row, () => executions.revoke(row.id, row.privyDid));
     const buy = await requireAnsweredBuys(executions, dependencies.transactions, row, now);
     reserve(row, work);
     // Only capped intents consume the platform daily budget, after signature verification.
@@ -481,7 +484,7 @@ export function createPresaleSponsorExecuteRoute(
       const current = await executions.find(row.id, row.privyDid);
       if (!current) throw new PresaleRouteError("not_found");
       if (current.state === "reserved")
-        return expired(context, work, current, clock());
+        return expired(context, work, current, () => executions.expire(row.id, row.privyDid, clock()));
       return answer(context, work, current);
     }
     return send(context, work, row, pool, userSignature);
