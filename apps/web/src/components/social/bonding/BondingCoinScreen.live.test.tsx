@@ -36,7 +36,8 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
 const { coinOpensQuery } = await import("#web/components/social/prices/use-coin-returns.ts");
 const { useCoinPriceCurrency } = await import("#web/components/launchpad/chart/CoinPriceCurrency.tsx");
-const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { setShellPref, useShellPrefs } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { JOIN_HOLD_MS } = await import("#web/components/launchpad/coin/live-coin.ts");
 const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
@@ -181,6 +182,24 @@ test("a listed coin's first answer decides the block's place for the next page, 
   t.after(() => setShellPref("coinFlow", false));
   assert.equal(await visit(null), null);
   assert.equal(await visit({ checkpoint: 1, atMs: Date.now() }), "true");
+});
+
+test("numbers that come after the first answer still give the block its place on the next page, and leave the open page as it is", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  localStorage.removeItem("blast.coinFlow");
+  const Flow = (known: Parameters<typeof useCoinFlow>[0]) => { useListedFlowPlace(useCoinFlow(known)); return String(useShellPrefs().coinFlow); };
+  const page = document.createElement("div");
+  const root = createRoot(page);
+  t.after(() => setShellPref("coinFlow", false));
+  const draw = (quiet: Parameters<typeof useCoinFlow>[0]["quiet"]) => act(async () => root.render(<Flow stats={null} quote="SUI" quiet={quiet} />));
+  await draw(null);
+  await act(async () => t.mock.timers.tick(JOIN_HOLD_MS));
+  assert.equal(localStorage.getItem("blast.coinFlow"), "false", "no numbers in time");
+  await draw({ checkpoint: 1, atMs: Date.now() });
+  assert.equal(localStorage.getItem("blast.coinFlow"), "true", "a reload or a closed tab opens with the place");
+  assert.equal(page.textContent, "false", "the page on screen keeps its own");
+  await act(async () => root.unmount());
+  assert.equal(localStorage.getItem("blast.coinFlow"), "true", "and so does the next coin");
 });
 
 /** What a skeleton stands in for: the text it hides, in the size of the figure to come. */
