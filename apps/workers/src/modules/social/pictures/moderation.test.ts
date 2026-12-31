@@ -3,7 +3,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { openAiPictureCheck, PictureKeyRefused, PictureUnreadable } from "./moderation.ts";
+import { openAiPictureCheck, PictureDayOver, PictureKeyRefused, PictureUnreadable } from "./moderation.ts";
 
 const STORE = "https://h4swpwiztxadr5wd.public.blob.vercel-storage.com/create-logos/";
 const STILL = `${STORE}${"a".repeat(64)}.webp`;
@@ -23,7 +23,8 @@ function service(answer: (image: string, n: number) => Response, loop?: Buffer) 
     sent.push(body.input[0].image_url.url);
     return answer(body.input[0].image_url.url, sent.length);
   }) as typeof fetch;
-  return { sent, check: openAiPictureCheck("key", fetcher) };
+  const ask = openAiPictureCheck("key", fetcher);
+  return { sent, check: (url: string, mayAsk = () => true) => ask(url, mayAsk) };
 }
 
 test("a still picture is asked about by its address, and only nudity, gore and self-harm cover it", async () => {
@@ -54,4 +55,12 @@ test("a picture the service cannot read, a refused key and the service being awa
     await assert.rejects(service(() => new Response(null, { status })).check(STILL), (error) => error instanceof Error && !(error instanceof PictureUnreadable) && !(error instanceof PictureKeyRefused));
   }
   await assert.rejects(service(() => said(), Buffer.from("not a picture")).check(`${LOOP}.poster.webp`), PictureUnreadable);
+});
+
+test("a day that ended while a loop's frames were read sends none of them", async () => {
+  const frame = (r: number) => sharp({ create: { width: 8, height: 8, channels: 3, background: { r, g: 0, b: 0 } } }).png().toBuffer();
+  const loop = await sharp(await Promise.all([0, 120].map(frame)), { join: { animated: true } }).webp({ loop: 0 }).toBuffer();
+  const late = service(() => said(), loop);
+  await assert.rejects(late.check(`${LOOP}.poster.webp`, () => false), PictureDayOver);
+  assert.deepEqual(late.sent, []);
 });

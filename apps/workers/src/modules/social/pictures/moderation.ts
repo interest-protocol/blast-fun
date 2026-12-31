@@ -24,8 +24,13 @@ export class PictureKeyRefused extends Error {
   override name = "PictureKeyRefused";
 }
 
-/** Whether a published coin's picture shows nudity, gore or self-harm. Throws one of the two above, or anything else while the service is away. */
-export type PictureCheck = (url: string) => Promise<boolean>;
+/** The day whose places these were ended before anything was sent. */
+export class PictureDayOver extends Error {
+  override name = "PictureDayOver";
+}
+
+/** Whether a published coin's picture shows nudity, gore or self-harm. Throws one of the three above, or anything else while the service is away. `mayAsk` is looked at as the requests go out: a loop's frames take a moment. */
+export type PictureCheck = (url: string, mayAsk: () => boolean) => Promise<boolean>;
 
 /** A moving picture's first, middle and last frames, as the service reads a still one only. */
 async function loopFrames(url: string, signal: AbortSignal, fetcher: typeof fetch): Promise<readonly string[]> {
@@ -69,10 +74,11 @@ export function openAiPictureCheck(apiKey: string, fetcher: typeof fetch = fetch
     return Object.values(answer.parse(await response.json()).results[0]!.categories).some(Boolean);
   }
 
-  return async (url) => {
+  return async (url, mayAsk) => {
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     const loop = url.endsWith(".motion.webp") ? url : loopUrl(url);
     const images = loop ? await loopFrames(loop, signal, fetcher) : [url];
+    if (!mayAsk()) throw new PictureDayOver();
     const answers = await Promise.allSettled(images.map((image) => covers(image, signal)));
     // One bad frame is enough, whatever became of the others.
     if (answers.some((one) => one.status === "fulfilled" && one.value)) return true;

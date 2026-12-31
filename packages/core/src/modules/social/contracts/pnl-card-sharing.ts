@@ -3,6 +3,8 @@ import { z } from "zod";
 import { referralCallsign, referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 
 export const PNL_CARD_SHARE_PATH = "/api/social/me/pnl/card";
+/** Names the pictures Blast stores that are on the card (`storedPictureId`), with commas between them. */
+export const PNL_CARD_SHARE_PICTURES = "pictures";
 export const PNL_CARD_SHARE_MAX_BYTES = 4 * 1_024 * 1_024;
 export const PNL_CARD_SHARE_ID = /^[a-f0-9]{64}$/;
 

@@ -17,7 +17,7 @@ import { installTestDom, type TestElement } from "../../../test/fixtures/social/
  */
 
 // As on a real page, which comes with its list of covered pictures.
-coverPictures(coveredList([]));
+coverPictures(coveredList([], Date.now()));
 const dom = installTestDom();
 
 /** The sentinel's observers, so a test can say "the end of the list came near". */

@@ -245,7 +245,7 @@ function coinMarketSummary({ live, params }: RouteRequest): Response {
 export function readRoutes(): Route[] {
   return [
     { method: "GET", path: LISTED_COINS_PATH, handle: () => json({ coins: checked(z.array(listedCoinSchema), LISTED_COIN_ROWS) }) },
-    { method: "GET", path: COVERED_PICTURES_PATH, handle: () => json({ by: 12, pictures: "" } satisfies CoveredPicturesResponse) },
+    { method: "GET", path: COVERED_PICTURES_PATH, handle: () => json({ by: 12, pictures: "", at: Date.now() } satisfies CoveredPicturesResponse) },
     { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType", handle: coinMarketSummary },
     { method: "GET", path: "/internal/public-read/api/v1/market/status", handle: () => json({ provenance: marketProvenance() }) },
     // Card identities: the viewer has crew 7's card, everyone else none.

@@ -9,7 +9,7 @@ import { coveredList, coverPictures } from "@blast/core/modules/social/coins/cov
 import { installTestDom, pageHeld, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
 
 // As on a real page, which comes with its list.
-coverPictures(coveredList([]));
+coverPictures(coveredList([], Date.now()));
 const { document } = installTestDom();
 // Next's image component is verified in the browser; DOM tests need only its image.
 const reactUrl = pathToFileURL(createRequire(import.meta.url).resolve("react")).href;
@@ -232,7 +232,7 @@ test("sharing and cancellation always use the current card", async (t) => {
   Object.defineProperty(window, "open", { configurable: true, value: () => { events.push("open"); return popup; } });
   globalThis.fetch = async (path, init) => {
     events.push("upload");
-    assert.equal(path, "/api/social/me/pnl/card");
+    assert.equal(path, "/api/social/me/pnl/card?pictures=", "no picture Blast stores is on it");
     assert.equal(init?.method, "POST");
     assert.equal(init?.credentials, "same-origin");
     assert.ok(init?.body instanceof File);

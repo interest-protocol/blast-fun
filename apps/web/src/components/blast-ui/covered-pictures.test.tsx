@@ -39,26 +39,27 @@ test("a page that came without a list blurs what Blast stores until one arrives,
   assert.deepEqual(blurred(), [true, false], "another site's picture is not ours to check");
   assert.deepEqual([card.at(-1)!.png, card.at(-1)!.pending], [undefined, false], "and the card is drawn without it");
 
-  answer = coveredList([]);
+  answer = coveredList([], Date.now());
   await minute();
   assert.deepEqual(blurred(), [false, false]);
   assert.ok(card.at(-1)!.png, "the open card takes the picture in");
 
   t.mock.getter(document, "hidden", () => false);
-  answer = coveredList([id(1)]);
+  answer = coveredList([id(1)], Date.now());
   await minute();
   assert.deepEqual(blurred(), [true, false]);
   assert.deepEqual([card.at(-1)!.png, card.at(-1)!.pending], [undefined, false], "and lets it go when it is covered, so the file is made again");
 
-  answer = coveredList([]);
+  answer = coveredList([], Date.now());
   await minute();
   assert.deepEqual(blurred(), [false, false]);
   answer = undefined;
-  for (let n = 0; n < 9; n += 1) await minute();
+  // The last list was a minute old when it came.
+  for (let n = 0; n < 8; n += 1) await minute();
   assert.deepEqual(blurred(), [false, false], "an outage of minutes blurs nothing");
   await minute();
   assert.deepEqual(blurred(), [true, false], "a longer one does");
-  answer = coveredList([]);
+  answer = coveredList([], Date.now());
   // A tab that rested asks the moment someone is back, not at the next minute.
   await act(async () => { t.mock.timers.setTime(Date.now() + 60_000); document.dispatchEvent(new window.Event("visibilitychange")); });
   await settle();

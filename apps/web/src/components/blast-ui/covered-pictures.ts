@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { coveredListHeard, coverPictures, COVERED_PICTURES_PATH, pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coveredListNow, coverPictures, COVERED_PICTURES_PATH, pictureCovered } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { PAGE_COVERED_ID } from "#web/lib/page-coins.ts";
 
 /** The CDN answers it. A new coin's check takes seconds, and this is how long an open page may show it before it hears. */
@@ -19,7 +19,7 @@ function tell(): void {
 }
 
 async function refresh(): Promise<void> {
-  if (document.hidden && coveredListHeard()) return;
+  if (document.hidden && coveredListNow()) return;
   askedAt = Date.now();
   try {
     const response = await fetch(COVERED_PICTURES_PATH);
@@ -58,7 +58,7 @@ export function pictureStartsCovered(url: string | null | undefined): boolean {
     // The root layout wrote the list into the page, so the first picture drawn is already right.
     const written = document.getElementById(PAGE_COVERED_ID)?.textContent;
     if (written) coverPictures(JSON.parse(written));
-    else unheard = !coveredListHeard();
+    else unheard = !coveredListNow();
   }
   return pictureCovered(url);
 }

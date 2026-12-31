@@ -17,17 +17,19 @@ export function createPnlCardImageRoute(
   return (client: ClientAddress, id: string): Promise<Response> =>
     limit(client, ["mission_control_card_image"], async () => {
       try {
-        const bytes = await read(id);
-        if (!bytes)
+        const card = await read(id);
+        if (!card)
           return new Response(null, {
             status: 404,
             headers: { "Cache-Control": "no-store" },
           });
+        const { bytes, forGood } = card;
         return new Response(new Uint8Array(bytes), {
           headers: {
             "Content-Type": "image/png",
             "Content-Length": String(bytes.byteLength),
-            "Cache-Control": "public, max-age=31536000, immutable",
+            // A picture on it may be covered later: then no cache may still have a copy.
+            "Cache-Control": forGood ? "public, max-age=31536000, immutable" : "private, no-store",
             "X-Content-Type-Options": "nosniff",
           },
         });

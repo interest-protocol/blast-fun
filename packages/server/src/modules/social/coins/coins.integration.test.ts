@@ -427,14 +427,16 @@ test("anyone is told which pictures start covered, from this process's one copy,
     await covered.refresh();
     const response = await covered.ask();
     assert.equal(response.status, 200);
-    const { by, pictures } = await response.json() as { by: number; pictures: string };
-    assert.deepEqual(pictures.match(/.{12}/g)!.sort(), [old, fresh].map((id) => id!.slice(0, 12)));
+    const list = await response.json() as { by: number; pictures: string; at: number };
+    // The first two were seen by a person, and come with the table.
+    assert.deepEqual(list.pictures.match(/.{12}/g)!.sort(), ["2fe90199c40d", old!.slice(0, 12), fresh!.slice(0, 12), "f30097331d60"].sort());
+    assert.ok(Math.abs(list.at - Date.now()) < 60_000, "and when the database was read");
     assert.match(response.headers.get("cache-control") ?? "", /^public, .*s-maxage=/, "the CDN answers every open tab");
     assert.deepEqual([address(fresh!), address(fine!)].map(pictureCovered), [true, false], "pictures this process draws follow the same list");
     // Whoever asks while the table is locked is answered from memory.
     await admin.query("ALTER TABLE social_coin_pictures RENAME TO away");
     await covered.refresh();
-    assert.deepEqual(await (await covered.ask()).json(), { by, pictures });
+    assert.deepEqual(await (await covered.ask()).json(), list);
     await admin.query("ALTER TABLE away RENAME TO social_coin_pictures");
     await admin.query("INSERT INTO social_coin_pictures (picture, covered, checked_at) SELECT md5(n::text), true, now() FROM generate_series(1, 3000) n");
     await covered.refresh();

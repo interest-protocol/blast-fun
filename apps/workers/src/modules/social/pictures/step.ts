@@ -3,7 +3,7 @@ import { STORED_PICTURE } from "@blast/core/modules/social/coins/coin-media-url.
 import { writeStepCursor, type SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 
-import { PictureKeyRefused, PictureUnreadable, type PictureCheck } from "./moderation.ts";
+import { PictureDayOver, PictureKeyRefused, PictureUnreadable, type PictureCheck } from "./moderation.ts";
 
 /** Pictures per pass, asked at once: a pass waits for the slowest, and the worker's other steps wait for the pass. */
 const BATCH = 4;
@@ -90,11 +90,13 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
     return { room, sinceMs: now - DAY_MS };
   }
 
-  async function ask({ picture, url }: Due): Promise<Answer> {
+  /** Nothing for a picture whose day ended before it was sent: nobody was asked, so the next look takes it again. */
+  async function ask({ picture, url }: Due, mayAsk: () => boolean): Promise<readonly Answer[]> {
     try {
-      return { picture, covered: await check(url) };
+      return [{ picture, covered: await check(url, mayAsk) }];
     } catch (error) {
-      return { picture, covered: null, ...(!(error instanceof PictureUnreadable) && { error }) };
+      if (error instanceof PictureDayOver) return [];
+      return [{ picture, covered: null, ...(!(error instanceof PictureUnreadable) && { error }) }];
     }
   }
 
@@ -125,9 +127,10 @@ export function pictureStep({ check, log, aDay = PICTURES_A_DAY, keptForNew = KE
         nextLookMs = now() + IDLE_MS;
         return nothing;
       }
-      // Their places are of the day that ended while they were being saved. The next look takes new ones.
-      if (dayOf(now()) !== asked.day) return nothing;
-      const answers = await Promise.all(due.map(ask));
+      // Their places are of one day. Once it has ended, while they were saved or a loop was read, the next look takes new ones.
+      const { day } = asked;
+      const answers = (await Promise.all(due.map((one) => ask(one, () => dayOf(now()) === day)))).flat();
+      if (!answers.length) return nothing;
       const away = answers.find(({ error }) => error)?.error;
       // Until these are saved too, so a failed write does not send the same ones again at once.
       wait(now());

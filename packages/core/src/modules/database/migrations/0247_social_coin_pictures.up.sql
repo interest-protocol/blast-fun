@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS social_coin_pictures (
 );
 CREATE INDEX IF NOT EXISTS social_coin_pictures_covered_idx ON social_coin_pictures (picture) WHERE covered;
 
+-- Seen by a person on New on 2026-12-30: a topless man on a coin named for it, and a man whose head is on fire.
+INSERT INTO social_coin_pictures (picture, covered, checked_at) VALUES
+  ('f30097331d60b2724794c82b3b8579b4', true, now()), ('2fe90199c40dce585094a7d2dba15d3a', true, now())
+ON CONFLICT (picture) DO NOTHING;
+
 REVOKE ALL ON social_coin_pictures FROM PUBLIC;
 GRANT SELECT ON social_coin_pictures TO blast_web, blast_replica;
 GRANT SELECT, INSERT, UPDATE ON social_coin_pictures TO blast_watcher;

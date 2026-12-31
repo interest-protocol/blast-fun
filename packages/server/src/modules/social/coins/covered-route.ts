@@ -1,28 +1,29 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { coveredList, coveredListHeard, coverPictures, COVERED_PICTURES_FULL, COVERED_PICTURES_PATH, type CoveredPicturesResponse } from "@blast/core/modules/social/coins/covered-pictures.ts";
+import { coveredList, coveredListNow, coverPictures, COVERED_PICTURES_FULL, COVERED_PICTURES_PATH } from "@blast/core/modules/social/coins/covered-pictures.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 const REFRESH_MS = 15_000;
-const COVERED_SQL = "SELECT picture FROM social_coin_pictures WHERE covered";
+/** One row, with the time by the one clock every process shares, so an older answer is known as one. */
+const COVERED_SQL = "SELECT floor(extract(epoch FROM now()) * 1000)::float8 AS at, ARRAY(SELECT picture FROM social_coin_pictures WHERE covered) AS pictures";
 
 /**
  * This process's one copy of the covered pictures, for the route below and the pictures it draws itself (receipts, Telegram's charts). Only
  * its own loop reads the database, one read at a time, so however many ask, launches keep their connections.
  */
 export function createCoveredPictures(database: () => ReadableDatabase) {
-  let held: CoveredPicturesResponse | null = null;
   return {
     /** Null until the first good read, and once the last one no longer stands. */
-    latest: () => coveredListHeard() ? held : null,
+    latest: coveredListNow,
     async refresh(): Promise<void> {
       try {
-        const { rows } = await database().read<{ picture: string }>(COVERED_SQL);
-        held = coverPictures(coveredList(rows.map((row) => row.picture)));
-        if (rows.length >= COVERED_PICTURES_FULL) observeMetric("social.covered_pictures", { outcome: "full", pictures: rows.length });
+        const { rows: [read] } = await database().read<{ at: number; pictures: string[] }>(COVERED_SQL);
+        const { at, pictures } = read!;
+        coverPictures(coveredList(pictures, at));
+        if (pictures.length >= COVERED_PICTURES_FULL) observeMetric("social.covered_pictures", { outcome: "full", pictures: pictures.length });
       } catch (error) {
-        observeMetric("social.covered_pictures", { outcome: "failed", held: held !== null, error: errorLabel(error) });
+        observeMetric("social.covered_pictures", { outcome: "failed", held: coveredListNow() !== null, error: errorLabel(error) });
       }
     },
   };

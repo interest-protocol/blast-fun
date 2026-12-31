@@ -58,7 +58,8 @@ test("each published picture is asked about once, newest first, and a person's a
     const report = await worker.runPass();
     return { asked: [...asked].sort(), counts: report.counts };
   };
-  const covered = async () => (await admin.query<{ picture: string }>("SELECT picture FROM social_coin_pictures WHERE covered ORDER BY picture")).rows.map((row) => row.picture);
+  /** Without the two a person had seen before the check, which come with the table. */
+  const covered = async () => (await admin.query<{ picture: string }>("SELECT picture FROM social_coin_pictures WHERE covered AND picture NOT IN ('f30097331d60b2724794c82b3b8579b4', '2fe90199c40dce585094a7d2dba15d3a') ORDER BY picture")).rows.map((row) => row.picture);
 
   const first = await pass();
   assert.deepEqual(first.asked.map((url) => url.replace(/^.*0(\d{3})[ef]{32}.*$/, "$1")).sort(), ["102", "103", "104", "105"], "the newest four; two coins with one picture ask once");

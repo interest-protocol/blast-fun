@@ -4,7 +4,7 @@ import { coveredList, coverPictures } from "@blast/core/modules/social/coins/cov
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 // As on a real page, which comes with its list.
-coverPictures(coveredList([]));
+coverPictures(coveredList([], Date.now()));
 const { document, window } = installTestDom();
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");

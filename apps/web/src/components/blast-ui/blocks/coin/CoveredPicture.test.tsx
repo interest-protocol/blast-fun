@@ -20,7 +20,7 @@ const found = (n: number) => `https://h4swpwiztxadr5wd.public.blob.vercel-storag
 const written = document.head.appendChild(document.createElement("script"));
 written.id = PAGE_COVERED_ID;
 written.type = "application/json";
-written.textContent = JSON.stringify(coveredList([id(1)]));
+written.textContent = JSON.stringify(coveredList([id(1), "f30097331d60b2724794c82b3b8579b4"], Date.now()));
 
 const surfaces = (src: string) => <div data-blast-ui="">
   <CoinMark coin={{ key: "nova", iconUrl: src }} size={55} /><CoveredPictureButton src={src} />
@@ -64,7 +64,7 @@ test("the first drawing knows the page's list, and an open page hears about a ne
   t.mock.timers.enable({ apis: ["setInterval"] });
   const asked: string[] = [];
   let status = 503;
-  let answer: unknown = coveredList([id(1), id(2)]);
+  let answer: unknown = coveredList([id(1), id(2)], Date.now());
   t.mock.method(globalThis, "fetch", async (input: string) => { asked.push(input); return Response.json(answer, { status }); });
   const known = await mounted(t, found(1));
   assert.equal(known.blurred(), 4);
@@ -89,7 +89,7 @@ test("the first drawing knows the page's list, and an open page hears about a ne
   assert.equal(loaded, 0);
   await prepareCoinIcon(found(3));
   assert.equal(loaded, 1);
-  answer = coveredList([]);
+  answer = coveredList([], Date.now());
   await minute();
   assert.deepEqual([known.blurred(), later.blurred()], [0, 0], "a person's correction arrives");
 });
