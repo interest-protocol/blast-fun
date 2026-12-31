@@ -49,11 +49,9 @@ export function useCurveReads({ chain, deployment, launchId, initial, refreshes,
   const rereadCurve = useCallback(async (signal: AbortSignal, wanted: () => boolean) => {
     const at = Date.now();
     const read = await readCurve(chain.client, deployment, launchId, at, signal);
-    if (read.status !== "ok" || !wanted()) return false;
+    if (read.status !== "ok" || !wanted()) return;
     answeredAt.current = at;
-    if (!isNewerCurve(read, curveRef.current)) return false;
     setRead((last) => isNewerCurve(read, last.curve) ? { ...last, curve: read, known: read } : last);
-    return true;
   }, [chain, deployment, launchId]);
   const curveReadAt = useCallback(() => answeredAt.current, []);
   return { curve, curveGeneration: generation, curveRef, launch: known?.curve.launch ?? null, rereadCurve, curveReadAt };

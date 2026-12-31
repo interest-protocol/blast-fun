@@ -56,9 +56,9 @@ export type CurveTradeSession = Readonly<{
   curveGeneration: number;
   /**
    * Reads the curve alone, in place: the one on screen stays until a newer one lands, and stays when the read fails or
-   * `wanted` says no by then. Resolves to whether a newer one landed.
+   * `wanted` says no by then.
    */
-  rereadCurve(signal: AbortSignal, wanted: () => boolean): Promise<boolean>;
+  rereadCurve(signal: AbortSignal, wanted: () => boolean): Promise<void>;
   /** When the curve was last asked for and answered. */
   curveReadAt(): number;
   /** The connected wallet's balances, once a wallet is connected. */

@@ -88,6 +88,9 @@ async function selectTrades(container: HTMLElement) {
   await act(async () => tab.dispatchEvent(testEvent("click")));
 }
 
+// Each test is a visit of its own: a sale reopens with the tab and the switch it was left with.
+test.beforeEach(() => window.history.replaceState(null, ""));
+
 test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
   /** The socket the page reopens, under a budget: a bare await on this promise would hang for ever. */

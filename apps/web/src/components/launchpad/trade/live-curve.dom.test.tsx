@@ -192,8 +192,94 @@ test("a trade told just before that first look is looked for again when the node
   wait();
   t.mock.timers.tick(5_000);
   await page.flush();
-  assert.equal(page.reads.n, reads + 2, "the answer had no change in it, so that trade gets one more look");
+  assert.equal(page.reads.n, reads + 2, "the last trade told gets one more look");
   assert.notEqual(page.text(), before);
+});
+
+test("a trade told just before the amount is retyped still gets its second look", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await page.told();
+  const reads = page.reads.n;
+  await page.type("");
+  await page.type("1");
+  for (const [count, message] of [[1, "the first look"], [2, "the second look"], [2, "and no third"]] as const) {
+    wait();
+    t.mock.timers.tick(5_000);
+    await page.flush();
+    assert.equal(page.reads.n, reads + count, message);
+  }
+});
+
+test("a read stopped by clearing the amount still owes the trade both looks", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  let release = () => {};
+  page.reads.hold = new Promise<void>((resolve) => { release = resolve; });
+  wait();
+  await page.told();
+  await page.type("");
+  await act(async () => release());
+  page.reads.hold = undefined;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const reads = page.reads.n;
+  wait();
+  await page.type("1");
+  assert.equal(page.reads.n, reads + 1);
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 2);
+});
+
+test("a new trade told while the last one waits for its second look gets one too", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  wait();
+  await page.told();
+  const reads = page.reads.n;
+  buyBySomeoneElse(page);
+  await page.told();
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
+  const before = page.text();
+  buyBySomeoneElse(page);
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 2);
+  assert.notEqual(page.text(), before);
+});
+
+test("two trades told together get a second look when the answer may hold only the first", async (t) => {
+  const page = await mount(t);
+  await page.type("1");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  wait();
+  await page.told();
+  const reads = page.reads.n;
+  await page.told();
+  await page.told();
+  buyBySomeoneElse(page);
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 1);
+  const before = page.text();
+  buyBySomeoneElse(page);
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 2);
+  assert.notEqual(page.text(), before);
+  wait();
+  t.mock.timers.tick(5_000);
+  await page.flush();
+  assert.equal(page.reads.n, reads + 2, "and then waits for the next trade");
 });
 
 test("a closed panel stops the read it left out, and reads again when it opens", async (t) => {

@@ -20,6 +20,8 @@ const aliases = registerHooks({
 });
 const { Leaderboard } = await import("./Leaderboard.tsx");
 test.after(() => aliases.deregister());
+// Each test is a visit of its own: the board reopens on the page it was left on.
+test.beforeEach(() => window.history.replaceState(null, ""));
 
 const LIMIT = 4;
 /** 12 accounts. Places 5 to 10 share one figure, so the reader (tenth) has rank 5 and stands on the third page. */

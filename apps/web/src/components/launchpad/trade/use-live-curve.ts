@@ -43,42 +43,38 @@ export function useLiveCurve({ curve, controllers, rereadCurve, curveReadAt }: C
     let reading: AbortController | null = null;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    let missed: FreshnessHint | undefined;
-    let repeated: FreshnessHint | undefined;
-    const readAt = curveReadAt();
-    const gate = hintedGap(NEW_POSTS_MIN_GAP_MS, browserGapTimers(), look, readAt);
+    // The last trade told, and the one already on its second look. Any trade may have been missed before the start.
+    let told: FreshnessHint = { atMs: Date.now(), cause: "resync" };
+    let second: FreshnessHint | undefined;
+    const gate = hintedGap(NEW_POSTS_MIN_GAP_MS, browserGapTimers(), look, curveReadAt());
+    function tell(hint?: FreshnessHint) {
+      if (hint) told = hint;
+      look(hint);
+    }
     function look(hint?: FreshnessHint) {
-      if (stopped || document.visibilityState === "hidden") return;
-      if (reading) {
-        missed = hint ?? missed;
-        return;
-      }
-      // The gate keeps this trade for the same moment, and knows which one to look for.
-      if (hint) clearTimeout(catchUp);
-      if (!gate.admit(hint)) return;
+      if (stopped || reading || document.visibilityState === "hidden" || !gate.admit(hint)) return;
+      const asked = told;
       const read = new AbortController();
       timeout = setTimeout(() => read.abort(), READ_TIMEOUT_MS);
       reading = read;
-      void rereadCurve(read.signal, () => !stopped && pricesLive(controllers, direction)).then((moved) => {
+      void rereadCurve(read.signal, () => !stopped && pricesLive(controllers, direction)).then(() => {
         clearTimeout(timeout);
         reading = null;
-        // A node can answer from before the trade it was asked about, or not at all: that trade gets one more look.
-        const again = missed ?? (moved || hint === repeated ? undefined : hint);
-        repeated = missed ? undefined : again;
-        missed = undefined;
-        if (again) look(again);
+        if (stopped) return;
+        // A node can answer from before the trade it was asked about, and one notice can stand for several trades:
+        // the last one told gets a second look.
+        const newer = told !== asked;
+        if (!newer && (!hint || asked === second)) return;
+        second = newer ? undefined : asked;
+        look(told);
       });
     }
-    // A trade may have been missed while nothing was priced: the first look is as soon as the gap allows.
-    const wait = readAt + NEW_POSTS_MIN_GAP_MS - Date.now();
-    const catchUp = wait > 0 ? setTimeout(look, wait) : undefined;
-    if (wait <= 0) look();
-    const off = liveFreshness("curve-quote", NEW_POSTS_POLL_MS, (hint) => hint.cause !== "hint" || coinKey(hint.trade?.coinType) === coin).subscribe(look);
+    look(told);
+    const off = liveFreshness("curve-quote", NEW_POSTS_POLL_MS, (hint) => hint.cause !== "hint" || coinKey(hint.trade?.coinType) === coin).subscribe(tell);
     return () => {
       stopped = true;
       off();
       gate.cancel();
-      clearTimeout(catchUp);
       clearTimeout(timeout);
       reading?.abort();
     };
