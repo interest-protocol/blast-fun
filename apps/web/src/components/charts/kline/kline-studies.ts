@@ -139,9 +139,12 @@ export function registerStudies() {
     createPointFigures: ({ chart, overlay, bounding, yAxis }) => {
       const now = overlay.points[0]?.value;
       if (now === undefined || !yAxis) return [];
-      const y = yAxis.convertToNicePixel(now);
+      const at = yAxis.convertToPixel(now), y = yAxis.convertToNicePixel(now);
       const { move } = overlay.extendData;
       const color = priceNowColor(chart, now, overlay.extendData);
+      // On an axis the viewer moved, the price can be past an edge. An arrow says where: a line there would be at another price.
+      if (at < 0 || at > bounding.height) return [{ type: "text", attrs: { x: bounding.width - 2, y, text: at < 0 ? "\u2191" : "\u2193", align: "right", baseline: "middle" },
+        styles: { ...plainText(chart), color }, ignoreEvent: true }];
       const line = { type: "line", attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { ...chart.getStyles().candle.priceMark.last.line, color }, ignoreEvent: true };
       if (move !== "up" && move !== "down") return [line];
       return [line, { type: "text", attrs: { x: bounding.width - 2, y, text: move === "up" ? "▲" : "▼", align: "right", baseline: "middle" },
@@ -250,9 +253,13 @@ export function registerPriceAxes() {
   }
 }
 
+/** A log axis reaches prices far under the ones in view. Written in their decimals, those would read zero. */
+const finePrecision = (axis: string, value: number, precision: number) =>
+  axis.endsWith(":log") && value > 0 && value < 10 ** -precision ? Math.min(60, 1 - Math.floor(Math.log10(value))) : precision;
+
 /** A price or market cap in its axis's unit, whatever the scale: the price now reads as itself on a percent axis too. */
-export function unitText(axis: string, value: number, precision: number): string {
-  const unit = axisUnit(axis);
+export function unitText(axis: string, value: number, wanted: number): string {
+  const unit = axisUnit(axis), precision = finePrecision(axis, value, wanted);
   if (unit === BLAST_MARKET_CAP_AXIS) return marketCapLabel(value);
   return unit === BLAST_USD_PRICE_AXIS ? `${value < 0 ? MINUS : ""}$${priceParts(Math.abs(value), precision).text}` : priceParts(value, precision).text;
 }

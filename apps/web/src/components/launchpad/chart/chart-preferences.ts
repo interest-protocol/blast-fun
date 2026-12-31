@@ -171,7 +171,7 @@ export function useCoinChartControls(compact: boolean | undefined, coin: string,
     // Launch should return to this coin's visible overview, which can be coarser than
     // the underlying read. Keep that fit local to the visit, out of shared preferences.
     if (remember && displayed.range === "all" && !displayed.interval.endsWith("s") && (choice.range !== "all" || choice.interval.endsWith("s"))) overrides.current.set("all", displayed.interval);
-    const next = resolve(choice, remember, remember && exact);
+    const next = resolve(choice, remember, exact);
     if (remember && live && next.range === controls.range && !next.interval.endsWith("s")) overrides.current.set(next.range, next.interval);
     if (remember && compact) saveChartControls(displayed, next, coin, exact);
     setControls(next);

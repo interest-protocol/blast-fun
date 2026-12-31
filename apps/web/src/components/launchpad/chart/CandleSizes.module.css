@@ -20,7 +20,7 @@
 @media (pointer: coarse) {
   :global([data-blast-ui]) .size:global(.k-btn) { min-inline-size: 44px; block-size: 44px; }
 }
-.size[data-room="wide"] { display: none; }
+:global([data-blast-ui]) .size[data-room="wide"] { display: none; }
 
 /* A slot as wide as "30m" and its arrow, whether or not a size is named in it. */
 .more[data-ui-disclosure] {
@@ -39,7 +39,7 @@
 
 /* The chart's own width: `.chart[data-compact-chart]` is the container. */
 @container (width >= 54rem) {
-  .size[data-room="wide"] { display: inline-flex; }
+  :global([data-blast-ui]) .size[data-room="wide"] { display: inline-flex; }
   :global([data-blast-ui]) .more.more[data-ui-disclosure][data-on-row="wide"] { background: none; color: var(--ink-2); }
   .more[data-on-row="wide"] [data-ui-label] { display: none; }
 }

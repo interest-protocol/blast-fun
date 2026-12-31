@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fromLog, fromPercent, logPlace, logTicks, parsePriceScale, percentText, percentTicks, scaledRange, toLog, toPercent } from "./price-scale.ts";
+import { priceRangeAt } from "./chart-touch.ts";
+import { drawable, fromLog, fromPercent, logPlace, logTicks, lowestPrice, parsePriceScale, percentText, percentTicks, scaledRange, toLog, toPercent } from "./price-scale.ts";
 
 const span = (from: number, to: number) => ({ from, to });
 const near = (one: number, other: number) => assert.ok(Math.abs(one - other) <= Math.abs(other) * 1e-9 + 1e-12, `${one} is ${other}`);
@@ -55,4 +56,29 @@ test("percents have their sign and the decimals their step needs", () => {
 
 test("a saved scale is one of the three", () => {
   assert.deepEqual(["log", "percent", "", null, "x"].map(parsePriceScale), ["log", "percent", "plain", "plain", "plain"]);
+});
+
+test("a log axis holds every price above zero in view, one on its way too, however small", () => {
+  const candle = (low: number, close: number) => ({ open: 1, high: 1, low, close });
+  assert.equal(lowestPrice([candle(0, .0001), candle(.5, .6)], [null, undefined, .2]), .0001, "a wick at zero leaves its body");
+  assert.equal(lowestPrice([candle(.5, .6)], [.2]), .2, "the price now is under every candle");
+  assert.equal(scaledRange(span(-1, 1), "log", 0, 1e-40).from, 1e-40);
+  assert.notEqual(toLog(1e-40), toLog(1e-41), "two tiny prices are two heights");
+  assert.equal(scaledRange(span(-1, 1), "log", 0, Infinity).from, .1);
+});
+
+test("the axis can be dragged as far as it can be drawn, and no further", () => {
+  let range = scaledRange(span(.0001, 1), "log", 0, 0), drags = 0;
+  for (; drags < 50; drags++) {
+    const next = priceRangeAt(range, 200, 200, 400, range.realRange * Math.E, { realValueToValue: fromLog });
+    if (!next) break;
+    range = scaledRange(next, "log", 0, 0);
+  }
+  assert.ok(drags > 1 && drags < 50 && range.to < 1e61 && range.from > 1e-61, `${drags}: ${range.from} to ${range.to}`);
+  assert.equal(drawable(span(0, 1), -400), false, "a price that is zero only because it is too small to write");
+  assert.equal(drawable(span(0, 1), 0), true);
+});
+
+test("a nearly complete loss is not a complete one", () => {
+  assert.deepEqual([-99.99, -99.9971, -99.9999999, -100].map(value => percentText(value, 0)), ["\u221299.99%", "\u221299.9971%", "\u221299.9999999%", "\u2212100%"]);
 });

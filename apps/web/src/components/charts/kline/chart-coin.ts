@@ -5,7 +5,7 @@ import type { ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-st
 import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawings.ts";
 import type { OlderCandles } from "#web/components/launchpad/chart/use-older-seconds.ts";
-import { createContext, type RefObject } from "react";
+import { createContext, useContext, type RefObject } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
 import type { PriceScale } from "./price-scale.ts";
 
@@ -33,8 +33,13 @@ export const ChartOlder = createContext<OlderCandles | null>(null);
 export type PriceAxisChoice = Readonly<{ scale: PriceScale; follows: (auto: boolean) => void; control: RefObject<((auto: boolean) => void) | null> }>;
 export const ChartPriceAxis = createContext<PriceAxisChoice | null>(null);
 
-/** A moment the viewer asked to see. `older` asks for candles that reach it and says whether any are on their way. */
-export const ChartGoal = createContext<Readonly<{ goal: Readonly<{ at: number }>; older: () => boolean }> | null>(null);
+export const usePriceScale = (): PriceScale => useContext(ChartPriceAxis)?.scale ?? "plain";
+
+/**
+ * A moment the viewer asked to see. `older` asks for candles that reach it and says whether any are on their way;
+ * `waiting`: a pool has not answered yet. `done` hears which candle the chart went to, and the moment is over.
+ */
+export const ChartGoal = createContext<Readonly<{ goal: Readonly<{ at: number }>; waiting: boolean; older: () => boolean; done: (candle: number) => void }> | null>(null);
 
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);

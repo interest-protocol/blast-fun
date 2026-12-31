@@ -1,4 +1,5 @@
 import type { AxisRange, Chart, Crosshair, YAxis } from "klinecharts";
+import { drawable } from "./price-scale.ts";
 
 type ChartTouchOptions = Readonly<{
   onInspect: (() => void) | null;
@@ -174,6 +175,6 @@ export function priceRangeAt(range: AxisRange, start: number, end: number, heigh
   const realFrom = realTo - span;
   const price = (real: number) => axis?.realValueToValue?.(real, { range }) ?? real;
   const from = price(realFrom), to = price(realTo);
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return null;
+  if (!drawable({ from, to }, realFrom)) return null;
   return { from, to, range: to - from, realFrom, realTo, realRange: span, displayFrom: from, displayTo: to, displayRange: to - from };
 }

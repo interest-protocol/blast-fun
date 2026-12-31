@@ -106,13 +106,13 @@ export function CoinChart({
     read: (pool, next) => readChartPool(pool, next, dependencies, Date.now(), committed ?? known.current),
   });
 
-  const change = (choice: ChartControls, exact = false) => {
+  const change = (choice: ChartControls, exact = false, passing = false) => {
     clear();
     entryRange.picked();
     contextRetry.cancel();
     pendingRange.current = null;
     densityChecked.current = true;
-    const next = commit(choice, true, displayed, exact);
+    const next = commit(choice, !passing, displayed, exact);
     // The size it already waits on: its stream goes on.
     if (next === controls) return;
     stream.current?.stop();

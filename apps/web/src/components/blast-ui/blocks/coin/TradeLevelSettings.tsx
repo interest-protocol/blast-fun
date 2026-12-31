@@ -287,7 +287,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     overlays.wallets.toggle(!others);
   }
   return <div className={styles.people}>
-    <IconButton tone="muted" size="sm" aria-pressed={others} title={others ? "Hide other traders" : "Show other traders"} aria-label="Other traders on the chart" onClick={showOthers}>
+    <IconButton tone="muted" size="sm" aria-pressed={others} title={others ? "Hide all traders" : "Show all traders"} aria-label="All traders on the chart" onClick={showOthers}>
       {hidden ? <EyeOffIcon /> : <PeopleIcon />}
     </IconButton>
     <KitPopover onOpenChange={onOpenChange}>

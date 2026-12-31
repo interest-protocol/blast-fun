@@ -161,7 +161,11 @@ export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const sa
  * Null when that is what is on screen already, so nothing older can be read.
  */
 export function controlsReaching(at: number, { range, interval }: ChartControls, now: number): ChartControls | null {
-  const reaches = (size: ChartInterval) => now - at <= CANDLE_PAGE.max * candleIntervalMs(sourceCandleInterval(size));
+  // Both ends count: the candle that holds the moment and the one still open.
+  const reaches = (size: ChartInterval) => {
+    const step = candleIntervalMs(sourceCandleInterval(size));
+    return Math.floor(now / step) - Math.floor(at / step) + 1 <= CANDLE_PAGE.max;
+  };
   const next = CHART_INTERVALS.find(size => candleIntervalMs(size) >= candleIntervalMs(interval) && reaches(size)) ?? "1w";
   return range === "all" && next === interval ? null : { range: "all", interval: next };
 }

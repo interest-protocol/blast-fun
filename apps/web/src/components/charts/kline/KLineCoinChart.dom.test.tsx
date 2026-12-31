@@ -986,3 +986,78 @@ test("a live chart asks for older seconds as the viewer nears them, and holds th
   await waitFor(() => chart.getVisibleRange().realFrom === 0, "the first trade in view", 2_000);
   assert.equal(asked.length, 2, "nothing before the first trade");
 });
+
+/** A real chart 840 px wide over `count` candles a minute apart, each closing 1% over the one before. */
+async function plotted(t: TestContext, count: number) {
+  const { ChartGoal, ChartPriceAxis } = await import("./chart-coin.ts");
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) t.mock.getter(dom.window.HTMLElement.prototype, side, () => size);
+  const page = history()[0]!.page;
+  const price = (i: number) => (1.01 ** i).toFixed(9);
+  // A stretch of ten minutes without a trade before the last fifty.
+  const at = (i: number) => NOW - (count - 1 - i + (i < count - 50 ? 10 : 0)) * 60_000;
+  const candles = Array.from({ length: count }, (_, i) => ({ ...page.candles[0]!, bucketStart: at(i), open: price(i), close: price(i), low: price(i), high: price(i) }));
+  const control: { current: ((auto: boolean) => void) | null } = { current: null };
+  const show = (scale: "plain" | "percent" | "log", goal: ContextType<typeof ChartGoal> = null) => act(async () => root.render(
+    <ChartPriceAxis value={{ scale, follows: () => {}, control }}><ChartGoal value={goal}>
+      <KLineCoinChart sources={[{ source: "venue", page: { ...page, candles } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </ChartGoal></ChartPriceAxis>));
+  await show("plain");
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length >= count, "the candles", 2_000);
+  const axis = () => chart.getYAxes({ paneId: "candle_pane" })[0]!;
+  const x = (dataIndex: number) => [chart.convertToPixel([{ dataIndex }], { paneId: "candle_pane" })].flat()[0]!.x!;
+  return { chart, show, axis, x, at, control: () => control.current! };
+}
+
+test("percent counts from the first candle that is on screen, with room after the newest one and after a pan of a held axis", async t => {
+  const { chart, show, axis, x, control } = await plotted(t, 400);
+  const zero = () => {
+    const { from, range, realFrom, realRange } = axis().getRange();
+    return from + (0 - realFrom) / realRange * range;
+  };
+  const first = () => {
+    const bars = chart.getDataList();
+    return bars[bars.findIndex((_, index) => x(index) + chart.getBarSpace().halfGapBar > 0)]!.close;
+  };
+  await show("percent");
+  await act(async () => chart.setOffsetRightDistance(300));
+  await waitFor(() => Math.abs(zero() / first() - 1) < 1e-6 || null, "0% at the first candle on screen", 2_000);
+  await act(async () => control()(false));
+  const held = axis().getRange(), before = first();
+  await act(async () => chart.scrollByDistance(60));
+  await waitFor(() => first() !== before || null, "another first candle", 2_000);
+  const labels = () => axis().getTicks().filter(({ text }) => text).map(({ value, text }) => ({ text, said: Number(text.replace("\u2212", "-").replace(/[+%,]/g, "")), change: (Number(value) / first() - 1) * 100 }));
+  await waitFor(() => labels().length > 1 && labels().every(({ said, change }) => Math.abs(said - change) < .6) || null, "every number counts from it", 2_000);
+  assert.ok(Math.abs(axis().getRange().from - held.from) < 1e-9, "the prices at both ends hold still");
+});
+
+test("a date goes to its own candle, or the next one after a stretch without trades, once every pool has answered", async t => {
+  const { chart, show, x, at } = await plotted(t, 400);
+  for (const [asked, landed] of [[at(100) + 30_000, at(100)], [at(349) + 5 * 60_000, at(350)], [at(0) - 86_400_000, at(0)]] as const) {
+    const went: number[] = [];
+    let older = 0;
+    const goal = { at: asked };
+    const asking = (waiting: boolean) => ({ goal, waiting, older: () => { older++; return waiting; }, done: (candle: number) => { went.push(candle); } });
+    await show("plain", asking(true));
+    if (asked < at(0)) {
+      await waitFor(() => older > 0 || null, "it asks for older ones");
+      assert.deepEqual(went, [], "a pool that has not answered can have older candles");
+    }
+    await show("plain", asking(false));
+    await waitFor(() => went.length > 0, "the chart to go there", 2_000);
+    assert.deepEqual(went, [landed]);
+    const index = chart.getDataList().findIndex(({ timestamp }) => timestamp === landed);
+    if (landed !== at(0)) await waitFor(() => Math.abs(x(index) - 390) < 60 || null, "it stands in the middle", 2_000);
+    await show("plain");
+  }
+});
+
+test("a log axis writes a price far under the ones in view, a plain one keeps its decimals", async () => {
+  const { unitText } = await import("./kline-studies.ts");
+  assert.equal(unitText("normal:log", 0.00000000000000000012, 4), "0.00000000000000000012");
+  assert.equal(unitText("normal", 0.00000000000000000012, 4), "0.0000");
+});

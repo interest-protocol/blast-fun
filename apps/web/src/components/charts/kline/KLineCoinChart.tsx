@@ -7,7 +7,7 @@ import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.t
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LevelControls } from "#web/components/launchpad/chart/use-trade-levels.ts";
-import { MINUS } from "@blast/core/web/format.ts";
+import { MINUS, NO_VALUE } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -26,7 +26,7 @@ import {
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, tradedSpan, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, unitText, type FloorVolumeColors } from "./kline-studies.ts";
-import { axisUnit, logPlace, logTicks, percentTicks, scaledAxis, scaledRange, type PriceScale } from "./price-scale.ts";
+import { axisUnit, logPlace, logTicks, lowestPrice, percentPlaces, percentText, percentTicks, scaledAxis, scaledRange, type PriceScale } from "./price-scale.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { LandedRows, TradeFloats, type FloatAnchor } from "./TradeFloats.tsx";
@@ -40,7 +40,7 @@ import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts"
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { prefersReducedMotion, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { LandedFloats, AutomaticChartRange, ChartGoal, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartPriceAxis, ChartReset, ChartStyle, CoinPageRanges, FirstFullDay, QuoteCoinType, ShowGraduated } from "./chart-coin.ts";
+import { LandedFloats, AutomaticChartRange, ChartGoal, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartPriceAxis, ChartReset, ChartStyle, CoinPageRanges, FirstFullDay, QuoteCoinType, ShowGraduated, usePriceScale } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorParamsOf, indicatorRoom, type ChartIndicatorId, type IndicatorSettings } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { STYLE_TYPES, type ChartStyleId } from "#web/components/blast-ui/blocks/coin/chart-styles.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, type KeyLevel } from "./key-levels.ts";
@@ -202,19 +202,36 @@ function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean, s
   return { precision, axisName: scaledAxis(unit, scale) };
 }
 
-/** What a percent axis starts from, the actual close of the first candle in view, and the lowest price in view. `actual`: the bars in the axis's unit, before any smoothing. */
-function pricesInView(chart: Chart, actual: readonly Bar[]) {
-  const { from, to } = chart.getVisibleRange();
-  const shown = chart.getDataList().slice(Math.max(0, from), to);
-  return { base: actual[Math.max(0, from)]?.close ?? shown[0]?.close ?? 0, lowest: Math.min(...shown.map(({ low }) => low)) };
+/** The first candle on screen. The library's range has one more before it, and counts none of the room after the newest. */
+function firstInView(chart: Chart): number {
+  const { realFrom, realTo } = chart.getVisibleRange();
+  const last = Math.min(chart.getDataList().length, realTo) - 1;
+  const half = chart.getBarSpace().halfGapBar;
+  let index = Math.max(0, realFrom);
+  while (index < last && ([chart.convertToPixel([{ dataIndex: index }], { paneId: "candle_pane" })].flat()[0]?.x ?? 0) + half <= 0) index++;
+  return index;
 }
 
-function axisTicks(scale: PriceScale, even: readonly AxisTick[], range: AxisRange, height: number, write: (price: number) => string) {
-  if (scale === "percent") return percentTicks(even, range);
+/**
+ * What a percent axis starts from, the actual close of the first candle in view (0 without one), and the lowest price
+ * above zero in view or on its way (`now`). `actual`: the bars in the axis's unit, before any smoothing.
+ */
+function pricesInView(chart: Chart, scale: PriceScale, actual: readonly Bar[], now: readonly (number | null | undefined)[]) {
+  if (scale === "plain") return { base: 0, lowest: 0 };
+  const first = firstInView(chart);
+  if (scale === "percent") return { base: Math.max(0, actual[first]?.close ?? 0), lowest: 0 };
+  return { base: 0, lowest: lowestPrice(chart.getDataList().slice(first, chart.getVisibleRange().realTo), now) };
+}
+
+function axisTicks(scale: PriceScale, even: readonly AxisTick[], range: AxisRange, height: number, base: number, write: (price: number) => string) {
+  if (scale === "percent") return base > 0 ? percentTicks(even, range) : [];
   return scale === "log" ? logTicks(range, height, even, write) : even;
 }
 
-const usePriceScale = (): PriceScale => useContext(ChartPriceAxis)?.scale ?? "plain";
+/** The crosshair's percent: one decimal finer than the axis, and none without a price to count from. */
+const percentReader = (axis: Readonly<{ base: number; places: number }>) => ({
+  displayValueToText: (value: number) => axis.base > 0 ? percentText(value, Math.min(6, Math.max(2, axis.places + 1))) : NO_VALUE,
+});
 
 /** Tell the row under the chart whether the axis follows the candles, and let it hold the axis or give it back. */
 function useAxisControl(chart: RefObject<Chart | null>, axis: RefObject<Readonly<{ build: () => void }> | null>, held: Signal<ManualPriceAxis | null>) {
@@ -237,8 +254,12 @@ function useAxisControl(chart: RefObject<Chart | null>, axis: RefObject<Readonly
 function useGoal(chart: RefObject<Chart | null>, bars: readonly Bar[], interval: CandleInterval, leave: () => void) {
   const asking = useContext(ChartGoal);
   const goal = asking?.goal;
+  const waiting = asking?.waiting ?? false;
   const readsOlder = useEffectEvent(() => asking?.older() ?? false);
-  const leaving = useEffectEvent(leave);
+  const arrived = useEffectEvent((candle: number) => {
+    leave();
+    asking?.done(candle);
+  });
   const reached = useRef<typeof goal>(undefined);
   useEffect(() => {
     if (!goal || reached.current === goal || !bars.length) return;
@@ -248,18 +269,20 @@ function useGoal(chart: RefObject<Chart | null>, bars: readonly Bar[], interval:
       const current = chart.current;
       if (!current) return;
       reached.current = goal;
-      leaving();
-      centreOn(current, goal.at);
+      arrived(centreOn(current, goal.at, interval));
     });
     return () => cancelAnimationFrame(frame);
-  }, [chart, goal, bars, interval]);
+  }, [chart, goal, waiting, bars, interval]);
 }
 
-/** Put the candle that holds `at` in the middle of the plot, or the first one after a quiet stretch or before the coin began. */
-function centreOn(chart: Chart, at: number) {
-  const index = Math.max(0, chart.getDataList().findLastIndex(({ timestamp }) => timestamp <= at));
+/** Put the candle that holds `at` in the middle of the plot, or the first one after it when none does, and say which that is. */
+function centreOn(chart: Chart, at: number, interval: CandleInterval): number {
+  const bars = chart.getDataList();
+  const next = bars.findIndex(({ timestamp }) => timestamp + candleIntervalMs(interval) > at);
+  const index = next < 0 ? bars.length - 1 : next;
   const width = chart.getSize("candle_pane", "main")?.width ?? 0;
   chart.scrollToDataIndex(index + Math.floor(width / chart.getBarSpace().bar / 2));
+  return bars[index]!.timestamp;
 }
 
 function chartSpacing({ phone, touch, volumePane, priceHeight, showPrint }: Readonly<{
@@ -476,7 +499,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const drawnFrom = useRef("");
   const from = sources.map(({ source }) => source).join(" ");
   // The axis as last built: its ticks, which of them the tags cover, and how to build it again.
-  const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; place?: (price: number) => number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; build: () => void } | null>(null);
+  const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; place?: (price: number) => number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; base: number; places: number; build: () => void } | null>(null);
   // A manual price range changes the width of the tick labels. Reset and zoom out use the original gutter.
   const opening = useRef<{ width: number; scale: number } | null>(null);
   const fit = useCallback((current: Chart, showActivity = true) => {
@@ -766,22 +789,29 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!sameUnit) opening.current = null;
     // A resumed chart keeps manual bounds, and so does a new scale. Changing units or period needs fresh margins.
     if (!sameUnit || axis.current?.interval !== interval) view.priceRange.set(null);
-    const built: NonNullable<typeof axis.current> = { axisName, interval, ticks: [], height: 0, covered: "", range: null, build: () => {} };
+    const built: NonNullable<typeof axis.current> = { axisName, interval, ticks: [], height: 0, covered: "", range: null, base: 0, places: 0, build: () => {} };
     built.build = () => current.overrideYAxis({
       paneId: "candle_pane",
       name: axisName,
       gap: axisGap(),
+      ...scale === "percent" && percentReader(built),
       createRange: ({ defaultRange }) => {
         const now = newestInView(current) ? tag.current : null;
         // A candle on its way counts as it will stand, so the range moves once with a trade and not with every frame.
         const going = newestInView(current) ? arriving() : null;
         const range = view.priceRange.get()?.range ?? steadyAxisRange([now, going?.high ?? null, going?.low ?? null].reduce(axisWith, defaultRange), seconds ? LIVE_AXIS_SHARE : undefined);
-        built.range = range;
-        const { base, lowest } = pricesInView(current, shown.current);
-        return scaledRange(range, scale, base, lowest);
+        const { base, lowest } = pricesInView(current, scale, shown.current, [now, going?.high, going?.low]);
+        const scaled = scaledRange(range, scale, base, lowest);
+        // The library writes the numbers again when the prices at both ends change. The same prices from another start are other percents.
+        if (base !== built.base && built.range?.from === scaled.from && built.range.to === scaled.to) queueMicrotask(() => { if (axis.current === built) built.build(); });
+        built.base = base;
+        built.range = scaled;
+        return scaled;
       },
       createTicks: ({ defaultTicks, bounding, range }) => {
-        const ticks = axisTicks(scale, fewerTicks(defaultTicks), range, bounding.height, value => foldZeros(unitText(axisName, value, precision)));
+        const even = fewerTicks(defaultTicks);
+        built.places = percentPlaces(even);
+        const ticks = axisTicks(scale, even, range, bounding.height, built.base, value => foldZeros(unitText(axisName, value, precision)));
         built.place = scale === "log" ? logPlace(range, bounding.height) : undefined;
         const covered = coveredTicks(ticks, bounding.height, built.place);
         built.ticks = ticks;
@@ -794,6 +824,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     axis.current = built;
     built.build();
+    readMarksAfterLayout();
   }, [priceHeight, floor, marketCap, axisName, scale, precision, interval, seconds, view, arriving]);
   useAxisControl(chart, axis, view.priceRange);
   useLayoutEffect(() => {
