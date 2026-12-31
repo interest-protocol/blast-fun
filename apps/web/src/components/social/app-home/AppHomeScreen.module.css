@@ -4,13 +4,20 @@
 @media (max-width: 760px) { .wideTree { display: none; } }
 
 .history { --launch-height: 4.5rem; }
-.history[data-density="focus"] { --launch-height: 4rem; }
+/* Focus gives a coin room: more with its wide graph, less without its quiet line (`ColumnParts`). */
+.history[data-density="focus"] { --launch-height: 6.5rem; }
+.history[data-density="focus"] :global([data-hide~="graph"]) { --launch-height: 5.75rem; }
+.history[data-density="focus"] :global([data-hide~="graph"][data-hide~="details"]) { --launch-height: 5rem; }
 /* A phone's row is two lines: the price line stands beside the market cap, not under the ticker. */
 /* Never lower than the figures and a whole Buy under them, also where the browser text is smaller. */
 .phoneTree { --launch-height: max(4rem, 44px + 1.25rem); }
-.history[data-density="focus"] .phoneTree { --launch-height: max(3.5rem, 44px + .75rem); }
+@media (width >= 20rem) {
+  .history[data-density="focus"] .phoneTree { --launch-height: 6rem; }
+  .history[data-density="focus"] .phoneTree :global([data-hide~="graph"]) { --launch-height: 5.5rem; }
+  .history[data-density="focus"] .phoneTree :global([data-hide~="graph"][data-hide~="details"]) { --launch-height: 5rem; }
+}
 /* Large text on a narrow phone: the trade buttons stand under the coin's name (PhoneCoinRow.module.css). */
-@media (width < 20rem) { .history .phoneTree.phoneTree { --launch-height: 8rem; } }
+@media (width < 20rem) { .history[data-density] .phoneTree, .history[data-density] .phoneTree.phoneTree :global([data-hide]) { --launch-height: 8rem; } }
 .rankings { container-type:inline-size; min-width:0; font-size:.8125rem; color:var(--muted); padding-top:.75rem; }
 /* Fit whole cards, leaving at least 13rem apiece. */
 @container (width < 67rem) { .rankStrip { --cards:4; } }

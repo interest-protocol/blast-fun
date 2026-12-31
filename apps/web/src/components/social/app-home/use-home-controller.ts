@@ -4,7 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
-import { addColumn, hideParts, pickColumn, removeColumn, savedColumns, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { addColumn, hideParts, pickColumn, removeColumn, savedColumns, startParts, type ColumnLayout, type ColumnPart, type HiddenParts, type LaunchColumn, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -115,7 +115,9 @@ export function useQuickPreset(): QuickBuy {
 }
 
 const ROW: ColumnLayout = "row";
-const ALL_SHOWN: HiddenParts = {};
+const UNTOUCHED: HiddenParts = {};
+/** Focus and Standard each remember their own. */
+const partsPref = (focus = false) => focus ? "focusHidden" : "hidden";
 
 /** The tabs share the page's one scroll, so a tab opens at its top and not where the last one was left. */
 const toPageTop = () => window.scrollTo({ top: 0, behavior: "instant" });
@@ -158,11 +160,12 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     /** How four columns or more are laid out. */
     layout: prefs.layout ?? ROW,
     setLayout: (layout: ColumnLayout) => update((now) => ({ ...now, layout: undefined, ...layoutPref(layout) })),
-    /** What each column's rows leave out. */
-    hidden: prefs.hidden ?? ALL_SHOWN,
-    hideParts: (columns: readonly LaunchColumn[], parts: readonly ColumnPart[]) => update((now) => {
-      const hidden = hideParts(now.hidden ?? ALL_SHOWN, columns, parts);
-      return { ...now, hidden: Object.keys(hidden).length ? hidden : undefined };
+    /** What a list's rows leave out, in the density on screen. */
+    leftOut: (list: RowList): readonly ColumnPart[] => prefs[partsPref(prefs.focus)]?.[list] ?? startParts(Boolean(prefs.focus)),
+    hideParts: (lists: readonly RowList[], parts: readonly ColumnPart[]) => update((now) => {
+      const key = partsPref(now.focus);
+      const hidden = hideParts(now[key] ?? UNTOUCHED, lists, parts, startParts(Boolean(now.focus)));
+      return { ...now, [key]: Object.keys(hidden).length ? hidden : undefined };
     }),
     view: prefs.view,
     setView: (view: AppHomeView) => update((now) => ({ ...now, view })),

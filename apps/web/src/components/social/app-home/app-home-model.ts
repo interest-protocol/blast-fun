@@ -6,7 +6,7 @@ import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { columnsText, savedTable, type OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
-import { COLUMN_LAYOUTS, COLUMN_WORD, partsText, savedColumns, savedParts, type ColumnLayout, type HiddenParts, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { COLUMN_LAYOUTS, COLUMN_WORD, partsText, savedColumns, savedParts, startParts, type ColumnLayout, type HiddenParts, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
@@ -88,8 +88,9 @@ export type AppHomePrefs = Readonly<{
   columns?: readonly LaunchColumn[];
   /** How four columns or more are laid out; one row that scrolls sideways when it is left out. */
   layout?: Exclude<ColumnLayout, "row">;
-  /** What the columns' rows leave out. */
+  /** What the lists' rows leave out in Standard, and in Focus, which starts with less. */
   hidden?: HiddenParts;
+  focusHidden?: HiddenParts;
   /** The desktop's Trending table, once the reader changed its columns; left out, Blast's own. */
   table?: OwnColumns;
   view: AppHomeView;
@@ -255,7 +256,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     ...livePref(prefs.live),
     ...columnsPref(prefs.columns),
     ...layoutPref(prefs.layout),
-    ...hiddenPref(savedParts(prefs.hidden)),
+    ...hiddenPref("hidden", savedParts(prefs.hidden)),
+    ...hiddenPref("focusHidden", savedParts(prefs.focusHidden, startParts(true))),
     ...tablePref(savedTable(prefs.table)),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
@@ -290,7 +292,7 @@ export function layoutPref(value: unknown): Pick<AppHomePrefs, "layout"> {
   return layout === "row" ? {} : { layout };
 }
 
-const hiddenPref = (hidden: HiddenParts | null): Pick<AppHomePrefs, "hidden"> => hidden ? { hidden } : {};
+const hiddenPref = (density: "hidden" | "focusHidden", hidden: HiddenParts | null): Pick<AppHomePrefs, "hidden" | "focusHidden"> => hidden ? { [density]: hidden } : {};
 
 const tablePref = (table: OwnColumns | null): Pick<AppHomePrefs, "table"> => table ? { table } : {};
 
@@ -340,6 +342,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     ...columnsPref(prefs.columns),
     ...layoutPref(prefs.layout),
     ...(prefs.hidden && { hidden: partsText(prefs.hidden) }),
+    ...(prefs.focusHidden && { focusHidden: partsText(prefs.focusHidden) }),
     ...(prefs.table && { table: columnsText(prefs.table) }),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,

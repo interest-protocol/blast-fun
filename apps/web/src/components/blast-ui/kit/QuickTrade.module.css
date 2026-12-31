@@ -265,7 +265,13 @@
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
   color:var(--down); background:var(--home-down-rest); box-shadow:inset 0 0 0 1px var(--sell-edge);
 }
-[data-density=focus] .dock > :global(.k-qbo.row.lr-qbo) { bottom:.25rem; }
+/* Focus: the figures stand still, and the buttons take the move's place under the cap. */
+[data-density=focus] .dock > :global(.k-qbo.row.lr-qbo) { bottom:calc((var(--launch-height, 5.75rem) - 4.75rem) / 2); }
+:global([data-blast-ui]) [data-density=focus] :is(.dock, .room):is(.row, *) :global(.lr-end.lr-end) { align-self:center; padding-block-start:0; min-inline-size:0; }
+:global([data-blast-ui]) [data-density=focus] :is(.dock, .room) :global(.lr-end)[data-cap][data-change="true"]::before { content:none; }
+:global([data-blast-ui]) [data-density=focus] :is(.dock, .room):is(.row, *) :global(.lr-end) > :global(.lr-mc.lr-mc.lr-mc) { grid-area:1 / 1 / 2 / -1; }
+:global([data-blast-ui]) [data-density=focus] :is(.dock, .room):is(.row, *) :global(.lr-end) > :global(.k-delta.k-delta.k-delta) { grid-area:2 / 1 / 3 / -1; }
+:global([data-blast-ui]) [data-density=focus] .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.lr-end) > :global(.k-delta) { opacity:0; }
 
 [data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
   --trade-accent-20:var(--home-down-hover);

@@ -10,7 +10,7 @@ for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Home keeps one row height per mode, remembers Focus and opens Top 10 on desktop`, async (t) => {
     const { page, row, live } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
     const rankings = page.getByRole("navigation", { name: "Top 10 trending coins" });
-    const heights = frame === "phone" ? { standard: 64, focus: 56 } : { standard: 72, focus: 64 };
+    const heights = frame === "phone" ? { standard: 64, focus: 88 } : { standard: 72, focus: 92 };
     const check = async (mode: keyof typeof heights) => {
       const expected = heights[mode];
       for (const width of frame === "phone" ? [320, 390] : [1054, 1280, 1440]) {
@@ -243,12 +243,11 @@ test("desktop: a coin preview stays beside the row over Buy and the tabs hold st
 for (const frame of ["desktop", "phone"] as const) for (const density of ["Standard", "Focus"] as const) {
   test(`${frame} ${density}: a coin's picture is one size with and without its ring, with even room over and under it`, async t => {
     // Without the panels beside them the lanes are wide.
-    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true });
+    const { page, row } = await openHome(t, { frame, signedIn: true, reducedMotion: true, cookies: density === "Focus" ? { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ focus: true })) } : {} });
     // The phone's Trending has both kinds in one list, the desktop has them in neighboring lanes.
     if (frame === "phone") await page.getByRole("tab", { name: "Trending", exact: true }).click();
     await row("AUG").first().waitFor();
     await row("SNOW").first().waitFor();
-    if (density === "Focus") await page.evaluate(() => document.querySelector("[data-density]:has([data-desktop-home], [data-phone-home])")!.setAttribute("data-density", "focus"));
     const squares = await page.evaluate(() => ["AUG", "SNOW", "MOON"].map(symbol => {
       const link = [...document.querySelectorAll<HTMLElement>("[data-desktop-home] .lr2, [data-phone-home] .k-row")]
         .find(one => one.checkVisibility() && one.querySelector(".ticker, .lr-tk, .k-row-title")?.textContent?.startsWith(symbol))!;
@@ -265,9 +264,9 @@ for (const frame of ["desktop", "phone"] as const) for (const density of ["Stand
       const picture = (await row("AUG").first().locator(".k-tile").first().boundingBox())!.x;
       assert.ok(Math.abs(picture - tabs) <= .5, `the picture starts at ${picture}px, the tabs at ${tabs}px`);
     }
-    // A wide lane keeps one gap on all four sides of the picture (Jose, 2026-12-28).
+    // A wide lane keeps one gap on all four sides of the picture (Jose, 2026-12-28). Focus has more over and under it.
     else for (const { symbol, start, over, after, ringed } of squares) {
-      assert.ok(Math.abs(start - 12) <= 1 && Math.abs(after - 12) <= 1 && Math.abs(over - (ringed ? 14 : 12)) <= 1, `${symbol}: ${start}px before the picture, ${after}px after it, ${over}px over it`);
+      assert.ok(Math.abs(start - 12) <= 1 && Math.abs(after - 12) <= 1 && Math.abs(over - (density === "Focus" ? 18 : 12) - (ringed ? 2 : 0)) <= 1, `${symbol}: ${start}px before the picture, ${after}px after it, ${over}px over it`);
     }
     for (const { symbol, size, start, over, under } of squares) {
       assert.ok(Math.abs(size - squares[0]!.size) <= 1.5, `${symbol}: ${size}px, not ${squares[0]!.size}`);
@@ -310,7 +309,7 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   await page.getByRole("radio", { name: "Focus", exact: true }).click();
   await page.keyboard.press("Escape");
   await chart.waitFor({ state: "hidden" });
-  assert.equal((await coin.boundingBox())?.height, 56);
+  assert.equal((await coin.boundingBox())?.height, 88);
   const times = page.getByRole("radiogroup", { name: "Timeframe" });
   assert.equal(await times.getByRole("radio").count(), 5);
   // Your own coins have figures over an hour and a day, so the others keep their place and can't be picked.
@@ -654,6 +653,77 @@ test("desktop: a column leaves out what its reader takes out, one press does the
   assert.deepEqual([await facts("New"), await facts("Movers")], [{ ...less, graph: true, buy: true }, less]);
 });
 
+/** Jose, 2026-12-31: "why cant you let the person pick what to see". */
+test("desktop: Focus starts with one quiet line, its columns take the graph or leave the line out, and Standard keeps its own", async (t) => {
+  const { page, column } = await openColumns(t, { focus: true, top: false, hidden: { new: ["cap"] } }, { width: 1470 });
+  const coin = (name: string) => column(name).locator("[data-list-row]").first();
+  const facts = async (name: string) => { const row = coin(name); return {
+    graph: await row.locator("[data-signals]").isVisible(), line: await row.locator(".k-row-sub").isVisible(), cap: await row.locator(".lr-mc").isVisible(), copy: await row.getByRole("button", { name: /^Copy/ }).first().isVisible(), height: (await row.boundingBox())!.height,
+  }; };
+  await coin("New").waitFor();
+  const start = { graph: false, line: true, cap: true, copy: false, height: 92 };
+  assert.deepEqual([await facts("New"), await facts("Graduated")], [start, start]);
+  // Copy, follow and the links come back on the coin that is pointed at, and nothing in the row moves.
+  const cap = await coin("New").locator(".lr-mc").boundingBox();
+  await coin("New").hover();
+  await coin("New").getByRole("button", { name: /^Copy/ }).first().waitFor();
+  assert.deepEqual(await coin("New").locator(".lr-mc").boundingBox(), cap);
+
+  await column("New").getByRole("button", { name: /filter/i }).first().click();
+  const part = (name: string) => page.getByRole("group", { name: "Show" }).getByRole("button", { name, exact: true });
+  await part("Graph").click();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(0, 0);
+  const wide = { ...start, graph: true, height: 104 };
+  await eventually(async () => JSON.stringify(await facts("New")) === JSON.stringify(wide), async () => JSON.stringify(await facts("New")));
+  assert.deepEqual(await facts("Graduated"), start, "the other columns keep theirs");
+  await column("Graduated").getByRole("button", { name: /filter/i }).first().click();
+  await part("Age and holders").click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await waitForDesktopToolbar(page);
+  await coin("New").waitFor();
+  assert.deepEqual([await facts("New"), await facts("Graduated")], [wide, { ...start, line: false, height: 80 }]);
+
+  await page.keyboard.press("d");
+  await page.getByRole("radio", { name: "Standard", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await eventually(async () => (await facts("New")).height === 72, "Standard is back");
+  assert.deepEqual([await facts("New"), await facts("Graduated")], [{ graph: true, line: true, cap: false, copy: true, height: 72 }, { graph: true, line: true, cap: true, copy: true, height: 72 }]);
+});
+
+test("phone: what a list shows is picked in its Filters, for one list or all, and it is kept", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ focus: true })) } });
+  const first = () => page.locator("[data-list-row]:not([inert] *):visible").first();
+  const facts = async () => { const row = first(); return {
+    graph: await row.locator("[data-signals]").isVisible(), line: await row.locator(".k-row-sub").isVisible(), copy: await row.getByRole("button", { name: /^Copy/ }).first().isVisible(), buy: await row.getByRole("button", { name: /^(Quick buy|Buy)/ }).count() > 0, height: Math.round((await row.boundingBox())!.height),
+  }; };
+  const is = (want: Awaited<ReturnType<typeof facts>>, why: string) => eventually(async () => JSON.stringify(await facts()) === JSON.stringify(want), async () => `${why}: ${JSON.stringify(await facts())}`);
+  await first().waitFor();
+  await is({ graph: false, line: true, copy: false, buy: true, height: 88 }, "Focus starts with one quiet line");
+  await page.getByRole("button", { name: /^New filters/ }).tap();
+  const part = (name: string) => page.getByRole("group", { name: "Show" }).getByRole("button", { name, exact: true });
+  await part("Graph").waitFor();
+  for (const name of ["Graph", "Market cap", "24h change", "Age and holders", "Copy and links", "Quick buy"]) assert.ok((await part(name).boundingBox())!.height >= 44, `${name} is a finger tall`);
+  for (const name of ["Graph", "Quick buy"]) await part(name).tap();
+  await page.getByRole("button", { name: "Use for all lists" }).tap();
+  await page.getByRole("button", { name: "Apply", exact: true }).tap();
+  const own = { graph: true, line: true, copy: false, buy: false, height: 96 };
+  await is(own, "New shows the graph and no Buy");
+  await page.reload();
+  await first().waitFor();
+  await is(own, "kept");
+  await page.getByRole("tab", { name: "Trending", exact: true }).tap();
+  await page.locator("[data-trending]:visible").first().waitFor();
+  await is(own, "Trending follows");
+  // The grid's cards have none of these parts.
+  await page.getByRole("tab", { name: "Launches", exact: true }).tap();
+  await page.getByRole("radio", { name: "Show as grid" }).tap();
+  await page.getByRole("button", { name: /^New filters/ }).tap();
+  await page.getByRole("button", { name: "Apply", exact: true }).waitFor();
+  assert.equal(await page.getByRole("group", { name: "Show" }).count(), 0);
+});
+
 test("desktop: with the keyboard a column is changed, moved and removed, and the focus stays on the board", async (t) => {
   const { page, lanes, names } = await openColumns(t, {});
   const press = async (name: string, item: string, role: "menuitem" | "menuitemradio" = "menuitem") => {
@@ -820,7 +890,9 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.match(await row("AUG").innerText(), /\$148K/);
     await positions.click();
     const aug = page.locator("[data-list-row]").filter({ hasText: "AUG" }).first();
-    await eventually(async () => /\$44\.40\s+\u2212\$5\.60/.test(await aug.innerText()), () => aug.innerText());
+    // A figure that rolled reads as one line for each digit that moved.
+    const figures = async (held: typeof aug) => (await held.innerText()).replace(/\s/g, "");
+    await eventually(async () => (await figures(aug)).includes("$44.40\u2212$5.60"), () => aug.innerText());
     assert.doesNotMatch(await aug.innerText(), /\$148K/);
     if (frame === "desktop") assert.equal(await page.getByText("Worth \u00b7 Gain", { exact: true }).count(), 3);
 
@@ -829,11 +901,11 @@ for (const frame of ["desktop", "phone"] as const) {
     const rows = page.locator("[data-list-row]:visible");
     await eventually(async () => (await rows.count()) === 3, "the three held coins");
     assert.deepEqual((await rows.allInnerTexts()).map((text) => /AUG|SNOW|MOON/.exec(text)?.[0]), ["AUG", "SNOW", "MOON"]);
-    assert.match(await rows.first().innerText(), /\$44\.40[\s\S]*\u2212\$5\.60/);
+    assert.match(await figures(rows.first()), /\$44\.40.*\u2212\$5\.60/);
     // The gain is since they bought, whatever the timeframe.
     await page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "1 hour" }).click();
     await page.getByRole("radio", { name: "1 hour", checked: true }).waitFor();
-    await eventually(async () => /\$44\.40[\s\S]*\u2212\$5\.60/.test(await rows.first().innerText()), "the same gain over an hour");
+    await eventually(async () => /\$44\.40.*\u2212\$5\.60/.test(await figures(rows.first())), "the same gain over an hour");
     if (frame === "desktop") for (const name of ["Worth", "Gain"]) await page.locator("[role=columnheader]", { hasText: new RegExp(`${name}$`) }).waitFor();
   });
 }

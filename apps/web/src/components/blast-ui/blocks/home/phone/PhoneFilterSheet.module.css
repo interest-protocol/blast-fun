@@ -10,3 +10,6 @@
 [data-blast-ui] .label.label {
   color: var(--board-ink-soft);
 }
+
+/* What the rows show, a step apart from which rows there are. */
+.show { padding-block-start: 1rem; border-block-start: 1px solid var(--hair-2); }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addColumn, hideParts, MOST_COLUMNS, NO_PARTS, partsText, pickColumn, removeColumn, savedColumns, savedParts } from "./launch-columns.ts";
+import { addColumn, hideParts, MOST_COLUMNS, NO_PARTS, partsText, pickColumn, removeColumn, savedColumns, savedParts, startParts } from "./launch-columns.ts";
 
 const BLAST = ["new", "graduating", "graduated"] as const;
 
@@ -44,4 +44,16 @@ test("what a column leaves out is its own until it is used for all, and comes ba
   assert.deepEqual(savedParts(partsText(one)), one);
   assert.deepEqual(savedParts(one), one);
   for (const bad of [undefined, null, "05", { new: "9" }, { live: "0" }, { new: 5 }, { watchlist: "0" }]) assert.equal(savedParts(bad), null, JSON.stringify(bad));
+});
+
+test("Focus starts with less, and a list set to show everything stays that way", () => {
+  const start = startParts(true);
+  assert.deepEqual(start, ["graph", "links"]);
+  assert.deepEqual(startParts(false), NO_PARTS);
+  const own = hideParts({}, ["new", "trending"], NO_PARTS, start);
+  assert.deepEqual(own, { new: [], trending: [] }, "nothing left out is a choice here");
+  assert.deepEqual(savedParts(partsText(own), start), own);
+  assert.deepEqual(savedParts(own, start), own);
+  assert.deepEqual(hideParts(own, ["new"], ["links", "graph"], start), { trending: [] }, "back at the start it is no choice");
+  assert.equal(savedParts({ new: "04" }, start), null);
 });

@@ -2516,7 +2516,7 @@ How the desktop's Launches columns are laid out, beside the view switch.
 
 [blocks/home/desktop/ColumnParts.tsx](blocks/home/desktop/ColumnParts.tsx) · examples [blocks/home/desktop/ColumnParts.example.tsx](blocks/home/desktop/ColumnParts.example.tsx) · `/dev/ui#blocks/home/desktop/ColumnParts`
 
-What a column's rows show: press a part to leave it out, press again to bring it back.
+What a list's rows show: press a part to leave it out, press again to bring it back.
 
 | Example | Title | Frame |
 | --- | --- | --- |

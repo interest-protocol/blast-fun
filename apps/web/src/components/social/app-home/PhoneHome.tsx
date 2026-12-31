@@ -30,6 +30,7 @@ import { useScrollAway } from "#web/components/blast-ui/use-scroll-away.ts";
 import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { filterLabel, orderLabel, TRENDING_SORTS, trendingSortOf, type RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
+import { PART_LISTS, type ColumnPart, type RowList } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HeldNews } from "#web/components/blast-ui/blocks/home/HeldNews.tsx";
@@ -52,6 +53,7 @@ import { ageRow, laneFiltersOn, passesTrendingFilter, trendingFiltersOn, withAge
 import { useTrendingFreshness } from "./use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, ownFigures, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameWrittenRow } from "./home-coin-view";
+import { partsOf } from "./list-parts";
 import { ListEnd } from "./ListEnd";
 import {
   chipSort, positionsWorth, rankedListOf, rowBuy, rowSell, trendingRows,
@@ -290,6 +292,8 @@ const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, now
     : <PhoneCoinRow key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
 }, sameWrittenRow);
 
+const NONE_HIDDEN: readonly ColumnPart[] = [];
+
 /** A held place whose coin left: its buttons stay and do nothing. */
 const nothing = () => {};
 
@@ -348,15 +352,19 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const choice = home.choice(lane);
   const on = choiceOn(lane, choice);
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
+  const list = home.view === "list";
   const page = (column: AppHomeColumn, index: number) => {
+    const hidden = list ? home.leftOut(column) : NONE_HIDDEN;
+    const noBuy = hidden.includes("buy");
     if (!moved && lane === firstLane && Math.abs(index - laneIndex) > (prepareNeighbors ? 1 : 0)) {
-      return { key: column, label: LANE_WORD[column], rows: null };
+      return { key: column, hidden, label: LANE_WORD[column], rows: null };
     }
     const rows = shown[column];
     const figures = rows?.map((row) => rowFigures(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
+      hidden,
       label: LANE_WORD[column],
       top: <FiltersOn className={styles.filtersOn} filters={laneFiltersOn(column, choices[column], (next) => home.setChoice(column, next), filtered.status(column).notApplied)} />,
       empty: column === lane && rows?.length === 0 && status.current && !status.failed
@@ -378,7 +386,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
           const stat = statKey(row.coin_type);
           const inactive = ranks[column].inactive.has(key);
           // An inert slot still needs its action line so the next Buy stays under the same finger.
-          const buy = rowBuy(row, home.quick, nowMs, trading, balances);
+          const buy = noBuy ? null : rowBuy(row, home.quick, nowMs, trading, balances);
           const sell = rowSell(buy) ? quickSell(row) : undefined;
           return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
@@ -420,6 +428,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
       notApplied={status.notApplied}
+      parts={list ? { column: lane, ...partsOf(home, lane, PART_LISTS) } : null}
       verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
     ticker={ticker}
@@ -463,7 +472,8 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
   const setFilter = (next: TabFilter) => home.setTabFilter("trending", next);
   const filtersOn = trendingFiltersOn(filter, shown, setFilter);
   const on = sorted || filtersOn.length > 0;
-  const list = { home, nowMs, trading, tap, balances, quickSell, tradeHistory, window: shown, sort };
+  const shownList = trendingList(personal ? own : null, ranked);
+  const list = { home, nowMs, trading, tap, balances, quickSell, tradeHistory, window: shown, sort, hidden: home.leftOut(shownList) };
   return <PhoneScreen
     tabMotion={tabMotion} unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ handle, "aria-label": filterLabel({ sorted: sorted ? orderLabel(TRENDING_SORTS, trendingSortOf(sort)) : undefined, rangeOn: filtersOn.length > 0 }), on, open: sheet }}
@@ -478,7 +488,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
       onRow={(_, age) => setFilter(withAge(filter, age))}
       ranges={{ list: trendingRanges(shown), values: filter.ranges, onChange: (id, end, text) => setFilter(withRange(filter, id, end, text)) }}
       // Movers and Most holders have one order each.
-      open={sheet} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
+      open={sheet} parts={{ column: shownList, ...partsOf(home, shownList, PART_LISTS) }} rows={[ageRow(filter)]} sort={ranked ? null : { ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
     {personal ? <PersonalCoins key={JSON.stringify(own)} {...list} holdings={holdings} onAll={onAll} own={own} />
@@ -487,7 +497,16 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, holdings,
   </PhoneScreen>;
 }
 
+/** Which list of rows stands under Trending: Launches' columns of the same name share its show and hide. */
+function trendingList(own: OwnFilters | null, ranked: RankedListKey | null): RowList {
+  if (own) return own.positions ? "positions" : "following";
+  if (!ranked) return "trending";
+  return ranked === "mostHeld" ? "holders" : "movers";
+}
+
 type TrendingListProps = Readonly<{
+  /** What the rows leave out. */
+  hidden: readonly ColumnPart[];
   quickSell: TabProps["quickSell"];
   home: HomeController;
   nowMs: number;
@@ -500,7 +519,7 @@ type TrendingListProps = Readonly<{
 }>;
 
 /** Every trending coin: ten rows, ten more as the reader reaches the end; a new timeframe or order starts again at ten. */
-function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort, live }: TrendingListProps & Readonly<{ live: boolean }>) {
+function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort, hidden, live }: TrendingListProps & Readonly<{ live: boolean }>) {
   const order = `${window}:${sort}:${JSON.stringify(home.tabFilters.trending.ranges)}`;
   const [more, setMore] = useState(() => initialListContent("home-phone-trending", { order, limit: HOME_PAGE_DEFAULT }));
   useListContent("home-phone-trending", more, setMore);
@@ -517,7 +536,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
       <ListCard
         settledEmpty={page.data || page.shownRank ? <TrendingEmpty filtered={page.entries.length > 0} home={home} /> : null}
         empty={page.failed ? "Trending did not load" : null}
-        figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
+        figuresOf={figuresOf} observe={observe} heading="Trending" hidden={hidden} home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
         rankGroup={order} read={page.listRead} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
         more={<ListEnd
           key={order} label="Loading more coins"
@@ -547,7 +566,7 @@ function useListed(order: string) {
 }
 
 /** Movers or Most holders over every coin. */
-function RankedList({ list, board, live, home, nowMs, trading, tap, balances, quickSell, tradeHistory, window }: TrendingListProps & Readonly<{ list: RankedListKey; board: BoardLanes | null; live: boolean }>) {
+function RankedList({ list, board, live, home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, hidden }: TrendingListProps & Readonly<{ list: RankedListKey; board: BoardLanes | null; live: boolean }>) {
   const read = useRankedList(list, window, { live, trading, nowMs, tradeHistory, board });
   const filter = home.tabFilters.trending;
   const order = `${list}:${window}:${JSON.stringify(filter.ranges)}`;
@@ -556,7 +575,7 @@ function RankedList({ list, board, live, home, nowMs, trading, tap, balances, qu
   return <FeedLive live={read.feedLive}>
     <ListCard
       settledEmpty={<TrendingEmpty filtered={read.rows.length > 0} home={home} />} empty={read.failed ? `${read.name} did not load` : null}
-      figuresOf={read.figuresOf} observe={read.observe} heading={read.name} home={home} loading={read.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={read.pops}
+      figuresOf={read.figuresOf} observe={read.observe} heading={read.name} hidden={hidden} home={home} loading={read.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={read.pops}
       rankGroup={order} read={{ whole: true, size: want }} rows={rows.slice(0, want)} trading={trading} window={window} balances={balances}
       more={<ListEnd key={order} label="Loading more coins" more={rows.length > want} onMore={onMore} pending={false} shown={want} />}
     />
@@ -572,7 +591,7 @@ function MostHeldList({ initial, initialAt, ...props }: TrendingListProps & Read
 const NO_LANES: readonly AppHomeColumn[] = [];
 
 /** Your own coins, live, in the picked order (Trending: the most traded first). */
-function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort }: TrendingListProps & Readonly<{ own: OwnFilters; holdings: Holdings; onAll: () => void }>) {
+function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balances, quickSell, tradeHistory, window, sort, hidden }: TrendingListProps & Readonly<{ own: OwnFilters; holdings: Holdings; onAll: () => void }>) {
   const read = usePersonalRows(followingWindow(window), own, holdings);
   const filter = home.tabFilters.trending;
   const order = `${read.name}:${window}:${sort}:${JSON.stringify(filter.ranges)}`;
@@ -590,7 +609,7 @@ function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balanc
     {why ? <PersonalListEmpty missing={read.missing} onAll={onAll} why={why} /> : <ListCard
       settledEmpty={read.state === "rows" ? <TrendingEmpty filtered home={home} /> : null}
       empty={read.state === "failed" ? <PersonalListFailed name={read.name} error={read.error} /> : null}
-      figuresOf={figuresOf} heldOf={heldOf} observe={observe} heading={read.name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
+      figuresOf={figuresOf} heldOf={heldOf} observe={observe} heading={read.name} hidden={hidden} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
       rankGroup={`own:${read.callsign}:${order}`} read={{ whole: !read.pending, size: want }} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
@@ -606,9 +625,10 @@ function PersonalCoins({ own, holdings, onAll, home, nowMs, trading, tap, balanc
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, observe, figuresOf, heldOf, window, pops, home, nowMs, trading, balances, quickSell, onBuy, loading, empty, settledEmpty, more, rankGroup, read, motionVersion = 0 }: Readonly<{
+function ListCard({ heading, hidden, rows, observe, figuresOf, heldOf, window, pops, home, nowMs, trading, balances, quickSell, onBuy, loading, empty, settledEmpty, more, rankGroup, read, motionVersion = 0 }: Readonly<{
   quickSell: TabProps["quickSell"];
   heading: string;
+  hidden: readonly ColumnPart[];
   observe?: ReturnType<typeof useRowFigures>["observe"];
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
@@ -634,12 +654,13 @@ function ListCard({ heading, rows, observe, figuresOf, heldOf, window, pops, hom
   // Its place now, also while the rows wait under a finger. A row that left the list has none.
   const places = new Map(rows.map((row, index) => [homeCoinKey(row), index + 1]));
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
+  const noBuy = hidden.includes("buy");
   function content(row: TrendingCoin, key: string, rank: number | undefined) {
     if (!("activity" in row)) {
       return <PhoneCoinRow coin={rankedHomeCoinView(row, nowMs)} detailsPending trending={{ rank, blast: false }} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
     const figures = figuresOf(row);
-    const buy = rowBuy(row, home.quick, nowMs, trading, balances);
+    const buy = noBuy ? null : rowBuy(row, home.quick, nowMs, trading, balances);
     const sell = rowSell(buy) ? quickSell(row) : undefined;
     return coinNode(row, {
       column: followingColumn(row), figures: figures.changeWindow === window ? figures : { ...figures, changeWindow: window, changeBps: null }, hot: false, nowMs, view: "list",
@@ -657,6 +678,7 @@ function ListCard({ heading, rows, observe, figuresOf, heldOf, window, pops, hom
   return <><HeldNews news={news} /><PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     empty: !shown.length && !empty ? settledEmpty : null,
     key: heading,
+    hidden,
     label: heading,
     rows: <RankMotion anchor={anchor} group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} {...controls}>
       {nodes}

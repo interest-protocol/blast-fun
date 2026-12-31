@@ -15,6 +15,7 @@ import { LaunchesExample } from "./example-phone-lists.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "./home-filters.ts";
 import { LanePill } from "./LanePill.tsx";
+import { NO_PARTS } from "../launch-columns.ts";
 import { PhoneFilterSheet } from "./PhoneFilterSheet.tsx";
 import { PhoneProfileMenu } from "./PhoneProfileMenu.tsx";
 import { PhoneQuickBuySheet } from "./PhoneQuickBuySheet.tsx";
@@ -92,6 +93,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, menuOpen = fals
   const mine = chosen[laneKey] ?? {};
   const rows = set.groups.map((group) => ({ ...group, value: mine.rows?.[group.key] ?? ANY }));
   const on = rows.some((row) => row.value !== ANY) || mine.known === true;
+  const [hidden, setHidden] = useState(NO_PARTS);
   const choose = (next: Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>) => setChosen((all) => ({ ...all, [laneKey]: next }));
 
   return (
@@ -115,6 +117,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, menuOpen = fals
         onRow={(key, value) => choose({ ...mine, rows: { ...mine.rows, [key]: value } })}
         onTabs={() => setSheet(false)}
         open={sheet}
+        parts={{ column: "new", hidden, onHidden: setHidden, onAll: hidden.length ? () => setHidden(NO_PARTS) : undefined }}
         rows={rows}
         tabs={LISTS}
         verified={{ on: mine.known === true, onChange: (known) => choose({ ...mine, known }) }}

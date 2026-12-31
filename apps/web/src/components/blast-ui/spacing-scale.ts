@@ -37,6 +37,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   // How tall the chart's line of candle prices is: one line, or two on the narrowest phones.
   [/^--readout-prices$/, "size"],
   [/^--(sheet-foot|coin-dock-gap)$/, "spacing"],
+  // The room over and under a phone row's figures and buttons, in the row's own height.
+  [/^--row-clear$/, "layout"],
   // What the dock covers of the columns that fill the screen.
   [/^--dock-room$/, "layout"],
   // What the row of chart controls takes under the plot beyond its first 48px.

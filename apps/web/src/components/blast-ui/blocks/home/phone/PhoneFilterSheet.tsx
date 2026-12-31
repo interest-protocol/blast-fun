@@ -10,6 +10,7 @@ import { ChipGroup } from "../../../kit/Chip.tsx";
 import { type KitSheetHandle, KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { capRangeError, capNumber, exactRangeText } from "../dollar-text.ts";
+import { ColumnParts, type ColumnPartsProps } from "../desktop/ColumnParts.tsx";
 import { filterName } from "../filter-name.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import { MARKET_CAP_RANGE, type MoneyRange } from "../money-range.ts";
@@ -51,6 +52,8 @@ export type PhoneFilterSheetProps = Readonly<{
   verified?: PhoneFilterToggle | null;
   /** The rows picked but not applied, by key ("mc" and "known" among them): each says so in its name. */
   notApplied?: ReadonlySet<string>;
+  /** What this list's rows show, under its filters; null in the grid, whose cards have none of it. */
+  parts?: ColumnPartsProps | null;
   /** Clears this list's filters, then the sheet closes; null while none is set (Reset shows, disabled). */
   onReset?: (() => void) | null;
 }>;
@@ -70,7 +73,7 @@ function chips(options: readonly LaneFilterOption[]) {
  * sort, ranges and age, or a Launches lane's chip rows and Verified switch), Reset and Apply.
  * Every choice applies as it is picked; Apply closes the sheet.
  */
-export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, ranges, verified, notApplied, onReset }: PhoneFilterSheetProps) {
+export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, ranges, verified, notApplied, parts, onReset }: PhoneFilterSheetProps) {
   const applyRef = useRef<HTMLButtonElement>(null);
   const maxRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -151,6 +154,7 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
               <Switch aria-labelledby={verifiedLabel} checked={verified.on} onCheckedChange={verified.onChange} />
             </div>
           ) : null}
+          {parts ? <div className={styles.show}><ColumnParts phone {...parts} /></div> : null}
         </div>
         <div className="k-actions">
           {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}

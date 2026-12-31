@@ -96,3 +96,26 @@ test("the Top 10 opens in its own order and with every coin, whatever Trending w
   assert.deepEqual({ ...saved, positions: undefined }, { ...APP_HOME_DEFAULT_PREFS, tab: "trending", trendingWindow: "24h", positions: undefined });
   assert.equal(saved.positions, false);
 });
+
+test("what a list shows is remembered for Focus and for Standard, each on its own", () => {
+  const press = (saved: AppHomePrefs, act: (home: ReturnType<typeof useHomeController>) => void) => {
+    let next = saved;
+    function Probe() {
+      act(useHomeController(saved, (change) => { next = change(next); }));
+      return null;
+    }
+    renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
+    return next;
+  };
+  const leftOut = (saved: AppHomePrefs, list: "new" | "trending") => {
+    let left: readonly string[] = [];
+    press(saved, (home) => { left = home.leftOut(list); });
+    return left;
+  };
+  const standard = press(APP_HOME_DEFAULT_PREFS, (home) => home.hideParts(["new"], ["buy"]));
+  const focus = { ...standard, focus: true };
+  assert.deepEqual([leftOut(standard, "new"), leftOut(focus, "new"), leftOut(standard, "trending")], [["buy"], ["graph", "links"], []]);
+  const own = press(focus, (home) => home.hideParts(["new"], []));
+  assert.deepEqual([leftOut(own, "new"), leftOut(own, "trending"), leftOut({ ...own, focus: undefined }, "new")], [[], ["graph", "links"], ["buy"]]);
+  assert.equal(press(own, (home) => home.hideParts(["new"], ["links", "graph"])).focusHidden, undefined, "as it starts, nothing is kept");
+});

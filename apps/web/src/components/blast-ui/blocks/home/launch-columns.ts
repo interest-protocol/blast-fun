@@ -43,21 +43,30 @@ export const removeColumn = (columns: readonly LaunchColumn[], column: LaunchCol
 /** What a column's rows show besides the picture and the ticker, which stay. */
 export const COLUMN_PARTS = ["graph", "cap", "change", "details", "links", "buy"] as const;
 export type ColumnPart = (typeof COLUMN_PARTS)[number];
-/** The parts each column leaves out. One that shows them all has no entry. */
-export type HiddenParts = Readonly<Partial<Record<LaunchColumn, readonly ColumnPart[]>>>;
+/** The lists whose rows have parts: the columns, and the phone's own Trending. */
+export type RowList = LaunchColumn | "trending";
+const ROW_LISTS: readonly RowList[] = [...LAUNCH_COLUMNS, "trending"];
+/** The parts each list leaves out, where the reader changed them. Any other has the density's own (`startParts`). */
+export type HiddenParts = Readonly<Partial<Record<RowList, readonly ColumnPart[]>>>;
 export const NO_PARTS: readonly ColumnPart[] = [];
+/** Focus starts with the picture, the ticker, the figures and one quiet line. The rest is a press away (Jose, 2026-12-31). */
+const FOCUS_PARTS: readonly ColumnPart[] = ["graph", "links"];
+/** What rows leave out until the reader changes it. */
+export const startParts = (focus: boolean): readonly ColumnPart[] => focus ? FOCUS_PARTS : NO_PARTS;
 
 /** Live lists trades and not coins, so it has none of these. */
-export const hasParts = (column: LaunchColumn): boolean => column !== "live";
+export const hasParts = (column: RowList): boolean => column !== "live";
+/** Every list a phone's rows can stand in. */
+export const PART_LISTS: readonly RowList[] = ROW_LISTS.filter(hasParts);
 
-/** `parts` left out of these columns, in place of what they left out before. */
-export function hideParts(hidden: HiddenParts, columns: readonly LaunchColumn[], parts: readonly ColumnPart[]): HiddenParts {
+/** `parts` left out of these lists, in place of what they left out before. `start` is what they leave out untouched. */
+export function hideParts(hidden: HiddenParts, columns: readonly RowList[], parts: readonly ColumnPart[], start: readonly ColumnPart[] = NO_PARTS): HiddenParts {
   const next = { ...hidden };
   const left = new Set(parts);
   const sorted = COLUMN_PARTS.filter((part) => left.has(part));
   for (const column of columns.filter(hasParts)) {
-    if (sorted.length) next[column] = sorted;
-    else delete next[column];
+    if (sorted.join() === start.join()) delete next[column];
+    else next[column] = sorted;
   }
   return next;
 }
@@ -66,14 +75,14 @@ export function hideParts(hidden: HiddenParts, columns: readonly LaunchColumn[],
 export const partsText = (hidden: HiddenParts): Record<string, string> =>
   Object.fromEntries(Object.entries(hidden).map(([column, parts]) => [column, parts.map((part) => COLUMN_PARTS.indexOf(part)).join("")]));
 
-/** Those parts back, from the cookie's text or the browser history's lists; null when nothing readable is left out. */
-export function savedParts(value: unknown): HiddenParts | null {
+/** Those parts back, from the cookie's text or the browser history's lists; null when nothing readable differs from `start`. */
+export function savedParts(value: unknown, start: readonly ColumnPart[] = NO_PARTS): HiddenParts | null {
   if (typeof value !== "object" || value === null) return null;
   const saved = value as Record<string, unknown>;
-  const hidden = LAUNCH_COLUMNS.reduce<HiddenParts>((all, column) => {
+  const hidden = ROW_LISTS.reduce<HiddenParts>((all, column) => {
     const left = saved[column];
     if (typeof left !== "string" && !Array.isArray(left)) return all;
-    return hideParts(all, [column], COLUMN_PARTS.filter((part, at) => left.includes(typeof left === "string" ? String(at) : part)));
+    return hideParts(all, [column], COLUMN_PARTS.filter((part, at) => left.includes(typeof left === "string" ? String(at) : part)), start);
   }, {});
   return Object.keys(hidden).length ? hidden : null;
 }

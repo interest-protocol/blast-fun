@@ -92,11 +92,18 @@
 
 /* What the rows show, a step apart from which rows there are. */
 .show { margin-block-start: .5rem; padding-block-start: .75rem; border-block-start: 1px solid var(--hair-2); }
-.parts { flex-wrap: wrap; }
-.all { margin-block-start: .5rem; }
 
 /* Six columns side by side: the name and its buttons take the head. */
 @container (width < 17rem) {
   [data-desktop-home] .header .metrics { display: none; }
 }
 .title > :is(svg, .dot) { flex: none; }
+
+/* Focus: a bigger name on the page itself. The figures say what they are. */
+[data-density="focus"] [data-desktop-home] .lane .header[data-stage] { min-block-size: 3.5rem; height: 3.5rem; padding-block-start: 0; background: var(--bg); }
+[data-density="focus"] [data-desktop-home] .lane .header[data-stage]::before { display: none; }
+[data-density="focus"] [data-desktop-home] .header .title { font-size: 1.1875rem; }
+[data-density="focus"] [data-desktop-home] .header .metrics { display: none; }
+/* A coin still loading stands where its row will. */
+[data-density="focus"] [data-desktop-home] .lane :global(.k-sk-visual > .k-row) { min-height: var(--launch-height); }
+[data-density="focus"] [data-desktop-home] .lane :global(.k-sk-tile) { width: 3.5rem; height: 3.5rem; }

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { EmptyState } from "../../../EmptyState.tsx";
+import type { ColumnPart } from "../launch-columns.ts";
 import styles from "./PhoneListCard.module.css";
 
 /** One list on the screen: a tab's list, or one of Launches' lanes. */
@@ -17,6 +18,8 @@ export type PhoneListPage = Readonly<{
   empty?: ReactNode;
   /** Over the rows, and over a skeleton or an empty list: the filters that are on. */
   top?: ReactNode;
+  /** What its rows leave out (`ColumnParts`). */
+  hidden?: readonly ColumnPart[];
 }>;
 
 export type PhoneListCardProps = Readonly<{
@@ -51,6 +54,8 @@ function useSwapped(page: number) {
   if (!swapped && page !== first) setSwapped(true);
   return swapped;
 }
+
+const hideText = (page: PhoneListPage | undefined) => page?.hidden?.length ? page.hidden.join(" ") : undefined;
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -127,7 +132,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     const grid = view === "grid" && !message;
     const panel = [swipeable || grid ? "ln-page" : "", swapped && "swap", grid && "lg-on"].filter(Boolean).join(" ");
     return (
-      <div aria-label={one.label} className={panel || undefined} inert={swipeable && index !== page} key={one.key} role="tabpanel">
+      <div aria-label={one.label} className={panel || undefined} data-hide={hideText(one)} inert={swipeable && index !== page} key={one.key} role="tabpanel">
         {one.top}
         {message || one.rows}
         {swipeable && (index === page || !one.rows) ? <div className={styles.under}>{skeleton}{index === page ? more : null}</div> : null}
@@ -138,7 +143,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   return (
     <>
       <h2 className="vh">{heading}</h2>
-      <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list, swipeable && styles.fill)}>
+      <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list, swipeable && styles.fill)} data-hide={swipeable ? undefined : hideText(pages[0])}>
       {empty && !loading ? <EmptyState compact role="alert" title={empty} /> : null}
       {swipeable ? (
         <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onPointerDown={takeOver} onScroll={onScroll} onWheel={takeOver} ref={pager}>

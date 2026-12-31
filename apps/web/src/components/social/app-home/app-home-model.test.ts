@@ -63,7 +63,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   const prefs: AppHomePrefs = {
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
-    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new", "live"], layout: "fit", hidden: { movers: ["graph", "buy"] },
+    phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new", "live"], layout: "fit", hidden: { movers: ["graph", "buy"] }, focusHidden: { new: [], trending: ["graph", "details", "links"] },
     table: moveColumn(blastColumns(new Set(["mc", "vol"])), "vol", 0),
   };
   const line = appHomePrefsCookieLine(prefs, true);

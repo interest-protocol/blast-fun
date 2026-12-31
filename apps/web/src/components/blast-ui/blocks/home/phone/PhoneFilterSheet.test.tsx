@@ -47,6 +47,24 @@ test("a holders value set on the desktop is the checked chip, and stays while an
   await act(async () => root.unmount());
 });
 
+test("what the rows show stands under the filters: a press leaves a part out, and one more does the same in every list", async () => {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  const asked: unknown[] = [];
+  const sheet = (hidden: readonly ("graph" | "links" | "details")[], onAll?: () => void) => <PhoneFilterSheet onOpenChange={() => undefined} open tabs={[]}
+    parts={{ column: "new", hidden, onHidden: (next) => asked.push(next), onAll }} />;
+  await act(async () => root.render(sheet(["graph", "links"], () => asked.push("all"))));
+  const button = (name: string) => [...window.document.querySelectorAll("button")].find((one) => one.textContent === name)!;
+  assert.deepEqual(["Graph", "Market cap", "Age and holders", "Copy and links"].map((name) => button(name).getAttribute("aria-pressed")), ["false", "true", "true", "false"]);
+  await act(async () => button("Graph").click());
+  await act(async () => button("Age and holders").click());
+  await act(async () => button("Use for all lists").click());
+  assert.deepEqual(asked, [["links"], ["graph", "links", "details"], "all"]);
+  await act(async () => root.render(sheet(["graph"])));
+  assert.equal(button("Use for all lists").getAttribute("aria-disabled"), "true", "every list has it already");
+  await act(async () => root.unmount());
+});
+
 test("a filter the rows do not go by says so in its name", async () => {
   const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
   const root = createRoot(mount);

@@ -23,9 +23,9 @@ import { PreviewRisk } from "./PreviewRisk.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { FiltersOn } from "#web/components/blast-ui/blocks/home/FiltersOn.tsx";
 import { DesktopLane, LaneFiltersPopover, type ColumnPick } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
-import { ColumnParts, ColumnPartsPopover, type ColumnPartsProps } from "#web/components/blast-ui/blocks/home/desktop/ColumnParts.tsx";
+import { ColumnParts, ColumnPartsPopover } from "#web/components/blast-ui/blocks/home/desktop/ColumnParts.tsx";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import { COLUMN_WORD, hasLayouts, hasParts, isStage, NO_PARTS, type ColumnList, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
+import { COLUMN_WORD, hasLayouts, isStage, type ColumnList, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { TableColumns } from "#web/components/blast-ui/blocks/home/desktop/TableColumns.tsx";
@@ -51,6 +51,7 @@ import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
 import { followingWindow, LANE_WORD, LAUNCHES_WINDOW, NO_CHOICE, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, ownFigures, sameWrittenRow, SPOKEN_WINDOW } from "../home-coin-view";
+import { partsOf } from "../list-parts.ts";
 import { rankedListOf, rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
@@ -290,13 +291,6 @@ type ListLaneProps = Readonly<{
   latest: Board["trades"]["latestTrade"];
 }>;
 
-/** What a column's rows show, and how the reader changes it. */
-function partsOf({ columns, hidden, hideParts }: HomeController, column: LaunchColumn): ColumnPartsProps {
-  const left = hidden[column] ?? NO_PARTS;
-  const differs = columns.some((other) => hasParts(other) && (hidden[other] ?? NO_PARTS).join() !== left.join());
-  return { column, hidden: left, onHidden: (parts) => hideParts([column], parts), onAll: differs ? () => hideParts(columns, left) : undefined };
-}
-
 /** A list in one of the columns: a stage's rows and card, in the list's own order. `holdings`: whose coins they are, when the viewer's. */
 function ListLane({ lane, list, empty, notice, pick, selection, holdings = selection, owner = null, ctx, feed: { board } }: Pick<ListLaneProps, "ctx" | "pick" | "selection" | "feed"> & Readonly<{
   holdings?: Pick<LaunchSelection, "heldOf">;
@@ -320,7 +314,7 @@ function ListLane({ lane, list, empty, notice, pick, selection, holdings = selec
   const { heldOf } = holdings;
   // Movers keeps the move it ranks by.
   const moves = lane === "movers";
-  const parts = partsOf(ctx.home, lane);
+  const parts = { column: lane, ...partsOf(ctx.home, lane, ctx.home.columns) };
   const noBuy = parts.hidden.includes("buy");
   return <PaidPlaces keys={NONE_PAID}><NewestRows value={{ rows: kept, figuresOf }}>
     <DesktopLane empty={list.failed ? <EmptyState compact role="alert" title={`${name} did not load`} action={list.retry && <HomeRetry failed fetching={list.fetching} name={name} onRetry={list.retry} />} />
@@ -492,14 +486,14 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
     const lane = shown[column] ?? rows;
     const figures = lane.map((row) => figuresOf(row));
     const standout = laneStandouts(lane, figures);
+    const noBuy = as === "list" && home.leftOut(column).includes("buy");
     return rows.map((row, index) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
         ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
         pop: pops.get(key) ?? null, inactive: ranks[column].inactive.has(key), pinned: ranks[column].anchor?.key === key, observe,
-        standout: standout[index], held: personal.heldOf && ownFigures(personal.heldOf(row.coin_type), false), inLane: true,
-        noBuy: as === "list" && home.hidden[column]?.includes("buy"),
+        standout: standout[index], held: personal.heldOf && ownFigures(personal.heldOf(row.coin_type), false), inLane: true, noBuy,
       });
     });
   };
@@ -552,7 +546,7 @@ export function LaunchesPanel({ streaming, latest, portfolio, signIn, personal: 
           lane={column} latest={latest} pick={pick} portfolio={portfolio} selection={selection} signIn={signIn} />;
         const rows = visible(column);
         const status = filtered.status(column);
-        const parts = partsOf(home, column);
+        const parts = { column, ...partsOf(home, column, home.columns) };
         return (
           <div className={styles.lane} data-current={column === open} data-scrolls={column} key={column}>
             <DesktopLane

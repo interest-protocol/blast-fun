@@ -255,3 +255,51 @@
 :global([data-hide~="graph"]) .row:global(.lr2.lr2.lr2.lr2) :is(.main, .tile) { margin-block-end: 0; }
 /* The ticker alone stands in the middle of its picture. */
 :global([data-hide~="details"]) .row:global(.lr2) > .main:global(.k-row-main) { display: flex; flex-direction: column; justify-content: center; }
+
+/* Focus (Jose, 2026-12-31): roomy rows, big pictures and one quiet line. What else a row shows is the reader's choice. */
+[data-density="focus"] [data-desktop-home] .tile.tile { --picture: 3rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2) > .main:global(.k-row-main) { display: flex; flex-direction: column; justify-content: center; block-size: auto; }
+[data-density="focus"] [data-desktop-home] .row .line > b.ticker:not([data-long]) { font-size: 1.0625rem; line-height: 1.5rem; }
+[data-density="focus"] [data-desktop-home] .row .line { block-size: 1.75rem; }
+[data-density="focus"] [data-desktop-home] .row :global(.k-row-sub) { font-size: .875rem; line-height: 1.25rem; }
+[data-density="focus"] [data-desktop-home] .row :global(.k-row-sub) :is([data-part="volume"], [data-part="sides"], [data-part="liq"]) { display: none; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.lr-mc) { font-size: 1.1875rem; line-height: 1.75rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.k-delta) { font-size: .875rem; line-height: 1.25rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] { position: static; flex: 0 0 3rem; min-inline-size: 0; block-size: 2.75rem; }
+[data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] > svg { inline-size: 100%; block-size: 100%; }
+@container (width >= 24.75rem) {
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) { gap: .5rem; }
+  [data-density="focus"] [data-desktop-home] .tile.tile { --picture: 4rem; margin-inline-end: .25rem; }
+  [data-density="focus"] [data-desktop-home] :global([data-hide~="graph"]) .tile.tile { --picture: 3.5rem; }
+  [data-density="focus"] [data-desktop-home] :global([data-hide~="graph"][data-hide~="details"]) .tile.tile { --picture: 3.25rem; }
+  [data-density="focus"] [data-desktop-home] .row .line > b.ticker:not([data-long]) { font-size: 1.1875rem; }
+  [data-density="focus"] [data-desktop-home] .row :global(.k-row-sub) { font-size: .9375rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.lr-mc) { font-size: 1.4375rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.k-delta) { font-size: .9375rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] { flex-basis: 6rem; }
+  /* Beside the links the graph leaves the name its room. */
+  [data-density="focus"] [data-desktop-home] :global(.lane-col:not([data-hide~="links"])) .row:global(.lr2.lr2.lr2) > [data-signals] { flex-basis: 3.5rem; }
+}
+@container (width < 17rem) {
+  [data-density="focus"] [data-desktop-home] .tile.tile { --picture: 2.5rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2.lr2.lr2) > [data-signals] { display: none; }
+  [data-density="focus"] [data-desktop-home] .row .line > b.ticker:not([data-long]) { font-size: 1rem; }
+  [data-density="focus"] [data-desktop-home] .row:global(.lr2) :global(.lr-end.lr-end) > :global(.lr-mc) { font-size: 1.0625rem; }
+}
+@container (width < 24.75rem) {
+  /* A narrow column has room for the graph or the links beside a whole name. */
+  [data-density="focus"] [data-desktop-home] :global(.lane-col:not([data-hide~="graph"])) .row .line > :is(button, [data-links]) { display: none; }
+  /* Four columns or more leave the graph out here too. */
+  [data-density="focus"] :global([data-layout]) .row:global(.lr2.lr2.lr2) > [data-signals] { display: none; }
+}
+/* Taken out by the reader, whatever the width. */
+[data-density="focus"] [data-desktop-home] :global([data-hide~="graph"]) .row:global(.lr2.lr2.lr2) > [data-signals],
+[data-density="focus"] [data-desktop-home] :global([data-hide~="details"]) .row > .main > :global(.k-row-sub) { display: none; }
+/* Copy, follow and the links come back while a coin is pointed at, over the graph's place, which that row empties for them. */
+@media (hover: hover) and (pointer: fine) {
+  @container (width >= 24.75rem) {
+    [data-density="focus"] :global([data-hide~="links"] :is(.k-qb:hover, .k-qb:focus-within)) .row .line { margin-inline-end: -6rem; }
+    [data-density="focus"] :global([data-hide~="links"][data-hide~="graph"] :is(.k-qb:hover, .k-qb:focus-within)) .row .line { margin-inline-end: 0; }
+    [data-density="focus"] :global([data-hide~="links"] :is(.k-qb:hover, .k-qb:focus-within)) .row .line > :is(button, [data-links]) { display: inline-flex; }
+  }
+}
