@@ -8,9 +8,13 @@ const TOLD = "blast:price-alerts:told";
 const KEPT = 200;
 const lists = browserLists((kept): kept is string => typeof kept === "string");
 
-/** Takes the crossings that no tab of this browser has said yet, for this one to say: two tabs that hear of one at once never both do. */
-export async function takeCrossings(fresh: readonly PriceAlert[]): Promise<PriceAlert[]> {
+/**
+ * Takes the crossings that no tab of this browser has said yet, for this one to say: two tabs that hear of one at once
+ * never both do. Null, and nothing taken, where this one can't say them any more once its turn comes.
+ */
+export async function takeCrossings(fresh: readonly PriceAlert[], still: () => boolean): Promise<PriceAlert[] | null> {
   const take = () => {
+    if (!still()) return null;
     const told = lists.read(TOLD), known = new Set(told);
     const mine = fresh.filter((alert) => !known.has(crossingKey(alert)));
     if (mine.length) lists.write(TOLD, [...told, ...mine.map(crossingKey)].slice(-KEPT));

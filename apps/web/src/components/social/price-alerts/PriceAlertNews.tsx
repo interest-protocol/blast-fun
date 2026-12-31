@@ -27,6 +27,8 @@ export function PriceAlertNews() {
   const told = useRef(new Set<string>());
   const gone = useRef(false);
   const said = useRef(new Set<string>());
+  /** Looked at again with the next list, or once this tab is looked at. */
+  const again = (fresh: readonly PriceAlert[]) => { for (const alert of fresh) told.current.delete(crossingKey(alert)); };
   const say = (title: string, options: NonNullable<Parameters<typeof toast>[1]> & Readonly<{ id: string }>) => {
     said.current.add(options.id);
     toast(title, { ...options, life: 20_000 });
@@ -45,8 +47,9 @@ export function PriceAlertNews() {
   /** One that another tab says is marked as well: that tab may be gone before it could. */
   const mark = useEffectEvent(async (fresh: readonly PriceAlert[]) => {
     const heard = await calls?.seen(fresh.slice(-PRICE_ALERT_REACHED_MAX));
-    if (!heard) for (const alert of fresh) told.current.delete(crossingKey(alert));
+    if (!heard) again(fresh);
   });
+  const missed = useEffectEvent(again);
   useEffect(() => {
     // Not in a tab nobody looks at: the message would be gone before they are back.
     const news = async () => {
@@ -54,9 +57,8 @@ export function PriceAlertNews() {
       const fresh = unseenAlerts(list).filter((alert) => !told.current.has(crossingKey(alert)));
       if (!fresh.length) return;
       for (const alert of fresh) told.current.add(crossingKey(alert));
-      // react-doctor-disable-next-line react-doctor/async-defer-await -- The account can change while this waits, and only then is there something to skip.
-      const mine = await takeCrossings(fresh);
-      if (gone.current) return;
+      const mine = await takeCrossings(fresh, () => !gone.current && !document.hidden);
+      if (mine === null) return missed(fresh);
       if (mine.length) tell(mine);
       void mark(fresh);
     };

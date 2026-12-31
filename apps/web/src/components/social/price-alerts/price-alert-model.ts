@@ -2,6 +2,7 @@ import type { PriceAlert, PriceAlertPut, PriceAlerts } from "@blast/core/web/con
 
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import { exactDecimal, fixedExact, shiftExact } from "@blast/core/lib/exact-amount.ts";
 import { levelDecimal, levelFigure } from "#web/lib/market-format.ts";
 import { plotValue, type PlotScale } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
@@ -24,17 +25,29 @@ export function alertLevel(value: number): string | null {
 }
 
 const TYPED = /^\$?\s*(\d{1,18}(?:\.\d{0,24})?|\.\d{1,24})\s*([kmb]?)$/i;
-const SHORT = { k: 1e3, m: 1e6, b: 1e9 } as const;
+const SHORT = { "": 0, k: 3, m: 6, b: 9 } as const;
+/** Digits an amount can be shown in, whole. */
+const SHOWN_DIGITS = 21;
 
-/** A level written by hand, every digit of it kept: `4,962,300`, `$4.9623M` or `0.0021`. Null for anything else. */
-export function typedLevel(text: string): string | null {
-  const [, digits, short] = TYPED.exec(text.trim().replaceAll(",", "")) ?? [];
-  if (!digits) return null;
-  if (short) return alertLevel(Number(digits) * SHORT[short.toLowerCase() as keyof typeof SHORT]);
-  const [whole = "", part = ""] = digits.split(".");
-  const level = `${whole.replace(/^0+(?=\d)/, "") || "0"}${part && `.${part}`}`;
-  return alertLevel(Number(level)) === null ? null : level;
+/** One way to write an amount, so that `5.00` and `5` are the same one. Null for what is no amount above zero. */
+function plainLevel(text: string, places = 0): string | null {
+  const read = exactDecimal(text);
+  if (!read || read.n <= 0n) return null;
+  const value = shiftExact(read, -places);
+  const level = fixedExact(value, Math.max(0, value.scale)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  const digits = level.replace(".", "").replace(/^0+/, "").replace(/0+$/, "");
+  return digits.length > SHOWN_DIGITS || alertLevel(Number(level)) === null ? null : level;
 }
+
+/** A level written by hand, every digit of it kept: `4,962,317`, `$4.962317M` or `0.0021`. Null for anything else. */
+export function typedLevel(text: string): string | null {
+  const [, digits, short = ""] = TYPED.exec(text.trim().replaceAll(",", "")) ?? [];
+  return digits ? plainLevel(digits.replace(/^0+(?=\d)/, "").replace(/^\./, "0.").replace(/\.$/, ""), SHORT[short.toLowerCase() as keyof typeof SHORT]) : null;
+}
+
+/** Whether an alert other than `except` already waits for this. */
+export const isSet = (alerts: readonly PriceAlert[], { unit, level }: Pick<PriceAlertPut, "unit" | "level">, except?: string) =>
+  alerts.some((alert) => alert.alert_id !== except && alert.unit === unit && plainLevel(alert.level) === plainLevel(level));
 
 const unitOf = (plot: AlertPlot): PriceAlert["unit"] => plot.marketCap ? "market_cap_usd" : plot.dollar ? "price_usd" : "price_quote";
 

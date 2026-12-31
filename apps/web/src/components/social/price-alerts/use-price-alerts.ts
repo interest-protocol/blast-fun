@@ -3,7 +3,7 @@
 import { SOCIAL_ERROR_MESSAGES } from "@blast/core/web/contracts/errors.ts";
 import type { PriceAlert, PriceAlertPut, PriceAlerts } from "@blast/core/web/contracts/price-alerts.ts";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useContext, useEffect, useMemo } from "react";
+import { useContext, useLayoutEffect, useMemo } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
@@ -21,8 +21,30 @@ const ALERTS_POLL_MS = 30_000;
 /** A change without an answer by then is said to have failed, and lets the next one go. */
 const WRITE_MS = 15_000;
 
-/** The account the page is signed in to. Requests of the one before stop here, also one that waits for its turn or its token. */
-let present: string | null = null;
+/** The account the page is signed in to, and what ends its requests once it is not: also one that waits for its turn or its token. */
+let present: Readonly<{ accountId: string | null; left: AbortController }> = { accountId: null, left: new AbortController() };
+function arrive(accountId: string | null) {
+  if (present.accountId === accountId) return;
+  present.left.abort();
+  present = { accountId, left: new AbortController() };
+}
+
+type Visit = Readonly<{ signal: AbortSignal; getAccessToken: SocialApiOptions["getAccessToken"]; mine: () => boolean }>;
+
+/** This account's present visit, for one request: it never goes out, and its answer never counts, once the visit has ended. */
+function visit(accountId: string | null, getAccessToken: SocialApiOptions["getAccessToken"]): Visit {
+  const { left } = present, here = present.accountId === accountId;
+  const mine = () => here && !left.signal.aborted;
+  return {
+    signal: left.signal, mine,
+    getAccessToken: async () => {
+      const token = await getAccessToken();
+      if (!mine()) throw new Error("Another account is signed in.");
+      return token;
+    },
+  };
+}
+
 /** The last change on its way: each waits for the one before, so the newest is also the last that the server hears. */
 let last: Promise<unknown> = Promise.resolve();
 
@@ -48,7 +70,10 @@ function readAlertsOnReturn(query: AnsweredQuery & Readonly<{ state: Readonly<{ 
 function priceAlertsQuery(getAccessToken: SocialApiOptions["getAccessToken"], accountId: string | null) {
   return queryOptions({
     queryKey: queryKeys.me.priceAlerts(accountId ?? ""),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchPriceAlerts({ getAccessToken, signal })),
+    queryFn: async ({ signal }) => {
+      const now = visit(accountId, getAccessToken);
+      return unwrapApiResult(await fetchPriceAlerts({ getAccessToken: now.getAccessToken, signal: AbortSignal.any([signal, now.signal]) }));
+    },
     enabled: accountId !== null,
     staleTime: VIEWER_STALE_MS,
     retry: false,
@@ -65,16 +90,9 @@ function useAlertOwner() {
   const { signedIn, getAccessToken } = useSocialViewer();
   const account = useContext(SocialAccountContext)?.account;
   const accountId = signedIn ? account?.account_id ?? null : null;
-  useEffect(() => { present = accountId; }, [accountId]);
-  return useMemo(() => ({
-    accountId,
-    /** Fails once another account is signed in, so a request of this one is never sent as theirs. */
-    getAccessToken: async () => {
-      const token = await (getAccessToken ?? NO_TOKEN)();
-      if (present !== accountId) throw new Error("Another account is signed in.");
-      return token;
-    },
-  }), [accountId, getAccessToken]);
+  // Before any read of the account starts.
+  useLayoutEffect(() => arrive(accountId), [accountId]);
+  return { accountId, getAccessToken: getAccessToken ?? NO_TOKEN };
 }
 
 /** The signed-in viewer's alerts, or null until a read answered. A server without them answers none, and the chart then offers none. */
@@ -108,11 +126,13 @@ export function usePriceAlertCalls(): PriceAlertCalls | null {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, (held) => held && next(held));
     };
-    /** The account is still the one that asked. */
-    const mine = () => present === accountId;
-    const options = () => ({ getAccessToken, signal: AbortSignal.timeout(WRITE_MS) });
-    const failed = (title: string, code?: string) => {
-      if (!mine()) return false;
+    /** One change, in its turn, for the visit it was asked in. */
+    const change = (work: (now: Visit, options: SocialApiOptions) => Promise<boolean>) => {
+      const now = visit(accountId, getAccessToken);
+      return inTurn(async () => now.mine() && await work(now, { getAccessToken: now.getAccessToken, signal: AbortSignal.any([now.signal, AbortSignal.timeout(WRITE_MS)]) }));
+    };
+    const failed = (now: Visit, title: string, code?: string) => {
+      if (!now.mine()) return false;
       const said = code && code in SOCIAL_ERROR_MESSAGES ? SOCIAL_ERROR_MESSAGES[code as keyof typeof SOCIAL_ERROR_MESSAGES] : null;
       toast(title, { id: "price-alert", sub: said ?? "Try again in a moment.", tone: "error" });
       // The change may stand although its answer never came.
@@ -121,22 +141,23 @@ export function usePriceAlertCalls(): PriceAlertCalls | null {
     };
     return {
       read,
-      save: (alertId, put) => inTurn(async () => {
-        const answer = await putPriceAlert(options(), alertId, put);
-        if (answer.status !== "ok") return failed("Couldn’t set the alert", answer.code);
+      save: (alertId, put) => change(async (now, options) => {
+        const answer = await putPriceAlert(options, alertId, put);
+        if (answer.status !== "ok" || !now.mine()) return failed(now, "Couldn’t set the alert", "code" in answer ? answer.code : undefined);
         await hold((held) => withAlert(held, answer.body));
         return true;
       }),
-      remove: (alertId) => inTurn(async () => {
-        const answer = await deletePriceAlert(options(), alertId);
-        if (answer.status !== "ok") return failed("Couldn’t remove the alert", answer.code);
+      remove: (alertId) => change(async (now, options) => {
+        const answer = await deletePriceAlert(options, alertId);
+        if (answer.status !== "ok" || !now.mine()) return failed(now, "Couldn’t remove the alert", "code" in answer ? answer.code : undefined);
         await hold((held) => withoutAlert(held, alertId));
         return true;
       }),
-      seen: (shown) => inTurn(async () => {
-        const answer = await markPriceAlertsSeen(options(), { alerts: shown.map(({ alert_id, set_no }) => ({ alert_id, set_no })) });
-        if (answer.status === "ok") await hold((held) => withSeen(held, shown));
-        return answer.status === "ok";
+      seen: (shown) => change(async (now, options) => {
+        const answer = await markPriceAlertsSeen(options, { alerts: shown.map(({ alert_id, set_no }) => ({ alert_id, set_no })) });
+        if (answer.status !== "ok" || !now.mine()) return false;
+        await hold((held) => withSeen(held, shown));
+        return true;
       }),
     };
   }, [accountId, client, getAccessToken, toast]);

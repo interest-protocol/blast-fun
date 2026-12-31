@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PriceAlert } from "@blast/core/web/contracts/price-alerts.ts";
 
-import { alertAt, alertAxisText, alertLevelText, alertValue, crosses, typedLevel, unseenAlerts, waits, withAlert, withoutAlert, withSeen, type AlertPlot } from "./price-alert-model.ts";
+import { alertAt, alertAxisText, alertLevelText, alertValue, crosses, isSet, typedLevel, unseenAlerts, waits, withAlert, withoutAlert, withSeen, type AlertPlot } from "./price-alert-model.ts";
 
 const COIN = `0x${"3".repeat(64)}::froggy::FROGGY`;
 const alert = (over: Partial<PriceAlert> = {}): PriceAlert => ({
@@ -45,6 +45,11 @@ test("a typed amount keeps its digits", () => {
   assert.deepEqual(["4,962,317", "$4.9623M", " 12.5k ", "0.0021", ".5", "007", "1."].map(typedLevel), ["4962317", "4962300", "12500", "0.0021", "0.5", "7", "1"]);
   for (const text of ["", "abc", "-5", "1e5", "0", "1.2.3", "$", "9".repeat(19)]) assert.equal(typedLevel(text), null, text);
   assert.equal(alertAt(4962317, 4e6, CAP, COIN, "4962317")!.level, "4962317");
+  assert.deepEqual(["$4.962317M", "5.00", "1.10b", "0.0001234567890123k"].map(typedLevel), ["4962317", "5", "1100000000", "0.1234567890123"]);
+  assert.equal(typedLevel("1234567890.123456789012"), null, "more digits than an amount is shown in");
+  assert.equal(alertLevelText({ unit: "market_cap_usd", level: "12345678901234567.25" }, "SUI"), "$12,345.67890123456725T");
+  assert.ok(isSet([alert({ level: "5.00" })], { unit: "market_cap_usd", level: "5" }));
+  assert.ok(!isSet([alert({ level: "5" })], { unit: "market_cap_usd", level: "5" }, "a"), "an alert is no other one than itself");
 });
 
 test("it is said as it was set", () => {

@@ -82,7 +82,8 @@ export function levelDecimal(value: number): string {
 
 /** The words for a level someone set, never rounded: `$4.9623M`, `$1.2345`, `$0.0050123`, or `0.0021` in the coin it trades in. */
 export function levelFigure(raw: string, dollars: boolean): string {
-  if (dollars && Number(raw) >= 1_000) return LEVEL_DOLLARS.format(Number(raw));
+  // As text: a number would lose the digits after the sixteenth.
+  if (dollars && Number(raw) >= 1_000) return LEVEL_DOLLARS.format(raw as `${number}`);
   const value = exactDecimal(raw);
   if (!value) return "—";
   const figure = subscriptZeros(groupedExact(value, value.scale));
