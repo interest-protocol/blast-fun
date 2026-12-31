@@ -1977,7 +1977,7 @@ button.headerChecks { cursor: pointer; }
     margin-inline-end: calc(-1 * var(--coin-chart-heading-inset, .5rem)); padding-inline-end: var(--coin-chart-heading-inset, .5rem);
     position: relative; /* Holds what is placed off screen for a screen reader, which would widen the page. */
     overflow: auto hidden; overscroll-behavior-inline: contain; scrollbar-width: none;
-    margin-block-end: -.375rem; padding-block-end: .375rem; /* The header's own last gap and 2px of the chart, where Holders still answers. */
+    margin-block-end: -.5rem; padding-block-end: .5rem; /* The header's own last gap and 4px of the chart, where Holders still answers. */
   }
   .page[data-coin-page] .headerPrice .quoteLead > :is(strong, .priceHold) { grid-area: 2 / 1; }
   .page[data-coin-page] .headerPrice .priceChange { grid-area: 2 / 2; }

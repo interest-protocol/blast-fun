@@ -131,7 +131,8 @@ async function mount(t: TestContext, venue: Venue) {
     rateGone: () => tell((listener) => listener.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [], removed: [quote] })),
     frame: (checkpoint: number, bps: number, usd: string, seconds = 150) => tell((listener) => {
       listener.state("live");
-      listener.stats?.({ type: "coin_stats", coin: venue.coinType, pool_key: venue.poolKey, checkpoint, timestamp_ms: Date.now() - seconds * 1_000, cursor: `${checkpoint}:0:0:0`, provenance: {}, price: venue.raw(usd), market: { change_24h_bps: String(bps) } });
+      listener.stats?.({ type: "coin_stats", coin: venue.coinType, pool_key: venue.poolKey, checkpoint, timestamp_ms: Date.now() - seconds * 1_000, cursor: `${checkpoint}:0:0:0`, provenance: {}, price: venue.raw(usd),
+        quote_usd: { price: "100000000", expo: -8, publish_time: Math.floor(Date.now() / 1_000), age_ms: 0 }, market: { change_24h_bps: String(bps) } });
     }),
     aged: (seconds: number) => step(() => { for (const key of [venue.key, opensKey]) state(key, { dataUpdatedAt: Date.now() - seconds * 1_000 }); }),
     hasTile: () => container.querySelector('[data-return-window="24h"]') !== null,
