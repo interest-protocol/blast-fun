@@ -31,7 +31,7 @@ type LiveCurve = Partial<Pick<NonNullable<Bonding["curve"]>, "lifecycle" | "prog
 export type SignalMark = Readonly<{ key: string; coinType: string | null; symbol: string; icon: string | null }>;
 export type SignalFace = Readonly<{ callsign: string; name: string; src: string | null }>;
 
-/** Something of the reader's own that the notifications do not carry: a holder reward, a finished order. */
+/** Something of the reader's own that the notifications do not carry: a holder reward, a finished order, a price alert that was reached. An empty `value` leaves its place empty. */
 export type OwnSignal = Readonly<{ mark: SignalMark; title: string; line: string; value: string; note?: string; tone: Tone; href: string }>;
 
 type Item<Group extends SignalGroup, Rest> = Readonly<{ group: Group; key: string; at: number; isNew: boolean }> & Readonly<Rest>;
@@ -359,7 +359,7 @@ function noteRow(item: Extract<SignalItem, { note: Note }>, { now, hidden }: Sig
 function ownRow({ own, ...item }: Extract<SignalItem, { own: OwnSignal }>, { now, hidden }: SignalFacts): SignalRow {
   return {
     ...NO_FIGURES, key: item.key, at: item.at, isNew: item.isNew, mark: own.mark, name: own.title,
-    sub: line(own.mark.symbol, own.line, pastText(item.at, now)), value: hidden ? HIDDEN_AMOUNT : own.value, tone: own.tone, note: hidden ? "" : own.note ?? "", href: own.href,
+    sub: line(own.mark.symbol, own.line, pastText(item.at, now)), value: hidden && own.value ? HIDDEN_AMOUNT : own.value, tone: own.tone, note: hidden ? "" : own.note ?? "", href: own.href,
   };
 }
 

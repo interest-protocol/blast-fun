@@ -46,7 +46,7 @@ import { ChartRow, type LandedDate } from "./ChartRow.tsx";
 import { PhoneChartRow } from "./PhoneChartRow.tsx";
 import { PhoneChartSettings } from "./PhoneChartSettings.tsx";
 import { parsePriceScale, type PriceScale } from "#web/components/charts/kline/price-scale.ts";
-import { ChartCandlesIcon, ExpandIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { BellIcon, ChartCandlesIcon, ExpandIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
@@ -60,6 +60,9 @@ import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, NameChartHigh, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
+import { waits } from "#web/components/social/price-alerts/price-alert-model.ts";
+import { usePriceAlertCalls, usePriceAlerts } from "#web/components/social/price-alerts/use-price-alerts.ts";
+import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { candleBucketStart, candleIntervalMs, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
@@ -79,7 +82,7 @@ import { useLastTradeWait } from "./last-trade-wait";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartMoment, ChartTrader } from "./chart-focus.ts";
-import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartReset, ChartPriceAxis, ChartGoal, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { AlertsOnChart, CandlesOnly, type ChartAlertChoice, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartReset, ChartPriceAxis, ChartGoal, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, controlsReaching, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import { onPhoneTurn, useTurnedPhone } from "#web/components/charts/turned-phone.ts";

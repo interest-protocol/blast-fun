@@ -5,6 +5,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { agoText } from "@blast/core/web/format.ts";
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { alertLevelText, crossingKey, unseenAlerts } from "./price-alert-model.ts";
 import { usePriceAlertCalls, usePriceAlerts } from "./use-price-alerts.ts";
@@ -23,8 +24,10 @@ export function PriceAlertNews() {
   const tell = useEffectEvent((fresh: readonly PriceAlert[]) => {
     const shown = fresh.length > AT_ONCE ? fresh.slice(-(AT_ONCE - 1)) : fresh;
     for (const alert of shown) {
-      const when = `Your price alert, ${agoText(alert.reached_ms!, Date.now())}`;
-      toast(reachedText(alert), { id: `price-alert ${alert.alert_id}`, sub: alert.trades_lost ? `${when} or earlier` : when, href: coinPagePath(alert.coin.coin_type), link: "View chart", life: 20_000 });
+      const ago = agoText(alert.reached_ms!, Date.now());
+      const when = `Your price alert, ${ago === "now" ? "just now" : ago}`;
+      const { coin } = alert;
+      toast(reachedText(alert), { titleContent: <><Tile decorative size="xs" src={coin.icon_url} symbol={coin.symbol} toneKey={coin.coin_type} /> {reachedText(alert)}</>, id: `price-alert ${alert.alert_id}`, sub: alert.trades_lost ? `${when} or earlier` : when, href: coinPagePath(alert.coin.coin_type), link: "View chart", life: 20_000 });
     }
     const rest = fresh.slice(0, fresh.length - shown.length);
     if (rest.length) toast(`${rest.length} more price alerts were reached`, { id: "price-alerts", sub: rest.map(reachedText).slice(-AT_ONCE).join(", "), life: 20_000 });

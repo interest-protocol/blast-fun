@@ -14,8 +14,8 @@ export type AlertLine = AlertPaint & Readonly<{ level: string; draft: boolean; t
 const REACH = { mouse: 6, touch: 22 };
 /** The round grip in the middle of the line being set. */
 const GRIP = 14;
-/** Where a set line's name ends, px from the plot's right edge, and the room of its cross. */
-const NAME = { right: 12, cross: 24 };
+/** Where a set line's name ends, px from the plot's right edge, clear of the + that follows the pointer there, and the room of its cross. */
+const NAME = { right: 36, cross: 24 };
 
 const band = (y: number, width: number, reach: number): OverlayFigure => ({
   type: "polygon", attrs: { coordinates: [{ x: 0, y: y - reach }, { x: width, y: y - reach }, { x: width, y: y + reach }, { x: 0, y: y + reach }] },
@@ -51,6 +51,21 @@ export function alertFigures(at: Coordinate | undefined, line: AlertLine | undef
   ];
 }
 
+/** From the plot's edge to the middle of the chip that points past it. */
+const EDGE = 12;
+
+/** Set lines beyond the view: the nearest one's amount at that edge, with how many more there are. Null when `value` is not that one. */
+export function beyondText(line: AlertLine, value: number, above: boolean, others: readonly number[]): string | null {
+  if (others.some((other) => above ? other < value : other > value)) return null;
+  const more = others.length ? ` and ${others.length} more` : "";
+  return `Alert at ${line.level}${more} ${above ? "↑" : "↓"}`;
+}
+
+/** In the middle: the key levels' names stand at either end of the plot. */
+const beyondFigures = (line: AlertLine, said: string, y: number, width: number): OverlayFigure[] => [line.card, line.chip].map((ground) => ({
+  type: "text", attrs: { x: width / 2, y, text: said, align: "center", baseline: "middle" }, styles: text(line, line.line, ground), ignoreEvent: true,
+}));
+
 let registered = false;
 /** The overlay of a price alert, once per page. */
 export function registerAlerts() {
@@ -58,7 +73,19 @@ export function registerAlerts() {
   registered = true;
   registerOverlay<AlertLine>({
     name: BLAST_ALERT, totalStep: 2, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false,
-    createPointFigures: ({ overlay, coordinates: [at], bounding }) => alertFigures(at, overlay.extendData, bounding.width),
+    createPointFigures: ({ chart, overlay, coordinates: [at], bounding, yAxis }) => {
+      const line = overlay.extendData, value = overlay.points[0]?.value;
+      if (!at || !line || line.draft || value === undefined || !yAxis || (at.y >= 0 && at.y <= bounding.height)) return alertFigures(at, line, bounding.width);
+      const above = at.y < 0;
+      const others = chart.getOverlays({ name: BLAST_ALERT }).flatMap((other) => {
+        const its = other.points[0]?.value;
+        if (other.id === overlay.id || its === undefined || (other.extendData as AlertLine | undefined)?.draft) return [];
+        const y = yAxis.convertToPixel(its);
+        return (above ? y < 0 : y > bounding.height) ? [its] : [];
+      });
+      const said = beyondText(line, value, above, others);
+      return said === null ? [] : beyondFigures(line, said, above ? EDGE : bounding.height - EDGE, bounding.width);
+    },
     createYAxisFigures: ({ overlay, coordinates: [at], bounding, yAxis }) => {
       const line = overlay.extendData;
       if (!at || !line || at.y < 0 || at.y > bounding.height) return [];

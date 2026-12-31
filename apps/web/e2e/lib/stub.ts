@@ -30,6 +30,8 @@ export const stub = {
   emitPoolTrade: (input: { symbol: string; side: "buy" | "sell"; volume_usd: string; trader: string; move?: number; counted?: boolean }) => call<{ ok: true }>("pool-trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
+  /** The viewer's newest waiting price alert on a coin was reached just now. */
+  reachPriceAlert: (symbol: string) => call<{ reached: boolean }>("price-alert", { symbol }),
   rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number; dexVolumeUsd?: string }>>,
     volumes?: Readonly<Record<string, NonNullable<CoinStatsFrame["volume_5m"]>>>) =>
     call<{ ok: true }>("rank", { symbols, splits, volumes }),

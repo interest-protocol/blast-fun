@@ -13,7 +13,8 @@
  */
 .plot { position: relative; inline-size: 100%; block-size: 100%; overflow: hidden; touch-action: pan-y; }
 /* Over a phone's open trade sheet the plot takes the room above it, and leaves the rest of its own empty (chart-above.ts). */
-:global([data-chart-above]) .plot { block-size: var(--chart-above); margin-block-end: var(--chart-above-left); }
+/* Under a short sheet it is taller than its own room, and lies over the rows that follow it. */
+:global([data-chart-above]) .plot { position: relative; z-index: 1; block-size: var(--chart-above); margin-block-end: var(--chart-above-left); background: var(--bg); }
 .loading, .sized {
   /* The plot, as the chart sizes it in px: price 290 + volume 100 + 1 + axis 25 = 416, which 26rem matches at the default text size (phone: price 403, its volume on the floor, + axis 25 = 428). */
   --kline-plot-height: 26rem;

@@ -26,6 +26,7 @@ import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
 import { pageRoutes } from "./page-reads.ts";
+import { priceAlertRoutes, reachPriceAlert, resetPriceAlerts } from "./price-alerts.ts";
 import { readRoutes, resetReads, setPortfolioDust, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTheses, thesisRoutes } from "./theses.ts";
@@ -240,7 +241,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...accountRoutes, ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes(), ...pageRoutes];
+const routes: Route[] = [...socialRoutes(), ...accountRoutes, ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes(), ...priceAlertRoutes, ...pageRoutes];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;
@@ -308,6 +309,7 @@ async function control(request: Request, path: string): Promise<Response> {
       resetLaunch();
       resetTrades();
       resetTheses();
+      resetPriceAlerts();
       resetFullnode();
       setPortfolioEmpty(false);
       setBusyChart(null);
@@ -327,6 +329,7 @@ async function control(request: Request, path: string): Promise<Response> {
       return json({ ok: true });
     }
     case "tick": return json(live.tick(body as never));
+    case "price-alert": return json({ reached: reachPriceAlert(String(body.symbol)) });
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
     case "graduate": {

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import type { PriceAlert } from "@blast/core/web/contracts/price-alerts.ts";
 import { bxSigned } from "@blast/core/web/format.ts";
 import { CLAIMS_PATH } from "#web/components/blast-ui/nav.ts";
 import { pastDcaOrders, pastLimitOrders } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
@@ -14,6 +15,8 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { typeSymbol } from "../coins/coin-display.ts";
+import { alertLevelText, waits } from "../price-alerts/price-alert-model.ts";
+import { usePriceAlerts } from "../price-alerts/use-price-alerts.ts";
 import { walletIdentityScope } from "../queries.ts";
 import type { RewardPayoutView } from "../rewards/rewards-model.ts";
 import { useRewards } from "../rewards/use-rewards.ts";
@@ -65,6 +68,18 @@ function orderItem(order: Order, unitOf: (type: string) => Unit | undefined): Yo
   };
 }
 
+/** A price alert that was reached, for as long as the server lists it. */
+function alertItem({ alert_id, set_no, coin, unit, level, direction, reached_ms }: PriceAlert): You {
+  return {
+    group: "you", key: `alert:${alert_id}:${set_no}`, at: reached_ms!, isNew: false,
+    own: {
+      mark: { key: coin.coin_type, coinType: coin.coin_type, symbol: coin.symbol, icon: coin.icon_url }, title: "Price alert",
+      line: `${unit === "market_cap_usd" ? "Market cap" : "Price"} ${direction === "above" ? "rose" : "fell"} to ${alertLevelText({ unit, level }, coin.quote_symbol)}`,
+      value: "", tone: null, href: coinPagePath(coin.coin_type),
+    },
+  };
+}
+
 function useDoneOrders(address: string | null) {
   const client = useAppQueryClient();
   // The Orders page's own reads and freshness: one answer serves both.
@@ -97,7 +112,7 @@ const known = (type: string): Unit | undefined => createQuoteOf(type) ?? coreCoi
 type OwnWallet = Readonly<{ wallet: string | null; walletPending: boolean; walletFailed: boolean; walletRetrying: boolean }>;
 export const NO_WALLET: OwnWallet = { wallet: null, walletPending: false, walletFailed: false, walletRetrying: false };
 
-/** What happened to the reader's own money, beside what the notifications carry: holder rewards and finished orders. `failed` has the part that answered. */
+/** What happened to the reader's own money, beside what the notifications carry: holder rewards, finished orders and price alerts that were reached. `failed` has the part that answered. */
 export function useOwnSignals({ wallet: address, walletPending, walletFailed, walletRetrying }: OwnWallet) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
@@ -107,6 +122,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   const assets = useQueries({ queries: types.map(assetQuery) }, client);
   const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
   const payouts = rewards.view?.latest ?? [];
+  const reached = usePriceAlerts()?.alerts.filter(alert => !waits(alert)) ?? [];
   const { rateOf } = useRates(payouts.map(({ quoteType }) => quoteType));
   const pending = walletPending || (walletFailed && walletRetrying) || rewards.status === "loading" || past.pending;
   const { late, again } = useLate(pending, address);
@@ -115,7 +131,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   return {
     state,
     // Not in parts while they load: one would push the other away from where it stands.
-    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
+    items: state === "loading" ? [] : [...reached.map(alertItem), ...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
     /** Reads again what has no answer yet. A read that hangs is dropped: asking it once more would only wait for it. */
     retry: () => {
       again();

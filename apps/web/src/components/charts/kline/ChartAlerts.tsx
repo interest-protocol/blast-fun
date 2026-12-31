@@ -126,6 +126,7 @@ function useAlertLines({ chart, pointer, plot, now, anchor, theme, touch, paint,
   });
   const { dollar, quote, coins, marketCap } = plot;
   useEffect(() => {
+    // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent -- It draws on the chart's canvas. No parent keeps any of it.
     drawAll();
     return draft.subscribe(() => drawAll());
   }, [draft, said, anchor, theme, touch, dollar, quote, coins, marketCap, putBack]);
@@ -183,6 +184,8 @@ function AlertHere({ chart, plot, now, choice }: LayerProps) {
     if (!element || !stage) return;
     const hide = () => { element.hidden = true; };
     const move = (event: PointerEvent) => {
+      // A press on the button itself keeps it there for the click.
+      if (event.buttons && event.target instanceof Node && element.contains(event.target)) return;
       const current = chart.current, pane = current?.getDom(PANE, "main")?.getBoundingClientRect();
       const y = pane && event.clientY - pane.top;
       if (!current || !pane || y === undefined || event.pointerType === "touch" || event.buttons || y < 0 || y > pane.height) return hide();
@@ -258,23 +261,22 @@ function AlertPanel({ choice, plot, now, reach, draft, className, onMount }: Lay
   }, []);
   const put = placed && alertAt(placed.value, now, plot, choice.coin);
   const change = placed ? (placed.value / now - 1) * 100 : 0;
-  const save = async () => {
+  const save = () => {
     if (!put) return;
     setSaving(true);
-    const set = await choice.save(id, put);
-    setSaving(false);
-    if (set) choice.setOpen(false);
+    void choice.save(id, put).then((set) => { if (set) choice.setOpen(false); }).finally(() => setSaving(false));
   };
+  // react-doctor-disable-next-line react-doctor/prefer-html-dialog -- It is not modal: the line on the chart beside it is dragged while it is open.
   return <section ref={(element) => { panel.current = element; onMount?.(element); }} role="dialog" aria-label="Price alert" tabIndex={-1} className={clsx(styles.panel, className)} data-alert-panel="">
     <header className={styles.head}>
-      <h2 className={styles.title} role="status">Alert me at {put ? alertLevelText(put, plot.quote) : "…"}</h2>
+      <h2 className={styles.title} aria-live="polite">Alert me at {put ? alertLevelText(put, plot.quote) : "…"}</h2>
       <span className={styles.change} data-dir={deltaDir(change)}>{formatPercentChange(change)}</span>
       <IconButton tone="muted" title="Close" aria-label="Close" onClick={() => choice.setOpen(false)}><CloseIcon /></IconButton>
     </header>
     <div className={styles.steps} role="group" aria-label="From the price now">
       {ALERT_STEPS.map((step) => <KitButton key={step} aria-pressed={placed?.step === step} variant={placed?.step === step ? "ink" : "default"} onClick={() => place(step)}>{step < 0 ? "−" : "+"}{Math.abs(step)}%</KitButton>)}
     </div>
-    <KitButton variant="primary" size="lg" block disabled={!put || saving} onClick={() => void save()}>{saving ? "Setting" : "Set alert"}</KitButton>
+    <KitButton variant="primary" size="lg" block disabled={!put || saving} onClick={save}>{saving ? "Setting" : "Set alert"}</KitButton>
     <p className={styles.note}>Drag the line or tap an amount. Shows on Blast.</p>
     {choice.alerts.length > 0 && <ul className={styles.list} aria-label="Your alerts on this coin">
       {choice.alerts.map((alert) => {
