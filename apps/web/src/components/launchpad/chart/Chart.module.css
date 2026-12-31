@@ -454,6 +454,8 @@
   :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .alertSlot[data-plot-status]:not(:empty) { position: absolute; inset-block-end: 2rem; inset-inline: .5rem; z-index: 3; pointer-events: none; }
   :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .rowNote { inset-block-end: 1.5rem; padding-inline: .25rem; }
   :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .rowNote > .note { line-height: 1.25rem; }
+  /* As on a wide chart: the names of its levels have the left edge. */
+  :global([data-coin-page]:not([data-sale-page])) .plotStage:not(dialog *) .rowNote[data-live-hint] { padding-inline-end: 4.5rem; text-align: end; }
 }
 /* On desktop the chart is the toolbar surface. Keep the kit's sliding selection and hit areas. */
 .compactTools[data-range-tools]:not([data-phone-tools]) :is([role="radiogroup"], :global(.k-thumb)) {

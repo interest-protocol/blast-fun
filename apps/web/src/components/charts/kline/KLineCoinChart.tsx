@@ -23,7 +23,7 @@ import { useCandleTap, useMomentMark } from "./use-chart-focus.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, heikinAshi, INSPECTED_BARS, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, chartZone, dailyCandles, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, heikinAshi, INSPECTED_BARS, barChanges, chartBarFit, initialBarEnd, recentBarCount, barTone, chartZone, dailyCandles, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, liveBars, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, HIGH_MARK_PX, LIVE_AXIS_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar, type FoldedTrade,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, tradedSpan, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -281,6 +281,8 @@ function useGoal(chart: RefObject<Chart | null>, bars: readonly Bar[], interval:
 const PHONE_FIGURES = 36;
 /** On the narrowest phones the prices take a row more (`KLineCoinChart.module.css`, 22rem). */
 const NARROW_FIGURES = 52;
+/** From this height of its prices, px, a phone's plot has room for the highest candle's mark under the figures: full screen. */
+const TALL_PLOT = 320;
 
 /** The room a coin page's figures take over a phone's plot, in px. Elsewhere they have a row of their own. */
 function usePhoneFigures(phone: boolean): number {
@@ -311,6 +313,8 @@ function chartSpacing({ phone, figures, touch, volumePane, priceHeight, showPrin
   // A phone's floor volume bars keep their own room under the lowest price, and its buys stand in it.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   // OHLC has its own row outside the canvas, except on a phone's coin page. Else only the last trade and graduation sit over the plot.
+  // The highest candle's mark stands under them where the plot can spare its row.
+  const written = figures && figures + (priceHeight >= TALL_PLOT ? HIGH_MARK_PX : 0);
   const face = phone ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
   const room = bubbleHeadroom(face, touch ? 44 : face);
   const foot = phone ? Math.max(10, bubbleFootroom(face, touch ? 44 : face) - floor) : room;
@@ -319,7 +323,7 @@ function chartSpacing({ phone, figures, touch, volumePane, priceHeight, showPrin
   const spare = Math.max(0, priceHeight * (1 - PRICE_SHARE) - EDGE - floor);
   const given = Math.min(1, spare / (Math.max(0, print - EDGE) + room + foot));
   const bubbleInset = Math.floor(print * given);
-  return { floor, under: floor + Math.floor(foot * given), top: Math.max(EDGE, bubbleInset, figures - Math.floor(room * given)), bubbleInset, traderRoom: Math.floor(room * given) };
+  return { floor, under: floor + Math.floor(foot * given), top: Math.max(EDGE, bubbleInset, written - Math.floor(room * given)), bubbleInset, traderRoom: Math.floor(room * given) };
 }
 
 /** Where the last trade's chip points: the newest traded bar in view. A flat gap candle has no execution. */
@@ -495,7 +499,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!opening.current && axisWidth && width) opening.current = { width, scale: Math.max(48, axisWidth) };
     const foot = height && (layout.pane ? height + 1 + (current.getSize(VOLUME_PANE, "main")?.height ?? layout.pane) : height);
     if (foot && foot !== legendFoot) setLegendFoot(foot);
-    const next = priceMarks(visible, tag.current, y, height ?? 0);
+    const next = priceMarks(visible, tag.current, y, height ?? 0, false, figures);
     const outsideHigh = focused.current ? hiddenPeak(current.getDataList(), visible, y, height ?? 0) : null;
     setMarks(shown => shown.high === next.high && shown.low === next.low && shown.outsideHigh === outsideHigh ? shown : { ...next, outsideHigh });
   });

@@ -271,6 +271,14 @@ test("the current-price tag covers no axis label and no high or low mark", () =>
   assert.deepEqual(priceMarks(bars, 200, y, 100), { high: false, low: true }, "a close far above is drawn at the top edge, over the high mark");
 });
 
+test("the high mark never runs through the prices written over a phone's plot", () => {
+  const bars = [bar(T0, 100, 110, 95, 104), bar(T0 + MINUTE, 104, 106, 95.5, 100)];
+  const y = (top: number) => (value: number) => top + (110 - value) * 10;
+  assert.deepEqual(priceMarks(bars, null, y(36), 260, false, 36), { high: false, low: true });
+  assert.deepEqual(priceMarks(bars, null, y(48), 530, false, 36), { high: true, low: true }, "a tall plot leaves it a row");
+  assert.deepEqual(priceMarks(bars, null, y(8), 260), { high: true, low: true }, "nothing is written over a wide plot");
+});
+
 test("a held bar is faint only when nothing traded in it", () => {
   assert.equal(barTone({ open: 1, close: 1, volume: 0 }), "held", "a carried bucket");
   assert.equal(barTone({ open: 1, close: 1, volume: 5 }, .99), "up");

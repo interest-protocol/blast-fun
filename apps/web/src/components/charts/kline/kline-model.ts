@@ -326,10 +326,14 @@ export function initialBarEnd(bars: readonly Readonly<{ volume?: number }>[], ca
 /** The current-price tag's height on the price axis, px, with a little room either side. */
 export const PRICE_TAG_PX = 18;
 
+/** What the library's mark takes over the highest candle, px. */
+export const HIGH_MARK_PX = 12;
+
 /**
  * Which high and low marks to draw over the `visible` bars, as the price axis places them (`y`, px). One flat price
  * needs neither (each would print the same figure); a mark within a price tag's height of the tag on the latest
- * close would sit under it.
+ * close would sit under it, and a high mark without `HIGH_MARK_PX` under the `figures` px of prices written over the plot
+ * would run through them.
  */
 /**
  * Where the current-price tag is drawn on a price axis `height` px tall, from its unclamped `coord`: KLineCharts keeps
@@ -339,7 +343,7 @@ export function drawnTag(coord: number, height: number): number {
   return Math.round(Math.max(height * 0.05, Math.min(coord, height * 0.98)));
 }
 
-export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number, summaryWithMarkers = false): Readonly<{ high: boolean; low: boolean }> {
+export function priceMarks(visible: readonly Bar[], close: number | null, y: (value: number) => number | null, height: number, summaryWithMarkers = false, figures = 0): Readonly<{ high: boolean; low: boolean }> {
   // Trader stacks can cover a neighbouring candle's annotation too. Keep
   // both values in the summary and leave the plot to the markers in that case.
   if (summaryWithMarkers || !visible.length) return { high: false, low: false };
@@ -357,7 +361,8 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
   };
   // The library marks the bars' own extremes, so one that only a joined open reached goes unmarked.
   const spans = visible.filter(({ volume }) => volume > 0).map(tradedSpan);
-  return { high: !near(high) && spans.some((span) => span.high >= high), low: !near(low) && spans.some((span) => span.low <= low) };
+  const written = figures > 0 && (y(high) ?? 0) < figures + HIGH_MARK_PX;
+  return { high: !written && !near(high) && spans.some((span) => span.high >= high), low: !near(low) && spans.some((span) => span.low <= low) };
 }
 
 type AxisTick = Readonly<{ coord: number; value: number | string }>;
