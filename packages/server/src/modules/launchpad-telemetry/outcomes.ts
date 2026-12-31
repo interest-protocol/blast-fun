@@ -228,6 +228,8 @@ export function createCompletedEventVerifier<
       throw error;
     }
     const transaction = result.Transaction ?? result.FailedTransaction;
+    // An answer about another transaction says nothing about this one, not even that it failed.
+    if (transaction && transaction.digest !== report.txDigest) return { status: "unavailable", reason: "node-unavailable" };
     if (!transaction?.status.success) return { status: "refused", reason: "failed" };
     if (transaction.checkpoint === null || transaction.timestampMs === null) {
       return { status: "refused", reason: "not-checkpointed" };
@@ -273,6 +275,8 @@ export function createCompletedEventVerifier<
       void reading.then(() => { inFlight -= 1; }, () => { inFlight -= 1; });
       return await Promise.race([(input.trackWork ?? ((promise) => promise))(reading), deadline]);
     } catch {
+      // Nobody waits for the read any more; until it ends it holds its slot.
+      controller.abort();
       return { status: "unavailable", reason: "node-unavailable" };
     } finally {
       clearTimeout(timer);

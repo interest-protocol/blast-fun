@@ -125,6 +125,29 @@ test("the verifier never waits on the node: unconfigured, wrong chain, down and 
   assert.ok(performance.now() - started < 1_000);
 });
 
+// Astra, 2026-12-31: a node answered with another buyer's transaction, and that wallet was recorded under this digest.
+test("a node's answer about another transaction says nothing about this one, whether it went through or failed", async () => {
+  const node = createPresaleOutcomeFixtureNode();
+  const verify = createPresaleOutcomeVerifier(async () => node.source);
+  for (const other of [digests.secondCommit, digests.failed]) {
+    node.transactions.set(digests.commit, node.transactions.get(other)!);
+    assert.deepEqual(await verify({ presaleId, txDigest: digests.commit }), { status: "unavailable", reason: "node-unavailable" });
+  }
+});
+
+test("a read nobody waits for any more is stopped, so a node that never answers gives its place back", async () => {
+  const node = createPresaleOutcomeFixtureNode({ reads: "hang" });
+  // As outside a request.
+  const trackWork = () => { throw new Error("no request"); };
+  const verify = createPresaleOutcomeVerifier(async () => node.source, { trackWork, maxConcurrent: 1 });
+  const report = { presaleId, txDigest: digests.commit };
+  for (let turn = 0; turn < 3; turn += 1) {
+    assert.deepEqual(await verify(report), { status: "unavailable", reason: "node-unavailable" });
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(node.chainReads(), 3, "each one was asked");
+});
+
 // --- Routes -----------------------------------------------------------------
 
 const ORIGIN = "https://blast.fun";

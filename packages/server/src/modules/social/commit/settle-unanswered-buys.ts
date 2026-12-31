@@ -37,15 +37,15 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
 /**
  * One pass, every minute on each API server: asks Sui about each presale buy that was sent and never got its answer
  * (the tab closed, the node was slow) and writes what it says. So the buy counts for its account without the buyer
- * coming back, and one that never reached Sui stops holding back the next. Every write is guarded by the row's state
- * and the outcome is recorded once per event, so two servers settling one buy change it once. No request started it, so
- * what it asks the node and Privy is its own work.
+ * coming back, also when it lands late; the buyer does not wait for that (`PAYMENT_SETTLES_WITHIN_MS`). Every write is
+ * guarded by the row's state and the outcome is recorded once per event, so two servers settling one buy change it once.
  */
 export async function settleUnansweredBuys(
   { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
     pool?: Pool; clock?: () => Date; ask?: typeof chainPayment; record?: PresaleOutcomeRecorder["recordSponsoredCommit"];
   }> = {},
 ): Promise<void> {
+  // No request started it, so what it asks the node and Privy is its own work.
   await runAsOwnWork(async () => {
     const store = new PostgresSponsorExecutions(pool);
     for (const buy of await readUnanswered(pool, clock())) {
