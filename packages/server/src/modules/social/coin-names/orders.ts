@@ -278,31 +278,58 @@ export async function releaseCoinNameHold(orders: CoinNameOrders, id: string, no
   );
 }
 
+type RefundedCoinName = Readonly<{ order_id: string; name: string; coin_key: string }>;
+
 /**
- * An operator recording that a paid order which lost its name was refunded.
- * Only an `expired` order whose payment the gas pool recorded as successful
- * qualifies; it stays `expired`, closed, so it never becomes a name later and
- * drops off the owed list. Null when the order is not owed, which includes one
+ * An operator closing a paid order which lost its name: `due` before the money is
+ * sent back by hand, so it cannot become a name meanwhile, or not `due` when it was
+ * sent already. Only an `expired` order whose payment the gas pool recorded as
+ * successful qualifies; it stays `expired`, closed. One that is due stays on the owed
+ * list until `recordCoinNameRefund`. `updated_at` is left alone: it is what a buyer's
+ * abandoned holds are counted by. Null when the order is not owed, which includes one
  * whose name is free again: the sweep gives it that name instead.
  */
-export async function markCoinNameRefunded(
+export async function closeCoinNameForRefund(
   orders: CoinNameOrders,
-  request: Readonly<{ id: string; note: string; now: Date }>,
-): Promise<Readonly<{ order_id: string; name: string; coin_key: string }> | null> {
+  request: Readonly<{ id: string; note: string; due: boolean; now: Date }>,
+): Promise<RefundedCoinName | null> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   await sweepCoinNames(orders, request.now);
-  const { rows } = await orders.write<{ id: string; name: string; coin_key: string }>(
+  const { rows } = await orders.write<RefundedCoinName>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name o
-        SET refunded_at = $3::timestamptz, refund_note = $2, updated_at = $3::timestamptz
+        SET refunded_at = $3::timestamptz, refund_note = $2, refund_due = $4
        FROM presale_sponsor_reservations r
       WHERE o.id = $1::uuid AND o.state = 'expired' AND NOT o.released AND o.refunded_at IS NULL
         AND r.id = o.id AND r.intent = 'coin_name' AND r.state = 'executed' AND r.effects_status = 'success'
-      RETURNING o.id, o.name, o.coin_key`,
-    [request.id, request.note, request.now],
+      RETURNING o.id AS order_id, o.name, o.coin_key`,
+    [request.id, request.note, request.now, request.due],
   );
-  const row = rows[0];
-  return row ? { order_id: row.id, name: row.name, coin_key: row.coin_key } : null;
+  return rows[0] ?? null;
+}
+
+/**
+ * The money of a closed order was sent, in this transaction. Saying so again with the
+ * same digest changes nothing and answers the same, so a lost answer can be asked for
+ * again. One transaction pays back one order. Null when no money was due, or this is
+ * the order's own payment or another order's refund.
+ */
+export async function recordCoinNameRefund(
+  orders: CoinNameOrders,
+  request: Readonly<{ id: string; digest: string }>,
+): Promise<RefundedCoinName | null> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  const { rows } = await orders.write<RefundedCoinName>(
+    "mission_control_coin_name",
+    `UPDATE mission_control_coin_name o
+        SET refund_due = false, refund_digest = $2
+      WHERE o.id = $1::uuid AND (o.refund_due OR o.refund_digest = $2)
+        AND NOT EXISTS (SELECT 1 FROM mission_control_coin_name other WHERE other.refund_digest = $2 AND other.id <> o.id)
+        AND NOT EXISTS (SELECT 1 FROM presale_sponsor_reservations r WHERE r.id = o.id AND r.digest = $2)
+      RETURNING o.id AS order_id, o.name, o.coin_key`,
+    [request.id, request.digest],
+  );
+  return rows[0] ?? null;
 }
 
 export type CoinNameSettle =
