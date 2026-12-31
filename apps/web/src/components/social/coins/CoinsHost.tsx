@@ -28,7 +28,7 @@ import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
-import { coinAmt, coinDraftKey, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { coinDraftKey, exactCoinAmt, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { useSignInDraft } from "../sign-in-draft";
 import { accountSwitchSignal } from "../account-selection";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "./signers";
@@ -37,7 +37,7 @@ import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
 import { endWithdrawal, isSameSend, knownEnd, recordDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type SentWithdrawal, type WithdrawAttempt } from "./withdraw-attempt";
-import { withdrawToastId } from "./withdraw-toast";
+import { failedWithdrawal, withdrawalStarts, withdrawToastId } from "./withdraw-toast";
 import { runWithdraw, type WithdrawResult } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -163,18 +163,17 @@ function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, view
 /** Whether this press only asks after an equal withdrawal of an earlier one, of which the trader sees nothing on the form. */
 const isEarlier = (current: WithdrawAttempt, check: SentWithdrawal | undefined) => !check && current.digest !== null;
 
-/** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
-function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, earlier: boolean) {
-  const amount = coinAmt(ask.coin, ask.amount);
-  const id = result.digest ? withdrawToastId(result.digest) : undefined;
+/** One toast per withdrawal, by its digest: sent, then confirmed or failed. `asked`: the digest this press or check asked after. */
+function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: WithdrawResult, { asked, earlier, overtaken }: Readonly<{ asked: string | null; earlier: boolean; overtaken: number | null }>) {
+  const amount = exactCoinAmt(ask.coin, ask.atoms);
   if (result.status === "failed") {
-    toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
+    toast(...failedWithdrawal(result, amount, result.neverSent ? asked : null, overtaken));
     return;
   }
   const pending = result.status === "pending";
-  toast(pending ? `Sending ${amount}` : earlier ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
-    id,
-    sub: pending ? diagnosticMessage("Not confirmed yet. Retry checks it and never sends it again.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
+  toast(pending ? `Sending ${amount}` : earlier || overtaken !== null ? `Your earlier ${amount} was sent` : `Sent ${amount}`, {
+    id: withdrawToastId(result.digest),
+    sub: pending ? diagnosticMessage("Not confirmed yet. Open it to see if it landed.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
     transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
   });
 }
@@ -315,7 +314,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const closeSent = (signal: AbortSignal | undefined) => {
     if (!signal?.aborted && latestSession.current === session) setOpen(false);
   };
-  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, check?: SentWithdrawal) => {
+  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, press: AbortSignal, check?: SentWithdrawal) => {
     // A check that cannot run leaves the withdrawal as it is: sent, and not confirmed yet.
     const stopped = check ?? false;
     if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return stopped;
@@ -332,6 +331,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (check && check.key !== key) return check;
     const current = check ? { ...check } : withdrawAttempt(key, attempt.current);
     const earlier = isEarlier(current, check);
+    const overtaken = withdrawalStarts(check !== undefined);
     const rememberDigest = (digest: string | null, reservation?: SendReservation) => recordDigest(attempt, current, digest, reservation);
     const releaseAttempt = (ended: WithdrawResult) => {
       endWithdrawal(current, ended);
@@ -345,6 +345,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return runWithdraw(
         {
           api: { ...api, signal: accountSwitchSignal },
+          press,
           client: client.current,
           signer,
           knownDigest: current.digest,
@@ -365,7 +366,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const known = knownEnd(current, answer);
     const result = known ?? answer;
     // Whoever signed in since hears nothing of it. Its receipt stays for the one who sent it.
-    const tell = () => { if (known === null && sameViewer()) withdrawToast(toast, ask, result, earlier); };
+    const tell = () => { if (known === null && sameViewer()) withdrawToast(toast, ask, result, { asked: current.digest, earlier, overtaken: overtaken() }); };
     if (result.status === "pending") {
       rememberDigest(result.digest);
       tell();
