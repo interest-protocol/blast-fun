@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import { z } from "@blast/core/lib/zod.ts";
+
+import { callSocialApi } from "./social-api.ts";
+import { whileBusy } from "./while-busy.ts";
+
+const BUSY = { status: "refused", code: "busy", httpStatus: 503, retryAfterSeconds: 1 } as const;
+const DONE = { status: "ok", httpStatus: 200 } as const;
+
+/** Runs `work` with every wait over at once, and says how long each would have been. */
+async function skippingWaits<Result>(t: TestContext, work: () => Promise<Result>): Promise<{ result: Result; waits: number[] }> {
+  const waits: number[] = [];
+  t.mock.method(globalThis, "setTimeout", (end: () => void, ms: number) => {
+    waits.push(ms);
+    queueMicrotask(end);
+    return 0;
+  });
+  return { result: await work(), waits };
+}
+
+const answers = <Answer>(...list: Answer[]) => {
+  const call = async () => list[Math.min(call.count++, list.length - 1)]!;
+  call.count = 0;
+  return call;
+};
+
+test("a call that found no place is made again and gets its answer", async (t) => {
+  const call = answers<typeof BUSY | typeof DONE>(BUSY, BUSY, DONE);
+  const told: number[] = [];
+  const { result, waits } = await skippingWaits(t, () => whileBusy(call, { onBusy: (ms) => told.push(ms) }));
+  assert.deepEqual(result, DONE);
+  assert.equal(call.count, 3);
+  assert.deepEqual(told, waits);
+  assert.ok(waits[0]! >= 1_000 && waits[0]! <= 2_000, `first wait ${waits[0]}`);
+  assert.ok(waits[1]! >= 2_000 && waits[1]! <= 3_000, `second wait ${waits[1]}`);
+});
+
+test("it gives up after its waits, and waits as long as the server asked", async (t) => {
+  const call = answers({ ...BUSY, retryAfterSeconds: 5 });
+  const { result, waits } = await skippingWaits(t, () => whileBusy(call, { busyWaitsMs: [10, 10, 10] }));
+  assert.equal(result.code, "busy");
+  assert.equal(call.count, 4);
+  assert.ok(waits.every((ms) => ms >= 5_000 && ms <= 6_000), String(waits));
+});
+
+test("an answer from a route is never asked for again: it may have done something", async () => {
+  for (const answer of [
+    { status: "refused", code: "service_unavailable", httpStatus: 503 },
+    { status: "refused", code: "quote_busy", httpStatus: 503 },
+    { status: "refused", code: "rate_limited", httpStatus: 429 },
+    { status: "error", code: "network_unavailable" },
+    { status: "error", code: "invalid_response", httpStatus: 503 },
+  ]) {
+    const call = answers(answer);
+    assert.equal(await whileBusy(call), answer);
+    assert.equal(call.count, 1);
+  }
+});
+
+test("giving up ends the wait, and nothing is sent after it", async () => {
+  const controller = new AbortController();
+  const call = answers(BUSY);
+  const asked = whileBusy(call, { signal: controller.signal, busyWaitsMs: [60_000] });
+  setTimeout(() => controller.abort(), 5);
+  assert.equal(await asked, BUSY);
+  assert.equal(call.count, 1);
+});
+
+test("an action is never repeated by another account", async (t) => {
+  const page = { cookie: "blast_session_version=one" };
+  t.after(() => { Reflect.deleteProperty(globalThis, "document"); });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+  const call = answers(BUSY);
+  const { result } = await skippingWaits(t, () => whileBusy(call, {
+    onBusy: () => Object.defineProperty(globalThis, "document", { configurable: true, value: { cookie: "blast_session_version=two" } }),
+  }));
+  assert.equal(result, BUSY);
+  assert.equal(call.count, 1);
+});
+
+test("an action is sent again with the same body, and a read is left to its own retry", async (t) => {
+  const sent: string[] = [];
+  const api = {
+    getAccessToken: async () => "token",
+    fetch: (async (_path: string, init: RequestInit) => {
+      sent.push(`${init.method} ${String(init.body)}`);
+      return sent.length === 1 ? Response.json({ error: { code: "busy" } }, { status: 503, headers: { "retry-after": "1" } }) : Response.json({ id: 1 });
+    }) as typeof fetch,
+  };
+  const { result } = await skippingWaits(t, () => callSocialApi(api, "/api/x", { method: "POST", body: { key: "k" } }, z.object({ id: z.number() })));
+  assert.deepEqual(result, { status: "ok", body: { id: 1 }, httpStatus: 200 });
+  assert.deepEqual(sent, ['POST {"key":"k"}', 'POST {"key":"k"}']);
+
+  sent.length = 0;
+  const read = await callSocialApi(api, "/api/x", { method: "GET" }, z.object({ id: z.number() }));
+  assert.equal(read.status === "refused" && read.code, "busy");
+  assert.equal(sent.length, 1);
+});

@@ -2,6 +2,7 @@ import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { responseDiagnostic } from "#web/lib/errors.ts";
 
 import { socialRequestAuth, type AccessTokenSource, type SocialRequestAuth } from "./social-fetch.ts";
+import { whileBusy, type BusyOptions } from "./while-busy.ts";
 
 export type TokenSource = AccessTokenSource;
 
@@ -10,7 +11,7 @@ export type ApiResult<Body> =
   | Readonly<{ status: "refused"; code: string; retryAfterSeconds: number | null; reasons?: readonly string[]; httpStatus?: number; requestId?: string }>
   | Readonly<{ status: "error"; code?: string; httpStatus?: number; requestId?: string }>;
 
-export type SocialApiOptions = Readonly<{ getAccessToken: TokenSource; signal?: AbortSignal; fetch?: typeof globalThis.fetch }>;
+export type SocialApiOptions = Readonly<{ getAccessToken: TokenSource; fetch?: typeof globalThis.fetch }> & BusyOptions;
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -144,7 +145,18 @@ function transportFailureCode(signal?: AbortSignal): string {
   return signal?.aborted ? "request_cancelled" : "network_unavailable";
 }
 
-export async function callSocialApi<Body>(
+/** An action is sent again while Blast is busy. A read is not: whoever reads has its own retry (`shouldRetry`). */
+export function callSocialApi<Body>(
+  options: SocialApiOptions,
+  path: string,
+  init: SocialApiInit,
+  contract: SocialResponseBody<Body>,
+): Promise<ApiResult<Body>> {
+  const send = () => sendSocialApi(options, path, init, contract);
+  return init.method === "GET" ? send() : whileBusy(send, options);
+}
+
+async function sendSocialApi<Body>(
   options: SocialApiOptions,
   path: string,
   init: SocialApiInit,
