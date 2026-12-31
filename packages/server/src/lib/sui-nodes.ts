@@ -13,9 +13,13 @@ export type SuiNodeOptions = Readonly<{
   clients?: readonly ClientWithCoreApi[];
   baseUrls?: readonly string[];
   fetch?: typeof globalThis.fetch;
-  /** For each node. */
+  /** For one question, whichever nodes it goes to. */
   timeoutMs: number;
 }>;
+
+/** A node's client whose calls end after the given milliseconds. */
+type SuiNode = (timeoutMs: number) => ClientWithCoreApi;
+export type SuiNodes = Readonly<{ nodes: readonly SuiNode[]; timeoutMs: number }>;
 
 /**
  * gRPC statuses with which a node rejects what it was sent: the input is
@@ -32,8 +36,14 @@ export function nodeRefusedInput(error: unknown): boolean {
 const MAINNET = getBlastDeployment("mainnet").chainIdentifier;
 /** A node further behind than this cannot say which keys an account has now. */
 const NODE_BEHIND_MS = 60_000;
+/** A node writes one time in two headers; a provider may cut one to the second. */
+const TIMES_APART_MS = 1_000;
 
-/** The chain a node is on and the time of its newest checkpoint; null for what it did not say in a form that can be read. */
+/**
+ * The chain a node is on and the time of its newest checkpoint; null for what
+ * it did not say in a form that can be read, NaN for a time it states twice
+ * and differently.
+ */
 type NodeState = Readonly<{ chain: string | null; atMs: number | null }>;
 
 /** Sui's own headers, which its nodes put on every answer. */
@@ -41,9 +51,10 @@ function stateInHeaders(headers: Readonly<Record<string, unknown>>): NodeState {
   const chain = headers["x-sui-chain-id"];
   const time = z.iso.datetime({ offset: true }).safeParse(headers["x-sui-timestamp"]);
   const timeMs = z.string().regex(/^\d{13}$/).safeParse(headers["x-sui-timestamp-ms"]);
+  const times = [...(time.success ? [Date.parse(time.data)] : []), ...(timeMs.success ? [Number(timeMs.data)] : [])];
   return {
     chain: typeof chain === "string" && isValidTransactionDigest(chain) ? chain : null,
-    atMs: time.success ? Date.parse(time.data) : timeMs.success ? Number(timeMs.data) : null,
+    atMs: Math.max(...times) - Math.min(...times) >= TIMES_APART_MS ? Number.NaN : times[0] ?? null,
   };
 }
 
@@ -54,6 +65,7 @@ function stateInInfo({ chainId, timestamp }: GrpcTypes.GetServiceInfoResponse): 
 /** What in a stated value rules the node out. */
 function unfit({ chain, atMs }: NodeState): string | null {
   if (chain !== null && chain !== MAINNET) return "another chain";
+  if (Number.isNaN(atMs)) return "two times";
   return atMs !== null && Math.abs(Date.now() - atMs) > NODE_BEHIND_MS ? "behind" : null;
 }
 
@@ -121,28 +133,35 @@ function mainnetTransport(baseUrl: string, timeoutMs: number, transport: typeof 
 }
 
 /** The process's mainnet node (`RuntimeConfig.suiNodeUrl`), then the public one. */
-export function mainnetNodes({ clients, baseUrls, fetch, timeoutMs }: SuiNodeOptions): readonly ClientWithCoreApi[] {
-  if (clients) return clients;
+export function mainnetNodes({ clients, baseUrls, fetch, timeoutMs }: SuiNodeOptions): SuiNodes {
+  if (clients) return { nodes: clients.map((client) => () => client), timeoutMs };
   // By their parsed form: the public node is also written without its port.
   const nodes = new Map((baseUrls ?? [runtimeConfig().suiNodeUrl, SUI_MAINNET_GRPC_URL]).map((baseUrl) => [new URL(baseUrl).href, baseUrl]));
-  return [...nodes.values()].map((baseUrl) =>
-    new SuiGrpcClient({ network: "mainnet", transport: mainnetTransport(baseUrl, timeoutMs, fetch ?? globalThis.fetch) }));
+  return {
+    nodes: [...nodes.values()].map((baseUrl) => (nodeMs) =>
+      new SuiGrpcClient({ network: "mainnet", transport: mainnetTransport(baseUrl, nodeMs, fetch ?? globalThis.fetch) })),
+    timeoutMs,
+  };
 }
 
 /**
  * Asks the next node only when one cannot answer: the first answer counts.
+ * All of them share the time: a node may use what is left, less an equal part
+ * for each after it, so a sole node has all of it.
  * `onFailure` hears of each that could not, so that a first node that stays
  * down is seen behind the second. Rejects with the first failure when none can.
  */
 export async function askNodes<Answer>(
-  nodes: readonly ClientWithCoreApi[],
+  { nodes, timeoutMs }: SuiNodes,
   ask: (node: ClientWithCoreApi) => Promise<Answer>,
   onFailure: (error: unknown, node: number) => void,
 ): Promise<Answer> {
+  const endsAt = performance.now() + timeoutMs;
   let failure: unknown;
   for (const [index, node] of nodes.entries()) {
+    const leftMs = Math.max(1, Math.floor((endsAt - performance.now()) / (nodes.length - index)));
     try {
-      return await ask(node);
+      return await ask(node(leftMs));
     } catch (error) {
       if (nodeRefusedInput(error)) throw error;
       onFailure(error, index);

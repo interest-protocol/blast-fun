@@ -127,6 +127,45 @@ test("a node's time in milliseconds is enough", async () => {
   assert.deepEqual(await proves(() => answers(false, at(61_000)), () => answers(true)), { proved: true, asked: BOTH });
 });
 
+test("a node that states two different times cannot decide", async () => {
+  const twice = (apartMs: number) => ({ ...CURRENT(), "x-sui-timestamp-ms": String(Date.now() - apartMs) });
+  assert.deepEqual(await proves(() => answers(false, twice(30_000)), () => answers(true), () => info(CURRENT()["x-sui-chain-id"])), { proved: true, asked: BOTH });
+  const now = Date.now();
+  const same = { ...CURRENT(), "x-sui-timestamp": new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), "x-sui-timestamp-ms": String(now) };
+  assert.deepEqual(await proves(() => answers(false, same), () => answers(true)), { proved: false, asked: ["first"] }, "one of them cut to the second");
+});
+
+/** Nodes that answer after `afterMs`, or never; says how long the check took. */
+async function timed(timeoutMs: number, ...afterMs: readonly (number | null)[]) {
+  const startedAt = performance.now();
+  const verify = createSuiPersonalMessageVerifier({
+    baseUrls: afterMs.map((_, node) => `https://${node}.test`),
+    timeoutMs,
+    fetch: async (input, init) => {
+      const wait = afterMs[Number(new URL(input instanceof Request ? input.url : input).hostname.split(".")[0])]!;
+      const signal = init?.signal ?? (input as Request).signal;
+      return new Promise<Response>((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        if (wait !== null) setTimeout(() => resolve(answers(true)), wait);
+      });
+    },
+  });
+  const { signature } = await OWNER.signPersonalMessage(MESSAGE);
+  // The deadlines alone do not keep the process running.
+  const running = setTimeout(() => {}, 10_000);
+  const proved = await verify(MESSAGE, signature, OWNER.toSuiAddress()).catch(() => null);
+  clearTimeout(running);
+  return { proved, ms: performance.now() - startedAt };
+}
+
+test("regression: a sole node has the whole time, and two nodes share it", async () => {
+  assert.equal((await timed(1_000, 700)).proved, true, "a sole node past half of the time");
+  assert.equal((await timed(1_000, null, 300)).proved, true, "the second has what the silent first left");
+  const none = await timed(600, null, null);
+  assert.equal(none.proved, null);
+  assert.ok(none.ms >= 500 && none.ms < 1_000, `both silent: ${none.ms} ms in all`);
+});
+
 test("regression: a refusal without Sui's own headers may be a gateway's, so the second node decides", async () => {
   const good = () => info(CURRENT()["x-sui-chain-id"]);
   const inHeaders = () => new Response("", { headers: { "Content-Type": "application/grpc-web-text+proto", "grpc-status": "3" } });
