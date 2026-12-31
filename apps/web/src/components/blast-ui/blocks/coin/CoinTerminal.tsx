@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type Ref, type TouchEvent } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type Ref, type TouchEvent } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { TradeDockLoading } from "./CoinLoading.tsx";
@@ -114,11 +114,12 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
     };
   }, [narrow, panel, phone]);
   const [flowWindow, setFlowWindow] = useState<FlowWindow>("24h");
+  const phoneFlow = useMemo(() => phone ? { window: flowWindow, pick: setFlowWindow } : null, [phone, flowWindow]);
   const buysAndSells = flow && <CoinFlowPlacement>{flow}</CoinFlowPlacement>;
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   const historyBelow = narrow && !phone;
   const { side, setSlot } = useTradesSide();
-  return <CoinTradesSide value={side}><PhoneFlowWindow value={phone ? { window: flowWindow, pick: setFlowWindow } : null}>
+  return <CoinTradesSide value={side}><PhoneFlowWindow value={phoneFlow}>
     <ChartCard head={<CoinChartHeader coin={coin} identity={identity} price={price} meta={meta} narrow={narrow} phone={phone}
       recentCoins={!historyBelow && history} />} foot={foot}>
       <CoinChartToolsOpen value={narrow && !phone ? panel === "tools" : null}>

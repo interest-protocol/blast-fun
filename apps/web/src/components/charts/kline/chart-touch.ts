@@ -1,7 +1,10 @@
 import type { AxisRange, Chart, Crosshair, YAxis } from "klinecharts";
+import type { DrawingPointer } from "./chart-mouse.ts";
 import { drawable } from "./price-scale.ts";
 
 type ChartTouchOptions = Readonly<{
+  /** Whether the finger took hold of one of the viewer's drawings: then it drags that, up and down too. */
+  drawing?: DrawingPointer;
   onInspect: (() => void) | null;
   /** The crosshair's x, and its y when it is on the price pane; both undefined when it goes (leave, lift). */
   onCrosshair: (x: number | undefined) => void;
@@ -17,7 +20,7 @@ const BACK_SWIPE = 20;
 export function bindChartTouch(
   chart: Chart,
   element: HTMLElement,
-  { onInspect, onCrosshair, onPriceRange, minSpacing }: ChartTouchOptions,
+  { drawing, onInspect, onCrosshair, onPriceRange, minSpacing }: ChartTouchOptions,
 ): () => void {
   const container = chart.getDom();
   // A finger drags to pan and holds to scrub (the library's long tap): the crosshair then follows the finger, and goes when it lifts.
@@ -56,6 +59,7 @@ export function bindChartTouch(
   };
   const beginPinch = (event: TouchEvent) => {
     if (!container) return;
+    if (event.touches.length === 1) drawing?.press();
     const [finger] = event.touches;
     // The browser's way back: the chart never hears of it.
     if (event.touches.length === 1 && finger!.clientX < BACK_SWIPE) return event.stopPropagation();
@@ -107,7 +111,7 @@ export function bindChartTouch(
     const finger = event.touches[0];
     if (!swipe || swipe.vertical !== null || !finger || event.touches.length > 1) return;
     const dx = Math.abs(finger.clientX - swipe.x), dy = Math.abs(finger.clientY - swipe.y);
-    if (dx + dy < 5) return;
+    if (dx + dy < 5 || drawing?.holds()) return;
     swipe.vertical = !held && dy >= dx / 2;
     if (swipe.vertical && container) cancelChartTouch(container, [finger]);
   };

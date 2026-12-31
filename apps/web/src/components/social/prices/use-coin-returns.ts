@@ -98,9 +98,10 @@ function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | nul
  * the page's own 1h move, for a read that does not serve. "All" compares with the price the chart opens at.
  * A move is undefined while it is read, and null when it could not be.
  */
-export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDay, hour, stats, live, launchedMs }: Readonly<{
+export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDay, hour, stats, latest = stats, live, launchedMs }: Readonly<{
   coinType: string | null; decimals: number | null | undefined; enabled?: boolean; day: number | null | undefined; lastDay?: DayMove; hour?: number | null;
-  stats: LiveCoinStats | null; live: LiveUsd | null; launchedMs?: number | null;
+  /** `latest`: the newest frame whatever the reads have: only the stream knows the last five minutes. */
+  stats: LiveCoinStats | null; latest?: LiveCoinStats | null; live: LiveUsd | null; launchedMs?: number | null;
 }>): CoinReturns {
   const openedAt = useCoinOpenedAt();
   const currency = useCoinPriceCurrency();
@@ -111,7 +112,7 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   const now = priceNow(data, !serves, live);
   const move = (open: string | null | undefined) => changeBps(now, open ?? null);
   const newer = statsAfterRead(stats, data?.asOf.checkpoint ?? null);
-  const sent = (window: "5m" | "1h" | "6h", forMs = TILE_OPENS_MS) => streamedMove(newer, newer?.windows[window].changeBps, live?.close ?? null, currency, clock, forMs);
+  const sent = (window: "5m" | "1h" | "6h", frame = newer, forMs = TILE_OPENS_MS) => streamedMove(frame, frame?.windows[window].changeBps, live?.close ?? null, currency, clock, forMs);
   // An answer can come without its opening prices (their read gave up): the price a day before it came with the price itself.
   const dayOpen = lastOpens ? lastOpens["24h"] : data?.price?.price_24h_usd;
   // One that ended says no day, but still stands before the older ones it stood before.
@@ -129,7 +130,7 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   return {
     ...Object.fromEntries(PRICE_OPEN_WINDOWS.map((window) => [window, settled(known[window] ?? move(opens?.[window]))])),
     // Only the stream has it, and it lasts no longer than itself.
-    "5m": settled(sent("5m", FIVE_MINUTES_MS)),
+    "5m": settled(sent("5m", latest, FIVE_MINUTES_MS)),
     all: first === undefined ? undefined : settled(move(first)),
     // A young coin's header shows its move since launch, which is no 1D.
     before: PRICE_OPEN_WINDOWS.filter((window) => early(window) && (window === "24h" || known[window] == null)),

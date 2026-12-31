@@ -27,7 +27,7 @@ const close = (price: string, checkpoint: number, more = {}): ChartPriceRead => 
 });
 
 /** One coin's period tiles on a page where only the clock moves, or the price it is given. `aged`: how long an answer waited in caches. */
-async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, lastDay, currency = { rate: "1" } }: { stats?: LiveCoinStats | null; lastDay?: DayMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf"> } = {}) {
+async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, latest, lastDay, currency = { rate: "1" } }: { latest?: LiveCoinStats; stats?: LiveCoinStats | null; lastDay?: DayMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf"> } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   // Node's mocked intervals run on after they are cleared from their own callback.
   const intervals = new Map<number, ReturnType<typeof setTimeout>>();
@@ -63,8 +63,8 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
   });
   const Tiles = ({ read }: { read: ChartPriceRead | null }) => {
     const live = liveUsdPrice({ memeDecimals: 6, quoteDecimals: 6 }, currency, read);
-    const { "1h": hour, "6h": sixth, "24h": day, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, lastDay, stats, live });
-    const [one, two] = lastDay ? [day, week] : stats ? [hour, sixth] : [week, all];
+    const { "5m": five, "1h": hour, "6h": sixth, "24h": day, "7d": week, all } = useCoinReturns({ coinType: COIN, decimals: 6, day: null, lastDay, stats, latest, live });
+    const [one, two] = latest ? [five, hour] : lastDay ? [day, week] : stats ? [hour, sixth] : [week, all];
     return <output>{`${one ?? "—"} ${two ?? "—"}`}</output>;
   };
   let price: ChartPriceRead | null = null;
@@ -159,4 +159,16 @@ test("the period tiles end once their opening prices are too old, and only the c
   assert.equal(text(), "— 30000");
   await show(close("2", 9, { behindFence: true }));
   assert.equal(text(), "— —", "a price nothing confirms measures none");
+});
+
+// This fails if the last five minutes go once a read reaches the stream's own checkpoint, or stay past five minutes.
+test("the last five minutes come from the newest frame whatever the reads have, and end with it", async (t) => {
+  const latest = { checkpoint: 5, asOfMs: NOW, price: "1", poolKey: "bluefin:0x1", windows: { "5m": { changeBps: 40 }, "1h": { changeBps: 70 }, "6h": { changeBps: 70 } } } as unknown as LiveCoinStats;
+  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { latest });
+  await pass(1);
+  assert.equal(text(), "40 10000", "the hour is the read's");
+  await pass(290);
+  assert.equal(text(), "40 10000");
+  await pass(15);
+  assert.equal(text(), "— 10000");
 });

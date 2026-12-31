@@ -24,13 +24,14 @@ export type ScaleChoice = Readonly<{ value: PriceScale; set: (next: PriceScale) 
 /** The date the viewer asked for and the candle the chart went to. */
 export type LandedDate = Readonly<{ asked: number; candle: number }>;
 
-/** The row under a coin page's chart: how far back it looks, a date to go to, the time, and the price axis. `scale` is absent on phones, which have their row of changes instead. `shownInterval`: the candles still on screen while others load. */
-export function ChartRow({ scale, onDate, interval, shownInterval = interval, landed = null, ...ranges }: Omit<ComponentProps<typeof CoinReturnStrip>, "interval" | "onRange"> & Readonly<{
-  onRange?: (next: PhoneRange) => void;
+/** The row under a coin page's chart: how far back it looks, a date to go to, the time, and the price axis. `scale` is absent where the row has no room for it. `below`: a phone's page, which has its row of changes instead. `shownInterval`: the candles still on screen while others load. */
+export function ChartRow({ below = false, scale, onDate, interval, shownInterval = interval, landed = null, ...ranges }: Omit<ComponentProps<typeof CoinReturnStrip>, "interval" | "onRange"> & Readonly<{
+  below?: boolean; onRange?: (next: PhoneRange) => void;
   interval: ChartInterval; shownInterval?: ChartInterval; scale?: ScaleChoice; onDate?: (at: number) => void; landed?: LandedDate | null;
 }>) {
   if (useContext(CoinPageRanges) === null) return null;
-  if (!scale) return <PhoneChangesRow interval={interval} active={ranges.active} onRange={ranges.onRange} onRepick={ranges.onRepick} />;
+  if (below) return <PhoneChangesRow interval={interval} active={ranges.active} onRange={ranges.onRange} onRepick={ranges.onRepick} />;
+  if (!scale) return <CoinReturnStrip interval={interval} {...ranges} />;
   const toggle = (name: PriceScale) => () => scale.set(scale.value === name ? "plain" : name);
   return <div className={styles.row} data-chart-row="">
     <CoinReturnStrip interval={interval} plain {...ranges} />

@@ -51,7 +51,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
@@ -82,6 +82,9 @@ import { ChartMoment, ChartTrader } from "./chart-focus.ts";
 import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartLevels, ChartOlder, ChartPicture, ChartReset, ChartPriceAxis, ChartGoal, ChartStyle, CoinPageRanges, CreatorMarks, DrawnOnChart, FirstFullDay, type ChartDrawingChoice, OwnTradeHistory, QuoteCoinType, ShowDevTrades, ShowFollowedTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, controlsReaching, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
+import { onPhoneTurn, useTurnedPhone } from "#web/components/charts/turned-phone.ts";
+import { applyStep, NO_HISTORY, stepBetween, withStep, type DrawingStep } from "./drawing-history.ts";
+import { PencilButton, PhoneDrawBar, PhoneFullChartHead } from "./PhoneFullChart.tsx";
 import { AllCandleSizes, CandleSizeRow } from "./CandleSizes.tsx";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
@@ -1005,18 +1008,22 @@ function useIntervalTransition(view: ChartViewControls) {
   return { retained, plotted, choose, reset };
 }
 
-/** The price axis's spacing, which is remembered, and whether it fits the candles by itself. */
-function usePriceScale() {
-  const saved = useChartPreference("scale");
+function useSavedScale(name: "scale" | "phone-scale") {
+  const saved = useChartPreference(name);
   const [chosen, setChosen] = useState<PriceScale>();
+  return [chosen ?? parsePriceScale(saved), (next: PriceScale) => {
+    setChosen(next);
+    saveChartPreference(name, next);
+  }] as const;
+}
+
+/** The price axis's spacing, remembered for phones and wider screens apart, and whether it fits the candles by itself. */
+function usePriceScale(phone: boolean) {
+  const desk = useSavedScale("scale"), pocket = useSavedScale("phone-scale");
+  const [value, set] = phone ? pocket : desk;
   const [auto, follows] = useState(true);
   const control = useRef<((auto: boolean) => void) | null>(null);
-  const value = chosen ?? parsePriceScale(saved);
   const axis = useMemo(() => ({ scale: value, follows, control }), [value]);
-  function set(next: PriceScale) {
-    setChosen(next);
-    saveChartPreference("scale", next);
-  }
   return { axis, scale: { value, set, auto, setAuto: (next: boolean) => control.current?.(next) } };
 }
 
@@ -1063,27 +1070,81 @@ function useChartDate(view: ChartViewControls, switching: boolean, choose: (next
   return { asking: goal && { goal, waiting: switching || waiting, older, done }, landed, pick, go: (at: number) => { setLanded(null); setGoal({ at }); } };
 }
 
-function useCompactLayout() {
+/** `full`: the chart is full screen. */
+function useCompactLayout(full: boolean) {
   const coin = useContext(ChartCoin);
   const small = usePhoneLayout();
+  // Full screen keeps the phone's chart when the phone is turned, though it is as wide as a tablet then.
+  const turned = useTurnedPhone() && full;
   // The terminal can resolve its width while the streamed chart is still waiting for its seed.
   // Match the server toolbar until this chart boundary hydrates, then apply the live panel state.
   const panel = useContext(CoinChartToolsOpen);
-  const tools = useHydrated() ? panel : null;
-  const phone = tools !== null || small;
+  const hydrated = useHydrated();
+  const tools = hydrated && !turned ? panel : null;
+  const phone = tools !== null || small || turned;
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
   // A phone's coin page has every control in the row under its plot, and none over it.
-  const below = small && pageRanges;
+  const below = (small || turned) && pageRanges;
   return { tools, phone, pageRanges, ranges, below, scaled: !phone || below };
 }
 
 /** The viewer's drawings on the page's coin. The frame of a pressed coin has no coin yet: its own chart draws them. */
 function useDrawings(page: boolean): ChartDrawingChoice | null {
   const coin = useContext(ChartCoin);
-  const [drawings, change] = useCoinDrawings(page ? coin : null);
+  const [drawings, save] = useCoinDrawings(page ? coin : null);
   const [tool, pick] = useState<DrawTool | null>(null);
-  return useMemo(() => page && coin !== null ? { drawings, change, tool, pick } : null, [page, coin, drawings, change, tool]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpenState] = useState(false);
+  const [made, setHistory] = useState(NO_HISTORY);
+  return useMemo(() => {
+    if (!page || coin === null) return null;
+    // Another coin's changes are not this one's to take back.
+    const history = made.coin === coin ? made : { ...NO_HISTORY, coin };
+    const change: typeof save = (next) => {
+      const steps: DrawingStep[] = [];
+      save(all => {
+        const after = next(all);
+        steps.push(stepBetween(all, after));
+        return after;
+      });
+      const [step] = steps;
+      if (step?.length) setHistory(withStep(history, coin, step));
+    };
+    const back = history.past.at(-1);
+    const [again, ...later] = history.future;
+    const undo = back ? () => {
+      save(all => applyStep(all, back, true));
+      setHistory({ coin, past: history.past.slice(0, -1), future: [back, ...history.future] });
+    } : null;
+    const redo = again ? () => {
+      save(all => applyStep(all, again, false));
+      setHistory({ coin, past: [...history.past, again], future: later });
+    } : null;
+    const setOpen = (next: boolean) => {
+      if (!next) pick(null);
+      setOpenState(next);
+    };
+    return { drawings, change, tool, pick, picked, setPicked, open, setOpen, undo, redo };
+  }, [page, coin, drawings, save, tool, picked, open, made]);
+}
+
+/** Turning a phone sideways gives the chart in view the whole screen, and turning it back returns to the page. */
+function useTurnToFull(page: boolean, { expanded, trigger, show }: Pick<ReturnType<typeof useFullscreenPanel>, "expanded" | "trigger" | "show">) {
+  const byTurning = useRef(false);
+  const turn = useEffectEvent((turned: boolean) => {
+    if (!turned) {
+      if (byTurning.current) show(false);
+      byTurning.current = false;
+      return;
+    }
+    const plot = trigger.current?.closest("[data-compact-chart]")?.getBoundingClientRect();
+    // A sheet, a card or the Buy form is in use: the phone turns, and nothing else.
+    if (expanded || !plot || plot.bottom <= 0 || plot.top >= window.innerHeight || document.querySelector("dialog[open], [role=dialog]")) return;
+    byTurning.current = true;
+    show(true);
+  });
+  useEffect(() => page ? onPhoneTurn(turn) : undefined, [page]);
 }
 
 /** Drawing takes a mouse. The button is there from the first frame, so the row never shifts. */
@@ -1110,20 +1171,25 @@ function CompactTools({ ranges, phone, children }: Readonly<{ ranges: boolean; p
 }
 
 /** A phone's controls under its plot. Everywhere else they stand over it. */
-function PhoneControls({ below, view, onControls, expand, settings }: Readonly<{
+function PhoneControls({ below, drawing, view, onControls, expand, settings }: Readonly<{
+  /** Over the plot, for full screen: drawing has its pencil there, and the style is the settings' first step. */
+  drawing?: ChartDrawingChoice | null;
   below: boolean; view: ChartViewControls; onControls: (next: ChartControls, exact?: boolean) => void; expand: ReactNode;
   settings: Omit<ComponentProps<typeof PhoneSettings>, "unit" | "sources">;
 }>) {
   if (!below) return null;
   return <PhoneChartRow controls={view.controls} livePreset={!!view.livePreset} onControls={onControls}>
-    <ChartStyleMenu choice={settings.chartStyle} />
+    {drawing === undefined ? <ChartStyleMenu choice={settings.chartStyle} /> : <PencilButton drawing={drawing} />}
     <PhoneSettings {...settings} share={settings.scale.ready ? settings.share : undefined} unit={view.unitChoice} sources={<ChartLegend view={view} inFilters />} />
     {expand}
   </PhoneChartRow>;
 }
 
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
-  const { tools, phone, pageRanges, ranges, below, scaled } = useCompactLayout();
+  const panel = useFullscreenPanel("[data-compact-chart]");
+  const { expanded, trigger, toggle, dialog, closed } = panel;
+  const { tools, phone, pageRanges, ranges, below, scaled } = useCompactLayout(!!expanded);
+  useTurnToFull(pageRanges, panel);
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const menu = groupedPool(view) !== null || creator !== undefined;
   const [visible, setVisible, drawn] = useOverlaysShown(menu);
@@ -1138,18 +1204,20 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const styleFor = useChartStyles();
   const drawing = useDrawings(pageRanges);
   const { source } = view;
-  const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
   const { retained, plotted, choose, reset } = useIntervalTransition(view);
   // Of the chart on screen: while the next interval loads, that is still the last one.
   const plottedStyle = ranges ? styleFor(plotted.controls).value : "candles";
   const picture = useChartPicture({ ...plotted, smoothed: plottedStyle === "heikin-ashi" });
   const empty = emptyHistory(view, { pageRanges, retained });
-  const { scale, axis } = usePriceScale();
+  const { scale, axis } = usePriceScale(below);
   const date = useChartDate(view, retained !== null, choose);
   const choices = { visible, setVisible, traders, dev: creator, allVenues, size: minTrade, own, following, keyLevels };
   const expand = <ExpandChartButton phone={phone} row={below} expanded={!!expanded} trigger={trigger} toggle={toggle} />;
+  const phoneControls = { below, view, onControls: date.pick, expand, settings: {
+    choices, full: !!expanded, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share,
+  } };
   return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
-    <CompactChartFrame head={!below && <>
+    <CompactChartFrame head={below ? expanded && <PhoneFullChartHead symbol={source.symbol}><PhoneControls {...phoneControls} drawing={drawing} /></PhoneFullChartHead> : <>
       <CompactChartTitle view={view} />
       <CompactTools ranges={ranges} phone={phone}>
         <CompactFilters view={{ ...view, onControls: date.pick }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={styleFor(view.controls)} picture={picture} />
@@ -1161,9 +1229,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} choices={choices} />
         </PageChartTools>
       </CompactTools>
-    </>} footer={!empty && <><PhoneControls below={below} view={view} onControls={date.pick} expand={expand} settings={{
-      choices, full: !!expanded, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share,
-    }} />{!(below && expanded) && <ChartRow external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => date.pick({ range, interval: rangeInterval(range) }, range !== "all")}
+    </>} footer={<>{expanded ? below && drawing?.open && <PhoneDrawBar drawing={drawing} /> : <PhoneControls {...phoneControls} />}{!empty && !(below && expanded) && <ChartRow below={below} external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => date.pick({ range, interval: rangeInterval(range) }, range !== "all")}
       scale={phone ? undefined : { ...scale, ready: plotted.geometry !== null }} shownInterval={plotted.controls.interval} landed={date.landed} onDate={date.go} />}</>} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
     <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={pageRanges ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={plottedStyle}>
       <ChartReset value={reset}><ChartPriceAxis value={scaled ? axis : null}><ChartGoal value={date.asking}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartGoal></ChartPriceAxis></ChartReset>
@@ -1172,7 +1238,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
   </CompactChartFrame></ChartStudies></PortalHost>
     {pageRanges && <FullscreenPanel ref={dialog} className={styles.fullChart}
-      label={source.symbol + " chart"} onClose={closed} />}
+      label={source.symbol + " chart"} onClose={() => { drawing?.setOpen?.(false); closed(); }} />}
   </CoinChartToolsOpen></DrawnOnChart>;
 }
 

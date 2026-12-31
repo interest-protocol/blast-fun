@@ -451,7 +451,7 @@ export function SaleMarketView({
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   const tabs = activity && <CoinHolderCount value={holderCount ?? null}>{activity(holders)}</CoinHolderCount>;
-  if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: tabs, facts: poolFacts,
+  if (header && chart) return chart({ note, move: dayMove(market), latest }, { ...header, overview, activity: tabs, facts: poolFacts,
     flow: <SaleFlow stats={latest} joining={joining} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
@@ -662,7 +662,7 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
   const frame = (chart: ReactNode) => {
     const chartedPool = chart === uncharted ? null : poolKey;
-    return <SaleChartCard content={content} market={market} readAt={readAt} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={chartedPool ? null : LAST_TRADE} showCurrency={!chartedPool}>
+    return <SaleChartCard content={content} market={market} readAt={readAt} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} latest={extras.latest} activity={chartedPool ? null : LAST_TRADE} showCurrency={!chartedPool}>
       {chartedPool ? <LastTradeOnChart pool={chartedPool}>{chart}</LastTradeOnChart> : chart}
     </SaleChartCard>;
   };
@@ -744,12 +744,12 @@ function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefine
 
 type SaleHeadline = ReturnType<typeof usePresaleHeadline>;
 
-function SaleChartCard({ market, readAt, launchedMs, symbol, move, activity, showCurrency, children, content }: Readonly<{
+function SaleChartCard({ market, readAt, launchedMs, symbol, move, latest, activity, showCurrency, children, content }: Readonly<{
   content?: TerminalContent;
-  market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
+  market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; latest?: LiveCoinStats | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, readAt, move);
-  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.current ? market.windows["1h"].change_bps : null, stats: null, live: headline.usd, launchedMs });
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.current ? market.windows["1h"].change_bps : null, stats: null, latest, live: headline.usd, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;

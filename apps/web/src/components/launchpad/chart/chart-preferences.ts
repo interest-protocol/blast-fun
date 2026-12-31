@@ -7,7 +7,7 @@ import { CHART_CONTROLS_COOKIE, COIN_CHOICES, CHART_RANGES, LIVE_CHART_INTERVALS
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
 type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "followed-trades" | "large-trades" | "smart-money"
-  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "phone-indicators" | "indicator-settings" | "style" | "live-style" | "scale";
+  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders" | "overlays" | "indicators" | "phone-indicators" | "indicator-settings" | "style" | "live-style" | "scale" | "phone-scale";
 export type ShownPreference = Extract<Preference, "overlays" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "key-orders">;
 
 /** What is stored now, another tab's choice included. */

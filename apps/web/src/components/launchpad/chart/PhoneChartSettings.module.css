@@ -10,7 +10,7 @@
 /* Each choice as wide as its words, so the longest reads whole on a 320 px phone. The one that is on carries its own face. */
 :global([data-blast-ui]) .seg.seg { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
 :global([data-blast-ui]) .seg.seg > :global(.k-thumb) { display: none; }
-:global([data-blast-ui]) .seg [role="radio"] { padding-inline: .375rem; font-size: .8125rem; }
+:global([data-blast-ui]) .seg [role="radio"] { padding-inline: .25rem; font-size: .8125rem; }
 :global([data-blast-ui]) .seg [role="radio"][aria-checked="true"] { background: var(--c-selection, var(--raised)); }
 .rows { margin-block-start: .5rem; }
 .row.row.row {

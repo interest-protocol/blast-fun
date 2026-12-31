@@ -13,12 +13,31 @@ import styles from "./CoinScrollHeader.module.css";
 /** Where the header's own market cap is drawn a second time, small, once the header has left the screen. */
 const HeadlineHost = createContext<HTMLElement | null>(null);
 
+/** The same place on a phone's full-screen chart, which covers both headers while it is open. The page has one. */
+let fullHost: HTMLElement | null = null;
+const fullListeners = new Set<() => void>();
+function setFullHost(node: HTMLElement | null) {
+  fullHost = node;
+  for (const listener of fullListeners) listener();
+}
+function onFullHost(listener: () => void) {
+  fullListeners.add(listener);
+  return () => { fullListeners.delete(listener); };
+}
+const useFullHost = () => useSyncExternalStore(onFullHost, () => fullHost, () => null);
+
+/** The coin and its market cap over a phone's full-screen chart. */
+export function FullChartHeadline({ symbol }: Readonly<{ symbol: string }>) {
+  return <div className={styles.full}><b className={styles.name}>${symbol.replace(/^\$/, "")}</b><span className={styles.figures} ref={setFullHost} /></div>;
+}
+
 /**
  * The coin header's lead figure and its move, for the small header too: one reading, so the two can never disagree.
  * `delayed`: live data stopped. The full header's own status icon has scrolled away with it, so the figure carries the mark.
  */
 export function CoinHeadline({ delayed = false, children }: Readonly<{ delayed?: boolean; children: ReactNode }>) {
-  const host = use(HeadlineHost);
+  const small = use(HeadlineHost);
+  const host = useFullHost() ?? small;
   return host && createPortal(<>
     {delayed && <span className={styles.delayed} role="img" aria-label="Prices delayed" title="Prices delayed"><StatusIcon pending={false} tone="degraded" /></span>}
     {children}

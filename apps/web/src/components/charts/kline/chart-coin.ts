@@ -71,6 +71,13 @@ export const ChartPicture = createContext<RefObject<(() => string | null) | null
 /** The first UTC day (days since 1970) whose candles are all on the plot, so a day's average is of the whole day. */
 export const FirstFullDay = createContext(0);
 
-/** The viewer's drawings on the coin and the tool in hand. `pick(null)` puts it down. */
-export type ChartDrawingChoice = Readonly<{ drawings: readonly ChartDrawing[]; change: ChangeDrawings; tool: DrawTool | null; pick: (tool: DrawTool | null) => void }>;
+/**
+ * The viewer's drawings on the coin and the tool in hand. `pick(null)` puts it down. `open`: the drawing tools are out,
+ * which on a touch plot is when a finger can draw. `picked` is the drawing taken hold of. `undo` and `redo` are null with nothing to do.
+ */
+export type ChartDrawingChoice = Readonly<{
+  drawings: readonly ChartDrawing[]; change: ChangeDrawings; tool: DrawTool | null; pick: (tool: DrawTool | null) => void;
+  open?: boolean; setOpen?: (open: boolean) => void; picked?: string | null; setPicked?: (id: string | null) => void;
+  undo?: (() => void) | null; redo?: (() => void) | null;
+}>;
 export const DrawnOnChart = createContext<ChartDrawingChoice | null>(null);

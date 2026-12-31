@@ -260,6 +260,13 @@ export const FlagIcon = (p: IconProps) => (
 );
 
 /** "Delete this thesis": a bin. */
+export const UndoIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></LineIcon>
+);
+export const RedoIcon = (p: IconProps) => (
+  <LineIcon {...p}><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></LineIcon>
+);
+
 export const TrashIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />

@@ -1,5 +1,10 @@
 /* Only a phone's coin page stands without the app's own bars (AppShell.module.css), so only there is this its way back. */
 .back, .bar { display: none; }
+.name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.figures { display: flex; flex: none; align-items: baseline; gap: .5rem; margin-inline-start: auto; color: var(--market-value); font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; white-space: nowrap; }
+.delayed { display: inline-flex; align-self: center; }
+/* Over a phone's full-screen chart. */
+.full { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; block-size: 2.25rem; padding-inline: .75rem; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .back { display: flex; grid-area: back; align-self: center; }
   .bar {
@@ -14,9 +19,6 @@
     transition: opacity var(--t1) var(--ease-std), transform var(--t2) var(--ease-std), visibility var(--t2);
   }
   .shown { opacity: 1; visibility: visible; transform: none; }
-  .name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-  .figures { display: flex; flex: none; align-items: baseline; gap: .5rem; margin-inline-start: auto; color: var(--market-value); font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; white-space: nowrap; }
-  .delayed { display: inline-flex; align-self: center; }
   @media (prefers-reduced-motion: reduce) { .bar { transform: none; transition: none; } }
   /* A page that keeps the app's bars has its way back there. */
   :global([data-coin-page][data-keep-top-bar]) :is(.back, .bar) { display: none; }

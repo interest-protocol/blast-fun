@@ -8,6 +8,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { PriceMove } from "./sale-market-format";
@@ -29,7 +30,7 @@ import PricePlot from "./SalePricePlot";
 const WINDOWS = [["24h", "24H"], ["launch", "Since launch"]] as const;
 
 /** The delay notice and dollar price move from the market read. */
-export type MarketExtras = Readonly<{ note?: ReactNode; move?: PriceMove | null }>;
+export type MarketExtras = Readonly<{ note?: ReactNode; move?: PriceMove | null; latest?: LiveCoinStats | null }>;
 
 export function SalePriceChart({ sale, trade, note, embedded, enabled = true, windows = WINDOWS }: Readonly<{ sale: SocialPresaleDetail["presale"]; trade: ReactNode; embedded?: boolean; note?: ReactNode; enabled?: boolean; windows?: readonly (readonly [PriceWindow, string])[] }>) {
   const [window, setWindow] = useState<PriceWindow>("launch");

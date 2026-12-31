@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useLayoutEffect } from "react";
 import { NO_VALUE } from "@blast/core/lib/format.ts";
 import { MetricButton } from "#web/components/blast-ui/kit/MetricButton.tsx";
 import { CHART_PERIODS_BY_RANGE, type ChartPeriod } from "./chart-periods.ts";
@@ -13,7 +13,7 @@ export type PhoneRange = ChartPeriod | "1h" | "6h" | "live";
 type Change = Readonly<{ range: PhoneRange; move: "5m" | "1h" | "6h" | "24h" | "7d" | "30d" | "all"; label: string; say: string; interval?: string; flow: FlowWindow }>;
 
 const { "24h": day, "7d": week, "30d": month } = CHART_PERIODS_BY_RANGE;
-/** `flow`: the buys and sells shown with it. A longer change has none of its own, so they stay the day's. */
+/** `flow`: the buys and sells shown with it. A longer time has none of its own: they are the day's. */
 const CHANGES: readonly Change[] = [
   { range: "live", move: "5m", label: "5m", say: "Live · 1-second candles", interval: "1s", flow: "5m" },
   { range: "1h", move: "1h", label: "1h", say: "1 hour · 1-minute candles", interval: "1m", flow: "1h" },
@@ -22,15 +22,16 @@ const CHANGES: readonly Change[] = [
   { range: "all", move: "all", label: "All", say: "Since the first price on this chart", flow: "24h" },
 ];
 
-/** How the coin moved over each time, under a phone's chart. A press shows the chart over that time, and the buys and sells under it follow. */
+/** How the coin moved over each time, under a phone's chart. A press shows the chart over that time. The buys and sells under it follow the chart, however it came to its range. */
 export function PhoneChangesRow({ active, interval, onRange, onRepick }: Readonly<{
   active: string; interval?: string; onRepick?: () => void; onRange?: (next: PhoneRange) => void;
 }>) {
   const returns = useContext(CoinPageRanges);
-  const flow = useContext(PhoneFlowWindow);
+  const pick = useContext(PhoneFlowWindow)?.pick;
+  const shown = CHANGES.find(({ range }) => range === active)?.flow ?? "24h";
+  useLayoutEffect(() => pick?.(shown), [pick, shown]);
   if (!returns) return null;
   function press(change: Change, selected: boolean) {
-    flow?.pick(change.flow);
     if (selected && (!change.interval || !interval || interval === change.interval)) onRepick?.();
     else onRange?.(change.range);
   }

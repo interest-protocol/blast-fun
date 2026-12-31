@@ -37,6 +37,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--sheet-foot$/, "spacing"],
   // Where a window is held: half its usual height over the middle.
   [/^--dialog-top$/, "layout"],
+  // What a chart's full screen holds beside its plot.
+  [/^--full-chart-chrome$/, "size"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
   [/^--(coin-(heading|bar|dock|tabs)-height|coin-history-height|phone-(facts|history|status)-height|launch-height|plot-height)$/, "size"],

@@ -1021,19 +1021,21 @@ test("a phone's sizes, changes and settings stand under its plot, and each does 
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const picked: unknown[] = [];
-  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { CoinPageRanges, PhoneFlowWindow } = await import("#web/components/blast-ui/blocks/coin/coin-returns.ts");
+  let flow = "";
+  const flowWindow = { window: "24h", pick: (next: string) => { flow = next; } } as const;
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   try {
     const render = (controls: import("./chart-model.ts").ChartControls) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <CoinPageRanges value={{ "5m": 12, "1h": 310, "6h": -720, "24h": 1_240_000 }}>
+      <PhoneFlowWindow value={flowWindow}><CoinPageRanges value={{ "5m": 12, "1h": 310, "6h": -720, "24h": 1_240_000 }}>
         <ChartView compact livePreset
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: chartKey(controls), curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
           onControls={choice => picked.push(choice)} onToggle={() => {}} onRefresh={() => {}} />
-      </CoinPageRanges>
+      </CoinPageRanges></PhoneFlowWindow>
     </AppRouterContext>));
     await render({ interval: "5m", range: "all" });
     const row = container.querySelector<HTMLElement>("[data-phone-chart-row]")!;
@@ -1065,6 +1067,10 @@ test("a phone's sizes, changes and settings stand under its plot, and each does 
     assert.equal(window.localStorage.getItem("blast.coin-chart.indicators"), "RSI", "the desktop's own list stays");
     await pressIn(sheet, /^Back/);
     assert.match(sheet.textContent ?? "", /Indicators1 on/);
+    assert.equal(document.activeElement?.getAttribute("data-step"), "indicators", "the keyboard is back where it left");
+    window.localStorage.setItem("blast.coin-chart.scale", "percent");
+    await act(async () => sheet.querySelector<HTMLElement>('[aria-label="Logarithmic scale"]')!.click());
+    assert.deepEqual(["scale", "phone-scale"].map(name => window.localStorage.getItem(`blast.coin-chart.${name}`)), ["percent", "log"], "the desktop's own scale stays");
 
     await render({ range: "24h", interval: "15m" });
     const pressed = () => container.querySelector('[data-return-window][aria-pressed="true"]')?.getAttribute("data-return-window");
@@ -1072,8 +1078,13 @@ test("a phone's sizes, changes and settings stand under its plot, and each does 
     await render({ range: "live", interval: "1s" });
     assert.equal(pressed(), "live");
     assert.deepEqual(picked, []);
+    // The buys and sells are of the time the chart shows, also when it opened there or came to it another way.
+    for (const [range, shown] of [["live", "5m"], ["1h", "1h"], ["90d", "24h"], ["6h", "6h"], ["all", "24h"]] as const) {
+      await render({ range, interval: range === "live" ? "1s" : "5m" });
+      assert.equal(flow, shown, range);
+    }
   } finally {
-    for (const name of ["indicators", "phone-indicators"]) window.localStorage.removeItem(`blast.coin-chart.${name}`);
+    for (const name of ["indicators", "phone-indicators", "scale", "phone-scale"]) window.localStorage.removeItem(`blast.coin-chart.${name}`);
     await act(async () => root.unmount());
     container.remove();
   }
@@ -1134,6 +1145,67 @@ test("a desktop row has the common sizes and a menu of all twelve, and switches 
     assert.match(day.getAttribute("aria-label")!, /1 day.*5-minute candles/);
     await act(async () => day.click());
     assert.deepEqual(picked.pop(), [{ range: "24h", interval: "5m" }, true]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("turning a phone gives the chart in view the whole screen with its drawing tools, and turning back returns to the page", async (t) => {
+  const original = window.matchMedia;
+  let turned = false;
+  const listeners = new Set<() => void>();
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query),
+    matches: query.includes("landscape") ? turned : query.includes("760px") ? !turned : false,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: (_: string, listener: () => void) => listeners.delete(listener) }));
+  const turn = (next: boolean) => act(async () => { turned = next; for (const listener of [...listeners]) listener(); });
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}><ChartCoin value="0x1::pip::PIP"><CoinPageRanges value={{}}>
+      <ChartView compact
+        source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+        state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+        controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+        onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+    </CoinPageRanges></ChartCoin></AppRouterContext>));
+    const dialog = container.querySelector("dialog")!;
+    dialog.showModal = () => { dialog.open = true; };
+    // A browser tells of it in a task of its own.
+    dialog.close = () => { if (dialog.open) { dialog.open = false; queueMicrotask(() => dialog.dispatchEvent(new Event("close"))); } };
+    const frame = container.querySelector<HTMLElement>("[data-compact-chart]")!;
+    let top = 900;
+    frame.getBoundingClientRect = () => ({ top, bottom: top + 300, height: 300 }) as DOMRect;
+    await turn(true);
+    assert.equal(dialog.open, false, "a chart scrolled out of sight stays");
+    await turn(false);
+    top = 100;
+    const card = document.body.appendChild(Object.assign(document.createElement("div"), { role: "dialog" }));
+    card.setAttribute("role", "dialog");
+    await turn(true);
+    assert.equal(dialog.open, false, "the Buy form is not covered");
+    card.remove();
+    await turn(false);
+    await turn(true);
+    assert.equal(dialog.open, true);
+    const head = dialog.querySelector<HTMLElement>("[data-full-chart-head]")!;
+    assert.match(head.textContent ?? "", /^\$PIP/);
+    assert.equal(dialog.querySelectorAll("[data-phone-chart-row]").length, 1);
+    assert.equal(!!dialog.querySelector("[data-phone-draw]"), false);
+    await pressIn(head, "Draw");
+    const tools = dialog.querySelector<HTMLElement>("[data-phone-draw]")!;
+    assert.deepEqual([...tools.querySelectorAll("button")].map(button => [button.getAttribute("aria-label"), button.disabled]),
+      [["Price line", false], ["Trend line", false], ["Measure", false], ["Undo", true], ["Redo", true], ["Remove this drawing", true]]);
+    await turn(false);
+    assert.equal(dialog.open, false);
+    assert.equal(!!container.querySelector("[data-full-chart-head], [data-phone-draw]"), false);
+    await pressIn(container, "Full screen");
+    await turn(true);
+    await turn(false);
+    assert.equal(dialog.open, true, "one opened by hand stays");
+    assert.equal(!!dialog.querySelector("[data-phone-draw]"), false, "the tools were put away");
   } finally {
     await act(async () => root.unmount());
     container.remove();
