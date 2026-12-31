@@ -298,7 +298,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     line: form.line,
     action: {
       ...withdrawAction(form, preference),
-      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient].join(" ") : unconfirmed?.result.attempt.digest,
+      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient, fee].join(" ") : unconfirmed?.result.attempt.digest,
       onPress: () => {
         if (!active || busy || held.current) return;
         if (unconfirmed) void fire(unconfirmed.ready, unconfirmed.result);

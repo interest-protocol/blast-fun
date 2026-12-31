@@ -17,7 +17,7 @@ test("the price's coin mark is one drawing in the middle of the digits, on Pay, 
     ...await import("../src/components/blast-ui/blocks/coin/CoinPromotions.example.client.tsx"),
   }));
   const html = renderToStaticMarkup(<>
-    <PurchaseAction onPress={noop} press="pay" price={SUI_PRICE} signedIn step="" />
+    <PurchaseAction onPress={noop} press="pay" price={SUI_PRICE} signedIn step="" terms="" />
     <CoinPromotionsExample />
     <p><CoinPrice price={SUI_PRICE} /> for 24 hours</p>
   </>);

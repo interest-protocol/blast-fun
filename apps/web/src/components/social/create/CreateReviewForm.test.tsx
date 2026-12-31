@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pressDuring, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 
@@ -67,7 +67,10 @@ test("Publish says itself what it waits for: the balance, missing funds without 
   await settle();
   assert.equal(button().textContent, "Publish for 10 SUI");
   await act(async () => secondTap(button()));
-  assert.equal(published.length, 0, "the second tap of a double tap on Add SUI never publishes");
+  await pressDuring(button(), () => act(async () => createStore.set({ presaleFeeMist: 9_000_000_000n })));
+  assert.equal(button().textContent, "Publish for 9 SUI");
+  await act(async () => createStore.set({ presaleFeeMist: 10_000_000_000n }));
+  assert.equal(published.length, 0, "the second tap of a double tap on Add SUI never publishes, nor does a press during which the fee changed");
   await act(async () => button().click());
   assert.deepEqual(published, ["go"]);
 

@@ -51,7 +51,7 @@ export function BoostForm({ coin, price, hours, places, until, signedIn, step, p
     <PurchaseStatus id={status} status={statusOf({ note, error })} />
     <p className={styles.money}><CoinPrice price={price} /> {until ? `adds ${hours} hours when this boost ends.` : `for ${hours} hours, starting now.`} Blast pays the network fee.</p>
     <div className={styles.actions}>
-      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} block={block}
+      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} block={block} terms={[coin.key, hours, until].join(" ")}
         onPress={onPay} aria-describedby={status} />
     </div>
     <div className={styles.rules}>

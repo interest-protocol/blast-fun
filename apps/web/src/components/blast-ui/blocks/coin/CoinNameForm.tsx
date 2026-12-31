@@ -66,7 +66,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
     <PurchaseStatus id={`${id}-status`} input={input} status={status} />
     <p className={styles.money}><CoinPrice price={price} /> for {days === 365 ? "one year" : `${days} days`}. Blast pays the network fee.</p>
     <div className={styles.actions}>
-      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step}
+      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} terms={[coin.key, name, days].join(" ")}
         block={toFix ? { reason: toFix.reason, tone: name === "" ? "fill" : "wrong", goTo: editName } : block && { goTo: editName, ...block }}
         waiting={!checking && (availability === "checking" || availability === null)}
         onPress={onPay} aria-describedby={`${id}-status`} />

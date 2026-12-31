@@ -23,7 +23,7 @@ import { ReviewGroups, ReviewHead } from "./ReviewParts.tsx";
 import parts from "./review-parts.module.css";
 
 type Props = Readonly<{ state: CreateState; issues: readonly CreateIssue[]; onPublish?: () => void }>;
-type PublishAction = Readonly<{ verb: string; onPress: () => void; block?: ActionBlock; waiting?: boolean; working?: string }>;
+type PublishAction = Readonly<{ verb: string; onPress: () => void; terms?: string; block?: ActionBlock; waiting?: boolean; working?: string }>;
 
 /** The creator's SUI, read once Publish would work, and how much of the fee it lacks. */
 function useFeeBalance(state: CreateState, enabled: boolean) {
@@ -63,7 +63,7 @@ function usePublishAction({ state, issues, onPublish }: Props, funds: ReturnType
   const { amountsHidden } = useShellPrefs();
   const fee = shownPresaleFee(state);
   // The button names the fee: on a phone it is pinned over the row that does.
-  const publish = { verb: fee === null ? "Publish" : `Publish for ${presaleFeeText(fee)}`, onPress: onPublish ?? (() => undefined) };
+  const publish = { verb: fee === null ? "Publish" : `Publish for ${presaleFeeText(fee)}`, terms: `${state.selfAddress} ${fee}`, onPress: onPublish ?? (() => undefined) };
   const wait = draftWait(state, issues);
 
   if (viewer.sessionPending) return { ...publish, waiting: true };

@@ -35,11 +35,11 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   let view!: WalletWithdrawView;
   const sui: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
     atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
-  function Form({ preference, own, coins }: Pick<WalletWithdrawInput, "preference" | "own" | "coins">) {
-    view = useWalletWithdraw({ preference, own, coins, active: true, fee: "sponsored", send, onResult: told, onDone: () => undefined });
+  function Form({ preference, own, coins, fee }: Pick<WalletWithdrawInput, "preference" | "own" | "coins" | "fee">) {
+    view = useWalletWithdraw({ preference, own, coins, active: true, fee, send, onResult: told, onDone: () => undefined });
     return <WalletWithdraw view={view} />;
   }
-  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins = sui) => act(async () => root.render(<Form coins={coins} own={own} preference={preference} />));
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins = sui, fee: WalletWithdrawInput["fee"] = "sponsored") => act(async () => root.render(<Form coins={coins} fee={fee} own={own} preference={preference} />));
   await render(initial);
   await act(async () => {
     assert.equal(view.step, "list");
@@ -60,7 +60,7 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
     button().click();
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
-  return { button, form, host, press, render, send, told, view: () => view };
+  return { button, form, host, press, render, send, sui, told, view: () => view };
 }
 
 test("the withdraw list draws and says the check of a verified coin, with amounts hidden too", async (t) => {
@@ -305,14 +305,15 @@ for (const [how, typed] of [["typed", ["pal.su", "pal.sui"]], ["pasted", ["pal.s
   });
 }
 
-test("a press sends nothing when the amount, the address, the wallet or the Undo choice changed before it lifts", async (t) => {
-  const { button, form, press, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+test("a press sends nothing when the amount, the address, the wallet, the Undo choice or who pays the fee changed before it lifts", async (t) => {
+  const { button, form, press, render, send, sui } = await ready(t, { status: "ready", undoAccount: "alice" });
   const wallet = "0x" + "e".repeat(64);
   const changes = [
     () => act(async () => form().onPreset(50)),
     () => act(async () => form().onTo("0x" + "d".repeat(64))),
     () => render({ status: "ready", undoAccount: "alice" }, wallet),
     () => render({ status: "ready" }, wallet),
+    () => render({ status: "ready" }, wallet, sui, "wallet"),
   ];
   for (const change of changes) {
     await pressDuring(button(), change);
