@@ -21,7 +21,7 @@ import { uuid } from "../../../../../core/test/kit.ts";
 import { readListedCoinMarkets } from "../coin-theses/coins.ts";
 import { createPriceAlertRoutes } from "./route.ts";
 import { readCheckpointMs } from "./read-back.ts";
-import { dropCoin, putAlert, readCoinState, readWaitingCoins, saveTurn, type CoinState, type CoinTurn } from "./store.ts";
+import { putAlert, readCoinState, readWaitingCoins, saveTurn, type CoinState, type CoinTurn } from "./store.ts";
 import { readSupplyNow } from "./supply.ts";
 import { createPriceAlertWatch, PRICE_ALERT_TICK_MS, readTradedCoins, type WatchLimits } from "./watch.ts";
 
@@ -58,8 +58,8 @@ class World {
   behind: number[] = [];
   /** Whole LEAF in circulation, null while that is not known. */
   supply: bigint | null = LEAF_SUPPLY;
-  /** The coin that LEAF trades in, unless its listing's own. */
-  quote: string | null = null;
+  /** Whether Blast launched LEAF. */
+  launched = false;
   /** The checkpoints that the replica has: one for each trade, and the tip, unless a test says otherwise. */
   headers: (readonly [checkpoint: number, ms: number])[] | null = null;
   /** The first checkpoint whose trades the engine did not archive. */
@@ -99,15 +99,12 @@ class World {
   #database = () => autocommitReader(this.web, "social", { label: "test" });
 
   #coinsOf = async (coinTypes: readonly string[]) => {
-    const coins = await this.#listed(coinTypes);
-    const leaf = coins.get(LEAF);
-    return leaf && this.quote ? new Map([...coins, [LEAF, { ...leaf, quote: { ...leaf.quote, coinType: this.quote, symbol: "OTHER" } }]]) : coins;
+    const coins = await readListedCoinMarkets(this.#database(), coinTypes, {
+      // An answer from minutes ago, which no alert may be set by.
+      nowMs: this.now, trackedPoolMarket: async () => ({ [LEAF]: { circulatingSupplyAtoms: String(3n * LEAF_SUPPLY * 10n ** 9n) } }),
+    });
+    return new Map([...coins].map(([coinType, coin]) => [coinType, coinType === LEAF ? { ...coin, launched: this.launched } : coin]));
   };
-
-  #listed = (coinTypes: readonly string[]) => readListedCoinMarkets(this.#database(), coinTypes, {
-    // An answer from minutes ago, which no alert may be set by.
-    nowMs: this.now, trackedPoolMarket: async () => ({ [LEAF]: { circulatingSupplyAtoms: String(3n * LEAF_SUPPLY * 10n ** 9n) } }),
-  });
 
   /** Another process takes the watch over, which knows only what was saved. */
   restart(limits: Partial<WatchLimits> = {}) {
@@ -121,7 +118,6 @@ class World {
         : this.#database().read(sql, values))) as unknown as ReadableDatabase["read"] }),
       market: () => ({ origin: "https://infra.test", fetch: async (input) => { await this.before(); return this.#answer(new URL(String(input))); }, now: () => this.now, timeoutMs: 1_000, statusCacheMs: 0, expected: null }),
       save: async (turn) => { await this.saving(); return this.save(turn); },
-      drop: (coinType) => withTransaction(this.web, (transaction) => dropCoin(transaction.forModule("social"), coinType)),
       limits: { coinsAtOnce: 2, ...limits },
       now: () => this.now,
     });
@@ -209,8 +205,8 @@ class World {
 
   /** Many alerts of an account at once, set as the test began. */
   async fill(accountId: string, count: number, { coinType = LEAF, unit = "price_usd", level = 9, reachedMs = null as number | null, seenMs = null as number | null } = {}) {
-    await this.admin.query(`INSERT INTO social_price_alerts (alert_id, account_id, coin_type, unit, direction, level, coin_count, quote_type, armed_ms, reached_ms, seen_ms)
-      SELECT gen_random_uuid(), $1, $2, $3, 'above', $4, 1, CASE WHEN $3 = 'price_quote' THEN '${SUI_COIN_TYPE}' END, ${START}, $5, $6 FROM generate_series(1, $7::int)`, [accountId, coinType, unit, level, reachedMs, seenMs, count]);
+    await this.admin.query(`INSERT INTO social_price_alerts (alert_id, account_id, coin_type, unit, direction, level, coin_count, armed_ms, reached_ms, seen_ms)
+      SELECT gen_random_uuid(), $1, $2, $3, 'above', $4, 1, ${START}, $5, $6 FROM generate_series(1, $7::int)`, [accountId, coinType, unit, level, reachedMs, seenMs, count]);
     await this.admin.query(`INSERT INTO social_price_alert_coins (coin_type, read_ms) VALUES ($1, ${START}) ON CONFLICT DO NOTHING`, [coinType]);
   }
 }
@@ -241,7 +237,7 @@ test("one trade that touched the level is found once, shown once, and stays list
   const set = await world.set();
   assert.deepEqual(set, {
     alert_id: set.alert_id, coin: { coin_type: LEAF, presale_id: null, symbol: "LEAF", name: "Leaf", icon_url: "https://pictures.test/leaf.png", quote_type: SUI_COIN_TYPE, quote_symbol: "SUI" },
-    unit: "market_cap_usd", direction: "above", level: "4800000", coin_count: "1000000000", armed_ms: START, reached_ms: null, set_no: set.set_no, trades_lost: false, quote_changed: false, seen: false,
+    unit: "market_cap_usd", direction: "above", level: "4800000", coin_count: "1000000000", armed_ms: START, reached_ms: null, set_no: set.set_no, trades_lost: false, seen: false,
   });
   // 0.0023 SUI is $4.6M: not there yet.
   world.trades.push({ at: START + 2 * MINUTE, price: 0.0023 });
@@ -386,8 +382,14 @@ test("a finished sale's coin takes no level in dollars, and says why", { skip },
   await world.set({ coin_type: FIXTURE_SALE_COIN_TYPE, unit: "price_quote", level: "1" });
 }));
 
-test("a price in the coin it trades in names that coin, which is not always SUI", { skip }, () => withWorld(async (world) => {
-  const { coin } = await world.set({ coin_type: listedType("vaultBTC"), unit: "price_quote", level: "1" });
+test("only a coin whose pair stays the same takes a price in it, and the answer names the pair", { skip }, () => withWorld(async (world) => {
+  // The team can pick another pool for a coin that Blast did not launch.
+  const refused = await world.call("kai", "PUT", `/${randomUUID()}`, { coin_type: LEAF, unit: "price_quote", direction: "above", level: "1" });
+  assert.deepEqual([refused.status, refused.code], [422, "price_alert_dollars_only"]);
+  world.launched = true;
+  await world.set({ unit: "price_quote", level: "1" });
+  await world.call("kai", "DELETE", `/${(await world.read()).alerts[0]!.alert_id}`);
+  const { coin } = await world.set({ coin_type: listedType("vaultBTC"), unit: "price_usd", level: "1" });
   assert.deepEqual([coin.quote_type, coin.quote_symbol], [USDC_COIN_TYPE, "USDC"]);
   assert.deepEqual((await world.read()).alerts[0]!.coin, coin);
 }));
@@ -462,20 +464,27 @@ test("a coin is told with all that waits on it, and left when nothing does", { s
   const { alert_id } = await world.set({ level: "7000000" }, undefined, "nova");
   const { alerts, readMs, unread } = (await world.state(LEAF))!;
   assert.deepEqual([readMs, unread, alerts.map(({ setNo, ...alert }) => (assert.match(setNo, /^\d+$/), alert)).toSorted((left, right) => left.armedMs - right.armedMs)], [START, [], [
-    { alertId: first.alert_id, unit: "price_usd", direction: "above", level: "0.5", coin_count: "1", quoteType: null, armedMs: START },
-    { alertId: alert_id, unit: "market_cap_usd", direction: "above", level: "7000000", coin_count: "1000000000", quoteType: null, armedMs: START + SECOND },
+    { alertId: first.alert_id, unit: "price_usd", direction: "above", level: "0.5", coin_count: "1", armedMs: START },
+    { alertId: alert_id, unit: "market_cap_usd", direction: "above", level: "7000000", coin_count: "1000000000", armedMs: START + SECOND },
   ]]);
   const [early, late] = alerts.toSorted((left, right) => left.armedMs - right.armedMs);
   assert.ok(BigInt(early!.setNo) < BigInt(late!.setNo));
   const web = autocommitReader(world.web, "social", { label: "test" });
   assert.deepEqual(await readWaitingCoins(web), [{ coinType: LEAF, readMs: START }]);
-  const drop = () => withTransaction(world.web, (transaction) => dropCoin(transaction.forModule("social"), LEAF));
   await world.call("kai", "DELETE", `/${first.alert_id}`);
-  await drop();
   assert.equal((await readWaitingCoins(web)).length, 1, "nova's still waits");
   await world.call("nova", "DELETE", `/${alert_id}`);
   await world.tick(START + MINUTE);
   assert.deepEqual([await readWaitingCoins(web), world.pages], [[], 0]);
+
+  // The next alert starts anew, whatever was read or not of the coin before. A turn that is still saved for it changes nothing.
+  await world.admin.query(`UPDATE social_price_alert_coins SET unread = '[{"before":"7:0:0:0","fromMs":1,"toMs":2,"failed":"7:0:0:0","tries":1,"askMs":1}]'`);
+  const old = (await world.state(LEAF))!;
+  world.now += DAY;
+  await world.set();
+  await world.save({ state: old, throughMs: START + MINUTE, unread: old.unread, reached: [] });
+  const anew = (await world.state(LEAF))!;
+  assert.deepEqual([anew.readMs, anew.unread], [world.now, []]);
 }));
 
 test("the time of a checkpoint is found by its number, also where the numbers get longer", { skip }, () => withWorld(async (world) => {
@@ -528,6 +537,7 @@ test("a turn that is saved late moves nothing back, and gives a crossing to no a
   assert.deepEqual([await world.reached(), await world.readMs()], [{ 4800000: START + 80 * SECOND, 4700000: null }, START + 2 * MINUTE]);
   assert.deepEqual((await world.state(LEAF))!.unread, unread);
   assert.deepEqual(await world.save(found(state, ["4800000"], START + SECOND)), { readMs: null, reached: 0 }, "what was reached stays");
+  await world.set({ level: "9000000" }, undefined, "nova");
   // Deleted and set again with the same id and values at the same time, it is another one.
   const again = (await world.state(LEAF))!;
   await world.call("kai", "DELETE", `/${other.alert_id}`);
@@ -597,6 +607,7 @@ test("a page that fails leaves the trades before it unread, and they are asked f
 }));
 
 test("a trade without a dollar rate reaches no level in dollars, and holds nothing up", { skip }, () => withWorld(async (world) => {
+  world.launched = true;
   await world.set();
   await world.set({ unit: "price_quote", level: "0.003" });
   world.trades.push({ at: START + SECOND, price: 0.003, unpriced: true });
@@ -614,10 +625,10 @@ test("a sale's coin and a tracked one are read from their own pool", { skip }, (
   assert.deepEqual(await world.reached(), { 1: START + 10 * SECOND });
   // Every trade of a coin that Blast did not launch would hold those of pools that its chart does not show.
   world.down = /\/coins\//;
-  await world.set({ unit: "price_quote", level: "0.003" });
+  await world.set({ unit: "price_usd", level: "0.006" });
   world.trades.push({ at: world.now + SECOND, price: 0.003 });
   await world.tick(world.now + MINUTE);
-  assert.equal((await world.reached())["0.003"], START + MINUTE + SECOND);
+  assert.equal((await world.reached())["0.006"], START + MINUTE + SECOND);
 }));
 
 test("one read per coin serves every alert on it, and one coin that fails holds up no other", { skip }, () => withWorld(async (world) => {
@@ -668,13 +679,13 @@ test("showing an earlier crossing does not hide the next one", { skip }, () => w
 
 test("showing a crossing late does not hide the next one, also when both came in the same millisecond", { skip }, () => withWorld(async (world) => {
   // The chain's clock is ahead of the server's, so one trade is past the level of both.
-  const first = await world.set({ unit: "price_quote", level: "0.003" });
+  const first = await world.set({ unit: "price_usd", level: "0.006" });
   world.trades.push({ at: START + SECOND, price: 0.004 });
   const { alert_id } = first;
   await world.tick(START + 2 * SECOND);
   const [shown] = (await world.read()).alerts;
   world.now = START + SECOND;
-  const again = await world.set({ unit: "price_quote", level: "0.0035" }, alert_id);
+  const again = await world.set({ unit: "price_usd", level: "0.007" }, alert_id);
   await world.tick(START + 10 * SECOND);
   const [next] = (await world.read()).alerts;
   assert.deepEqual([next!.reached_ms, next!.set_no], [shown!.reached_ms, again.set_no]);
@@ -683,23 +694,6 @@ test("showing a crossing late does not hide the next one, also when both came in
   assert.equal((await world.read()).alerts[0]!.seen, false);
   await world.see([next!]);
   assert.equal((await world.read()).alerts[0]!.seen, true);
-}));
-
-test("a price in the coin's own pair waits for nothing once the coin trades in another, until it is set again", { skip }, () => withWorld(async (world) => {
-  const quoted = await world.set({ unit: "price_quote", level: "0.003" });
-  const dollars = await world.set({ unit: "price_usd", level: "0.006" });
-  world.quote = listedType("vaultBTC");
-  world.trades.push({ at: START + SECOND, price: 0.004 });
-  world.restart();
-  await world.tick(START + 10 * MINUTE);
-  const { alerts, up_to_date } = await world.read();
-  const told = (id: string) => { const { reached_ms, quote_changed } = alerts.find(({ alert_id }) => alert_id === id)!; return [reached_ms, quote_changed]; };
-  assert.deepEqual([told(quoted.alert_id), told(dollars.alert_id), up_to_date], [[null, true], [START + SECOND, false], true]);
-  const again = await world.set({ unit: "price_quote", level: "0.003" }, quoted.alert_id);
-  assert.deepEqual([again.armed_ms, again.quote_changed], [world.now, false], "the same level is another one now");
-  world.trades.push({ at: world.now + SECOND, price: 0.004 });
-  await world.tick(world.now + MINUTE);
-  assert.deepEqual((await world.read()).alerts.find(({ alert_id }) => alert_id === quoted.alert_id)!.reached_ms, again.armed_ms + SECOND);
 }));
 
 test("a crossing that no page showed stays however many came since, and makes room only once it was shown", { skip }, () => withWorld(async (world) => {
@@ -745,7 +739,7 @@ test("an id another account took while it was being set answers that account not
         await world.set({ ...put, level: "7000000" }, alert_id, "nova");
       }
       return answer;
-    } } as typeof social, uuid(0xa0), alert_id, { ...put, level }, { coinCount: "1000000000", quoteType: null }, world.now);
+    } } as typeof social, uuid(0xa0), alert_id, { ...put, level }, "1000000000", world.now);
   });
   assert.equal((await raced("4800000")).level, "4800000", "what it had when it was asked");
   assert.equal((await world.call("nova", "DELETE", `/${alert_id}`)).status, 204);
@@ -779,18 +773,17 @@ test("a coin and the coins together take so many alerts, also when several accou
   await world.admin.query(`INSERT INTO social_price_alert_coins (coin_type, read_ms) SELECT '0x' || n || '::coin::COIN', 1 FROM generate_series(3, ${PRICE_ALERT_COINS_LIMIT}) n`);
   await world.admin.query(`INSERT INTO social_price_alerts (alert_id, account_id, coin_type, unit, direction, level, coin_count, armed_ms)
     SELECT gen_random_uuid(), $1, '0x' || n || '::coin::COIN', 'price_usd', 'above', 9, 1, 1 FROM generate_series(3, ${PRICE_ALERT_COINS_LIMIT}) n`, [many]);
-  // The two are on another one each.
-  const others = [listedType("vaultBTC"), FIXTURE_SALE_COIN_TYPE].map((coin_type) => ({ ...put, coin_type, unit: "price_quote" }));
-  const answers = await Promise.all(others.map(async (asked, index) => { const id = randomUUID(); return { asked, id, as: PEOPLE[index]!, ...await world.call(PEOPLE[index]!, "PUT", `/${id}`, asked) }; }));
-  assert.deepEqual(answers.map(({ status }) => status).toSorted(), [200, 422]);
-  const [inside, outside] = answers.toSorted((left, right) => left.status - right.status);
-  assert.equal(outside!.code, "price_alert_coins_limit");
-  const move = (answer: typeof inside, level: string) => world.call(answer!.as, "PUT", `/${answer!.id}`, { ...answer!.asked, level });
+  const set = async (as: string, coin_type: string, unit: string) => { const [id, asked] = [randomUUID(), { ...put, coin_type, unit }]; return { asked, id, as, ...await world.call(as, "PUT", `/${id}`, asked) }; };
+  const inside = await set(PEOPLE[0]!, listedType("vaultBTC"), "price_usd");
+  const outside = await set(PEOPLE[1]!, FIXTURE_SALE_COIN_TYPE, "price_quote");
+  assert.equal(outside.code, "price_alert_coins_limit");
+  const move = (answer: typeof inside, level: string) => world.call(answer.as, "PUT", `/${answer.id}`, { ...answer.asked, level });
   assert.equal((await move(inside, "2")).status, 200, "the only one on its coin can be moved");
+  assert.equal((await readWaitingCoins(autocommitReader(world.web, "social", { label: "test" }))).length, PRICE_ALERT_COINS_LIMIT, "and the watch reads none of the empty ones");
   // Its place is free at once, though nothing watches meanwhile.
-  await world.call(inside!.as, "DELETE", `/${inside!.id}`);
+  await world.call(inside.as, "DELETE", `/${inside.id}`);
   assert.equal((await move(outside, "2")).status, 200);
-  assert.equal((await move(inside, "2")).code, "price_alert_coins_limit", "also for a coin that is still in the list");
+  assert.equal((await move(inside, "2")).code, "price_alert_coins_limit", "also for a coin that has a row");
 }));
 
 test("what a request may ask for", { skip }, () => withWorld(async (world) => {

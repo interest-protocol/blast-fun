@@ -19,8 +19,6 @@ CREATE TABLE social_price_alerts (
   level numeric NOT NULL CHECK (level > 0),
   -- The coins that the level is the worth of: 1 for a price, and for a market cap those there were when it was set.
   coin_count numeric NOT NULL CHECK (coin_count > 0),
-  -- The coin that a level in the coin's own pair counts in. It says nothing once the coin trades in another.
-  quote_type text CHECK (char_length(quote_type) BETWEEN 8 AND 512),
   -- When it was set or last moved. Only prices from then on count.
   armed_ms bigint NOT NULL,
   -- New each time it is set. Of two alerts on a coin the one that was set later has the higher one.
@@ -30,7 +28,6 @@ CREATE TABLE social_price_alerts (
   trades_lost boolean NOT NULL DEFAULT false,
   seen_ms bigint,
   CHECK (unit = 'market_cap_usd' OR coin_count = 1),
-  CHECK ((unit = 'price_quote') = (quote_type IS NOT NULL)),
   CHECK (reached_ms >= armed_ms),
   CHECK (seen_ms IS NULL OR reached_ms IS NOT NULL)
 );
@@ -38,7 +35,7 @@ CREATE INDEX social_price_alerts_account_idx ON social_price_alerts (account_id)
 -- The watch asks for the waiting alerts of one coin, and for those set since.
 CREATE INDEX social_price_alerts_waiting_idx ON social_price_alerts (coin_type, set_no) WHERE reached_ms IS NULL;
 
--- The coins that alerts wait on. The watch takes a coin away some time after none does.
+-- The coins that alerts wait on, or did. When none does, the next alert on the coin starts its row anew.
 CREATE TABLE social_price_alert_coins (
   coin_type text PRIMARY KEY CHECK (char_length(coin_type) BETWEEN 8 AND 512),
   -- Every trade before this was held against the coin's alerts, but for the unread ones.

@@ -79,7 +79,6 @@ export type PriceAlertWatchDependencies = Readonly<{
   market: () => MarketDataDependencies;
   save: (turn: CoinTurn) => Promise<SavedTurn>;
   /** Leaves a coin that no alert waits on anymore. */
-  drop: (coinType: string) => Promise<void>;
   limits?: Partial<WatchLimits>;
   now?: () => number;
 }>;
@@ -143,7 +142,7 @@ export function needed(unread: readonly Unread[], armedMs: number, most: number)
  * All of this is in the store, so a process that takes over goes on where the last one was. Two that read the same coin at once
  * do no harm (`saveTurn`).
  */
-export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica, market, save, drop, limits: given, now = Date.now }: PriceAlertWatchDependencies) {
+export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica, market, save, limits: given, now = Date.now }: PriceAlertWatchDependencies) {
   const limits = { ...PRICE_ALERT_LIMITS, ...given };
   const places = new Map<string, Place>();
   /** The coins being read, and the workers that take them from the line. */
@@ -176,8 +175,8 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
   }
 
   /** Reads a coin's newest trades and goes on with the unread ones, as far as it may, and holds its alerts against them. */
-  async function read(state: CoinState, alerts: CoinState["alerts"], coin: ListedCoinMarket, source: TradeSource, pages: Pages): Promise<Turn> {
-    const { readMs } = state;
+  async function read(state: CoinState, coin: ListedCoinMarket, source: TradeSource, pages: Pages): Promise<Turn> {
+    const { alerts, readMs } = state;
     const judge = createJudge(alerts, { decimals: coin.card.decimals, quoteDecimals: coin.quote.decimals });
     const armedMs = alerts.reduce((first, alert) => Math.min(first, alert.armedMs), Infinity);
     const back = (start: Unread | null, backTo: number, first: number) =>
@@ -217,17 +216,11 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
   async function turnOf(coinType: string, place: Place, pages: Pages): Promise<"more" | number> {
     const quietMs = now() + PRICE_ALERT_SAVE_MS;
     const state = await coinState(coinType);
-    if (!state?.alerts.length) {
-      await drop(coinType);
-      return quietMs;
-    }
+    if (!state?.alerts.length) return quietMs;
     const coin = await lookUp(coinType, place);
     const source = coin && tradeSourceOf(coin);
     if (!source) return quietMs;
-    // A level in another coin than the one it trades in now says nothing.
-    const alerts = state.alerts.filter(({ quoteType }) => quoteType === null || quoteType === coin.quote.coinType);
-    if (!alerts.length) return quietMs;
-    const turn = await read(state, alerts, coin, source, pages);
+    const turn = await read(state, coin, source, pages);
     const readMs = await settle(turn);
     if (readMs === null) return now();
     place.readMs = readMs;

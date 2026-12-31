@@ -11,7 +11,7 @@ import { socialFeedDatabase } from "../feed/runtime.ts";
 import { optionalSource } from "../optional-source.ts";
 import { sharedSocialRouteKit } from "../route-kit/shared-runtime.ts";
 import { createPriceAlertRoutes } from "./route.ts";
-import { dropCoin, readCoinState, readWaitingCoins, saveTurn } from "./store.ts";
+import { readCoinState, readWaitingCoins, saveTurn } from "./store.ts";
 import { readSupplyNow } from "./supply.ts";
 import { createPriceAlertWatch, PRICE_ALERT_TICK_MS } from "./watch.ts";
 
@@ -60,7 +60,6 @@ export function createPriceAlertJob({ redis, namespace, visible, coinsAtOnce }: 
     replica: socialFeedDatabase,
     market: defaultMarketDataDependencies,
     save: (turn) => withTransaction(primaryPool(), (transaction) => saveTurn(transaction.forModule("social"), turn), { label: "social.price_alert_check" }),
-    drop: (coinType) => withTransaction(primaryPool(), (transaction) => dropCoin(transaction.forModule("social"), coinType), { label: "social.price_alert_drop" }),
     limits: { coinsAtOnce },
   });
   return createLeasedJob({ redis, lease: `${namespace}:price-alerts:lease`, leaseMs: 6 * PRICE_ALERT_TICK_MS, visible, run: watch.tick, settled: watch.settled });

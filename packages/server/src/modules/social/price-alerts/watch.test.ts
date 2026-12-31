@@ -102,22 +102,20 @@ class Store<Stored extends Row> {
 
   number = () => String((this.numbers += 1));
 
-  put(row: Omit<Stored, "setNo" | "quoteType" | "reachedMs" | "tradesLost">): void {
-    const coin = this.coins.get(row.coin_type) ?? { readMs: row.armedMs, turnNo: this.number(), unread: [] };
+  put(row: Omit<Stored, "setNo" | "reachedMs" | "tradesLost">): void {
+    const coin = (this.waiting(row.coin_type).length ? this.coins.get(row.coin_type) : null) ?? { readMs: row.armedMs, turnNo: this.number(), unread: [] };
     this.coins.set(row.coin_type, { ...coin, readMs: Math.min(coin.readMs, row.armedMs) });
-    this.rows.push({ quoteType: row.unit === "price_quote" ? QUOTE : null, ...row, setNo: this.number(), reachedMs: null, tradesLost: false } as unknown as Stored);
+    this.rows.push({ ...row, setNo: this.number(), reachedMs: null, tradesLost: false } as unknown as Stored);
   }
 
   waiting = (coin: string) => this.rows.filter(({ coin_type, reachedMs }) => coin_type === coin && reachedMs === null);
 
-  waitingCoins = async () => [...this.coins].map(([coinType, { readMs }]) => ({ coinType, readMs }));
+  waitingCoins = async () => [...this.coins].filter(([coin]) => this.waiting(coin).length).map(([coinType, { readMs }]) => ({ coinType, readMs }));
 
   state(coinType: string): CoinState | null {
     const coin = this.coins.get(coinType);
     return coin ? { coinType, ...coin, alerts: this.waiting(coinType) } : null;
   }
-
-  drop(coinType: string): void { if (!this.waiting(coinType).length) this.coins.delete(coinType); }
 
   save({ state: { coinType, turnNo, alerts }, throughMs, unread, reached }: CoinTurn): SavedTurn {
     let count = 0;
@@ -189,7 +187,6 @@ class History {
       } }) as unknown as ReadableDatabase,
       market: () => ({ origin: "https://infra.test", fetch: async (input) => { const answer = this.answer(new URL(String(input))); await this.arrive(); return answer; }, now: () => this.now, timeoutMs: 60_000, statusCacheMs: 0, expected: null }),
       save: async (turn) => { await this.arrive(); if (this.chance(0.05)) throw new Error("not saved"); const saved = this.store.save(turn); await this.arrive(); return saved; },
-      drop: async (coin) => { await this.arrive(); this.store.drop(coin); },
       limits: { coinsAtOnce: 2, pagesATick: 11, pagesATurn: 5, firstPage: 2, page: 4, unread: 2 },
       now: () => this.now,
     });
@@ -391,7 +388,6 @@ class Market {
         },
       }),
       save: async (turn) => this.store.save(turn),
-      drop: async (coin) => { this.store.drop(coin); },
       limits: this.limits,
       now: () => this.now,
     });
@@ -474,7 +470,7 @@ test("a coin that another process went on with gets its next turn at once, and o
   assert.equal(market.reads.length, 1);
   market.store.rows = [];
   await market.tick(60_000);
-  assert.deepEqual([market.reads.length, market.store.coins.size], [0, 0]);
+  assert.deepEqual([market.reads.length, market.lookups.length], [0, 0]);
 });
 
 test("a coin that is slow to look up holds up no other", { timeout: 20_000 }, async () => {
@@ -755,19 +751,6 @@ test("a coin with much to catch up with does, however many others trade all the 
   assert.deepEqual(market.told(0), [crossed, false]);
   for (let count = 0; count < 20; count += 1) most = Math.max(most, await go());
   assert.ok(most <= 25_000, `one waited ${most} ms`);
-});
-
-test("a level in another coin than the one it trades in now is held against nothing", async () => {
-  const market = new Market(1);
-  const coin = market.coins[0]!;
-  market.store.rows[0] = { ...market.store.rows[0]!, quoteType: `0x${"2".repeat(64)}::other::OTHER` };
-  market.trade(coin, 5);
-  await market.tick();
-  assert.deepEqual([market.reached(0), market.reads.length], [null, 0]);
-  market.alert(coin);
-  market.trade(coin, 5);
-  await market.tick();
-  assert.deepEqual([market.reached(0), market.reached(1)], [null, market.tapes.get(coin)!.at(-1)!.at]);
 });
 
 test("a coin that trades all the time is kept up with, and caught up with after a stop", async () => {

@@ -16,7 +16,8 @@ import { socialCoinTypeSchema, socialCountSchema, socialRequestIdSchema } from "
  * nothing was burned or unlocked, that is `level` itself.
  *
  * `price_quote` counts in the coin that this coin trades in, which `coin.quote_symbol` names: SUI for most, USDC for some. A
- * price in USDC is not a price in dollars, and a page must name the coin.
+ * price in USDC is not a price in dollars, and a page must name the coin. Only coins that Blast launched or sold take it. The
+ * others answer `price_alert_dollars_only`, because the pool that their chart shows can be changed for one with another coin.
  *
  * Coins of a finished sale take only `price_quote` for now, because their trades do not say their exact dollar rate: the other
  * units answer `price_alert_no_dollars`. For a market cap the coins in circulation are read anew when it is set. It answers
@@ -43,7 +44,7 @@ export const PRICE_ALERT_LIMIT = 50;
  */
 export const PRICE_ALERT_COIN_LIMIT = 5_000;
 /**
- * Coins that everyone's alerts together can wait on (`price_alert_coins_limit`). One process reads them all. With this many
+ * Coins that everyone's alerts together can wait on, or a few more when several are set at once (`price_alert_coins_limit`). One process reads them all. With this many
  * that all trade all the time it still catches up with a very busy one after it stood still, as measured in PR #1893.
  */
 export const PRICE_ALERT_COINS_LIMIT = 300;
@@ -91,15 +92,13 @@ export const priceAlertSchema = z.object({
   /** The time of the first trade that reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
   /** New each time it is set or moved: with `alert_id` it names the crossing, for `PRICE_ALERTS_SEEN_PATH`. */
-  set_no: z.string().regex(/^[1-9][0-9]{0,18}$/),
+  set_no: z.string().regex(/^[1-9][0-9]{0,17}$/),
   /**
    * It may have been missed. While it waits: some trades since it was set cannot be read, or were archived before Blast read
    * them. They are asked for again, and this goes away once they were read. Once it was reached: some from before `reached_ms`
    * were not read by then, so it may have been earlier. Setting it to another level starts it anew.
    */
   trades_lost: z.boolean(),
-  /** A waiting `price_quote` alert whose coin trades in another coin now. No trade reaches its level until it is set again. */
-  quote_changed: z.boolean(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
   seen: z.boolean(),
 });
