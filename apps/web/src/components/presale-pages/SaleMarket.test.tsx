@@ -963,6 +963,7 @@ test("a graduated sale's move is measured from its day's exact opening, not from
   assert.match(moves(), /\+3\.43% 24h/, "a message's window opens at another minute");
   await publish("0.0008254", 22);
   await waitFor(() => /\+106\.9% 24h/.test(moves()), "the move at the next trade's price", 5_000);
+  assert.equal(tile(), "1D+106%", "the tile says the header's, a digit shorter");
   // Reviewed at 61fb0238f: a price from before the day was measured from that day's later opening.
   await publish("0.0008254", 23, market.windows["24h"].from_ms - 1);
   await waitFor(() => /\+3\.42% 24h/.test(moves()), "the market read's own", 5_000);
