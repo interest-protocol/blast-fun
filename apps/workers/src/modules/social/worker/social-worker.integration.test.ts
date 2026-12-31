@@ -413,7 +413,7 @@ test("three failed sponsored transactions within this hour and the last alert, r
     await pass();
     assert.deepEqual(posted.slice(2), ["sponsor_signatures_refused 3 execute:invalid_signature:trade"]);
 
-    // Three failures just before the hour, first seen just after it, and the first delivery fails: still sent, once.
+    // Three new failures just before the hour, first seen just after it, and the first delivery fails: still sent, once.
     clock = Date.parse("2026-12-31T05:59:10.000Z");
     await fail("2026-12-31T05:00:00Z", sponsorFailureReason("pool_not_reached", "trade"), 3);
     delivers = false;

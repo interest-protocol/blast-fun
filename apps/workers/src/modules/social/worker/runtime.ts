@@ -13,7 +13,7 @@ import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 import type { SocialAlerts } from "./alerts.ts";
 import type { SocialWorkerConfig } from "./config.ts";
-import { checkSponsorFailures } from "./sponsor-failures.ts";
+import { createSponsorFailureCheck } from "./sponsor-failures.ts";
 import {
   readStepCursor,
   SOCIAL_WORKER_COUNTS,
@@ -170,6 +170,7 @@ export function createSocialWorker({
   for (const [index, name] of names.entries()) {
     if (!STEP_NAME.test(name) || names.indexOf(name) !== index) throw new Error(`Social worker step names are unique, ^[a-z][a-z0-9-]*$: ${name}.`);
   }
+  const checkSponsorFailures = createSponsorFailureCheck(alerts);
   let holding = false;
   let lastSuccessMs = now();
   let lastChecksMs = Number.NEGATIVE_INFINITY;
@@ -218,7 +219,7 @@ export function createSocialWorker({
       else alerts.clear(`step_late:${step.name}`);
     }
     // Its trouble is not the social worker's: a failed read is logged and tried again with the next checks.
-    await checkSponsorFailures(db, alerts, now()).catch((error: unknown) =>
+    await checkSponsorFailures(db, now()).catch((error: unknown) =>
       log("social.worker.step_error", { step: "sponsor-failures", error: errorLabel(error) }));
     lastChecksMs = now();
   }

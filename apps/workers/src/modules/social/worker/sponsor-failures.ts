@@ -13,28 +13,43 @@ import type { SocialAlerts } from "./alerts.ts";
 /** This many failed reservations in the current and the previous UTC hour raise an alert. */
 export const SPONSOR_FAILURES_ALERT_AT = 3;
 
-const FAILURES_SQL = `SELECT reason, sum(count)::int AS count,
-    coalesce(sum(count) FILTER (WHERE hour = date_trunc('hour', to_timestamp($1::float8 / 1000), 'UTC')), 0)::int AS this_hour
+const FAILURES_SQL = `SELECT hour::text AS hour, reason, count::int AS count
   FROM presale_sponsor_refusal_counts
   WHERE hour >= date_trunc('hour', to_timestamp($1::float8 / 1000), 'UTC') - interval '1 hour'
-    AND starts_with(reason, $2)
-  GROUP BY reason
-  ORDER BY count DESC, reason`;
+    AND starts_with(reason, $2)`;
 
-type FailureRow = { reason: string; count: number; this_hour: number };
+type FailureRow = { hour: string; reason: string; count: number };
 
-export async function checkSponsorFailures(db: ReadableDatabase, alerts: SocialAlerts, nowMs: number): Promise<void> {
-  const { rows } = await db.read<FailureRow>(FAILURES_SQL, [nowMs, SPONSOR_FAILURE_PREFIX]);
-  const refused: SponsorFailure = "invalid_signature";
-  const isRefused = ({ reason }: FailureRow) => reason.startsWith(`${SPONSOR_FAILURE_PREFIX}${refused}:`);
-  await raiseOrClear(alerts, "sponsor_signatures_refused", rows.filter(isRefused));
-  await raiseOrClear(alerts, "sponsor_executions_failing", rows.filter((row) => !isRefused(row)));
-}
+const REFUSED: SponsorFailure = "invalid_signature";
 
-async function raiseOrClear(alerts: SocialAlerts, key: string, rows: readonly FailureRow[]): Promise<void> {
-  const count = rows.reduce((total, row) => total + row.count, 0);
-  if (count < SPONSOR_FAILURES_ALERT_AT) return alerts.clear(key);
-  // Last hour's failures alone never repeat an alert: the trouble may be over.
-  const repeat = rows.some((row) => row.this_hour > 0);
-  await alerts.raise(key, { count, topReason: rows[0]!.reason }, { repeat });
+export type SponsorFailureCheck = (db: ReadableDatabase, nowMs: number) => Promise<void>;
+
+export function createSponsorFailureCheck(alerts: SocialAlerts): SponsorFailureCheck {
+  /** The counts each key's last sent alert covered, so only newer failures repeat it. */
+  const covered = new Map<string, ReadonlyMap<string, number>>();
+  const counterOf = ({ hour, reason }: FailureRow) => `${hour} ${reason}`;
+
+  async function raiseOrClear(key: string, rows: readonly FailureRow[]): Promise<void> {
+    const count = rows.reduce((total, row) => total + row.count, 0);
+    if (count < SPONSOR_FAILURES_ALERT_AT) {
+      covered.delete(key);
+      return alerts.clear(key);
+    }
+    const byReason = new Map<string, number>();
+    for (const row of rows) byReason.set(row.reason, (byReason.get(row.reason) ?? 0) + row.count);
+    const [topReason] = [...byReason].reduce((top, entry) => (entry[1] > top[1] ? entry : top));
+    const seen = covered.get(key);
+    const repeat = rows.some((row) => row.count > (seen?.get(counterOf(row)) ?? 0));
+    const outcome = await alerts.raise(key, { count, topReason }, { repeat });
+    if (outcome === "sent" || outcome === "logged") {
+      covered.set(key, new Map(rows.map((row) => [counterOf(row), row.count])));
+    }
+  }
+
+  return async (db, nowMs) => {
+    const { rows } = await db.read<FailureRow>(FAILURES_SQL, [nowMs, SPONSOR_FAILURE_PREFIX]);
+    const isRefused = ({ reason }: FailureRow) => reason.startsWith(`${SPONSOR_FAILURE_PREFIX}${REFUSED}:`);
+    await raiseOrClear("sponsor_signatures_refused", rows.filter(isRefused));
+    await raiseOrClear("sponsor_executions_failing", rows.filter((row) => !isRefused(row)));
+  };
 }
