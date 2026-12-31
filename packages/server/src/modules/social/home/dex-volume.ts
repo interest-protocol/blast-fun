@@ -100,19 +100,43 @@ function pricedVolume(usd: string | null, complete: boolean): HomeDexVolume["ven
 }
 
 type DexCoin = Readonly<{ coin_type: string; tracked_pool_only: boolean }>;
+export type SwapBounds = Pick<HomeBounds, "marketCheckpoint" | "dexClockMs" | "hasTrackedDexVolume" | "hasCoinDexVolume" | "hasDexTradeSides">;
+
+/** The coins by the projection that keeps their swaps; a coin in none has no swaps to read. */
+function projectionsOf(coins: readonly DexCoin[], bounds: SwapBounds) {
+  const typesOf = (kept: readonly DexCoin[]) => kept.map((coin) => coin.coin_type);
+  const perCoin = perCoinCoverageTypes();
+  return {
+    native: typesOf(coins.filter((coin) => !coin.tracked_pool_only && !perCoin.has(coin.coin_type))),
+    tracked: bounds.hasTrackedDexVolume ? typesOf(coins.filter((coin) => trackedPoolTypes().has(coin.coin_type) && !perCoin.has(coin.coin_type))) : [],
+    perCoin: bounds.hasCoinDexVolume ? typesOf(coins.filter((coin) => perCoin.has(coin.coin_type))) : [],
+  };
+}
+
+/** The coins whose swaps are kept up to `checkpoint`, each with the time they are kept from. Null when no coin has a projection. */
+export function swapCoverage(coins: readonly DexCoin[], bounds: SwapBounds, { checkpoint, firstParam }: Readonly<{ checkpoint: string; firstParam: number }>) {
+  const { native, tracked, perCoin } = projectionsOf(coins, bounds);
+  const views: readonly (readonly [types: readonly string[], view: string, match: string])[] = [
+    [native, "dex_swap_volume_coverage", "TRUE"], [tracked, "dex_swap_volume_tracked_coverage", "TRUE"],
+    [perCoin, "dex_swap_volume_coin_coverage", "coverage.coin_type = asked.coin_type"],
+  ];
+  const kept = views.filter(([types]) => types.length > 0);
+  if (!kept.length) return null;
+  return {
+    values: kept.map(([types]) => types),
+    sql: `SELECT coin_type, min(started_at_ms) AS started_at_ms FROM (${kept.map(([, view, match], n) => `
+      SELECT asked.coin_type, coverage.started_at_ms FROM unnest($${firstParam + n}::text[]) asked(coin_type)
+      JOIN chain_read_v1.${view} coverage ON ${match} WHERE coverage.checkpoint >= ${checkpoint}::bigint`).join(" UNION ALL ")}
+    ) kept GROUP BY coin_type`,
+  };
+}
 
 function dexReadArgs(coins: readonly DexCoin[], window: HomeTrendingWindow, bounds: HomeBounds, kinds: readonly string[]) {
   const toMs = bounds.dexClockMs;
   if (toMs === undefined || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
     return null;
   }
-  const native = coins.filter((coin) => !coin.tracked_pool_only && !perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type);
-  const tracked = bounds.hasTrackedDexVolume
-    ? coins.filter((coin) => trackedPoolTypes().has(coin.coin_type) && !perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type)
-    : [];
-  const perCoin = bounds.hasCoinDexVolume
-    ? coins.filter((coin) => perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type)
-    : [];
+  const { native, tracked, perCoin } = projectionsOf(coins, bounds);
   if (native.length === 0 && tracked.length === 0 && perCoin.length === 0) return null;
   const values = [native, volumeWindowStartMs(toMs, window), toMs, bounds.marketCheckpoint];
   return {

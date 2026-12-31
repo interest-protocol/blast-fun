@@ -3,7 +3,9 @@ import test from "node:test";
 
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
-import { APP_HOME_LAST_TRADE_SCAN, readAppHomeDetails } from "@blast/server/modules/social/home/app-home.ts";
+import { readAppHomeDetails } from "@blast/server/modules/social/home/app-home.ts";
+import type { SwapBounds } from "@blast/server/modules/social/home/dex-volume.ts";
+import { APP_HOME_LAST_TRADE_SCAN, type LastTradeFacts } from "@blast/server/modules/social/home/last-trade.ts";
 import { seedChainRead, type ChainActivityRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
@@ -15,14 +17,25 @@ const AT = 1_764_800_000_000;
 const CHECKPOINT = 9_000;
 
 const wallet = `0x${"a".repeat(64)}`;
+const pool = (n: number) => `0x${String(n).padStart(64, "0")}`;
+const [OWN, UNRELATED] = [pool(1), pool(2)];
+const BALANCE_SLOT = 4_294_967_295;
 let slot = 0;
-const trade = (coin: string, kind: "trade_buy" | "trade_sell", usd: string | null, ago: number, checkpoint = 8_000): ChainActivityRow => ({
-  checkpoint, tx_slot: slot += 1, event_slot: 0, part: 0, timestamp_ms: AT - ago, digest: `digest${slot}`, kind, product: "launchpad",
+const trade = (coin: string, kind: "trade_buy" | "trade_sell", usd: string | null, ago: number, over: Partial<ChainActivityRow> = {}): ChainActivityRow => ({
+  checkpoint: 8_000, tx_slot: slot += 1, event_slot: 0, part: 0, timestamp_ms: AT - ago, digest: `digest${slot}`, kind, product: "launchpad",
   actor: wallet, tx_sender: wallet, presale_id: null, coin_type: coin, quote_type: SUI, quote_amount: "1", coin_amount: "1", quote_refund: null,
-  usd_value: usd, usd_price_as_of_ms: null, venue: "blast_curve", participants_after: null, total_commitments_after: null,
+  usd_value: usd, usd_price_as_of_ms: null, venue: "blast_curve", participants_after: null, total_commitments_after: null, ...over,
 });
+const curve = (coin_type: string): LastTradeFacts & { presale_id: null } => ({
+  coin_type, launch_id: pool(9), presale_id: null, curve_lifecycle: "live", venue: "blast_curve", pool_id: pool(9), graduated_ms: null, tracked_pool_only: false,
+});
+/** A graduate trading in `OWN`; its swaps are kept from before it graduated, unless `graduatedAgo` says otherwise. */
+const pooled = (coin_type: string, graduatedAgo = 90 * HOUR) => ({
+  ...curve(coin_type), curve_lifecycle: "migrated", venue: "cetus", pool_id: OWN, graduated_ms: String(AT - graduatedAgo),
+});
+const BOTH = ["trade_buy", "trade_sell"];
 
-test("each coin's last real trade: its side, dollars and time, on the curve or in its pool", async (t) => {
+async function fixture(t: test.TestContext, { sided = true, coveredTo = CHECKPOINT } = {}) {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 1 });
   const replica = createPool(urlAs(database.url, "blast_replica"), { max: 1 });
@@ -30,61 +43,115 @@ test("each coin's last real trade: its side, dollars and time, on the curve or i
     await Promise.all([admin.end(), replica.end()]);
     await database.drop();
   });
-  const [sold, dusty, pooled, unpriced, never, churned] = ["b", "c", "d", "e", "f", "9"].map(coinType) as [string, string, string, string, string, string];
-  await seedChainRead(admin, { activity: [
-    trade(sold, "trade_buy", "12.5", 50 * HOUR), trade(sold, "trade_sell", "9.129", 48 * HOUR),
-    trade(sold, "trade_buy", "0.004", 2 * HOUR),
-    trade(sold, "trade_buy", "77", HOUR, CHECKPOINT + 1),
-    trade(dusty, "trade_buy", "5", 90 * HOUR), ...Array.from({ length: APP_HOME_LAST_TRADE_SCAN }, (_, i) => trade(dusty, "trade_sell", "0.001", (i + 1) * 60_000)),
-    trade(pooled, "trade_buy", "400", 80 * HOUR),
-    trade(unpriced, "trade_sell", null, 3 * HOUR), trade(churned, "trade_buy", "60", 80 * HOUR),
-  ] });
-  await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
-    (8000, 1, 0, $2, 'cetus', '0x1', $1, $3, 1, 31.4), (8000, 2, 0, $4, 'bluefin', '0x1', $1, $3, 1, 0.002)`,
-  [pooled, AT - 30 * HOUR, SUI, AT - HOUR]);
-  await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume
-    SELECT 8000, 100 + i, 0, $2::bigint - i * 60000, 'cetus', '0x2', $1, $3, 1, 0.001 FROM generate_series(1, ${APP_HOME_LAST_TRADE_SCAN}) i`, [churned, AT, SUI]);
-  const coins = [sold, dusty, pooled, unpriced, never].map((coin_type) => ({ coin_type, launch_id: null, presale_id: null }));
+  await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coverage (checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
+    ALTER TABLE blast_infra_fixture.dex_swap_volume_coverage OWNER TO blast_indexer;
+    CREATE VIEW chain_read_v1.dex_swap_volume_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coverage;
+    ALTER VIEW chain_read_v1.dex_swap_volume_coverage OWNER TO blast_indexer;
+    GRANT SELECT ON chain_read_v1.dex_swap_volume_coverage TO blast_replica;
+    ${sided ? `ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
+    CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume;` : ""}`);
+  await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coverage VALUES ($1, $2)", [coveredTo, AT - 100 * HOUR]);
   const db = autocommitReader(replica, "social");
-  const lastTrades = async (kinds: readonly string[], swaps?: "sided" | "unsided") => {
-    const details = await readAppHomeDetails({ replica: db, primary: db }, coins, { kinds, marketCheckpoint: CHECKPOINT, swaps });
-    return coins.map(({ coin_type }) => details.get(coin_type)?.lastTrade);
+  const bounds: SwapBounds = { marketCheckpoint: CHECKPOINT, dexClockMs: AT, hasDexTradeSides: sided };
+  return {
+    seed: (activity: ChainActivityRow[]) => seedChainRead(admin, { activity }),
+    swap: (coin: string, usd: number | null, ago: number, { side = "sell", poolId = OWN, tx = slot += 1, event = 0, checkpoint = 8_000 } = {}) => admin.query(
+      `INSERT INTO blast_infra_fixture.dex_swap_volume (checkpoint, tx_slot, event_slot, timestamp_ms, venue, pool_id, coin_type, quote_type, quote_amount, usd_value${sided ? ", trade_side" : ""})
+       VALUES ($1, $2, $3, $4, 'cetus', $5, $6, $7, 1, $8${sided ? ", $9" : ""})`, [checkpoint, tx, event, AT - ago, poolId, coin, SUI, usd, ...sided ? [side] : []]),
+    details: (coin: LastTradeFacts & { presale_id: null }, { kinds = BOTH, reader = db, over = {} as Partial<SwapBounds> } = {}) =>
+      readAppHomeDetails({ replica: reader, primary: db }, [coin], { kinds, bounds: { ...bounds, ...over } }).then((details) => details.get(coin.coin_type)),
+    db,
   };
-  const both = ["trade_buy", "trade_sell"];
-  const sale = { side: "sell", usd: "9.13", at_ms: AT - 48 * HOUR };
-  const noPrice = { side: "sell", usd: null, at_ms: AT - 3 * HOUR };
+}
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+const lastOf = async ({ details }: Fixture, ...args: Parameters<Fixture["details"]>) => {
+  const last = (await details(...args))?.lastTrade;
+  return last && [last.side, last.usd, (AT - last.at_ms) / HOUR];
+};
 
-  assert.deepEqual(await lastTrades(both, "unsided"), [
-    sale, undefined, { side: null, usd: "31.40", at_ms: AT - 30 * HOUR }, noPrice, undefined,
-  ], "a tiny trade, one past the checkpoint and a coin of only tiny trades are left out; a newer pool swap wins");
-  const curveBuy = { side: "buy", usd: "400.00", at_ms: AT - 80 * HOUR };
-  assert.deepEqual(await lastTrades(both), [sale, undefined, curveBuy, noPrice, undefined], "without a swap source the tape answers");
-  assert.deepEqual(await lastTrades(["trade_buy"], "unsided"), [{ side: "buy", usd: "12.50", at_ms: AT - 50 * HOUR }, { side: "buy", usd: "5.00", at_ms: AT - 90 * HOUR }, curveBuy, undefined, undefined], "one side alone never brings a swap");
-  assert.deepEqual(await lastTrades([]), Array(5).fill(undefined));
+test("a curve's last trade: its side, dollars and time, never a tiny one, a route's leftover or one past the read", async (t) => {
+  const f = await fixture(t);
+  const [sold, dusty, unpriced, routed, never] = ["b", "c", "d", "e", "f"].map(coinType) as [string, string, string, string, string];
+  const buy = trade(routed, "trade_buy", "4", 3 * HOUR, { quote_amount: "4", coin_amount: "100000" });
+  await f.seed([
+    trade(sold, "trade_buy", "12.5", 50 * HOUR), trade(sold, "trade_sell", "9.129", 48 * HOUR), trade(sold, "trade_buy", "0.004", 2 * HOUR),
+    trade(sold, "trade_buy", "77", HOUR, { checkpoint: CHECKPOINT + 1 }),
+    trade(dusty, "trade_buy", "5", 90 * HOUR), ...Array.from({ length: APP_HOME_LAST_TRADE_SCAN }, (_, i) => trade(dusty, "trade_sell", "0.001", (i + 1) * 60_000)),
+    trade(unpriced, "trade_sell", null, 3 * HOUR),
+    buy, { ...buy, kind: "trade_sell", event_slot: BALANCE_SLOT, coin_amount: "300", usd_value: null, venue: "other" },
+  ]);
+  assert.deepEqual(await lastOf(f, curve(sold)), ["sell", "9.13", 48]);
+  assert.deepEqual(await lastOf(f, curve(sold), { kinds: ["trade_buy"] }), ["buy", "12.50", 50]);
+  assert.equal(await lastOf(f, curve(sold), { kinds: [] }), undefined);
+  assert.equal(await lastOf(f, curve(dusty)), undefined, "a real one may stand behind the tiny ones");
+  assert.deepEqual(await lastOf(f, curve(unpriced)), ["sell", null, 3]);
+  assert.deepEqual(await lastOf(f, curve(routed)), ["buy", "4.00", 3], "what the route kept of the buy is no sale");
+  assert.equal(await lastOf(f, curve(never)), undefined);
+  await f.swap(sold, 500, HOUR);
+  assert.deepEqual(await lastOf(f, curve(sold)), ["sell", "9.13", 48], "a coin on its curve has no pool of its own");
+  assert.deepEqual(Object.keys((await f.details(curve(sold)))!.lastTrade!).toSorted(), ["at_ms", "side", "usd"]);
+});
 
-  const churn = [{ coin_type: churned, launch_id: null, presale_id: null }];
-  const read = async (replica: typeof db, swaps?: "unsided") => (await readAppHomeDetails({ replica, primary: db }, churn, { kinds: both, marketCheckpoint: CHECKPOINT, swaps })).get(churned);
-  assert.equal((await read(db))?.lastTrade?.usd, "60.00");
-  assert.equal((await read(db, "unsided"))?.lastTrade, undefined, "a pool of tiny swaps may hide a later real one, so the old curve trade is not called the last");
-  const failing = { ...db, read: ((sql: string, values: never) => sql.includes("dex_swap_volume") ? Promise.reject(new Error("no swaps")) : db.read(sql, values)) as typeof db.read };
-  const without = await read(failing, "unsided");
-  assert.deepEqual([without?.lastTrade, without?.lastTradeMs], [undefined, AT - 80 * HOUR], "a failed swap read costs that figure, never the board");
+test("a trade filled in parts is one trade: its dollars are their sum, and unknown when a part is", async (t) => {
+  const f = await fixture(t);
+  const [parts, gap, cut, both] = ["b", "c", "d", "e"].map(coinType) as [string, string, string, string];
+  const first = trade(parts, "trade_buy", "30", HOUR);
+  const open = trade(gap, "trade_buy", "30", HOUR);
+  const huge = trade(cut, "trade_buy", "1", HOUR);
+  const turn = trade(both, "trade_buy", "7", HOUR);
+  await f.seed([
+    first, { ...first, event_slot: 1, usd_value: "12" }, trade(parts, "trade_buy", "3", 2 * HOUR),
+    open, { ...open, event_slot: 1, usd_value: null },
+    ...Array.from({ length: APP_HOME_LAST_TRADE_SCAN + 1 }, (_, event_slot) => ({ ...huge, event_slot })),
+    turn, { ...turn, part: 1, kind: "trade_sell", usd_value: "8" },
+  ]);
+  assert.deepEqual(await lastOf(f, curve(parts)), ["buy", "42.00", 1]);
+  assert.deepEqual(await lastOf(f, curve(gap)), ["buy", null, 1]);
+  assert.deepEqual(await lastOf(f, curve(cut)), ["buy", null, 1], "more parts than one scan reads");
+  assert.deepEqual(await lastOf(f, curve(both)), ["sell", "8.00", 1], "the later side, by the last coordinate too");
+  const pooledParts = coinType("9");
+  for (const [event, usd] of [[1, 10], [2, 5.5]] as const) await f.swap(pooledParts, usd, HOUR, { tx: 990, event });
+  assert.deepEqual(await lastOf(f, pooled(pooledParts)), ["sell", "15.50", 1]);
+});
 
-  // One millisecond holds both trades of each pair, and the rows go in with the later one first.
-  const [curve, pool, mixed, swapFirst] = ["1", "3", "4", "5"].map(coinType) as [string, string, string, string];
-  await seedChainRead(admin, { activity: [
-    { ...trade(curve, "trade_sell", "2", HOUR), tx_slot: 902 }, { ...trade(curve, "trade_buy", "1", HOUR), tx_slot: 901 },
-    { ...trade(mixed, "trade_buy", "3", HOUR), tx_slot: 903 }, { ...trade(swapFirst, "trade_buy", "6", HOUR), tx_slot: 906 },
-  ] });
-  await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
-    (8000, 904, 2, $5, 'cetus', '0x3', $1, $4, 1, 4), (8000, 904, 1, $5, 'cetus', '0x3', $1, $4, 1, 5),
-    (8000, 904, 3, $5, 'cetus', '0x4', $2, $4, 1, 7), (8000, 905, 0, $5, 'cetus', '0x5', $3, $4, 1, 8)`, [pool, mixed, swapFirst, SUI, AT - HOUR]);
-  const tied = await readAppHomeDetails({ replica: db, primary: db }, [curve, pool, mixed, swapFirst].map((coin_type) => ({ coin_type, launch_id: null, presale_id: null })), { kinds: both, marketCheckpoint: CHECKPOINT, swaps: "unsided" });
-  assert.deepEqual([curve, pool, mixed, swapFirst].map((coin) => tied.get(coin)?.lastTrade?.usd), ["2.00", "4.00", "7.00", "6.00"], "trades of one millisecond go by their place on the chain, on the curve, in a pool and between the two");
-  assert.deepEqual(Object.keys(tied.get(curve)!.lastTrade!).toSorted(), ["at_ms", "side", "usd"]);
+test("a graduate's last trade is the later of the tape's and its own pool's, each swap once", async (t) => {
+  const f = await fixture(t);
+  const [own, other, same, tied, quiet] = ["b", "c", "d", "e", "f"].map(coinType) as [string, string, string, string, string];
+  const seen = trade(same, "trade_buy", "30", HOUR, { venue: "cetus" });
+  await f.seed([trade(own, "trade_buy", "400", 95 * HOUR), trade(other, "trade_buy", "400", 95 * HOUR), seen, trade(tied, "trade_buy", "3", HOUR, { tx_slot: 903 }), trade(quiet, "trade_buy", "2", 130 * HOUR)]);
+  await f.swap(own, 31.4, 30 * HOUR);
+  await f.swap(own, 0.002, HOUR);
+  await f.swap(own, 9, -HOUR);
+  await f.swap(other, 60, 20 * HOUR);
+  await f.swap(other, 999, HOUR, { poolId: UNRELATED });
+  await f.swap(same, 30, HOUR, { tx: seen.tx_slot });
+  await f.swap(tied, 7, HOUR, { tx: 904 });
+  assert.deepEqual(await lastOf(f, pooled(own)), ["sell", "31.40", 30], "not the tiny one, nor one after the read's clock");
+  assert.deepEqual(await lastOf(f, pooled(other)), ["sell", "60.00", 20], "another pool's swap is not the coin's");
+  assert.deepEqual(await lastOf(f, pooled(same)), ["buy", "30.00", 1], "the tape's row of a swap stands for it");
+  assert.deepEqual(await lastOf(f, pooled(tied)), ["sell", "7.00", 1], "one millisecond: by the place on the chain");
+  assert.deepEqual(await lastOf(f, pooled(quiet)), ["buy", "2.00", 130], "no swap since it graduated");
+  assert.equal(await lastOf(f, pooled(quiet, 120 * HOUR)), undefined, "it graduated before its swaps were kept, so one may be missing");
+  assert.equal(await lastOf(f, pooled(own), { kinds: ["trade_buy"] }), undefined, "one side alone never brings a swap");
+  assert.equal(await lastOf(f, pooled(own), { over: { dexClockMs: undefined } }), undefined);
+});
 
-  await admin.query(`ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
-    CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume;
-    UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = 'sell'`);
-  assert.deepEqual((await lastTrades(both, "sided"))[2], { side: "sell", usd: "31.40", at_ms: AT - 30 * HOUR });
+test("where the swaps can't tell the last trade there is none, and the board still loads", async (t) => {
+  const f = await fixture(t);
+  const [churned, revived] = ["b", "c"].map(coinType) as [string, string];
+  const old = (coin: string) => trade(coin, "trade_buy", "60", 80 * HOUR);
+  await f.seed([old(churned), trade(revived, "trade_buy", "5", 1_000)]);
+  for (let n = 1; n <= APP_HOME_LAST_TRADE_SCAN; n++) for (const coin of [churned, revived]) await f.swap(coin, 0.001, n * 60_000);
+  assert.equal(await lastOf(f, pooled(churned)), undefined, "a real swap may stand behind the tiny ones");
+  assert.deepEqual((await f.details(pooled(revived)))?.lastTrade, { side: "buy", usd: "5.00", at_ms: AT - 1_000 }, "newer than all of them");
+  const failing = { ...f.db, read: ((sql: string, values: never) => sql.includes("dex_swap_volume_coverage") ? Promise.reject(new Error("no swaps")) : f.db.read(sql, values)) as typeof f.db.read };
+  const without = await f.details(pooled(churned), { reader: failing });
+  assert.deepEqual([without?.lastTrade, without?.lastTradeMs], [undefined, AT - 80 * HOUR]);
+  const late = await fixture(t, { coveredTo: CHECKPOINT - 1 });
+  await late.seed([old(churned)]);
+  await late.swap(churned, 9, 70 * HOUR);
+  assert.equal(await lastOf(late, pooled(churned)), undefined, "the swaps are behind the tape");
+  const unsided = await fixture(t, { sided: false });
+  await unsided.swap(churned, 9, 70 * HOUR);
+  assert.deepEqual(await lastOf(unsided, pooled(churned)), [null, "9.00", 70]);
 });

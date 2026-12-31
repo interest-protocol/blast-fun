@@ -313,7 +313,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         return build(batchReadAt, false, (db, ctxRead, bases) => readFilteredAppHomes(db, window, ctxRead, bases, take(), options));
       }, readAt)
       : (readAt, background = false) => build(readAt, background, (db, ctxRead, bases) => readAppHome(db, window, ctxRead, bases, options));
-    return [key, sharedLoad(dependencies.shared, `app.home:v5:${key}`, load, now)];
+    return [key, sharedLoad(dependencies.shared, `app.home:v6:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {

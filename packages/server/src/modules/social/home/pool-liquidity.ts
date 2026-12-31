@@ -47,8 +47,7 @@ export function liquidityOf(coin: Pick<HomeCoin, "price_usd" | "price_as_of_ms" 
   return usd === null ? undefined : { chain: "sui", pool_key: coin.pool_key, usd, reserves_as_of_ms: reservesAt };
 }
 
-// One optional indexed read for the requested markets. A pool id alone is ambiguous across venues. Every row has its
-// quote's price; a curve has no pool, so it has no reserves here.
+// One optional indexed read for the requested markets. A pool id alone is ambiguous across venues.
 const RESERVES_SQL = `
 SELECT requested.coin_type, r.coin_reserve::text, r.quote_reserve::text, r.timestamp_ms::text AS reserves_as_of_ms,
   trim_scale(q.usd_price)::text AS quote_usd, q.as_of_ms::text AS quote_as_of_ms,
@@ -75,10 +74,12 @@ export function trackedLiquidityOf(market: TrackedPoolMarket | undefined, poolKe
 
 const onCurve = (row: FactsRow) => row.curve_lifecycle === "live" || row.curve_lifecycle === "migration_ready";
 
-/** What buyers have paid into a curve and not taken out, in dollars. Its virtual reserve only sets the price: nobody can sell into it. */
-export function curveLiquidityOf(coin: Pick<HomeCoin, "quote">, facts: FactsRow | undefined, row: ReserveRow | undefined, endMs: number) {
-  const quote = row && observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
-  const usd = quote && facts ? usdOfSides([[facts.quote_reserve, quote.price, coin.quote.decimals]]) : null;
+/**
+ * What buyers have paid into a curve and not taken out, in dollars at the quote's price in the same read. Its virtual
+ * reserve only sets the price: nobody can sell into it.
+ */
+export function curveLiquidityOf(facts: FactsRow | undefined) {
+  const usd = facts ? usdOfSides([[facts.quote_reserve, facts.quote_price_usd, facts.quote_decimals]]) : null;
   return usd === null ? undefined : { usd };
 }
 
@@ -95,14 +96,13 @@ export async function readCoinLiquidity(
     && (!row.launch_id || row.curve_lifecycle == null || row.curve_lifecycle === "migrated")
     && MIGRATOR_POOL_KEY.test(`${row.venue}:${row.pool_id}`));
   const curves = new Map((includeCurveLiquidity ? facts.filter(onCurve) : []).map((row) => [row.coin_type, row]));
-  const asked = [...pools, ...curves.values()];
-  if (endMs === undefined || !asked.length) return undefined;
+  if (endMs === undefined || !(pools.length + curves.size)) return undefined;
   const keys = new Map(pools.map((row) => [row.coin_type, `${row.venue}:${row.pool_id}`]));
   const [reserves, tracked] = await Promise.all([
-    optionalWithinBudget("coin_liquidity", async () => {
+    pools.length === 0 ? undefined : optionalWithinBudget("coin_liquidity", async () => {
       const { rows } = await db.read<ReserveRow>(RESERVES_SQL, [
-        asked.map((c) => c.coin_type), asked.map((c) => c.pool_id), asked.map((c) => c.venue),
-        asked.map((c) => c.quote_type), bounds.marketCheckpoint, endMs,
+        pools.map((c) => c.coin_type), pools.map((c) => c.pool_id), pools.map((c) => c.venue),
+        pools.map((c) => c.quote_type), bounds.marketCheckpoint, endMs,
       ]);
       return new Map(rows.map((row) => [row.coin_type, row]));
     }, LIQUIDITY_BUDGET_MS, undefined),
@@ -111,7 +111,7 @@ export async function readCoinLiquidity(
   return (coin: HomeCoin) => {
     const row = reserves?.get(coin.coin_type);
     if (curves.has(coin.coin_type)) {
-      const curve = curveLiquidityOf(coin, curves.get(coin.coin_type), row, endMs);
+      const curve = curveLiquidityOf(curves.get(coin.coin_type));
       return curve ? { ...coin, curve_liquidity: curve } : coin;
     }
     const poolKey = keys.get(coin.coin_type) ?? null;

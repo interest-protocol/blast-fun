@@ -275,7 +275,7 @@ function streamEvents(page: readonly StreamRow[], network: HomeActivityStreamEve
         ...coinLabel({ coinType: row.sale_coin, symbol: row.sale_symbol, name: row.sale_name }),
         icon_url: row.sale_icon_url,
       },
-      ...(row.market_cap_usd !== null && { market_cap_usd: toUsd(row.market_cap_usd) }),
+      ...((row.kind === "trade_buy" || row.kind === "trade_sell") && row.market_cap_usd !== null && { market_cap_usd: toUsd(row.market_cap_usd) }),
     };
   });
 }
