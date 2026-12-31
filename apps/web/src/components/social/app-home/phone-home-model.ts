@@ -5,7 +5,7 @@
  */
 import { buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import type { TapeNames } from "../buy-alerts/tape-names";
-import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
@@ -20,22 +20,26 @@ import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/ho
 import { isQuickAmount, quickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { trendingListOf, trendingSortOf, type RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
-import type { HomeTickerTrade } from "./use-home-board";
+import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
+import { liveTradeId, whoOf, worthOf, type LiveTrade } from "./live-trades-model";
+import { coinsTotal } from "./desktop/your-coins";
+import type { Portfolio } from "./portfolio/use-portfolio";
+import type { HomeTickerTrade, SettledTickerTrade } from "./use-home-board";
 
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean) {
   return headerWallet(portfolio, hidden, true);
 }
 
 /** The trade's fee as the ticker says it; none when the fill's fee is not known (a DEX trade), so the line is left out. */
-function tickerFee(trade: HomeTickerTrade): string | undefined {
+function tickerFee(trade: SettledTickerTrade): string | undefined {
   const { coin, fees } = trade;
   if (!fees) return undefined;
   const quote = exactAtoms(fees.quote, fees.quoteDecimals);
@@ -44,6 +48,13 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
   const charged = [quote.n > 0n && `${exactText(quote)} ${fees.quoteSymbol}`, meme.n > 0n && `${exactText(meme)} ${coin.symbol}`].filter(Boolean);
   return `Trade fee ${charged.join(" + ") || "0"}`;
 }
+
+/** What the ticker says a trade paid. */
+export const tickerPaid = ({ amount, pay, usd }: Pick<SettledTickerTrade, "amount" | "pay" | "usd">) =>
+  ({ amount, pay, worth: usd != null && Number(usd) > 0 ? readableUsd(usd) : undefined });
+
+/** The trade's id in the server's list. */
+export const tickerTradeId = ({ coin, id, position, side }: SettledTickerTrade) => liveTradeId(position ?? id, coin.coin_type, side);
 
 /**
  * The ticker shows the latest real trade and uses the reported wallet and venue when present. A wallet
@@ -54,17 +65,16 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
  * at that moment would shove the pill sideways. The text still changes width — a callsign is not an
  * address — so the ticker crossfades it rather than snapping.
  */
-export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
+export function tickerTrade(trade: SettledTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
-  const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
+  const { actor, atMs, big, coin, expiresAt, id, side, venue } = trade;
   const fee = tickerFee(trade);
   const sellReturn = side === "sell" && venue === "blast_curve" && trade.position ? names.returns?.get(trade.position) : undefined;
-  // This fill's own answer first: it was read for this trade at this trade's time, so it is the exact
-  // one. Then the people the viewer follows, which names them on their very first fill, before any
-  // read lands, and covers a fill the indexer holds no row for.
-  const person = (trade.position ? names.trades.get(trade.position) : undefined) ?? (actor ? names.people.get(actor) : undefined);
+  // Only the server's answer for this very trade names its trader: whose a wallet is today says nothing about it.
+  const person = trade.position ? names.trades.get(trade.position) : undefined;
   return {
     id,
+    trade: tickerTradeId(trade),
     expiresAt,
     atMs,
     // Their callsign, face and tint, or the short wallet address for anybody no account names.
@@ -72,14 +82,41 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
       ? { name: person.callsign, avatar: person.avatar, tone: person.tone }
       : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null, tone: buyerTone(actor ?? "a trader") },
     verb: side === "sell" ? "sold" : "bought",
-    amount,
-    pay,
+    ...tickerPaid(trade),
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
     ...(sellReturn && { sellReturn }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type, kind: tradedKind(venue) },
   };
+}
+
+const VERB = { buy: "bought", sell: "sold", join: "backed" } as const;
+
+/**
+ * The newest trade from before the page opened, for the live line until one lands. Its trader is named by the tape alone,
+ * never by the read that brought the trade: the tape drops a name with the device's switch and when its answer lapses.
+ */
+export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): PhoneTickerBuy | null {
+  if (!trade) return null;
+  const { atMs, coin, id, side } = trade;
+  const who = whoOf({ ...trade, account: undefined }, names, 0);
+  return {
+    id, atMs, big: false, verb: VERB[side], worth: worthOf(trade) ?? undefined, details: utc(atMs),
+    who: { name: who?.name ?? "A trader", avatar: who?.src ?? null, tone: buyerTone(who?.toneKey ?? "a trader") },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref({ ...coin, launch_id: coin.coin_type }) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
+  };
+}
+
+/** What the viewer's coins are worth, for the Positions filter, starred like the balance when it is not the whole of it; null while they load, and undefined when nobody can say. */
+export function positionsWorth(portfolio: Pick<Portfolio, "coins" | "hidden" | "holdingsCurrent" | "holdingsMessage" | "state">): string | null | undefined {
+  const { coins, hidden, holdingsMessage, state } = portfolio;
+  if (coins) {
+    const { usd, note } = coinsTotal(portfolio);
+    if (usd === null) return undefined;
+    return `${hidden ? HIDDEN_AMOUNT : readableUsdWhole(numberDecimal(usd))}${note ? "*" : ""}`;
+  }
+  return holdingsMessage || state.status === "unavailable" ? undefined : null;
 }
 
 /** Where a trade landed says where its coin is; an order routed through other markets says neither. */
@@ -236,10 +273,9 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
-  /** Every coin with a holder count, the most first. Curves still filling are not in this read. */
+  /** Most holders: every coin with a holder count, the most first. Curves still filling are not in this read. */
   mostHeld: "held",
   // The List's header-only sorts: Trending's read, ranked in the browser.
-  holders: "trending",
   tx: "trending",
   net: "trending",
   top10: "trending",
@@ -291,10 +327,15 @@ export function trendingRows<T>(rows: readonly T[], sort: string, figure: (row: 
     .map(({ row }) => row);
 }
 
-/** The phone's sort: a Filters chip. A List header's sort (Net, Holders...) has no chip there and reads as Trending. */
+/** Movers or Most holders, when that is the list a saved order names; null for Trending itself. */
+export function rankedListOf(sort: string): RankedListKey | null {
+  const list = trendingListOf(sort);
+  return list === "trending" ? null : list;
+}
+
+/** The picked order without a List header's own (Net, Trades...): Movers, Most holders, or Trending in its Sort. */
 export function chipSort(sort: string): string {
-  const shown = trendingSort(sort);
-  return TRENDING_SORT.options.some((option) => option.value === shown) ? shown : "trending";
+  return rankedListOf(sort) ?? trendingSortOf(sort);
 }
 
 /**
@@ -303,12 +344,4 @@ export function chipSort(sort: string): string {
  */
 export function viewSort(view: "list" | "grid", sort: string, headerSort: string | null = null): string {
   return view === "list" && headerSort !== null ? trendingSort(headerSort) : chipSort(sort);
-}
-
-/** The filter button's name: "New filters, set"; Trending says its sort. */
-export function filterLabel(tab: "launches" | "trending", on: boolean, lane: AppHomeColumn, sort: string): string {
-  if (tab === "launches") return `${LANE_WORD[lane]} filters${on ? ", set" : ""}`;
-  if (!on) return "Filters";
-  const chip = chipSort(sort);
-  return `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === chip)?.label ?? "Trending"}`;
 }

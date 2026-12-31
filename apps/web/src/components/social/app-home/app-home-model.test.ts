@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { blastColumns, moveColumn } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -61,6 +62,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net", columns: ["movers", "graduating", "new"],
+    table: moveColumn(blastColumns(new Set(["mc", "vol"])), "vol", 0),
   };
   const line = appHomePrefsCookieLine(prefs, true);
   assert.match(line, new RegExp(`^${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=`));
@@ -91,13 +93,13 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
     const line = appHomePrefsCookieLine(prefs, false);
     return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
   };
-  const mine = back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", myCoins: true });
-  assert.equal(mine.myCoins, true);
-  assert.equal(mine.following, false);
-  assert.equal(withFollowingLink(mine).myCoins, false);
-  assert.equal(back({ ...mine, following: true }).myCoins, undefined);
-  assert.equal(parseAppHomePrefs(JSON.stringify({ tab: "following", myCoins: true })).myCoins, undefined);
-  assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: ["private"] })).myCoins, undefined);
+  const mine = back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", positions: true });
+  assert.deepEqual([mine.positions, mine.following], [true, false], "Positions is kept apart from Following");
+  assert.equal(back({ ...mine, following: true }).positions, true, "and both can be on");
+  assert.equal(withFollowingLink(mine).positions, false);
+  // A cookie from before 2027 with My coins on, which showed followed coins, opens Following.
+  assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: true })).following, true);
+  assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: ["private"] })).following, false);
   const graduated = back({ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" });
   assert.deepEqual([graduated.view, graduated.lane], ["grid", "graduated"]);
   for (const tab of ["launches", "trending", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);
@@ -164,10 +166,10 @@ test("every range end that filters during the visit comes back on the next; an e
 });
 
 test("a stored filter the board cannot show or answer is dropped, so it never empties a list unseen", () => {
-  // `liq` is a real Trending range the popover hides and no read carries; `zzz` is any other well-formed id.
-  const ranges = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { liq: { min: "5K" }, zzz: { max: "1M" }, vol: { min: "1K" } } } } }));
+  // `fees` and `zzz` are well-formed ids no control shows.
+  const ranges = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { fees: { min: "5K" }, zzz: { max: "1M" }, vol: { min: "1K" } } } } }));
   assert.deepEqual(ranges.tabFilters.trending, { ranges: { vol: { min: "1K" } } });
-  const onlyUnknown = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { liq: { min: "5K" } } } } }));
+  const onlyUnknown = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { fees: { min: "5K" } } } } }));
   assert.equal(onlyUnknown.tabFilters.trending, NO_TAB_FILTER);
   // Filters a tab no longer offers: Launches' tab-row Filters (2026-12-08), a Verified on Trending, and
   // the Following tab's Verified switch (2026-12-09). A cookie saved before still holds them; none may keep filtering.
@@ -178,10 +180,10 @@ test("a stored filter the board cannot show or answer is dropped, so it never em
   } }));
   assert.deepEqual(retired.tabFilters, { trending: NO_TAB_FILTER });
   // A lane keeps only the chips its sheet shows, set to a whole number: a word fails every row, and a
-  // chip the sheet hides (Graduating's 1 h volume, New's dev share) cannot be cleared. Verified is on every lane.
+  // chip the sheet hides (Bonding's top 10, New's dev share) cannot be cleared. Verified is on every lane.
   const chips = parseAppHomePrefs(JSON.stringify({ phone: {
     graduated: { rows: { mcMin: "abc", hold: "50", last: "any", prog: "90" }, known: true },
-    graduating: { rows: { vol: "1000", top10: "20" } },
+    graduating: { rows: { last: "60", top10: "20" } },
     new: { rows: { dev: "5", win: "15" } },
   } }));
   assert.deepEqual(chips.phone.graduated, { rows: { hold: "50" }, known: true });
@@ -200,7 +202,7 @@ test("a lane chip put back to Any leaves no cookie behind", () => {
   // Launches → Filters → Holders 10+, then Any: the sheet stores the row as "any".
   const any = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { hold: "any", mcMin: "any" }, known: false } } };
   assert.match(appHomePrefsCookieLine(any, false), /=; Max-Age=0;/);
-  const hidden = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, graduating: { rows: { vol: "1000" }, known: false } } };
+  const hidden = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, graduating: { rows: { top10: "20" }, known: false } } };
   assert.match(appHomePrefsCookieLine(hidden, false), /=; Max-Age=0;/, "nor does a chip the sheet cannot show");
   const set = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { hold: "10", mcMin: "any" }, known: false } } };
   const line = appHomePrefsCookieLine(set, false);

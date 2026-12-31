@@ -45,7 +45,8 @@ export function parseAppHomeRequest(params: URLSearchParams): AppHomeOptions & {
   const flags: readonly string[] = [HOME_DEX_SWAPS_PARAM, HOME_DEX_SIDES_PARAM, "live_metrics"];
   const filters = laneFiltersOf(params);
   const filterParams = appHomeFilterParams(filters);
-  const unknown = [...params.keys()].find((name) => name !== "window" && !filterParams.has(name) && !flags.includes(name));
+  // Liquidity is refused until #1934 reads it here: with no figure to compare, every coin would silently drop out.
+  const unknown = [...params.keys()].find((name) => name !== "window" && (!filterParams.has(name) || name.endsWith("_liquidity")) && !flags.includes(name));
   if (unknown !== undefined) throw new SocialRouteError("invalid_parameter", { extra: { parameter: unknown } });
   for (const parameter of flags) {
     const values = params.getAll(parameter);

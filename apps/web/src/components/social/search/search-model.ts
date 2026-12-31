@@ -58,7 +58,7 @@ export function rememberRecent(storage: RecentStorage | null, recents: readonly 
  * `catalogOnly`: only the catalog answered this coin and its entry names no
  * pool, so nothing more is read for it.
  */
-export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string; catalogOnly?: true }>;
+export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string; catalogOnly?: true; /** The coin as its Buy names it. */ trade?: SocialTradeCoin }>;
 
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
 export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; marketCap?: string; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
@@ -76,7 +76,7 @@ export const SEARCH_COINS_LIMIT = 5;
 export const SEARCH_COINS_ASKED = 20;
 
 /** SUI as the Coins group names it (the gate's `nameOf('sui')`). */
-const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI", coinType: SUI_COIN_TYPE, iconUrl: null, presaleId: null, usdPrice: null };
+const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI", coinType: SUI_COIN_TYPE, iconUrl: null, presaleId: null, usdPrice: null, trade: { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
 /**
  * The coins listed for the term `raw` (as the read was made for it): SUI
@@ -99,6 +99,8 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     ...(coin.launch_id && { launchId: coin.launch_id }),
     ...listingMarks(coin.coin_type, coin.verified_team),
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
+    // False: a presale that has not opened yet or is over, with no market to buy in.
+    ...(coin.in_presale !== false && { trade: coin }),
   }));
   // The web catalog can ship before the search service, and the service can fail. Keep exact catalog matches
   // reachable, and coins people look for here by name from their first letters, so a copy of the ticker is never the only
@@ -112,6 +114,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     key: walletCoinKey(coin.coinType), coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
     iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
     ...listingMarks(coin.coinType),
+    trade: { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.logoUrl, usd_price: null, presale_id: null },
     ...(!("poolKey" in coin) && { catalogOnly: true }),
   }));
   const listed = [...sui, ...local, ...sales];

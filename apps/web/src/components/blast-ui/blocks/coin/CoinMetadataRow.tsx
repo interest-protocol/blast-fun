@@ -1,7 +1,10 @@
 "use client";
 
+import clsx from "clsx";
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { use, type ReactNode } from "react";
+import { ButtonBase } from "../../ButtonBase.tsx";
 import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, FloatingWindowIcon, GlobeIcon, LinkIcon, PlusIcon, SearchIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
 import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
@@ -37,19 +40,27 @@ export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   </KitButton>;
 }
 
-/** The coin's follow control, first of the header's actions: a plus, then a check once followed. */
-export function CoinFollowIcon({ symbol, following, retry = false, waiting = false, onToggle }: Readonly<{
+/** The coin's follow control, first of the header's actions or, with `row`, one of a coin row's own: a plus, then a check once followed. */
+export function CoinFollowIcon({ symbol, following, retry = false, waiting = false, onToggle, row = false, className }: Readonly<{
   symbol: string; following: boolean; onToggle: () => void;
   /** The saved coins could not be read: a press reads them again. */
   retry?: boolean;
   /** The saved coins are being read, or this press is being saved: the glyph dims until it can answer. */
   waiting?: boolean;
+  /** Beside a row's Copy, in its size. The row's own preview is up, so its words are a plain title. */
+  row?: boolean;
+  /** Layout only. */
+  className?: string;
 }>) {
   const action = `${following ? "Unfollow" : "Follow"} $${symbol.replace(/^\$/, "")}`;
   const label = retry ? "Couldn’t load followed coins. Retry" : action;
+  const glyph = <CopyGlyph copied={following} icon={<PlusIcon />} />;
+  // A list whose follows did not load dims every plus, where a warning on each row would shout.
+  if (row) return <ButtonBase className={clsx(kitSlots.rowControl, styles.rowFollow, className)} aria-label={label} title={label}
+    aria-disabled={waiting || undefined} data-following={following || undefined} data-unknown={waiting || retry || undefined} onClick={onToggle}>{glyph}</ButtonBase>;
   return <HoverTip say={label}>
     <IconButton className={styles.projectLink} size="xs" aria-label={label} aria-disabled={waiting || undefined} onClick={onToggle}>
-      {retry ? <AlertCircleIcon /> : <CopyGlyph copied={following} icon={<PlusIcon />} />}
+      {retry ? <AlertCircleIcon /> : glyph}
     </IconButton>
   </HoverTip>;
 }

@@ -43,6 +43,16 @@
 }
 .wallet > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
+.fact {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.fact > svg { flex: none; opacity: .85; }
+
 /* The board paints each creator ball with inline colours; the server renders no inline style, so the four tints are rules. */
 /* The kit's `gc-av` shape applies on desktop only, so the line draws the ball itself (the phone card too). */
 .ball {
@@ -58,6 +68,8 @@
   font-size: 0.5625rem;
   font-weight: 700;
 }
+/* The desktop card's body lets the pointer through to its link. */
+.ball[title] { pointer-events: auto; }
 .ball[data-tone="violet"] { background: var(--creator-violet); color: var(--creator-violet-ink); }
 .ball[data-tone="cyan"] { background: var(--creator-cyan); color: var(--creator-cyan-ink); }
 .ball[data-tone="gold"] { background: var(--creator-gold); color: var(--creator-gold-ink); }

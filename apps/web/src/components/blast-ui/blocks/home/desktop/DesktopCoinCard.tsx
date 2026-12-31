@@ -26,7 +26,8 @@ import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { changeTrend } from "../card-figures.ts";
-import { CardBonding } from "../CardFigures.tsx";
+import { CardBonding, CardName } from "../CardFigures.tsx";
+import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
 import { RowLinks } from "./RowLinks.tsx";
@@ -65,8 +66,8 @@ const DASH = "—";
 /**
  * A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and
  * the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap
- * with its change pill, and one line for who holds it and how much traded, the same line as on a row. The coin page has
- * the rest. The stretched coin link sits beneath the copy, link, buy and sell controls.
+ * with its change pill, one line for who holds it and how much traded, the same line as on a row, and one for its largest
+ * shares and who launched it. The coin page has the rest. The stretched coin link sits beneath the copy, link, buy and sell controls.
  */
 export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = false, busy = false, onQuickBuy, pop, inactive = false, watch }: DesktopCoinCardProps) {
   // In Buy mode the whole card trades, so its ⚡, Sell and First buy step out.
@@ -94,7 +95,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
           <span className={styles.meta}>
             <CoinMeta board activity={coin.activity} backers={coin.presale?.backers} holderChange={coin.holderChange} holders={coin.holders} oneLine onFirstBuy={firstBuy} standout={coin.standout} />
           </span>
-          <CardShares coin={coin} />
+          <CardFoot coin={coin} />
           <BuyModeWords coin={buyMode} />
         </span>
       </span>
@@ -103,16 +104,19 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
   );
 }
 
-/** The two shares Trending's read carries: how much its ten largest holders and its dev hold. A read without them draws no line. */
-function CardShares({ coin: { stats } }: Readonly<{ coin: DesktopCoin }>) {
+/**
+ * The two shares Trending's read carries (how much its ten largest holders and its dev hold), then who launched the coin and
+ * their earlier launches. The line keeps its place without them, so no card below moves as they arrive.
+ */
+function CardFoot({ coin: { creator, stats } }: Readonly<{ coin: DesktopCoin }>) {
   const shares = [["top10", stats?.top10], ["dev", stats?.dev]] as const;
   const known = shares.filter((share): share is ["top10" | "dev", CoinStat] => Boolean(share[1] && !share[1].none));
-  if (known.length === 0) return null;
-  return <span className={clsx("num", styles.shares)}>
+  return <span className={clsx("num", styles.foot)}>
     {known.map(([key, stat]) => <span data-old={stat.old} data-sold={stat.sold} key={key} title={stat.say}>
       <span aria-hidden="true">{STAT_WORD[key]} <b><LiveRollText text={stat.sold ? "Sold" : stat.text} /></b></span>
       <span className="vh">{stat.say}</span>
     </span>)}
+    {creator ? <span className={styles.by}><CreatorLine className={styles.creator} creator={creator} inline /><CreatorLaunches className={styles.launches} creator={creator} /></span> : null}
   </span>;
 }
 
@@ -171,6 +175,7 @@ function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
       {coin.presale ? <span className={styles.presale}><PresaleTag allowlisted={coin.presale.allowlisted} /></span> : null}
       {coin.hot ? <HotTag form="card" href={coin.href} tip /> : null}
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
+      <CardName className={styles.name} coin={coin} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
     </span>
   );

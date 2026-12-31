@@ -38,9 +38,9 @@ test("a filling curve's row counts its buys and sells, tiny ones too, and says n
 });
 
 test("app Home accepts every lane filter with the flags, and equal filters share one key", () => {
-  const request = parseAppHomeRequest(new URLSearchParams("dex_swaps=1&dex_sides=1&live_metrics=1&window=24h&new_min_cap=001000.000&new_age_minutes=60&graduating_progress_bps=7500&graduated_trade_seconds=300&graduated_verified=1"));
+  const request = parseAppHomeRequest(new URLSearchParams("dex_swaps=1&dex_sides=1&live_metrics=1&window=24h&new_min_cap=001000.000&new_age_minutes=60&graduating_progress_bps=7500&graduated_trade_seconds=300&graduated_verified=1&graduated_age_minutes=43200"));
   assert.deepEqual(request, { window: "24h", liveMetrics: true, filters: {
-    new: { min_cap: 1_000, age_minutes: 60 }, graduating: { progress_bps: 7_500 }, graduated: { verified: 1, trade_seconds: 300 },
+    new: { min_cap: 1_000, age_minutes: 60 }, graduating: { progress_bps: 7_500 }, graduated: { verified: 1, age_minutes: 43_200, trade_seconds: 300 },
   } });
   const key = (query: string) => appHomeFilterParams(parseAppHomeRequest(new URLSearchParams(`window=24h&${query}`)).filters!).toString();
   assert.equal(key("graduated_min_holders=0250&new_min_cap=10.0"), key("new_min_cap=10&graduated_min_holders=250"));
@@ -58,8 +58,8 @@ test("window: 5m and 6h are accepted, 1h is the default, anything else is refuse
     "dex_sides=1", "dex_swaps=1&dex_sides=0", "dex_swaps=1&dex_sides=1&dex_sides=1", "live_metrics=0", "live_metrics=1&live_metrics=1",
     "new_min_cap=1", "window=1h&new_min_cap=10", "window=24h&new_min_cap=-1", "window=24h&new_min_cap=",
     "window=24h&new_min_cap=1e3", "window=24h&new_min_cap=1&new_min_cap=2", "window=24h&new_min_cap=1.0000000000001",
-    "window=24h&graduating_age_minutes=5", "window=24h&new_progress_bps=5000", "window=24h&new_trade_seconds=60", "window=24h&new_min_holders=2.5",
-    "window=24h&new_verified=0", "window=24h&holders=25",
+    "window=24h&graduating_age_minutes=43201", "window=24h&new_progress_bps=5000", "window=24h&new_trade_seconds=60", "window=24h&new_min_holders=2.5",
+    "window=24h&new_verified=0", "window=24h&holders=25", "window=24h&graduated_min_liquidity=2500",
   ]) {
     assert.throws(() => parseAppHomeRequest(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
   }

@@ -1034,6 +1034,7 @@ test("desktop: legacy Launches lanes still show a migrated coin's live holders a
 
 test("desktop: Trending displays five-minute DEX volume and discloses partial coverage", async (t) => {
   const { page, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await waitForDesktopToolbar(page);
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const august = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) });
@@ -1128,6 +1129,7 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   const home = await openHome(t, { frame: "desktop" });
   const asked = homeReads(home.page);
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Trending" }).click();
   const table = home.page.getByRole("table", { name: /^Trending coins/ });
   await table.waitFor({ timeout: 15_000 });
@@ -1154,8 +1156,9 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
 test("desktop: Trending's Following chip asks a signed-out visitor to sign in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
-  const chip = home.page.getByRole("button", { name: "Following, sign in first", exact: true });
+  const chip = home.page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: "Following", exact: true });
   assert.equal(await chip.getAttribute("aria-pressed"), "false");
   await chip.click();
   // The sign-in sheet when the shell has one, else the sign-in page: both head "Join Blast".
@@ -1166,13 +1169,15 @@ test("desktop: Trending's Following chip asks a signed-out visitor to sign in", 
 test("desktop: Trending's Following chip lists the coins the people you follow traded", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
+  await waitForDesktopToolbar(home.page);
   await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
   const panel = home.page.getByRole("tabpanel", { name: "Trending" });
   // Pico is on Trending, and nobody you follow traded it.
   const pico = panel.getByRole("link", { name: "Pico", exact: true });
   await pico.first().waitFor();
-  await home.page.getByRole("button", { name: "Following", exact: true }).click();
-  await home.page.getByRole("button", { name: "Following", pressed: true }).waitFor();
+  const chip = home.page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: "Following", exact: true });
+  await chip.click();
+  await chip.and(home.page.locator('[aria-pressed="true"]')).waitFor();
   for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name, exact: true }).first().waitFor({ timeout: 15_000 });
   await assertEventually(async () => await pico.count() === 0, "Pico leaves the followed list");
 });

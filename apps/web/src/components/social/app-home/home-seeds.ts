@@ -1,5 +1,5 @@
 import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState, type Query, type QueryKey } from "@tanstack/react-query";
-import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { cleanTrending } from "#web/lib/clean-coins.ts";
@@ -10,7 +10,7 @@ import { marketReadCoolingDown, marketRetryAfterAt, retryMarketRead } from "../c
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
-import { chipSort, trendingQuery, viewSort } from "./phone-home-model";
+import { chipSort, rankedListOf, trendingQuery, viewSort } from "./phone-home-model";
 
 /**
  * How old a page is at mount when it is a replay from the router cache (a return to Home) rather than one
@@ -62,7 +62,8 @@ export type HomeTree = "phone" | "desktop";
 type ListPrefs = Pick<AppHomePrefs, "tab" | "trendingWindow" | "sort" | "view" | "headerSort">;
 
 export function reopenedTrendingQuery(prefs: ListPrefs, tree: HomeTree) {
-  const sort = tree === "phone" ? chipSort(prefs.sort) : viewSort(prefs.view, prefs.sort, prefs.headerSort);
+  // A header sorts the coins of Movers and Most holders in the browser, over the same read.
+  const sort = rankedListOf(prefs.sort) ?? (tree === "phone" ? chipSort(prefs.sort) : viewSort(prefs.view, prefs.sort, prefs.headerSort));
   return trendingSeedQuery(prefs.trendingWindow, sort);
 }
 
@@ -75,8 +76,9 @@ export function reopenedListKey(prefs: ListPrefs, tree: HomeTree): QueryKey | nu
 
 /** What the Trending tab reads first in `tree`, for the timeframe and order saved on this device. */
 function firstTrendingQuery(prefs: ListPrefs, tree: HomeTree): HomeQuery {
-  const limit = tree === "phone" ? HOME_PAGE_DEFAULT : SHOW_MORE.trending.first;
-  return { ...reopenedTrendingQuery(prefs, tree), limit };
+  const query = reopenedTrendingQuery(prefs, tree);
+  if (rankedListOf(prefs.sort)) return query;
+  return { ...query, limit: tree === "phone" ? HOME_PAGE_DEFAULT : SHOW_MORE.trending.first };
 }
 
 /** The longest page held for this window and order, up to `query.limit` rows: a list shows it while its own page loads. */
@@ -255,9 +257,9 @@ function reread(client: QueryClient, queryKey: QueryKey, heldAt: number, seedOnl
  */
 const TRENDING_FIRST_ROWS = [HOME_PAGE_DEFAULT, SHOW_MORE.trending.first] as const;
 
-/** The Trending read the server makes for Home reopened on Trending. */
+/** The Trending read the server makes for Home reopened on Trending. Movers and Most holders rank a whole page in the browser, on both trees. */
 export function trendingSeedQuery(window: TrendingWindow, sort: string): HomeQuery {
-  return trendingQuery(window, sort, Math.max(...TRENDING_FIRST_ROWS));
+  return trendingQuery(window, sort, rankedListOf(sort) ? HOME_PAGE_MAX : Math.max(...TRENDING_FIRST_ROWS));
 }
 
 /** `discoverQuery(query, true)`'s cache key (a test pins the two together). */
@@ -285,7 +287,7 @@ export function homeSeedState(seeds: HomeSeeds, updatedAt: number): DehydratedSt
   const client = new QueryClient();
   if (seeds.trending) {
     const { query, page } = seeds.trending;
-    for (const limit of TRENDING_FIRST_ROWS) {
+    for (const limit of query.limit === HOME_PAGE_MAX ? [HOME_PAGE_MAX] : TRENDING_FIRST_ROWS) {
       if (limit > query.limit) continue;
       const first = limit === query.limit ? page : {
         ...page,

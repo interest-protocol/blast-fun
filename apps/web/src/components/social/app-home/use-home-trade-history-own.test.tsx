@@ -303,6 +303,32 @@ test("a curve sell requests its exact fill and a late answer cannot dress a newe
   }
 });
 
+test("a curve buy's committed hint corrects the amount and the dollars its early one estimated", async (t) => {
+  const { tabActivityHints } = await import("../home/activity-hints.ts");
+  const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
+  t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  const watch = t.mock.method(tabActivityHints()!, "subscribeHints", () => () => {});
+  forgetOwnTrades();
+  const home = await mountLive(MINE);
+  try {
+    const receive = watch.mock.calls[0].arguments[0]!;
+    const buy = (quoteAtoms: string, usd: string, over: object = {}) => act(async () => receive({
+      cause: "hint", atMs: Date.now(),
+      trade: { checkpoint: 150, cursor: "150:2:3:0", coinType: coin.coin_type, kind: "trade_buy", venue: "blast_curve", quoteType: SUI_TYPE, quoteAtoms, usd, timestampMs: Date.now(), actor: OTHER_ADDRESS, ...over },
+    }));
+    const shown = () => [home.latest?.amount, home.latest?.usd, home.latest?.position];
+    await buy("10000000000", "32.00", { provisional: true });
+    assert.deepEqual(shown(), [10, "32.00", undefined]);
+    // The indexer sends no fee details for it.
+    await buy("6000000000", "19.20");
+    assert.deepEqual(shown(), [6, "19.20", "150:2:3:0"]);
+  } finally {
+    await home.close();
+    forgetTapeNames();
+  }
+});
+
 test("the Home header follows a Blast V1 coin off-board without stealing a visible row's flash", async (t) => {
   const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
   const { useHomeMarketTicker } = await import("./use-home-board.ts");

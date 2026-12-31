@@ -157,7 +157,7 @@ test("a board that failed is not read again by a visit to Trending", async (t) =
 });
 
 test("nothing is read ahead when Trending opens on another list, or when it has rows", async (t) => {
-  for (const other of [{ following: true }, { myCoins: true }, { tab: "trending" }] as const) {
+  for (const other of [{ following: true }, { positions: true }, { tab: "trending" }] as const) {
     const home = await openHome(t, { ...saved, ...other });
     assert.equal(home.waiting.size, 0, JSON.stringify(other));
     t.mock.restoreAll();

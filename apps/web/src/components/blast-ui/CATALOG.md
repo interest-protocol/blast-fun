@@ -243,7 +243,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Claim | both |
-| `my-coins-icon` | My coins | both |
+| `coins-icon` | Coins | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `boosted-icon` | Boosted: someone paid for the place | both |
 | `coin-sell-burn-icon` | Sell burn | both |
@@ -995,7 +995,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 
 [kit/SortButton.tsx](kit/SortButton.tsx) · examples [kit/SortButton.example.tsx](kit/SortButton.example.tsx) · `/dev/ui#kit/SortButton`
 
-The board's table header sort (`.ct-sort`): the column label, and an arrow while it sorts the table (up for lowest first).
+The board's table header sort (`.ct-sort`): the column label, and an arrow before it while it sorts the table (up for lowest first), so the label never moves.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2305,6 +2305,18 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
 
+### FiltersOn
+
+[blocks/home/FiltersOn.tsx](blocks/home/FiltersOn.tsx) · examples [blocks/home/FiltersOn.example.tsx](blocks/home/FiltersOn.example.tsx) · `/dev/ui#blocks/home/FiltersOn`
+
+The filters a list has on, over its rows: a press turns one off.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `filters-on` | One filter on | both |
+| `filters-on-many` | Every filter on: they wrap | both |
+| `filters-on-not-applied` | One the server refused | both |
+
 ### HeldNews
 
 [blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
@@ -2320,12 +2332,13 @@ What a still touch list keeps back ("3 new coins"), docked over its first row so
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
 
-Independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
+Launches' and Trending's independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `launch-filters` | All launches | both |
 | `launch-filters-held` | Positions | both |
+| `launch-filters-worth` | Positions with what they are worth, and while that loads | phone |
 | `launch-filters-followed` | Following | both |
 | `launch-filters-both` | Positions and Following | both |
 
@@ -2384,6 +2397,20 @@ One market event on Home's live pill: the coin and a short phrase with its figur
 | --- | --- | --- |
 | `ticker-hint-lines-phone` | Ticker market events, every kind (phone) | phone |
 | `ticker-hint-lines-desktop` | Ticker market events, every kind (desktop) | desktop |
+
+### TrendingBar
+
+[blocks/home/TrendingBar.tsx](blocks/home/TrendingBar.tsx) · examples [blocks/home/TrendingBar.example.tsx](blocks/home/TrendingBar.example.tsx) · `/dev/ui#blocks/home/TrendingBar`
+
+Trending's controls over its list: the lists inside it, the timeframe, and the filters for your own coins.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trending-bar` | Trending over its list | phone |
+| `trending-bar-1m` | Movers over one minute | phone |
+| `trending-bar-own` | Most holders with Positions and Following on: 1h and 24h only | phone |
+| `trending-bar-empty` | Following on, follows nobody | phone |
+| `trending-bar-desktop` | The desktop's one row | desktop |
 
 ### BridgeView
 
@@ -2460,7 +2487,7 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, and one line for who holds it and how much traded, the same line as on a row.
+A coin in the desktop grid, small enough for eight on a laptop: a wide crop of its picture with its price line, HOT and the ⚡ quick buy, then the bonding bar while its curve fills, its ticker with copy, links and age, the live market cap with its change pill, one line for who holds it and how much traded, the same line as on a row, and one for its largest shares and who launched it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2629,11 +2656,9 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-trending-following-off` | Trending, Following chip off | desktop |
-| `desktop-trending-following-on` | Trending, Following on: only coins your traders bought | desktop |
+| `desktop-trending-bar` | Trending under its bar | desktop |
+| `desktop-trending-following-on` | Trending, Following on | desktop |
 | `desktop-trending-following-none` | Trending, Following on, follows nobody | desktop |
-| `desktop-trending-following-quiet` | Trending, Following on, traders quiet | desktop |
-| `desktop-trending-following-signed-out` | Trending, signed out: the chip signs in | desktop |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity | desktop |
@@ -2653,6 +2678,17 @@ Home's right side on a wide screen: what you hold and what it made you, above th
 | `side-panels-visitor` | Signed out: Live takes the whole side | desktop |
 | `side-panels-loading` | Loading | desktop |
 | `side-panels-empty` | No coins yet, and nobody you follow traded | desktop |
+
+### TableColumns
+
+[blocks/home/desktop/TableColumns.tsx](blocks/home/desktop/TableColumns.tsx) · examples [blocks/home/desktop/TableColumns.example.tsx](blocks/home/desktop/TableColumns.example.tsx) · `/dev/ui#blocks/home/desktop/TableColumns`
+
+Which columns the table shows, and their order.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `table-columns` | Blast’s columns | desktop |
+| `table-columns-own` | The reader’s own columns | desktop |
 
 ### LanePill
 
@@ -2702,7 +2738,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, ranges and age, or a Launches lane's chip rows and Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2712,7 +2748,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | `phone-filter-sheet-graduating` | Graduating lane filters | phone |
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |
-| `phone-filter-sheet-trending-sorted` | Trending sorted by Gainers: Reset shows | phone |
+| `phone-filter-sheet-trending-sorted` | Trending sorted by Newest: Reset shows | phone |
 
 ### PhoneHeader
 
@@ -2813,7 +2849,7 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-sale-result` | Ticker, a sale with its result | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
-| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
+| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, with its age) | phone |
 | `phone-ticker-none` | Ticker, no trade and no board yet (an empty slot at the pill's height) | phone |
 | `phone-ticker-loading` | Ticker, no trade yet and the Top 10 loading | phone |
 | `phone-ticker-movers` | Ticker, no trade on show: Home’s Top 10, with a paid place | phone |
@@ -2824,6 +2860,18 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 
+### PhoneTopTen
+
+[blocks/home/phone/PhoneTopTen.tsx](blocks/home/phone/PhoneTopTen.tsx) · examples [blocks/home/phone/PhoneTopTen.example.tsx](blocks/home/phone/PhoneTopTen.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTopTen`
+
+Home's Top 10 on a line of its own, under the live line.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-top-ten` | Home's Top 10 line, its name opens Trending | phone |
+| `phone-top-ten-loading` | Top 10 line, loading | phone |
+| `phone-top-ten-start` | Top 10 line, a board with nothing on it | phone |
+
 ### StripLine
 
 [blocks/home/phone/StripLine.tsx](blocks/home/phone/StripLine.tsx) · examples [blocks/home/phone/StripLine.example.tsx](blocks/home/phone/StripLine.example.tsx) · `/dev/ui#blocks/home/phone/StripLine`
@@ -2833,23 +2881,6 @@ One message on the phone's strip, a trade or a market event: the coin's picture,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `strip-line` | Strip message, a short symbol and one that takes the smaller text | phone |
-
-### TrendingBar
-
-[blocks/home/phone/TrendingBar.tsx](blocks/home/phone/TrendingBar.tsx) · examples [blocks/home/phone/TrendingBar.example.tsx](blocks/home/phone/TrendingBar.example.tsx) · `/dev/ui#blocks/home/phone/TrendingBar`
-
-Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `trending-bar` | Trending bar, 1h, all coins | phone |
-| `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
-| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
-| `trending-following-off` | Trending, Following chip off | phone |
-| `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
-| `trending-following-none` | Trending, Following on, follows nobody | phone |
-| `trending-following-quiet` | Trending, Following on, traders quiet | phone |
-| `trending-following-signed-out` | Trending, signed out: the chip signs in | phone |
 
 ### BalancesEye
 
@@ -3028,7 +3059,7 @@ The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px):
 
 [blocks/home/search/SearchPanel.tsx](blocks/home/search/SearchPanel.tsx) · examples [blocks/home/search/SearchPanel.example.tsx](blocks/home/search/SearchPanel.example.tsx) · `/dev/ui#blocks/home/search/SearchPanel`
 
-The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
+The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or the Hot cards, People and Posts), Buy beside every coin, the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
 
 | Example | Title | Frame |
 | --- | --- | --- |

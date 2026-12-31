@@ -8,12 +8,13 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { blastColumns, switchColumn, TABLE_COLUMNS } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
-import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
+import { TRENDING_LISTS, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import { KEYS_KEY, keysFrom, saveDesktopPrefs, tabsFrom } from "./desktop-prefs.ts";
-import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { liveFigures } from "../app-home-model.ts";
 import { TRENDING_ORDER } from "../phone-home-model.ts";
 import {
   boardCoins,
@@ -27,12 +28,10 @@ import {
   nextLaneChoice,
   laneFilterOf,
   moveTab,
-  passesTabFilter,
   portfolioCoinOf,
   shownRows,
+  tableChange,
   headerPress,
-  sortOfHeader,
-  withRange,
   type HotkeyPress,
 } from "./desktop-home-model.ts";
 
@@ -217,9 +216,9 @@ test("a change to one filter keeps a market cap bound the trader did not edit", 
 });
 
 test("a lane's desktop filter and the phone's saved choice are the same filter", () => {
-  const graduated = laneChoiceOf("graduated", { mcMin: "5K", holders: 40, lastTrade: 3 });
-  assert.deepEqual(graduated, { rows: { mcMin: "5000", hold: "40", last: "180" }, known: false });
-  assert.deepEqual(laneFilterOf("graduated", graduated), { mcMin: "5K", holders: 40, lastTrade: 3 });
+  const graduated = laneChoiceOf("graduated", { age: 1440, mcMin: "5K", volume: 5000, liquidity: 10000, holders: 40, lastTrade: 3 });
+  assert.deepEqual(graduated, { rows: { mcMin: "5000", vol: "5000", liq: "10000", hold: "40", win: "1440", last: "180" }, known: false });
+  assert.deepEqual(laneFilterOf("graduated", graduated), { age: 1440, mcMin: "5K", volume: 5000, liquidity: 10000, holders: 40, lastTrade: 3 });
 
   const fresh = laneChoiceOf("new", { age: 10, verified: true, mcMax: "bad" });
   assert.deepEqual(fresh, { rows: { win: "10" }, known: true });
@@ -373,17 +372,6 @@ test("the header's buy pill reads the phone ticker's buy", () => {
   assert.equal(desktopBuyOf({ ...{ id: "t2", who: { name: "b", avatar: null }, verb: "bought", amount: 1234.6, pay: "SUI", big: true, coin: { symbol: "S", name: "S", href: "/", logo: null } } })?.amount, "1,235 SUI");
 });
 
-test("a tab's Filters keep rows inside each set range; an unknown figure fails a set range", () => {
-  const filter = withRange(withRange(NO_TAB_FILTER, "mc", "min", "10K"), "vol", "max", "1M");
-  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "5000" }), true);
-  assert.equal(passesTabFilter(filter, { mc: "9999", vol: "5000" }), false);
-  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "2000000" }), false);
-  assert.equal(passesTabFilter(filter, { mc: null, vol: "5000" }), false);
-  // An end that does not read filters nothing; clearing a box drops it.
-  assert.equal(passesTabFilter(withRange(NO_TAB_FILTER, "mc", "min", "abc"), { mc: null }), true);
-  assert.deepEqual(withRange(filter, "mc", "min", "").ranges.mc, {});
-});
-
 test("a list grows by the board's step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 0), 9);
   assert.equal(shownRows("launches", 2), 17);
@@ -392,28 +380,29 @@ test("a list grows by the board's step from each tab's first rows", () => {
 });
 
 test("a Trending header and its sort chip are one control", () => {
-  // Every header sort is a chip the Filters offer, or ranks Trending's read in the browser; the server reads an order for each.
+  // Every header sort opens a list or a Sort the bar offers, or ranks Trending's read in the browser; the server reads an order for each.
   for (const sort of Object.values(HEADER_SORTS)) {
-    assert.ok(TRENDING_SORTS.some((option) => option.value === sort) || TRENDING_ORDER[sort] === "trending", sort);
+    assert.ok([...TRENDING_LISTS, ...TRENDING_SORTS].some((option) => option.value === sort) || TRENDING_ORDER[sort] === "trending", sort);
     assert.ok(Object.hasOwn(TRENDING_ORDER, sort), sort);
   }
-  assert.equal(sortOfHeader("trending", "mc"), "marketCap", "a header press picks its chip");
-  assert.equal(headerOfSort("marketCap"), "mc", "and the chip shows on its header");
+  assert.equal(headerOfSort("marketCap"), "mc", "the chosen Sort shows on its header");
   assert.equal(headerOfSort("trending"), null, "daily Trending is a mixed order");
-  assert.equal(headerOfSort("volume"), "vol");
+  assert.equal(headerOfSort("newest"), null, "Newest has no column");
+  // The change and Holders headers open their lists, and a second press goes back.
+  assert.deepEqual(headerPress("trending", null, "c1"), { sort: "gainers", headerSort: null });
+  assert.deepEqual(headerPress("gainers", null, "c1"), { sort: "trending", headerSort: null });
+  assert.deepEqual(headerPress("trending", null, "hold"), { sort: "mostHeld", headerSort: null });
+  assert.deepEqual(headerPress("mostHeld", null, "hold"), { sort: "trending", headerSort: null });
+  assert.deepEqual(headerPress("gainers", "net", "c1"), { sort: "gainers", headerSort: null }, "Movers under Net comes back as Movers");
+  // Every other header sorts the list that is open and leaves the choice under it.
   assert.deepEqual(headerPress("trending", null, "vol"), { headerSort: "volume" });
   assert.deepEqual(headerPress("trending", "volume", "vol"), { headerSort: null });
-  assert.equal(sortOfHeader("gainers", "c1"), "trending", "pressing the sorted header again goes back to Trending");
-  assert.equal(sortOfHeader("trending", "net"), "net", "a trader-stat header sorts highest first");
-  assert.equal(sortOfHeader("net", "net"), "trending", "and a second press goes back to Trending");
-  assert.equal(sortOfHeader("trending", "hold"), "holders");
-  // The chip and a header's own sort are stored apart: Net never overwrites Gainers.
-  assert.deepEqual(headerPress("gainers", null, "net"), { headerSort: "net" }, "Net leaves the chip as it was");
-  assert.deepEqual(headerPress("gainers", "net", "net"), { headerSort: null }, "a second press goes back to the chip's order");
-  assert.deepEqual(headerPress("gainers", "net", "mc"), { sort: "marketCap", headerSort: null }, "a chip header picks its chip and clears Net");
-  assert.deepEqual(headerPress("gainers", "net", "c1"), { sort: "gainers", headerSort: null }, "Gainers from Net picks Gainers, not Trending");
-  assert.deepEqual(headerPress("gainers", null, "c1"), { sort: "trending", headerSort: null }, "a second chip press goes back to Trending");
-  assert.equal(headerOfSort("newest"), null, "Newest is chip-only");
+  assert.deepEqual(headerPress("gainers", null, "net"), { headerSort: "net" });
+  assert.deepEqual(headerPress("gainers", "net", "net"), { headerSort: null });
+  // Market cap is Trending's own Sort, and a header's sort inside Movers or Most holders.
+  assert.deepEqual(headerPress("trending", "net", "mc"), { sort: "marketCap", headerSort: null });
+  assert.deepEqual(headerPress("marketCap", null, "mc"), { sort: "trending", headerSort: null });
+  assert.deepEqual(headerPress("gainers", null, "mc"), { headerSort: "marketCap" });
 });
 
 test("board coins: every lane's row as a search view and a swap market; a curve coin carries its launch", () => {
@@ -446,4 +435,11 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
   assert.equal(markets[0]?.marketCap, views[0]?.marketCap);
   assert.equal(markets[0]?.verified, true);
   assert.deepEqual(boardCoins(null, liveFigures, now), { views: [], markets: [] });
+});
+
+test("a table loses its header's sort with the column, and only then", () => {
+  const all = blastColumns(new Set(TABLE_COLUMNS));
+  assert.equal(tableChange(switchColumn(all, "net", false), "net").headerSort, null);
+  assert.equal(tableChange(switchColumn(all, "dev", false), "net").headerSort, "net");
+  assert.deepEqual(tableChange(null, "net"), { table: null, headerSort: "net" });
 });

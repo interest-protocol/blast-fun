@@ -86,7 +86,9 @@ export type CoinCreator = Readonly<{
   named?: boolean;
   /** True when the coin was launched for the X account `name` and that account has not claimed it: the line reads "for @handle". */
   madeFor?: boolean;
-  /** The line as a screen reader hears it, with the X followers and earlier launches the line has no room for. */
+  /** Earlier launches in words ("4 launches · 1 graduated"); absent when this is the first. */
+  launches?: string;
+  /** The line as a screen reader hears it, with the X followers and earlier launches. */
   say?: string;
 }>;
 

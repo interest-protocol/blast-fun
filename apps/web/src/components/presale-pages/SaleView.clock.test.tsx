@@ -12,8 +12,8 @@ const draws = { page: 0 };
 (globalThis as unknown as { saleViewDraws: typeof draws }).saleViewDraws = draws;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "#web/components/blast-ui/use-tabbar-autohide.ts") {
-      return { url: `data:text/javascript,${encodeURIComponent("export function useTabBarAutoHide() { globalThis.saleViewDraws.page += 1; }")}`, shortCircuit: true };
+    if (specifier === "#web/components/blast-ui/use-scroll-away.ts") {
+      return { url: `data:text/javascript,${encodeURIComponent("export function useScrollAway() { globalThis.saleViewDraws.page += 1; }")}`, shortCircuit: true };
     }
     return nextResolve(specifier, context);
   },

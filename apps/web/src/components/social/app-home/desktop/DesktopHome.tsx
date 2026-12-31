@@ -10,7 +10,7 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 /*
  * Home on a desktop (761 px and wider): the board below the shared header, including
  * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
- * Trending with its Following chip, or Posts). The dock carries available balances and the buy preset. The header shows your total and
+ * Trending with its lists, or Posts). The dock carries available balances and the buy preset. The header shows your total and
  * you; the portfolio slides in from the right. Every control runs on what the phone Home and the shell
  * already read; nothing here polls.
  */
@@ -27,8 +27,9 @@ import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.t
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
-import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
-import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
+import { TRENDING_AGE } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { trendingRanges } from "#web/components/blast-ui/blocks/home/money-range.ts";
+import { TRENDING_SORTS, trendingSortOf, type TrendingSortKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
@@ -42,7 +43,7 @@ import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
 import { NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
-import { tickerTrade } from "../phone-home-model";
+import { rankedListOf, tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts/HomePosts.tsx";
 import { ThesisOrderSwitch } from "../posts/ThesisOrderSwitch.tsx";
@@ -53,8 +54,11 @@ import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
+import { useSettledLine, useSettledTrade } from "../use-last-trade.ts";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
+import { usePinnedFor } from "../use-pinned-for.ts";
+import { namedFill, useShownName } from "../use-shown-name.ts";
 import { useSideRoom } from "../use-side-room.ts";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -63,10 +67,11 @@ import { closeWallet, WalletHost } from "../wallet";
 import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
 import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
-import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, shownRows } from "./desktop-home-model";
+import { ageOf, trendingFiltersOn, withAge, withRange } from "../tab-filters";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { DesktopSide } from "./DesktopSide.tsx";
-import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
+import { GridFilters, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
 /** The tabs with a list that grows: Launches, and Trending (with a tabs-row Filters). */
@@ -114,8 +119,9 @@ function tabAction(tab: DesktopHomeTab) {
 const portfolioToggle = (ready: boolean, { state, desktop, toggle }: ReturnType<typeof usePortfolio>) =>
   ready && state.status !== "loading" && desktop ? toggle : undefined;
 
-/** A column of the board lists your positions. */
-const showsPositions = ({ view, columns }: HomeController) => view === "list" && columns.includes("positions");
+/** The open tab lists your positions: a column of the board, or Trending's own filter. */
+const showsPositions = ({ tab, view, columns }: HomeController, own: Readonly<{ positions: boolean }>) =>
+  tab === "trending" ? own.positions : tab === "launches" && view === "list" && columns.includes("positions");
 
 /** A tab's lists, with Your coins and Live beside them (`shown`) while there is room and the reader has not hidden them. */
 function Beside({ shown, on, children, ...side }: Omit<ComponentProps<typeof DesktopSide>, "onHide"> & Readonly<{ shown: boolean; children: ReactNode }>) {
@@ -137,17 +143,22 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
+  // Your coins and Live stand beside every coin list.
+  const sides = tab !== "posts";
   const tradeHistory = useHomeTradeHistory();
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
+  const pinnedFor = usePinnedFor(tapeNames);
+  useShownName(namedFill(tradeHistory.latestTrade));
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, paid, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
   useAnnounceTickerHint(announcement);
 
-  const timeframe = home.trendingWindow;
+  const latest = useSettledTrade(trades.latestTrade);
+  const settle = useSettledLine(desktopPaid);
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(() => initialListContent("home-desktop-pages", NO_PRESSES));
   useListContent("home-desktop-pages", presses, setPresses);
@@ -156,12 +167,12 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
 
   const restartTrending = () => setPresses((now) => ({ ...now, trending: 0 }));
-  const { signIn, shown, chips } = useTrendingFilters(home, restartTrending);
+  const { signIn, shown, bar, own, onAll } = useTrendingFilters(home, { restart: restartTrending });
   const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home.quickBuys, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading,
-    filterPositions: switches.onlyHeld || (launches && showsPositions(home)),
+    filterPositions: switches.onlyHeld || showsPositions(home, own),
   });
   const personal = useLaunchFilters(switches, portfolio, signIn);
   const onPortfolio = portfolioToggle(walletReady, portfolio);
@@ -201,9 +212,10 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   );
   usePublishHeaderExtras({
     prices: priceStatus,
-    buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
+    buy: desktopBuyOf(tickerTrade(latest, tapeNames)),
     hint,
-    names: tapeNames,
+    pinnedFor,
+    settle,
     railKeys: keys.actions,
     payKey: keys.actions.pay,
     portfolioKey: keys.actions.portfolio,
@@ -241,14 +253,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     }
     if (tab === "posts") return <ThesisOrderSwitch className={controls.control} home={home} />;
     if (tab !== "launches" || home.view !== "grid") return undefined;
-    const lane = home.lane;
-    return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
-      onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
-      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" />;
-  };
-  const pickTimeframe = (next: TrendingWindow) => {
-    home.setTrendingWindow(next);
-    restartTrending();
+    return <GridFilters home={home} key={home.lane} onOpenChange={setFiltersOpen} open={filtersOpen} />;
   };
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
@@ -270,6 +275,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
+              sides={sides}
               beside={tabAction(tab)}
               search={<HomeSearch coins={searchCoins} hotkey={keys.actions.search} nowMs={nowMs} />}
               order={tabOrderControls({ keys, tabs })}
@@ -279,7 +285,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
             {launches && <TopCoins>
               <HomeStrip ctx={ctx} topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
             </TopCoins>}
-            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={launches} signIn={signIn}>
+            <Beside board={board} guest={guest} latest={trades.latestTrade} nowMs={nowMs} on={streaming} portfolio={portfolio} shown={sides} signIn={signIn}>
               <span className="vh" ref={announcement} role="status" />
               {tab === "posts"
                 // Posts draws its own tab panel inside the kit's resets.
@@ -292,8 +298,8 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                     */}
                   <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
                   {tab === "launches" ? <LaunchesPanel personal={personal} portfolio={portfolio} signIn={signIn} streaming={streaming} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} paid={paid} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
-                    : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
-                      onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
+                    : <TrendingPanel {...ctx} {...listing("trending")} bar={{ ...bar, filtersOn: trendingFiltersOn(filters.trending, shown, (next) => setFilter("trending", next)) }} board={board} live={streaming} onAll={onAll} own={own} portfolio={portfolio}
+                      tradeHistory={tradeHistory} view={home.view} />}
                   </div>
                 </div>}
             </Beside>
@@ -402,11 +408,9 @@ function useTradedRefresh(): () => void {
   return useShellPortfolioContext().refresh;
 }
 
-type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
-
 /**
- * The tabs row's Filters. Trending: its sort, then market cap and volume ranges (Liquidity stays out:
- * no read carries it), over every coin or the followed ones. Launches' lanes have their own (`tabsRowFilters`).
+ * The tabs row's Filters. Trending: its sort, then market cap, volume and liquidity ranges and age, over
+ * every coin or the followed ones. Launches' lanes have their own (`tabsRowFilters`).
  */
 function TabFilters({ home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
   home: HomeController;
@@ -420,7 +424,10 @@ function TabFilters({ home, filter, onChange, timeframe, open, onOpenChange }: R
     onOpenChange, open, values: filter.ranges,
     onRangeChange: (id: string, end: "min" | "max", text: string) => onChange(withRange(filter, id, end, text)),
   } as const;
-  const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
-  return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe)}
-    onReset={() => { onChange(NO_TAB_FILTER); home.setSort("trending"); }} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
+  // Movers and Most holders have one order each: there Reset clears the ranges and keeps the list.
+  const ranked = rankedListOf(home.sort) !== null;
+  return <DesktopFilterPopover<TrendingSortKey> {...shared} ranges={trendingRanges(timeframe)}
+    age={{ options: TRENDING_AGE.options, value: ageOf(filter), onChange: (next) => onChange(withAge(filter, next)) }}
+    onReset={() => { onChange(NO_TAB_FILTER); if (!ranked) home.setSort("trending"); }}
+    sort={ranked ? undefined : { options: TRENDING_SORTS, value: trendingSortOf(home.sort), onChange: home.setSort }} />;
 }

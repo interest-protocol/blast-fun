@@ -96,3 +96,5 @@
 
 .page .body :global(.hp-list) { background:var(--home-board-fill, var(--card)); border-radius:var(--rd-board); }
 .page .body :global(.tr-ctl) { padding-inline:.5rem; gap:.75rem; }
+
+.filtersOn { margin-block-end: .75rem; }

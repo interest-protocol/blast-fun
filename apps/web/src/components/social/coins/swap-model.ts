@@ -642,17 +642,20 @@ export function decodeTradeAction(text: string | undefined): TradeAction | null 
   } catch {
     return null;
   }
-  if (!isRecord(value) || (value.side !== "buy" && value.side !== "sell") || !isRecord(value.coin)) return null;
-  const coin = value.coin;
-  const ok =
+  if (!isRecord(value) || (value.side !== "buy" && value.side !== "sell")) return null;
+  if (!isTradeCoin(value.coin)) return null;
+  if (value.side === "sell") return { side: "sell", coin: value.coin };
+  return { side: "buy", coin: value.coin, ...quickBuyOf(value) };
+}
+
+/** A trade coin that came back from text. */
+export function isTradeCoin(coin: unknown): coin is SocialTradeCoin {
+  return isRecord(coin) &&
     typeof coin.coin_type === "string" && typeof coin.symbol === "string" && typeof coin.name === "string" &&
     Number.isSafeInteger(coin.decimals) && (coin.icon_url === null || typeof coin.icon_url === "string") &&
     (coin.usd_price === null || typeof coin.usd_price === "string") && (coin.presale_id === null || typeof coin.presale_id === "string") &&
     optional(coin.launch_id, "string") && optional(coin.in_presale, "boolean") &&
     optional(coin.quote_symbol, "string") && optional(coin.quote_type, "string");
-  if (!ok) return null;
-  if (value.side === "sell") return { side: "sell", coin: coin as unknown as SocialTradeCoin };
-  return { side: "buy", coin: coin as unknown as SocialTradeCoin, ...quickBuyOf(value) };
 }
 
 /** Home's quick-buy extras on a Buy: each kept only when valid. */

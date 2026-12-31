@@ -35,7 +35,7 @@ import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSc
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
 import { keepDexDay, keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
-import { publicJson, publicReadSignal } from "../public-json.ts";
+import { publicJson, publicJsonResponse, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
 import { cleanTrending } from "#web/lib/clean-coins.ts";
@@ -48,10 +48,33 @@ import { cleanTrending } from "#web/lib/clean-coins.ts";
  * body `QueryTransientError` (retried with backoff).
  */
 export function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
-  return publicJson(path, what, contract, {
+  return publicJson(path, what, contract, homeReadOptions(what, signal));
+}
+
+function homeReadOptions(what: string, signal?: AbortSignal) {
+  return {
     signal: publicReadSignal(signal),
     networkError: () => new QueryTransientError(`${what} did not answer. Check your connection and try again.`),
-  });
+  };
+}
+
+/** How long a shared answer can go around before the server reads it again: fresh for 10 s, and 20 s more while it is read. */
+const SHARED_AT_MOST_MS = 30_000;
+
+/** How old an answer was as it left: by the server's two clocks, plus the time a cache says it held it. Never less than it really was. */
+function ageOf(headers: Headers, clockMs: number): number {
+  const sentMs = Date.parse(headers.get("date") ?? "");
+  return Number.isNaN(sentMs) ? SHARED_AT_MOST_MS : Math.max(0, sentMs - clockMs) + (Number(headers.get("age")) || 0) * 1_000;
+}
+
+/**
+ * A shared read with the time the server said it (`saidAtMs`), on this device's clock. For what an account can take back,
+ * such as a name: an answer can be half a minute old as it lands, and a device can sleep while one is on its way.
+ */
+export async function readHomeSaid<Body extends Readonly<{ clock_ms: number }>>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body & Readonly<{ saidAtMs: number }>> {
+  const askedAtMs = Date.now();
+  const { data, headers } = await publicJsonResponse(path, what, contract, homeReadOptions(what, signal));
+  return { ...data, saidAtMs: askedAtMs - ageOf(headers, data.clock_ms) };
 }
 
 export function fetchHomePage(query: HomeQuery, cursor: string | null, signal?: AbortSignal, marketDetails = false): Promise<HomeCoinsPage> {
@@ -314,7 +337,11 @@ export function followingPreviewQuery(getAccessToken: Token, scope: string, wind
 export function followingTapeQuery(getAccessToken: Token, scope: string, window: HomeV1Window) {
   return queryOptions({
     queryKey: queryKeys.me.home.tape(scope, window),
-    queryFn: ({ signal }): Promise<FollowingTape> => followingRead(getAccessToken, { mode: "tape", window }, "tape", signal),
+    // `saidAtMs`: no later than the server said it, on this device's clock. The read is the viewer's own, so no cache holds it.
+    queryFn: async ({ signal }): Promise<FollowingTape & Readonly<{ saidAtMs: number }>> => {
+      const saidAtMs = Date.now();
+      return { ...await followingRead(getAccessToken, { mode: "tape", window }, "tape", signal), saidAtMs };
+    },
     staleTime: VIEWER_STALE_MS,
   });
 }

@@ -13,7 +13,7 @@ const { BUSY_ACTIVITY, QUIET_ACTIVITY } = await import("./phone/example-phone-co
 
 const untraded = { ...BUSY_ACTIVITY, volume: { ...BUSY_ACTIVITY.volume, text: "$0" }, tradeSides: undefined, trades: undefined };
 
-async function lane(t: TestContext, age: string | null, tight = false) {
+async function lane(t: TestContext, age: string | null, tight = false, byHolders = false) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   resetFigureTurn();
   const container = document.createElement("div");
@@ -21,9 +21,9 @@ async function lane(t: TestContext, age: string | null, tight = false) {
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<FeedLive live>
-    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact tight={tight} holders={12} oneLine />
-    <CoinMeta activity={BUSY_ACTIVITY} age={age} compact tight={tight} holders={4_000} oneLine standout={{ holders: true, liquidity: true }} />
-    <CoinMeta activity={untraded} age={age} compact tight={tight} holders={31} oneLine />
+    <CoinMeta activity={BUSY_ACTIVITY} age={age} byHolders={byHolders} compact tight={tight} holders={12} oneLine />
+    <CoinMeta activity={BUSY_ACTIVITY} age={age} byHolders={byHolders} compact tight={tight} holders={4_000} oneLine standout={{ holders: true, liquidity: true }} />
+    <CoinMeta activity={untraded} age={age} byHolders={byHolders} compact tight={tight} holders={31} oneLine />
   </FeedLive>));
   const rows = [...container.children];
   return {
@@ -48,6 +48,17 @@ test("where the lane shows no age, volume and holders both stay and nothing turn
   for (const row of rows.slice(0, 2)) {
     assert.equal(row.querySelector("[data-on]"), null);
     assert.deepEqual([...row.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part")), ["volume", "holders"]);
+  }
+});
+
+test("a list ranked by holders leads with them on every row, beside an age or a Sell too", async (t) => {
+  for (const [age, tight, drawn] of [[null, false, ["holders", "volume"]], ["3h", false, ["age", "holders"]], [null, true, ["holders"]]] as const) {
+    const { rows, tick } = await lane(t, age, tight, true);
+    const parts = () => [...rows[0]!.querySelectorAll("[data-part]")].map((part) => part.getAttribute("data-part"));
+    assert.deepEqual(parts(), drawn);
+    await tick();
+    assert.deepEqual(parts(), drawn, "and never takes turns");
+    t.mock.timers.reset();
   }
 });
 

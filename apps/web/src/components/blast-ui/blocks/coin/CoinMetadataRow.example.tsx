@@ -1,4 +1,4 @@
-import { FollowExample, FollowIconExample, FollowRetryExample } from "./CoinMetadataRow.example.client.tsx";
+import { FollowExample, FollowIconExample, FollowRetryExample, RowFollowExample } from "./CoinMetadataRow.example.client.tsx";
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import { CoinActions, CoinDetailsRow, CoinProjectLinks } from "./CoinMetadataRow.tsx";
 import type { CoinShareModel } from "./coin-share-card.ts";
@@ -27,6 +27,7 @@ const examples: KitExample[] = [
     render: () => <CoinActions share={share} floating follow={<FollowRetryExample />} /> },
   { id: "coin-details", title: "What a narrow screen keeps in Coin details", frame: "both",
     render: () => <CoinDetailsRow meta={{ addresses: <span>JOEY · 0xbcd7…4944</span>, chips: null, more: <FollowExample /> }} /> },
+  { id: "coin-follow-row", title: "Follow on a coin's row: to follow, followed, on its way", frame: "desktop", render: () => <RowFollowExample /> },
 ];
 
 export default examples;

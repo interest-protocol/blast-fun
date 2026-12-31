@@ -168,7 +168,7 @@ function QuickBuySheetExample({ open, onOpenChange, amount, wallet = WALLET }: R
 export function ListFiltersExample({ sorted = false }: Readonly<{ sorted?: boolean }>) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [sheet, setSheet] = useState(false);
-  const [sort, setSort] = useState(sorted ? "gainers" : "trending");
+  const [sort, setSort] = useState(sorted ? "newest" : "trending");
   useTapOnMount(frame, ".hm-flt", true);
   const on = sort !== "trending";
   const label = on ? `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === sort)?.label ?? ""}` : "Filters";

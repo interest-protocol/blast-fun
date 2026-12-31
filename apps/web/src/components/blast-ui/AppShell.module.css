@@ -398,7 +398,7 @@
   .shell.shell.shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-inline: 0; }
   .shell .main:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-bottom: 0; }
 
-  /* A page that reads long (useTabBarAutoHide) slides the bar away while the reader scrolls down; focus brings it back. */
+  /* A page that reads long (useScrollAway) slides the bar away while the reader scrolls down; focus brings it back. */
   /* Keyboard focus in the bar brings it back, and docked page bars follow the same selector. */
   .phoneChrome :global([data-shell-tabbar]) { transition: transform var(--t3) var(--ease-drawer); }
   :global(html[data-tabbar="hidden"]) .shell.shell :global([data-shell-tabbar]:not(:has(:focus-visible))) {

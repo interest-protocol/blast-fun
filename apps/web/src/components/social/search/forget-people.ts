@@ -21,7 +21,7 @@ export function forgetPeople(storage: Pick<Storage, "getItem" | "setItem" | "rem
   } catch {
     picks = null;
   }
-  const coins = Array.isArray(picks) ? picks.filter((pick) => String(pick?.key).startsWith("c:") && pick.face?.kind === "coin") : [];
+  const coins = Array.isArray(picks) ? picks.filter((pick) => typeof pick?.key === "string" && pick.key.startsWith("c:") && pick.face?.kind === "coin") : [];
   if (!Array.isArray(picks) || coins.length < picks.length) storage.setItem(PICKS_KEY, JSON.stringify(coins));
 }
 
@@ -31,7 +31,9 @@ export function forgetPeople(storage: Pick<Storage, "getItem" | "setItem" | "rem
  */
 export function ForgetPeople(): null {
   useEffect(() => {
-    const forget = () => {
+    const forget = (event?: StorageEvent) => {
+      // A null key: the storage was cleared.
+      if (event && event.key !== MIXED_RECENTS_KEY && event.key !== PICKS_KEY) return;
       try {
         forgetPeople(window.localStorage);
       } catch {

@@ -39,3 +39,24 @@ test("a trade pill that wrapped out of sight takes no focus, and a new trade nev
   laidOut();
   assert.equal(pill().inert, false);
 });
+
+test("a focused pill keeps its trade, with the amount it settled at", async (t) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const label = () => host.querySelector("a[data-home-live-trade]")!.getAttribute("aria-label");
+  const show = (shown: DesktopBuy, settle?: (pinned: DesktopBuy) => DesktopBuy) => act(async () => root.render(<DesktopHeader account={null} buy={shown} settle={settle} />));
+
+  await show(buy("one"));
+  const pill = host.querySelector<HTMLAnchorElement>("a[data-home-live-trade]")!;
+  Object.defineProperty(pill, "matches", { value: () => true });
+  await act(async () => pill.focus());
+  await show({ ...buy("one"), amount: "$11" });
+  assert.equal(label(), "Mia bought $11 of Moon. Open MOON", "still the live trade: the pin follows it");
+  await show({ ...buy("two"), amount: "$99" });
+  assert.equal(label(), "Mia bought $11 of Moon. Open MOON");
+  await show({ ...buy("two"), amount: "$99" }, (pinned) => ({ ...pinned, amount: "$10" }));
+  assert.equal(label(), "Mia bought $10 of Moon. Open MOON");
+  await act(async () => pill.blur());
+  assert.equal(label(), "Mia bought $99 of Moon. Open MOON");
+});

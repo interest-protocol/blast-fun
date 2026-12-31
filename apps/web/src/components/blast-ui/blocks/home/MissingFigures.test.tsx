@@ -642,8 +642,8 @@ test("a card in Trending says what its ten largest holders and its dev hold", as
     <DesktopCoinCard coin={{ ...NEW_GRID[0]!, stats }} quickBuy={null} onQuickBuy={() => {}} />
     <DesktopCoinCard coin={{ ...NEW_GRID[0]!, stats: { top10: { ...stats.top10, none: true } } }} quickBuy={null} onQuickBuy={() => {}} />
   </ul>));
-  const [line, ...others] = container.querySelectorAll(".shares");
-  assert.equal(others.length, 0, "an unread share draws nothing");
+  const [line, unread] = container.querySelectorAll(".foot");
+  assert.doesNotMatch(unread!.textContent, /Top 10|Dev/, "an unread share draws nothing, and the line keeps its place");
   assert.match(line?.textContent ?? "", /Top 10 38%.*Dev Sold/);
   assert.match(line?.textContent ?? "", /The ten largest holders own 38%/, "and says it in words");
 });
@@ -1163,6 +1163,12 @@ test("filtering out the leader or holding a slot keeps the paid coin's source ra
   await render(second, first, false);
   assert.equal(container.querySelector("[data-list-row]"), held);
   assert.deepEqual(ranks(), ["2", "1"], "a stationary click target is not a stationary rank");
+  await render(first, second, true);
+  assert.equal(container.querySelector("[data-list-row]"), held);
+  assert.deepEqual(ranks(), ["", "2"], "a row a filter left out has no rank, though the unfiltered order still has it first");
+  assert.doesNotMatch(renderToStaticMarkup(<PaidTrending until={new Map()} nowMs={nowMs} sourceRanks={new Map([[BOARD_NEW[0]!.key, 1]])}>
+    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" trending={{ blast: true }} quickBuy={null} onQuickBuy={() => {}} />
+  </PaidTrending>), /#1/, "nor on a phone");
 });
 
 test("coin preview groups matching history and trade amounts apart from holder snapshots", async (t) => {

@@ -125,6 +125,8 @@ export const homeActivityStreamReadSchema = homeActivityStreamPageSchema.extend(
         homeActivityStreamEventSchema.extend({
           quote: z.xor([z.null(), amount]),
           coin: homeActivityStreamEventSchema.shape.coin.extend({ decimals }),
+          // The server leaves an unknown cap out. A null says the same, and must not cost the reader the whole page.
+          market_cap_usd: homeActivityStreamEventSchema.shape.market_cap_usd.nullable().transform((cap) => cap ?? undefined),
         }),
       )
       .max(50),

@@ -36,8 +36,9 @@ export type PhoneTabsFilter = Readonly<{
 }>;
 
 export type PhoneTabsProps = Readonly<{
+  /** The tab's own filters. They take the row under the tabs, with the list's buttons when the tabs' row has no room for those. */
+  filters?: ReactNode;
   /** The tabs in the user's order. */
-  personal?: ReactNode;
   tabs: readonly PhoneHomeTab[];
   tab: PhoneHomeTab;
   motion?: TabMotion;
@@ -50,17 +51,37 @@ export type PhoneTabsProps = Readonly<{
   /** The filter button; null hides it (a list with nothing to filter). */
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
-  /** The row is pinned under the header. */
+  /** The list passes under the rows. */
   stuck?: boolean;
 }>;
 
 /**
  * Home's tab row on the phone: the three lists with an underline that slides to the chosen one,
- * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
+ * the list/grid toggle and the filter button. Both rows stick while the page scrolls, each on its own, so the page
+ * can put the filters away and keep the tabs (`--home-tabs-top`, `--home-filters-top`).
  */
-export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
-  return (
-    <div className={clsx("mn-st", styles.tabs)} data-has-view={Boolean(view)} data-stuck={stuck ? "true" : "false"}>
+export function PhoneTabs({ filters, tabs, tab, motion, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
+  const tools = <div className={styles.tools}>
+    {filter?.handle ? (
+      <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="md" hit><SlidersIcon /></IconButton>} />
+    ) : filter ? (
+      <IconButton
+        aria-expanded={filter.open}
+        aria-haspopup="dialog"
+        aria-label={filter["aria-label"]}
+        className={kitSlots.filterButton}
+        dot={filter.on}
+        onClick={onFilter}
+        size="md" hit
+      >
+        {filter.kind === "tabs" ? <SortIcon /> : <SlidersIcon />}
+      </IconButton>
+    ) : null}
+    <DisplayMenu />
+  </div>;
+  const below = Boolean(view || filters);
+  return <>
+    <div className={clsx("mn-st", styles.tabs)} data-alone={!below || undefined} data-has-view={Boolean(view)} data-stuck={stuck ? "true" : "false"}>
       <div className={clsx("mn-row", styles.bar)}>
         <UnderlineTabs label="Home lists" motion={motion} names={PHONE_TAB_NAME} onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
         {view ? (
@@ -71,25 +92,11 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
             ]} />
         ) : null}
       </div>
-      <div className={styles.secondary}>
-        {personal}
-        {filter?.handle ? (
-          <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="md" hit><SlidersIcon /></IconButton>} />
-        ) : filter ? (
-          <IconButton
-            aria-expanded={filter.open}
-            aria-haspopup="dialog"
-            aria-label={filter["aria-label"]}
-            className={kitSlots.filterButton}
-            dot={filter.on}
-            onClick={onFilter}
-            size="md" hit
-          >
-            {filter.kind === "tabs" ? <SortIcon /> : <SlidersIcon />}
-          </IconButton>
-        ) : null}
-        <DisplayMenu />
-      </div>
+      {!view && tools}
     </div>
-  );
+    {below && <div className={styles.filters} data-home-filters="" data-stuck={stuck ? "true" : "false"}>
+      {filters}
+      {view && tools}
+    </div>}
+  </>;
 }

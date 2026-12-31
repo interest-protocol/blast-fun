@@ -43,15 +43,29 @@ export function appHomeQuery(window: HomeWindow) {
   });
 }
 
-/** The API owns the filter and ranking. Each normalized URL gets its own cached answer. */
-export function filteredLaunchesQuery(path: string) {
+const refused = (error: unknown) => error instanceof PublicError && error.httpStatus === 400;
+
+/**
+ * The API owns the filter and ranking. Each normalized URL gets its own cached answer. A server that does not know one
+ * of the filters refuses them all, so `known` asks again with those every server knows ("" when there are none).
+ */
+export function filteredLaunchesQuery(path: string, known: string) {
   return queryOptions({
     queryKey: [...queryKeys.appHome(APP_HOME_LAUNCHES_WINDOW), path] as const,
-    queryFn: async ({ signal }) => cleanLaunches(await publicJson(path, "Launches", contract, {
-      signal: publicReadSignal(signal),
-      networkError: () => new QueryTransientError("Filters did not load. Check your connection and try again."),
-    })),
+    queryFn: async ({ signal }): Promise<Readonly<{ home: AppHome; whole: boolean }>> => {
+      const read = async (from: string) => cleanLaunches(await publicJson(from, "Launches", contract, {
+        signal: publicReadSignal(signal),
+        networkError: () => new QueryTransientError("Filters did not load. Check your connection and try again."),
+      }));
+      try {
+        return { home: await read(path), whole: true };
+      } catch (error) {
+        if (!known || known === path || !refused(error)) throw error;
+        return { home: await read(known), whole: false };
+      }
+    },
     staleTime: PUBLIC_STALE_MS,
-    refetchInterval: 30_000,
+    // The same refusal comes back every time: Retry asks again. An answer that left a filter out took two requests.
+    refetchInterval: (query) => refused(query.state.error) ? false : query.state.data?.whole === false ? 60_000 : 30_000,
   });
 }

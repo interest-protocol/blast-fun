@@ -6,6 +6,7 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { Unverified } from "../../../CoinLine.tsx";
 import { CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
+import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { MouseEvent, ReactNode } from "react";
 import type { OpeningCoin } from "../../../opening-coin.ts";
 
@@ -43,6 +44,8 @@ export type HotCoinCard = Readonly<{
   /** The card's figure: market cap, already formatted. */
   value: string | null;
   change: Move | null;
+  /** The coin as a Buy names it, for the row Recent keeps of it. */
+  trade?: SocialTradeCoin;
   /** The whole card read out ("Snowball, SNOW, market cap $52.1K, up 8.1% today"). */
   label: string;
 }>;

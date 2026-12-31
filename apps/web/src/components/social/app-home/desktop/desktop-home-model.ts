@@ -12,36 +12,36 @@ import { coinMarks, coreCoin } from "@blast/core/modules/social/coins/coin-catal
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import type { ChipField, DesktopLaneFilter, LaneFilterName } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
-import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
+import type { OwnColumns } from "#web/components/blast-ui/blocks/home/desktop/table-columns.ts";
+import { trendingListOf } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { NEVER_BOUGHT, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { tradeAmount } from "#web/components/blast-ui/blocks/home/phone/trade-amount.ts";
 import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/bought-part.ts";
-import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
+import { gainOver, readableUsd } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
-import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
-import { homeCoinView, type HomeCoinView } from "../home-coin-view";
+import type { LaneChoice, LiveFigures } from "../app-home-model";
+import { homeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
+import { searchHomeCoin, type SearchHomeCoin } from "../search/search-panel-model.ts";
 import { swapMarketOf } from "../swap/swap-market-model.ts";
 import { kfmt } from "../wallet/wallet-model.ts";
 
-/**
- * The lane filters Home cannot apply yet: the Home read carries no dev share, no hour's volume and no
- * top-10 share. They stay out of the popover until it does.
- */
+/** The lane filters Home cannot apply yet: its read's filter takes no dev share and no top-10 share. They stay out of the popover until it does. */
 export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[]>> = {
   new: ["devMax"],
-  graduating: ["volume1h", "top10Max"],
-  graduated: ["volume1h"],
+  graduating: ["top10Max"],
+  graduated: [],
 };
 
 function chip(choice: LaneChoice, key: string): number | undefined {
@@ -51,18 +51,27 @@ function chip(choice: LaneChoice, key: string): number | undefined {
   return Number.isFinite(value) ? value : undefined;
 }
 
+const POPOVER_NAMES: Readonly<Record<string, LaneFilterName>> = {
+  win: "age", mc: "marketCap", vol: "volume", liq: "liquidity", hold: "holders", prog: "progress", last: "lastTrade", known: "verified",
+};
+
+/** The filters not applied (`useFilteredLaunches`), by their names in the popover. */
+export const popoverNames = (keys: ReadonlySet<string>): ReadonlySet<LaneFilterName> => new Set([...keys].flatMap((key) => POPOVER_NAMES[key] ?? []));
+
 /** A lane's saved choice as the desktop popover shows it (market caps as text, last trade in minutes). */
 export function laneFilterOf(column: AppHomeColumn, choice: LaneChoice): DesktopLaneFilter {
   const mcMin = chip(choice, "mcMin");
   const mcMax = chip(choice, "mcMax");
   const last = chip(choice, "last");
   const filter: Record<string, unknown> = {
+    age: chip(choice, "win"),
+    volume: chip(choice, "vol"),
+    liquidity: chip(choice, "liq"),
     holders: chip(choice, "hold"),
     mcMin: mcMin === undefined ? undefined : capText(mcMin),
     mcMax: mcMax === undefined ? undefined : capText(mcMax),
   };
   filter.verified = choice.known || undefined;
-  if (column === "new") filter.age = chip(choice, "win");
   if (column === "graduating") filter.progress = chip(choice, "prog");
   if (column === "graduated") filter.lastTrade = last === undefined ? undefined : Math.max(1, Math.round(last / 60));
   return Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined)) as DesktopLaneFilter;
@@ -79,8 +88,10 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   };
   put("mcMin", capNumber(filter.mcMin));
   put("mcMax", capNumber(filter.mcMax));
+  put("vol", filter.volume);
+  put("liq", filter.liquidity);
   put("hold", filter.holders);
-  if (column === "new") put("win", filter.age);
+  put("win", filter.age);
   if (column === "graduating") put("prog", filter.progress);
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
   return { rows, known: filter.verified === true };
@@ -103,34 +114,6 @@ export function nextLaneChoice(column: AppHomeColumn, saved: LaneChoice, next: D
   return { ...chosen, rows };
 }
 
-/** One range's box after typing; an empty box drops its end. */
-export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {
-  const next = { ...filter.ranges[id] };
-  if (text) next[end] = text;
-  else delete next[end];
-  return { ...filter, ranges: { ...filter.ranges, [id]: next } };
-}
-
-/** A row's dollar figure for each range id ("mc", "vol"); null when the read does not know it. */
-export type RangeFigures = Readonly<Record<string, string | null>>;
-
-/**
- * Whether a row passes a tab's Filters: each range with a readable end keeps rows inside it, and a
- * row whose figure is unknown fails a set range. Ends that do not read ("abc") filter nothing.
- */
-export function passesTabFilter(filter: TabFilter, figures: RangeFigures): boolean {
-  for (const [id, ends] of Object.entries(filter.ranges)) {
-    const min = capNumber(ends.min);
-    const max = capNumber(ends.max);
-    if (min === null && max === null) continue;
-    const raw = figures[id];
-    const value = raw == null ? NaN : Number(raw);
-    if (!Number.isFinite(value)) return false;
-    if ((min !== null && value < min) || (max !== null && value > max)) return false;
-  }
-  return true;
-}
-
 /** A tab's list: the rows shown first, and how many each growth adds (the board's). */
 export const SHOW_MORE = {
   launches: { first: 9, step: 4 },
@@ -143,7 +126,7 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
 
 /** The daily default mixes gain and volume, so it has no single sorted column. */
 export const HEADER_SORTS = {
-  c1: "gainers", vol: "volume", mc: "marketCap", hold: "holders", tx: "tx", net: "net", top10: "top10", dev: "dev",
+  c1: "gainers", vol: "volume", mc: "marketCap", hold: "mostHeld", tx: "tx", net: "net", top10: "top10", dev: "dev",
 } as const satisfies Partial<Record<TrendingColumn, string>>;
 export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
@@ -152,21 +135,24 @@ export function headerOfSort(sort: string): HeaderSortColumn | null {
   return (Object.keys(HEADER_SORTS) as HeaderSortColumn[]).find((key) => HEADER_SORTS[key] === sort) ?? null;
 }
 
-/** A header press: its sort, or back to Trending when that sort is already on. */
-export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
-  return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
-}
-
 /**
- * A List header press, as the two stored choices. A header that is a chip (Gainers, Market
- * cap) picks that chip, as Filters do, and clears a header's own sort; a second press goes back to
- * Trending. A header-only sort (Volume, Holders, Trades, Net, Top 10, Dev) sets the List's own sort and leaves
- * the chip as it was; a second press clears it, back to the chip's order.
+ * A List header press, as the two stored choices. The change and Holders headers open their list (Movers, Most
+ * holders), and Market cap picks Trending's own Sort: each clears a header's own sort, and a second press goes back
+ * to Trending. Every other header, and Market cap inside a ranked list, sorts the coins the list already holds and
+ * leaves the choice under it as it was; a second press clears it.
  */
 export function headerPress(sort: string, headerSort: string | null, key: HeaderSortColumn): Readonly<{ sort?: string; headerSort: string | null }> {
   const target = HEADER_SORTS[key];
-  if (TRENDING_SORTS.some((option) => option.value === target)) return { sort: headerSort === null ? sortOfHeader(sort, key) : target, headerSort: null };
+  if (trendingListOf(target) !== "trending" || (target === "marketCap" && trendingListOf(sort) === "trending")) {
+    return { sort: headerSort === null && target === sort ? "trending" : target, headerSort: null };
+  }
   return { headerSort: headerSort === target ? null : target };
+}
+
+/** The table's new columns. Without the one a header sorts it by, it goes back to the list's own order. */
+export function tableChange(table: OwnColumns | null, headerSort: string | null): Readonly<{ table: OwnColumns | null; headerSort: string | null }> {
+  const sorted = headerSort === null ? null : headerOfSort(headerSort);
+  return { table, headerSort: table?.some(({ id, on }) => id === sorted && !on) ? null : headerSort };
 }
 
 /** What a key press runs on Home. */
@@ -435,14 +421,18 @@ export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): 
   };
 }
 
+/** What a trade paid, as the header's pill says it. */
+export const desktopPaid = (paid: Pick<PhoneTickerBuy, "amount" | "pay" | "worth">): Pick<DesktopBuy, "amount"> => ({ amount: tradeAmount(paid, "standard") ?? "" });
+
 /** The header's latest-buy pill from the phone ticker's buy (the same trade feed). */
 export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
   if (!buy) return null;
   return {
     id: buy.id,
+    ...(buy.trade && { trade: buy.trade }),
     expiresAt: buy.expiresAt,
     who: { name: buy.who.name, avatar: buy.who.avatar, ...(buy.who.tone && { tone: buy.who.tone }) },
-    amount: tickerAmount(buy.amount, buy.pay),
+    ...desktopPaid(buy),
     presale: buy.verb === "backed",
     ...(buy.verb === "sold" && { sell: true }),
     ...(buy.details && { details: buy.details }),
@@ -458,14 +448,14 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
  * The board's rows, each as Home's coin view (the search panel's coins) and as the Swap dialog's market
  * (its picker's Trending and the bought coin's price line), with the figures the lanes show.
  */
-export function boardCoins(board: Board | null, figuresOf: (row: AppHomeCoin) => LiveFigures, nowMs: number): Readonly<{ views: readonly HomeCoinView[]; markets: readonly SwapMarket[] }> {
-  const views: HomeCoinView[] = [];
+export function boardCoins(board: Board | null, figuresOf: (row: AppHomeCoin) => LiveFigures, nowMs: number): Readonly<{ views: readonly SearchHomeCoin[]; markets: readonly SwapMarket[] }> {
+  const views: SearchHomeCoin[] = [];
   const markets: SwapMarket[] = [];
   if (!board) return { views, markets };
   for (const column of APP_HOME_COLUMNS) {
     for (const row of board[column]) {
       const view = homeCoinView(row, figuresOf(row), { column, hot: false, nowMs });
-      views.push(view);
+      views.push(searchHomeCoin(view, row, nowMs));
       const market = swapMarketOf(row as unknown as HomeCoin, view, column, nowMs);
       if (market !== null) markets.push(market);
     }

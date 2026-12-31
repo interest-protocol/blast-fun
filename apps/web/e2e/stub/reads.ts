@@ -25,7 +25,7 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsRespo
 import { socialSignalsSchema, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
 import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
-import { SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
+import { SOCIAL_WATCHLIST_ITEM_PREFIX, SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/core/modules/social/contracts/watchlist.ts";
 
 import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
@@ -78,6 +78,8 @@ function streamPage(board: Board) {
     id: `${90 - i}:0:${i}:0`, n: board.bySymbol(symbol).n, side, sui: worth / SUI_USD, usd: worth,
     actor: by === null ? `0x${"6".repeat(63)}${i}` : PEOPLE[by]!.wallet, atMs: now - minutes * 60_000,
   }));
+  // The indexer records a market cap with a trade; one that lands here has none yet.
+  const recorded = new Set(earlier.map(({ id }) => id));
   return checked(homeActivityStreamReadSchema, {
     window: "24h", from_ms: now - 86_400_000, to_ms: now, clock_ms: now, next_cursor: null, as_of: asOf(),
     events: [...board.trades, ...earlier].slice(0, 50).map(({ id, n, side, sui, usd: worth, actor, atMs }) => {
@@ -93,6 +95,7 @@ function streamPage(board: Board) {
           chain: "sui", network: "mainnet", coin_type: coin.coinType, presale_id: row.presale_id, lifecycle: row.lifecycle,
           decimals: row.decimals, symbol: coin.symbol, name: coin.name, icon_url: row.icon_url,
         },
+        ...(recorded.has(id) && row.market_cap_usd && { market_cap_usd: row.market_cap_usd }),
       };
     }),
   });
@@ -315,6 +318,8 @@ export function readRoutes(): Route[] {
     { method: "GET", path: SOCIAL_HOME_ACTIVITY_STREAM_PATH, handle: (r) => json(streamPage(r.live.board)) },
     // The viewer follows no coin: Following then holds only what the people below bought.
     { method: "GET", path: SOCIAL_WATCHLIST_KEYS_PATH, handle: signedIn(() => json(checked(socialWatchlistKeysSchema, { keys: [] }))) },
+    // A press on a coin's follow button is kept by the page alone, so one spec's coins never reach another's.
+    ...(["PUT", "DELETE"] as const).map((method) => ({ method, path: `${SOCIAL_WATCHLIST_ITEM_PREFIX}:key`, handle: signedIn(() => new Response(null, { status: 204 })) })),
     // Follows: the viewer follows rho, nova_k and sable; Following lists the coins they bought (MOON, SNOW, AUG).
     {
       method: "GET", path: "/api/social/me/following/wallets",

@@ -12,8 +12,11 @@ import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
-/** The row figures that can stand out in their lane; each selected figure is bold. */
-export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
+/**
+ * What a row is beside the others in its list. The figures that stand out are bold. `sharesTicker`: another coin there has
+ * the same ticker, so a card shows the name too.
+ */
+export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity" | "sharesTicker", boolean>>>;
 
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen

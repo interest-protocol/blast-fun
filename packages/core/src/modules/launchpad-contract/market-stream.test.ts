@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { homeLaneStatOf } from "../social/contracts/home-lanes-wire.ts";
-import { coinStatsFrameSchema } from "./market-stream.ts";
+import { coinStatsFrameSchema, frameDayChange } from "./market-stream.ts";
 
 /** The reader's own `ws_coin_stats` example, verbatim from blast-infra docs/api.md. */
 const READER_EXAMPLE = String.raw`
@@ -137,6 +137,16 @@ test("a windows or health block that does not parse drops alone, never the frame
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: { top10_bps: "-1" } }).health, undefined);
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: { dev_bps: "4.5" } }).health, undefined);
   assert.equal(coinStatsFrameSchema.parse({ ...example, health: null }).health, null);
+});
+
+test("a day's move is the day window's own, unknown included; the market comparison stands in only for a frame without it", () => {
+  const market = { change_24h_bps: "5000" };
+  assert.equal(frameDayChange({ market, windows: { "24h": { change_bps: "-2500" } } }), "-2500", "they can have opposite signs");
+  assert.equal(frameDayChange({ market, windows: { "24h": { change_bps: null } } }), null);
+  assert.equal(frameDayChange({ market, windows: { "24h": null } }), null, "no day window to speak of");
+  assert.equal(frameDayChange({ market, windows: { "24h": { buys: 1 } } }), "5000");
+  assert.equal(frameDayChange({ market, windows: null }), "5000");
+  assert.equal(frameDayChange({ market: null, windows: undefined }), undefined);
 });
 
 test("the dollars of each side and the trades without a price reach every reader, in a window, its minutes and its slices", () => {

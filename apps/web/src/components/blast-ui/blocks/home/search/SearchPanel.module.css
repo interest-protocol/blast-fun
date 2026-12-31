@@ -14,6 +14,14 @@
 [data-blast-ui] .panel .name { display: flex; align-items: center; gap: 0.25rem; }
 .nameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* Buy stands over the end of the coin's row, in room every coin keeps for it. */
+.coin { position: relative; }
+[data-blast-ui] .panel .coin > :global(.sr-r) { padding-inline-end: 4.5rem; }
+[data-blast-ui] .panel .buy { position: absolute; inset-block-start: 50%; inset-inline-end: .5rem; min-inline-size: 3.25rem; translate: 0 -50%; }
+@media (pointer: coarse), (max-width: 760px) {
+  [data-blast-ui] .panel .buy { min-block-size: 44px; }
+}
+
 /* A thesis: who and what they did on one line, then their words. The picture and the age stay level with that line. */
 [data-blast-ui] .panel .thesis { align-items: start; padding-block: 0.5rem; }
 [data-blast-ui] .panel .thesis :global(.sr-ago) { line-height: 1.25rem; }
@@ -57,7 +65,7 @@
 @media (max-width: 760px) {
   .panel :global(.sr-ft), .panel :global(.k-key) { display: none; }
   .panel .results { overflow-y: auto; overscroll-behavior: contain; }
-  .panel :global(.sr-gh) { padding: .5rem; color: var(--muted); font-size: .8125rem; }
+  .panel :global(.sr-gh) { padding: .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
   .panel :global(.sr-r) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

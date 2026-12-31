@@ -52,6 +52,37 @@ test("the headline shows the change with its window, and the bar turns gold from
   await falling.done();
 });
 
+test("a card names its coin when another in the list has the same ticker", async () => {
+  const wheel = byKey("WHEEL");
+  for (const sharesTicker of [true, undefined]) {
+    const coin = { ...wheel, standout: { sharesTicker } };
+    for (const node of [<ul key="desktop"><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>, <PhoneCoinCard coin={coin} key="phone" onQuickBuy={() => {}} quickBuy={null} />]) {
+      const card = await draw(node);
+      const picture = card.container.querySelector(".gc-img, .lg-img")!;
+      assert.equal(picture.textContent!.includes(wheel.name), sharesTicker === true);
+      await card.done();
+    }
+  }
+});
+
+test("a desktop card says who launched the coin and their earlier launches, on a line that is there before they are", async () => {
+  const wheel = byKey("WHEEL");
+  const creator = { name: "@rclubdev", avatar: null, named: true, launches: "4 launches · 1 graduated", say: "by @rclubdev, earlier 4 launches, 1 graduated" };
+  const lines = async (coin: typeof wheel) => {
+    const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
+    const text = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.lastElementChild!.textContent;
+    const pointed = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.lastElementChild!.querySelector(".gc-av")?.getAttribute("title");
+    const count = card.container.querySelector(".gc-a ~ .gc-b > :last-child")!.childElementCount;
+    await card.done();
+    return { text, count, pointed };
+  };
+  const [before, after] = [await lines({ ...wheel, creator: undefined, stats: undefined }), await lines({ ...wheel, creator, stats: undefined })];
+  assert.equal(before.text, "");
+  assert.equal(before.count, after.count);
+  assert.match(after.text!, /@rclubdev.*by @rclubdev, earlier 4 launches, 1 graduated4 launches$/, "the graduates are spoken, and shown on pointing");
+  assert.equal(after.pointed, creator.say, "a narrow card has no room for the launches, so its creator's picture says them");
+});
+
 test("the phone card's progress carries the mark a theme colours it by", async () => {
   const card = await draw(<PhoneCoinCard coin={{ ...byKey("WHEEL"), progress: 17 }} onQuickBuy={() => {}} quickBuy={null} />);
   assert.equal(card.container.querySelector("span[data-ring]:not([data-gold]) .num")?.textContent, "17%");

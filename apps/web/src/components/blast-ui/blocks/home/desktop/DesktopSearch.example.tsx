@@ -7,7 +7,7 @@ const examples: KitExample[] = [
     title: "Filters popover on Trending: sort and ranges, a range set",
     frame: "desktop",
     height: 640,
-    render: () => <TabsRowExample filtersOpen ranges={{ mc: { min: "10K", max: "1M" } }} sort="gainers" tab="trending" />,
+    render: () => <TabsRowExample filtersOpen ranges={{ mc: { min: "10K", max: "1M" } }} sort="marketCap" tab="trending" />,
   },
   {
     id: "desktop-sort",

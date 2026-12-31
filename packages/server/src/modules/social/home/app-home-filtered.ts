@@ -117,6 +117,8 @@ export function appHomeColumns(
     marketCapUsd: presaleCaps?.get(keyOf(candidate)) ?? candidate.marketCapUsd,
     holders: holders?.get(candidate.coinType) ?? null,
     volumeUsd: candidate.inputs.volume,
+    // #1934 reads it.
+    liquidityUsd: null,
     verified: isKnownDeployer(candidate.facts),
     launchedMs: candidate.launchedMs,
     progressBps: candidate.progressBps ?? null,

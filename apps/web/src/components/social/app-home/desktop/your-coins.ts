@@ -14,26 +14,25 @@ const sideCoin = ({ key, symbol, logo, toneKey, href, value, gain }: DesktopPort
 });
 
 /** What the coins add up to, and why that is not the whole of it. Coins that all lack a price have no total: it is unknown, not zero. */
-function yourTotal({ coins, hidden, holdingsMessage, state }: Pick<Portfolio, "coins" | "hidden" | "holdingsMessage" | "state">): Pick<NonNullable<SidePanelsProps["coins"]>, "total" | "note"> {
+export function coinsTotal({ coins, holdingsCurrent, holdingsMessage, state }: Pick<Portfolio, "coins" | "holdingsCurrent" | "holdingsMessage" | "state">): Readonly<{ usd: number | null; note: string | null }> {
   const worths = coins?.filter((coin) => !smallHolding(coin)).map(heldUsd) ?? [];
   const known = worths.filter((usd) => usd !== null);
-  if (!known.length) return { total: null, note: null };
-  const outdated = Boolean(holdingsMessage) || (state.status === "ready" && state.summary.outdated === true);
-  return {
-    total: hidden ? HIDDEN_AMOUNT : cents(known.reduce((sum, usd) => sum + usd, 0)),
-    note: totalNote({ outdated, hasUnpricedAssets: known.length < worths.length }),
-  };
+  if (worths.length && !known.length) return { usd: null, note: null };
+  const outdated = !holdingsCurrent || Boolean(holdingsMessage) || (state.status === "ready" && state.summary.outdated === true);
+  return { usd: known.reduce((sum, usd) => sum + usd, 0), note: totalNote({ outdated, hasUnpricedAssets: known.length < worths.length }) };
 }
 
 /** What the viewer holds, as Home's side lists it; undefined for a visitor. */
-export function yourCoins(portfolio: Pick<Portfolio, "coins" | "desktop" | "hidden" | "holdingsMessage" | "state" | "toggle">, guest: boolean): SidePanelsProps["coins"] {
-  const { coins, desktop, holdingsMessage, state } = portfolio;
-  // A failed read says so in the header and in the portfolio. Here Live takes the room.
-  if (guest || state.status === "unavailable" || (holdingsMessage && !coins)) return undefined;
+export function yourCoins(portfolio: Pick<Portfolio, "coins" | "desktop" | "hidden" | "holdingsCurrent" | "holdingsMessage" | "state" | "toggle">, guest: boolean): SidePanelsProps["coins"] {
+  const { coins, desktop, hidden, holdingsMessage, state } = portfolio;
+  if (guest) return undefined;
+  if (state.status === "unavailable" || (holdingsMessage && !coins)) return { rows: [], failed: true, total: null, more: 0, onMore: portfolio.toggle };
   // Cash is not a coin you picked, and it has no buy of its own (`DesktopPortfolioCoin.buy`).
   const rows = coins && desktop?.coins ? desktop.coins.filter(({ buy, dust }) => buy && !dust) : null;
+  const { usd, note } = coinsTotal(portfolio);
   return {
-    rows: rows && rows.slice(0, COINS_SHOWN).map(sideCoin), ...yourTotal(portfolio),
+    rows: rows && rows.slice(0, COINS_SHOWN).map(sideCoin),
+    total: usd === null ? null : hidden ? HIDDEN_AMOUNT : cents(usd), note,
     more: Math.max(0, (rows?.length ?? 0) - COINS_SHOWN), onMore: portfolio.toggle,
   };
 }
