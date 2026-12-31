@@ -637,8 +637,8 @@ export async function startPromotionRefund(
   return rows[0] ? promotionRecordOf(rows[0]) : null;
 }
 
-/** Who sends the money of a refund that was opened again. */
-export async function renotePromotionRefund(orders: PromotedOrders, id: string, note: string): Promise<PromotionRecord> {
+/** Who sends the money of a refund. */
+export async function notePromotionRefund(orders: PromotedOrders, id: string, note: string): Promise<PromotionRecord> {
   const { rows } = await orders.write<OrderRow>(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin SET refund_note = $2 WHERE id = $1::uuid AND refund_started_at IS NOT NULL RETURNING ${COLUMNS}`, [id, note]);

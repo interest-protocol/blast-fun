@@ -400,7 +400,8 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, order_id: id, ...rest }),
   }));
   const post = async (action: string, id: string, rest: object) => (await ask(action, id, rest)).status;
-  const sent = (id: string, digest: string, replaces?: string) => post("refund_sent", id, { digest, replaces });
+  const claim = crypto.randomUUID();
+  const sent = (id: string, digest: string, replaces?: string) => post("refund_sent", id, { digest, claim, replaces });
   const list = async () => (await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as {
     orders: { order_id: string; owes_attention: boolean; refund_due: boolean; refunded_at: string | null; refund_note: string | null; refund_digest: string | null; refund_record: string | null; refund_transaction_missing: boolean }[];
   }).orders;
@@ -422,11 +423,14 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     await web.query("UPDATE presale_sponsor_reservations SET digest = $2 WHERE id = $1::uuid", [oldest, DIGEST]);
 
     assert.equal(await sent(oldest, SECOND_DIGEST), 400, "it was never closed");
-    assert.equal(await post("refund", oldest, { note: "Jose sends 1 SUI" }), 200);
-    assert.equal(await post("refund", oldest, { note: "me too" }), 400, "only one operator is told to send the money");
+    assert.equal(await post("refund", oldest, { note: "Jose sends 1 SUI", claim }), 200);
+    assert.equal(await post("refund", oldest, { note: "Jose sends 1 SUI", claim }), 200, "a lost answer can be asked for again");
+    assert.equal(await post("refund", oldest, { note: "me too", claim: crypto.randomUUID() }), 409, "only one operator is told to send the money");
     assert.equal(await post("refunded", oldest, { note: "returned" }), 400, "nor does an older admin page close it again");
     const due = await listed(oldest);
     assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest], [false, true, "Not sent yet: Jose sends 1 SUI", null], "listed below 207 newer orders that are owed too");
+    assert.equal(due?.refund_record, null, "the claim is nobody else's to read");
+    assert.equal(await post("refund_sent", oldest, { digest: SECOND_DIGEST }), 409, "and only it settles the refund");
     assert.equal((await list()).length, 208);
 
     // The name is free, and every way to it stays closed while the money is on its way back.
@@ -452,7 +456,7 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     const done = await listed(oldest);
     assert.deepEqual([done?.owes_attention, done?.refund_due, done?.refund_digest], [false, false, SECOND_DIGEST]);
 
-    assert.equal(await post("refund", second, { note: "Jose" }), 200);
+    assert.equal(await post("refund", second, { note: "Jose", claim }), 200);
     assert.equal(await sent(second, SECOND_DIGEST), 400, "one transaction pays back one order");
     // The admin website's button: the money went first, so nothing is due, but it stays on top until a transaction shows it.
     assert.equal(await post("refunded", third, { note: "returned 1 SUI" }), 200);
@@ -463,7 +467,12 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
     assert.deepEqual(order.slice(205).map(({ refund_digest: digest }) => digest), [null, null, SECOND_DIGEST], "after all that are owed, before all others");
     // Until then no other refund of this buyer can be recorded: one payment could be shown for both.
     assert.equal(await sent(second, FOURTH_DIGEST), 409);
-    assert.equal(await post("refunded", fourth, { note: `returned 1 SUI, tx ${FOURTH_DIGEST}` }), 200, "the button still closes one, so nobody pays it again");
+    const looked = asked.length;
+    const unsure = await ask("refunded", fourth, { note: `returned 1 SUI, tx ${FOURTH_DIGEST}` });
+    assert.equal(unsure.status, 409, "nor closes the button an order with a transaction that may be the third's");
+    assert.match(await unsure.text(), /REFUND_MISSING/);
+    assert.deepEqual([(await listed(fourth))?.owes_attention, (await listed(fourth))?.refunded_at, asked.length], [true, null, looked], "nothing changed");
+    assert.equal(await post("refunded", fourth, { note: "returned 1 SUI" }), 200, "without one it still closes, so nobody pays it again");
     assert.deepEqual([(await listed(fourth))?.refund_transaction_missing, (await listed(fourth))?.refund_digest], [true, null]);
     const early = await ask("refund_sent", fourth, { digest: FOURTH_DIGEST });
     assert.equal(early.status, 409, "of two that miss theirs, the one closed first comes first");
@@ -500,19 +509,22 @@ test("coin names: an order closed for a refund never becomes a name, and stays o
 
     // Two transactions on each other's orders: opening one refund again frees its transaction for the other.
     const record = async (id: string) => (await listed(id))!.refund_record!;
-    const claimed = await record(fourth);
-    assert.equal(await sent(fourth, FIFTH_DIGEST, claimed), 400);
+    const wrong = await record(fourth);
+    assert.equal(await sent(fourth, FIFTH_DIGEST, wrong), 400);
     assert.equal(await sent(fifth, FOURTH_DIGEST, await record(fifth)), 400);
-    const claims = await Promise.all(["Ana", "Ben"].map((note) => ask("refund", fourth, { note, replaces: claimed })));
+    const keys = { Ana: crypto.randomUUID(), Ben: crypto.randomUUID() };
+    const claims = await Promise.all(Object.entries(keys).map(([note, key]) => ask("refund", fourth, { note, claim: key, replaces: wrong })));
     assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 409], "only one operator takes it on");
     const reopened = await listed(fourth);
     assert.deepEqual([reopened?.owes_attention, reopened?.refund_due, reopened?.refund_transaction_missing, reopened?.refund_digest], [false, true, false, null]);
     assert.match(reopened!.refund_note!, /^Not sent yet: (Ana|Ben)$/);
-    for (const replaces of [undefined, await record(fourth)]) assert.equal(await sent(fourth, FOURTH_DIGEST, replaces), 409, "the old one never counts for this order again");
+    const key = Object.values(keys)[claims.findIndex(({ status }) => status === 200)]!;
+    assert.equal(await post("refund_sent", fourth, { digest: FOURTH_DIGEST, claim: key }), 409, "the old one never counts for this order again");
     assert.equal(await sent(fifth, FOURTH_DIGEST, await record(fifth)), 200);
-    assert.equal(await sent(fourth, FIFTH_DIGEST, await record(fourth)), 200);
-    assert.equal(await post("refund", fourth, { note: "Ana", replaces: claimed }), 409, "nor does a late claim open it once more");
-    assert.equal(await post("refund", second, { note: "Ana", replaces: claimed }), 409, "nothing was recorded for this one");
+    assert.equal(await sent(fourth, FIFTH_DIGEST), 409, "with somebody else's claim");
+    assert.equal(await post("refund_sent", fourth, { digest: FIFTH_DIGEST, claim: key }), 200);
+    assert.equal(await post("refund", fourth, { note: "Ana", claim: keys.Ana, replaces: wrong }), 409, "nor does a late claim open it once more");
+    assert.equal(await post("refund", second, { note: "Ana", claim: keys.Ana, replaces: wrong }), 409, "somebody else took this one on");
 
     // Nothing closes while a transaction is being recorded.
     const recording = await web.connect();

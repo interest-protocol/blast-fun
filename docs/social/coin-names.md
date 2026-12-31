@@ -19,15 +19,17 @@ Operators revoke, ban, grant and close refunds on the **Coin names** page of the
 website. No route sends money. When someone paid but the name was taken or banned first,
 the order shows as owed:
 
-1. **Close the order:** `POST` `{ "action": "refund", "order_id": …, "note": … }` to
-   `/api/admin/coin-names`. Say in the note who sends the money. A closed order never turns
-   into a name. After an error or no answer, send nothing and read the list: `refund_due`
-   with your own note means that you closed it; with someone else's, ask them.
+1. **Take the refund on:** `POST` `{ "action": "refund", "order_id": …, "note": …,
+   "claim": … }` to `/api/admin/coin-names`. Say in the note who sends the money. The claim is
+   a new random id that you keep to yourself: only it records the payment. This closes the
+   order, so it never turns into a name. After an error or no answer, send nothing and ask
+   again with the same claim.
 2. **Send the refund** from the treasury, in the coin the order was paid in. An order whose
    `mission_control_coin_name.currency` is USDC is refunded in USDC.
-3. **Record it:** `POST` `{ "action": "refund_sent", "order_id": …, "digest": … }` with the
-   refund's transaction, one transaction for each order. Blast looks it up on Sui, as for
-   [boosts](promoted-coins.md#refund-by-hand).
+3. **Record it:** `POST` `{ "action": "refund_sent", "order_id": …, "digest": …, "claim": … }`
+   with the refund's transaction, one transaction for each order. Blast looks it up on Sui, as
+   for [boosts](promoted-coins.md#refund-by-hand). Mistakes, and a person who can't finish, are
+   handled as there too.
 
 Until step 3 the order stays on top of the list with `refund_due: true`. The admin website
 shows it as refunded, with a note that starts "Not sent yet", so that nobody pays it twice.
@@ -37,7 +39,7 @@ whether it went out already.
 The website's own button marks an order refunded in one step, for money that was sent
 before. Until it is pressed, the order can still turn into a name. When its note names a
 whole transaction id, Blast checks and records that one too, and closes the order only if it
-paid the buyer. Without one, the order stays on top of the list with
+paid the buyer and no other refund to them misses its transaction. Without one, the order stays on top of the list with
 `refund_transaction_missing: true` and a note that starts "Transaction missing", until step 3
 is done for it. Meanwhile no other refund to that buyer can be recorded. If several miss
 theirs, start with the one closed first.

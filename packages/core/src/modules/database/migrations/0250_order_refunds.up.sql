@@ -12,12 +12,13 @@
 -- `mission_control_order_refund` holds the transactions of both, so one transaction
 -- pays back one order, whichever it is. An order's id is its gas pool
 -- reservation's, so no boost and coin name share one. `record_id` is new with every
--- correction, so a late repeat of an older one can't undo it. A row without a
--- transaction is a refund opened again: the one it named wasn't this order's, and one
--- operator, in the order's note, has taken on sending the money. `rejected` keeps that
--- one for good: were it recorded for this order again, a second operator could open the
--- refund again while the first still sends. Emptying the table is refused while it holds
--- a refund: a reset script from before it would.
+-- correction, so a late repeat of an older one can't undo it. In a row without a
+-- transaction it is instead the claim of the one operator, named in the order's note,
+-- who has taken on sending the money: only that claim settles the refund, and no answer
+-- shows it. `rejected` keeps for good each transaction that turned out to be another
+-- order's. Without the two a second operator could settle the refund with some other
+-- payment and open it again while the first still sends. Emptying the table is refused
+-- while it holds a refund: a reset script from before it would.
 --
 -- Runs before the API that reads it. Lock impact: the rules are checked under an
 -- exclusive lock, on two tables with one row per order; both waits are bounded, and

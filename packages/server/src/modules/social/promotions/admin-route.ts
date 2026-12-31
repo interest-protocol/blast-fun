@@ -8,14 +8,14 @@ import { autocommitReader, withTransaction } from "@blast/core/modules/database/
 import type { PromotionRecord } from "@blast/core/modules/social/contracts/promotions.ts";
 
 import {
+  notePromotionRefund,
   pullPromotion,
   readLivePromotions,
   readPromotionRefund,
-  renotePromotionRefund,
   startPromotionRefund,
   type PromotedOrders,
 } from "./orders.ts";
-import { recordRefundPayment, refundPayment, reopenRefund } from "./refund-payment.ts";
+import { claimRefund, recordRefundPayment, refundPayment } from "./refund-payment.ts";
 
 /**
  * The operator's view of paid promotions, and two remedies: taking a promotion
@@ -36,10 +36,14 @@ import { recordRefundPayment, refundPayment, reopenRefund } from "./refund-payme
 const HEADERS = { "Cache-Control": "no-store" };
 const text = z.string().trim().min(1).max(200);
 const pullSchema = z.strictObject({ promotion_id: z.uuidv4(), reason: text });
-/** `note` is for operators: who sends the refund and why. The buyer never sees it. */
-const refundSchema = z.strictObject({ action: z.literal("refund"), promotion_id: z.uuidv4(), note: text, replaces: z.uuidv4().optional() });
+/**
+ * `note` is for operators: who sends the refund and why. The buyer never sees it.
+ * `claim` is a random id they choose and keep: only it records the money they send.
+ * `replaces` is the record of a transaction that was another order's.
+ */
+const refundSchema = z.strictObject({ action: z.literal("refund"), promotion_id: z.uuidv4(), note: text, claim: z.uuidv4(), replaces: z.uuidv4().optional() });
 const digest = z.string().refine(isValidTransactionDigest);
-const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest, replaces: z.uuidv4().optional() });
+const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest, claim: z.uuidv4().optional(), replaces: z.uuidv4().optional() });
 const actionSchema = z.union([refundSchema, refundSentSchema, pullSchema]);
 
 function invalid(message: string) {
@@ -115,7 +119,7 @@ async function list(pool: Pool): Promise<Response> {
       refunded_at: row.refund_digest === null ? null : row.refunded_at?.toISOString() ?? null,
       refund_digest: row.refund_digest,
       /** What a correction names in `replaces`. */
-      refund_record: row.refund_record,
+      refund_record: row.refund_digest === null ? null : row.refund_record,
     })),
   }, { headers: HEADERS });
 }
@@ -123,30 +127,22 @@ async function list(pool: Pool): Promise<Response> {
 const refundMetric = (action: string, order: PromotionRecord, detail: Readonly<Record<string, string>>) =>
   recordMetric("admin.promotion", { action, operator: "admin-console", order: order.promotion_id, coin: order.coin_key, ...detail });
 
-async function startRefund(pool: Pool, body: z.output<typeof refundSchema>, now: Date): Promise<Response> {
-  if (body.replaces) return reopen(pool, { ...body, replaces: body.replaces }, now);
-  const refund = await withTransaction(pool, (transaction) => startPromotionRefund(
-    transaction.forModule("launchpad-promoted"), { id: body.promotion_id, note: body.note, now },
-  ), { label: "admin.promotion_refund" });
-  if (!refund) return invalid("Nothing changed, so send no money. Read the list: the boost may have its day, its refund may have been started before, or it is less than a day old and may still get a spot.");
-  refundMetric(body.action, refund, { note: body.note });
-  return publicJson({ refund }, { headers: HEADERS });
-}
-
-/** One operator takes on sending the money of an order whose recorded transaction wasn't its own. */
-async function reopen(pool: Pool, { promotion_id: id, note, replaces }: z.output<typeof refundSchema> & { replaces: string }, now: Date): Promise<Response> {
-  const opened = await withTransaction(pool, async (transaction) => {
-    const record = await reopenRefund(transaction, { id, replaces, now });
-    return typeof record === "string" ? { record, order: await renotePromotionRefund(transaction.forModule("launchpad-promoted"), id, note) } : record;
+/** One operator takes on sending the money: the order closes, or its refund is opened again. */
+async function takeOnRefund(pool: Pool, { promotion_id: id, note, claim, replaces }: z.output<typeof refundSchema>, now: Date): Promise<Response> {
+  const taken = await withTransaction(pool, async (transaction) => {
+    const orders: PromotedOrders = transaction.forModule("launchpad-promoted");
+    const claimed = await claimRefund(transaction, { id, claim, replaces, now }, async () => await startPromotionRefund(orders, { id, note, now }) !== null);
+    return claimed === "claimed" ? { order: await notePromotionRefund(orders, id, note) } : claimed;
   }, { label: "admin.promotion_refund" });
-  if ("code" in opened) return publicJson({ error: { code: opened.code, message: opened.message } }, { status: opened.status, headers: HEADERS });
-  refundMetric("refund", opened.order, { note, replaces });
-  return publicJson({ refund: { ...opened.order, refund_record: opened.record } }, { headers: HEADERS });
+  if (!taken) return invalid("Nothing changed, so send no money. Read the list: the boost may have its day, or it is less than a day old and may still get a spot.");
+  if ("code" in taken) return publicJson({ error: { code: taken.code, message: taken.message } }, { status: taken.status, headers: HEADERS });
+  refundMetric("refund", taken.order, { note, ...(replaces && { replaces }) });
+  return publicJson({ refund: taken.order }, { headers: HEADERS });
 }
 
 /** Records the transaction that sent the money, once Sui says that it did. */
-async function recordRefund(pool: Pool, { action, promotion_id: id, digest, replaces }: z.output<typeof refundSentSchema>, now: Date, paid: typeof refundPayment): Promise<Response> {
-  const sent = await recordRefundPayment(pool, { id, digest, replaces, now }, (transaction) => readPromotionRefund(transaction.forModule("launchpad-promoted"), id), paid);
+async function recordRefund(pool: Pool, { action, promotion_id: id, digest, claim, replaces }: z.output<typeof refundSentSchema>, now: Date, paid: typeof refundPayment): Promise<Response> {
+  const sent = await recordRefundPayment(pool, { id, digest, claim, replaces, now }, (transaction) => readPromotionRefund(transaction.forModule("launchpad-promoted"), id), paid);
   if (!sent) return invalid("Nothing changed. That refund was never started: start it first, and send no money before.");
   if ("problem" in sent) return publicJson({ error: { code: sent.problem.code, message: sent.problem.message } }, { status: sent.problem.status, headers: HEADERS });
   refundMetric(action, sent.owed.order, { digest, ...(replaces && { replaces }) });
@@ -158,10 +154,10 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
     return publicJson({ error: { code: "CONTENT_TYPE_INVALID", message: "Expected JSON." } }, { status: 415, headers: HEADERS });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id and a note, with the refund_record it replaces when its transaction was another order's), or a refund_sent (promotion id and the digest, with the refund_record it replaces to correct a mistake). Each text is 1 to 200 characters.");
+  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id, a note and a claim, a random id you keep; with the refund_record it replaces when its transaction was another order's), or a refund_sent (promotion id, the digest and your claim, or the refund_record it replaces to correct a mistake). Each text is 1 to 200 characters.");
   const now = new Date();
   const body = parsed.data;
-  if ("action" in body) return body.action === "refund" ? startRefund(pool, body, now) : recordRefund(pool, body, now, paid);
+  if ("action" in body) return body.action === "refund" ? takeOnRefund(pool, body, now) : recordRefund(pool, body, now, paid);
   const pulled = await withTransaction(pool, async (transaction) => {
     const orders: PromotedOrders = transaction.forModule("launchpad-promoted");
     return pullPromotion(orders, { id: body.promotion_id, reason: body.reason, now });

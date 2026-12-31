@@ -439,8 +439,9 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
   const post = (body: object) => route(new Request("https://blast.test/api/admin/promotions", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   }));
-  const refund = (id: string, note = "25 SUI, sent by Jose") => post({ action: "refund", promotion_id: id, note });
-  const sent = (id: string, digest: string, replaces?: string) => post({ action: "refund_sent", promotion_id: id, digest, replaces });
+  const mine = crypto.randomUUID();
+  const refund = (id: string, note = "25 SUI, sent by Jose", claim = mine) => post({ action: "refund", promotion_id: id, note, claim });
+  const sent = (id: string, digest: string, replaces?: string, claim: string | undefined = mine) => post({ action: "refund_sent", promotion_id: id, digest, claim, replaces });
   const listed = async (id: string) => {
     const { orders } = await (await route(new Request("https://blast.test/api/admin/promotions"))).json() as Readonly<{
       orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; refund_due: boolean; refund_started_at: string | null; refund_note: string | null; refunded_at: string | null; refund_digest: string | null; refund_record: string | null }>>;
@@ -487,10 +488,14 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
       `INSERT INTO mission_control_promoted_coin (coin_key, buyer_address, amount_mist, price_version, hours, state, updated_at)
        SELECT '0x' || lpad(to_hex(n), 64, '0'), $1, 1, 'v', 24, 'expired', now() - interval '1 day' FROM generate_series(1, 101) n`, [OTHER]);
     assert.equal((await refund(lost.promotion_id)).status, 200);
-    assert.equal((await refund(lost.promotion_id)).status, 400, "only one operator is told to send the money");
+    assert.equal((await refund(lost.promotion_id)).status, 200, "a lost answer can be asked for again");
+    const second = await refund(lost.promotion_id, "me too", crypto.randomUUID());
+    assert.equal(second.status, 409, "only one operator is told to send the money");
+    assert.match(await second.text(), /REFUND_CLAIMED.*Send no money/);
     const open = await listed(lost.promotion_id);
     assert.deepEqual([open.place, open.order?.refund_due, open.order?.owes_attention, open.order?.refund_note, open.order?.refunded_at], [205, true, false, "25 SUI, sent by Jose", null], "below 205 newer orders that are owed too, and above all others");
     assert.ok(open.order?.refund_started_at);
+    assert.equal(open.order.refund_record, null, "the claim is nobody else's to read");
     assert.equal(await run((orders) => startPromotionRefund(orders, { id: lost.promotion_id, note: "again", now })), null);
 
     // Every way a payment turns into a day, with spots free: the buyer's own ask, and the job that settles payments.
@@ -504,6 +509,13 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     ), /mission_control_promoted_coin_refund_closed/);
 
     assert.equal((await sent(lost.promotion_id, "not a digest")).status, 400);
+    for (const claim of [crypto.randomUUID(), ""]) {
+      const others = await post({ action: "refund_sent", promotion_id: lost.promotion_id, digest: THIRD_DIGEST, ...(claim && { claim }) });
+      assert.equal(others.status, 409, "nobody else can settle it, with whatever payment");
+      const words = await others.text();
+      assert.match(words, /REFUND_CLAIMED/);
+      assert.doesNotMatch(words, new RegExp(mine));
+    }
     for (const [answer, status] of [["not_paid", 400], ["unknown", 503]] as const) {
       sui = answer;
       assert.equal((await sent(lost.promotion_id, THIRD_DIGEST)).status, status, answer);
@@ -548,25 +560,32 @@ test("promoted coins: a refunded payment never becomes a day, and its buyer can 
     assert.ok(done?.refunded_at);
 
     // It was another order's transaction, and this one's money was never sent: one operator opens the refund again and sends it.
-    const claim = (note: string) => post({ action: "refund", promotion_id: lost.promotion_id, note, replaces: done?.refund_record });
-    const claims = await Promise.all([claim("sent by Ana"), claim("sent by Ben")]);
+    const names = ["sent by Ana", "sent by Ben"] as const;
+    const keys = [crypto.randomUUID(), crypto.randomUUID()] as const;
+    const claim = (who: 0 | 1, key: string = keys[who]) => post({ action: "refund", promotion_id: lost.promotion_id, note: names[who], claim: key, replaces: done?.refund_record });
+    const known = await claim(0, done!.refund_record!);
+    assert.equal(known.status, 400);
+    assert.match(await known.text(), /REFUND_CLAIM_KNOWN/);
+    const claims = await Promise.all([claim(0), claim(1)]);
     assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 409], "only one is told to send the money");
     const won = claims.findIndex(({ status }) => status === 200);
-    assert.match(await claims[1 - won]!.text(), /REFUND_REOPENED.*Send no money/);
+    assert.match(await claims[1 - won]!.text(), /REFUND_CLAIMED.*Send no money/);
+    assert.equal((await claim(won as 0 | 1)).status, 200, "a lost answer can be asked for again");
     const { order: due } = await listed(lost.promotion_id);
-    assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest, due?.refunded_at], [false, true, ["sent by Ana", "sent by Ben"][won], null, null]);
-    // The other operator can't put the old one back, which would let them open the refund once more while the first sends.
-    for (const replaces of [undefined, due!.refund_record!]) {
-      const back = await sent(lost.promotion_id, FOURTH_DIGEST, replaces);
-      assert.equal(back.status, 409, "the old one never counts for this order again");
-      assert.match(await back.text(), /REFUND_REJECTED/);
+    assert.deepEqual([due?.owes_attention, due?.refund_due, due?.refund_note, due?.refund_digest, due?.refunded_at], [false, true, names[won], null, null]);
+    assert.equal(due?.refund_record, null, "the claim is nobody else's to read");
+    // The other operator can't settle it, with the old transaction or any other, which would let them open the refund once more while the first sends.
+    const back = await sent(lost.promotion_id, FOURTH_DIGEST, undefined, keys[won]);
+    assert.equal(back.status, 409, "the old one never counts for this order again");
+    assert.match(await back.text(), /REFUND_REJECTED/);
+    for (const [replaces, key] of [[undefined, keys[1 - won]], [done!.refund_record!, mine], [undefined, done!.refund_record!]] as const) {
+      const others = await sent(lost.promotion_id, SIXTH_DIGEST, replaces, key);
+      assert.equal(others.status, 409);
+      assert.match(await others.text(), /REFUND_CLAIMED.*its note in the list says who/);
     }
-    const unnamed = await sent(lost.promotion_id, SIXTH_DIGEST);
-    assert.equal(unnamed.status, 409);
-    assert.match(await unnamed.text(), /REFUND_REOPENED.*its note in the list says who sends the money/);
-    assert.equal((await sent(lost.promotion_id, SIXTH_DIGEST, due!.refund_record!)).status, 200);
+    assert.equal((await sent(lost.promotion_id, SIXTH_DIGEST, undefined, keys[won])).status, 200);
     assert.equal((await sent(lost.promotion_id, FOURTH_DIGEST, await record())).status, 409, "also once it is settled");
-    assert.equal((await claim("sent by Ana")).status, 409, "nor does a late claim open it once more");
+    for (const who of [0, 1] as const) assert.equal((await claim(who)).status, 409, "nor does a late claim open it once more");
     assert.deepEqual([(await listed(lost.promotion_id)).order?.refund_due, (await listed(lost.promotion_id)).order?.refund_digest], [false, SIXTH_DIGEST]);
 
     assert.equal((await run((orders) => readPromotionOpening(orders, { coinKey: CURVE, buyer: BUYER, now }))).lapsed, 0, "a refund is no hold they walked away from");

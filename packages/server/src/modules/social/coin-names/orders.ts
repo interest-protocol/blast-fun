@@ -310,8 +310,8 @@ export async function closeCoinNameForRefund(
   return rows[0] ?? null;
 }
 
-/** Who sends the money of a refund that was opened again. It is due, also when the order was closed as refunded before. */
-export async function renoteCoinNameRefund(orders: CoinNameOrders, id: string, note: string): Promise<RefundedCoinName> {
+/** Who sends the money of a refund. It is due, also when the order was closed as refunded before. */
+export async function noteCoinNameRefund(orders: CoinNameOrders, id: string, note: string): Promise<RefundedCoinName> {
   const { rows } = await orders.write<RefundedCoinName>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name SET refund_note = $2, refund_announced = true

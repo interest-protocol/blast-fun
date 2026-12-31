@@ -31,14 +31,14 @@ export async function refundPayment(digest: string, owed: RefundOwed, lookup: Tr
   return received >= owed.amount ? "paid" : "not_paid";
 }
 
-/** The code for a transaction that can't be told from another refund of the same buyer. */
-export const REFUND_MISSING = "REFUND_MISSING";
 type RefundProblem = Readonly<{ status: 400 | 409 | 503; code: string; message: string }>;
 const problem = (status: RefundProblem["status"], code: string, message: string): RefundProblem => ({ status, code, message: `Nothing changed. ${message}` });
 
 type RefundRequest = Readonly<{
   id: string;
   digest: string;
+  /** What the operator who took the refund on chose then, for a refund whose money is still to be sent. */
+  claim?: string | undefined;
   /** The record (`refund_record`) whose transaction was a mistake. Every correction makes a new record, so a late repeat of an older request names a record that is gone. */
   replaces?: string | undefined;
   now: Date;
@@ -52,38 +52,52 @@ export async function oneRefundAtATime(transaction: TransactionContext): Promise
 }
 
 /**
- * Opens a refund again whose recorded transaction wasn't its own, so that its money
- * can be sent: `replaces` names the record, which is gone afterwards, so of several
- * operators asking only one is told to send it. The transaction is free for its own
- * order, and never counts for this one again, or a second operator could record it
- * once more and open the refund while the first still sends. The caller writes who sends the money in the order's note. The answer is
- * the new record, which `refund_sent` then replaces, or why nothing changed.
+ * One operator takes on sending the money of a refund: a first one, which `close`
+ * closes, or with `replaces` one whose recorded transaction wasn't its own.
+ *
+ * They choose a random `claim`, and only it settles the refund: were another payment
+ * recorded for it meanwhile, somebody else could open the refund again while the first
+ * person still sends. The database keeps it as the record, and no answer shows it.
+ * Asking again with the same one answers the same.
+ *
+ * A replaced transaction is free for its own order and never counts for this one
+ * again. The caller writes who sends the money in the order's note. Null when the
+ * order can't be closed, or why nothing changed.
  */
-export async function reopenRefund(transaction: TransactionContext, { id, replaces, now }: Readonly<{ id: string; replaces: string; now: Date }>): Promise<RefundProblem | string> {
+export async function claimRefund(
+  transaction: TransactionContext,
+  { id, claim, replaces, now }: Readonly<{ id: string; claim: string; replaces?: string | undefined; now: Date }>,
+  close: () => Promise<boolean>,
+): Promise<RefundProblem | "claimed" | null> {
   const refunds = await oneRefundAtATime(transaction);
   const { rows: [own] } = await refunds.read<{ digest: string | null; record_id: string }>("SELECT digest, record_id FROM mission_control_order_refund WHERE order_id = $1::uuid", [id]);
+  if (own?.digest === null) return own.record_id === claim ? "claimed" : problem(409, "REFUND_CLAIMED", "Send no money: somebody else took that refund on. Its note in the list says who.");
+  if (!replaces) {
+    if (!await close()) return null;
+    await refunds.write("mission_control_order_refund", "INSERT INTO mission_control_order_refund (order_id, record_id, recorded_at) VALUES ($1::uuid, $2::uuid, $3::timestamptz)", [id, claim, now]);
+    return "claimed";
+  }
   if (!own) return problem(409, "REFUND_NOT_RECORDED", "Send no money: that refund has no transaction to replace. Read the list, and check which order you meant.");
-  if (own.digest === null) return problem(409, "REFUND_REOPENED", "Send no money: somebody opened that refund again already. Its note in the list says who sends it.");
   if (own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `Send no money: that refund is recorded as ${own.digest} now. Read the list.`);
-  const record = randomUUID();
-  await refunds.write("mission_control_order_refund", "UPDATE mission_control_order_refund SET rejected = array_append(rejected, digest), digest = NULL, record_id = $2::uuid, recorded_at = $3::timestamptz WHERE order_id = $1::uuid", [id, record, now]);
-  return record;
+  if (claim === replaces) return problem(400, "REFUND_CLAIM_KNOWN", "Send no money: everybody can read that claim in the list. Choose a new random one.");
+  await refunds.write("mission_control_order_refund", "UPDATE mission_control_order_refund SET rejected = array_append(rejected, digest), digest = NULL, record_id = $2::uuid, recorded_at = $3::timestamptz WHERE order_id = $1::uuid", [id, claim, now]);
+  return "claimed";
 }
 
 /** What is known of the order, its transaction and its buyer: null when the transaction can be recorded, `recorded` when it already is. */
-async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, { id, digest, replaces }: RefundRequest, buyer: string): Promise<RefundProblem | "recorded" | null> {
+async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, { id, digest, claim, replaces }: RefundRequest, buyer: string): Promise<RefundProblem | "recorded" | null> {
   const { rows } = await refunds.read<{ order_id: string; digest: string | null; record_id: string; rejected: string[] }>(
     "SELECT order_id, digest, record_id, rejected FROM mission_control_order_refund WHERE order_id = $1::uuid OR digest = $2", [id, digest]);
   const own = rows.find((row) => row.order_id === id);
   if (own?.digest === digest) return "recorded";
-  if (own?.rejected.includes(digest)) return problem(409, "REFUND_REJECTED", "That transaction was found to be another order's when this refund was opened again, so it never counts for this order.");
-  if (own?.digest === null && own.record_id !== replaces) return problem(409, "REFUND_REOPENED", `That refund was opened again, and its note in the list says who sends the money. If you sent it, send this one again with "replaces": "${own.record_id}".`);
-  if (own && own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `That refund is recorded as ${own.digest}. If that is a mistake, send this one again with "replaces": "${own.record_id}".`);
-  if (!own && replaces) return problem(409, "REFUND_NOT_RECORDED", "That refund has no transaction yet, so there is none to replace. Read the list, and check which order you meant.");
+  if (own?.rejected.includes(digest)) return problem(409, "REFUND_REJECTED", "That transaction was found to be another order's, so it never counts for this order.");
+  if (own?.digest === null && own.record_id !== claim) return problem(409, "REFUND_CLAIMED", "Somebody took that refund on, and its note in the list says who. Only they can record it, with the claim they chose.");
+  if (own?.digest && own.record_id !== replaces) return problem(409, "REFUND_RECORDED", `That refund is recorded as ${own.digest}. If that is a mistake, send this one again with "replaces": "${own.record_id}".`);
+  if (replaces && !own?.digest) return problem(409, "REFUND_NOT_RECORDED", "That refund has no transaction yet, so there is none to replace. Read the list, and check which order you meant.");
   const other = rows.find((row) => row.order_id !== id);
   if (other) return problem(400, "REFUND_USED", `That transaction is already recorded for the refund of order ${other.order_id}. If it isn't that order's, correct that one first.`);
   // A correction waits for nothing: a payment on the wrong order could never leave it if it did.
-  if (own) return null;
+  if (own?.digest) return null;
   // It may be what paid this buyer back for a name whose refund names no transaction. Of those, the one closed first comes first.
   const { rows: [oldest] } = await refunds.read<{ id: string; name: string }>(
     `SELECT o.id, o.name FROM mission_control_coin_name o
@@ -91,7 +105,7 @@ async function refundRecorded(refunds: ModuleTransaction<"launchpad-refunds">, {
         AND NOT EXISTS (SELECT 1 FROM mission_control_order_refund f WHERE f.order_id = o.id)
       ORDER BY o.refunded_at, o.id LIMIT 1`, [buyer]);
   return !oldest || oldest.id === id ? null
-    : problem(409, REFUND_MISSING, `The same buyer was paid back for the name ${oldest.name} before, and that refund has no transaction yet. Record it first, for order ${oldest.id}.`);
+    : problem(409, "REFUND_MISSING", `The same buyer was paid back for the name ${oldest.name} before, and that refund has no transaction yet. Record it first, for order ${oldest.id}.`);
 }
 
 /**

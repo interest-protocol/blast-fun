@@ -35,45 +35,62 @@ settled.
 Refunding takes three steps, all at the same address. For its first day Blast still tries
 to give the order a free spot, and a refund is refused.
 
-1. **Close the order:** `POST` `{ "action": "refund", "promotion_id": …, "note": … }`. Say
-   in the note who sends the money. A closed order never becomes a boost, and its buyer
-   can buy again.
-2. **Send the money,** only after a success. After an error or no answer, send nothing and
-   read the list. `refund_started_at` with your own note means that you closed it; with
-   someone else's, ask them.
-3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
-   the refund's transaction, one transaction for each order. Blast looks it up on Sui: it has
-   to have succeeded after the order was made, and to have paid the buyer at least what they
-   paid, from another wallet than theirs. This one is safe to repeat. If Sui
+1. **Take the refund on:** `POST` `{ "action": "refund", "promotion_id": …, "note": …,
+   "claim": … }`. Say in the note who sends the money. The claim is a new random id
+   (`uuidgen`): write it down and show it to nobody, because only it records the payment.
+   This closes the order, so it never becomes a boost, and its buyer can buy again.
+2. **Send the money,** only after a success. Of several people only one gets it. After an
+   error or no answer, send nothing and ask again with the same claim. `REFUND_CLAIMED` means
+   that somebody else took it on: `refund_note` says who.
+3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": …,
+   "claim": … }` with the refund's transaction, one transaction for each order. Blast looks it
+   up on Sui: it has to have succeeded after the order was made, and to have paid the buyer at
+   least what they paid, from another wallet than theirs. This one is safe to repeat. If Sui
    can't be read, nothing changes: try again later, and don't send the money again.
 
-To correct a wrong transaction, send the right one with `"replaces":` the `refund_record`
-from the list, or from the refusal you get without it.
+**A wrong transaction, and the order's own was sent:** repeat step 3 with the right one, and
+instead of the claim `"replaces":` the `refund_record` from the list, or from the refusal you
+get without it.
+
+**A wrong transaction, and this order's money was never sent:** look at the transaction first.
+Then do all three steps again, with a new claim, and in step 1 also `"replaces":` the
+`refund_record`. That can't be undone: the old transaction never counts for this order again
+(`REFUND_REJECTED`), and is free for its own. Two orders that have each other's transactions
+are put right in the same way: open one of them again, correct the other, then finish the
+first.
 
 `REFUND_MISSING` means that the same buyer was paid back for a coin name before, and nobody
 recorded with which transaction. Record that one first, as the message says. Otherwise one
 payment could be shown for two orders. Of several, the one closed first comes first.
 
 `REFUND_USED` names the order that already has the transaction. If it isn't that order's,
-correct that order with its own transaction, then record this one. If its own is on yet
-another order, or its money was never sent, open its refund again first: step 1 with
-`"replaces":` its `refund_record`. That frees the transaction, and the answer has the
-`refund_record` that step 3 then replaces. Look at the transaction first: once a refund is
-opened again, the one it had never counts for that order any more (`REFUND_REJECTED`).
+correct that order first.
 
-**Send money for it only after your own step 1 succeeded,** as for a first refund. Of several
-operators only one gets a success, and `refund_note` says who. Then, before you send, look in
-the treasury's transactions whether its money went out already.
+**If the person who took it on can't finish,** somebody else can only when both are true:
 
-**If the person in the note can't finish,** someone else can take over, for a first refund too:
+1. That person confirms that they sent nothing and will send nothing, and hands over their claim.
+2. Sui shows no payment to the buyer since the order was made: look in the treasury's
+   transactions, in those of any other wallet that person pays from, and in the buyer's.
 
-1. Ask them to stop. The system can't stop them: all operators use the same key.
-2. Look on Sui whether anyone sent the buyer the money since the order was made: in the
-   treasury's transactions, in those of any other wallet that person pays from, and in the
-   buyer's. If it was sent, only record it.
-3. If nothing was sent, and that person says so too or can't be reached, tell the other
-   operators that you send it now. Then send it, and record it with the `refund_record` from
-   the list if there is one. The note keeps the first name.
+Then the new person sends the money and records it with that claim. The note keeps the first
+name. If the first person can't be reached, wait: their payment may still be on its way. If
+they lost the claim, wait too, and ask Jose: only a change in the database ends it.
+
+**Before the first refund,** compare the boosts of earlier releases with the treasury's
+transactions. Nothing recorded a boost that was paid back by hand, so it still shows as owed.
+This query lists them and changes nothing:
+
+```sql
+SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.created_at
+  FROM mission_control_promoted_coin o
+  JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'promote'
+ WHERE r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled')
+   AND o.refund_started_at IS NULL
+ ORDER BY o.created_at;
+```
+
+For each one whose money went back already, do step 1 with a note that says so, skip step 2,
+and do step 3 with that old transaction. Until all are compared, nobody sends a refund.
 
 The check can't tell what a payment was for: an unrelated one to the same buyer, large
 enough and made after the order, passes too. So copy the id from the refund itself.
