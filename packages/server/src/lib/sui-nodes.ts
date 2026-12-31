@@ -1,5 +1,7 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { SuiGrpcClient } from "@mysten/sui/grpc";
+import { GrpcWebFetchTransport, SuiGrpcClient, type GrpcTypes, type RpcTransport } from "@mysten/sui/grpc";
+import { isValidTransactionDigest } from "@mysten/sui/utils";
+import { z } from "zod";
 import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
@@ -31,43 +33,91 @@ const MAINNET = getBlastDeployment("mainnet").chainIdentifier;
 /** A node further behind than this cannot say which keys an account has now. */
 const NODE_BEHIND_MS = 60_000;
 
+/** The chain a node is on and the time of its newest checkpoint; null for what it did not say in a form that can be read. */
+type NodeState = Readonly<{ chain: string | null; atMs: number | null }>;
+
+/** Sui's own headers, which its nodes put on every answer. */
+function stateInHeaders(headers: Readonly<Record<string, unknown>>): NodeState {
+  const chain = headers["x-sui-chain-id"];
+  const time = z.iso.datetime({ offset: true }).safeParse(headers["x-sui-timestamp"]);
+  const timeMs = z.string().regex(/^\d{13}$/).safeParse(headers["x-sui-timestamp-ms"]);
+  return {
+    chain: typeof chain === "string" && isValidTransactionDigest(chain) ? chain : null,
+    atMs: time.success ? Date.parse(time.data) : timeMs.success ? Number(timeMs.data) : null,
+  };
+}
+
+function stateInInfo({ chainId, timestamp }: GrpcTypes.GetServiceInfoResponse): NodeState {
+  return { chain: chainId ?? null, atMs: timestamp ? Number(timestamp.seconds) * 1_000 + timestamp.nanos / 1e6 : null };
+}
+
+/** What in a stated value rules the node out. */
+function unfit({ chain, atMs }: NodeState): string | null {
+  if (chain !== null && chain !== MAINNET) return "another chain";
+  return atMs !== null && Math.abs(Date.now() - atMs) > NODE_BEHIND_MS ? "behind" : null;
+}
+
+const complete = ({ chain, atMs }: NodeState) => chain !== null && atMs !== null;
+
 /**
  * Lets through only what a node on mainnet, at its latest checkpoint, says.
- * Anything else is a node that cannot answer. It is told apart here because
- * the client turns a gateway's plain HTTP 400 into "invalid argument", and the
- * SDK that into "not a valid signature". A node's own refusal arrives as HTTP
- * 200 with a gRPC status.
+ * Anything else is a node that cannot answer.
  *
- * A node states its chain and time in headers. When a provider leaves one out,
- * the node is asked for them, within the request's own deadline.
+ * - A node's answer or refusal counts when Sui's own headers come with it. An
+ *   error without them may be a gateway's, and the SDK reads one that says
+ *   "invalid argument" as "not a valid signature".
+ * - An answer without them counts once the node, asked about itself within the
+ *   same deadline, says both. A header that did come may not say otherwise.
+ * - An HTTP error is never the node's: it refuses with HTTP 200 and a gRPC status.
  */
-function currentMainnet(baseUrl: string, transport: typeof globalThis.fetch): typeof globalThis.fetch {
-  const { ledgerService } = new SuiGrpcClient({ network: "mainnet", baseUrl, format: "text", fetch: transport });
-  async function fault(response: Response, signal: AbortSignal | undefined): Promise<string | null> {
-    if (!response.ok) return `HTTP ${response.status}`;
-    let chain = response.headers.get("x-sui-chain-id");
-    const stated = response.headers.get("x-sui-timestamp");
-    let time = stated === null ? NaN : Date.parse(stated);
-    if (chain === null || stated === null) {
-      try {
-        const { response: info } = await ledgerService.getServiceInfo({}, { abort: signal });
-        chain ??= info.chainId ?? null;
-        if (stated === null && info.timestamp) time = Number(info.timestamp.seconds) * 1_000;
-      } catch {
-        // Not passed on: its code would be read as the answer to the request.
-        return "no service info";
+function mainnetTransport(baseUrl: string, timeoutMs: number, transport: typeof globalThis.fetch): RpcTransport {
+  const bounded = boundedFetch(timeoutMs, transport);
+  const node = new GrpcWebFetchTransport({
+    baseUrl, format: "text", timeout: timeoutMs,
+    fetch: Object.assign(async (...request: Parameters<typeof globalThis.fetch>) => {
+      const response = await bounded(...request);
+      if (response.ok) return response;
+      await response.body?.cancel();
+      throw new Error(`Sui node cannot answer: HTTP ${response.status}`);
+    }, transport),
+  });
+  const { ledgerService } = new SuiGrpcClient({ network: "mainnet", transport: node });
+
+  async function judge(headers: Promise<Readonly<Record<string, unknown>>>, outcome: Promise<unknown>, abort: AbortSignal): Promise<void> {
+    const failure: unknown = await outcome.then(() => null, (error: unknown) => error);
+    const state = stateInHeaders(await headers);
+    let fault = unfit(state);
+    if (fault === null && !complete(state)) {
+      if (failure !== null) fault = "an error without Sui's headers";
+      else {
+        const info = await ledgerService.getServiceInfo({}, { abort }).then(({ response }) => stateInInfo(response), () => null);
+        fault = info === null || !complete(info) ? "no service info" : unfit(info);
       }
     }
-    if (chain !== MAINNET) return "another chain";
-    return Math.abs(Date.now() - time) <= NODE_BEHIND_MS ? null : "behind";
+    // Never the original error, whose code would be read as the node's refusal.
+    if (fault !== null) throw new Error(`Sui node cannot answer: ${fault}`);
+    if (failure !== null) throw failure;
   }
-  return Object.assign(async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
-    const response = await transport(input, init);
-    const reason = await fault(response, init?.signal ?? undefined);
-    if (reason === null) return response;
-    await response.body?.cancel();
-    throw new Error(`Sui node cannot answer: ${reason}`);
-  }, transport);
+
+  return {
+    mergeOptions: (options) => node.mergeOptions(options),
+    unary(method, input, options) {
+      const deadline = AbortSignal.timeout(timeoutMs);
+      const abort = options.abort ? AbortSignal.any([options.abort, deadline]) : deadline;
+      const call = node.unary(method, input, { ...options, abort });
+      const { headers, response, status, trailers } = call;
+      const judged = judge(headers, Promise.all([response, status]), abort);
+      const after = <Part>(part: Promise<Part>): Promise<Part> => {
+        const waiting = judged.then(() => part);
+        waiting.catch(() => {});
+        return waiting;
+      };
+      return Object.assign(call, { headers: after(headers), response: after(response), status: after(status), trailers: after(trailers) });
+    },
+    serverStreaming: (method, input, options) => node.serverStreaming(method, input, options),
+    clientStreaming: (method) => node.clientStreaming(method),
+    duplex: (method) => node.duplex(method),
+  };
 }
 
 /** The process's mainnet node (`RuntimeConfig.suiNodeUrl`), then the public one. */
@@ -76,7 +126,7 @@ export function mainnetNodes({ clients, baseUrls, fetch, timeoutMs }: SuiNodeOpt
   // By their parsed form: the public node is also written without its port.
   const nodes = new Map((baseUrls ?? [runtimeConfig().suiNodeUrl, SUI_MAINNET_GRPC_URL]).map((baseUrl) => [new URL(baseUrl).href, baseUrl]));
   return [...nodes.values()].map((baseUrl) =>
-    new SuiGrpcClient({ network: "mainnet", baseUrl, format: "text", timeout: timeoutMs, fetch: boundedFetch(timeoutMs, currentMainnet(baseUrl, fetch ?? globalThis.fetch)) }));
+    new SuiGrpcClient({ network: "mainnet", transport: mainnetTransport(baseUrl, timeoutMs, fetch ?? globalThis.fetch) }));
 }
 
 /**
