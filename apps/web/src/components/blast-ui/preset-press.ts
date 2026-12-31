@@ -8,9 +8,9 @@
 // | None, and clicked as a pointer does        | Nothing, then the same one a second later buys | Starts over | Starts over          |
 // | None, clicked by a tool without a pointer  | Buys what it shows         | Buys what it shows, a second after another tab changed it | Same |
 //
-// Chrome, Edge, Samsung Internet and Firefox 129 and later say which pointer a click came from. Safari 18.2 and later on a
-// phone calls every tap a mouse's (WebKit bug 282988), and older browsers say nothing. There a click may belong to any
-// press just let go, so while one of them is old, none buys: only a press let go a second or more after it does.
+// Which press a click is of: the only one just let go, or the one with its pointer's number. Safari on a phone doesn't give
+// that number: older ones say nothing, from 18.2 every tap is the mouse's (WebKit bug 282988). When it may be any of several,
+// none of those clicks buys while one of the presses was made on another amount or coin. Each counts until a second later.
 
 /** Less than this between a new amount and a press on it: the trader pressed for the one before. */
 const READ_MS = 1_000;
@@ -18,21 +18,18 @@ const READ_MS = 1_000;
 /** What a press was made on: the button, the coin and amount its name says, and what the ⚡ preset spent then. */
 type Press = Readonly<{ at: number; spends: string | null; button: Element | null; name: string | null }>;
 
-type Release = Readonly<{ at: number; pointerType: string; press: Press | null }>;
+/** One let go. Null: this page never saw it begin. */
+type Release = Readonly<{ at: number; pointerId: number; press: Press | null }> & { clicked: boolean };
 
 /** What one ⚡ spends now. */
 let spends: string | null = null;
 let replacedAt = -Infinity;
 /** Each press on its way, by its pointer or its key: another finger or key in between is a press of its own. */
 const held = new Map<number | string, Press>();
-/** Pointer presses let go of, until the click of each, which can come late. Null: this page never saw it begin. */
-const released = new Map<number, Release>();
-/** Releases that got no click (a drag, a swipe) are forgotten beyond this many. */
-const MOST_RELEASED = 10;
-/** A browser clicks well within this after a release. Only where a click's pointer is unknown: later than this, the click is another press's. */
+/** Pointer presses let go of that may still get their click. It can come late, so each goes only when another is let go `CLICK_MS` after it, or at a click that can be no other's. */
+let released: Release[] = [];
+/** A browser clicks well within this after a release. */
 const CLICK_MS = 1_000;
-/** Where a click's pointer is unknown: until then it may still be an old press's. */
-let unclearUntil = -Infinity;
 /** The key press whose click the browser makes in this very turn. Null: this page never saw it begin. */
 let typed: Press | null | undefined;
 /** What the browser reports now, a release or a click: whether it answers an old press, or the click itself when it had none. */
@@ -68,21 +65,18 @@ const outdated = (press: Press) => press.spends !== spends || unread(press.at);
 /** Another amount or coin than when it was made, or nobody knows. */
 const old = ({ press }: Release) => !press || outdated(press) || nameOf(press.button) !== press.name;
 
-/** The press a pointer's click belongs to. Null: an old one, or it may be. Undefined: there was none. */
-function pressOf(click: MouseEvent): Press | null | undefined {
-  const { pointerId, pointerType } = click as Partial<PointerEvent>;
-  const all = [...released];
-  // A mouse that let go of nothing is an iPhone's finger.
-  if (pointerId !== undefined && (pointerType !== "mouse" || all.some(([, release]) => release.pointerType === "mouse"))) {
-    const own = released.get(pointerId);
-    released.delete(pointerId);
-    return own?.press;
-  }
-  for (const [, release] of all) if (old(release)) unclearUntil = Math.max(unclearUntil, release.at + CLICK_MS);
-  const its = all.findLast(([, { press }]) => press?.button === buttonOf(click.target)) ?? all.at(-1);
+/** The press a pointer's click belongs to. Null: it may be an old one. Undefined: there was none. */
+function pressOf({ target, pointerId, pointerType }: MouseEvent & Partial<PointerEvent>): Press | null | undefined {
+  // A mouse's may be a finger's.
+  const possible = pointerId === undefined || pointerType === "mouse" ? released : released.filter((release) => release.pointerId === pointerId);
+  const waiting = possible.filter(({ clicked }) => !clicked);
+  const its = waiting.find(({ press }) => press?.button === buttonOf(target)) ?? waiting[0];
   if (!its) return undefined;
-  released.delete(its[0]);
-  return its[1].at < unclearUntil ? null : its[1].press;
+  // Of several, the click may be another's, so all of them stay.
+  its.clicked = true;
+  if (possible.length === 1) released = released.filter((release) => release !== its);
+  else if (possible.some(old)) return null;
+  return its.press;
 }
 
 /** Remembers what each press was made on, until its own click. */
@@ -96,17 +90,13 @@ export function watchPresses(): () => void {
     typed = press;
     setTimeout(() => { if (typed === press) typed = undefined; });
   };
-  listen("pointerdown", (event) => {
-    held.set(event.pointerId, pressOn(event.target));
-    released.delete(event.pointerId);
-  });
+  listen("pointerdown", (event) => held.set(event.pointerId, pressOn(event.target)));
   listen("pointercancel", (event) => held.delete(event.pointerId));
   listen("pointerup", (event) => {
     const press = held.get(event.pointerId) ?? null;
     held.delete(event.pointerId);
-    released.delete(event.pointerId);
-    released.set(event.pointerId, { at: performance.now(), pointerType: event.pointerType, press });
-    if (released.size > MOST_RELEASED) released.delete([...released.keys()][0]!);
+    const at = performance.now();
+    released = [...released.filter((release) => at - release.at < CLICK_MS), { at, pointerId: event.pointerId, press, clicked: false }];
     // Blast mode buys here, before any click, and checks its coin itself.
     answered = !press || outdated(press);
   });
@@ -133,8 +123,7 @@ export function watchPresses(): () => void {
   return () => {
     for (const stop of stops) stop();
     held.clear();
-    released.clear();
-    unclearUntil = -Infinity;
+    released = [];
     typed = answered = refused = undefined;
   };
 }

@@ -30,7 +30,7 @@ const BROWSERS = {
 };
 type Browser = keyof typeof BROWSERS;
 let browser: Browser = "says which";
-const point = (type: string, id: string, pointerId: number) => on(id).dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerId, pointerType: "touch" }));
+const point = (type: string, id: string, pointerId: number) => on(id).dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerId }));
 const down = (id = "a", pointer = 1) => point("pointerdown", id, pointer);
 const up = (id = "a", pointer = 1) => point("pointerup", id, pointer);
 const click = (pointerId = 1, id = "a") =>
@@ -63,6 +63,7 @@ const ROWS: readonly Readonly<{
   // A press after the change buys at once when it was the trader's own, and a second later when it was another tab's.
   { press: "seen, after the change", buys: ["unchanged", "changed", "changed back"], steps: (change) => { change(); wait(999); tap(); click(); } },
   { press: "seen, a second after the change", buys: ALL, steps: (change) => { change(); wait(1_000); tap(); click(); } },
+  { press: "seen, right after the tap that made the change", buys: ["unchanged", "changed", "changed back"], steps: (change) => { tap("b", 1); click(1, "b"); bought = []; change(); wait(100); tap("a", 2); click(2); } },
   // An old press that never got its click holds up nothing.
   { press: "seen, a second after a tap that got no click", buys: ALL, steps: (change) => { tap("blank", 1); change(); wait(1_000); tap("a", 2); click(2); } },
   // Another button, another coin, another pointer.
@@ -71,12 +72,17 @@ const ROWS: readonly Readonly<{
   { press: "seen, the button became another coin's", buys: [], steps: (change) => { down(); change(); coin("c"); up(); click(); coin("a"); } },
   { press: "a canceled one", buys: [], steps: (change) => { down(); change(); point("pointercancel", "a", 1); click(); } },
   { press: "a click doesn't take another pointer's release", buys: [], browsers: ["says which"], steps: (change) => { change(); wait(1_000); tap("a", 2); click(1); } },
-  { press: "an old press and a new one, each its own", buys: OWN, times: 2, otherwise: 1, browsers: ["says which"], steps: (change) => { tap("a", 1); change(); wait(1_000); tap("a", 2); click(2); click(1); } },
+  { press: "an old press and a new one, each its own", buys: OWN, times: 2, otherwise: 1, replaced: 0, browsers: ["says which"], steps: (change) => { tap("a", 1); change(); wait(999); tap("a", 2); click(2); click(1); } },
+  // The same pointer again before the click of its first press.
+  { press: "an old press and a new one of the same pointer", buys: OWN, times: 2, steps: (change) => { tap("a", 1); change(); tap("a", 1); click(1); click(1); } },
+  { press: "the same, the button became another coin's", buys: [], steps: (change) => { tap("a", 1); change(); coin("c"); tap("a", 1); click(1); click(1); coin("a"); } },
   // Nobody can say which press a click is of: none buys while one of them is old, whichever comes first.
   { press: "an old press and a new one", buys: OWN, times: 2, browsers: UNKNOWN, steps: (change) => { tap("a", 1); change(); tap("a", 2); click(); click(); } },
   { press: "an old press and a new one, the button became another coin's", buys: [], browsers: UNKNOWN, steps: (change) => { tap("a", 1); change(); coin("c"); tap("a", 2); click(); click(); coin("a"); } },
   { press: "an old press let go after a new one, then a third", buys: OWN, times: 2, browsers: UNKNOWN, steps: (change) => { down("a", 1); change(); tap("a", 2); wait(900); up("a", 1); click(); wait(200); tap("a", 3); click(); } },
   { press: "two old presses, one click, and a new one", buys: OWN, times: 2, browsers: UNKNOWN, steps: (change) => { tap("a", 1); wait(500); tap("a", 2); change(); click(); wait(600); tap("a", 3); click(); } },
+  { press: "two presses, a click, and a new one before the other click", buys: OWN, times: 3, otherwise: 1, browsers: UNKNOWN, steps: (change) => { tap("a", 1); wait(800); tap("a", 2); wait(10); click(); change(); wait(200); tap("a", 3); wait(10); click(); click(); } },
+  { press: "the same with the other coin", buys: [], otherwise: 1, browsers: UNKNOWN, steps: (change) => { tap("a", 1); wait(800); tap("a", 2); wait(10); click(); change(); coin("c"); wait(200); tap("a", 3); wait(10); click(); click(); coin("a"); } },
   { press: "one begun too early and a new one", buys: [], browsers: UNKNOWN, steps: (change) => { change(); wait(1_000); up("a", 1); tap("a", 2); click(); click(); } },
   { press: "a new press a second after such clicks", buys: ALL, browsers: UNKNOWN, steps: (change) => { tap("b", 1); change(); tap("b", 2); click(1, "b"); click(1, "b"); wait(1_000); bought = []; tap("a", 3); click(); } },
   // A tap every 300 ms after an old one that got no click: from 1,000 ms on they buy. After another tab's change the taps of the first second are old too.
