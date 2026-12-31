@@ -16,6 +16,9 @@ import type { WalletConcept } from '#web/components/blast-ui/blocks/coin/wallet-
 import { CoinTerminal, CoinTradePlacement } from '#web/components/blast-ui/blocks/coin/CoinTerminal.tsx';
 import { ExampleSheet } from '#web/components/blast-ui/blocks/coin/CoinTerminal.example.client.tsx';
 import { TextField } from '#web/components/blast-ui/kit/FormFields.tsx';
+import { DevCoinsSkeleton } from '#web/components/blast-ui/blocks/coin/DevCoins.tsx';
+import { VestingPanel } from '#web/components/blast-ui/blocks/vesting/CoinVesting.tsx';
+import { coinRows, now as vestingNow } from '#web/components/blast-ui/blocks/vesting/example-data.ts';
 import { MarketsOlderTheses } from './Markets.dev.tsx';
 import layout from '#web/components/blast-ui/blocks/coin/bonding-coin.module.css';
 import screens from './screens.module.css';
@@ -63,10 +66,12 @@ export type ActivityTab = NonNullable<ComponentProps<typeof CoinTradingActivity>
 type SampleProps = Readonly<{ tab?: ActivityTab; worth?: TradeWorthUnit }>;
 
 function Activity({ tab = 'trades', worth = 'MC' }: SampleProps) {
-  return <CoinTradingActivity coin counts={{ holders: '2,031', posts: '4' }} defaultTab={tab} key={tab} trades={<ChartMarketCapSupply value={worth === 'MC' ? { atoms: '1000000000', decimals: 0 } : null}><Trades worth={worth} /></ChartMarketCapSupply>}
+  return <CoinTradingActivity coin counts={{ holders: '2,031', posts: '4', vestings: '5' }} defaultTab={tab} key={tab} trades={<ChartMarketCapSupply value={worth === 'MC' ? { atoms: '1000000000', decimals: 0 } : null}><Trades worth={worth} /></ChartMarketCapSupply>}
     holders={<PeopleExample kind="holders" />}
     top={<PeopleExample kind="traders" />}
-    posts={<MarketsOlderTheses />} />;
+    posts={<MarketsOlderTheses />}
+    vestings={<VestingPanel rows={coinRows} now={vestingNow} partial={false} coin={{ symbol: 'QUARK', priceUsd: '0.42', marketCapUsd: '4200000' }} wallet={null} />}
+    dev={<DevCoinsSkeleton />} />;
 }
 
 export function CoinActivityTabs(props: SampleProps) {
