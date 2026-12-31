@@ -175,32 +175,35 @@ export async function signExactly(signer: TransactionSigner, bytes: Uint8Array, 
   return signed.bytes === toBase64(bytes) ? { status: "signed", signature: signed.signature } : unsigned("mismatch");
 }
 
-/** Waits before sending a signed reservation again after a busy 503: the server or its gas pool had no room. */
-export const BUSY_RESEND_DELAYS_MS = [1_000, 2_000] as const;
+/** Waits before sending a signed reservation again after a 503 that doesn't say whether anything was sent. */
+export const UNAVAILABLE_RESEND_DELAYS_MS = [1_000, 2_000] as const;
+
+const isUnavailable = (answer: ApiResult<unknown>) =>
+  answer.status !== "ok" && answer.httpStatus === 503 && answer.code === "service_unavailable";
+
+/** Whether a refusal proves that this call sent nothing: any before submission, a server without room, or a sign-in it could not check. */
+const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
+  httpStatus < 500 ? code !== "execution_unconfirmed" : httpStatus === 503 && (code === "busy" || code === "identity_unavailable");
 
 /**
- * Executes through the sponsor. A refusal before submission (an expired
- * reservation, a refused signature) is final; anything else — a 5xx, a lost
- * reply, `execution_unconfirmed` — may have reached Sui, so it is `unknown`.
- * It stays so when a repeat is refused, `reservation_expired` too: while the
- * server is replaced, it can answer that for a reservation whose first request
- * is still on its way.
+ * Executes through the sponsor. A refusal before submission (no free place on
+ * the server, an expired reservation, a refused signature) is final: nothing
+ * was sent. Anything else — another 5xx, a lost reply,
+ * `execution_unconfirmed` — may have reached Sui, so it is `unknown`.
  * An executed answer carries the digest the sponsor ran.
  *
- * A busy 503 (the backend's lane or the gas pool had no room, nothing was
- * submitted) is sent again, twice at most, with the same signature: the
- * server submits one reservation at most once, so a repeat either submits it
- * now or answers what the first call did. Any other answer is final here.
+ * A server without room is asked again by `callSocialApi` (`busyWaitsMs`). A
+ * `service_unavailable` is sent again, twice at most, with the same signature:
+ * the server submits one reservation at most once, so a repeat either submits
+ * it now or answers what the first call did. After one of those a refusal
+ * proves nothing, `reservation_expired` too: while the server is replaced, it
+ * can answer that for a reservation whose first request is still on its way.
  */
-function isBusy(answer: ApiResult<unknown>): boolean {
-  return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
-}
-
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let answer = await executeSponsored(api, reservationId, signature);
-  const repeated = isBusy(answer);
-  for (const delayMs of BUSY_RESEND_DELAYS_MS) {
-    if (!isBusy(answer) || api.signal?.aborted) break;
+  const unsure = isUnavailable(answer);
+  for (const delayMs of UNAVAILABLE_RESEND_DELAYS_MS) {
+    if (!isUnavailable(answer) || api.signal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
     if (api.signal?.aborted) break;
     answer = await executeSponsored(api, reservationId, signature);
@@ -209,7 +212,7 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  if (!repeated && answer.status === "refused" && answer.code !== "execution_unconfirmed" && (answer.httpStatus ?? 500) < 500) {
+  if (!unsure && answer.status === "refused" && provesUnsent(answer)) {
     return { status: "refused", refusal: answer };
   }
 

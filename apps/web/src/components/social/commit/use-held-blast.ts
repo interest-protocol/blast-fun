@@ -13,7 +13,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 
 import type { WalletCoinView } from "../coins/coin-model";
 import { firstRoute, nothingCoversText, spendableAtoms, type PayNeed, type RouteAllowance, type RouteAttempt, type RouteCandidate } from "../coins/pay-route";
-import { CHECKING_LAST_BUY, commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, holdOverCapText, type HeldPayPlan, type HeldQuote } from "./commit-input";
+import { CHECKING_LAST_BUY, WAITING_IN_LINE, commitErrorText, heldDirectInput, heldLadderUsd, heldPayPlan, heldQuoteCoin, heldRoutedInput, heldSaleRefusal, HOLD_COIN_PRICE_OFF, HOLD_VALUE_UNKNOWN, holdOverCapText, type HeldPayPlan, type HeldQuote } from "./commit-input";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import { commitFactsAt, commitQuoteUsd, sourceThroughName } from "./commit-view";
@@ -338,6 +338,9 @@ export function heldTrade(sale: Pick<HeldBlastTarget, "presaleId" | "name">, { f
   };
 }
 
+/** No place on the server, so nothing was sent; or its answer got lost, and Sui itself is asked. */
+const DELAYED: Partial<Record<CommitPhase, string>> = { waiting: WAITING_IN_LINE, checking: CHECKING_LAST_BUY };
+
 const SHOW_END: Readonly<Record<CommitSendResult["status"], TradeEnd>> = { sent: "confirmed", pending: "unknown", refused: "failed" };
 
 export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastOptions = {}): HeldBlast {
@@ -345,8 +348,8 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
   const kit = options.kit === undefined ? shellKit : options.kit;
   const toast = useToast();
   const enabled = kit !== null && kit.signedIn && target !== null && target.open && options.blocked !== true;
-  // Its answer got lost, and Sui itself is asked.
-  const [checking, setChecking] = useState(false);
+  // What the button says while the buy takes longer than usual.
+  const [delay, setDelay] = useState<string | null>(null);
   // The quote the release judged, handed to the write that follows it.
   const judged = useRef<HeldJudgement | null>(null);
   // The release's refusal was "no single coin covers it".
@@ -396,10 +399,10 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       judged.current = null;
       if (!now || !sale || !held || held.facts.sale?.presaleId !== sale.presaleId) throw new Error("nothing judged");
       const show = showTrade(heldTrade(sale, held));
-      const result = await sendHeldBlast(now, held, sale.source?.() ?? null, (phase) => setChecking(phase === "checking")).catch((error: unknown) => {
+      const result = await sendHeldBlast(now, held, sale.source?.() ?? null, (phase) => setDelay(DELAYED[phase] ?? null)).catch((error: unknown) => {
         show("failed");
         throw error;
-      }).finally(() => setChecking(false));
+      }).finally(() => setDelay(null));
       show(SHOW_END[result.status]);
       // The host played the outcome's sound and toasted a success; a refusal's sentence is ours to show.
       if (result.status === "pending") return;
@@ -417,14 +420,14 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       charging: charge.charging,
       blasting: charge.blasting,
       label: (own) => {
-        if (checking) return CHECKING_LAST_BUY;
+        if (delay) return delay;
         return shownUsd === null ? own : holdLabel(shownUsd, usd);
       },
-      ariaLabel: checking || shownUsd === null ? undefined : holdAriaLabel(shownUsd, name, usd),
+      ariaLabel: delay || shownUsd === null ? undefined : holdAriaLabel(shownUsd, name, usd),
       className: charge.chargeClassName,
       style: charge.chargeStyle,
       chargeLevel: charge.charging ? charge.level : undefined,
     }),
-    [charge.blasting, charge.chargeClassName, charge.chargeStyle, charge.charging, charge.level, charge.holdProps, checking, enabled, name, shownUsd],
+    [charge.blasting, charge.chargeClassName, charge.chargeStyle, charge.charging, charge.level, charge.holdProps, delay, enabled, name, shownUsd],
   );
 }

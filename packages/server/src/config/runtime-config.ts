@@ -121,6 +121,8 @@ export type RuntimeConfig = Readonly<{
   /** `BLAST_COIN_SUINS_MAX_CONCURRENCY`, else eight concurrent lookups. */
   coinSuinsMaxConcurrency: number;
   /** `BLAST_TRADE_BATCH_CONCURRENCY`, else twelve trades priced at once across every batch in this process. */
+  /** `BLAST_PRESALE_SENDS_PER_SERVER`: how many sponsored presale buys one server sends at once. */
+  presaleSendsPerServer: number;
   tradeBatchConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
@@ -289,6 +291,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     presaleDeployment,
     suiNodeUrl: suiNodeUrl(environment),
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
+    presaleSendsPerServer: concurrencyFromEnvironment(environment, "BLAST_PRESALE_SENDS_PER_SERVER", 12, 20),
     tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",

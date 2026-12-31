@@ -83,14 +83,14 @@ test("the canonical execute owner answers inside the kit without a database", as
     await route.POST(execute("r-1", signedIn), testClient()),
     "invalid_parameter",
   );
-  // The store is resolved per call: no database is a published 503, not a throw.
+  // The store is resolved per call: without a database nothing was sent, which is a published 503, not a throw.
   await assertError(
     await route.POST(execute(RESERVATION, signedIn), testClient()),
-    "service_unavailable",
+    "busy",
   );
   await assertError(
     await route.POST(execute(RESERVATION, signedIn), testClient()),
-    "service_unavailable",
+    "busy",
   );
 });
 

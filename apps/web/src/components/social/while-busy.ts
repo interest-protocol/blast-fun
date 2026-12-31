@@ -20,6 +20,8 @@ export type BusyOptions = Readonly<{
   signal?: AbortSignal;
   /** Blast had no free place, and the call is made again after `waitMs`. */
   onBusy?: (waitMs: number) => void;
+  /** The wait is over: from here on the call may do its work. */
+  onRepeat?: () => void;
   /** One wait per repeat, for an action that is worth a longer line than the usual two. */
   busyWaitsMs?: readonly number[];
 }>;
@@ -38,6 +40,7 @@ export async function whileBusy<Result extends Answer>(
     await pause(waitMs, options.signal);
     // Someone who signed out or switched accounts meanwhile must not have it done by the other account.
     if (options.signal?.aborted || documentVersion() !== session) break;
+    options.onRepeat?.();
     answer = await call();
   }
   return answer;

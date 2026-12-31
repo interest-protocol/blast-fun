@@ -69,8 +69,11 @@ import { registerIntentWithin, requestCommitBuild, type IntentRequest } from "./
  */
 export type CommitSigner = TransactionSigner;
 
-/** `checking`: it was sent and the answer got lost, so Sui is asked how it ended. */
-export type CommitPhase = "preparing" | "signing" | "executing" | "checking";
+/** `waiting`: many people are buying, nothing was sent, and it is tried again. `checking`: it was sent and the answer got lost, so Sui is asked how it ended. */
+export type CommitPhase = "preparing" | "signing" | "waiting" | "executing" | "checking";
+
+/** A presale opens for everyone at once, so its buy stands in line for about half a minute at each step. The gas it holds waits 110 seconds. */
+const RUSH_WAITS_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 5_000] as const;
 
 export type CommitRequest = Readonly<{
   presaleId: string;
@@ -133,6 +136,8 @@ function retryMoment(afterSeconds: number | null): string {
 export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
   if (result.status === "error") return diagnosticMessage("Your buy could not reach Blast. Nothing was sent. Try again.", result);
   switch (result.code) {
+    case "busy":
+      return diagnosticMessage("Too many people are buying right now. Nothing was sent. Try again in a moment.", result);
     case "rate_limited":
     case "budget_exceeded":
       return diagnosticMessage("Too many buys for now. Nothing was sent. Try again later.", result);
@@ -219,10 +224,14 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
 
   if (!await beforeTransaction("Commit", deps.api.signal)) return notSigned({ status: "unsigned", reason: "rejected" });
   const { signer } = deps;
+  /** `phase` shows again as soon as a repeat is on its way: it may send the buy. */
+  const inLine = (phase: CommitPhase): SocialApiOptions => ({
+    ...deps.api, busyWaitsMs: RUSH_WAITS_MS, onBusy: () => deps.onPhase?.("waiting"), onRepeat: () => deps.onPhase?.(phase),
+  });
   deps.onPhase?.("preparing");
   // The server builds the commit for the account's Blast wallet: it holds the
   // deployment, the browser does not.
-  const built = await requestCommitBuild(deps.api, {
+  const built = await requestCommitBuild(inLine("preparing"), {
     presale_id: request.presaleId,
     pay_with: request.order.payWith,
     amount: request.order.amount,
@@ -262,7 +271,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   // because the public sponsor route admits only configured swap packages, not the aggregator's route.
   let reservation = order.sponsored;
   if (!reservation) {
-    const sponsored = await requestSponsorship(deps.api, {
+    const sponsored = await requestSponsorship(inLine("preparing"), {
       sender: signer.address,
       presale_id: request.presaleId,
       transaction_kind_bytes: order.transaction_kind_bytes,
@@ -283,7 +292,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   if (signed.status === "unsigned") return notSigned(signed);
 
   deps.onPhase?.("executing");
-  const sent = await sendSponsored(deps.api, reservation.reservation_id, signed.signature);
+  const sent = await sendSponsored(inLine("executing"), reservation.reservation_id, signed.signature);
   if (sent.status === "refused") return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
   switch (await settledBuy(deps, digest, sent.executed)) {
     case "pending":

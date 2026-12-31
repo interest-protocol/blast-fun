@@ -35,6 +35,8 @@ import {
   gasPoolSettings,
   parsePoolEffects,
 } from "./pool-execute.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
+import { PRESALE_SEND_WAIT_MS, PRESALE_SENDS_WAITING } from "./execute.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "./unanswered-buys.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 
@@ -169,7 +171,7 @@ test("a retired reservation cannot submit, but an already executed reservation r
 
 test("a refusal that another request got ahead of never says expired: the row's own state answers", async () => {
   const { reservation, signature } = await signedReservation();
-  for (const [state, code] of [["submitted", "execution_unconfirmed"], ["reserved", "service_unavailable"]] as const) {
+  for (const [state, code] of [["submitted", "execution_unconfirmed"], ["reserved", "busy"]] as const) {
     for (const late of [false, true]) {
       const h = executeHarness({ authorizeSubmission: async () => false });
       h.executions.rows.push({ ...reservation });
@@ -235,7 +237,7 @@ test("T-018-AC-1: a signature from another key, over other bytes, or malformed i
   );
 });
 
-test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unavailable, not a wrong signature", async () => {
+test("Slush 2026-11-21: a node that cannot check a zkLogin proof is busy, not a wrong signature", async () => {
   const asked: Array<[Uint8Array, string, string]> = [];
   const h = executeHarness({
     async verifySignature(txBytes, signature, address) {
@@ -247,7 +249,7 @@ test("Slush 2026-11-21: a node that cannot check a zkLogin proof is service_unav
   h.executions.rows.push(reservation);
   await assertError(
     await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()),
-    "service_unavailable",
+    "busy",
   );
   assert.deepEqual(asked, [[reservation.txBytes, signature, WALLET]], "the reservation's bytes and sender");
   assert.equal(h.pool.state.submissions.length, 0);
@@ -687,7 +689,7 @@ test("a pool that was never reached sent nothing: the reservation goes back and 
   const h = executeHarness({ pool: () => (up ? h.pool.executor : down) });
   h.executions.rows.push(reservation);
   const send = () => h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
-  await assertError(await send(), "service_unavailable");
+  await assertError(await send(), "busy");
   assert.deepEqual([h.executions.rows[0]?.state, h.executions.rows[0]?.submittedAt], ["reserved", null]);
   assert.equal(h.pool.state.lookups, 0, "there is nothing to look for on Sui");
   up = true;
@@ -1048,7 +1050,7 @@ test("Q-001/B-002: after a lost submit, an expire that loses too answers from th
   assert.equal(h.executions.rows[0]?.state, "executed");
 });
 
-test("a pool without settings is service_unavailable before anything is submitted", async () => {
+test("a pool without settings is busy before anything is submitted", async () => {
   const { reservation, signature } = await signedReservation();
   const h = executeHarness({
     pool: () => {
@@ -1060,10 +1062,10 @@ test("a pool without settings is service_unavailable before anything is submitte
     await h.route(
       executeRequest(reservation.id, { user_signature: signature }), testClient()
     ),
-    "service_unavailable",
+    "busy",
   );
   assert.equal(h.executions.rows[0]?.state, "reserved");
-  // This fails if a missing URL or token reaches the pool instead of answering service_unavailable.
+  // This fails if a missing URL or token reaches the pool instead of answering busy.
   assert.throws(() => gasPoolExecutor(gasPoolSettings({})), /temporarily unavailable/);
   assert.throws(
     () => gasPoolExecutor(gasPoolSettings({ PRESALE_GAS_POOL_URL: "https://pool.fixture.test" })),
@@ -1333,47 +1335,78 @@ test("the digest lookup reads the node's effects; an unknown digest is null and 
   );
 });
 
-test("background capacity refuses before global spend or submission, while invalid signatures retain precedence", async () => {
+test("without room to record it at once, a buy is sent all the same and left to the pass that runs every minute", async () => {
   const h = executeHarness({ reserveBackground: () => null });
   const { reservation, signature } = await signedReservation();
   h.executions.rows.push(reservation);
-  await assertError(
-    await h.route(
-      executeRequest(reservation.id, { user_signature: signature }), testClient()
-    ),
-    "service_unavailable",
-  );
-  assert.equal(h.pool.state.submissions.length, 0);
+  await successBody(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()));
+  assert.equal(h.pool.state.submissions.length, 1);
+  assert.equal(h.executions.rows[0]!.state, "executed");
+  assert.deepEqual(h.recorded, []);
+});
+
+/** `count` presale buys of as many wallets, ready to be sent. */
+async function rush(h: ReturnType<typeof executeHarness>, count: number) {
+  return Promise.all(Array.from({ length: count }, async () => {
+    const key = Ed25519Keypair.generate();
+    const txBytes = await sponsoredBytes(key.toSuiAddress());
+    const row = reservedRow({ privyDid: DID, sender: key.toSuiAddress(), txBytes });
+    h.executions.rows.push(row);
+    const signature = await signed(txBytes, key);
+    return () => h.route(executeRequest(row.id, { user_signature: signature }), testClient());
+  }));
+}
+
+test("in a rush presale buys take turns, eight wait, the next ones are told at once that nothing was sent, and a trade passes them all", async () => {
+  const presaleSends = createSemaphore(2);
+  const h = executeHarness({ presaleSends }, { delayMs: 60, time: scaledClock(1) });
+  const buys = await rush(h, 2 + PRESALE_SENDS_WAITING + 3);
+  const answers = buys.map((send) => send());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([presaleSends.active, presaleSends.waiting], [2, PRESALE_SENDS_WAITING]);
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push({ ...reservation, intent: "trade", presaleId: null });
+  const started = performance.now();
+  await successBody(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()));
+  assert.ok(presaleSends.waiting > 0 && performance.now() - started < 150, "the trade did not wait for them");
+  const statuses = (await Promise.all(answers)).map(({ status }) => status);
+  assert.deepEqual([200, 503].map((status) => statuses.filter((each) => each === status).length), [2 + PRESALE_SENDS_WAITING, 3]);
+  await Promise.all(buys.map(async (send) => successBody(await send())));
+  assert.equal(h.pool.state.submissions.length, buys.length + 1, "asked again, each buy was sent once");
+  assert.deepEqual([presaleSends.active, presaleSends.waiting], [0, 0]);
+});
+
+test("a buy whose turn does not come is busy and still reserved, and every end gives the turn back", async (t) => {
+  const presaleSends = createSemaphore(1);
+  const h = executeHarness({ presaleSends });
+  const [send] = await rush(h, 1);
+  const done = await presaleSends.acquire(0);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const waiting = send!();
+  while (presaleSends.waiting === 0) await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(PRESALE_SEND_WAIT_MS);
+  await assertError(await waiting, "busy");
+  t.mock.timers.reset();
   assert.equal(h.executions.rows[0]!.state, "reserved");
-  assert.equal(
-    (h.limiter as MemoryLimiter).calls.includes("presale_sponsor_exec_global"),
-    false,
-  );
-  await assertError(
-    await h.route(
-      executeRequest(reservation.id, {
-        user_signature: await signed(reservation.txBytes, otherKey),
-      }), testClient()
-    ),
-    "invalid_signature",
-  );
-  const submitted = executeHarness({ reserveBackground: () => null });
-  submitted.executions.rows.push({
-    ...reservation,
-    state: "submitted",
-    submittedAt: new Date(),
-  });
-  await assertError(
-    await submitted.route(
-      executeRequest(reservation.id, { user_signature: signature }), testClient()
-    ),
-    "service_unavailable",
-  );
-  assert.equal(
-    submitted.pool.state.lookups,
-    0,
-    "capacity is known before confirmation can settle",
-  );
+  assert.equal(h.pool.state.submissions.length, 0);
+  done();
+
+  const { reservation } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(await h.route(executeRequest(reservation.id, { user_signature: await signed(reservation.txBytes, otherKey) }), testClient()), "invalid_signature");
+  assert.equal(presaleSends.active, 0);
+});
+
+test("whatever breaks before the buy is sent is busy, and whatever breaks after it may have been sent is not", async () => {
+  const { reservation, signature } = await signedReservation();
+  const broken = async (): Promise<never> => { throw new Error("database down"); };
+  for (const [step, code] of [["find", "busy"], ["unansweredBuys", "busy"], ["submit", "service_unavailable"]] as const) {
+    const h = executeHarness();
+    h.executions.rows.push({ ...reservation });
+    Object.assign(h.executions.store, { [step]: broken });
+    await assertError(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()), code);
+    assert.equal(h.pool.state.submissions.length, 0, step);
+  }
 });
 
 test("only the conditional settle winner attaches, and every unused reservation releases", async () => {

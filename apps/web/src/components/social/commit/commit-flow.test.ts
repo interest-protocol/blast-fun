@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { afterEach, beforeEach, mock } from "node:test";
+import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
 beforeEach(() => fastTimeouts());
@@ -648,6 +648,73 @@ async function lostBuy(look: (count: number, digest: string) => unknown, signal?
   assert.equal(paths().filter((path) => path.endsWith("/execute")).length, 1, "looking never sends");
   return { result, digest, waits, looks, elapsed };
 }
+
+/** A buy in a rush: at `step` the server answers `answers`, one after another, and then takes it. Time runs by itself. */
+async function rushedBuy(t: TestContext, step: "build" | "sponsor" | "execute", ...answers: readonly (readonly [number, string])[]) {
+  const { kind, full } = await offlineCommit();
+  const digest = TransactionDataBuilder.getDigestFromBytes(full);
+  const left = [...answers];
+  const at = (here: typeof step, body: unknown) => {
+    const next = here === step ? left.shift() : undefined;
+    return next ? json({ error: { code: next[1] } }, next[0]) : json(body);
+  };
+  const { fetcher, calls } = transport({
+    [COMMITS]: () => at("build", built(kind)),
+    [`${SPONSOR}/`]: () => at("execute", { digest, effects: { status: "success", gas_used: "1000" } }),
+    [SPONSOR]: () => at("sponsor", { reservation_id: "rush", transaction_bytes: toBase64(full), expires_at_ms: Date.now() + 110_000 }),
+    [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
+  });
+  const phases: CommitPhase[] = [];
+  let signatures = 0;
+  const client = { core: { getTransaction: async () => { throw new Error("not found"); } } } as unknown as ClientWithCoreApi;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_800_000_000_000 });
+  const running = runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher }, onPhase: (phase) => phases.push(phase), client: () => client,
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => `signature ${++signatures}` },
+  }, { presaleId: PRESALE, order: ORDER });
+  let over = false;
+  void running.finally(() => { over = true; });
+  const from = Date.now();
+  while (!over) {
+    t.mock.timers.tick(250);
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+  return { result: await running, digest, phases, took: Date.now() - from, executes: calls.filter((call) => call.path.endsWith("/execute")).map((call) => call.body) };
+}
+
+const NO_ROOM = [503, "busy"] as const;
+
+for (const [step, phases] of [
+  ["build", ["preparing", "waiting", "preparing", "waiting", "preparing", "signing", "executing"]],
+  ["sponsor", ["preparing", "waiting", "preparing", "waiting", "preparing", "signing", "executing"]],
+  ["execute", ["preparing", "signing", "executing", "waiting", "executing", "waiting", "executing"]],
+] as const) test(`no room at ${step}: the page says that nothing was sent, tries again by itself, and the buy goes through`, async (t) => {
+  const buy = await rushedBuy(t, step, NO_ROOM, NO_ROOM);
+  assert.deepEqual(buy.result, { status: "sent", digest: buy.digest, amount: "50000000", why: "accepted", registered: true });
+  assert.deepEqual(buy.phases, phases);
+  assert.deepEqual(new Set(buy.executes.map((body) => JSON.stringify(body))).size, 1, "signed once, and sent with that signature");
+});
+
+for (const step of ["build", "sponsor", "execute"] as const) test(`no room at ${step} for half a minute: the buy ends, and nothing was sent`, async (t) => {
+  const { result, took } = await rushedBuy(t, step, ...Array.from({ length: 20 }, () => NO_ROOM));
+  assert.equal(result.status, "failed");
+  assert.equal(result.status === "failed" && result.message, "Too many people are buying right now. Nothing was sent. Try again in a moment. Code: busy.");
+  assert.ok(took >= 25_000 && took <= 35_000, `${took} ms`);
+});
+
+test("only an answer that proves it says that nothing was sent", async (t) => {
+  for (const [what, answers, words] of [
+    ["the gas it held ended while it stood in line", [NO_ROOM, [410, "reservation_expired"]], /^That didn’t go through\. Nothing was sent\./],
+    ["the sign-in could not be checked", [[503, "identity_unavailable"]], /^Buying is paused for a moment\. Nothing was sent\./],
+    ["the server can't say, and then has no room", [[503, "service_unavailable"], ...Array.from({ length: 20 }, () => NO_ROOM)], /^Your last buy may still go through\./],
+    ["no room, then the server can't say, then the gas ended", [NO_ROOM, [503, "service_unavailable"], [410, "reservation_expired"]], /^Your last buy may still go through\./],
+    ["it was sent and nobody knows the end", [NO_ROOM, [504, "execution_unconfirmed"]], /^Your last buy may still go through\./],
+  ] as const) await t.test(what, async (inner) => {
+    const { result } = await rushedBuy(inner, "execute", ...answers);
+    assert.ok("message" in result);
+    assert.match(result.message, words);
+  });
+});
 
 const onSui = (digest: string, success: boolean) => ({ $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } });
 

@@ -12,6 +12,7 @@ import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
 import type { RateLimitPort } from "../../../../../core/src/lib/web-security/rate-limits.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import type { PresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
 import type { SponsorTransactionLookup } from "@blast/server/modules/sponsor/chain.ts";
 import {
@@ -383,6 +384,7 @@ export function executeHarness(
         },
       };
     },
+    presaleSends: createSemaphore(12),
     clock: time.clock,
     sleep: time.sleep,
     // The same limiter as the kit's: one list of counts, in order.

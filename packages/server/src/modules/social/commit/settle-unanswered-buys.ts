@@ -11,8 +11,13 @@ import { chainPayment } from "@blast/server/modules/social/promotions/chain-paym
 import { privyAccountOf } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 
-/** The rest waits for the next pass; one pass never holds more than this many node calls. */
+/** The rest waits for the next pass. */
 const BUYS_PER_PASS = 10;
+/** Buys that landed in a rush and found no room to be recorded at once. One after another, for most of the minute at most. */
+const UNRECORDED_PER_PASS = 200;
+const RECORDING_FOR_MS = 45_000;
+/** Older ones are looked for by hand (docs/presale/runbooks/manual-settle-migrate.md). */
+const UNRECORDED_SINCE_MS = 24 * 60 * 60_000;
 /** Until then the request that sent the buy may still be asking about it itself. */
 const SENT_BEFORE_MS = 60_000;
 
@@ -34,11 +39,31 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
   return rows.map((row) => ({ id: row.id, presaleId: row.presale_id, accountKey: row.privy_did, digest: row.digest, txBytes: Uint8Array.from(row.tx_bytes), expiresAt: row.expires_at }));
 }
 
+type RecordableBuy = Parameters<PresaleOutcomeRecorder["recordSponsoredCommit"]>[0];
+
+/** Buys that landed and that nobody has recorded yet. In random order, for the same reasons. */
+async function readUnrecorded(pool: Pool, now: Date): Promise<readonly RecordableBuy[]> {
+  const { rows } = await autocommitRead<{ presale_id: string; privy_did: string; digest: string }>(
+    pool,
+    "presale-sponsor",
+    `SELECT presale_id, privy_did, digest
+       FROM presale_sponsor_reservations buy
+      WHERE intent = 'commit' AND state = 'executed' AND submitted_at BETWEEN $1 AND $2
+        AND NOT EXISTS (SELECT 1 FROM presale_outcomes WHERE tx_digest = buy.digest)
+      ORDER BY random()
+      LIMIT ${UNRECORDED_PER_PASS}`,
+    [new Date(now.getTime() - UNRECORDED_SINCE_MS), new Date(now.getTime() - SENT_BEFORE_MS)],
+    { label: "social.commit_unrecorded" },
+  );
+  return rows.map((row) => ({ presaleId: row.presale_id, txDigest: row.digest, privyDid: privyAccountOf(row.privy_did) }));
+}
+
 /**
  * One pass, every minute on each API server: asks Sui about each presale buy that was sent and never got its answer
  * (the tab closed, the node was slow) and writes what it says. So the buy counts for its account without the buyer
  * coming back, also when it lands late; the buyer does not wait for that (`PAYMENT_SETTLES_WITHIN_MS`). Every write is
  * guarded by the row's state and the outcome is recorded once per event, so two servers settling one buy change it once.
+ * Then it records the buys that landed while every place to record them was taken.
  */
 export async function settleUnansweredBuys(
   { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, record = (buy) => presaleOutcomeRecorder().recordSponsoredCommit(buy) }: Readonly<{
@@ -52,6 +77,12 @@ export async function settleUnansweredBuys(
       const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
       if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
       recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
+    }
+    const until = performance.now() + RECORDING_FOR_MS;
+    for (const buy of await readUnrecorded(pool, clock())) {
+      if (performance.now() >= until) break;
+      const { status } = await record(buy);
+      recordPresaleMetric("presale.sponsor_execute", { outcome: `unrecorded_${status}`, intent: "commit" });
     }
   });
 }

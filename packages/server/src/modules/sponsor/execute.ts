@@ -1,6 +1,7 @@
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { PRESALE_SPONSOR_EXECUTE_PATH } from "@blast/core/modules/backend-api/private/presale-contracts.ts";
+import type { Semaphore } from "@blast/server/lib/concurrency.ts";
 import type { AfterResponseReservation } from "@blast/server/lib/request-work.ts";
 
 import { errorLabel } from "@blast/core/lib/metrics.ts";
@@ -9,7 +10,7 @@ import { executeSubmissionSchema } from "@blast/core/modules/presale/contracts/e
 import type { ExecuteResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import type { PresaleOutcomeRecorder } from "../presale/outcomes/recorder.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
-import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
+import { PresaleRouteError, toPresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { sponsorFailureReason, type SponsorFailure } from "@blast/core/modules/sponsor/failures.ts";
 import { hasDailySponsorshipLimit, recordsCommit } from "@blast/core/modules/sponsor/intents.ts";
 import {
@@ -46,6 +47,9 @@ const LOOKUP_TIMEOUT_MS = 2_000;
  * submit round trip before the call, and its last lookup after the window.
  */
 const SUBMITTER_SLACK_MS = LOOKUP_TIMEOUT_MS + 3_000;
+/** How long a presale buy waits for its turn, and how many may wait: the page asks again for a while after that. */
+export const PRESALE_SEND_WAIT_MS = 5_000;
+export const PRESALE_SENDS_WAITING = 8;
 /** Room for the largest Sui signature (multisig, zkLogin, passkey) in base64. */
 const BODY_LIMIT_BYTES = 16 * 1_024;
 const RESERVATION_ID =
@@ -64,8 +68,10 @@ export type PresaleSponsorExecuteDependencies = Readonly<{
   /** Checks the user's signature over the reservation's bytes (`createSponsorSignatureVerifier`). */
   verifySignature: SponsorSignatureVerifier;
   outcomes: Pick<PresaleOutcomeRecorder, "recordSponsoredCommit">;
-  /** Reserve before irreversible submission; only the conditional settlement winner attaches. */
+  /** Room to record a buy right after its answer. Null leaves it to the pass that runs every minute (`settleUnansweredBuys`). */
   reserveBackground: () => AfterResponseReservation | null;
+  /** How many presale buys this server sends at once. The rest wait their turn, so a rush never holds up other trades. */
+  presaleSends: Semaphore;
   /** Counts wrong signatures and the first failure per reservation (`presale_sponsor_bad_signature`, `presale_sponsor_failure`). */
   limits: Pick<RateLimitPort, "consume">;
   /** Counts a failed execution for the social worker's Discord alerts (`sponsorFailureReason`). */
@@ -103,7 +109,13 @@ function executeResponse(
   };
 }
 
-type ExecutionWork = { background?: AfterResponseReservation };
+/** What stopped a request before it could send anything. An outage is `busy` then, which tells the page that nothing was sent. */
+function unsent(error: unknown): PresaleRouteError {
+  const refusal = toPresaleRouteError(error);
+  if (refusal.code !== "service_unavailable") return refusal;
+  recordPresaleMetric(METRIC, { outcome: "stopped_before_sending", cause: errorLabel(error) });
+  return new PresaleRouteError("busy");
+}
 
 const unconfirmed = (digest: string) =>
   new PresaleRouteError("execution_unconfirmed", { extra: { digest } });
@@ -135,8 +147,11 @@ const unconfirmed = (digest: string) =>
  * 6. Effects for the stored digest settle the row (`executed` or
  *    `failed_execution`), count one `presale_sponsor_exec` unit for capped intents, and link an
  *    executed commit to the account. A pool that was never reached puts the row back to
- *    `reserved`, 503, and the same signature may try again. Any other pool outcome looks the digest
+ *    `reserved`, `busy`, and the same signature may try again. Any other pool outcome looks the digest
  *    up on chain for 15 s; without it the row is `unconfirmed`, 504 with the digest.
+ *
+ * Before it is sent, a presale buy waits its turn (`presaleSends`); without one it is `busy`. That code
+ * always means that this request sent nothing: pages take it as proof, and ask again.
  *
  * Once the pool was reached the route answers only 200 or `execution_unconfirmed`: a
  * submission's fate is never reported as a refusal.
@@ -185,7 +200,6 @@ export function createPresaleSponsorExecuteRoute(
    */
   async function settle(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
     effects: SponsorExecutionEffects,
   ): Promise<Response> {
@@ -229,14 +243,7 @@ export function createPresaleSponsorExecuteRoute(
         txDigest: row.digest,
         privyDid: privyAccountOf(row.privyDid),
       };
-      if (!work.background)
-        throw new Error(
-          "Commit settlement requires reserved background capacity.",
-        );
-      work.background.attach(() =>
-        dependencies.outcomes.recordSponsoredCommit(link),
-      );
-      work.background = undefined;
+      dependencies.reserveBackground()?.attach(() => dependencies.outcomes.recordSponsoredCommit(link));
     }
     if (outcome.status === "success")
       recordPresaleMetric(METRIC, { outcome: "executed", intent: row.intent });
@@ -265,16 +272,15 @@ export function createPresaleSponsorExecuteRoute(
    */
   async function confirm(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
     deadline: number,
   ): Promise<Response> {
     for (;;) {
       const current = await reread(row);
       if (current && current.state !== "submitted")
-        return answer(context, work, current);
+        return answer(context, current);
       const effects = await onChain(row.digest);
-      if (effects) return settle(context, work, row, effects);
+      if (effects) return settle(context, row, effects);
       const left = deadline - clock().getTime();
       if (left <= 0) break;
       await sleep(Math.min(pollIntervalMs, left));
@@ -295,7 +301,7 @@ export function createPresaleSponsorExecuteRoute(
     }
     const current = await reread(row);
     if (current && current.state !== "submitted")
-      return answer(context, work, current);
+      return answer(context, current);
     throw unconfirmed(row.digest);
   }
 
@@ -308,7 +314,6 @@ export function createPresaleSponsorExecuteRoute(
    */
   async function expired(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
     end: () => Promise<boolean>,
   ): Promise<Response> {
@@ -316,7 +321,7 @@ export function createPresaleSponsorExecuteRoute(
       throw new PresaleRouteError("reservation_expired");
     const current = await executions.find(row.id, row.privyDid);
     if (!current) throw new PresaleRouteError("not_found");
-    return answer(context, work, current);
+    return answer(context, current);
   }
 
   /**
@@ -384,27 +389,27 @@ export function createPresaleSponsorExecuteRoute(
   /** The pool was never reached. A row that cannot be put back keeps its unknown fate. */
   async function putBack(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
   ): Promise<Response> {
     await recordFailure("pool_not_reached", row);
     if (await executions.putBack(row.id).catch(() => false))
-      throw new PresaleRouteError("service_unavailable");
-    return confirm(context, work, row, clock().getTime() + confirmWindowMs);
+      throw new PresaleRouteError("busy");
+    return confirm(context, row, clock().getTime() + confirmWindowMs);
   }
 
-  function reserve(row: SponsorExecutionRow, work: ExecutionWork) {
-    if (!recordsCommit(row.intent) || row.presaleId === null || work.background)
-      return;
-    const reservation = dependencies.reserveBackground();
-    if (!reservation) throw new PresaleRouteError("service_unavailable");
-    work.background = reservation;
+  /** A presale buy's turn to be sent; anything else goes at once. Call the answer to end the turn. */
+  async function turn(row: SponsorExecutionRow): Promise<() => void> {
+    if (!recordsCommit(row.intent)) return () => {};
+    const { presaleSends } = dependencies;
+    if (presaleSends.waiting >= PRESALE_SENDS_WAITING) throw new PresaleRouteError("busy");
+    return presaleSends.acquire(PRESALE_SEND_WAIT_MS).catch(() => {
+      throw new PresaleRouteError("busy");
+    });
   }
 
   /** The pool call of step 5 for the row this request moved to `submitted`, then step 6. */
   async function send(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
     pool: PresaleGasPoolExecutor,
     userSignature: string,
@@ -424,8 +429,8 @@ export function createPresaleSponsorExecuteRoute(
       execution.status === "executed" &&
       execution.effects.digest === row.digest
     )
-      return settle(context, work, row, execution.effects);
-    if (execution.status === "unsent") return putBack(context, work, row);
+      return settle(context, row, execution.effects);
+    if (execution.status === "unsent") return putBack(context, row);
     recordPresaleMetric(METRIC, {
       outcome: "pool_unsettled",
       reason:
@@ -434,19 +439,19 @@ export function createPresaleSponsorExecuteRoute(
         ? { status: execution.httpStatus }
         : {}),
     });
-    return confirm(context, work, row, clock().getTime() + confirmWindowMs);
+    return confirm(context, row, clock().getTime() + confirmWindowMs);
   }
 
   /** Steps 3 to 6 for a `reserved` row. */
   async function submit(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
     userSignature: string,
+    progress: { maySend: boolean },
   ): Promise<Response> {
     const now = clock();
     if (now.getTime() >= row.expiresAt.getTime())
-      return expired(context, work, row, () => executions.expire(row.id, row.privyDid, now));
+      return expired(context, row, () => executions.expire(row.id, row.privyDid, now));
     // A key allowed to sign for the reservation's exact sender must sign its
     // exact bytes. A node that cannot answer is not a wrong signature: it is
     // not counted.
@@ -454,7 +459,7 @@ export function createPresaleSponsorExecuteRoute(
       .verifySignature(row.txBytes, userSignature, row.sender)
       .catch(async (error: unknown) => {
         await recordFailure("signature_check_unavailable", row, errorLabel(error));
-        throw new PresaleRouteError("service_unavailable");
+        throw error;
       });
     if (!valid) {
       await recordFailure("invalid_signature", row);
@@ -464,11 +469,10 @@ export function createPresaleSponsorExecuteRoute(
     // The node may have taken seconds: an expired reservation spends no budget.
     const checkedAt = clock();
     if (checkedAt.getTime() >= row.expiresAt.getTime())
-      return expired(context, work, row, () => executions.expire(row.id, row.privyDid, checkedAt));
+      return expired(context, row, () => executions.expire(row.id, row.privyDid, checkedAt));
     if ((await dependencies.authorizeSubmission?.(row, context.request.signal)) === false)
-      return expired(context, work, row, () => executions.revoke(row.id, row.privyDid));
+      return expired(context, row, () => executions.revoke(row.id, row.privyDid));
     const buy = await requireAnsweredBuys(executions, dependencies.transactions, row, now);
-    reserve(row, work);
     // Only capped intents consume the platform daily budget, after signature verification.
     if (hasDailySponsorshipLimit(row.intent)) {
       const global = await context.consume("presale_sponsor_exec_global");
@@ -479,15 +483,16 @@ export function createPresaleSponsorExecuteRoute(
       }
     }
     const pool = dependencies.pool();
+    progress.maySend = true;
     if (!(await executions.submit(row.id, row.privyDid, clock(), buy))) {
       // Another request won the row, or it expired in between: answer from its current state.
       const current = await executions.find(row.id, row.privyDid);
       if (!current) throw new PresaleRouteError("not_found");
       if (current.state === "reserved")
-        return expired(context, work, current, () => executions.expire(row.id, row.privyDid, clock()));
-      return answer(context, work, current);
+        return expired(context, current, () => executions.expire(row.id, row.privyDid, clock()));
+      return answer(context, current);
     }
-    return send(context, work, row, pool, userSignature);
+    return send(context, row, pool, userSignature);
   }
 
   /**
@@ -500,17 +505,14 @@ export function createPresaleSponsorExecuteRoute(
    */
   async function answer(
     context: PresaleRequestContext,
-    work: ExecutionWork,
     row: SponsorExecutionRow,
   ): Promise<Response> {
-    if (row.state === "submitted" || row.state === "unconfirmed")
-      reserve(row, work);
     if (row.state === "unconfirmed") {
       const effects = await onChain(row.digest);
-      if (effects) return settle(context, work, row, effects);
+      if (effects) return settle(context, row, effects);
       throw unconfirmed(row.digest);
     }
-    if (row.state === "reserved") throw new PresaleRouteError("service_unavailable");
+    if (row.state === "reserved") throw new PresaleRouteError("busy");
     if (row.state !== "submitted") return stored(context, row);
     // Wait at least as long as the submitter itself may (its overhead, its pool call, its window and
     // its last lookup), so a waiter never declares `unconfirmed` while the submitter can still settle.
@@ -522,7 +524,6 @@ export function createPresaleSponsorExecuteRoute(
       SUBMITTER_SLACK_MS;
     return confirm(
       context,
-      work,
       row,
       Math.max(now + confirmWindowMs, submitterDeadline),
     );
@@ -535,31 +536,37 @@ export function createPresaleSponsorExecuteRoute(
       deployment: "none",
     },
     async (context) => {
-      // The reservation's owner: the Privy DID, or `sui:<address>` for a wallet session (`sponsorAccountKey`).
-      const caller = routeSponsorCaller(context);
-      const did = caller && sponsorAccountKey(caller);
-      if (!did) throw new PresaleRouteError("unauthorized");
-      const id = reservationIdOf(context.request);
-      // Per client IP on top of the account (WP3), once the path is a reservation id.
-      const perIp = await context.consume("presale_sponsor_exec_ip");
-      if (!perIp.allowed)
-        throw new PresaleRouteError("rate_limited", {
-          retryAfterSeconds: perIp.retryAfterSeconds,
-        });
-      const userSignature = userSignatureOf(
-        await readJsonBody(context.request, { maxBytes: BODY_LIMIT_BYTES }),
-      );
-      const row = await executions.find(id, did);
-      if (!row || (row.intent === "bridge_out" && options.allowMayanBridgeOut !== true)) {
-        throw new PresaleRouteError("not_found");
-      }
-      const work: ExecutionWork = {};
+      const progress = { maySend: false };
+      let done = () => {};
       try {
-        return await (row.state !== "reserved"
-          ? answer(context, work, row)
-          : submit(context, work, row, userSignature));
+        // The reservation's owner: the Privy DID, or `sui:<address>` for a wallet session (`sponsorAccountKey`).
+        const caller = routeSponsorCaller(context);
+        const did = caller && sponsorAccountKey(caller);
+        if (!did) throw new PresaleRouteError("unauthorized");
+        const id = reservationIdOf(context.request);
+        // Per client IP on top of the account (WP3), once the path is a reservation id.
+        const perIp = await context.consume("presale_sponsor_exec_ip");
+        if (!perIp.allowed)
+          throw new PresaleRouteError("rate_limited", {
+            retryAfterSeconds: perIp.retryAfterSeconds,
+          });
+        const userSignature = userSignatureOf(
+          await readJsonBody(context.request, { maxBytes: BODY_LIMIT_BYTES }),
+        );
+        const row = await executions.find(id, did);
+        if (!row || (row.intent === "bridge_out" && options.allowMayanBridgeOut !== true)) {
+          throw new PresaleRouteError("not_found");
+        }
+        if (row.state !== "reserved") {
+          progress.maySend = true;
+          return await answer(context, row);
+        }
+        done = await turn(row);
+        return await submit(context, row, userSignature, progress);
+      } catch (error) {
+        throw progress.maySend ? error : unsent(error);
       } finally {
-        work.background?.release();
+        done();
       }
     },
   );

@@ -34,7 +34,7 @@ import { parseAtoms, sellPresetAtoms, typedPreset } from "../trade/trade-ticket.
 import { isOffered } from "../trades/trade-quote-view";
 import { commitButton, type CommitButton } from "./commit-button.ts";
 import type { CommitPhase } from "./commit-flow";
-import { CHECKING_LAST_BUY } from "./commit-input";
+import { CHECKING_LAST_BUY, WAITING_IN_LINE } from "./commit-input";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { ownCommitment, type CommitSaleRead } from "./commit-view";
 import { commitDock, panelClass, type CommitPlace } from "./commit-place.tsx";
@@ -114,6 +114,7 @@ export type CommitPanelProps = Readonly<{
 const BUSY_LABEL: Readonly<Record<CommitPhase, string>> = {
   preparing: "Preparing your buy…",
   signing: "Confirm in your wallet",
+  waiting: WAITING_IN_LINE,
   executing: "Buying…",
   checking: CHECKING_LAST_BUY,
 };
