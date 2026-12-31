@@ -37,8 +37,8 @@ const TRADERS: readonly PersonRow[] = [
 ];
 const RECENT: readonly PersonRow[] = [
   row(1, { boughtUsd: "186.23", soldUsd: "0", recent: { volumeUsd: "186.23", trades: 1 } }),
-  row(2, { callsign: "longest_name_1234567", tags: ["whale"], boughtUsd: "64.10", soldUsd: "36.59", recent: { volumeUsd: "100.69", trades: 3 } }),
-  row(3, { name: "luna.sui", boughtUsd: "0", soldUsd: "26.57", recent: { volumeUsd: "26.57", trades: 2 } }),
+  row(2, { tags: ["whale"], boughtUsd: "64.10", soldUsd: "36.59", recent: { volumeUsd: "100.69", trades: 3 } }),
+  row(3, { boughtUsd: "0", soldUsd: "26.57", recent: { volumeUsd: "26.57", trades: 2 } }),
 ];
 const YOU = row(214, { callsign: "kai", own: true, profitUsd: "61.2", profitBps: 1_220, boughtUsd: "500", buyCapUsd: "3900000", soldUsd: "120", sellCapUsd: "4500000", heldBps: 7_600 });
 

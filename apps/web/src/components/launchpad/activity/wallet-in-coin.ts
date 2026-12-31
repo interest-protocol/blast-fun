@@ -3,7 +3,6 @@
 import { useCallback, useMemo } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { WALLET_PAGE_COINS_MAX } from "@blast/core/web/contracts/wallet-page.ts";
 import type { WalletTrades } from "@blast/core/web/contracts/wallet-trades.ts";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
@@ -141,12 +140,10 @@ export function holdingOf(page: WalletPageAnswer | undefined, coin: string | nul
   const type = coin && normalizeStructTag(coin);
   const holding = page?.coins?.find(item => item.coin_type === type);
   const synced = page?.pnl.wallet_sync.status === "ready", asset = page?.pnl.assets.find(item => item.coin_type === type);
-  // Nothing is held only where the node answered without the coin and the index has none left of what was bought. The
-  // index alone is not enough: coins somebody sent are not in its count. Nor is a page with no room for more coins:
-  // Blast's own come first on it, so one of them is left out only by a full page.
-  const none = page?.coins != null && page.coins.length < WALLET_PAGE_COINS_MAX && !holding && synced && asset?.tracked_balance === "0";
-  const balance = holding?.balance ?? (none ? "0" : null);
-  const pnl = synced && asset && asset.tracked_balance === balance ? asset.total_usd : null;
+  // A coin missing from the answer is not proof that none is held: the server leaves out coins past a limit, and does not
+  // say when. What was made on the trades stands without it, once the index has none left of what was bought.
+  const balance = holding?.balance ?? null, sold = page?.coins != null && !holding && asset?.tracked_balance === "0";
+  const pnl = synced && asset && (sold || asset.tracked_balance === balance) ? asset.total_usd : null;
   const bought = pnl && page && asset && trades && sameStory(page, asset.tracked_balance, trades) ? trades.totals?.find(total => total.kind === "trade_buy")?.usd_value : null;
   if (balance === "0") return { value: "$0", exact: null, ...profitOf(pnl, bought) };
   const exact = holding ? wholeAmount({ atoms: holding.balance, decimals: holding.decimals ?? null, symbol: holding.symbol }) || null : null;

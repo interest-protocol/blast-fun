@@ -2,7 +2,6 @@ import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
-import { WALLET_PAGE_COINS_MAX } from "@blast/core/modules/social/contracts/wallet-page.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
@@ -156,15 +155,18 @@ export async function readRecentHoldings(db: ReadableDatabase, address: string) 
 }
 
 /**
+ * At most this many coin types are valued per address, so an address airdropped thousands of spam
+ * coins costs one bounded read. SUI and USDC are always kept.
+ */
+const FULLNODE_HOLDINGS_LIMIT = 250;
+
+/**
  * `balances` (atoms by coin type, from the fullnode) as holdings. Zero balances are left out, and so
  * is a coin with no price that Blast did not launch: an airdropped spam coin's name is often a link.
- * An address airdropped thousands of spam coins costs one bounded read: SUI and USDC are always kept, and before the
- * rest the coins of Blast the index knows it for. A page that has one's profit and not its balance would read as if all
- * of it were sold.
  */
-export async function readFullnodeHoldings(db: ReadableDatabase, owner: string, balances: ReadonlyMap<string, bigint>, known: ReadonlySet<string> = new Set()): Promise<readonly WalletHolding[]> {
-  const place = (type: string) => type === PORTFOLIO_COIN_TYPES.sui || type === PORTFOLIO_COIN_TYPES.usdc ? 0 : known.has(type) ? 1 : 2;
-  const held = [...balances].filter(([, atoms]) => atoms > 0n).sort(([a], [b]) => place(a) - place(b)).slice(0, WALLET_PAGE_COINS_MAX)
+export async function readFullnodeHoldings(db: ReadableDatabase, owner: string, balances: ReadonlyMap<string, bigint>): Promise<readonly WalletHolding[]> {
+  const cash = (type: string) => type === PORTFOLIO_COIN_TYPES.sui || type === PORTFOLIO_COIN_TYPES.usdc ? 0 : 1;
+  const held = [...balances].filter(([, atoms]) => atoms > 0n).sort(([a], [b]) => cash(a) - cash(b)).slice(0, FULLNODE_HOLDINGS_LIMIT)
     .map(([coin_type, atoms]) => ({ coin_type, balance: atoms.toString() }));
   if (held.length === 0) return [];
   const { rows } = await db.read<Row>(FULLNODE_HOLDINGS_SQL, [JSON.stringify(held), DISPLAY_QUOTE_TYPES, owner]);

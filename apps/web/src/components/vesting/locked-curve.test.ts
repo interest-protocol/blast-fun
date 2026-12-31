@@ -34,14 +34,29 @@ test("one that can't be read leaves no total", () => {
   assert.equal(lockingRows([{ ...base, released: "1" }], BigInt(now)), null, "an indexed release ahead of the browser's clock");
 });
 
-test("the next release is the next one on a day, with everything that day frees", () => {
+test("the next release is what comes free at its own moment, near or far, and nothing later that day", () => {
   const sameDay = { ...base, schedule_id: "d", terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 2 * DAY + 3_600_000), cumulative_amount: "100000" }] } };
-  assert.deepEqual(nextRelease([base, sameDay, stream], now), { at: now + 2 * DAY, amount: 1400 });
+  assert.deepEqual(nextRelease([base, sameDay, stream], now), { at: now + 2 * DAY, amount: 400 });
+  assert.deepEqual(nextRelease([base, { ...base, schedule_id: "e" }], now), { at: now + 2 * DAY, amount: 800 }, "two at the same moment add up");
   assert.deepEqual(nextRelease([stream], now), { at: null, amount: 5 }, "coins that stream out have no day");
   assert.equal(nextRelease([], now), null);
-  // Told by the hour, so it promises that hour's coins alone.
   const hours = { ...base, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 3_600_000), cumulative_amount: "10000" }, { timestamp_ms: String(now + 4 * 3_600_000), cumulative_amount: "30000" }] }, total: "30000" };
   assert.deepEqual(nextRelease([hours], now), { at: now + 3_600_000, amount: 100 });
+});
+
+// Fails if amounts are subtracted once they are numbers: 100 atoms out of 10^18 came to 128.
+test("a small release of a very large vesting is exact", () => {
+  const total = "1000000000000000000";
+  const vast = { ...base, coin_decimals: 0, total, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 2 * DAY), cumulative_amount: "100" }, { timestamp_ms: String(now + 200 * DAY), cumulative_amount: total }] } };
+  assert.deepEqual(nextRelease([vast], now), { at: now + 2 * DAY, amount: 100 });
+  assert.equal(releasedIn([vast], now, "month", now).amount, 100);
+});
+
+test("coins that will stream out are told by their first day, not their first moment", () => {
+  const later = { ...stream, terms: { ...stream.terms, start_ms: String(now + 10 * DAY) } } as DirectoryRow;
+  const next = nextRelease([later], now)!;
+  assert.equal(next.amount, 5);
+  assert.ok(next.at! >= now + 10 * DAY && next.at! < now + 10 * DAY + 3_600_000);
 });
 
 test("a month tells what comes free in it, never what already has", () => {

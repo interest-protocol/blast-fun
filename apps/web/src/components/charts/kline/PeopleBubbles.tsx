@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type Query } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
@@ -28,14 +28,14 @@ import { TradeCount } from "./TradeCount.tsx";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { askTraderNames, FRESH_TRADE_MS } from "#web/components/launchpad/activity/trader-profiles.ts";
+import { askTraderNames, FRESH_TRADE_MS, TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { useFirstMarksWait } from "./first-marks.ts";
-import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
-import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders, useSeenTraderProfiles } from "./followed-traders.ts";
+import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { ChartHeardTrades, ChartTradesFrom, sizedPersonTrades, useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
 import { drawnNameBoxes, edgePriceWidths, type KeyName } from "./level-study.ts";
@@ -48,6 +48,7 @@ import styles from "./PeopleBubbles.module.css";
 export const BUBBLE_SIZE = 22;
 export const PHONE_BUBBLE_SIZE = 18;
 const bubbleSize = (plotWidth: number) => plotWidth < 560 ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
+const NO_PROFILES: ReadonlyMap<string, SeenProfile> = new Map();
 const NO_EVENTS: DevEvents = [];
 const NO_PEOPLE: readonly Person[] = [];
 const NO_KEY_NAMES: readonly KeyName[] = [];
@@ -215,6 +216,25 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
       style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}
     {bubbles.map((bubble) => <TraderMark key={bubble.key} bubble={bubble} current={people} size={size} profile={profile} askNames={askNames} allVenues={allVenues} />)}
   </div>;
+}
+
+/**
+ * Every trader profile the trade list's lookup has answered this visit, per wallet. The list asks about its newest
+ * trades and those scrolled into view, so profiles build up, and a wallet has one name on the chart and in the list.
+ */
+function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfile> {
+  const client = useAppQueryClient();
+  const [seen, setSeen] = useState(NO_PROFILES);
+  useEffect(() => {
+    if (!enabled) return;
+    const cache = client.getQueryCache();
+    const read = (queries: readonly Query[]) => setSeen((held) => rememberProfiles(held, queries.map(({ state }) => state).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt).map(({ data }) => data)));
+    read(cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }));
+    return cache.subscribe((event) => {
+      if (event.type === "updated" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
+    });
+  }, [client, enabled]);
+  return seen;
 }
 
 /** The view must stand this long before its faces are asked for: a pan, a zoom or a burst of trades asks for nothing. */

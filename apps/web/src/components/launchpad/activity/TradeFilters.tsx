@@ -18,10 +18,10 @@ import styles from "./TradeFilters.module.css";
 
 type Who = Exclude<Cohort, "all">;
 
-/** Whose trades this coin can be filtered to. A choice with nobody behind it is not offered. */
-function cohortsOf({ audience, labels, filters }: TradeView): Who[] {
+/** Whose trades this coin can be filtered to. A choice with nobody behind it is not offered, nor the people followed where no server knows their trades. */
+function cohortsOf({ audience, labels, filters, launch }: TradeView): Who[] {
   const known: Readonly<Record<Who, boolean>> = {
-    mine: audience.mine.size > 0, following: audience.following.size > 0, dev: audience.dev !== null,
+    mine: audience.mine.size > 0, following: launch !== null && audience.following.size > 0, dev: audience.dev !== null,
     smart: audience.smart.size > 0, whale: labels.has("whale"), sniper: labels.has("sniper"),
   };
   return (Object.keys(COHORTS) as Who[]).filter(who => known[who] || filters.cohort === who);

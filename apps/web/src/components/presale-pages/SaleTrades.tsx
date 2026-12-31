@@ -363,7 +363,7 @@ const saleWallet = ({ actor }: SaleTradeEvent) => actor.type === "address" ? act
 
 /** What each trade was to its trader. A search reads its own. */
 function useSaleFacts(rows: readonly SaleTradeEvent[], decimals: number | null) {
-  const searching = useSearchesTrades(), requested = useContext(TradeListRequested);
+  const searching = useSearchesTrades(true), requested = useContext(TradeListRequested);
   const head = rows[0]?.position ?? null;
   const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, null, decimals);
   return { searching, factsOf: (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row), wallet: saleWallet(row), atoms: row.event.tokens ?? null }) };
@@ -384,7 +384,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const { searching, factsOf } = useSaleFacts(rows, decimals);
   const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
   const following = useFollowedTraders();
-  const inspect = useFillFilter(rows, ({ actor, event, position }: SaleTradeEvent) => ({
+  const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,
     callsign: actor.type === "account" ? actor.callsign : undefined,
     timestampMs: event.occurred_at_ms, side: event.kind === "trade_buy" ? "buy" : "sell",

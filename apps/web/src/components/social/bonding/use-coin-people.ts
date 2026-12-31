@@ -268,19 +268,22 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   return { ...list, rows, more: further, pending: list.pending || (!rows.length && (fill || list.loadingMore)) };
 }
 
-/** Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about. */
+/**
+ * Who each row is, the same in every tab: name, face and tags. Only the rows in view are asked about. A row of recent
+ * swaps stays an address: they may be from before its wallet was linked to who has it now.
+ */
 export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<string> | null): readonly PersonRow[] {
   const viewer = useContext(SocialAccountContext);
   const audience = useInspection()?.audience;
   const vested = useContext(VestedWallets);
-  const asked = useMemo(() => rows.flatMap(row => row.wallet && !row.profile && !row.service && visible?.has(row.key) ? [row.wallet] : []), [rows, visible]);
+  const asked = useMemo(() => rows.flatMap(row => row.wallet && !row.profile && !row.service && !row.recent && visible?.has(row.key) ? [row.wallet] : []), [rows, visible]);
   const { profiles, nameless } = usePersonProfiles(asked);
   const suiNames = useSuiNames(nameless);
   const own = ownKeys(viewer), account = viewer?.account;
   return rows.map(row => {
     const { wallet } = row;
-    const mine = wallet !== null && account?.wallets.some(({ address }) => address === wallet);
-    const profile = row.profile ?? (wallet && profiles.get(wallet)) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
+    const mine = wallet !== null && !row.recent && account?.wallets.some(({ address }) => address === wallet);
+    const profile = row.profile ?? (wallet && !row.recent && profiles.get(wallet)) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
     const tags = new Set<WalletConcept>(row.tags);
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");

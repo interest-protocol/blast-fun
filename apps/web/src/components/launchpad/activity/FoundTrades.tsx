@@ -39,12 +39,14 @@ const WALLET = /^0x[0-9a-f]{64}$/;
 
 /**
  * Whether the page's filters are answered from the coin's whole history. Without a filter, or from a server that does not
- * keep it, the list shows the trades the page has.
+ * keep it, the list shows the trades the page has. Whose trades are by people the viewer follows only the server can say,
+ * so without its answer that list says it could not load. `named`: the page's own trades come with the names shown then.
  */
-export function useSearchesTrades(): boolean {
+export function useSearchesTrades(named = false): boolean {
   const view = useInspection();
   const every = useKeepsTrades(view?.launch), followed = useKeepsTrades(view?.launch, "following");
-  return every && !!view && (view.filters !== CLEAR || view.size > 1) && (followed || view.filters.cohort !== "following");
+  if (view?.filters.cohort === "following") return !!view.launch && (followed || !named);
+  return every && !!view && (view.filters !== CLEAR || view.size > 1);
 }
 
 function foundFacts(row: PadTradeRow, { units, supply, smart, explorer, profile }: Readonly<{
@@ -127,7 +129,7 @@ function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   if (switching && !rows.length) return <TradeListSkeleton />;
   if (found.nobody) return <EmptyState compact title={`Nobody named “${view.filters.find}” shows their trades`} action={<KitButton size="sm" onClick={view.reset}>Clear filters</KitButton>} />;
   return <CompactTradeList sample={sample} side={row => row.side} usd={dollarsOf} did={row => row.action !== null}
-    visibility={{ rows, inspection: { view, naming: false, matches: row => matches(row) }, hideSmallTrades: false, onlySmall: false, showSmall: () => {}, allows: row => matches(row) }}
+    visibility={{ rows, inspection: { view, matches: row => matches(row) }, hideSmallTrades: false, onlySmall: false, showSmall: () => {}, allows: row => matches(row) }}
     switching={switching} failure={failure} columns={{ worth: tradeWorth(supply), symbol: units.symbol }}
     page={{ limit, footer: visible => <PoolHistoryMore visible={visible} limit={limit} reveal={() => setShown({ of: view.filters, limit: limit + PAGE_ROWS })}
       history={{ onReading: () => {}, scanned: pages.pages * TRADES_PAGE, budget: FILL_BUDGET, ...older }} /> }}>

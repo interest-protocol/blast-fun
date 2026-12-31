@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { directoryAmounts, lockState, ownSchedule, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
-import { YEAR, lockedAt, lockingRows, nextRelease } from "#web/lib/vesting/locked-curve.ts";
+import { YEAR, freed, lockedAt, lockingRows, nextRelease } from "#web/lib/vesting/locked-curve.ts";
 import { EmptyState } from "../../EmptyState.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
 import { PendingPanel } from "../../PendingPanel.tsx";
@@ -42,7 +42,7 @@ function Totals({ rows, nowMs, words: { say, share } }: Readonly<{ rows: readonl
       { label: "Locked now", value: say(locked) },
       ...(part ? [{ label: "Of supply", value: part }] : []),
       ...(next ? [{ label: next.at === null ? "Unlocks each day" : `Unlocks ${onDay(next.at, nowMs)}`, value: say(next.amount) }] : []),
-      { label: "Next 12 months", value: say(locked - lockedAt(rows, nowMs + YEAR)) },
+      { label: "Next 12 months", value: say(freed(rows, nowMs, nowMs + YEAR)) },
     ]} />
     <LockedCurve rows={rows} nowMs={nowMs} say={say} share={share} ticks={ticks} />
   </>;

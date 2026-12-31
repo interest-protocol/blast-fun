@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
 import { SMART_MONEY_PATH } from "@blast/core/web/contracts/smart-money.ts";
+import { TRADER_PROFILES_PATH } from "@blast/core/web/contracts/trader-profiles.ts";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -23,13 +24,14 @@ const smart = { list: [] as string[], of: {} as Record<string, string[]>, /** Wh
 
 async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) => Response) {
   askAgain();
-  const asked: string[] = [];
+  const asked: string[] = [], named: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://blast.test");
     if (url.pathname === SMART_MONEY_PATH) return Response.json({ asOfMs: Date.now(), checkpoint: "1", trades: [], next: null, wallets: url.searchParams.has("leaderboard") ? smart.list.map(address => ({ wallet: address, callsign: null, avatarUrl: null, smart: true })) : [], accountWallets: smart.of[url.searchParams.get("callsign") ?? ""] });
     const about = /^\/api\/social\/wallets\/(0x\w+)$/.exec(url.pathname)?.[1];
     if (about) return Response.json({ address: about, callsign: Object.keys(smart.of).find(name => smart.of[name]!.includes(about) && !smart.hidden.has(name)) ?? null, pnl: PROFILE_PNL, coins: [] });
     if (url.pathname === "/api/social/search") return Response.json({ query: url.searchParams.get("q"), presales: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, people: Object.keys(smart.of).map(callsign => ({ callsign, display_name: null, avatar_url: null, verified: false })) });
+    if (url.pathname === TRADER_PROFILES_PATH) named.push(url.search);
     if (!/\/pads\/|\/holders$/.test(url.pathname)) return Response.json({}, { status: 404 });
     asked.push(url.pathname.split("/").at(-1) + url.search);
     return answer(url);
@@ -41,7 +43,7 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>{node}</TradeInspection>)));
   await act(async () => settleQueries(client));
   return {
-    asked, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
+    asked, /** Each read of who has a wallet now. */ named, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
     /** Types a name, and waits for `found`: who has the name, then what each of their wallets holds. */
     type: async (text: string, found: () => boolean) => {
       await act(async () => {
@@ -128,7 +130,12 @@ test("a coin launched elsewhere ranks its latest swaps by volume, and says how m
   const swap = (n: number, trader: number, kind: string, usd: string | null) => ({ position: `${n}:1:0:0`, actor: wallet(trader), kind, volumeUsd: usd, amounts: { quote: "1", token: "1" } });
   const trades = { rankable: [swap(5, 1, "venue_buy", "40"), swap(4, 2, "venue_sell", "100.5"), swap(3, 1, "venue_sell", "70"), swap(2, 3, "venue_buy", null), swap(1, 3, "venue_buy", "900")], recent: { rows: [] }, pending: false, unavailable: false, retry: () => {} };
   const units = { quoteType: "0x9::usd::USD", quoteDecimals: 6 };
-  const { rows, text } = await open(t, <RecentTraders trades={trades as never} units={units as never} />, () => Response.json({}, { status: 404 }));
+  // Every row is in view, where a list asks who its people are.
+  const observer = globalThis.IntersectionObserver;
+  t.after(() => { globalThis.IntersectionObserver = observer; });
+  Reflect.deleteProperty(globalThis, "IntersectionObserver");
+  const { named, rows, text } = await open(t, <RecentTraders trades={trades as never} units={units as never} />, () => Response.json({}, { status: 404 }));
+  assert.deepEqual(named, [], "a swap may be from before its wallet had a name, so nobody is asked who has it now");
   assert.match(text(), /By volume in the last 5 swaps/);
   assert.equal(rows().length, 2, "a wallet with a swap of unknown worth has no place");
   assert.match(rows()[0]!.textContent!, /Volume \$110.*Bought \$40.*Sold \$70.*Trades 2/);

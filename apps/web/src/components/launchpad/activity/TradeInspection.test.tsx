@@ -27,7 +27,7 @@ const facts = (row: Row): TradeRowFacts => ({
 });
 
 function Tape({ rows }: Readonly<{ rows: readonly Row[] }>) {
-  const filter = useFillFilter(rows, (row: Row) => ({
+  const filter = useFillFilter((row: Row) => ({
     ...row, id: row.position, callsign: names.get(row.address), timestampMs: 100, side: "buy", atoms: "1", decimals: 0, labels: facts(row).tags,
   }));
   usePublishTrades(rows, facts);

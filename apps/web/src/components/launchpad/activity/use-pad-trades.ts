@@ -25,6 +25,12 @@ export function useKeepsTrades(launchId: string | null | undefined, kept?: Kept)
   return known && !!launchId;
 }
 
+/** Whether to ask at all. The trades of people followed are asked for even after a no: nothing on the page can stand in for that answer. */
+function useCanAsk(launchId: string | null | undefined, following: boolean): boolean {
+  const kept = useKeepsTrades(launchId);
+  return kept || (following && !!launchId);
+}
+
 /**
  * The trades a search finds, newest first, page by page. Nothing is read again until the coin trades: `head`, the newest
  * trade on the page, whoever made it, says when.
@@ -32,8 +38,7 @@ export function useKeepsTrades(launchId: string | null | undefined, kept?: Kept)
 export function useTradePages(launchId: string | null | undefined, { sources, asked }: TradeSearch, { enabled, head, limit }: Readonly<{ enabled: boolean; head: string | null; limit: number }>) {
   const client = useAppQueryClient();
   const { getAccessToken, sessionIdentity } = useSocialViewer();
-  const known = useKeepsTrades(launchId);
-  const following = sources.some(source => source.following), followed = useInspection()?.audience.following.size ?? 0;
+  const following = sources.some(source => source.following), known = useCanAsk(launchId, following), followed = useInspection()?.audience.following.size ?? 0;
   const keyOf = (search: Pick<TradeSearch, "sources" | "asked">, viewer: string | null = null) => [...queryKeys.home.all, "pad-trades", launchId, search.sources, search.asked, limit, viewer];
   const queryKey = keyOf({ sources, asked }, following ? `${sessionIdentity ?? ""}:${followed}` : null);
   const read = useQuery({

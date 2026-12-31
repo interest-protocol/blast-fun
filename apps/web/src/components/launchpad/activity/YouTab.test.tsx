@@ -105,12 +105,11 @@ test("the holding is worth the page's own price, and the profit moves with it", 
   assert.equal(holdingOf(wallet({ tracked_balance: "90" }) as never, coin, traded, { usd: "800", atoms: "1000" }).profit, null, "a balance the index has not caught up with has no profit yet");
 });
 
-test("a coin the wallet's page leaves out is not known, and zero only when the index saw it sold", () => {
+// Fails if a coin the page leaves out counts as none held: the server leaves some out, and does not say which.
+test("a coin the wallet's page leaves out is never zero, though what was made on it stands once the index saw it sold", () => {
   const without = (pnl: object) => holdingOf({ ...wallet(pnl), coins: [] } as never, coin, traded);
   assert.deepEqual(without({}), { value: null, exact: null, profit: null, tone: undefined });
-  const full = { ...wallet({ tracked_balance: "0" }), coins: Array.from({ length: 250 }, (_, i) => ({ ...wallet().coins[0], coin_type: `0x${i}::a::A` })) };
-  assert.equal(holdingOf(full as never, coin, traded).value, null, "a page with no room for more may have left it out");
-  assert.deepEqual(without({ tracked_balance: "0" }), { value: "$0", exact: null, profit: "+$10 (+16.6%)", tone: "up" });
+  assert.deepEqual(without({ tracked_balance: "0" }), { value: null, exact: null, profit: "+$10 (+16.6%)", tone: "up" });
 });
 
 test("the newest trades join the ones already read, and a gap starts the list again", () => {
@@ -134,7 +133,7 @@ test("the trades are read again with the wallet, one page of them, so a full sal
   asked.length = 0;
   await act(async () => { await client.refetchQueries({ queryKey: ["coin-wallet"] }); });
   await waitFor(() => figure("Sold") === "$120", "the sale among the trades");
-  assert.deepEqual(["You hold", "Sold"].map(figure), ["$0", "$120"]);
+  assert.deepEqual(["You hold", "Sold"].map(figure), ["—", "$120"]);
   assert.equal(page.querySelectorAll("ol li").length, 3);
   assert.equal(asked.filter(path => path.endsWith("/trades")).length, 1);
 });

@@ -177,7 +177,7 @@ function useLatched(shown: boolean) {
 
 /** Every list of trades: the newest slide in at the top, and nothing moves for a reader further down. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, page, entering, leaving, slide, side, usd, did, columns, sample, filteredRead = false, allSmall = false, switching: reads = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, page, entering, leaving, slide, side, usd, did, columns, sample, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
   page?: Readonly<{ limit: number; onReading?: ((reading: boolean) => void) | undefined; footer: (visible: number) => ReactNode }> | undefined;
   side: (row: Row) => "buy" | "sell";
@@ -205,7 +205,6 @@ export function CompactTradeList<Row extends { position: string }>({
   children: (row: Row, state: TradeRowState) => ReactNode;
 }>) {
   const { rows: visibleRows, inspection, onlySmall, hideSmallTrades, showSmall, allows } = visibility;
-  const switching = reads || !!inspection?.naming;
   const list = useRef<HTMLOListElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const reading = useReadingPosition(controls, visibleRows, inspection?.view.filters, switching, page?.onReading);

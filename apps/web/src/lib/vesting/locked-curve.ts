@@ -21,10 +21,17 @@ export function lockingRows(rows: readonly DirectoryRow[], now: bigint): readonl
 }
 
 const whole = (atoms: bigint, { coin_decimals }: DirectoryRow) => Number(atoms) / 10 ** (coin_decimals ?? 0);
+const coinsOf = (rows: readonly DirectoryRow[], atoms: bigint) => rows[0] ? whole(atoms, rows[0]) : 0;
 
 /** What `rows` still lock at a moment. Nothing more is locked later than now, so an earlier moment is not asked for. */
 export const lockedAt = (rows: readonly DirectoryRow[], at: number) =>
   rows.reduce((sum, row) => sum + whole(directoryAmounts(row, BigInt(Math.floor(at)))?.unvested ?? 0n, row), 0);
+
+/** What comes free between two moments, exact until it is a number of coins. The rows are of one coin. */
+export const freed = (rows: readonly DirectoryRow[], from: number, to: number) => coinsOf(rows, rows.reduce((sum, row) => {
+  const [before, after] = [from, to].map(at => directoryAmounts(row, BigInt(Math.floor(at)))?.unvested ?? 0n);
+  return sum + before! - after!;
+}, 0n));
 
 /** The moments one schedule's line turns at, as many as `most`; null when it has more. */
 function turns(row: DirectoryRow, most: number): readonly number[] | null {
@@ -68,7 +75,7 @@ export function spanAt(at: number, unit: SpanUnit): Readonly<{ from: number; to:
 /** What comes free in the month or the day of a moment, from now on. */
 export function releasedIn(rows: readonly DirectoryRow[], at: number, unit: SpanUnit, nowMs: number): Release {
   const { from, to } = spanAt(at, unit);
-  return { from, to, amount: Math.max(0, lockedAt(rows, Math.max(nowMs, from - 1)) - lockedAt(rows, Math.max(nowMs, to - 1))) };
+  return { from, to, amount: Math.max(0, freed(rows, Math.max(nowMs, from - 1), Math.max(nowMs, to - 1))) };
 }
 
 const streams = (row: DirectoryRow, now: bigint) => isContinuousSchedule(row) && directoryAmounts(row, now)!.vested > 0n;
@@ -76,15 +83,20 @@ const streams = (row: DirectoryRow, now: bigint) => isContinuousSchedule(row) &&
 /** A release this close is told by how long until it, one further off by its day. */
 export const isSoon = (at: number, nowMs: number) => at - nowMs < DAY;
 
-/** The next release: one within a day by itself, one further off with all that comes free that day. Where every coin streams out instead, what comes free in a day from now, with no date. */
+/** What a row's next release frees. A stream's first moment frees next to nothing, so it counts with its first day. */
+function atomsOf(row: DirectoryRow, amount: bigint): bigint {
+  return isContinuousSchedule(row) && row.terms.kind === "linear" && row.terms.cliff_ms === "0" ? BigInt(row.total) - directoryAmounts(row, BigInt(row.terms.start_ms) + BigInt(DAY))!.unvested : amount;
+}
+
+/** The next release: all that comes free at that one moment, and nothing later. Where every coin streams out instead, what comes free in a day from now, with no date. */
 export function nextRelease(rows: readonly DirectoryRow[], nowMs: number): Readonly<{ amount: number; at: number | null }> | null {
   const now = BigInt(nowMs), dated = rows.filter(row => !streams(row, now));
-  const times = dated.flatMap(row => releaseAfter(row, now)?.time ?? []).map(Number);
-  if (times.length) {
-    const at = Math.min(...times);
-    return { amount: lockedAt(dated, nowMs) - lockedAt(dated, isSoon(at, nowMs) ? at : spanAt(at, "day").to - 1), at };
+  const releases = dated.flatMap(row => { const next = releaseAfter(row, now); return next ? [{ row, next }] : []; });
+  if (releases.length) {
+    const at = releases.reduce((first, { next }) => next.time < first ? next.time : first, releases[0]!.next.time);
+    return { amount: coinsOf(rows, releases.reduce((sum, { row, next }) => next.time === at ? sum + atomsOf(row, next.amount) : sum, 0n)), at: Number(at) };
   }
-  return dated.length < rows.length ? { amount: lockedAt(rows, nowMs) - lockedAt(rows, nowMs + DAY), at: null } : null;
+  return dated.length < rows.length ? { amount: freed(rows, nowMs, nowMs + DAY), at: null } : null;
 }
 
 /** Round heights for the value axis, 0 first, at most three: `100K, 50K, 0`. */

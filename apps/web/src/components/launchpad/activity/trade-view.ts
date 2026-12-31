@@ -1,10 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { exactAtoms } from "@blast/core/web/exact-amount.ts";
 import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { tagSentence } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
-import { NOBODY, useFollowedAt } from "#web/components/charts/kline/followed-traders.ts";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import type { ChartTraderMarks } from "../chart/chart-focus.ts";
 import { CLEAR, matchesFill, type Audience, type Fill, type Filters } from "./inspection.ts";
@@ -77,23 +76,19 @@ export function useTradeSize(): Pick<TradeView, "size" | "setSize"> {
 
 /**
  * The trades the page's filters keep, or null while none is on. A size over $1 is one of them: it needs known dollars.
- * `naming`: who made them is still being asked, so what is missing may yet come.
+ * Of a trade that comes with a wallet and no name, only the server knows whether its trader showed it as theirs then: it
+ * is never said to be by somebody the viewer follows.
  */
-export function useFillFilter<Row>(rows: readonly Row[], describe: (row: Row) => Fill, following?: ReadonlySet<string>) {
+export function useFillFilter<Row>(describe: (row: Row) => Fill, following?: ReadonlySet<string>) {
   const view = useInspection();
-  const byFollowed = view?.filters.cohort === "following", people = following ?? view?.audience.following ?? NOBODY;
-  // `describe` is new each render; the rows say when there is another trade to ask about.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const dated = useMemo(() => byFollowed ? rows.map(describe) : [], [byFollowed, rows]);
-  const { isFollowed, asking } = useFollowedAt(dated, people, byFollowed);
   const supply = useContext(ChartMarketCapSupply);
   if (!view || (view.filters === CLEAR && view.size <= 1)) return null;
   const units = supply && exactAtoms(supply.atoms, supply.decimals);
   const audience = following ? { ...view.audience, following } : view.audience;
   const least = view.size > 1 ? { ...CLEAR, minUsd: String(view.size) } : CLEAR;
-  return { view, naming: asking, matches(row: Row) {
+  return { view, matches(row: Row) {
     const fill = describe(row);
-    if (byFollowed && fill.address !== null && !isFollowed(fill.address, fill.timestampMs)) return false;
+    if (view.filters.cohort === "following" && fill.address !== null) return false;
     return matchesFill(fill, view.filters, audience, units) && matchesFill(fill, least, audience);
   } };
 }
