@@ -349,8 +349,8 @@ function PoolOverview({ claim, facts, inHeader, timing, tradeId }: Readonly<{
 }
 
 /** The moves and trades by window of a coin that graduated from a sale. Others can open pools for it that Blast does not follow. */
-function SaleFlow({ stats, quote, joining }: Readonly<{ stats: LiveCoinStats | null; quote: string; joining: boolean }>) {
-  return <CoinFlow tracked model={useCoinFlow({ stats, quote, waiting: joining })} />;
+function SaleFlow(known: Readonly<{ stats: LiveCoinStats | null; quote: string; activity: HomeCoin["activity"] | undefined; waiting: boolean }>) {
+  return <CoinFlow tracked model={useCoinFlow(known)} />;
 }
 
 /** No pool to read: every move is known to be missing, so nothing in the block waits. */
@@ -449,7 +449,7 @@ export function SaleMarketView({
   const note = delayNote(coin, failed, asOf, nowMs, listening);
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   if (header && chart) return chart({ note, move: dayMove(market), stats: latest }, { ...header, overview, activity: activity?.(holders), facts: poolFacts,
-    flow: <SaleFlow stats={latest} joining={joining} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
+    flow: <SaleFlow stats={latest} activity={coin?.activity} waiting={joining || loading} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market), stats: latest }) : note}
@@ -684,13 +684,15 @@ function PooledSaleChart({ sale, market, readAt, pool, extras, content, opening 
 }
 
 /**
- * The day window's own move in the live message, at the price on screen, and what the 1D tile keeps of it. It leads the market
- * read's, which opens at another minute and can have the other sign, so the headline and the block of buys and sells agree.
+ * The day window's own move in the live message, at the price on screen, and what the 1D tile keeps of it. For two minutes it
+ * leads the market read's, which opens at another minute and can have the other sign, so the headline and the block of buys
+ * and sells agree. The tile keeps a move for longer, so there only a message newer than that read (`readTo`) counts.
  */
-function frameDayMove(stats: LiveCoinStats | null, live: ChartPriceUpdate | null, confirmed: ChartPriceUpdate | null, rate: QuoteRate | null, now: number | null) {
-  const move = (forMs?: number) => streamedMove(stats, stats?.windows["24h"].changeBps, live, rate, now, forMs);
-  const [bps, last] = [move(), move(TILE_OPENS_MS)];
-  return { move: bps === null ? null : { bps }, last: stats && last !== null ? { bps: last, ...frameMeasuredWith(stats, confirmed) } : null };
+function frameDayMove(stats: LiveCoinStats | null, readTo: number, live: ChartPriceUpdate | null, confirmed: ChartPriceUpdate | null, rate: QuoteRate | null, now: number | null) {
+  const move = (from: LiveCoinStats | null, forMs?: number) => streamedMove(from, from?.windows["24h"].changeBps, live, rate, now, forMs);
+  const newer = statsAfterRead(stats, readTo);
+  const [bps, last] = [move(stats), move(newer, TILE_OPENS_MS)];
+  return { move: bps === null ? null : { bps }, last: newer && last !== null ? { bps: last, ...frameMeasuredWith(newer, confirmed) } : null };
 }
 
 /**
@@ -727,7 +729,7 @@ function usePresaleHeadline(market: HomeCoinMarket, readAt: number, move: PriceM
   const measured = serves(live?.provenance.timestampMs);
   const priceMove = last != null && dollars.usd ? liveDayMove(dollars.price(last), market.windows["24h"].open_usd) : null;
   const usd = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, currency, live);
-  const streamed = frameDayMove(stats, live, usd?.close ?? null, currency, now);
+  const streamed = frameDayMove(stats, market.as_of.checkpoint, live, usd?.close ?? null, currency, now);
   const lastMove = priceMove ?? move;
   const { shown, day } = headlineMoves(streamed.move, measured, lastMove, live ? lastMove : move);
   const cap = caps != null || leads;

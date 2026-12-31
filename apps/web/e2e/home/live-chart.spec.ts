@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Page } from "playwright-core";
 
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
 import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 
@@ -12,7 +13,7 @@ import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 const path = `/coin/${encodeURIComponent(COINS.AUG!.coinType)}?range=live&interval=1s`;
 const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0")}`;
 
-async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true, flow = true } = {}) {
+async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true } = {}) {
   const home = await openHome(t, { frame, path: "/", reducedMotion });
   const { page } = home;
   await page.evaluate((mode) => localStorage.setItem("blast.animations", JSON.stringify(mode)), animations);
@@ -31,8 +32,6 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
       socket.send(typeof message === "string" ? message.replaceAll("a".repeat(64), FIXTURE_DEPLOYMENT) : message);
     });
   });
-  // The last coin page had the buys and sells, so this one opens with their place.
-  if (flow) await page.addInitScript(() => localStorage.setItem("blast.coinFlow", "true"));
   // Home follows no pool, so the one fenced from here on is this coin's.
   fenced.clear();
   await page.goto(path, { waitUntil: "load" });
@@ -118,7 +117,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openLive(t, frame, { counted: false });
     const block = page.locator("[data-coin-flow]:visible").first();
     const [text, box] = [await block.innerText(), await block.boundingBox()];
-    assert.match(text.replaceAll(/\s+/g, " "), /^5m \u2014 1h \u2014 6h \u2014 24h \u2014 Buys \u2014 Sells \u2014$/, "no count, and none made up from the trade");
+    assert.match(text.replaceAll(/\s+/g, " "), /^Last 24 hours as of \S+ Buyers \d+ \$\S+ Net \S+ Sellers \d+ \$\S+$/, "Home's day, and nothing made up from the trade");
     await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
     await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
     await page.waitForTimeout(400);
@@ -130,26 +129,48 @@ for (const frame of ["phone", "desktop"] as const) {
 }
 
 for (const frame of ["phone", "desktop"] as const) {
-  test(`${frame}: the buys and sells never come over a ticket on screen: the first answer decides for the next page`, async (t) => {
-    const { page } = await openLive(t, frame, { flow: false });
+  // A launch always has the block: Home's day at first, on a first visit too.
+  test(`${frame}: a launch opens with the place of its buys and sells, and they fill it without a move`, async (t) => {
+    const { page } = await openHome(t, { frame, path: "/", reducedMotion: true });
+    await page.goto(path, { waitUntil: "commit" });
+    const block = page.locator("[data-coin-flow]:visible").first();
+    const below = page.locator(frame === "phone" ? '[aria-label="Market overview"]' : '[aria-label="Trade direction"]').first();
+    await Promise.all([block, below].map((one) => one.waitFor({ timeout: 30_000 })));
+    const place = await below.boundingBox();
+    await page.waitForFunction(() => /Buyers \d/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""), null, { timeout: 30_000 });
+    assert.deepEqual(await below.boundingBox(), place);
+  });
+
+  test(`${frame}: on a listed coin they never come over a ticket on screen: the first answer decides for the next page`, async (t) => {
+    const { page } = await openHome(t, { frame, path: "/", reducedMotion: true });
+    const listed = listedType("MEOW");
+    let counted = true;
+    await page.route("**/social/home/coins?*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("presale") !== listed) return route.fallback();
+      url.searchParams.set("presale", COINS.AUG!.coinType);
+      const data = await (await route.fetch({ url: url.href })).json();
+      const [coin] = data.coins;
+      const activity = { ...coin.activity, bought: [], sold: [] };
+      const dex_swaps = { scope: "cetus_bluefin", count: 28, to_ms: Date.now(), market_checkpoint: 100, sides: { buys: 21, sells: 7 } };
+      await route.fulfill({ json: { ...data, coins: [{ ...coin, activity, ...(counted && { dex_swaps }), coin_type: listed }] } });
+    });
     const block = page.locator("[data-coin-flow]:visible");
-    const tabs = page.locator(frame === "phone" ? '[aria-label="Market overview"]' : '[aria-label="Trade direction"]').first();
-    const place = await tabs.boundingBox();
-    const numbers = () => page.waitForFunction(() => /Buys \d/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""));
-    await numbers();
-    assert.equal(await block.count(), 0, "the numbers are here, and wait for the next page");
-    assert.deepEqual(await tabs.boundingBox(), place);
-    const remembered = (value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 15_000 });
+    const below = page.locator(frame === "phone" ? '[data-return-window="24h"]' : '[aria-label="Trade direction"]').first();
+    const remembered = (value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 20_000 });
+    await page.goto(`/coin/${encodeURIComponent(listed)}`, { waitUntil: "commit" });
+    await below.waitFor({ timeout: 30_000 });
     await remembered("true");
+    assert.equal(await block.count(), 0, "the numbers are here, and wait for the next page");
     await page.reload({ waitUntil: "commit" });
     await block.first().waitFor({ timeout: 30_000 });
-    await tabs.waitFor({ timeout: 30_000 });
-    const held = await tabs.boundingBox();
-    assert.ok(held!.y > place!.y + 100, "the next one has its place");
+    counted = false;
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
     await remembered("false");
-    assert.deepEqual(await tabs.boundingBox(), held, "a page without numbers keeps the place it opened with");
-    await page.reload();
-    await tabs.waitFor({ timeout: 30_000 });
+    assert.ok(await block.count(), "a page without numbers keeps the place it opened with");
+    await page.reload({ waitUntil: "commit" });
+    await below.waitFor({ timeout: 30_000 });
     assert.equal(await block.count(), 0, "and the page after it opens without");
   });
 }

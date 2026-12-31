@@ -41,7 +41,7 @@ const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLa
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinHeaderParts.tsx");
-const { useCoinFlow } = await import("./coin-flow.ts");
+const { useCoinFlow, useListedFlowPlace } = await import("./coin-flow.ts");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
@@ -104,7 +104,7 @@ test("a graduated coin keeps its page volume through stats frames without volume
     <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
   </LiveScreen></QueryProvider></AppRouterContext>));
   const volume = () => [...container.querySelectorAll("dt")].find((label) => label.textContent === "24h volume")?.parentElement?.textContent;
-  assert.equal(volume(), "24h volume$1K24h volume: $1K (priced subtotal)", "this sum leaves out trades without a price");
+  assert.equal(volume(), "24h volume$1K24h volume: $1K (trades with a price)", "this sum leaves out trades without a price");
   const checkpoint = fixture.venue.provenance.checkpoint! + 1;
   await act(async () => {
     for (const listener of listeners) {
@@ -115,7 +115,7 @@ test("a graduated coin keeps its page volume through stats frames without volume
   });
   // Holders rides the desktop header beside the cap.
   await waitFor(() => container.querySelector("[data-header-facts]")?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
-  assert.equal(volume(), "24h volume$1K24h volume: $1K (priced subtotal)", "this sum leaves out trades without a price");
+  assert.equal(volume(), "24h volume$1K24h volume: $1K (trades with a price)", "this sum leaves out trades without a price");
 });
 
 test("a launch nobody traded in a day shows no buys and sells from its own read, until a trade's message is newer", async (t) => {
@@ -163,9 +163,8 @@ test("a launch nobody traded in a day shows no buys and sells from its own read,
   await waitFor(() => /: 1 buys, \$12\.50, 0 sells, \$0, Net \+\$12\.50$/.test(spoken()), "the first trade's own message");
 });
 
-// Reviewed at b2ac397d2: a browser that only visited quiet launches never got the block.
-test("a launch's empty day keeps the block's place for the next page, and a page without an answer decides nothing", async (t) => {
-  const Flow = (known: Parameters<typeof useCoinFlow>[0]) => { useCoinFlow(known); return null; };
+test("a listed coin's first answer decides the block's place for the next page, and a page without one decides nothing", async (t) => {
+  const Flow = (known: Parameters<typeof useCoinFlow>[0]) => { useListedFlowPlace(useCoinFlow(known)); return null; };
   const visit = async (quiet: Parameters<typeof useCoinFlow>[0]["quiet"]) => {
     localStorage.removeItem("blast.coinFlow");
     const root = createRoot(document.createElement("div"));
@@ -660,7 +659,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
   assert.match(move("all"), /\+100(\.0+)?%/);
   await act(async () => {
     for (const listener of listeners) {
-      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204, price: "0.5",
+      listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: {}, holders: 1_204, price: "0.5", quote_usd: { price: "342", expo: -2, publish_time: 1, age_ms: 0 },
         windows: { "1h": { change_bps: "310" }, "6h": { change_bps: "-720" } },
         volume_24h: { usd: "42000", usd_complete: true },
       });
@@ -792,7 +791,7 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await act(async () => query.setState({ status: "error", error: new Error("Home is down"), errorUpdatedAt: Date.now() }));
   await waitFor(() => container.querySelector('[class*="priceChange"]') === null, "no move once Home fails and its open is too old", 5_000);
   await homeRead(quiet);
-  await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40 });
+  await frame(homeAt + 2, { change_24h_bps: "1250" }, { holders: 40, price: "0.5" });
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
   assert.match(text(), /Holders40/);
   assert.doesNotMatch(text(), /Only 1/);
@@ -862,12 +861,12 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   });
   await rate("2.002", (second - 1) * 1_000);
   await publish(Date.now(), homeAt + 13, "0.4995");
-  await waitFor(() => move() === "−0.10%", "the pool's move alone beside a rate from before the frame", 5_000);
-  await rate("2.002", (second + 1) * 1_000);
-  await waitFor(() => move() === "+0.10%", "the move in dollars once the rate is newer than the frame's", 5_000);
+  await waitFor(() => move() === "+0.10%", "the move of the price in dollars", 5_000);
   assert.equal(tile(), "1D+0.10%");
   // The day window opens at another minute than the market comparison and Home's day, and can have the other sign.
-  await frame(homeAt + 14, { change_24h_bps: "5000" }, { price: "0.4995", windows: { "24h": { change_bps: "-2500" } } });
+  const sui = { price: "2002", expo: -3, publish_time: second + 1, age_ms: 0 };
+  const dayWindow = (checkpoint: number, more: object = {}) => frame(checkpoint, { change_24h_bps: "5000" }, { price: "0.4995", quote_usd: sui, windows: { "24h": { change_bps: "-2500" } }, ...more });
+  await dayWindow(homeAt + 14);
   await waitFor(() => move() === "−25.00%", "the day window's own move", 5_000);
   const newerHome = () => act(async () => void client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, (page) => page && {
     ...page, as_of: { checkpoint: homeAt + 30, timestamp_ms: Date.now(), lag_ms: 0 }, coins: [{ ...page.coins[0]!, ...day, change_24h_bps: 5_000, live_inputs: undefined }],
@@ -876,6 +875,14 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
   await publish(Date.now(), homeAt + 14, "0.4995");
   assert.equal(move(), "−25.00%", "and a newer Home read does not turn it over");
   assert.equal(tile(), "1D−25%");
+  // Reviewed at 51ab8b09c: the price on screen fell with SUI alone, and the move beside it stood still.
+  await rate("1.001", (second + 2) * 1_000);
+  await waitFor(() => move() === "−62.50%", "the move of the price in dollars", 5_000);
+  await rate("2.002", (second + 3) * 1_000);
+  // Reviewed at 51ab8b09c: past the header's two minutes the tile went back to the message, over Home's newer read.
+  await dayWindow(homeAt + 15, { timestamp_ms: Date.now() - 130_000 });
+  await waitFor(() => move() === "+50.00%", "Home's newer move once the window's is over", 5_000);
+  assert.equal(tile(), "1D—", "Home's is of less than a day here, and the older message's is no answer");
   // An unknown one is not filled in from the frame's market comparison: Home's own move stands.
   await frame(homeAt + 31, { change_24h_bps: "9000" }, { price: "0.4995", windows: { "24h": { change_bps: null } } });
   await waitFor(() => move() === "+50.00%", "Home's own move", 5_000);

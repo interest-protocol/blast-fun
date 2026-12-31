@@ -34,11 +34,34 @@ function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades
   </span>;
 }
 
+const PARTIAL = "Some trades have no price";
+
+/** The two sides as they are counted: by trades, or by wallets where an answer has the dollars and only those. */
+function sidesOf({ trades, dollars }: FlowReading) {
+  const byWallet = trades === null && Boolean(dollars);
+  return {
+    up: byWallet ? { label: "Buyers", count: dollars!.buyers } : { label: "Buys", count: trades && trades.buys },
+    down: byWallet ? { label: "Sellers", count: dollars!.sellers } : { label: "Sells", count: trades && trades.sells },
+  };
+}
+
+/** The same for a day known in dollars and wallets alone. */
+function walletNote(window: FlowWindow, { partial, asOf }: FlowReading, { net }: FlowDollars): readonly string[] {
+  return [
+    `Dollars bought and sold over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to, and the wallets on each side.`,
+    partial ? `${PARTIAL}, so their dollars are left out.` : "",
+    net?.text ?? "",
+  ].filter(Boolean);
+}
+
+const missingNote = (window: FlowWindow, asOf: string | undefined): readonly string[] =>
+  [`Blast has no count of the last ${WINDOW_WORDS[window]} right now, so buys and sells are not shown.${asOf ? ` It last counted at ${asOf}.` : ""}`];
+
 /** What the line counts and how the bar weighs it, in a sentence each. */
 function flowNote(window: FlowWindow, reading: FlowReading, tracked: boolean): readonly string[] {
   const { trades, dollars, unpriced, asOf } = reading;
   if (trades === undefined) return ["Reading buys and sells."];
-  if (!trades) return [`Blast has no count of the last ${WINDOW_WORDS[window]} right now, so buys and sells are not shown.${asOf ? ` It last counted at ${asOf}.` : ""}`];
+  if (!trades) return dollars ? walletNote(window, reading, dollars) : missingNote(window, asOf);
   const over = `Buys and sells over the ${WINDOW_WORDS[window]} up to ${asOf}, the time Blast counted to${tracked ? ", in the pools Blast tracks" : ""}.`;
   if (!trades.buys && !trades.sells) return [over, "There were none."];
   return [
@@ -77,10 +100,14 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 
 const spokenDollars = (text: string | null | undefined) => text === null ? "dollars not known" : text;
 
+const spokenWallets = ({ partial }: FlowReading, { buyers, sellers, boughtText, soldText, net }: FlowDollars) =>
+  [`${wallets(buyers ?? 0, "bought")} ${boughtText}`, `${wallets(sellers ?? 0, "sold")} ${soldText}`, net?.text, partial && "some trades have no price"].filter(Boolean).join(", ");
+
 /** The line as it is read out. */
 function spoken(window: FlowWindow, reading: FlowReading): string {
   const { trades, dollars } = reading;
   const time = reading.asOf && `as of ${reading.asOf}${dollars?.pricedIn ? `, in dollars ${counted(reading, dollars)}` : ""}`;
+  if (!trades && dollars) return `Last ${WINDOW_WORDS[window]}, ${time}: ${spokenWallets(reading, dollars)}`;
   if (!trades) return trades === undefined ? "Reading buys and sells" : `Buys and sells not known${time ? `, ${time}` : ""}`;
   const sides = [`${qty(trades.buys)} buys`, spokenDollars(dollars?.boughtText), `${qty(trades.sells)} sells`, spokenDollars(dollars?.soldText), dollars?.net ? dollars.net.text : buyShare(reading) !== null && "by trades"];
   return `Last ${WINDOW_WORDS[window]}${time ? `, ${time}` : ""}: ${sides.filter(Boolean).join(", ")}`;
@@ -98,7 +125,8 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const picked = model[chosen] ? chosen : windows.at(-1);
   const reading = picked && model[picked];
   if (!reading) return null;
-  const { trades, dollars } = reading;
+  const { dollars } = reading;
+  const { up, down } = sidesOf(reading);
   const time = counted(reading, dollars);
   const share = buyShare(reading);
   const note = flowNote(picked, reading, tracked);
@@ -108,12 +136,12 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
     </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>
-        <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
+        <Side label={up.label} side="up" trades={up.count} dollars={dollars?.boughtText} />
         <span className={styles.middle}>
           <span>{dollars?.net ? dollars.net.text : share !== null && "By trades"}</span>
-          <span>{windows.length > 1 && time}</span>
+          <span>{windows.length > 1 ? time : reading.partial && "Some unpriced"}</span>
         </span>
-        <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
+        <Side label={down.label} side="down" trades={down.count} dollars={dollars?.soldText} />
         <Bar share={share} />
       </KitPopoverTrigger>
       <KitPopoverNote side="bottom" label={note[0]!}>

@@ -1908,7 +1908,7 @@ button.headerChecks { cursor: pointer; }
   .headerPrice .quoteLabel[data-cap-label] .explained { z-index: 1; inset: 0 0 auto; block-size: 2.75rem; }
   .headerPrice .headerFacts dd:has(button) { overflow: visible; }
   .headerPrice .headerFacts dd :is(.holderShortcut, button) { position: relative; }
-  .headerPrice .headerFacts dd button::after { content: ""; position: absolute; inset: -1.25rem -.5rem -.25rem; inline-size: auto; block-size: auto; min-inline-size: 2.75rem; transform: none; }
+  .headerPrice .headerFacts dd button::after { content: ""; position: absolute; inset: -1rem -.5rem -.5rem; inline-size: auto; block-size: auto; min-inline-size: 2.75rem; transform: none; }
   .headerActions .coinActions { gap: 0; }
   .headerActions .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
   .headerActions [data-floating] { display: none; }
@@ -1957,7 +1957,7 @@ button.headerChecks { cursor: pointer; }
   .headerPrice .headerFacts dd :is(.holderShortcut, button) { block-size: 1rem; }
   /* 44px high: over its own label and down, so the first row stays out of the chips above it, and the second out of the first's figures. */
   .headerPrice .headerFacts dd button::after { inset: -1rem -.5rem -.75rem; }
-  .headerPrice .headerFacts > :is([data-market-fact="Liquidity"], [data-market-fact="Holders"], [data-market-fact="Supply"]) > dd button::after { inset-block: -1.25rem -.5rem; }
+  .headerPrice .headerFacts > :is([data-market-fact="Liquidity"], [data-market-fact="Holders"], [data-market-fact="Supply"]) > dd button::after { inset-block: -1.125rem -.625rem; }
   .headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) { flex-wrap: wrap; }
 }
 /* The narrowest phones: the ticker alone names the coin. */
@@ -1977,7 +1977,7 @@ button.headerChecks { cursor: pointer; }
     margin-inline-end: calc(-1 * var(--coin-chart-heading-inset, .5rem)); padding-inline-end: var(--coin-chart-heading-inset, .5rem);
     position: relative; /* Holds what is placed off screen for a screen reader, which would widen the page. */
     overflow: auto hidden; overscroll-behavior-inline: contain; scrollbar-width: none;
-    margin-block-end: -.25rem; padding-block-end: .25rem; /* The header's own last gap, where Holders still answers. */
+    margin-block-end: -.375rem; padding-block-end: .375rem; /* The header's own last gap and 2px of the chart, where Holders still answers. */
   }
   .page[data-coin-page] .headerPrice .quoteLead > :is(strong, .priceHold) { grid-area: 2 / 1; }
   .page[data-coin-page] .headerPrice .priceChange { grid-area: 2 / 2; }
@@ -1985,7 +1985,7 @@ button.headerChecks { cursor: pointer; }
   .page[data-coin-page] .headerPrice .capPrice > :is(strong, .priceHold) { grid-area: 2 / 3; }
   .headerPrice .headerFacts > [data-market-fact] > dt { grid-row: 1; }
   /* The swiping row ends where these do. */
-  .headerPrice .headerFacts > [data-market-fact] > dd button::after { inset-block: -1.25rem -.5rem; }
+  .headerPrice .headerFacts > [data-market-fact] > dd button::after { inset-block: -1.125rem -.625rem; }
   .headerPrice .headerFacts > [data-market-fact] > dd { grid-row: 2; }
   .headerPrice .headerFacts > [data-market-fact="24h volume"] > * { grid-column: 4; }
   .headerPrice .headerFacts > [data-market-fact="ATH"] > * { grid-column: 5; }
@@ -1996,18 +1996,17 @@ button.headerChecks { cursor: pointer; }
 }
 
 /* The moves and the two sides stand over the trade panel, and under the chart where that panel is a sheet. */
-/* Their place is there from the first paint, or not at all while the page is open: `useCoinFlow` decides it for the next coin page. */
-.flowSlot, .flowInline { display: none; }
-:global([data-coin-flow-place]) .flowInline { display: block; }
+/* Their place is there from the first paint, or not at all while the page is open: on a listed coin `useListedFlowPlace` decides it for the next one. */
+.flowSlot { display: none; }
 /* Padding, not a margin: the room the chart holds for its controls is a margin, and would swallow it until they land. */
 @media (max-width: 760px) { .flowInline { padding: .5rem var(--coin-chart-heading-inset, .5rem) 0; } }
 @media (min-width: 761px) { .flowInline { padding-block-start: .75rem; } }
 @media (width >= 80rem) {
-  :global([data-coin-flow-place]) .flowSlot { display: block; margin-block-end: calc(.75rem - var(--card-gap, 0px)); }
-  :global([data-coin-flow-place]) .layout:not([data-no-trade]) .flowInline { display: none; }
+  .flowSlot { display: block; margin-block-end: calc(.75rem - var(--card-gap, 0px)); }
+  .layout:not([data-no-trade]) .flowInline { display: none; }
 }
 /* A coin with no quote to count in has no block. */
-:global([data-coin-flow-place]) .flowSlot:empty { display: none; }
+.flowSlot:empty, :global([data-legacy-coin]:not([data-coin-flow-place] *)) :is(.flowSlot, .flowInline) { display: none; }
 
 .devHolding, .devHolding > div {
   display: flex;

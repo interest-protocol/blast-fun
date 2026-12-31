@@ -16,10 +16,13 @@ export type FlowDollars = Readonly<{
 export type FlowReading = Readonly<{
   /** The price's move, in basis points. Absent where the window stands alone, without its button. */
   move?: number | null;
+  /** Null beside `dollars` where only the wallets on each side are counted. */
   trades: Readonly<{ buys: number; sells: number }> | null | undefined;
   dollars?: FlowDollars | null;
   /** How many of the trades nobody priced: a side with one of them has no dollars. */
   unpriced?: number;
+  /** The dollars are of the trades that have a price, and others do not. */
+  partial?: boolean;
   /** When the server counted, "09:05", or "30 Dec" once that is not today. The figures always come with it, and it stays when they have outlived the window. */
   asOf?: string;
 }>;

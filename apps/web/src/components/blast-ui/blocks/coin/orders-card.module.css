@@ -84,6 +84,8 @@
 
 .empty { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 
+/* One column: the words stand on the line of the chart and of the table's words. */
+@media (760px < width <= 1024px) { .card, .quiet { padding-inline: 1rem; } }
 @media (max-width: 760px) {
   .quiet { margin-inline: var(--coin-chart-heading-inset, .5rem); padding-inline: 1rem; }
   .quiet .head { gap: .25rem; }

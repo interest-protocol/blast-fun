@@ -957,7 +957,7 @@ test("a graduated sale's move is the live message's day window, not the market r
   await waitFor(() => /\+3\.43% 24h/.test(moves()), "the market read's day before any message", 5_000);
   const frame = (checkpoint: number, change_bps: string | null) => act(async () => {
     for (const listener of listeners) listener.stats?.({ type: "coin_stats", coin: detail.presale.sale_token, pool_key: poolKey, checkpoint, timestamp_ms: Date.now(),
-      cursor: `${checkpoint}:0:0:0`, provenance: {}, price: "0.0004127", market: { change_24h_bps: "5000" }, windows: { "24h": { change_bps } } });
+      cursor: `${checkpoint}:0:0:0`, provenance: {}, price: "0.0004127", quote_usd: { price: "1", expo: 0, publish_time: 1, age_ms: 0 }, market: { change_24h_bps: "5000" }, windows: { "24h": { change_bps } } });
   });
   await frame(21, "-2500");
   await waitFor(() => /−25\.00% 24h/.test(moves()), "the day window's own move", 5_000);

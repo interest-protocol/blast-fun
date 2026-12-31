@@ -739,9 +739,14 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
   try {
     const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(differentTotals, false, false)))).window.document;
     const overview = doc.querySelector('[aria-label="Market overview"]')!;
-    assert.match(overview.textContent!, /24h volume\$1K24h volume: \$1K \(priced subtotal\)/);
+    assert.match(overview.textContent!, /24h volume\$1K24h volume: \$1K \(trades with a price\)/);
     const quiet = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "0", buys: 0, sells: 0, trades: 0 } } } } };
     assert.match(renderToStaticMarkup(withQueryClient(client, coinScreen(quiet, false, false))).replace(/<[^>]+>/g, ""), /24h volume\$0(?!.{0,40}subtotal)/, "a day without a trade is whole");
+    // Reviewed at 51ab8b09c: $0.42 was a dash, and $1.99 was $1.
+    for (const [volumeUsd, text] of [["0.42", "$0.42"], ["1.99", "$1.99"], ["0", "\u2014"]] as const) {
+      const small = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd } } } } };
+      assert.ok(renderToStaticMarkup(withQueryClient(client, coinScreen(small, false, false))).replace(/<[^>]+>/g, "").includes(`24h volume${text}`), volumeUsd);
+    }
     // The venue left the facts row with the board's five; a page with no chart still names it, in the
     // identity block that every lifecycle draws, so the trader is never shown a pool without its venue.
     assert.match(doc.body.textContent!, /Bluefin/);

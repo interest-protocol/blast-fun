@@ -14,14 +14,14 @@ import pending from "./CoinLoading.module.css";
 
 /**
  * Reserve the market and execution columns without a quote, account or action. `identity` and `price` are the header a
- * pressed row already knows; without them it holds their places. `chart` may draw the plot in the place it is given. `cover` is for drawing it over another page. `flow`: the coin has the block of buys and sells over the ticket.
+ * pressed row already knows; without them it holds their places. `chart` may draw the plot in the place it is given. `cover` is for drawing it over another page. `listed`: the coin is not a Blast launch, so its page has the block of buys and sells only where the last one did.
  */
-export function CoinLoading({ identity, price, chart, cover = false }: Readonly<{ identity?: ReactNode; price?: ReactNode; chart?: (waiting: ReactNode) => ReactNode; cover?: boolean }>) {
+export function CoinLoading({ identity, price, chart, cover = false, listed = false }: Readonly<{ listed?: boolean; identity?: ReactNode; price?: ReactNode; chart?: (waiting: ReactNode) => ReactNode; cover?: boolean }>) {
   const plot = <PlotSkeleton className={pending.chart} />;
   // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
   // jump sideways when the screen replaces this skeleton. Drawn over another page it leaves that page's columns alone.
   return (
-    <div className={styles.page} data-coin-page={cover ? "opening" : ""}>
+    <div className={styles.page} data-coin-page={cover ? "opening" : ""} data-legacy-coin={listed ? "" : undefined}>
       <SkeletonRegion label="Opening coin">
         <div className={styles.layout}>
           <div className={styles.market}>

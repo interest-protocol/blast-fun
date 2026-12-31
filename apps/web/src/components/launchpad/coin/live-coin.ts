@@ -88,6 +88,8 @@ export type LiveCoinStats = Readonly<{
   marketCapUsd: string | null;
   /** How far the curve has filled, in basis points; null once there is no curve. */
   progressBps: number | null;
+  /** The money buyers have paid into a filling curve, in dollars; null off a curve, or without its quote coin's rate. */
+  curveUsd: string | null;
   health: LiveHealth;
   /** The windows the app reads. The frame also carries 1m and 6h; nothing here asks for them yet. */
   windows: Readonly<{ "5m": LiveWindow; "1h": LiveWindow; "6h": LiveWindow; "24h": LiveWindow }>;
@@ -152,6 +154,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     fdvUsd: frame.market?.fdv_usd ?? null,
     marketCapUsd: frame.market?.market_cap_usd ?? null,
     progressBps: frame.progress_bps ?? null,
+    curveUsd: frame.lifecycle === "migrated" ? null : inUsd(frame.liquidity_quote),
     health: {
       top10Bps: health?.top10_bps ?? null,
       top25Bps: health?.top25_bps ?? null,
@@ -183,10 +186,10 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
-/** How far the quote coin moved since the frame's rate: 1 unless `now` was published later. */
-function quoteMove(then: QuoteRate | null, now: QuoteRate | null): number {
-  if (!then?.rate || !now?.rate || (now.rateAsOf ?? 0) <= (then.rateAsOf ?? Infinity)) return 1;
-  return Number(now.rate) / Number(then.rate);
+/** How far a price is from the frame's: null where that cannot be told. */
+function priceRatio(then: string | null | undefined, now: string | null | undefined): number | null {
+  if (then && then === now) return 1;
+  return Number(then) > 0 && now ? Number(now) / Number(then) : null;
 }
 
 /** Whether a price adds nothing to the frame's: none, an older one, or the same one read again. The same price can be a trade of its own, or only read again: candles name no trade. */
@@ -195,18 +198,21 @@ export function repeatsFrame(stats: LiveCoinStats, shown: ChartPriceUpdate | nul
 }
 
 /**
- * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. A trade can come up to a second
- * before the stats that count it: until then the move follows the price in dollars by the same open, with the quote coin's
- * own rate (`quote`) only where that was published after the frame's. Null once the stats are `forMs` old, since the open
- * has rolled on, or where they are of another pool than a newer price.
+ * The stream's move over a period (`changeBps`, of `stats`) for the pool's price `shown`. The page writes that price in
+ * dollars at its own rate (`quote`), so where either differs from the frame's the move is measured again from the same
+ * open: beside a price that fell with SUI alone, the frame's own could have the wrong sign. Without `quote` the page has
+ * no dollars, and the pool's price alone counts. Null once the stats are `forMs` old, since the open has rolled on, and
+ * where the two cannot be compared: another pool's price, or a frame without its own price or rate.
  */
 export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, quote: QuoteRate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
   if (!stats || changeBps == null) return null;
   const shownAsOf = shown?.provenance.timestampMs ?? 0;
   if (Math.max(now ?? 0, shownAsOf) - stats.asOfMs >= forMs) return null;
-  if (!shown || repeatsFrame(stats, shown)) return changeBps;
-  if (stats.price === null || shown.poolKey !== stats.poolKey || !(Number(stats.price) > 0)) return null;
-  return Math.round((10_000 + changeBps) * (Number(shown.price) / Number(stats.price)) * quoteMove(stats.quoteUsd, quote) - 10_000);
+  if (!shown) return changeBps;
+  if (shown.poolKey !== stats.poolKey) return null;
+  const price = priceRatio(stats.price, shown.price);
+  const rate = quote?.rate ? priceRatio(stats.quoteUsd?.rate, quote.rate) : 1;
+  return price === null || rate === null ? null : Math.round((10_000 + changeBps) * price * rate - 10_000);
 }
 
 export type LiveCoin = Readonly<{
