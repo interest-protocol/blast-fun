@@ -10,7 +10,7 @@ import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
   type TraderProfile, type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
 } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { pageReader, whenReaderChanges } from "#web/components/social/page-reader.ts";
+import { pageReader, readerAnswered, whenReaderChanges } from "#web/components/social/page-reader.ts";
 import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { batched } from "#web/lib/batched.ts";
@@ -67,16 +67,29 @@ const loadFaceInFours = batched(RECENT_TRADES_LIMIT, async (traders: readonly Tr
   return (trader) => oneAnswer(trader, answers);
 });
 
-export const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+async function readFaces(traders: readonly TraderProfileRequest[]) {
   if (refusesMany) return loadFaceInFours;
   try {
     const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
-    return (trader) => oneAnswer(trader, answers);
+    return (trader: TraderProfileRequest) => oneAnswer(trader, answers);
   } catch (error) {
     if (error instanceof TooManyTraders) return loadFaceInFours;
     throw error;
   }
-});
+}
+
+export const loadFace = batched(TRADER_PROFILES_LIMIT, readFaces);
+
+/** Trades under a name keep arriving on a busy coin, and what may stand beside each is this reader's own question. */
+const ASK_EVERY_MS = 15_000;
+let nextAskMs = 0;
+/** `loadFace` on a clock: the first ask goes at once, and those after it together, this long after the last read or once they fill one. */
+export const loadFaceOnClock = batched(TRADER_PROFILES_LIMIT, (traders: readonly TraderProfileRequest[]) => {
+  nextAskMs = Date.now() + ASK_EVERY_MS;
+  return readFaces(traders);
+}, () => nextAskMs - Date.now());
+/** For a test that asks twice. */
+export function askFacesAgain() { nextAskMs = 0; }
 
 /** After a failed read a moving chart must not send it again and again. */
 const FAILED_REST_MS = 60_000;
@@ -169,7 +182,7 @@ export function dropTakenBack(client: QueryClient, answers: TraderProfiles): voi
 
 /**
  * Who somebody is depends on who asks: people who blocked each other are nobody to each other. So once another reader
- * takes the page over, no name stands, and those on screen are asked for again.
+ * takes the page over, or the server refuses their session, no name stands, and those on screen are asked for again.
  */
 function forgetNames(client: QueryClient): void {
   const cache = client.getQueryCache();
@@ -266,6 +279,7 @@ export async function loadTradeDetails(traders: readonly TraderProfileRequest[],
   const positions = new Set(traders.flatMap(({ position }) => position ? [position] : []));
   let answer = await ask(traders);
   if (answer.httpStatus === 400 && positions.size) answer = await ask(traders.map(({ address, timestampMs }) => ({ address, timestampMs })));
+  if (answer.httpStatus === 401 || answer.status === "ok") readerAnswered(answer.status === "ok");
   if (answer.httpStatus === 400 && traders.length > RECENT_TRADES_LIMIT) throw new TooManyTraders("Trader profiles refused");
   if (answer.status !== "ok") throw new Error("Trader profiles unavailable");
   const { profiles, sellReturns } = answer.body;

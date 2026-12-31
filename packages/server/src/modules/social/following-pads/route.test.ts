@@ -68,7 +68,7 @@ test("whoever keeps their portfolio to themselves is in Following's trades with 
   const page = (shares: boolean) => world({ shares, answer: () => Response.json({ next_before: null, trades: [told] }) });
   assert.deepEqual(await (await page(true).get("trades")).json(), { next_before: null, trades: [told] });
   const kept = await (await page(false).get("trades")).json();
-  assert.deepEqual(kept, { next_before: null, trades: [{ ...plain, labels: [], action: null, sold_bps: null, held: null, gain_usd: null, realized_usd: null, history_known: null, later_field: null }] });
+  assert.deepEqual(kept, { next_before: null, trades: [{ ...plain, labels: [], action: null, sold_bps: null, held: null, gain_usd: null, realized_usd: null, history_known: null, later_field: null, withheld: true }] });
   assert.equal(padTradesPageSchema.safeParse(kept).success, true, "the page still reads it");
   assert.deepEqual(await (await page(false).get("mine")).json(), { next_before: null, trades: [told] }, "the viewer's own say everything");
   // A label says what they hold as well: who is asked for by one is only whoever shares that.
@@ -120,4 +120,11 @@ test("a wrong query never reaches blast-infra, and each failure has its own answ
   for (const [status, code] of [[400, "invalid_parameter"], [401, "service_unavailable"], [503, "service_unavailable"]] as const) {
     await assert.rejects(world({ answer: () => Response.json({}, { status }) }).get("holders"), failsWith(code));
   }
+});
+
+// Fails if a data service from before one of the filters breaks the list: the page asks wallet by wallet on `not_found`.
+test("a data service that doesn't know the request says there is no such list", async () => {
+  const refuses = (message: string) => () => Response.json({ error: { code: "invalid_parameter", message } }, { status: 400 });
+  await assert.rejects(world({ answer: refuses("invalid pad trades request") }).get("trades"), failsWith("not_found"));
+  await assert.rejects(world({ answer: refuses("before is not a cursor") }).get("trades"), failsWith("invalid_parameter"));
 });

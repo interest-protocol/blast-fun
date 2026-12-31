@@ -297,6 +297,46 @@ for (const [what, List] of [["holders", CoinHolders], ["traders", CoinTraders], 
   await waitFor(() => /nova/.test(text()), "the name to come back");
 });
 
+// Fails if a refresh of a list that was read far down reads all of it, or leaves the part on screen as it was.
+for (const [Table, key] of [[CoinHolders, "holders"], [CoinTraders, "traders"]] as const) test(`a refresh of a long list of ${key} reads the pages on screen, three at most`, async t => {
+  const PAGES = 5, SIZE = 6, seen = new Set<number>();
+  /** Every row that is watched, told together, as a browser does. */
+  const rowsSeen = new Set<Element>();
+  let tell = () => {};
+  t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {
+    constructor(report: IntersectionObserverCallback) {
+      super(report);
+      tell = () => report([...rowsSeen].map(target => ({ target, isIntersecting: seen.has(Number((target as HTMLElement).dataset.stat?.slice(2))) }) as IntersectionObserverEntry), this);
+    }
+    override observe(target: Element) { rowsSeen.add(target); }
+    override unobserve(target: Element) { rowsSeen.delete(target); }
+  });
+  const pageOf = (offset: number) => Array.from({ length: SIZE }, (_, i) => person(offset + i, { address: "0x" + String(offset + i).padStart(64, "0"), value_usd: String(1_000 + offset + i), rank: offset + i + 1, profit_usd: String(1_000 + offset + i) }));
+  const { client, asked, press, readAgain, rows } = await open(t, <Table coin={coin} />, url => {
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    return Response.json({ [key]: pageOf(offset), total: PAGES * SIZE, next_offset: offset + SIZE < PAGES * SIZE ? offset + SIZE : null });
+  });
+  for (let page = 1; page < PAGES; page++) {
+    if (rows().length < (page + 1) * SIZE) await press("Show more");
+    await waitFor(() => rows().length >= (page + 1) * SIZE, "another page");
+  }
+  const look = async (...offsets: number[]) => {
+    seen.clear();
+    for (const offset of offsets) seen.add(offset);
+    await act(async () => tell());
+    await act(async () => settleQueries(client));
+  };
+  const read = () => asked.splice(0).map(path => Number(new URLSearchParams(path.split("?")[1]).get("offset") ?? 0));
+  await look(2 * SIZE, 3 * SIZE);
+  read();
+  await readAgain(70_000);
+  assert.deepEqual(read(), [2 * SIZE, 3 * SIZE]);
+  assert.equal(rows().length, PAGES * SIZE, "the rest of the list stays");
+  await look(0, SIZE, 2 * SIZE, 3 * SIZE, 4 * SIZE);
+  await readAgain(0);
+  assert.deepEqual(read(), [0, SIZE, 4 * SIZE], "the oldest first");
+});
+
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.
 test("a coin launched elsewhere ranks its latest swaps by volume, and says how many", async t => {
   const swap = (n: number, trader: number, kind: string, usd: string | null) => ({ position: `${n}:1:0:0`, actor: wallet(trader), kind, volumeUsd: usd, amounts: { quote: "1", token: "1" } });

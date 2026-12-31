@@ -118,7 +118,8 @@ async function readOwn(asking: TradesRequest, own: readonly string[], query: Rea
     const answer = await callSocialApi({ getAccessToken, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), fetch: request },
       `${MY_PAD_TRADES_PATH.replace(":launch_id", launchId)}?${new URLSearchParams(query)}`, { method: "GET" }, padTradesPageSchema);
     if (answer.status === "ok") return [answer.body];
-    if (!noSuchList(answer)) throw new Error("Could not load");
+    // A 400 is a server that has the list and not every filter of it.
+    if (!noSuchList(answer) && answer.httpStatus !== 400) throw new Error("Could not load");
     ownRestsUntil = Date.now() + REST_MS;
   }
   return Promise.all(eachOf(own).map(source => readSource(asking, source, query)));

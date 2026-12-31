@@ -18,7 +18,7 @@ const READ_MS = 5_000, FAILED_MS = 15_000;
 type Held = TradePage & Readonly<{ head: string | null; reads: number; pages: number }>;
 
 /** Whether the newest trade the page knows is in the answer with all there is to say of it. An edge can hold the page from before it. */
-const settled = ({ rows }: TradePage, head: string | null) => head === null || rows.some(row => row.position === head && row.action !== null);
+const settled = ({ rows }: TradePage, head: string | null) => head === null || rows.some(row => row.position === head && (row.action !== null || row.withheld));
 
 /** Whether the server answers for the coin's trades. An older one is asked again after a while. */
 export function useKeepsTrades(launchId: string | null | undefined): boolean {

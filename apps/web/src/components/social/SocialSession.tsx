@@ -265,19 +265,26 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
   );
 }
 
+/** Which account reads. Every wallet session has the same identity, so only its account tells one from another. */
+function readerOf({ sessionIdentity, status, account }: ReturnType<typeof useSocialAccountRead>): string | null | undefined {
+  if (status === "signed_out") return null;
+  if (sessionIdentity !== "wallet") return sessionIdentity || undefined;
+  if (status === "loading") return undefined;
+  return account ? `wallet:${account.account_id}` : "wallet";
+}
+
+/** Tells the reads that go by who asks who that is, before any of the page's own begins. */
+function usePageReader(account: ReturnType<typeof useSocialAccountRead>, getAccessToken: () => Promise<string | null>) {
+  const client = useAppQueryClient(), identity = readerOf(account);
+  useLayoutEffect(() => setPageReader(client, identity, getAccessToken), [client, identity, getAccessToken]);
+  useLayoutEffect(() => () => setPageReader(client, null), [client]);
+}
+
 /**
  * Any live session, fresh or restored from local storage, keeps this browser
  * on strict pages from its next load. Privy's own state, not the active
  * account's: a live Privy session counts while the wallet account is chosen.
  */
-/** Tells the reads that go by who asks who that is, before any of the page's own begins. */
-function usePageReader({ sessionIdentity, status }: ReturnType<typeof useSocialAccountRead>, getAccessToken: () => Promise<string | null>) {
-  const client = useAppQueryClient();
-  const identity = sessionIdentity || (status === "signed_out" ? null : undefined);
-  useLayoutEffect(() => setPageReader(client, identity, getAccessToken), [client, identity, getAccessToken]);
-  useLayoutEffect(() => () => setPageReader(client, null), [client]);
-}
-
 function useMemberCookie(walletActive: boolean) {
   const rawPrivy = usePrivySession();
   const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || walletActive;

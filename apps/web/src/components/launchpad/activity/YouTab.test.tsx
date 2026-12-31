@@ -179,6 +179,27 @@ test("a wallet is read again when they trade, and else no more often than a name
   assert.equal(reads(), before + 1);
 });
 
+// Fails if a trade of theirs has a tab that nobody looks at read their whole history.
+test("a trade while the tab is hidden reads nothing: the return does", async t => {
+  t.after(installLiveSocket().restore);
+  const { tabMarketStream } = await import("../market-stream-hub.ts"), heard: { trade: (trade: object) => void }[] = [];
+  t.mock.method(tabMarketStream()!, "observe", (_coin: string, listener: { trade: (trade: object) => void }) => { heard.push(listener); return () => {}; });
+  const { asked, client } = await open(t, true);
+  const due: (() => unknown)[] = [], reads = () => asked.filter(path => path.endsWith("/trades")).length, before = reads();
+  t.mock.method(window, "setTimeout", (run: () => unknown) => due.push(run));
+  let hidden = true;
+  t.mock.getter(document, "hidden", () => hidden);
+  const theirs = async () => {
+    for (const listener of heard) listener.trade({ trade: { trader: me, timestampMs: 2_000 } });
+    await act(async () => { for (const run of due.splice(0)) void run(); await settleQueries(client); });
+  };
+  await theirs();
+  assert.equal(reads(), before);
+  hidden = false;
+  await theirs();
+  assert.ok(reads() > before, "a later one is read where somebody looks");
+});
+
 test("a failed page of trades waits for a press, and is the only one read again", async t => {
   let fails = true;
   const { page, client, asked } = await open(t, true, (path: string, params) => !path.endsWith("/trades") ? null
@@ -195,6 +216,32 @@ test("a failed page of trades waits for a press, and is the only one read again"
   await waitFor(() => page.querySelectorAll("ol li").length === 3, "the page that failed");
   assert.deepEqual(asked.filter(path => path.endsWith("/trades")).length, 1);
   assert.equal(page.querySelectorAll("ol li").length, 3);
+});
+
+// Fails if what the wallet held and made stands, at the page's new price even, long after the server last said so, or if older trades read since pass for that.
+test("what the viewer holds and made goes six minutes after the last answer, and their trades stay", async t => {
+  let down = false;
+  const { page, client, figure } = await open(t, true, (path: string, params) => params.has("before") ? { ...history, trades: [fill("0", "trade_buy", "1", "1.00")] }
+    : down && /\/wallets\//.test(path) ? Response.json({}, { status: 503 }) : path.endsWith("/trades") ? { ...history, next: "coin_1" } : null);
+  const shown = () => ["You hold", "Profit", "Bought", "Sold"].map(figure), start = Date.now(), before = shown();
+  assert.ok(before.every(text => /\$/.test(text!)));
+  down = true;
+  const readAgain = async (after: number) => {
+    t.mock.method(Date, "now", () => start + after);
+    await act(async () => { await client.refetchQueries({ queryKey: ["coin-wallet"] }); await settleQueries(client); });
+  };
+  await readAgain(300_000);
+  assert.deepEqual(shown(), before);
+  const more = [...page.querySelectorAll("button")].find(node => node.textContent === "Show more");
+  if (more) await act(async () => { more.click(); await settleQueries(client); });
+  await waitFor(() => page.querySelectorAll('section[aria-label="Your trades"] li').length === 3, "an older trade");
+  await readAgain(361_000);
+  await act(async () => publishMarket(coin, { poolKey: "p", cap: 9_000, quotePerToken: 9, quoteUsd: 1, quote: { coinType: "0x2::sui::SUI" } } as never));
+  await waitFor(() => shown().every(text => text === "—"), "the figures to go");
+  assert.equal(page.querySelectorAll('section[aria-label="Your trades"] li').length, 3);
+  down = false;
+  await readAgain(362_000);
+  await waitFor(() => /\$/.test(figure("Sold")!), "the figures to come back");
 });
 
 test("opened offline, it says so with a way to try again", async t => {

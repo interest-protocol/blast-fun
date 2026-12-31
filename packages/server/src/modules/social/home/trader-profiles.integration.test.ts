@@ -67,7 +67,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     }
 
     // Two people of whom one blocked the other are nobody to each other here, where names stand beside holdings and profit.
-    const maya5 = { address: activityWallets.public, timestampMs: now - 5 * 60_000 }, sale = { ...maya5, position: tradeId(23) };
+    const maya5 = { address: activityWallets.public, timestampMs: now - 5 * 60_000 };
     const as = async (name: string | null, traders = [maya5, after], authorization = name && fixture.bearer(name)) => {
       const answer = await fixture.routes().TRADER_PROFILES(new Request(activityOrigin + traderProfilesPath(traders), { headers: { "x-forwarded-for": "203.0.113.93", ...(authorization && { authorization }) } }), testClient("203.0.113.93"));
       assert.equal(answer.headers.get("cache-control"), "private, no-store");
@@ -77,7 +77,6 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     for (const [blocker, blocked] of [[4, 1], [1, 4]] as const) {
       await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [accountId(blocker), accountId(blocked)]);
       assert.deepEqual(await names("solo"), [null, "late"], `${blocker} blocked ${blocked}`);
-      assert.deepEqual((await as("solo", [sale])).body, { profiles: { [traderProfileKey(sale)]: null }, sellReturns: {} }, "nor beside a sale's return");
       assert.deepEqual(await names("late"), ["maya", "late"], "a block is between those two");
       assert.deepEqual(await names(null), ["maya", "late"], "and a visitor has none");
       assert.equal((await as("solo", [maya5], "Bearer gone")).status, 401, "a session that does not check out is not a visitor's");

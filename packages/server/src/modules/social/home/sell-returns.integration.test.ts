@@ -61,6 +61,13 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
     assert.deepEqual((await batch([{ ...first, timestampMs: now }, { ...second, address: activityWallets.anonymous }])).sellReturns, {});
     assert.deepEqual((await batch([first], false)).sellReturns, {});
     assert.deepEqual(await tape(first.position, false), { profile: null });
+    // Two people of whom one blocked the other: a sale answers as any unnamed wallet's.
+    const asSolo = async () => (await fixture.routes().TRADER_PROFILES(new Request(activityOrigin + traderProfilesPath([first]), { headers: { "x-forwarded-for": "203.0.113.94", authorization: fixture.bearer("solo") } }), testClient("203.0.113.94"))).json();
+    const seen = { profiles: { [traderProfileKey(first)]: profile }, sellReturns: { [first.position]: gain } };
+    assert.deepEqual(await asSolo(), seen);
+    await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [accountId(4), accountId(1)]);
+    assert.deepEqual(await asSolo(), { ...seen, profiles: { [traderProfileKey(first)]: null } });
+    await admin.query("DELETE FROM social_account_blocks");
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(1)]);
     assert.deepEqual(await tape(first.position), { profile: traded });
     assert.deepEqual((await batch([first])).sellReturns, {});

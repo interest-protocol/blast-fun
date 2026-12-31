@@ -23,16 +23,17 @@ function namedTrades(page: unknown, wallets: FollowedWallets): unknown {
   const { trades, ...rest } = tradesPageSchema.parse(page);
   return { ...rest, trades: trades.flatMap((trade) => {
     const wallet = trade.trader === null ? undefined : wallets.get(trade.trader);
-    return !wallet || trade.timestamp_ms < wallet.fromMs ? [] : [wallet.shares ? trade : plainPadTrade(trade)];
+    return !wallet || trade.timestamp_ms < wallet.fromMs ? [] : [wallet.shares ? trade : { ...plainPadTrade(trade), withheld: true }];
   }) };
 }
 
-const noRouteSchema = z.object({ error: z.object({ message: z.literal("no such route") }) });
+/** What blast-infra says of a list or a request that this version of it doesn't have. */
+const unknownThereSchema = z.object({ error: z.object({ message: z.enum(["no such route", "invalid pad trades request"]) }) });
 
-/** blast-infra answers `not_found` for a coin it doesn't know and for a list it doesn't have yet. Its message tells which (`no_route`). */
-function lacksRoute(text: string): boolean {
+/** blast-infra answers `not_found` for a coin it doesn't know and for a list it doesn't have yet, and a 400 for a filter it doesn't know. Its message tells which. */
+function lacksList(text: string): boolean {
   try {
-    return noRouteSchema.safeParse(JSON.parse(text)).success;
+    return unknownThereSchema.safeParse(JSON.parse(text)).success;
   } catch {
     return false;
   }
@@ -56,8 +57,10 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
       method: "POST", cache: "no-store", headers: { accept: "application/json", "content-type": "application/json" }, body, signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const text = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
-    if (response.status === 404) throw new SocialRouteError(text !== null && lacksRoute(text) ? "not_found" : "coin_not_found");
-    if (response.status === 400) throw new SocialRouteError("invalid_parameter");
+    if (response.status === 404 || response.status === 400) {
+      if (text !== null && lacksList(text)) throw new SocialRouteError("not_found");
+      throw new SocialRouteError(response.status === 404 ? "coin_not_found" : "invalid_parameter");
+    }
     if (response.status !== 200 || text === null) throw new Error(`The coin's list answered ${response.status}.`);
     return pageSchema.parse(JSON.parse(text));
   }

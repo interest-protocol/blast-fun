@@ -7,24 +7,40 @@ import type { AccessTokenSource } from "./social-fetch.ts";
  */
 let source: AccessTokenSource | undefined, known = Promise.resolve(), settle: (() => void) | undefined;
 const onChange = new Set<(client: QueryClient) => void>();
-let last: string | null | undefined;
+let last: string | null | undefined, page: QueryClient | undefined, refused = false;
 
-/** `identity`: null is a visitor, undefined is not known yet, and then what depends on it waits. */
+/**
+ * `identity`: one account's own, null for a visitor. Undefined is not known: what the last reader was told goes at once,
+ * and what depends on who it is waits.
+ */
 export function setPageReader(client: QueryClient, identity: string | null | undefined, getAccessToken?: AccessTokenSource): void {
   source = getAccessToken;
+  page = client;
   if (identity === undefined) {
     if (!settle) known = new Promise(resolve => { settle = resolve; });
-    return;
+  } else {
+    settle?.();
+    settle = undefined;
   }
-  settle?.();
-  settle = undefined;
   const changed = last !== undefined && last !== identity;
   last = identity;
-  if (changed) for (const tell of onChange) tell(client);
+  if (!changed) return;
+  refused = false;
+  for (const tell of onChange) tell(client);
 }
 
-/** Runs `forget` when another reader, or nobody, takes this one's place. */
-export const whenReaderChanges = (forget: (client: QueryClient) => void) => { onChange.add(forget); };
+/** Whether the server took the reader's session with its last answer. One that it refuses ends what that reader was told, once: a read that merely fails does not. */
+export function readerAnswered(taken: boolean): void {
+  const ended = !taken && !refused;
+  refused = !taken;
+  if (ended && page) for (const tell of onChange) tell(page);
+}
+
+/** Runs `forget` when another reader, or nobody, takes this one's place, or their session is refused. Returns how to stop. */
+export function whenReaderChanges(forget: (client: QueryClient) => void): () => void {
+  onChange.add(forget);
+  return () => { onChange.delete(forget); };
+}
 
 /** The reader's own token source, once it is known who they are. Ends with `signal`. */
 export async function pageReader(signal: AbortSignal): Promise<AccessTokenSource> {

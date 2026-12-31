@@ -13,6 +13,9 @@ const { act, useContext, useEffect, useState } = await import("react");
 const { InspectWallet } = await import("#web/components/blast-ui/blocks/coin/inspect-wallet.ts");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("./TradeInspection.tsx");
+const { useStillTheirs } = await import("./trader-names.ts");
+const { useAppQueryClient } = await import("#web/lib/query/provider.tsx");
+const { askFacesAgain, traderQueryKey } = await import("./trader-profiles.ts");
 const { TradeFilters } = await import("./TradeFilters.tsx");
 const { TraderBody, TraderName } = await import("./TraderPanel.tsx");
 const { FoundTrades, useSearchesTrades } = await import("./FoundTrades.tsx");
@@ -82,6 +85,7 @@ async function open(t: TestContext, node: React.ReactNode, state: Partial<typeof
   Object.assign(server, { since: 2_000, shares: true, down: false, offline: false, name: "nova", portfolio: true, mute: false, wait: null }, state);
   trades.splice(0, Infinity, 3_000, 1_000);
   askTradesAgain();
+  askFacesAgain();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (server.offline) throw new TypeError("Failed to fetch");
     const url = new URL(String(input), "https://blast.test");
@@ -326,6 +330,27 @@ test("no name or figure under it outlives the reader it was told to", async t =>
   await waitFor(() => !/nova/.test(text()) && /0x2222/.test(text()), "the address");
 });
 
+// Fails if a session that the server refuses, or a reader nobody knows yet, leaves the names of the last one for the six minutes of a read that merely fails.
+for (const how of ["refused", "not known"] as const) test(`names and figures go at once when who reads is ${how}`, async t => {
+  allInView(t);
+  const { client, text } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { since: 0 });
+  await act(async () => setPageReader(client, "did:privy:one", async () => "one"));
+  t.after(() => setPageReader(client, null));
+  await waitFor(() => /nova.*\$120.*Profit .*\$80/.test(text()), "who it is, and what they hold");
+  const answers = globalThis.fetch;
+  let asks = 0;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (new URL(String(input), "https://blast.test").pathname !== TRADER_PROFILES_PATH) return answers(input);
+    asks++;
+    return Response.json({ error: { code: how === "refused" ? "unauthorized" : "service_unavailable", message: "" } }, { status: how === "refused" ? 401 : 503 });
+  });
+  if (how === "refused") await again(client, names);
+  else await act(async () => setPageReader(client, undefined));
+  await waitFor(() => !/nova|\$120|\$80/.test(text()), "the name and the figures to go");
+  if (how === "refused") await act(async () => settleQueries(client));
+  assert.ok(how === "refused" ? asks < 12 : asks === 0, `a refusal clears once, and nobody is asked for an unknown reader: ${asks} asks`);
+});
+
 // Fails if a name stands, or figures under it, once nobody could confirm it for six minutes.
 test("an opened trader's name and figures go once the name could not be confirmed for six minutes", async t => {
   const { client, text } = await open(t, <><TraderName trader={{ address: wallet, name: "nova" }} /><TraderBody trader={{ address: wallet, name: "nova" }} /></>, { since: 0 });
@@ -412,4 +437,55 @@ for (const [name, since, count, says, typed = name] of [["nova", 2_000, 1, "leav
   await waitFor(() => count ? rows() === count : /Nobody named/.test(page.textContent!), "their trades");
   await act(async () => settleQueries(client));
   assert.equal(rows(), count);
+});
+
+/** The newest trades of a busy coin, each under a name. */
+function Named({ count }: Readonly<{ count: number }>) {
+  return Array.from({ length: count }, (_, i) => <p key={i}><OneNamed timestampMs={3_000 + i} /></p>);
+}
+function OneNamed({ timestampMs }: Readonly<{ timestampMs: number }>) {
+  // Its own answer, which a shared cache keeps, came just now.
+  const client = useAppQueryClient(), trader = { address: busy, timestampMs };
+  if (!client.getQueryData(traderQueryKey(trader))) client.setQueryData(traderQueryKey(trader), { [`${busy}:${timestampMs}`]: NOVA });
+  const who = useStillTheirs({ wallet: busy, timestampMs }, NOVA);
+  return who === undefined ? "not known" : `${who?.callsign} ${who?.sharesPortfolio}`;
+}
+const busy = "0x" + "b".repeat(64);
+const NOVA = { callsign: "nova", avatarUrl: null };
+
+// Fails if each named trade that arrives costs a read of this reader's own.
+test("named trades that keep arriving are asked about together, and keep the name meanwhile", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const reads: number[] = [];
+  let show: (count: number) => void = () => {};
+  function Arriving() {
+    const [count, setCount] = useState(1);
+    useEffect(() => { show = setCount; }, []);
+    return <Named count={count} />;
+  }
+  askFacesAgain();
+  t.after(askFacesAgain);
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const asked = JSON.parse(new URL(String(input), "https://blast.test").searchParams.get("traders")!) as { address: string; timestampMs: number }[];
+    // An ask of an earlier test may still be on its way.
+    const own = asked.filter(({ address }) => address === busy);
+    if (own.length) reads.push(own.length);
+    return Response.json(Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, { ...NOVA, sharesPortfolio: true }])));
+  });
+  const page = dom.document.createElement("div"), client = createTestQueryClient(), root = createRoot(page);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const pass = (ms: number) => act(async () => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise(setImmediate); });
+  await act(async () => root.render(withQueryClient(client, <Arriving />)));
+  await pass(1);
+  assert.deepEqual(reads, [1], "the first is asked at once");
+  for (let count = 2; count <= 10; count++) {
+    await act(async () => show(count));
+    await pass(1_000);
+  }
+  assert.deepEqual(reads, [1]);
+  assert.equal(page.textContent, "nova true" + "nova undefined".repeat(9), "the name stands, without what may stand beside it");
+  await pass(15_000);
+  assert.deepEqual(reads, [1, 9]);
+  await pass(1);
+  assert.match(page.textContent!, /^(nova true){10}$/);
 });

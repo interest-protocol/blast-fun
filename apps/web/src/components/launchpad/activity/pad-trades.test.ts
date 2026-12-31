@@ -71,20 +71,25 @@ test("the viewer's own trades come in one answer, and wallet by wallet from a se
   assert.deepEqual(mine.sources, [{ own: [nova, mika] }]);
   assert.deepEqual(search({ cohort: "mine" }, 1, { mine: [nova], linked: false, found: [] }).sources, [{ trader: nova }], "a wallet the account hasn't linked is not in its list");
   assert.deepEqual(search({ cohort: "mine" }, 1, { mine: [], linked: true, found: [] }).sources, [], "no wallets read yet is not everybody's trades");
-  let live = false, down = false;
+  let live = false, down = false, refusal = Response.json({ error: { code: "private_gateway_forbidden", message: "" } }, { status: 403 });
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string) => {
     const { pathname, searchParams } = new URL(url, "https://blast.test");
     const own = pathname === MY_PAD_TRADES_PATH.replace(":launch_id", launchId), trader = searchParams.get("trader");
     asked.push(own ? "own" : trader === nova ? "nova" : "mika");
     if (own && down) return Response.json({ error: { code: "service_unavailable", message: "" } }, { status: 503 });
-    if (own && !live) return Response.json({ error: { code: "private_gateway_forbidden", message: "" } }, { status: 403 });
+    if (own && !live) return refusal.clone();
     return Response.json({ trades: own ? [trade(9), trade(8, mika)] : [trade(trader === nova ? 9 : 8, trader!)], next_before: null });
   });
   const read = async () => (await readTradePage({ ...request, getAccessToken: async () => "token" }, mine, null, 5)).rows.map(one => one.timestamp_ms);
   assert.deepEqual(await read(), [9, 8]);
   assert.deepEqual(await read(), [9, 8]);
   assert.deepEqual(asked.splice(0), ["own", "nova", "mika", "nova", "mika"]);
+  // An API from between the two has the list and refuses one of its filters.
+  askTradesAgain();
+  refusal = Response.json({ error: { code: "invalid_parameter", message: "" } }, { status: 400 });
+  assert.deepEqual(await read(), [9, 8]);
+  assert.deepEqual(asked.splice(0), ["own", "nova", "mika"]);
   live = true;
   askTradesAgain();
   assert.deepEqual(await read(), [9, 8]);
