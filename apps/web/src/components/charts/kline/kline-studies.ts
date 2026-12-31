@@ -4,7 +4,7 @@ import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "k
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { connects } from "./candle-bars.ts";
-import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE, priceParts } from "./kline-model.ts";
+import { capText, graduationLabelX, momentLabelX, floorBarHeight, FLOOR_VOLUME_SHARE, priceParts } from "./kline-model.ts";
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
@@ -213,7 +213,7 @@ export function registerStudies() {
       const x = coordinates[0]?.x;
       if (x === undefined || x < 0 || x > bounding.width) return [];
       const styles = chart.getStyles();
-      const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
+      const at = (name === BLAST_MOMENT ? momentLabelX : graduationLabelX)(x, bounding.width, xAxis?.getTicks() ?? []);
       if (at === null) return [];
       return [{ type: "text", attrs: { x: at, y: 4, text: typeof overlay.extendData === "string" ? overlay.extendData : "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 0 }, ignoreEvent: true }];
     },
