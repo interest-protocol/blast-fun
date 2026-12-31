@@ -4,13 +4,15 @@ import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { defaultMarketDataDependencies } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { createLeasedJob } from "@blast/server/lib/leased-job.ts";
-import { readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
+import { readCirculatingNow, readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { readListedCoinMarkets, type ListedCoinMarket } from "../coin-theses/coins.ts";
 import { socialFeedDatabase } from "../feed/runtime.ts";
+import { optionalSource } from "../optional-source.ts";
 import { sharedSocialRouteKit } from "../route-kit/shared-runtime.ts";
 import { createPriceAlertRoutes } from "./route.ts";
-import { readWaitingAlerts, readWaitingCoins, saveChecks } from "./store.ts";
+import { readOldestSince, readWaitingAlerts, readWaitingCoins, saveChecks } from "./store.ts";
+import { readSupplyNow } from "./supply.ts";
 import { createPriceAlertWatch, PRICE_ALERT_TICK_MS } from "./watch.ts";
 
 const COIN_SHARED_MS = 10_000;
@@ -32,11 +34,15 @@ async function coinsOf(coinTypes: readonly string[]): Promise<ReadonlyMap<string
   return coins;
 }
 
+/** The atoms of a coin in circulation now, from no earlier answer. Null when that cannot be told. */
+const circulatingNow = ({ card, launched }: ListedCoinMarket) => optionalSource("price_alert_supply",
+  () => (launched ? readSupplyNow(socialFeedDatabase(), card.coin_type) : readCirculatingNow(card.coin_type)), null);
+
 const database = () => autocommitReader(primaryPool(), "social", { label: "social.price_alerts" });
 
 export function priceAlertRoutes(): ReturnType<typeof createPriceAlertRoutes> {
   return processSingleton("social.price-alert-routes", () => createPriceAlertRoutes({
-    kit: sharedSocialRouteKit(), database, coinsOf,
+    kit: sharedSocialRouteKit(), database, coinsOf, circulatingNow,
   }));
 }
 
@@ -49,12 +55,13 @@ export function createPriceAlertJob({ redis, namespace, visible, coinsAtOnce }: 
 }>) {
   const watch = createPriceAlertWatch({
     waitingCoins: () => readWaitingCoins(database()),
-    waitingAlerts: (coinType) => readWaitingAlerts(database(), coinType),
+    waitingAlerts: (coinType, after, limit) => readWaitingAlerts(database(), coinType, after, limit),
+    oldestSince: (coinType, sinceMs) => readOldestSince(database(), coinType, sinceMs),
     coinOf: readCoin,
     replica: socialFeedDatabase,
     market: defaultMarketDataDependencies,
     save: (checks) => withTransaction(primaryPool(), (transaction) => saveChecks(transaction.forModule("social"), checks), { label: "social.price_alert_check" }),
-    coinsAtOnce,
+    limits: { coinsAtOnce },
   });
   return createLeasedJob({ redis, lease: `${namespace}:price-alerts:lease`, leaseMs: 6 * PRICE_ALERT_TICK_MS, visible, run: watch.tick, settled: watch.settled });
 }

@@ -15,8 +15,12 @@ import { socialCoinTypeSchema, socialCountSchema, socialRequestIdSchema } from "
  * page draws the line at `level / coin_count`, which on a market cap scale is that price times the coins the chart uses. While
  * nothing was burned or unlocked, that is `level` itself.
  *
+ * `price_quote` counts in the coin that this coin trades in, which `coin.quote_symbol` names: SUI for most, USDC for some. A
+ * price in USDC is not a price in dollars, and a page must name the coin.
+ *
  * Coins of a finished sale take only `price_quote` for now, because their trades do not say their exact dollar rate: the other
- * units answer `price_alert_no_dollars`. A market cap answers `price_alert_no_supply` while the coins in circulation are unknown.
+ * units answer `price_alert_no_dollars`. For a market cap the coins in circulation are read anew when it is set. It answers
+ * `price_alert_no_supply` when they cannot be told as of the last half minute.
  *
  * The API reads the trades of a coin with a waiting alert within seconds of them, whether Blast is open or not. A single
  * trade that touched the level counts, and one from while Blast was closed is in the list on the next visit. A page reads
@@ -37,7 +41,7 @@ export const PRICE_ALERT_LIMIT = 50;
 export const PRICE_ALERT_REACHED_DAYS = 30;
 export const PRICE_ALERT_REACHED_MAX = 50;
 
-/** What the chart's scale shows: the market cap or one coin's price in dollars, or one coin's price in the coin it trades in. */
+/** What the chart's scale shows: the market cap or one coin's price in dollars, or one coin's price in the coin it trades in (`coin.quote_symbol`). */
 export const priceAlertUnitSchema = z.enum(["market_cap_usd", "price_usd", "price_quote"]);
 export type PriceAlertUnit = z.infer<typeof priceAlertUnitSchema>;
 
@@ -63,6 +67,9 @@ export const priceAlertSchema = z.object({
     symbol: z.string(),
     name: z.string(),
     icon_url: z.string().nullable(),
+    /** The coin it trades in, which a `price_quote` level counts in. Null while its market is not known. */
+    quote_type: socialCoinTypeSchema.nullable(),
+    quote_symbol: z.string().nullable(),
   }),
   unit: priceAlertUnitSchema,
   direction: priceAlertDirectionSchema,
@@ -73,6 +80,11 @@ export const priceAlertSchema = z.object({
   armed_ms: socialCountSchema,
   /** The time of the first trade that reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
+  /**
+   * Some trades since it was set were archived before Blast read them. It goes on without them, so it may have been reached
+   * earlier than `reached_ms` says, or while it still waits. Setting it to another level starts it anew.
+   */
+  trades_lost: z.boolean(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
   seen: z.boolean(),
 });

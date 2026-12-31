@@ -16,16 +16,16 @@ export type ThesisCoin = ThesisCard["coin"];
 type ThesisCoinRow = Readonly<{
   coin_type: string; presale_id: string | null; symbol: string; name: string; icon_url: string | null; decimals: number;
   tracked_pool_only: boolean; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; total_supply: string | null; escrowed: string | null;
-  venue: string; pool_id: string | null; quote_type: string; quote_decimals: number;
+  venue: string; pool_id: string | null; quote_type: string; quote_symbol: string; quote_decimals: number;
 }>;
 
 /** A listed coin as a card shows it, and what its candles need: whether Blast launched it, the pool it trades in, its quote and the coins in circulation. */
-export type ListedCoinMarket = Readonly<{ card: ThesisCoin; launched: boolean; circulating: string | null; venue: string; poolId: string | null; quote: Readonly<{ coinType: string; decimals: number }> }>;
+export type ListedCoinMarket = Readonly<{ card: ThesisCoin; launched: boolean; circulating: string | null; venue: string; poolId: string | null; quote: Readonly<{ coinType: string; symbol: string; decimals: number }> }>;
 
 /** $1 coin types: the ones with a market (`readListedCoinRow`'s rule), with what a card shows of each. */
 export const thesisCoinsSql = fromCatalog(() => throughViews(`SELECT c.sale_token AS coin_type, c.presale_id, c.sale_symbol AS symbol, c.sale_name AS name,
     c.sale_icon_url AS icon_url, c.sale_decimals::int AS decimals, c.tracked_pool_only,
-    c.venue, c.pool_id, c.quote_type, c.quote_decimals::int AS quote_decimals,
+    c.venue, c.pool_id, c.quote_type, c.quote_symbol, c.quote_decimals::int AS quote_decimals,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     cs.supply::text AS supply, ps.total_supply::text AS total_supply, escrow.escrowed
   FROM ${homeExactCoinSources()} c
@@ -72,6 +72,6 @@ export async function readListedCoinMarkets(
       price_usd: price,
       market_cap_usd: fdvOf(price, supply, row.decimals),
     };
-    return [row.coin_type, { card, launched: row.presale_id === null && !row.tracked_pool_only, circulating: supply, venue: row.venue, poolId: row.pool_id, quote: { coinType: row.quote_type, decimals: row.quote_decimals } }];
+    return [row.coin_type, { card, launched: row.presale_id === null && !row.tracked_pool_only, circulating: supply, venue: row.venue, poolId: row.pool_id, quote: { coinType: row.quote_type, symbol: row.quote_symbol, decimals: row.quote_decimals } }];
   }));
 }

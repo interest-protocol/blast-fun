@@ -315,6 +315,15 @@ export async function readTrackedPoolMarket(coinType?: string): Promise<TrackedP
   return (await readPoolMarket()).tracked ?? {};
 }
 
+/** The atoms of a tracked pool's coin in circulation as Sui says now, never a kept answer. Null when it does not say. */
+export async function readCirculatingNow(coinType: string): Promise<string | null> {
+  const coin = [...marketPools(), exactPool()].find((pool) => pool?.coinType === coinType);
+  if (!coin) return null;
+  const signal = AbortSignal.timeout(2_000);
+  const [info, burned] = await Promise.all([readCoinInfo(coin, signal), readBurnBalance(coin, signal)]);
+  return legacyCirculatingSupply(info?.supply, burned)?.toString() ?? null;
+}
+
 /** Mysten's public mainnet GraphQL keeps every transaction; a full node prunes old publishes. */
 const ARCHIVE_GRAPHQL_URL = "https://graphql.mainnet.sui.io/graphql";
 const PUBLISH_READ_TIMEOUT_MS = 2_500;
