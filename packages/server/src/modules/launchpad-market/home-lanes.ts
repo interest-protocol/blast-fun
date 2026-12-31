@@ -7,8 +7,9 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, appHomeNewRows, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
-  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
-  type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
+  homeLaneLaunchOf, homeLanesSnapshotKey, homeLaneNeedsWhole, homeLaneReadOf, homeLanesSnapshotSchema, homeLaneStatOf,
+  homeLaneStreamUnder, lastTrade, mergeHomeLaneStream, shownHomeLaneStat,
+  type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLaneRead, type HomeLanesSnapshot, type HomeLaneStat, type HomeLaneStream,
 } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -118,6 +119,8 @@ export class HomeLaneFeed {
 type Send = (bytes: Uint8Array) => void;
 type Lane = {
   coins: Map<number, HomeLaneCoin>;
+  /** What each coin's shown numbers are made of: the API's last read and what the stream has said since. */
+  sources: Map<number, Readonly<{ read: HomeLaneRead; stream?: HomeLaneStream }>>;
   /** Coin key (normalized type) to id. */
   ids: Map<string, number>;
   next: number;
@@ -168,27 +171,11 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, compare: typeof
 /** A presale past its end and short of its target leaves with the next read, so it holds no seat, and does not stand first in New, until then. */
 const holdsSeat = (sale: HomeLaneCoin["r"], nowMs: number) => sale !== undefined && (sale[4] > nowMs || BigInt(sale[0]) >= BigInt(sale[1]));
 
-/**
- * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
- * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
- * numbers win, under the stream's checkpoint so a tab's merge still takes them. The read names
- * only the daily move. A read with no price time (`t` is its clock) never wins.
- */
-function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
-  if (current.k === 0) return read;
-  if (read.t !== clockMs && read.t > current.t) {
-    const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
-    for (const window of HOME_WINDOWS) {
-      const volume = read.w[window]?.[0];
-      if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
-    }
-    // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
-    // Replace both together, even if this read had no new volume for the day.
-    const day = w["24h"];
-    if (day && read.c !== null) w["24h"] = [day[0], read.c];
-    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
-  }
-  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
+/** The next read of a coin. One without a price's time, or with an earlier one, never takes a streamed coin back. */
+function newerRead(held: HomeLaneRead | undefined, stat: HomeLaneStat, clockMs: number, streamed: boolean): HomeLaneRead {
+  const next = homeLaneReadOf(stat, clockMs);
+  const pricedAt = (read: HomeLaneRead) => (read.priced ? read.stat.t : -1);
+  return streamed && held && pricedAt(held) > pricedAt(next) ? held : next;
 }
 
 /**
@@ -216,7 +203,7 @@ export class HomeLanes {
     this.#onPools = onPools;
     this.#flushMs = flushMs;
     const lane = (): Lane => ({
-      coins: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
+      coins: new Map(), sources: new Map(), ids: new Map(), next: 0, indexed: NO_ORDER, order: NO_ORDER, seq: 0, loaded: false, whole: false,
       added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Set(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
@@ -290,14 +277,14 @@ export class HomeLanes {
     const parsed = coinStatsFrameSchema.safeParse(frame);
     if (!parsed.success) return;
     this.#countDropped(frame, parsed.data);
-    const stat = homeLaneStatOf(parsed.data);
     const key = keyOf(parsed.data.coin);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      this.#setStat(lane, coin, mergeHomeLaneStat(coin.s, stat));
+      const { read, stream } = lane.sources.get(coin.i)!;
+      this.#streamed(lane, coin, read, mergeHomeLaneStream(stream, homeLaneStatOf(parsed.data, stream), read));
     }
   }
 
@@ -323,8 +310,12 @@ export class HomeLanes {
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       for (const coin of lane.coins.values()) {
+        if (coin.pool !== pool || checkpoint <= coin.s.k) continue;
         // A stat that names no stage starts from the read's curve stage.
-        if (coin.pool === pool && checkpoint > coin.s.k) this.#setStat(lane, coin, advanceHomeLaneStat({ ...coin.s, l: coin.s.l ?? coin.cl ?? null }, typeof stage === "string" ? stage : null, checkpoint, atMs));
+        const { read, stream } = lane.sources.get(coin.i)!;
+        const held = { ...stream ? homeLaneStreamUnder(stream, read) : { k: 0, t: 0, h: null, p: null, w: {} }, l: coin.s.l ?? coin.cl ?? null };
+        const next = advanceHomeLaneStat(held, typeof stage === "string" ? stage : null, checkpoint, atMs);
+        if (next !== held) this.#streamed(lane, coin, read, next);
       }
     }
   }
@@ -347,6 +338,7 @@ export class HomeLanes {
       lane.next++;
       lane.ids.set(key, coin.i);
       lane.coins.set(coin.i, coin);
+      lane.sources.set(coin.i, { read: { stat: coin.s, priced: false } });
       lane.launched.set(coin.i, row.createdAtMs);
       lane.added.add(coin.i);
       this.#bornAt(lane, row.createdAtMs, key);
@@ -407,7 +399,7 @@ export class HomeLanes {
 
   #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
     if (lane.next + membership.coins.length > MAX_ID) {
-      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map() });
+      Object.assign(lane, { coins: new Map(), sources: new Map(), ids: new Map(), next: 0, launched: new Map() });
       lane.whole = true;
     }
     if (!lane.loaded) lane.whole = true;
@@ -438,9 +430,12 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, clockMs) : read.s };
+      const source = lane.sources.get(id);
+      const next = { ...source, read: newerRead(source?.read, read.s, clockMs, source?.stream !== undefined) };
+      lane.sources.set(id, next);
+      const coin: HomeLaneCoin = { ...read, i: id, s: { ...shownHomeLaneStat(next.read, next.stream), ...lastTrade(known?.s.a, read.s.a) } };
       if (!known || identity(known) !== identity(coin)) lane.added.add(id);
-      else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
+      else this.#mark(lane, id, known.s, coin.s);
       lane.coins.set(id, coin);
       lane.launched.delete(id);
       ids.set(key, id);
@@ -470,15 +465,23 @@ export class HomeLanes {
     return frames;
   }
 
-  #setStat(lane: Lane, coin: HomeLaneCoin, next: HomeLaneStat): void {
-    if (next === coin.s) return;
-    lane.coins.set(coin.i, { ...coin, s: next });
-    if (shown(next) !== shown(coin.s)) lane.changed.add(coin.i);
+  /** The coin after the stream said more of it. */
+  #streamed(lane: Lane, coin: HomeLaneCoin, read: HomeLaneRead, stream: HomeLaneStream): void {
+    lane.sources.set(coin.i, { read, stream });
+    const s = { ...shownHomeLaneStat(read, stream), ...lastTrade(coin.s.a, undefined) };
+    lane.coins.set(coin.i, { ...coin, s });
+    this.#mark(lane, coin.i, coin.s, s);
+  }
+
+  /** A changed coin goes out as its numbers, or whole where a tab would keep a figure that is unknown now. */
+  #mark(lane: Lane, id: number, before: HomeLaneStat, now: HomeLaneStat): void {
+    if (homeLaneNeedsWhole(before, now)) lane.added.add(id);
+    else if (shown(now) !== shown(before)) lane.changed.add(id);
   }
 
   /** New and Bonding move with the fills streamed since the last flush. */
   #rankChanges(): void {
-    for (const lane of [this.#lanes.new, this.#lanes.graduating]) if (lane.changed.size) this.#rank(lane);
+    for (const lane of [this.#lanes.new, this.#lanes.graduating]) if (lane.changed.size || lane.added.size) this.#rank(lane);
   }
 
   /** The lane's rows from the read's and the launches since: Graduated in the read's order, New (its open presales first) and Bonding by their newest fill. */
@@ -506,6 +509,7 @@ export class HomeLanes {
 
   #drop(lane: Lane, id: number): void {
     lane.coins.delete(id);
+    lane.sources.delete(id);
     lane.launched.delete(id);
     lane.added.delete(id);
     lane.changed.delete(id);

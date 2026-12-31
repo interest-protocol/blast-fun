@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
-import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
+import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, frameDayChange, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeColumnOf, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
@@ -192,7 +192,8 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     q: quoteOf(coin.quote.type, coin.quote.symbol, coin.quote.decimals), cl: curveStage(coin.curve?.lifecycle),
     s: {
       // Bounded like the stream's: a figure past the frame's limits is unknown, and never stops the other coins' lanes.
-      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
+      // The read's own clock says that the price has no time (`homeLaneReadOf`), so a price of that very moment is a millisecond older.
+      k: 0, t: coin.price_as_of_ms === clockMs ? clockMs - 1 : coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
       h: coin.holders, p: coin.progress_bps, w: { [window]: [usdOrNull(coin.volume_usd), null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
   };
@@ -260,16 +261,43 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
 const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage);
 const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
 
-/** A `coin_stats` frame as lane numbers. */
-export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
-  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
+/**
+ * What the stream has said of a coin. Undefined: it never named the figure, so the read's stands. Null: it called the
+ * figure unknown, and no older one may stand in for it.
+ */
+export type HomeLaneStream = Omit<HomeLaneStat, "m" | "c" | "w" | "a"> & Readonly<{
+  m?: HomeLaneStat["m"];
+  c?: HomeLaneStat["c"];
+  w: Readonly<Partial<Record<HomeWindow, readonly [volume: string | null | undefined, move: number | null | undefined]>>>;
+}>;
+
+/** A window's dollars, when they are its total: with an unpriced trade they are a part of it, and no trades is zero, though the frame's volume is null then too. */
+function windowVolume(flow: Readonly<{ trades?: number | null; unpriced?: number | null; volume_usd?: string | null }>): string | null | undefined {
+  if (flow.trades === 0) return "0";
+  if (flow.unpriced) return null;
+  return flow.volume_usd === undefined ? undefined : usdOrNull(flow.volume_usd);
+}
+const said = <T, U>(value: T | undefined, read: (value: T) => U): U | undefined => value === undefined ? undefined : read(value);
+
+/**
+ * A `coin_stats` frame as lane numbers. A whole window sent as null is unknown, volume and move both. A null market
+ * figure is unknown too for a coin on the launchpad (its frames name a `lifecycle`), or once the stream had it: for any
+ * other coin the stream may never keep it, and the read does.
+ */
+export function homeLaneStatOf(frame: CoinStatsFrame, streamed?: HomeLaneStream): HomeLaneStream {
+  const w: Partial<Record<HomeWindow, HomeLaneStream["w"][HomeWindow]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
-    if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
+    if (each === null) w[window] = [null, null];
+    else if (each) w[window] = [windowVolume(each), said(each.change_bps, bpsOrNull)];
   }
+  const market = <T>(value: T | null | undefined, known: T | null | undefined) =>
+    value === null && known === undefined && !frame.lifecycle ? undefined : value;
+  const move = frame.market === null && !w["24h"] ? null : said(frameDayChange(frame), bpsOrNull);
   return {
-    k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
-    c: bpsOrNull(frame.market?.change_24h_bps), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
+    k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
+    m: market(frame.market === null ? null : said(frame.market?.market_cap_usd, usdOrNull), streamed?.m),
+    c: w["24h"]?.[1] === undefined ? market(move, streamed?.c) : move,
   };
 }
 
@@ -291,8 +319,9 @@ export function bpsOrNull(value: string | number | null | undefined): number | n
 }
 
 /**
- * The newer of two numbers for one coin: the newest checkpoint wins; a frame without holders or
- * progress keeps the last known, a curve never goes back a stage, and a window it lacks stays.
+ * The newer of two numbers for one coin, as a tab merges them: the newest checkpoint wins, a figure without a value
+ * keeps the last known, and a curve never goes back a stage. So a figure that is unknown now never reaches a tab this
+ * way: the server sends that coin whole (`homeLaneNeedsWhole`).
  */
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!current) return ringed(next);
@@ -316,6 +345,76 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
   };
 }
 
+const older = (a: Pick<HomeLaneStat, "k" | "t">, b: Pick<HomeLaneStat, "k" | "t">) => a.k < b.k || (a.k === b.k && a.t < b.t);
+
+/** Whether a tab that holds `held` cannot reach `next` by merging it: a known figure is unknown now, or `next` is dated earlier. */
+export function homeLaneNeedsWhole(held: HomeLaneStat, next: HomeLaneStat): boolean {
+  const gone = (before: unknown, now: unknown) => before != null && now == null;
+  return older(next, held) || gone(held.m, next.m) || gone(held.c, next.c) || gone(held.h, next.h) || gone(held.p, next.p) ||
+    HOME_WINDOWS.some((window) => [0, 1].some((n) => gone(held.w[window]?.[n], next.w[window]?.[n])));
+}
+
+/**
+ * What the stream has said so far and its next frame: the newest checkpoint wins. What the frame does not name stays, as
+ * the read has it when that was priced later.
+ */
+export function mergeHomeLaneStream(held: HomeLaneStream | undefined, next: HomeLaneStream, read: HomeLaneRead): HomeLaneStream {
+  if (!held) return next;
+  if (older(next, held)) return held;
+  const current = homeLaneStreamUnder(held, read);
+  const w = { ...current.w };
+  for (const window of HOME_WINDOWS) {
+    const named = next.w[window];
+    if (named) w[window] = [named[0] === undefined ? current.w[window]?.[0] : named[0], named[1] === undefined ? current.w[window]?.[1] : named[1]];
+  }
+  return {
+    ...next, l: later(current.l, next.l), h: next.h ?? current.h, p: next.p ?? current.p,
+    m: next.m === undefined ? current.m : next.m, c: next.c === undefined ? current.c : next.c, w,
+  };
+}
+
+/** A coin as the API last read it. `priced`: its `t` is the price's time, not only the read's own clock. */
+export type HomeLaneRead = Readonly<{ stat: HomeLaneStat; priced: boolean }>;
+export const homeLaneReadOf = (stat: HomeLaneStat, clockMs: number): HomeLaneRead => ({ stat, priced: stat.t !== clockMs });
+
+/**
+ * The stream's figures with a read's over them when the read was priced later (its pool no longer streams, or a frame
+ * came late). A market figure the stream never named is left to the read. A read has the day's volume and move alone, and
+ * can't say whether that volume is whole, so one the stream called unknown stays so. The day's move stands in two places,
+ * which change together.
+ */
+export function homeLaneStreamUnder(stream: HomeLaneStream, { stat: read, priced }: HomeLaneRead): HomeLaneStream {
+  if (!priced || read.t <= stream.t) return stream;
+  const w = { ...stream.w };
+  for (const window of HOME_WINDOWS) {
+    const volume = read.w[window]?.[0];
+    if (volume !== undefined && stream.w[window]?.[0] !== null) w[window] = [volume, stream.w[window]?.[1]];
+  }
+  const day = w["24h"];
+  if (day && read.c !== null) w["24h"] = [day[0], read.c];
+  const over = <T>(theirs: T | null, ours: T | null | undefined) => ours === undefined ? undefined : theirs ?? ours;
+  return { ...stream, t: read.t, m: over(read.m, stream.m), c: over(read.c, stream.c), h: read.h ?? stream.h, p: read.p ?? stream.p, w };
+}
+
+/**
+ * A coin's figures for the tabs: the newer of stream and read, and the read's where the stream never said anything. They
+ * have one time, the market cap's: with the read's cap it is the read's, or an old cap would pass for a new one.
+ */
+export function shownHomeLaneStat(read: HomeLaneRead, streamed: HomeLaneStream | undefined): HomeLaneStat {
+  if (!streamed) return ringed(read.stat);
+  const stream = homeLaneStreamUnder(streamed, read);
+  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
+  for (const window of HOME_WINDOWS) {
+    const [volume, move] = stream.w[window] ?? [];
+    const [readVolume, readMove] = read.stat.w[window] ?? [];
+    if (stream.w[window] || read.stat.w[window]) w[window] = [volume === undefined ? readVolume ?? null : volume, move === undefined ? readMove ?? null : move];
+  }
+  return ringed({
+    k: stream.k, t: stream.m === undefined && read.stat.m !== null ? Math.min(stream.t, read.stat.t) : stream.t, l: later(read.stat.l, stream.l), h: stream.h ?? read.stat.h, p: stream.p ?? read.stat.p,
+    m: stream.m === undefined ? read.stat.m : stream.m, c: stream.c === undefined ? read.stat.c : stream.c, w, ...lastTrade(read.stat.a, undefined),
+  });
+}
+
 /** Ready to migrate and migrated fill the ring. */
 const fullRing = (l: HomeLaneStat["l"]) => l === "migration_ready" || l === "migrated";
 /** The stat with a full ring when its stage fills it. */
@@ -329,9 +428,9 @@ export function lastTrade(a: number | undefined, b: number | undefined): { a?: n
 
 /**
  * A curve lifecycle frame: the stage it reports, never behind the last known (ready to migrate and
- * migrated fill the ring). A stage it does not name leaves the stat as it was.
+ * migrated fill the ring). A stage it does not name leaves the stream as it was.
  */
-export function advanceHomeLaneStat(current: HomeLaneStat, lifecycle: string | null | undefined, checkpoint: number, atMs: number): HomeLaneStat {
+export function advanceHomeLaneStat(current: HomeLaneStream, lifecycle: string | null | undefined, checkpoint: number, atMs: number): HomeLaneStream {
   const reported = curveStage(lifecycle);
   if (!reported) return current;
   const l = later(current.l, reported);
