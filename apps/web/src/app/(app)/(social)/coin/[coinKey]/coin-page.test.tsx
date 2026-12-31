@@ -531,9 +531,9 @@ test("every legacy coin page show the verified check, shared chart and their DEX
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
     assert.ok(dom.querySelector(`[data-coin-chart-header] .addresses > .coinAddress + .creator button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
     const chart = dom.querySelector('section[aria-label="Price chart"]');
-    // Desktop markup: one menu shows the selected interval and the range is the return tile under the plot.
-    assert.equal(chart?.querySelector("[data-interval-menu]")?.textContent, "15m");
-    assert.equal(chart?.querySelector('[data-coin-returns] [aria-pressed="true"]')?.getAttribute("data-return-window"), "all");
+    // A first visit opens on Live's one-second candles, which belong to none of the returns under the plot.
+    assert.equal(chart?.querySelector("[data-interval-menu]")?.textContent, "1s");
+    assert.equal(chart?.querySelector('[data-coin-returns] [aria-pressed="true"]'), null);
     assert.ok(chart?.querySelector("[data-coin-returns]"));
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);
     assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
