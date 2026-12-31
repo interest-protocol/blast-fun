@@ -23,8 +23,7 @@ test("a page that still shows a price in USDC can buy nothing, though names are 
 
 test("regression: a name's payment that can still land is pending, never a failed one", () => {
   const pending = { status: "refused", reason: "payment_pending" };
-  assert.deepEqual(unsettledName("missing", "expired"), pending, "its buyer may pay for another name, and this one may still land");
-  assert.deepEqual(unsettledName("unknown", "expired"), pending);
+  assert.deepEqual(unsettledName("unknown", "expired"), pending, "its buyer may pay for another name, and this one may still land");
   assert.equal(unsettledName("unpaid", "expired"), null, "the expired order itself says that nothing was paid");
-  assert.equal(unsettledName("missing", "held"), null, "the held order says that it waits");
+  assert.equal(unsettledName("unknown", "held"), null, "the held order says that it waits");
 });

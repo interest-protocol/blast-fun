@@ -31,7 +31,7 @@ import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
 import { promotionEligibility } from "./eligibility.ts";
-import { chainPayment } from "./chain-payment.ts";
+import { chainPayment, holdsNextPayment } from "./chain-payment.ts";
 import { buyerCannotPay, promotionPaymentKind } from "./payment.ts";
 import {
   claimPromotionSpot,
@@ -283,7 +283,7 @@ async function beforeSelling(
  * confirmed from the reservation, or from the chain while it is still in
  * flight, and the day is revived on the order that paid for it.
  *
- * For ten minutes (`ChainPayment`) a payment still in flight returns the order untouched rather than selling a
+ * For ten minutes (`holdsNextPayment`) a payment still in flight returns the order untouched rather than selling a
  * new one. The buyer sees the order they have, and settling it is what they do
  * next -- signing again while the first payment may yet land is the one thing
  * that must not happen here.
@@ -308,8 +308,8 @@ async function owedDay(
   if (action === "show") return context.json(record(lapsed));
   if (reservation === null) return null;
   const payment = verdict === "pay_out" ? "paid" : await chainPayment({ signal: context.request.signal, store, reservation });
-  if (payment === "unknown") return context.json(record(lapsed));
-  // It never reached Sui, or failed there: nothing was paid.
+  if (holdsNextPayment(payment, reservation, now)) return context.json(record(lapsed));
+  // It failed on Sui, or did not reach it in its time.
   if (payment !== "paid") return null;
   const settled = await inTransaction(
     (promoted) => settlePromotion(promoted, { id: lapsed.promotion_id, digest: reservation.digest, spots, now }),
