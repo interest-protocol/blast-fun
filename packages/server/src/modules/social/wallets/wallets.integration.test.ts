@@ -64,7 +64,7 @@ const REKEYED = signer(91).toSuiAddress();
 const QUANTUM_KEY = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(92));
 
 /** The daily check of a session's key is not looked at here. */
-const SIGNER_KEPT = () => {};
+const SIGNER_KEPT = () => ({ nodesDown: false });
 
 const KAI = { id: uuid(0xb1), did: "did:privy:wallets-kai", callsign: "wal_kai" };
 const NOVA = { id: uuid(0xb2), did: "did:privy:wallets-nova", callsign: "wal_nova" };

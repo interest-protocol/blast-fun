@@ -160,8 +160,8 @@ type Fixture = Readonly<{
   clock: { now: Date };
   /** The keys that may sign for an address on chain; an address not listed has its own. */
   keys: Record<string, string[]>;
-  /** The daily look at the key that opened a session: how often a node was asked, and whether one can answer. */
-  signerNode: { asked: number; down: boolean };
+  /** The daily look at the key that opened a session: how often a node was asked, whether one can answer, and whether the server has no time to ask. */
+  signerNode: { asked: number; down: boolean; busy: boolean };
   /** The daily looks that requests have started, which they don't wait for. */
   looked(): Promise<void>;
   /** Challenge, sign and prove: answers the 201 response. */
@@ -178,7 +178,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
   try {
     const clock = { now: new Date("2026-10-03T12:00:00.000Z") };
     const keys: Fixture["keys"] = { [syntheticSlushSigner.toSuiAddress()]: [syntheticSlushSigner.toSuiAddress(), QUANTUM_KEY.toSuiAddress()] };
-    const signerNode: Fixture["signerNode"] = { asked: 0, down: false };
+    const signerNode: Fixture["signerNode"] = { asked: 0, down: false, busy: false };
     const looks: Promise<void>[] = [];
     const limiter = new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER, clock: () => clock.now });
     const accounts = new PostgresSocialAccounts(() => web);
@@ -195,11 +195,12 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       walletSessions: {
         live: (token) =>
           liveWalletSession(web, token, clock.now, (due) => {
-            looks.push(checkSessionSigner(web, due, () => clock.now, async (signer, address) => {
+            if (!signerNode.busy) looks.push(checkSessionSigner(web, due, async (signer, address) => {
               signerNode.asked++;
               if (signerNode.down) throw new Error("node down");
               return createWalletSignerCheck({ clients: [aliasNode(keys)] })(signer, address);
             }));
+            return { nodesDown: signerNode.down };
           }),
       },
       primary: () => web,
@@ -529,86 +530,153 @@ test("session touch rechecks a revocation racing the initial read", { skip }, ()
       raced = true;
       await admin.query("UPDATE social_wallet_sessions SET revoked_at=$1", [clock.now]);
     });
-    assert.equal(await liveWalletSession(racing, token, clock.now, () => {}), null);
+    assert.equal(await liveWalletSession(racing, token, clock.now, NODES_UP), null);
     assert(raced);
     assert.deepEqual((await admin.query("SELECT last_used_at FROM social_wallet_sessions")).rows[0].last_used_at, before);
   }));
 
+const NODES_UP = () => ({ nodesDown: false });
+/** The times of a key's checks are the database's own, so a test makes them earlier instead of the clock later. */
+const signersAge = (admin: Pool, ms: number) => admin.query(`UPDATE social_wallet_sessions SET
+  signer_check_at = signer_check_at - $1 * interval '1 millisecond', signer_refuse_at = signer_refuse_at - $1 * interval '1 millisecond',
+  signer_claimed_until = signer_claimed_until - $1 * interval '1 millisecond' WHERE signer_address IS NOT NULL`, [ms]);
+const HOUR = 3_600_000;
+const tokenOf = (response: Response) => sessionCookieHeader(response).split("=")[1]!;
+
 test("a session ends within a day of its key being replaced; one opened by the new key, or by a key never replaced, goes on", { skip }, () =>
-  withDatabase(async ({ admin, social, clock, keys, signerNode, looked, signIn }) => {
-    const start = clock.now.getTime();
-    const hour = 3_600_000;
+  withDatabase(async ({ admin, social, keys, signerNode, looked, signIn }) => {
     const address = syntheticSlushSigner.toSuiAddress();
     const old = sessionCookieHeader(await signIn(syntheticSlushSigner));
     const renewed = sessionCookieHeader(await signIn(QUANTUM_KEY, nextIp(), address));
     const other = sessionCookieHeader(await signIn(syntheticEmbeddedSigner));
-    const at = async (ms: number, cookie: string) => {
-      clock.now = new Date(start + ms);
+    let hour = 0;
+    const at = async (hours: number, cookie: string) => {
+      await signersAge(admin, (hours - hour) * HOUR);
+      hour = hours;
       const { status } = await social.me.GET(...api("/api/social/me", { cookie }));
       await looked();
       return status;
     };
     keys[address] = [QUANTUM_KEY.toSuiAddress()];
-    assert.equal(await at(23.9 * hour, old), 200);
+    assert.equal(await at(23.9, old), 200);
     assert.equal(signerNode.asked, 0, "asked once a day, not on each request");
     // This one finds it due and doesn't wait, so it is let through or, if the node was quick, refused.
-    await at(24 * hour, old);
-    assert.equal(await at(24 * hour, old), 401);
-    assert.equal(await at(24 * hour, renewed), 200);
-    assert.equal(await at(24 * hour, renewed), 200);
-    assert.equal(await at(24 * hour, other), 200);
-    assert.equal(await at(24 * hour, other), 200);
+    await at(24, old);
+    assert.equal(await at(24, old), 401);
+    assert.equal(await at(24, renewed), 200);
+    assert.equal(await at(24, renewed), 200);
+    assert.equal(await at(24, other), 200);
+    assert.equal(await at(24, other), 200);
     assert.equal(signerNode.asked, 3);
-    assert.equal(await at(47.9 * hour, renewed), 200);
+    assert.equal(await at(47.9, renewed), 200);
     assert.equal(signerNode.asked, 3, "the next look is a day later");
-    assert.equal(await at(48 * hour, renewed), 200);
+    assert.equal(await at(48, renewed), 200);
     assert.equal(signerNode.asked, 4);
-    const { rows } = await admin.query("SELECT signer_address, signer_check_at IS NULL AS unchecked, revoked_at IS NOT NULL AS ended FROM social_wallet_sessions ORDER BY signer_address");
+    const { rows } = await admin.query("SELECT signer_address, signer_check_at IS NULL AS unchecked, num_nonnulls(signer_refuse_at, signer_claimed_until) AS running, revoked_at IS NOT NULL AS ended FROM social_wallet_sessions ORDER BY signer_address");
     assert.deepEqual(rows, [
-      ...[QUANTUM_KEY, syntheticEmbeddedSigner].map((key) => ({ signer_address: key.toSuiAddress(), unchecked: false, ended: false }))
+      ...[QUANTUM_KEY, syntheticEmbeddedSigner].map((key) => ({ signer_address: key.toSuiAddress(), unchecked: false, running: 0, ended: false }))
         .sort((a, b) => a.signer_address < b.signer_address ? -1 : 1),
-      { signer_address: null, unchecked: true, ended: true },
+      { signer_address: null, unchecked: true, running: 0, ended: true },
     ], "an ended session forgets which key it was");
   }));
 
-test("regression: a \"no\" that is still on its way holds off other checks for seconds, not for ten minutes", { skip }, () =>
-  withDatabase(async ({ web, clock, signIn }) => {
-    const token = sessionCookieHeader(await signIn(syntheticSlushSigner)).split("=")[1]!;
-    clock.now = new Date(clock.now.getTime() + 86_400_000);
-    let asked = 0;
+// Astra, 2026-12-31: with every slot busy a replaced key passed until its session ran out.
+test("regression: a due session nobody has time to check goes on for fifteen seconds, then is refused but not signed out", { skip }, () =>
+  withDatabase(async ({ admin, social, keys, signerNode, looked, signIn }) => {
+    const cookie = sessionCookieHeader(await signIn(syntheticSlushSigner));
+    const get = () => social.me.GET(...api("/api/social/me", { cookie }));
+    // First used two days later.
+    await signersAge(admin, 48 * HOUR);
+    signerNode.busy = true;
+    assert.equal((await get()).status, 200);
+    await signersAge(admin, 14_000);
+    assert.equal((await get()).status, 200, "its time runs from the first request, whoever is asked");
+    await signersAge(admin, 1_000);
+    // Not one of the failures that shut an address out (`social_auth_failure`), however often.
+    for (let n = 0; n < 40; n++) {
+      const answer = await get();
+      assert.deepEqual([answer.status, answer.headers.getSetCookie()], [503, []]);
+    }
+    signerNode.down = true;
+    assert.equal((await get()).status, 200, "unless the nodes are down");
+    Object.assign(signerNode, { down: false, busy: false });
+    assert.equal((await get()).status, 503, "the request that starts the check doesn't wait for it");
+    await looked();
+    assert.equal((await get()).status, 200);
+
+    keys[syntheticSlushSigner.toSuiAddress()] = [QUANTUM_KEY.toSuiAddress()];
+    await signersAge(admin, 24 * HOUR);
+    await get();
+    await looked();
+    assert.equal((await get()).status, 401);
+  }));
+
+test("regression: of the requests that find a check due one asks, and once it is late only the next one's answer counts", { skip }, () =>
+  withDatabase(async ({ admin, web, clock, signIn }) => {
+    for (const [late, then] of [[false, true], [true, false]] as const) {
+      const token = tokenOf(await signIn(syntheticSlushSigner));
+      await signersAge(admin, 24 * HOUR);
+      const answers: ((allowed: boolean) => void)[] = [];
+      const node = () => new Promise<boolean>((resolve) => { answers.push(resolve); });
+      const asked = async (times: number) => { while (answers.length < times) await new Promise((resolve) => setTimeout(resolve, 5)); };
+      const looks: Promise<void>[] = [];
+      // Hold each write until all have found the check due.
+      let writing = 0;
+      let release = () => {};
+      const allDue = new Promise<void>((resolve) => { release = resolve; });
+      const held = beforeSessionWrites(web, async () => {
+        if (++writing === 4) release();
+        await allDue;
+      });
+      const request = () => liveWalletSession(web, token, clock.now, (due) => { looks.push(checkSessionSigner(looks.length < 4 ? held : web, due, node)); return { nodesDown: false }; });
+      assert.ok((await Promise.all(Array.from({ length: 4 }, request))).every((session) => session !== null));
+      await asked(1);
+      assert.equal(looks.length, 4);
+      // The first one hangs, or its server stopped.
+      await signersAge(admin, 15_000);
+      await assert.rejects(request, { code: "WALLET_SIGNER_OVERDUE" });
+      await asked(2);
+      answers[0]!(late);
+      await Promise.all(looks.slice(0, 4));
+      await assert.rejects(request, { code: "WALLET_SIGNER_OVERDUE" }, "the late answer changes nothing");
+      answers[1]!(then);
+      await Promise.all(looks);
+      assert.equal(answers.length, 2, "of the four at once, one asked");
+      assert.equal(await request() !== null, then);
+    }
+  }));
+
+// Astra, 2026-12-31: the first server's "no" came after the second one had already said yes.
+test("regression: a check that ends after another has decided changes nothing", { skip }, () =>
+  withDatabase(async ({ admin, web, clock, signIn }) => {
+    const token = tokenOf(await signIn(syntheticSlushSigner));
+    await signersAge(admin, 24 * HOUR);
     let answer: (allowed: boolean) => void = () => {};
-    const node = () => { asked++; return new Promise<boolean>((resolve) => { answer = resolve; }); };
     const looks: Promise<void>[] = [];
-    // Hold each write until all have found the check due.
-    let writing = 0;
-    let release = () => {};
-    const allDue = new Promise<void>((resolve) => { release = resolve; });
-    const held = beforeSessionWrites(web, async () => {
-      if (++writing === 4) release();
-      await allDue;
-    });
-    const request = () => liveWalletSession(web, token, clock.now, (due) => { looks.push(checkSessionSigner(looks.length < 4 ? held : web, due, () => clock.now, node)); });
-    assert.ok((await Promise.all(Array.from({ length: 4 }, request))).every((session) => session !== null));
-    while (asked === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-    assert.equal(looks.length, 4);
-    // Its server stopped: nobody hears the first answer, and the next request asks again.
-    clock.now = new Date(clock.now.getTime() + 15_000);
-    assert.ok(await request());
-    while (asked === 1) await new Promise((resolve) => setTimeout(resolve, 5));
+    const request = (node: () => Promise<boolean>) => liveWalletSession(web, token, clock.now, (due) => { looks.push(checkSessionSigner(web, due, node)); return { nodesDown: false }; });
+    let asked = () => {};
+    const isAsked = new Promise<void>((resolve) => { asked = resolve; });
+    assert.ok(await request(() => { asked(); return new Promise((resolve) => { answer = resolve; }); }));
+    await isAsked;
+    await signersAge(admin, 15_000);
+    await assert.rejects(request(async () => true));
+    await looks[1];
+    const row = async () => (await admin.query("SELECT signer_check_at::text, revoked_at FROM social_wallet_sessions")).rows[0];
+    const decided = await row();
     answer(false);
-    await looks[4];
-    assert.equal(asked, 2, "of the four at once, one asked");
-    assert.equal(await request(), null);
-    assert.equal(looks.length, 5);
+    await looks[0];
+    assert.deepEqual(await row(), decided);
+    assert.ok(await liveWalletSession(web, token, clock.now, NODES_UP));
   }));
 
 test("while no node can say, a session goes on and the node is asked again ten minutes later", { skip }, () =>
-  withDatabase(async ({ social, clock, keys, signerNode, looked, signIn }) => {
-    const start = clock.now.getTime();
-    const minute = 60_000;
+  withDatabase(async ({ admin, social, keys, signerNode, looked, signIn }) => {
     const cookie = sessionCookieHeader(await signIn(syntheticSlushSigner));
-    const at = async (ms: number) => {
-      clock.now = new Date(start + 24 * 60 * minute + ms);
+    await signersAge(admin, 24 * HOUR);
+    let minute = 0;
+    const at = async (minutes: number) => {
+      await signersAge(admin, (minutes - minute) * 60_000);
+      minute = minutes;
       const { status } = await social.me.GET(...api("/api/social/me", { cookie }));
       await looked();
       return status;
@@ -616,23 +684,23 @@ test("while no node can say, a session goes on and the node is asked again ten m
     keys[syntheticSlushSigner.toSuiAddress()] = [QUANTUM_KEY.toSuiAddress()];
     signerNode.down = true;
     assert.equal(await at(0), 200);
-    assert.equal(await at(9 * minute), 200);
+    assert.equal(await at(9), 200);
     assert.equal(signerNode.asked, 1);
-    assert.equal(await at(10 * minute), 200);
-    assert.equal(await at(19 * minute), 200);
+    assert.equal(await at(10), 200);
+    assert.equal(await at(19), 200);
     assert.equal(signerNode.asked, 2);
     signerNode.down = false;
-    await at(20 * minute);
-    assert.equal(await at(20 * minute), 401);
+    await at(20);
+    assert.equal(await at(20), 401);
     assert.equal(signerNode.asked, 3);
   }));
 
 test("a session from before keys were stored names none and is never checked", { skip }, () =>
-  withDatabase(async ({ admin, social, clock, keys, signerNode, looked, signIn }) => {
+  withDatabase(async ({ admin, social, keys, signerNode, looked, signIn }) => {
     const cookie = sessionCookieHeader(await signIn(syntheticSlushSigner));
+    await signersAge(admin, 72 * HOUR);
     await admin.query("UPDATE social_wallet_sessions SET signer_address = NULL, signer_check_at = NULL");
     keys[syntheticSlushSigner.toSuiAddress()] = [QUANTUM_KEY.toSuiAddress()];
-    clock.now = new Date(clock.now.getTime() + 3 * 86_400_000);
     assert.equal((await social.me.GET(...api("/api/social/me", { cookie }))).status, 200);
     await looked();
     assert.equal(signerNode.asked, 0);
@@ -641,20 +709,20 @@ test("a session from before keys were stored names none and is never checked", {
 test("a sign-out while the node is asked about the key stands, whatever the node says", { skip }, () =>
   withDatabase(async ({ admin, web, clock, signIn }) => {
     for (const says of [async () => true, async () => false, async () => { throw new Error("node down"); }]) {
-      const token = sessionCookieHeader(await signIn(syntheticSlushSigner)).split("=")[1]!;
-      clock.now = new Date(clock.now.getTime() + 86_400_000);
-      const signedOutAt = clock.now;
+      const token = tokenOf(await signIn(syntheticSlushSigner));
+      await signersAge(admin, 24 * HOUR);
+      const signedOutAt = new Date(clock.now.getTime() + 1_000);
       const looks: Promise<void>[] = [];
       assert.ok(await liveWalletSession(web, token, clock.now, (due) => {
-        looks.push(checkSessionSigner(web, due, () => clock.now, async () => {
+        looks.push(checkSessionSigner(web, due, async () => {
           await admin.query("UPDATE social_wallet_sessions SET revoked_at = $1 WHERE revoked_at IS NULL", [signedOutAt]);
-          clock.now = new Date(clock.now.getTime() + 1_000);
           return says();
         }));
+        return { nodesDown: false };
       }));
       assert.equal(looks.length, 1);
       await looks[0];
-      assert.equal(await liveWalletSession(web, token, clock.now, () => {}), null);
+      assert.equal(await liveWalletSession(web, token, clock.now, NODES_UP), null);
       const { rows } = await admin.query("SELECT revoked_at FROM social_wallet_sessions ORDER BY created_at DESC LIMIT 1");
       assert.deepEqual(rows[0].revoked_at, signedOutAt);
     }

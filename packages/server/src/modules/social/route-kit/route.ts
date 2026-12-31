@@ -22,7 +22,7 @@ import {
 } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
-import { clearedWalletSessionCookies, readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
+import { clearedWalletSessionCookies, readWalletSessionToken, WalletSignerOverdueError } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import type { SocialAccountLoader, SocialRouteSpec } from "./contracts.ts";
 import { SocialRouteError, socialErrorCause, toSocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { socialInput } from "./validation.ts";
@@ -268,6 +268,12 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
     return authenticateWallet(request, client, optional);
   }
 
+  /** An overdue check of the session's key (`WalletSignerOverdueError`) refuses the request, unless anyone may make it. */
+  const overdueAs = (optional: boolean) => (error: unknown): "overdue" => {
+    if (optional && error instanceof WalletSignerOverdueError) return "overdue";
+    throw error;
+  };
+
   async function authenticateWallet(request: Request, client: ClientAddress, optional: boolean): Promise<Authenticated> {
     const cookie = dependencies.walletSessions ? readWalletSessionToken(request) : null;
     if (!cookie) {
@@ -285,7 +291,9 @@ export function createSocialRouteKit(dependencies: SocialRouteKitDependencies) {
       if (optional) return { caller: null, clearWallet: false };
       throw new SocialRouteError("rate_limited", { retryAfterSeconds: room.retryAfterSeconds });
     }
-    const session = await dependencies.walletSessions!.live(cookie);
+    const session = await dependencies.walletSessions!.live(cookie).catch(overdueAs(optional));
+    // Still signed in, so the cookies stay: a page anyone may read is read as nobody's.
+    if (session === "overdue") return { caller: null, clearWallet: false };
     if (!session) {
       await authFailures.consume("social_auth_failure", failures);
       if (optional) return { caller: null, clearWallet: true };
