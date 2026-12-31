@@ -6,19 +6,20 @@ import test from "node:test";
 import type { Pool } from "pg";
 
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { sponsorFailureReason } from "@blast/core/modules/sponsor/failures.ts";
 import { FIXTURE_NETWORK, FIXTURE_FINGERPRINT, FIXTURE_CHECKPOINT, advanceWatermark, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { parseReferralAccountingProfile, referralRevenueStep } from "#workers/modules/social/referrals/collect.ts";
 import { createSocialAlerts } from "./alerts.ts";
 import { runSocialWorker } from "./main.ts";
-import { createSocialWorker, LAGGING_GRACE_MS, STALLED_AFTER_MS, type SocialWorker } from "./runtime.ts";
+import { CHECKS_EVERY_MS, createSocialWorker, LAGGING_GRACE_MS, STALLED_AFTER_MS, type SocialWorker } from "./runtime.ts";
 import { readStepCursor, writeStepCursor, type SocialWorkerBounds, type SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
 import { uuid } from "../../../../../../packages/core/test/kit.ts";
 
 /**
  * Social-feed T-025 on a disposable database as `blast_watcher`: the flag,
  * the lease and its takeover, watermark-bounded cursors that survive a
- * restart, the four alerts on a simulated clock, and the per-pass metric.
+ * restart, the alerts on a simulated clock, and the per-pass metric.
  */
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
@@ -359,4 +360,67 @@ test("referral accounting supports a presale-only deployment and pins its packag
     await admin.query("INSERT INTO watermarks SELECT 'market',epoch_hi_inclusive,checkpoint_hi_inclusive,tx_hi,timestamp_ms_hi_inclusive,reader_lo,pruner_timestamp,pruner_hi,chain_id FROM watermarks WHERE pipeline='presale'");
     assert.equal((await pass(profile)).outcome, "error", "adding a launchpad requires an explicit accounting rebuild");
     assert.equal((await cursor()).profile.launchpad_original_package, null);
+  }));
+
+test("three failed sponsored transactions within this hour and the last alert, refused signatures apart from the rest", { skip }, () =>
+  withDatabase(async (admin, watcher) => {
+    let clock = Date.parse("2026-12-31T02:40:00.000Z");
+    const posted: string[] = [];
+    let delivers = true;
+    const worker = workerOn(admin, watcher, "sponsor-failures", [], [], {
+      now: () => clock,
+      webhook: async (_url, init) => {
+        if (!delivers) return new Response(null, { status: 500 });
+        const body = JSON.parse(String(init?.body)) as { alert: string; details: Record<string, unknown> };
+        if (body.alert.startsWith("sponsor_")) posted.push(`${body.alert} ${body.details.count} ${body.details.topReason}`);
+        return new Response(null, { status: 200 });
+      },
+    });
+    const fail = (hour: string, reason: string, count: number) =>
+      admin.query(
+        `INSERT INTO presale_sponsor_refusal_counts (hour, reason, count) VALUES ($1, $2, $3)
+         ON CONFLICT (hour, reason) DO UPDATE SET count = presale_sponsor_refusal_counts.count + $3`,
+        [hour, reason, count],
+      );
+    const pass = async () => {
+      clock += CHECKS_EVERY_MS;
+      assert.equal((await worker.runPass()).outcome, "ok");
+    };
+    await fail("2026-12-31T00:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 9);
+    await fail("2026-12-31T01:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 2);
+    await fail("2026-12-31T02:00:00Z", sponsorFailureReason("unconfirmed", "trade"), 2);
+    await fail("2026-12-31T02:00:00Z", "package 0x… is not allowed", 50);
+    await pass();
+    assert.deepEqual(posted, [], "older hours and target refusals do not count");
+
+    await fail("2026-12-31T02:00:00Z", sponsorFailureReason("invalid_signature", "withdraw"), 1);
+    await pass();
+    assert.deepEqual(posted, ["sponsor_signatures_refused 3 execute:invalid_signature:trade"]);
+
+    await fail("2026-12-31T02:00:00Z", sponsorFailureReason("failed_execution", "commit"), 1);
+    await pass();
+    await pass();
+    assert.deepEqual(posted.slice(1), ["sponsor_executions_failing 3 execute:unconfirmed:trade"], "each is sent once an hour");
+
+    // 03:45: over an hour since both were sent, and last hour's failures are still counted, but nothing new failed.
+    clock = Date.parse("2026-12-31T03:45:00.000Z");
+    await pass();
+    assert.equal(posted.length, 2, "old failures never repeat an alert");
+    await fail("2026-12-31T03:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 1);
+    await pass();
+    assert.deepEqual(posted.slice(2), [], "one new failure and one last hour are below three");
+    await fail("2026-12-31T03:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 1);
+    await pass();
+    assert.deepEqual(posted.slice(2), ["sponsor_signatures_refused 3 execute:invalid_signature:trade"]);
+
+    // Three new failures just before the hour, first seen just after it, and the first delivery fails: still sent, once.
+    clock = Date.parse("2026-12-31T05:59:10.000Z");
+    await fail("2026-12-31T05:00:00Z", sponsorFailureReason("pool_not_reached", "trade"), 3);
+    delivers = false;
+    await pass();
+    delivers = true;
+    await pass();
+    await pass();
+    assert.deepEqual(posted.slice(3), ["sponsor_executions_failing 3 execute:pool_not_reached:trade"]);
+    await worker.release();
   }));

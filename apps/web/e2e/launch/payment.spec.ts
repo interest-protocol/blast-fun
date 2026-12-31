@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Page } from "playwright-core";
 
-import { alive, openHome, VIEWER } from "../lib/home.ts";
+import { VIEWER, alive, openHome, passDoubleTap } from "../lib/home.ts";
 
 /** Launch opens the review at a phone and a desktop width, with everything it costs and Confirm in view. */
 async function reviewKeepsConfirmInView(page: Page, theme: string) {
@@ -19,8 +19,7 @@ async function reviewKeepsConfirmInView(page: Page, theme: string) {
     if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/review-${theme}-${width}.png` });
     await page.keyboard.press("Escape");
     await review.waitFor({ state: "hidden" });
-    // Launch does not open the review again in the moment after it closed. Take this off once it does.
-    await page.waitForTimeout(1_000);
+    await passDoubleTap(page);
   }
 }
 

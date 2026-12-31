@@ -25,11 +25,11 @@ test("trades sent before a reload say how they ended, each on its own coin, and 
   await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
   t.after(async () => act(async () => root.unmount()));
   const wallet = normalizeSuiAddress("0xf1");
-  const place = { launchId: normalizeSuiAddress("0x1a"), address: wallet };
+  const place = { coin: normalizeSuiAddress("0x1a"), address: wallet };
   const [landed, stopped] = ["A".repeat(43), "B".repeat(43)];
   const coin = (side: "buy" | "sell", symbol: string) => ({ side, coin: fixtureCoinType(symbol), symbol, amount: side === "buy" ? "1 SUI" : "25%" });
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
-    { digest: landed, sentAt: Date.now(), coins: [{ ...coin("buy", "MOON"), launchId: place.launchId }, coin("sell", "NOVA")], objects: [] },
+    { digest: landed, sentAt: Date.now(), coins: [{ ...coin("buy", "MOON"), launchId: place.coin }, coin("sell", "NOVA")], objects: [] },
     { digest: stopped, sentAt: Date.now(), coins: [coin("buy", "KITE")], objects: [] },
   ]));
   // The coin's page looks for it too, and may be the first to know.
@@ -53,10 +53,10 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
   t.after(async () => act(async () => root.unmount()));
   const wallet = normalizeSuiAddress("0xf2");
-  const place = { launchId: normalizeSuiAddress("0x1b"), address: wallet };
+  const place = { coin: normalizeSuiAddress("0x1b"), address: wallet };
   const [digest, sentAt] = ["D".repeat(43), Date.now() - 16 * 60_000];
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
-    { digest, sentAt, sponsored: true, coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.launchId }], objects: [] },
+    { digest, sentAt, sponsored: true, coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.coin }], objects: [] },
   ]));
   keepOpenTrade(place, { digest, side: "buy", sponsored: true, tapped: true }, sentAt);
   const world = batchWorld(wallet);

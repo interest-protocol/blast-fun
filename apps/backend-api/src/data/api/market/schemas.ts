@@ -77,15 +77,20 @@ export const PadCoinsQuery = Schema.Struct({
   ...checkpoint,
   pad: Schema.optionalKey(Schema.String),
   status: Schema.optionalKey(Schema.String),
+  ungraduated: Schema.optionalKey(Schema.String),
   sort: Schema.optionalKey(Schema.String),
   q: Schema.optionalKey(Schema.String),
   coin_type: Schema.optionalKey(Schema.String),
   creator: Schema.optionalKey(Schema.String),
+  coin_types: Schema.optionalKey(Schema.String),
+  line: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(Schema.String),
   offset: Schema.optionalKey(Schema.String),
+  cursor: Schema.optionalKey(Schema.String),
 });
 
 export const PadWalletParams = Schema.Struct({ launchId: ObjectId, address: ObjectId });
+export const PadHomeQuery = Schema.Struct({ pad: Schema.optionalKey(Schema.String) });
 
 export const PadHoldersQuery = Schema.Struct({
   ...checkpoint,

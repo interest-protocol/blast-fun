@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { afterEach, mock } from "node:test";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 afterEach(() => mock.restoreAll());
 
@@ -442,6 +443,21 @@ test("Slice B: a follow shows at once, and listeners hear it only once the route
   assert.deepEqual(await write, { status: "ok" });
   assert.deepEqual(heard, [true]);
   assert.deepEqual(net.writes(), ["PUT"]);
+});
+
+test("an unfollow drops the reads already on their way, so an older answer cannot bring the person back", async () => {
+  const net = heldWrites();
+  const client = createTestQueryClient();
+  const store = new ViewerStateStore({ getAccessToken: async () => "token-1", fetch: net.fetch, client });
+  const keys = [queryKeys.me.followingWallets(), queryKeys.me.connections.all];
+  const answer = Promise.withResolvers<string>();
+  const reads = keys.map((queryKey) => client.fetchQuery({ queryKey, queryFn: () => answer.promise }).catch(() => null));
+  const write = store.setFollowing({ kind: "account", callsign: "rho" }, false);
+  await net.release();
+  assert.deepEqual(await write, { status: "ok" });
+  answer.resolve("rho is followed");
+  await Promise.all(reads);
+  for (const key of keys) assert.equal(client.getQueryData(key), undefined, key.join("/"));
 });
 
 test("Slice B: a refused follow puts back the state that was read", async () => {

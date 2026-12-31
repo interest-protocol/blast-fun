@@ -667,7 +667,7 @@ test("a lost answer to a buy that failed on Sui says so, and the same amount may
 
 test("a buy nobody can find for half a minute stays unknown, never a failure", async () => {
   const { result, digest, waits } = await lostBuy(() => { throw new TypeError("Failed to fetch"); });
-  assert.deepEqual(result, { status: "pending", message: "Your last buy may still go through. Check your activity before you buy again. Code: execution_unconfirmed.", digest });
+  assert.deepEqual(result, { status: "pending", message: "Your last buy may still go through. Blast on another device won’t warn you about it. Check your activity before you buy again. Code: execution_unconfirmed.", digest });
   assert.deepEqual(waits, [2_000, 4_000, 8_000, 16_000]);
 });
 

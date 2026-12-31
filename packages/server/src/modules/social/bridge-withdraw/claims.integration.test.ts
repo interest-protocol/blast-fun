@@ -122,16 +122,22 @@ test("a claimed withdrawal is sponsored once, and refused once", { skip: !url },
       assert.deepEqual(limits.calls, counted);
     });
 
-    await t.test("a full budget stays refused after it has room again", async () => {
+    await t.test("a daily refusal stored before the limits were removed stays refused", async () => {
       const ask = await request();
+      const store = new PostgresSponsorReservations(web);
+      await store.beginBudgetAttempt(ask.reservationId, CLOCK);
+      await store.refuseBudgetAttempt(ask.reservationId, "mayan_bridge_out_global_daily", CLOCK);
       const full = (error: unknown) => error instanceof KeyedSponsorRefusal && error.reason === "mayan_bridge_out_global_daily";
-      limits.refuse.add("mayan_bridge_out_global_daily");
       await assert.rejects(sponsor.sponsorBridgeOut(ask), full);
-      const counted = [...limits.calls];
-      limits.refuse.clear();
-      await assert.rejects(sponsor.sponsorBridgeOut(ask), full);
-      assert.deepEqual(limits.calls, counted);
       assert.deepEqual(await stored(ask.reservationId), []);
+    });
+
+    await t.test("sends count in no daily budget, but a third unsigned one waits", async () => {
+      await sponsor.sponsorBridgeOut(await request());
+      const third = await request();
+      await assert.rejects(sponsor.sponsorBridgeOut(third), { code: "budget_exceeded" });
+      assert.deepEqual(await stored(third.reservationId), []);
+      assert.deepEqual(limits.calls, []);
     });
   });
 });

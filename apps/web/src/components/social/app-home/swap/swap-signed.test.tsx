@@ -60,6 +60,8 @@ const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { portfolioQuery, walletIdentityScope } = await import("../../queries.ts");
 const { SwapHost } = await import("./SwapHost.tsx");
 
+const { keepOpenTrade, leaveOpenTrade } = await import("#web/components/launchpad/trade/open-trade.ts");
+
 const [, sui, kestrel] = FIXTURE_COINS as [never, (typeof FIXTURE_COINS)[number], (typeof FIXTURE_COINS)[number]];
 const tradeCoin = (coin: Readonly<{ coinType: string; symbol: string }>, launch_id?: string): SocialTradeCoin =>
   ({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.symbol, decimals: 9, icon_url: null, usd_price: null, presale_id: null, ...(launch_id ? { launch_id } : {}) });
@@ -381,6 +383,32 @@ for (const [who, arrive, told] of TRADERS) {
     await waitFor(() => toasts.filter((title) => title === "Bought TOAD").length === told, "the message in the corner", 10_000);
   });
 }
+
+test("while the last buy on a curve may still go through, the first press asks and only the next one buys again", async (t) => {
+  const swap = await open(t, { to: toad }, true, { confirmation: "pending" });
+  const { signed, chain } = swap;
+  const digest = "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM";
+  await act(async () => {
+    keepOpenTrade({ coin: TRADE_LAUNCH_ID, address: FIRST.signer.address }, { digest, side: "buy", sponsored: true }, Date.now() - 60_000);
+    leaveOpenTrade(digest);
+  });
+  await swap.enter("2.5");
+  await waitFor(() => /Your last buy may still go through/.test(swap.dialog.textContent!), "the warning", 5_000);
+  await swap.press("Buy TOAD");
+  assert.equal(signed.length, 0, "nothing is signed by the press that asks");
+  assert.equal(swap.pressable("You may buy twice. Confirm buy"), true);
+  await swap.enter("3");
+  await waitFor(() => swap.pressable("Buy TOAD"), "another amount, not asked about yet", 5_000);
+  await swap.press("Buy TOAD");
+  assert.equal(signed.length, 0);
+  Object.assign(chain.state, { confirmation: "checkpointed" });
+  assert.equal(swap.pressable("You may buy twice. Confirm buy"), true);
+  await swap.trade("3", "Buy TOAD");
+  assert.equal(signed.length, 0, "another slippage is asked about too");
+  await swap.press("You may buy twice. Confirm buy");
+  await waitFor(() => signed.length, "the confirmed buy", 5_000);
+  assert.deepEqual([signed.length, curveCall(signed[0]!).numbers[1]], [1, 3_000_000_000n]);
+});
 
 test("a wallet that drops out for a moment keeps its form, and the trade open in it", async (t) => {
   const swap = await open(t, { to: toad }, true);

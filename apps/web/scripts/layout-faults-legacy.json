@@ -80,6 +80,51 @@
     "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
     "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
   ],
+  "board-call": [
+    "a control is too small for a finger: button.hp-rr \"Trade\""
+  ],
+  "board-navigation": [
+    "a control is too small for a finger: button.nav \"Home\""
+  ],
+  "board-post-reply": [
+    "a control is too small for a finger: button.hp-n \"Reply\""
+  ],
+  "board-post-share": [
+    "a control is too small for a finger: button.hp-n \"Share\""
+  ],
+  "board-profile-tab": [
+    "a control is too small for a finger: button.tab \"Holdings\""
+  ],
+  "board-search-shortcut": [
+    "a control is too small for a finger: button.sr-hk \"Search\""
+  ],
+  "board-swap-pick": [
+    "a control is too small for a finger: button.sw-hpi \"Select\""
+  ],
+  "board-tab": [
+    "a control is too small for a finger: button.tab \"Theses\""
+  ],
+  "board-wallet-chain": [
+    "a control is too small for a finger: button.ws-cht \"Sui\""
+  ],
+  "board-wallet-link": [
+    "a control is too small for a finger: button.ws-lk \"Connect\""
+  ],
+  "bridge-phone-done": [
+    "a control is too small for a finger: a.ws-lk \"View on Mayan\""
+  ],
+  "bridge-phone-moving": [
+    "a control is too small for a finger: a.ws-lk \"View on Mayan\""
+  ],
+  "bridge-phone-ready": [
+    "a control is too small for a finger: button.ws-lk \"Max\""
+  ],
+  "bridge-phone-signing": [
+    "a control is too small for a finger: button.ws-lk \"Max\""
+  ],
+  "bubble-map": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
   "buy-mode-cards": [
     "1440px, words touch the edge of their button: button.k-btn \"Exit Esc\"",
     "1440px, words touch the edge of their button: button.num \"Pay with SUI. You have 4.2\""
@@ -104,11 +149,18 @@
     "390px, a control is covered: button.k-btn \"Buy @longest_name_1234567 $3.80 at $0.0₅3\" by button.k-btn \"@longest_name_1234567. Copy wallet address\""
   ],
   "coin-chart-legend": [
-    "320px, words are cut: span.narrow \"Show under $10\""
+    "a control is too small for a finger: button.k-btn \"Show under $100\"",
+    "a control is too small for a finger: button.toggle \"Dev vested +1\""
+  ],
+  "coin-chart-legend-dev": [
+    "a control is too small for a finger: a.toggle \"Dev vested\""
+  ],
+  "coin-chart-legend-hidden": [
+    "a control is too small for a finger: button.k-btn \"Show under $100\""
   ],
   "coin-chart-legend-since": [
-    "320px, words are cut: span.narrow \"Show under $10\"",
-    "390px, words are cut: span.narrow \"Show under $10\""
+    "a control is too small for a finger: button.k-btn \"Show under $100\"",
+    "a control is too small for a finger: button.toggle \"Dev vested +1\""
   ],
   "coin-fullscreen": [
     "1440px, a pressed choice moves: button \"Full screen\""
@@ -121,6 +173,20 @@
   "coin-name-demo-nogas": [
     "1440px, a pressed choice moves: button \"Rules\""
   ],
+  "coin-pool-partial": [
+    "a control is too small for a finger: a.name \"0x1111…1111\""
+  ],
+  "coin-pool-swaps": [
+    "a control is too small for a finger: a.name \"0x1111…1111\"",
+    "a control is too small for a finger: a.name \"0x35c3…a6e3\"",
+    "a control is too small for a finger: a.name \"0xe1ea…1fec\""
+  ],
+  "coin-pool-traders": [
+    "a control is too small for a finger: a.name \"0x1111…1111\""
+  ],
+  "coin-price-row": [
+    "a control is too small for a finger: button.explained \"Top 10. Share of supply held by the ten largest \""
+  ],
   "coin-promotions-boost-open": [
     "1440px, a pressed choice moves: button \"Rules\""
   ],
@@ -132,24 +198,92 @@
     "390px, words touch the edge of their button: button.metric \"Show Launch · price change +16200.00%\""
   ],
   "coin-risk-dead": [
-    "320px, words are cut: span.checkDot \"·\""
+    "320px, words are cut: span.checkDot \"·\"",
+    "a control is too small for a finger: button.explained \"24h trades. No trades in the last 24 hours, so t\"",
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Holders. Fewer than 10 wallets hold this coin, s\"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
   ],
   "coin-risk-drop": [
-    "320px, words are cut: span.checkDot \"·\""
+    "320px, words are cut: span.checkDot \"·\"",
+    "a control is too small for a finger: button.explained \"Holders. Fewer than 10 wallets hold this coin, s\"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
   ],
   "coin-risk-fresh": [
-    "320px, words are cut: span.checkDot \"·\""
+    "320px, words are cut: span.checkDot \"·\"",
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Holders. Fewer than 10 wallets hold this coin, s\"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
   ],
   "coin-risk-handed": [
     "320px, words are cut: span.checkDot \"·\"",
-    "390px, words are cut: span.checkDot \"·\""
+    "390px, words are cut: span.checkDot \"·\"",
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Launcher. The wallet that launched this coin. It\"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
+  ],
+  "coin-risk-launch": [
+    "a control is too small for a finger: button.explained \"Holders. Fewer than 10 wallets hold this coin, s\""
   ],
   "coin-risk-thin": [
     "320px, words are cut: span.checkDot \"·\"",
-    "390px, words are cut: span.checkDot \"·\""
+    "390px, words are cut: span.checkDot \"·\"",
+    "a control is too small for a finger: button.explained \"24h trades. No trades in the last 24 hours, so t\"",
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
+  ],
+  "coin-row": [
+    "a control is too small for a finger: a.open \"X\""
+  ],
+  "coin-row-inset": [
+    "a control is too small for a finger: a.open \"X\""
+  ],
+  "coin-signals-inspect": [
+    "a control is too small for a finger: button.marker \"Smart Money · Buy · USD size unknown · Jan 1, 00\"",
+    "a control is too small for a finger: button.marker \"Smart Money · Sell · $78.93 · Jan 1, 00:03:00\"",
+    "a control is too small for a finger: button.marker \"Smart Money · Sell · $78.93 · Jan 1, 00:03:00, S\"",
+    "a control is too small for a finger: button.marker \"Smart Money · Sell · USD size unknown · Jan 1, 0\"",
+    "a control is too small for a finger: button.marker \"Whale · Buy · $1,234,567.89 · Jan 1, 00:04:00\"",
+    "a control is too small for a finger: button.marker \"Whale · Buy · USD size unknown · Jan 1, 00:05:00\""
+  ],
+  "creator-caps-alert": [
+    "a control is too small for a finger: a \"JOEY\""
+  ],
+  "creator-caps-ready": [
+    "a control is too small for a finger: a \"JOEY\""
+  ],
+  "creator-caps-setup": [
+    "a control is too small for a finger: a \"JOEY\""
+  ],
+  "data-list-rows": [
+    "a control is too small for a finger: button.plain \"X\""
   ],
   "delta-row-phone": [
     "320px, the page scrolls sideways: img.mark"
+  ],
+  "desktop-coin-row-edges": [
+    "1440px, words have no room: span.ticker \"SUPERLONGTICKER\""
+  ],
+  "desktop-coin-row-graduating": [
+    "1440px, words have no room: span.ticker \"SNOW\""
+  ],
+  "desktop-coin-row-hot": [
+    "1440px, words have no room: span.ticker \"RAD\""
+  ],
+  "desktop-coin-row-risk-checking": [
+    "1440px, words have no room: span.ticker \"SNOW\""
+  ],
+  "desktop-coin-row-worst": [
+    "1440px, words have no room: span.ticker \"ASTRO\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
+  ],
+  "desktop-coin-row-worst-graduated": [
+    "1440px, words have no room: span.ticker \"ASTRO\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
+  ],
+  "desktop-coin-row-worst-graduating": [
+    "1440px, words have no room: span.ticker \"ASTRO\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
   "desktop-header-shortcuts": [
     "1440px, a pressed choice moves: button \"Launches hotkey, Q. Change\"",
@@ -180,10 +314,12 @@
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "desktop-lane-worst-many": [
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
   "desktop-lane-worst-title": [
-    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
+    "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\"",
+    "1440px, words have no room: span.ticker \"GIGACHADSUPERCYCLE2026\""
   ],
   "desktop-sort": [
     "1440px, a pressed choice moves: button \"Sort: Market cap\""
@@ -243,6 +379,9 @@
   "fields-file": [
     "320px, the page scrolls sideways: input \"Logo\""
   ],
+  "figure-explain": [
+    "a control is too small for a finger: button.explain \"No trades in this period.\""
+  ],
   "form-long": [
     "1440px, words touch the edge of their button: button.k-btn \"BLASTOFFTOTHEMOON. Change coin\"",
     "1440px, words touch the edge of their button: button.k-btn \"SUPERLONGTICKER. Change coin\"",
@@ -256,17 +395,59 @@
     "1440px, a pressed choice moves: button \"FeesYou get 50%\"",
     "1440px, a pressed choice moves: button \"SupplyReduce supply by 5%\""
   ],
+  "holder-services-coin": [
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Largest excl. services. Largest holder’s share, \"",
+    "a control is too small for a finger: button.explained \"Top 10 excl. services. Ten largest holders’ shar\""
+  ],
+  "holder-services-coin-none": [
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Top 10. Share of supply held by the ten largest \"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
+  ],
+  "holder-services-coin-tags-only": [
+    "a control is too small for a finger: button.explained \"Dev. The wallet that owns this coin’s creator fe\"",
+    "a control is too small for a finger: button.explained \"Top 10. Share of supply held by the ten largest \"",
+    "a control is too small for a finger: button.explained \"Top 10. Shares are of the whole supply, coins st\""
+  ],
   "holder-services-sale": [
     "320px, a figure breaks over two lines: b \"41,000,000 NOVA\""
   ],
+  "holder-services-sale-table": [
+    "a control is too small for a finger: a.sale-holder-account \"Nova @nova\""
+  ],
   "lane-pill": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "lane-pill-arrivals": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "lane-pill-graduated-fresh": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "launch-balance": [
+    "a control is too small for a finger: button.balance \"Wallet balance 140.1 SUI\""
+  ],
+  "launch-balance-blub": [
+    "a control is too small for a finger: button.balance \"Wallet balance 184,467,440,737,095,516.15 BLUB\""
+  ],
+  "launch-balance-exact": [
+    "a control is too small for a finger: button.balance \"Wallet balance 1,234,567.891234567 SUI\""
+  ],
+  "launch-balance-large": [
+    "a control is too small for a finger: button.balance \"Wallet balance 1,234,567.891234567 SUI\""
+  ],
+  "launch-balance-tiny": [
+    "a control is too small for a finger: button.balance \"Wallet balance 0.000000001 SUI\""
+  ],
+  "launch-balance-usdc": [
+    "a control is too small for a finger: button.balance \"Wallet balance 18,446,744,073,709.551615 USDC\""
+  ],
+  "launch-balance-zero": [
+    "a control is too small for a finger: button.balance \"Wallet balance 0 SUI\""
   ],
   "launch-fee-refunded": [
     "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 759 SUI\""
@@ -302,8 +483,39 @@
   "launch-oracle-suggestion": [
     "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K SUI\""
   ],
+  "launch-overview": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-large": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-loading": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-minimum": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-paid": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-payment-pending": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-separate": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
   "launch-overview-separate-minimum": [
-    "320px, a figure is cut: span \"1,234.56 USDC\""
+    "320px, a figure is cut: span \"1,234.56 USDC\"",
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-unavailable": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-unpriced": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
+  ],
+  "launch-overview-valuations-pending": [
+    "320px, a label breaks over two lines: dt \"Pool opens at\""
   ],
   "launch-pool-minimum": [
     "1440px, a pressed choice moves: button \"AdvancedBluefin · 1% · 3K LLEAF\""
@@ -332,60 +544,139 @@
     "1440px, a pressed choice moves: button \"Trades for @quiet\"",
     "1440px, a pressed choice moves: button \"Trades for Solstice Capital\""
   ],
+  "leaderboard-trades-account": [
+    "a control is too small for a finger: a \"Mira\""
+  ],
+  "leaderboard-trades-holding": [
+    "a control is too small for a finger: a \"Mira\""
+  ],
+  "leaderboard-trades-long": [
+    "a control is too small for a finger: a \"Mira\""
+  ],
+  "linked-holders-capped": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
+  "linked-holders-capped-all": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
+  "linked-holders-clusters": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
+  "linked-holders-crowded": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
+  "linked-holders-evidence": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
+  "linked-holders-none": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
+  "linked-holders-none-few": [
+    "a control is too small for a finger: button.plain \"Show developer wallet\""
+  ],
   "markets-home": [
     "1440px, words are cut: a.lr2-hot \"Hot, trading fast right now\""
   ],
   "markets-home-phone": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "markets-older-theses": [
     "320px, a control is covered: a \"A very long display name for a trader\" by span.figures \"Position private\"",
     "390px, a control is covered: a \"A very long display name for a trader\" by span.k-vb \"Verified\""
   ],
+  "more-rows": [
+    "a control is too small for a finger: button.k-btn \"Loading more\"",
+    "a control is too small for a finger: button.k-btn \"Show more\"",
+    "a control is too small for a finger: button.k-btn \"Try again\""
+  ],
+  "paid-mark": [
+    "a control is too small for a finger: button.mark \"Boosted, Paper Moon\""
+  ],
   "phone-coin-card": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-card-graduated": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
+  "phone-coin-row-copy": [
+    "320px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\"",
+    "390px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\""
+  ],
   "phone-coin-row-graduated": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-coin-row-graduating": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
+  "phone-coin-row-presale": [
+    "320px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\"",
+    "390px, a list slides a little sideways: div.nosb \"$14,251 +$96 Top 10 #1 S SEED +21.8% #2 M MQ +10\""
+  ],
   "phone-list-card-empty": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-list-card-loading": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-post-edges": [
     "320px, words lie over words: span \"2\" and span \"+\""
   ],
+  "phone-profile-menu": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-full": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-guest": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-long-name": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
+  "phone-profile-menu-one-wallet": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\""
+  ],
   "phone-tab-bar": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tab-bar-off-tab": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tab-bar-search": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs-grid-filtered": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-tabs-stuck": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
   ],
   "phone-ticker-arrives": [
+    "320px, two choices read as one word: button.tab \"Launches\" and button.tab \"Trending\"",
     "390px, a pressed choice moves: tab \"Trending\""
+  ],
+  "popover-note": [
+    "a control is too small for a finger: button \"Why is gain unavailable?\""
   ],
   "position-sheet-gain": [
     "320px, a figure breaks over two lines: dd \"15.3K MEME\""
@@ -421,8 +712,21 @@
   "profile-board-phone-settings": [
     "1440px, a pressed choice moves: button \"All wallets\""
   ],
+  "qbuy-alone": [
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 0.5 SUI of Paper Moon\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 0.5 SUI of Paper Moon, paid with anoth\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 1 SUI of Paper Moon\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 25 USDC of Paper Moon\""
+  ],
   "qbuy-busy": [
     "320px, the page scrolls sideways: svg.k-spin"
+  ],
+  "qbuy-coin-mark": [
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 0.01 USDC of Nogas\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 1 SUI of Nogas\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 25 USDC of Nogas\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 99999.99 SUI of Nogas\"",
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 999999999.999999 USDC of Nogas\""
   ],
   "qbuy-row-phone": [
     "320px, the page scrolls sideways: img.mark"
@@ -438,8 +742,43 @@
     "1440px, a control is covered: button.row \"P PEBBLE 0.09 SUI Value unknown\" by div \"You get ~$11,053 · 3,053 SUI\"",
     "1440px, words lie over words: b \"0.09 SUI\" and span \"~$11,053 · 3,053 SUI\""
   ],
+  "signals-busy": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-buys": [
+    "a control is too small for a finger: a.open \"69x\"",
+    "a control is too small for a finger: a.open \"FERRO\"",
+    "a control is too small for a finger: a.open \"PUFF\""
+  ],
+  "signals-claiming": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-failed": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-kept": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-late": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-partly": [
+    "320px, words have no room: span \"JOEY\""
+  ],
+  "signals-worst": [
+    "320px, words have no room: a.open \"WWWWWWWWWWWW\""
+  ],
+  "signals-you": [
+    "320px, words have no room: span \"JOEY\""
+  ],
   "spark-row-phone": [
     "320px, the page scrolls sideways: img.mark"
+  ],
+  "thesis-edges": [
+    "a control is too small for a finger: a \"example.com/plan\""
+  ],
+  "tile-xs": [
+    "a control is too small for a finger: a.tk \"S\""
   ],
   "trade-card-curve": [
     "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
@@ -455,11 +794,13 @@
   ],
   "trade-card-graduated": [
     "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
-    "390px, the page scrolls sideways: div.action \"Buy JOEY\""
+    "390px, the page scrolls sideways: div.action \"Buy JOEY\"",
+    "a control is too small for a finger: button.trigger \"Copy full Exchange rate: 1 USDC = 61,822 JOEY\""
   ],
   "trade-card-long-route": [
     "320px, the page scrolls sideways: div.action \"Buy JOEY\"",
-    "390px, the page scrolls sideways: div.action \"Buy JOEY\""
+    "390px, the page scrolls sideways: div.action \"Buy JOEY\"",
+    "a control is too small for a finger: button.trigger \"Copy full Exchange rate: 1 USDC = 61,822 JOEY\""
   ],
   "trade-card-over": [
     "320px, the page scrolls sideways: div.action \"Not enough USDC Not enough USDC\"",
@@ -480,6 +821,9 @@
   "trade-card-signed-out": [
     "320px, the page scrolls sideways: div.action \"Sign in\"",
     "390px, the page scrolls sideways: div.action \"Sign in\""
+  ],
+  "trade-run-window": [
+    "a control is too small for a finger: button.k-qbuy \"Quick buy 0.01 SUI of Nogas\""
   ],
   "vesting-coin-facts-long": [
     "320px, a figure breaks over two lines: b.num \"124,968,397.112711982 SUI\""
@@ -513,6 +857,9 @@
   "wallet-dialog-bridge": [
     "1440px, a pressed choice moves: tab \"Bridge\"",
     "1440px, a pressed choice moves: tab \"Withdraw\""
+  ],
+  "wallet-phone-deposit": [
+    "a control is too small for a finger: button.ws-lk \"Bridge\""
   ],
   "wallet-withdraw-address": [
     "1440px, a pressed choice moves: tab \"Bridge\""

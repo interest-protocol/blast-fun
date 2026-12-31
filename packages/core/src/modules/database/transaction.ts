@@ -302,6 +302,12 @@ function isConnectionError(error: unknown): boolean {
   return !(typeof code === "string" && /^[0-9A-Z]{5}$/.test(code));
 }
 
+/**
+ * pg gave up waiting for the answer (`query_timeout`). Ask the error, not only the clock: its timer can fire a
+ * fraction of a millisecond before `performance.now()` has moved the whole budget on.
+ */
+const clientTimedOut = (error: unknown): boolean => error instanceof Error && error.message === "Query read timeout";
+
 async function begin(
   pool: Pool,
   { isolationLevel, timeouts: requested, signal, acquireSignal, jit }: TransactionOptions,
@@ -327,7 +333,7 @@ async function begin(
       giveBack(client, error instanceof Error ? error : new Error("BEGIN failed"));
       const timedOut = timeouts !== undefined &&
         performance.now() - started >= timeouts.statementTimeoutMs;
-      if (signal?.aborted || attempt >= 2 || timedOut || !isConnectionError(error)) throw error;
+      if (signal?.aborted || attempt >= 2 || timedOut || clientTimedOut(error) || !isConnectionError(error)) throw error;
       recordMetric("db.begin_retry", { error: errorLabel(error) });
     }
   }
@@ -478,8 +484,7 @@ export async function batchedRead<Row extends QueryResultRow = QueryResultRow>(
         return result;
       } catch (error) {
         const timedOut = timeouts.statementTimeoutMs !== undefined && performance.now() - queryStarted >= timeouts.statementTimeoutMs;
-        const clientTimedOut = error instanceof Error && error.message === "Query read timeout";
-        if (attempts >= 2 || timedOut || clientTimedOut || error instanceof ReadBatchCompletionError || !isConnectionError(error)) throw error;
+        if (attempts >= 2 || timedOut || clientTimedOut(error) || error instanceof ReadBatchCompletionError || !isConnectionError(error)) throw error;
         recordMetric("db.read_retry", { error: errorLabel(error), module: moduleName });
       }
     }
@@ -535,7 +540,7 @@ async function autocommit<Row extends QueryResultRow>(
         releaseError = error instanceof Error ? error : new Error("Autocommit statement failed.");
       }
       const timedOut = timeoutMs !== undefined && performance.now() - started >= timeoutMs;
-      if (!onRetry || attempt >= 2 || timedOut || !isConnectionError(error)) throw error;
+      if (!onRetry || attempt >= 2 || timedOut || clientTimedOut(error) || !isConnectionError(error)) throw error;
       onRetry(error);
     } finally {
       giveBack(client, releaseError);

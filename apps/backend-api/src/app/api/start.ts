@@ -2,6 +2,7 @@ import {
   recoverLaunchPayments,
   recoverSupersededPlans,
 } from "@blast/server/modules/social/launch/runtime.ts";
+import { signatureNodeCount } from "@blast/server/lib/sui-nodes.ts";
 import { poolRegistrations } from "@blast/server/config/exact-pool.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
@@ -13,7 +14,10 @@ import {
 } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
-import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-runtime.ts";
+import {
+  appPadHome,
+  marketUpstream,
+} from "@blast/server/modules/launchpad-market/shared-runtime.ts";
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
@@ -22,13 +26,14 @@ import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/ha
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
+import { keepAppTrendingReady } from "@blast/server/modules/social/app-trending/runtime.ts";
 import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
+import { keepPadHomeReady, startHomePublisher, startTraderPnlPublisher } from "./home-publisher.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
@@ -36,7 +41,7 @@ import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
 import { createBackendOperators } from "./operators.ts";
 import { createPrivateHttp } from "./private-http.ts";
-import { logBackendListening } from "../logging.ts";
+import { logBackendListening, logSignatureNodes } from "../logging.ts";
 import { createBackendServer } from "../server.ts";
 
 export function startBackend() {
@@ -46,7 +51,8 @@ export function startBackend() {
   // Both connections still use the same durable Redis store and hash slot.
   const privateReplayRedis = configuredRedis("private-replay")!;
   const recognition = configuredPartnerRecognition(primaryPool());
-  const effectHttp = createEffectHttp({ upstream: marketUpstream });
+  const padHome = appPadHome();
+  const effectHttp = createEffectHttp({ upstream: marketUpstream, padHome: padHome.read });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
   const analyticsHttp =
     config.analyticsOverviewToken && createAnalyticsHttp(readDashboardAnalytics);
@@ -120,6 +126,14 @@ export function startBackend() {
         ),
         Effect.forkScoped,
       );
+      if (config.padHomeEnabled) {
+        yield* keepPadHomeReady(padHome);
+        yield* Effect.promise(keepAppTrendingReady).pipe(
+          Effect.andThen(Effect.sleep("5 seconds")),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
       const refresh = walletRefreshPass(config.runtime);
       if (refresh) {
         yield* Effect.promise(() =>
@@ -215,6 +229,7 @@ export function startBackend() {
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");
+  logSignatureNodes(signatureNodeCount());
   let draining = false;
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {

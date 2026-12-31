@@ -8,11 +8,11 @@ import { ToastLinkButton, ToastProvider, type ToastOptions } from "./Toasts.tsx"
 
 const ID = "catalog-toast";
 
-/** Catalog only: the shell's toast region with one toast that stays, so a frame shows it open. `afterBuy` is a buy's second link. */
-export function LiveToast({ title, options, afterBuy }: Readonly<{ title: string; options?: ToastOptions; afterBuy?: string }>) {
+/** Catalog only: the shell's toast region with one toast that stays, so a frame shows it open. `afterBuy` is a buy's second link, `also` a second action. */
+export function LiveToast({ title, options, afterBuy, also }: Readonly<{ title: string; options?: ToastOptions; afterBuy?: string; also?: string }>) {
   useEffect(() => {
-    showToast(title, { ...options, id: ID, life: Infinity });
+    showToast(title, { ...options, ...also && { also: { label: also, onClick: () => undefined } }, id: ID, life: Infinity });
     return () => dismissToast(ID);
-  }, [title, options]);
+  }, [title, options, also]);
   return <ToastProvider renderAfterBuy={afterBuy ? () => <ToastLinkButton>{afterBuy}</ToastLinkButton> : null}>{null}</ToastProvider>;
 }

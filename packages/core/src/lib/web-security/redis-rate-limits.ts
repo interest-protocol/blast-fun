@@ -18,7 +18,7 @@ import {
   type RatePolicy,
 } from "./rate-limits.ts";
 
-/** IP read guards only: private-account, sign-in, mutation and financial execution budgets stay durable. */
+/** Guards of public answers only: private-account, sign-in, mutation and financial execution budgets stay durable. */
 export const FIRST_PARTY_READ_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "launchpad_search",
   "launchpad_discovery",
@@ -31,6 +31,10 @@ export const FIRST_PARTY_READ_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "social_read_trade_coins",
   "social_read_portfolio",
   "social_read_quote",
+  // The same markets for everyone who is signed in, read every second.
+  "social_app_perps",
+  "social_app_perps_market",
+  "social_app_trending",
   ...LAUNCHPAD_MARKET_RATE_BUCKETS,
 ]);
 // Portfolio and coin lists are public. Quotes can contain viewer-specific data,

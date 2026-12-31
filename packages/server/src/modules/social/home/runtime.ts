@@ -121,7 +121,7 @@ function homeReadCaches() {
     // page is under 30 s old. Sized for Trending's five windows (1m, 5m, 1h, 6h, 24h): 2.5 times the two it held.
     discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 160, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
     // Each holds a whole window's rows. Discover: Trending's five windows times the few flag sets clients send, a Graduating and
-    // a New set beside each (about 30). The app Home: four windows times its three bases (12, the one with presales shared with Discover).
+    // a New set beside each (about 30). The app Home: four windows times its two bases (8, the one with presales shared with Discover), and the plain list when that one fails.
     discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 64),
     // A filtered app Home's own base, about a thousand curves: one window × two visibilities. A new filter takes the last
     // one at once while one read replaces it; nothing reads it when nobody filters.

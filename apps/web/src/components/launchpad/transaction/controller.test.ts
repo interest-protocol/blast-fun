@@ -169,6 +169,18 @@ test("the optional onSigned hook hears the signed digest and input after the sig
   ]);
 });
 
+test("the adapter lets go of what a trade was prepared with right before it is sent, and never when nothing is", async () => {
+  const seen: number[] = [];
+  const h = harness({}, { adapter: { ...fixtureBuyAdapter, sending: () => void seen.push(h.fixture.calls.execute) } });
+  await reviewWith(h);
+  await approve(h);
+  assert.deepEqual([seen, h.fixture.calls.execute], [[0], 1]);
+  const declined = harness({}, { decide: () => "reject", adapter: { ...fixtureBuyAdapter, sending: () => assert.fail("nothing was signed") } });
+  await reviewWith(declined);
+  await approve(declined);
+  assert.equal(declined.fixture.calls.execute, 0);
+});
+
 test("the onSigned hook never holds back or changes the submission, and a declined signature never reaches it", async () => {
   const throwing = harness({}, {
     onSigned: () => {

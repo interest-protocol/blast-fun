@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 
 import {
+  autocommitRead,
   autocommitWrite,
   type ModuleTransaction,
   type ReadableDatabase,
@@ -108,22 +109,28 @@ export class WalletChallengeRepository {
     );
   }
 
-  async lockById(
-    database: ModuleTransaction<"wallet-challenge">,
+  /** An unlocked read for the checks; `consume` decides which use of a challenge counts. */
+  async find(
+    pool: Pool,
     challengeId: string,
   ): Promise<StoredWalletChallenge | null> {
-    const result = await database.read<WalletChallengeRow>(
+    const result = await autocommitRead<WalletChallengeRow>(
+      pool,
+      "wallet-challenge",
       `SELECT challenge_id, action, wallet_address, origin, context_kind,
               context_id, nonce_hash, message_hash, issued_at, expires_at,
               consumed_at
        FROM mission_control_wallet_challenges
-       WHERE challenge_id = $1
-       FOR UPDATE`,
+       WHERE challenge_id = $1`,
       [challengeId],
     );
     return result.rows[0] ? fromRow(result.rows[0]) : null;
   }
 
+  /**
+   * Spends the challenge if it is still unspent and unexpired; its other
+   * columns never change. Of concurrent uses, one conditional UPDATE matches.
+   */
   async consume(
     database: ModuleTransaction<"wallet-challenge">,
     challengeId: string,
@@ -133,7 +140,7 @@ export class WalletChallengeRepository {
       "mission_control_wallet_challenges",
       `UPDATE mission_control_wallet_challenges
        SET consumed_at = $2
-       WHERE challenge_id = $1 AND consumed_at IS NULL
+       WHERE challenge_id = $1 AND consumed_at IS NULL AND expires_at > $2
        RETURNING challenge_id`,
       [challengeId, consumedAt],
     );
