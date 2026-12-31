@@ -55,12 +55,13 @@ export function DevTab({ dev, coinType, launchId, presaleId = null, launchedByOt
   const locked = { label: "Dev locked", name: <Explained note="Coins of theirs still locked in a vesting. What they hold leaves these out.">Dev locked</Explained>, value: vestings.locked, pending: vestings.pending };
   const coins = made.data?.coins;
   const here = coins?.find(coin => coin.coin_type === coinType || coin.launch_id === launchId);
+  const rest = [locked, ...totals(made.data, made.isPending)];
   return <div className={styles.dev}>
     <div className={styles.maker}>
       <PersonCell wallet={dev} profile={maker.profile} name={maker.name} tags={maker.tags} />
       {here && <span className={styles.made}>{launchedText(here, launchedByOther, now)}</span>}
     </div>
-    {holding ? <TabFigures figures={[...holding, locked, ...totals(made.data, made.isPending)]} /> : <HoldingByTrades dev={dev} coinType={coinType} locked={locked} />}
+    {holding ? <TabFigures figures={[...holding, ...rest]} /> : <HoldingByTrades dev={dev} coinType={coinType} rest={rest} />}
     {vestings.list && <section className={styles.others}><h3 className={styles.heading}>Vestings by or for this dev</h3>{vestings.list}</section>}
     {made.data !== null && <section className={styles.others}><OtherCoins coins={coins} here={here} hidden={hidden} now={now} waiting={vestings.pending} retry={made.isError ? () => void made.refetch() : null} /></section>}
   </div>;
@@ -96,17 +97,20 @@ function useHolding(dev: string, launchId: string | null, hidden: boolean): read
   ];
 }
 
-/** The same from the wallet's own page and trades, in dollars, which every server has. */
-function HoldingByTrades({ dev, coinType, locked }: Readonly<{ dev: string; coinType: string; locked: TabFigure }>) {
+/** The same from the wallet's own page and trades, in dollars, which every server has. What they answered without saying is left out. */
+function HoldingByTrades({ dev, coinType, rest }: Readonly<{ dev: string; coinType: string; rest: readonly TabFigure[] }>) {
   const { pending, page, trades } = useWalletInCoin(dev, coinType);
+  const holds = holdingOf(page, coinType).value, sold = sideUsd(trades?.totals, trades?.totals?.find(({ kind }) => kind === "trade_sell"));
   return <TabFigures figures={[
-    { label: "Dev holds", value: holdingOf(page, coinType).value, pending },
-    { label: "Dev sold", value: sideUsd(trades?.totals, trades?.totals?.find(({ kind }) => kind === "trade_sell")), pending },
-    locked,
+    ...(page && holds === null ? [] : [{ label: "Dev holds", value: holds, pending }]),
+    ...(trades && sold === null ? [] : [{ label: "Dev sold", value: sold, pending }]),
+    ...rest,
   ]} />;
 }
 
+/** `made`: null from a server that cannot say, which gets no line. */
 function totals(made: Awaited<ReturnType<typeof readDevCoins>> | undefined, pending: boolean): readonly TabFigure[] {
+  if (made === null) return [];
   const count = (coins: readonly PadDevCoin[]) => coins.length.toLocaleString("en-US") + (made?.more ? "+" : "");
   return [
     { label: "Coins made", name: <Explained note="Every coin this dev launched on Blast.">Coins made</Explained>, value: made ? count(made.coins) : null, pending },

@@ -46,11 +46,12 @@ const NONE: ReadonlySet<PeopleSort> = new Set();
 /** The newest answer for the first page, slower once more of the list is loaded: every loaded page is read again, so none disagree. */
 function peoplePoll(listening: boolean, seen: boolean) {
   const poll = marketPoll(listening);
-  return (query: Parameters<typeof poll>[0] & Readonly<{ state: Readonly<{ data?: Readonly<{ pages: readonly Readonly<{ rows: readonly unknown[]; counted?: HomeHoldersPage }>[] }> }> }>) => {
+  return (query: Parameters<typeof poll>[0] & Readonly<{ state: Readonly<{ data?: Readonly<{ pages: readonly Readonly<{ rows: readonly unknown[]; counted?: HomeHoldersPage; ranked?: true }>[] }> }> }>) => {
     // A list without a row has none in view, and is the one that waits for its first.
     const first = query.state.data?.pages[0];
     if (!seen && (first?.rows.length || first?.counted?.holders.length)) return false;
-    return (query.state.data?.pages.length ?? 1) > 1 ? pollInterval(60_000, query) : poll(query);
+    // The older ranking goes through every trade of the coin, and is read once a minute as it was.
+    return first?.ranked || (query.state.data?.pages.length ?? 1) > 1 ? pollInterval(60_000, query) : poll(query);
   };
 }
 

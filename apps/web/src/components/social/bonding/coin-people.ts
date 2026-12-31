@@ -11,6 +11,7 @@ import { FOLLOWING_PAD_PATHS } from "@blast/core/modules/social/contracts/follow
 import { callSocialApi, type SocialResponseBody, type TokenSource } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { httpError } from "#web/lib/query/client.ts";
+import { noSuchRead } from "#web/lib/unknown-route.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 import type { HomeHoldersPage, HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
@@ -70,7 +71,7 @@ async function readPeople<Schema extends z.ZodType>(path: string, schema: Schema
   if (response.ok) {
     const page = schema.safeParse(await response.json());
     if (page.success) return page.data;
-  } else if (response.status !== 400 && response.status !== 404) throw httpError(response.status, "The list");
+  } else if (!(await noSuchRead(response))) throw httpError(response.status, "The list");
   resting.set(list, Date.now() + REST_MS);
   return null;
 }

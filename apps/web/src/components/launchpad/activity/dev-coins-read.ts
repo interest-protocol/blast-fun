@@ -1,5 +1,6 @@
 import { padDevCoinsSchema } from "@blast/core/modules/launchpad-contract/pad-dev.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { noSuchRead } from "#web/lib/unknown-route.ts";
 import { MARKET_ROUTE_PREFIX } from "../blast-infra-browser.ts";
 
 /** The most coins one answer holds. A dev with more has a `+` on their totals. */
@@ -10,8 +11,10 @@ export async function readDevCoins(dev: string, signal: AbortSignal, request: ty
   const response = await request(`${MARKET_ROUTE_PREFIX}/pads/coins?pad=blast&creator=${dev}&limit=${MOST}`, {
     credentials: "same-origin", headers: { accept: "application/json" }, signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
   });
-  if (response.status === 400 || response.status === 404) return null;
-  if (!response.ok) throw new Error("Could not load");
+  if (!response.ok) {
+    if (await noSuchRead(response)) return null;
+    throw new Error("Could not load");
+  }
   const { coins, next_offset } = padDevCoinsSchema.parse(await response.json());
   return { coins: coins.filter(({ pad }) => pad === "blast"), more: next_offset !== null };
 }

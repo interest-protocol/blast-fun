@@ -43,7 +43,12 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>{node}</TradeInspection>)));
   await act(async () => settleQueries(client));
   return {
-    asked, /** Each read of who has a wallet now. */ named, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
+    asked, /** The lists' next reads, that much later. */ readAgain: async (after: number) => {
+      const at = Date.now() + after;
+      t.mock.method(Date, "now", () => at);
+      await act(async () => { await client.refetchQueries(); await settleQueries(client); });
+    },
+    /** Each read of who has a wallet now. */ named, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
     /** Types a name, and waits for `found`: who has the name, then what each of their wallets holds. */
     type: async (text: string, found: () => boolean) => {
       await act(async () => {
@@ -123,6 +128,26 @@ test("a ranking an older server declined is unavailable, not empty", async t => 
   assert.match(declined.text(), /Top traders unavailable right now/);
   assert.doesNotMatch(declined.text(), /No trades yet/);
   assert.match((await open(t, <CoinTraders coin={coin} />, insights([]))).text(), /No trades yet/);
+});
+
+// Fails if a coin launched here loses the ranking it has on the live page, because the API doesn't know the new one yet.
+test("an API from before the traders' route still gives the older ranking, with every figure that has", async t => {
+  const actor = { type: "address", address: wallet(1), short: "0x7771…7771" };
+  let live = false;
+  const { rows, text, asked, readAgain } = await open(t, <CoinTraders coin={coin} />, url => url.pathname === SOCIAL_HOME_HOLDERS_PATH
+    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, holders: [],
+      insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } })
+    : live ? Response.json({ traders: [person(1, { rank: 1, balance: "0" })], total: 1, next_offset: null }) : Response.json({ error: { code: "read_forbidden", message: "" } }, { status: 403 }));
+  assert.match(rows()[0]!.textContent!.replace(/\s+/g, " "), /Profit \+\$521\.90 \+897%Bought \$58\.17Sold \$0Now Holds \$580/);
+  // Nothing that answer cannot be sorted or filtered by.
+  assert.doesNotMatch(text(), /All time|24h/);
+  live = true;
+  await readAgain(60_000);
+  assert.equal(asked.filter(path => path.startsWith("traders")).length, 1, "the missing route is not asked with every read");
+  await readAgain(600_000);
+  // The open list changes by itself.
+  assert.match(text(), /All time/);
+  assert.match(rows()[0]!.textContent!, /Sold all/);
 });
 
 // Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.

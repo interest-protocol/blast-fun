@@ -77,16 +77,12 @@ export const isHalf = (bps: number) => bps >= 4_950 && bps < 5_050;
 
 /** Whether a trader is still in: what is left of all it ever bought. */
 export function stillHolds({ heldBps, received, valueUsd }: Pick<PersonRow, "heldBps" | "received" | "valueUsd">): string | null {
-  // Dollars alone, rounded to the cent, cannot tell nothing from next to nothing, so a zero says neither.
-  if (heldBps === null) return valueUsd === null || usdIsZero(valueUsd) ? null : "Still holds";
+  // The older ranking knows what is left in dollars alone. Rounded to the cent, a zero is not said to be nothing.
+  if (heldBps === null) return valueUsd === null ? null : "Holds " + dollars(valueUsd);
   if (heldBps <= 0) return received ? "Still holds" : "Sold all";
   if (heldBps >= 10_000) return "Holds all";
   if (isHalf(heldBps)) return "Holds half";
   return heldBps < 100 ? "Holds under 1%" : `Holds ${Math.floor(heldBps / 100)}%`;
-}
-
-function usdIsZero(usd: string) {
-  return exactDecimal(usd)?.n === 0n;
 }
 
 export type SignedText = Readonly<{ text: string; share: string | null; tone: "up" | "down" | undefined }>;

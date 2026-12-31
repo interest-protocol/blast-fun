@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useState } from "react";
 
 const USUAL = 24;
 /** The usual room first, then less of it down to half, then a little more. */
@@ -42,9 +42,8 @@ function widthOf(tab: Element): TabWidth {
 
 /** Sets `--tab-gap` on the row that holds the tabs, before it is first drawn and when its width changes. */
 export function useCutTabs(tabs: string) {
-  const row = useRef<HTMLDivElement>(null);
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    const node = row.current;
     if (!node) return;
     const fit = () => {
       const list = node.querySelector('[role="tablist"]'), names = [...node.querySelectorAll('[role="tab"]')];
@@ -58,6 +57,6 @@ export function useCutTabs(tabs: string) {
     // The names change width once, when their font arrives.
     node.querySelectorAll('[role="tab"]').forEach(name => sizes.observe(name));
     return () => sizes.disconnect();
-  }, [tabs]);
-  return row;
+  }, [node, tabs]);
+  return setNode;
 }

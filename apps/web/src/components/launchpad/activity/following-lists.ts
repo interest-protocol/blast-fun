@@ -9,18 +9,18 @@ import { callSocialApi, type ApiResult } from "#web/components/social/social-api
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { refusesRoute } from "#web/lib/unknown-route.ts";
 import { useInspection } from "./trade-view.ts";
 
 const COIN_NOT_FOUND: SocialErrorCode = "coin_not_found";
 
 /**
- * Whether a server has no list of one coin's followed people. The API answers a signed request for a route it doesn't
- * know with `private_gateway_forbidden` (`requestTarget`); the route itself says `not_found` where blast-infra lacks the
- * list, and `coin_not_found` of a coin that isn't there.
+ * Whether a server has no list of one coin's followed people. The API may not know the route (`refusesRoute`).
+ * The route itself says `not_found` where blast-infra lacks the list, and `coin_not_found` of a coin that isn't there.
  */
 export function noSuchList(answer: ApiResult<unknown>): boolean {
   const code = answer.status === "refused" ? answer.code : null;
-  return code === "private_gateway_forbidden" || (answer.httpStatus === 404 && code !== COIN_NOT_FOUND);
+  return refusesRoute(code) || (answer.httpStatus === 404 && code !== COIN_NOT_FOUND);
 }
 
 /** The least that each list is asked. An older blast-infra has the trades without `min_usd`, and refuses it with a 400. */
