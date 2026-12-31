@@ -749,7 +749,7 @@ function SaleChartCard({ market, readAt, launchedMs, symbol, move, latest, activ
   market: HomeCoinMarket; readAt: number; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; latest?: LiveCoinStats | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, readAt, move);
-  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.current ? market.windows["1h"].change_bps : null, stats: null, latest, live: headline.usd, launchedMs });
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, quoteDecimals: market.quote.decimals, day: headline.day, lastDay: headline.lastDay, hour: headline.current ? market.windows["1h"].change_bps : null, stats: null, latest, live: headline.usd, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={priceInView(headline.live)} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
