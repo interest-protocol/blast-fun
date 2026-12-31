@@ -14,10 +14,11 @@ import { ServiceTag } from "./ServiceTag.tsx";
 import { ALL_FACTS, dollars, factsOf, latelyText, profitText, spanText, stillHolds, supplyText, widened, type PeopleFacts, type PeopleSort, type PersonRow, type SortOrder } from "./people.ts";
 import styles from "./PeopleTable.module.css";
 
-export type PeopleKind = "holders" | "traders";
+/** `recent`: whoever traded in the latest swaps, by volume, on a coin whose older ones Blast does not have. */
+export type PeopleKind = "holders" | "traders" | "recent";
 export type PeopleOrder = Readonly<{ by: PeopleSort; order: SortOrder; change: (by: PeopleSort) => void; /** The columns the whole list can be sorted by. */ can: ReadonlySet<PeopleSort> }>;
 
-type Column = Readonly<{ key: PeopleSort | "now"; label: string; title?: string; start?: boolean; fact?: keyof PeopleFacts }>;
+type Column = Readonly<{ key: PeopleSort | "now" | "volume" | "trades"; label: string; title?: string; start?: boolean; fact?: keyof PeopleFacts }>;
 const COLUMNS: Readonly<Record<PeopleKind, readonly Column[]>> = {
   holders: [
     { key: "value", label: "Value" },
@@ -33,6 +34,12 @@ const COLUMNS: Readonly<Record<PeopleKind, readonly Column[]>> = {
     { key: "sold", label: "Sold", title: "What they got back, and the coin’s market cap at their average sell" },
     { key: "now", label: "Now", title: "How much of what they bought they still hold", start: true },
   ],
+  recent: [
+    { key: "volume", label: "Volume", title: "What they bought and sold in these swaps" },
+    { key: "bought", label: "Bought", title: "What they bought in these swaps" },
+    { key: "sold", label: "Sold", title: "What they sold in these swaps" },
+    { key: "trades", label: "Trades", title: "How many of these swaps were theirs" },
+  ],
 };
 
 const dash = <><span aria-hidden="true">—</span><span className="sr-only">Not known</span></>;
@@ -42,7 +49,7 @@ const dash = <><span aria-hidden="true">—</span><span className="sr-only">Not 
  * question. Wide lists line the figures up and sort by a press on a column's name; under 44rem the same facts fold into
  * two lines. Pressing a row opens that trader.
  */
-export function PeopleTable({ kind, label, rows, own = null, order, now, observe, stale = false, facts: known, openGroups = false }: Readonly<{
+export function PeopleTable({ kind, label, rows, own = null, order, now, observe, stale = false, facts: known, openGroups = false, scope }: Readonly<{
   kind: PeopleKind; label: string; rows: readonly PersonRow[];
   /** The viewer's own row, kept over the list with its place in it. */
   own?: PersonRow | null;
@@ -56,6 +63,8 @@ export function PeopleTable({ kind, label, rows, own = null, order, now, observe
   facts?: PeopleFacts;
   /** Shows every wallet of each group from the start. */
   openGroups?: boolean;
+  /** What the figures cover, where that is not all of it. */
+  scope?: string;
 }>) {
   const answered = known ?? factsOf(rows);
   const [settled, setSettled] = useState(answered);
@@ -64,6 +73,7 @@ export function PeopleTable({ kind, label, rows, own = null, order, now, observe
   const columns = COLUMNS[kind].filter(({ fact }) => !fact || facts[fact]);
   const shape = { "data-kind": kind, "data-profit": facts.profit || undefined, "data-buy": facts.buy || undefined, "data-held": facts.held || undefined, "data-lately": facts.lately || undefined };
   return <div className={styles.people} {...shape} data-stale={stale || undefined}>
+    {scope && <p className={styles.scope}>{scope}</p>}
     <Head kind={kind} columns={columns} order={order} />
     {own && <div className={styles.list}><Row as="div" kind={kind} row={own} columns={columns} now={now} pinned /></div>}
     <ol className={styles.list} aria-label={label}>
@@ -82,8 +92,10 @@ function Head({ kind, columns, order }: Readonly<{ kind: PeopleKind; columns: re
   </div>;
 }
 
+const sorts = (order: PeopleOrder, key: Column["key"]): key is PeopleSort => (order.can as ReadonlySet<string>).has(key);
+
 function SortName({ column: { key, label }, order }: Readonly<{ column: Column; order?: PeopleOrder }>) {
-  if (key === "now" || !order?.can.has(key)) return <span aria-hidden="true">{label}</span>;
+  if (!order || !sorts(order, key)) return <span aria-hidden="true">{label}</span>;
   const on = order.by === key;
   const Arrow = on && order.order === "asc" ? ArrowUpIcon : ArrowDownIcon;
   return <ButtonBase className={styles.sort} aria-pressed={on} aria-label={`${label}${on ? order.order === "desc" ? ", highest first" : ", lowest first" : ""}`} onClick={() => order.change(key)}>
@@ -125,6 +137,7 @@ const SAME_OWNER = "Likely same owner";
 
 /** The quieter second line of a narrow row: what the columns it has no room for say. */
 function lineOf(kind: PeopleKind, row: PersonRow, now: number): string {
+  if (kind === "recent") return ([["Bought", row.boughtUsd], ["Sold", row.soldUsd]] as const).flatMap(([did, usd]) => usd && usd !== "0" ? [`${did} ${dollars(usd)}`] : []).join(" · ");
   const parts = kind === "holders"
     ? [supplyText(row), latelyText(row, now) ?? (row.buyCapUsd && "avg buy " + dollars(row.buyCapUsd))]
     : [row.boughtUsd && "Bought " + dollars(row.boughtUsd), stillHolds(row)?.toLowerCase()];
@@ -143,6 +156,8 @@ const CELLS: Readonly<Record<Column["key"], (row: PersonRow, now: number) => Rea
   bought: row => <Side usd={row.boughtUsd} cap={row.buyCapUsd} />,
   sold: row => <Side usd={row.soldUsd} cap={row.sellCapUsd} />,
   now: row => stillHolds(row) ?? dash,
+  volume: row => <b>{dollars(row.recent?.volumeUsd ?? null) ?? dash}</b>,
+  trades: row => row.recent ? <>{row.recent.trades}<span className={styles.unit}> {row.recent.trades === 1 ? "trade" : "trades"}</span></> : dash,
 };
 
 const PARTIAL = "Blast doesn’t have all of this wallet’s trades and transfers yet";

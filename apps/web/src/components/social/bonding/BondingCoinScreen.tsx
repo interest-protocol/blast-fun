@@ -1790,7 +1790,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   };
   const price = useChartPriceRead(poolKey);
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
-  const activity = usePoolActivity(coinType, symbol, null, dev);
+  const activity = usePoolActivity(coinType, symbol, { trades, units }, dev);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const { supply, refresh } = useListedSupply(coinType, decimals, homeMarket, suiCirculation);

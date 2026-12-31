@@ -108,6 +108,8 @@ test("the holding is worth the page's own price, and the profit moves with it", 
 test("a coin the wallet's page leaves out is not known, and zero only when the index saw it sold", () => {
   const without = (pnl: object) => holdingOf({ ...wallet(pnl), coins: [] } as never, coin, traded);
   assert.deepEqual(without({}), { value: null, exact: null, profit: null, tone: undefined });
+  const full = { ...wallet({ tracked_balance: "0" }), coins: Array.from({ length: 250 }, (_, i) => ({ ...wallet().coins[0], coin_type: `0x${i}::a::A` })) };
+  assert.equal(holdingOf(full as never, coin, traded).value, null, "a page with no room for more may have left it out");
   assert.deepEqual(without({ tracked_balance: "0" }), { value: "$0", exact: null, profit: "+$10 (+16.6%)", tone: "up" });
 });
 

@@ -55,7 +55,7 @@ type Observe = (row: HTMLElement | null) => (() => void) | undefined;
 
 function Row({ row, rank, person, observe, ...shared }: Shared & Readonly<{ row: DirectoryRow; rank: number; observe: Observe | undefined; person: Omit<Person, "wallet"> | undefined }>) {
   const { nowMs, wallet } = shared;
-  const { locked, share, released, next, ends } = figuresOf(row, shared);
+  const { locked, share, unlocked, claimable, next, ends } = figuresOf(row, shared);
   const href = vestingPath(row.schedule_id), claim = payable(row, wallet, BigInt(nowMs));
   const over = row.status !== "active" || row.total === row.released;
   return <li ref={observe} className={clsx(table.row, styles.row)} data-stat={row.schedule_id} data-over={over || undefined}>
@@ -67,16 +67,17 @@ function Row({ row, rank, person, observe, ...shared }: Shared & Readonly<{ row:
     </span>
     <span className={clsx(table.value, table.end)}><span className="sr-only">Locked </span><b>{locked}</b></span>
     <span className={clsx(styles.share, table.end)}><span className="sr-only">Of supply </span>{share}</span>
-    <span className={clsx(styles.released, table.end)}><span className="sr-only">Released </span>{released}</span>
+    <span className={clsx(styles.unlocked, table.end)}><span className="sr-only">Unlocked </span>{unlocked}</span>
+    <span className={clsx(styles.ready, table.end)}><span className="sr-only">To claim </span>{claimable ?? NONE}</span>
     <span className={clsx(styles.next, table.end)}>{claim ? <KitButtonLink className={styles.claim} href={href} size="sm">Claim</KitButtonLink>
       : <><span className="sr-only">Next release </span>{next ? <>{next.amount} <span className={table.at}>{next.when}</span></> : NONE}</>}</span>
     <span className={clsx(styles.ends, table.end)}><span className="sr-only">Ends </span>{ends}</span>
-    <span className={table.line}>{released} released{next && !claim && ` · next ${next.amount} ${next.when}`}</span>
+    <span className={table.line}>{unlocked} unlocked{claimable ? ` · ${claimable} to claim` : next && ` · next ${next.amount} ${next.when}`}</span>
     <IntentLink className={styles.open} href={href} aria-label="Open this vesting" />
   </li>;
 }
 
-const HEADS = [["who", "Belongs to"], ["value", "Locked"], ["share", "Supply"], ["released", "Released"], ["next", "Next release"], ["ends", "Ends"]] as const;
+const HEADS = [["who", "Belongs to"], ["value", "Locked"], ["share", "Supply"], ["unlocked", "Unlocked"], ["ready", "To claim"], ["next", "Next release"], ["ends", "Ends"]] as const;
 
 function Rows({ rows, people, observe, ...shared }: Shared & Readonly<{ rows: readonly DirectoryRow[]; people: Beneficiaries; observe: Observe | undefined }>) {
   return <div className={clsx(table.people, styles.table)}>

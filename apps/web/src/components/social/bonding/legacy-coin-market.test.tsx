@@ -317,7 +317,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
   assert.deepEqual([...container.querySelectorAll('section[aria-label="Trading activity"] [role="tab"]')].map(tab => tab.getAttribute("aria-label")),
-    ["Trades", "Holders", "Theses", "Vestings", "You"]);
+    ["Trades", "Top traders", "Holders", "Theses", "Vestings", "You"]);
   assert.match(container.textContent ?? "", /Reading trades/);
   assert.doesNotMatch(container.textContent ?? "", /No recent trades|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
@@ -394,6 +394,13 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   await act(async () => { lastPage.click(); });
   await waitFor(() => count() === 56, "all trades after reconnect");
   assert.deepEqual(identities(), expected());
+  const traders = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.getAttribute("aria-label") === "Top traders");
+  assert.ok(traders);
+  await act(async () => traders.click());
+  const board = container.querySelector('[role="tabpanel"]:not([hidden])');
+  assert.match(board?.textContent ?? "", /By volume in the last 20 swaps/);
+  assert.equal(board?.querySelectorAll("ol li").length, 20);
+  assert.ok(board?.querySelector(`[title="${wallet(116)}"]`));
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {

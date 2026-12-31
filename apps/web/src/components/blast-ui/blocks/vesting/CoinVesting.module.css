@@ -7,19 +7,24 @@ svg.bar { inline-size: 100%; block-size: .375rem; border-radius: var(--rd-s); }
 /* A grid child stacks by its order alone, so the face still finds its place in the row. */
 .row > .who { z-index: 1; pointer-events: none; }
 .who > :is(a, button) { pointer-events: auto; }
-.row > :is(.next, .share, .released, .ends) { position: relative; }
+.row > :is(.next, .share, .unlocked, .ready, .ends) { position: relative; }
 .row .claim { position: relative; z-index: 1; pointer-events: auto; }
 .row[data-over] { color: var(--muted); }
-.share, .released { color: inherit; }
+.share, .unlocked, .ready { color: inherit; }
 .ends { color: var(--muted); }
 
 @container coin-list (min-width: 44rem) {
-  .table .row { grid-template-columns: 1.75rem minmax(9rem, 4fr) minmax(4.25rem, .6fr) minmax(3.25rem, .5fr) minmax(4.5rem, .5fr) minmax(8.5rem, 1fr) minmax(6.25rem, .6fr); }
+  .table .row { grid-template-columns: 1.75rem minmax(9rem, 4fr) minmax(4.25rem, .6fr) minmax(3.25rem, .5fr) minmax(4.5rem, .5fr) minmax(4rem, .5fr) minmax(8.5rem, 1fr) var(--t-ends, minmax(6.25rem, .6fr)); }
   /* The names scroll with this list: it starts halfway down the tab, where the card has no single fill to sit on. */
   .table .head { position: static; background: none; }
 }
+/* A list with less room leaves the last day to the vesting itself. */
+@container coin-list (44rem <= width < 52rem) {
+  .table .row { --t-ends: ; }
+  .row > .ends { display: none; }
+}
 @container coin-list (width < 44rem) {
-  .row > :is(.released, .ends) { display: none; }
+  .row > :is(.unlocked, .ready, .ends) { display: none; }
   .row > .share { grid-area: second; justify-self: end; color: var(--muted); font-size: .8125rem; line-height: 1rem; }
   .row > .next { display: none; }
   .row > .next:has(.claim) { display: block; grid-area: second; justify-self: end; }

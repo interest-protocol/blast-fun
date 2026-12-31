@@ -73,13 +73,16 @@ export function releasedIn(rows: readonly DirectoryRow[], at: number, unit: Span
 
 const streams = (row: DirectoryRow, now: bigint) => isContinuousSchedule(row) && directoryAmounts(row, now)!.vested > 0n;
 
-/** The next release on a day. Where every coin streams out instead, what comes free in a day from now, with no date. */
+/** A release this close is told by how long until it, one further off by its day. */
+export const isSoon = (at: number, nowMs: number) => at - nowMs < DAY;
+
+/** The next release: one within a day by itself, one further off with all that comes free that day. Where every coin streams out instead, what comes free in a day from now, with no date. */
 export function nextRelease(rows: readonly DirectoryRow[], nowMs: number): Readonly<{ amount: number; at: number | null }> | null {
   const now = BigInt(nowMs), dated = rows.filter(row => !streams(row, now));
   const times = dated.flatMap(row => releaseAfter(row, now)?.time ?? []).map(Number);
   if (times.length) {
     const at = Math.min(...times);
-    return { amount: lockedAt(dated, nowMs) - lockedAt(dated, Math.max(at, spanAt(at, "day").to - 1)), at };
+    return { amount: lockedAt(dated, nowMs) - lockedAt(dated, isSoon(at, nowMs) ? at : spanAt(at, "day").to - 1), at };
   }
   return dated.length < rows.length ? { amount: lockedAt(rows, nowMs) - lockedAt(rows, nowMs + DAY), at: null } : null;
 }

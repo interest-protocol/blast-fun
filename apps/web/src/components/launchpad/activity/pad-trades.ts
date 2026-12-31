@@ -67,7 +67,7 @@ export function tradeSearch(filters: Filters, size: TradeSize, people: Readonly<
 const REST_MS = 600_000;
 /** Until when, by coin and list: one coin's bad answer says nothing about another's. */
 const resting = new Map<string, number>();
-type Kept = "trades" | "following";
+export type Kept = "trades" | "following";
 const waiting = new Set<() => void>();
 export const padTradesKnown = (launchId: string, kept: Kept = "trades") => Date.now() >= (resting.get(kept + launchId) ?? 0);
 export function subscribePadTrades(tell: () => void) {
@@ -136,9 +136,11 @@ export const HELD_TRADES = 1_000;
  * no longer meet leave trades out between them, so the older ones go.
  */
 export function withNewest(held: TradePage | undefined, page: TradePage): TradePage {
-  if (!held || !page.next) return page;
-  const newest = held.rows[0], end = padTradePosition(page.next);
-  if (newest && compareEventCursors(end, newest.position) > 0) return page;
+  const newest = held?.rows[0];
+  // Nothing held says nothing of where the new page meets it.
+  if (!held || !newest || !page.next) return page;
+  const end = padTradePosition(page.next);
+  if (compareEventCursors(end, newest.position) > 0) return page;
   const rows = [...page.rows, ...held.rows.filter(row => compareEventCursors(row.position, end) < 0)];
   const most = Math.max(HELD_TRADES, held.rows.length), last = rows[most - 1];
   return rows.length > most ? { rows: rows.slice(0, most), next: last!.cursor } : { rows, next: held.next };

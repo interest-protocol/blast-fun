@@ -559,7 +559,7 @@ export const TradeList = memo(function TradeList({ rows, availableRows, history,
   const [limit, setLimit] = useState(25);
   const unitsOf = (row: ActivityRow) => tradeUnits(units, quotes?.get(row.position));
   const usdOf = (row: ActivityRow) => tradeUsd(row, unitsOf(row));
-  const inspect = useFillFilter((row: ActivityRow) => ({
+  const inspect = useFillFilter(rows, (row: ActivityRow) => ({
     id: row.position, address: row.actor ?? null, side: tradeSide(row), timestampMs: row.timestampMs,
     usd: usdOf(row), atoms: row.amounts.meme?.toString() ?? null, decimals: units.memeDecimals, labels: row.labels,
   }));

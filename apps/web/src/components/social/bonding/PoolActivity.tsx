@@ -11,7 +11,7 @@ import { DevTab } from "#web/components/launchpad/activity/DevTab.tsx";
 import { YouTab } from "#web/components/launchpad/activity/YouTab.tsx";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { holderPosts, holderThesesQuery } from "./holder-theses-query.ts";
-import { CoinHolders, CoinTraders } from "./CoinPeople.tsx";
+import { CoinHolders, CoinTraders, RecentTraders } from "./CoinPeople.tsx";
 import { CoinVesting, VestedHolders } from "./PoolVestingPanel.tsx";
 import { TradingCoinTheses } from "../theses/CoinTheses.tsx";
 import { ThesesUnavailable } from "../theses/ThesisPages.tsx";
@@ -26,16 +26,16 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
-/** `presaleId`: the sale behind the coin, null for one launched elsewhere. `dev`: the wallet that made it, once known. */
-export function usePoolActivity(coinType: string, symbol: string, presaleId: string | null, dev: string | null): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
+/** `source`: the sale behind the coin, or the latest swaps of one launched elsewhere. `dev`: the wallet that made it, once known. */
+export function usePoolActivity(coinType: string, symbol: string, source: string | ComponentProps<typeof RecentTraders>, dev: string | null): Omit<ComponentProps<typeof CoinTradingActivity>, "trades"> {
+  const presaleId = typeof source === "string" ? source : null;
   return {
     counted: { coinType, older: presaleId ? { presale: presaleId } : { coin: coinType } },
     coin: true, lazy: !!presaleId, defaultTab: "trades",
     visit: useListVisit<ActivityTab>(), visitKey: "coin-activity:" + (presaleId ?? coinType),
     holders: <VestedHolders coinType={coinType}><CoinHolders coin={{ coinType, launchId: presaleId, symbol }} /></VestedHolders>,
     vestings: <CoinVesting coinType={coinType} presaleId={presaleId} symbol={symbol} />,
-    // Profit needs every trade a wallet made. A coin launched elsewhere has older ones than ours, so it has no ranking.
-    top: presaleId ? <CoinTraders coin={{ coinType, launchId: presaleId, symbol }} /> : null,
+    top: typeof source === "string" ? <CoinTraders coin={{ coinType, launchId: source, symbol }} /> : <RecentTraders {...source} />,
     dev: dev ? <DevTab dev={dev} coinType={coinType} launchId={presaleId} presaleId={presaleId} /> : null,
     you: <YouTab presaleId={presaleId} />,
     posts: presaleId ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={dev} />,

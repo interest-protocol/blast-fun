@@ -4,7 +4,7 @@ import { numberDecimal } from "#web/lib/market-format.ts";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, duration, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { releaseDate } from "#web/lib/vesting/discovery.ts";
-import { lockedAt, nextRelease } from "#web/lib/vesting/locked-curve.ts";
+import { isSoon, lockedAt, nextRelease } from "#web/lib/vesting/locked-curve.ts";
 import { scheduleBounds, unlockDate } from "#web/lib/vesting/schedule-display.ts";
 import { dollars, supplyText } from "../coin/people.ts";
 
@@ -21,9 +21,8 @@ export function wordsFor({ symbol, priceUsd, marketCapUsd }: VestedCoin) {
 }
 export type Words = ReturnType<typeof wordsFor>;
 
-const DAY = 86_400_000;
 /** "on 12 Jan", or how long until it once that is under a day. */
-const soon = (at: number, nowMs: number) => at - nowMs < DAY ? duration(BigInt(at - nowMs), false) : null;
+const soon = (at: number, nowMs: number) => isSoon(at, nowMs) ? duration(BigInt(at - nowMs), false) : null;
 const onDate = (at: number, nowMs: number) => soon(at, nowMs) ?? "on " + releaseDate(BigInt(at), BigInt(nowMs));
 /** The same after "Unlocks": how long until it, or the date alone. */
 export const onDay = (at: number, nowMs: number) => soon(at, nowMs) ?? releaseDate(BigInt(at), BigInt(nowMs));
@@ -38,14 +37,21 @@ function endsOn(row: DirectoryRow): string {
   return end === undefined ? NONE : unlockDate(end).day;
 }
 
+/** What can be claimed right now; null when nothing can. */
+function claimableOf({ coin_decimals: decimals }: DirectoryRow, atoms: bigint, say: Words["say"]): string | null {
+  if (!atoms) return null;
+  return decimals === null ? compactVestingAmount(atoms, null) : say(Number(atoms) / 10 ** decimals);
+}
+
 /** The row's figures in words. Amounts of the reader's own stay hidden while they hide theirs. */
 export function figuresOf(row: DirectoryRow, { nowMs, words: { say, share }, hides }: Omit<Shared, "wallet">) {
   const amounts = directoryAmounts(row, BigInt(nowMs)), one = [row], total = BigInt(row.total);
-  const always = { released: amounts && total ? Number(amounts.vested * 100n / total) + "%" : NONE, ends: endsOn(row) };
-  if (!amounts) return { ...always, locked: NONE, share: NONE, next: null };
+  const ends = endsOn(row), unlocked = amounts && total ? Number(amounts.vested * 100n / total) + "%" : NONE;
+  if (!amounts) return { ends, unlocked, claimable: null, locked: NONE, share: NONE, next: null };
   const locked = lockedAt(one, nowMs), next = row.coin_decimals !== null && amounts.unvested > 0n ? nextRelease(one, nowMs) : null;
   const when = next && (next.at === null ? "a day" : onDate(next.at, nowMs));
-  if (hides(row)) return { ...always, locked: HIDDEN_AMOUNT, share: NONE, next: when ? { amount: HIDDEN_AMOUNT, when } : null };
-  if (row.coin_decimals === null) return { ...always, locked: compactVestingAmount(amounts.unvested, null), share: NONE, next: null };
-  return { ...always, locked: say(locked), share: (locked > 0 && share(locked)) || NONE, next: next && when ? { amount: say(next.amount), when } : null };
+  if (hides(row)) return { ends, unlocked: HIDDEN_AMOUNT, claimable: HIDDEN_AMOUNT, locked: HIDDEN_AMOUNT, share: NONE, next: when ? { amount: HIDDEN_AMOUNT, when } : null };
+  const claimable = claimableOf(row, amounts.releasable, say);
+  if (row.coin_decimals === null) return { ends, unlocked, claimable, locked: compactVestingAmount(amounts.unvested, null), share: NONE, next: null };
+  return { ends, unlocked, claimable, locked: say(locked), share: (locked > 0 && share(locked)) || NONE, next: next && when ? { amount: say(next.amount), when } : null };
 }

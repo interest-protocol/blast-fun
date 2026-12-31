@@ -41,6 +41,9 @@ export function walletPagePath(address: string): string {
   return `${SOCIAL_PAGE_PATHS.wallet}/${encodeURIComponent(address)}`;
 }
 
+/** At most this many coins are on a wallet's page, Blast's own that the index knows it holds before the rest. */
+export const WALLET_PAGE_COINS_MAX = 250;
+
 export const socialWalletPageSchema = z.strictObject({
   address: socialAddressSchema,
   callsign: socialCallsignSchema.nullable(),

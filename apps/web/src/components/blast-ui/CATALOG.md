@@ -1926,6 +1926,7 @@ Everybody in one coin: its holders, or its traders by profit.
 | --- | --- | --- |
 | `coin-people-holders` | Holders: worth, share, profit, entry, how long, what they did lately, and wallets likely of one owner | both |
 | `coin-people-traders` | Top traders, the viewer’s own place on top | both |
+| `coin-people-recent` | Top traders of a coin launched elsewhere: its latest swaps, by volume | both |
 | `coin-people-counted` | Holders of a coin launched elsewhere: only what is known | both |
 | `coin-people-stale` | Another order on its way | both |
 | `coin-people-pending` | Holders on their way, in a row’s own columns | both |

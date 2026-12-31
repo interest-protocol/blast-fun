@@ -384,7 +384,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const { searching, factsOf } = useSaleFacts(rows, decimals);
   const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
   const following = useFollowedTraders();
-  const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
+  const inspect = useFillFilter(rows, ({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,
     callsign: actor.type === "account" ? actor.callsign : undefined,
     timestampMs: event.occurred_at_ms, side: event.kind === "trade_buy" ? "buy" : "sell",

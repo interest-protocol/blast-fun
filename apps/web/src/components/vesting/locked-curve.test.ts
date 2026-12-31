@@ -39,6 +39,9 @@ test("the next release is the next one on a day, with everything that day frees"
   assert.deepEqual(nextRelease([base, sameDay, stream], now), { at: now + 2 * DAY, amount: 1400 });
   assert.deepEqual(nextRelease([stream], now), { at: null, amount: 5 }, "coins that stream out have no day");
   assert.equal(nextRelease([], now), null);
+  // Told by the hour, so it promises that hour's coins alone.
+  const hours = { ...base, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(now + 3_600_000), cumulative_amount: "10000" }, { timestamp_ms: String(now + 4 * 3_600_000), cumulative_amount: "30000" }] }, total: "30000" };
+  assert.deepEqual(nextRelease([hours], now), { at: now + 3_600_000, amount: 100 });
 });
 
 test("a month tells what comes free in it, never what already has", () => {

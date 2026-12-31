@@ -35,9 +35,16 @@ const TRADERS: readonly PersonRow[] = [
   row(4, { name: "luna.sui", tags: ["sniper"], profitUsd: "120.4", profitBps: 90, boughtUsd: "13400", buyCapUsd: "4500000", soldUsd: "0", heldBps: 10_000 }),
   row(5, { profitUsd: "-2140", profitBps: -1_510, boughtUsd: "14100", buyCapUsd: "5480000", soldUsd: "3100", sellCapUsd: "4100000", heldBps: 60, partial: true }),
 ];
+const RECENT: readonly PersonRow[] = [
+  row(1, { boughtUsd: "186.23", soldUsd: "0", recent: { volumeUsd: "186.23", trades: 1 } }),
+  row(2, { callsign: "longest_name_1234567", tags: ["whale"], boughtUsd: "64.10", soldUsd: "36.59", recent: { volumeUsd: "100.69", trades: 3 } }),
+  row(3, { name: "luna.sui", boughtUsd: "0", soldUsd: "26.57", recent: { volumeUsd: "26.57", trades: 2 } }),
+];
 const YOU = row(214, { callsign: "kai", own: true, profitUsd: "61.2", profitBps: 1_220, boughtUsd: "500", buyCapUsd: "3900000", soldUsd: "120", sellCapUsd: "4500000", heldBps: 7_600 });
 
 const SORTABLE = new Set<PeopleSort>(["value", "share", "profit", "buy", "held", "lately", "bought", "sold"]);
+
+export const RecentPeopleExample = () => <PeopleTable kind="recent" label="Sample" scope="By volume in the last 20 swaps" rows={RECENT} now={NOW} />;
 
 export function PeopleExample({ kind, facts = "all", stale }: Readonly<{ kind: PeopleKind; /** `few`: a coin whose people are only counted. */ facts?: "all" | "few"; stale?: boolean }>) {
   const [{ by, order }, sort] = useState<{ by: PeopleSort; order: SortOrder }>({ by: kind === "holders" ? "value" : "profit", order: "desc" });

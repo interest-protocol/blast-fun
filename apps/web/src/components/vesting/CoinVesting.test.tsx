@@ -119,7 +119,7 @@ test("a coin's vestings open with what they lock together, then each one, larges
   assert.match(totals[3]!, /^Next 12 months\$/);
   const rows = [...doc.querySelectorAll("li")];
   assert.equal(rows.length, coinRows.length);
-  assert.match(rows[0]!.textContent!, /novatrader.*Locked \$50\.4K.*Of supply 1\.2%.*Released 0%/);
+  assert.match(rows[0]!.textContent!, /novatrader.*Locked \$50\.4K.*Of supply 1\.2%.*Unlocked 0%To claim —/);
   assert.ok(rows[0]!.querySelector(`a[href="/vesting/${coinRows[0]!.schedule_id}"]`));
   assert.match(rows.at(-1)!.textContent!, /Paid out/);
   assert.equal(doc.querySelectorAll('[data-state="risk"]').length, 1, "only the one that can be taken back says so");
@@ -146,10 +146,18 @@ test("nothing locked is one line and the way to lock some", () => {
   assert.equal(doc.querySelector("a")?.getAttribute("href"), "/vesting/new?coin=0x2%3A%3Anova%3A%3ANOVA");
 });
 
+// Fails if coins that are free but not claimed read as paid out.
+test("what is unlocked, already claimed and still to claim are told apart", () => {
+  const at = Number(now), part = { ...row, total: "100", released: "10", coin_decimals: 0, terms: { kind: "checkpoints" as const, checkpoints: [{ timestamp_ms: String(at - 1), cumulative_amount: "60" }, { timestamp_ms: String(at + 86_400_000 * 9), cumulative_amount: "100" }] } };
+  const doc = coinPanel({ rows: [part], coin: { symbol: "NOVA", priceUsd: "1", marketCapUsd: "1000" } });
+  assert.match(doc.querySelector("li")!.textContent!, /Locked \$40.*Unlocked 60%To claim \$50/);
+  assert.match(doc.querySelector("li")!.textContent!, /60% unlocked · \$50 to claim/);
+});
+
 test("the reader's own vesting offers what is ready, and hides its amounts with theirs", () => {
   const mine = coinRows[2]!;
   const own = [...coinPanel({ wallet: mine.beneficiary }).querySelectorAll("li")].find(item => item.dataset.stat === mine.schedule_id)!;
   assert.match(own.textContent!, /You.*Claim/);
   const facts = figuresOf(mine, { nowMs: Number(now), words: { say: coins => "$" + coins, share: () => "1%" }, hides: () => true });
-  assert.doesNotMatch(facts.locked + facts.next?.amount + facts.share, /\d/);
+  assert.doesNotMatch([facts.locked, facts.next?.amount, facts.share, facts.unlocked, facts.claimable].join(), /\d/);
 });

@@ -22,7 +22,7 @@ type Routes = { theses?: Reply; following?: Reply; eligibility?: Reply; turn?: R
 
 const HOUR = 3_600_000;
 const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
-const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", null, null).posts;
+const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", {} as never, null).posts;
 
 function routeOf({ pathname, searchParams }: URL, method = "GET"): keyof Routes | undefined {
   switch (pathname) {

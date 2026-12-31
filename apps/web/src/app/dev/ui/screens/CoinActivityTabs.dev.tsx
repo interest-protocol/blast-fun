@@ -47,7 +47,7 @@ function Trades({ worth }: Readonly<{ worth: TradeWorthUnit }>) {
     profile: row.name ? { callsign: row.name, avatarUrl: null } : null, wallet: row.wallet, tags: row.tag ? [row.tag] : [],
     timestampMs: now - row.ageMs, digest: '1'.repeat(32), explorer: 'suiscan',
   });
-  const filter = useFillFilter((row: Trade) => ({
+  const filter = useFillFilter(trades, (row: Trade) => ({
     id: row.position, address: row.wallet, callsign: row.name, side: row.side, usd: row.usd, atoms: String(row.coins), decimals: 0,
     timestampMs: now - row.ageMs, labels: row.tag ? [row.tag] : [],
   }));

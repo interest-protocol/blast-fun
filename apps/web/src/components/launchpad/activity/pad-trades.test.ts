@@ -71,6 +71,9 @@ test("the newest page joins the older ones, and starts again when they no longer
   assert.equal(joined.next, "4-1-0");
   assert.deepEqual(withNewest(held, { rows: [row(9), row(8)], next: "8-1-0" }).rows.map(one => one.timestamp_ms), [9, 8]);
   assert.equal(joinTrades([row(1)], [row(1)]).length, 1);
+  // Fails if a search that found nothing at first says there is nothing older once something is.
+  const first = { rows: [row(9)], next: "9-1-0" };
+  assert.deepEqual(withNewest({ rows: [], next: null }, first), first);
 });
 
 test("a server that does not keep these trades is left alone for a while", async t => {

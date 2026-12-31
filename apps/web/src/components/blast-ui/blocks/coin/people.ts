@@ -36,6 +36,8 @@ export type PersonRow = Person & Readonly<{
   heldBps: number | null;
   action: PersonAction | null;
   actionMs: number | null;
+  /** What it did in the coin's latest swaps alone, where Blast has no older ones. */
+  recent?: Readonly<{ volumeUsd: string; trades: number }>;
   /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */
   group?: Readonly<{ shareBps: number | null; others: readonly PersonRow[] }>;
 }>;
@@ -75,8 +77,8 @@ export const isHalf = (bps: number) => bps >= 4_950 && bps < 5_050;
 
 /** Whether a trader is still in: what is left of all it ever bought. */
 export function stillHolds({ heldBps, received, valueUsd }: Pick<PersonRow, "heldBps" | "received" | "valueUsd">): string | null {
-  // Dollars alone, rounded to the cent, cannot tell nothing from next to nothing.
-  if (heldBps === null) return valueUsd === null ? null : usdIsZero(valueUsd) ? "Holds under 1¢" : "Still holds";
+  // Dollars alone, rounded to the cent, cannot tell nothing from next to nothing, so a zero says neither.
+  if (heldBps === null) return valueUsd === null || usdIsZero(valueUsd) ? null : "Still holds";
   if (heldBps <= 0) return received ? "Still holds" : "Sold all";
   if (heldBps >= 10_000) return "Holds all";
   if (isHalf(heldBps)) return "Holds half";

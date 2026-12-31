@@ -6,7 +6,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useInspection } from "./trade-view.ts";
-import { EVERY_TRADE, factsOf, joinTrades, padTradesKnown, readTradePage, subscribePadTrades, TradesNotKept, withNewest, type PadTradeRow, type TradePage, type TradeSearch } from "./pad-trades.ts";
+import { EVERY_TRADE, factsOf, joinTrades, padTradesKnown, readTradePage, subscribePadTrades, TradesNotKept, withNewest, type Kept, type PadTradeRow, type TradePage, type TradeSearch } from "./pad-trades.ts";
 import type { TradeFacts } from "./trade-did.ts";
 
 /** What a trade was to its wallet is worked out a moment after it, so each new trade is read for this many times. */
@@ -19,9 +19,9 @@ type Held = TradePage & Readonly<{ head: string | null; reads: number; pages: nu
 /** Whether the newest trade the page knows is in the answer with all there is to say of it. An edge can hold the page from before it. */
 const settled = ({ rows }: TradePage, head: string | null) => head === null || rows.some(row => row.position === head && row.action !== null);
 
-/** Whether blast-infra answers for the coin's trades. An older server is asked again after a while. */
-export function useKeepsTrades(launchId: string | null | undefined): boolean {
-  const known = useSyncExternalStore(subscribePadTrades, () => !!launchId && padTradesKnown(launchId), () => true);
+/** Whether the server answers for the coin's trades, or for those of the people the viewer follows. An older one is asked again after a while. */
+export function useKeepsTrades(launchId: string | null | undefined, kept?: Kept): boolean {
+  const known = useSyncExternalStore(subscribePadTrades, () => !!launchId && padTradesKnown(launchId, kept), () => true);
   return known && !!launchId;
 }
 
@@ -45,8 +45,9 @@ export function useTradePages(launchId: string | null | undefined, { sources, as
       return { ...withNewest(held, page), head, reads, pages: held?.pages ?? 1 };
     },
     enabled: enabled && known && sources.length > 0, staleTime: READ_MS, gcTime: 30_000, retry: false, structuralSharing: false,
-    // The trades at hand stand in at once: the last search's, or the coin's latest. One viewer's own never do for another list.
-    placeholderData: (previous, query) => (query?.queryKey.at(-1) === queryKey.at(-1) ? previous : undefined) ?? client.getQueryData<Held>(keyOf(EVERY_TRADE)),
+    // The trades at hand stand in at once: the last search's, or the coin's latest. One viewer's own never do for another
+    // list, nor public ones for the people followed: only the server knows from when each lets their trades be theirs.
+    placeholderData: (previous, query) => (query?.queryKey.at(-1) === queryKey.at(-1) ? previous : undefined) ?? (following ? undefined : client.getQueryData<Held>(keyOf(EVERY_TRADE))),
     refetchInterval: ({ state: { data, error, dataUpdatedAt, errorUpdatedAt } }) => {
       if (error) return error instanceof TradesNotKept ? false : spreadMs(FAILED_MS, errorUpdatedAt);
       return data && (data.head !== head || data.reads < READS) ? spreadMs(READ_MS, dataUpdatedAt) : false;

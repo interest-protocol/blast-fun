@@ -18,13 +18,17 @@ const made = (n: number, symbol: string, more: object = {}) => ({
   pad: "blast", launch_id: id(n), coin_type: type(n, symbol), symbol, icon_url: null, status: "bonding", launched_ms: Date.now() - (n * 15 + .5) * DAY,
   market_cap_usd: "3100.00", ath_market_cap_usd: "18000.00", dev: { share_bps: "0", sold_bps: "10000", last_sell_ms: Date.now() - (n * 15 - 1) * DAY, status: "sold_all" }, ...more,
 });
-const holding = { address: dev, balance: "400", share_bps: "4", value_usd: "2.00", sold_usd: "0", bought: "400" };
+const holding = { address: dev, balance: "400", share_bps: "4", value_usd: "2.00", sold_usd: "0", bought: "400", history_known: true };
 
-async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[] }>, launchId: string | null = id(1), missing = 404) {
+async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?: object; vestings?: readonly object[]; /** Each page of the coin's vestings, or null where it fails. */ pages?: readonly (readonly object[] | null)[] }>, launchId: string | null = id(1), missing = 404) {
   askAgain();
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, search } = new URL(String(input), "https://blast.test");
+    if (pathname === "/api/vesting" && answers.pages) {
+      const at = Number(new URLSearchParams(search).get("after") ?? 0), schedules = answers.pages[at];
+      return schedules ? Response.json({ schedules, next: at + 1 < answers.pages.length ? String(at + 1) : null }) : Response.json({}, { status: 503 });
+    }
     if (pathname === "/api/vesting") return Response.json({ schedules: answers.vestings ?? [], next: null });
     if (pathname.includes("/pads/")) asked.push(pathname + search);
     const body = pathname.endsWith("/pads/coins") ? answers.coins : pathname.includes("/pads/coins/") ? answers.wallet : undefined;
@@ -39,7 +43,8 @@ async function open(t: TestContext, answers: Readonly<{ coins?: object; wallet?:
     <DevTab dev={dev} coinType={type(1, "PICO")} launchId={launchId} />
   </SocialViewerProvider>)));
   await act(async () => settleQueries(client));
-  return { asked, page, figures: () => Object.fromEntries([...page.querySelectorAll("dl > div")].map(item => [item.querySelector("dt")!.textContent, item.querySelector("dd")!.textContent])) };
+  const press = (name: string) => act(async () => { [...page.querySelectorAll("button")].find(button => button.textContent === name)!.click(); await settleQueries(client); });
+  return { asked, page, press, figures: () => Object.fromEntries([...page.querySelectorAll("dl > div")].map(item => [item.querySelector("dt")!.textContent, item.querySelector("dd")!.textContent])) };
 }
 
 test("the Dev tab says what the dev holds and sold, and how each other coin of theirs did", async t => {
@@ -60,6 +65,15 @@ test("a dev who never held the coin holds 0%, and one coin is said to be the onl
   const { page, figures } = await open(t, { coins: { coins: [made(1, "PICO")], next_offset: null }, wallet: { wallet: null } });
   assert.deepEqual([figures()["Dev holds"], figures()["Dev sold"]], ["0%", "$0"]);
   assert.match(page.textContent!, /This is their only coin on Blast/);
+});
+
+// Fails if part of a history is told as all they sold.
+test("what the dev sold is not said while some of their trades are not known", async t => {
+  for (const history_known of [false, undefined]) {
+    const wallet = { ...holding, sold_usd: "12.00", history_known };
+    const { figures } = await open(t, { coins: { coins: [made(1, "PICO")], next_offset: null }, wallet: { wallet } });
+    assert.deepEqual([figures()["Dev holds"], figures()["Dev sold"]], ["0.04%", "—"]);
+  }
 });
 
 test("a server without the dev's coins shows no error, and is not asked again for the same", async t => {
@@ -100,4 +114,20 @@ test("the dev's own vestings and the ones they made for others or can take back 
   assert.deepEqual(listed.map(item => item.getAttribute("data-stat")), [id(5), id(6), id(4)]);
   assert.match(listed[0]!.textContent!, /Locked 100K PICO/);
   assert.equal(listed[0]!.querySelector('a[aria-label="Open this vesting"]')!.getAttribute("href"), "/vesting/" + id(5));
+});
+
+// Fails if a dev's vesting past the pages read at first is left out without a word.
+test("vestings not looked through yet are said to be, with the way to them", async t => {
+  const other = (n: number) => ({ ...vesting, schedule_id: "0x" + n.toString(16).padStart(64, "0"), beneficiary: id(9), creator: id(9), refund_recipient: null, developer: null });
+  const theirs = { ...other(99), beneficiary: dev };
+  const { page, press, figures } = await open(t, { pages: [[other(1)], [other(2)], [other(3)], [other(4)], [other(5)], [theirs]] });
+  assert.match(page.textContent!, /Only this coin’s first 5 vestings are checked/);
+  assert.equal(figures()["Dev locked"], "—");
+  await press("Check more");
+  assert.equal(page.querySelectorAll('ol[aria-label="Vestings"] li').length, 1);
+  assert.doesNotMatch(page.textContent!, /are checked/);
+  const failed = await open(t, { pages: [[theirs], null] });
+  assert.equal(failed.page.querySelectorAll('ol[aria-label="Vestings"] li').length, 1);
+  assert.match(failed.page.textContent!, /Not all of this coin’s vestings could load/);
+  assert.equal(failed.figures()["Dev locked"], "—");
 });

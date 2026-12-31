@@ -9,7 +9,7 @@ const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TradeInspection } = await import("#web/components/launchpad/activity/TradeInspection.tsx");
-const { CoinHolders, CoinTraders } = await import("./CoinPeople.tsx");
+const { CoinHolders, CoinTraders, RecentTraders } = await import("./CoinPeople.tsx");
 const { askAgain } = await import("./coin-people.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -106,10 +106,33 @@ test("traders open by profit over all time, and a period asks for its own rankin
 test("a read that failed says so and can be tried again", async t => {
   let down = true;
   const { press, rows, text } = await open(t, <CoinTraders coin={coin} />, () => down ? new Response(null, { status: 503 }) : Response.json({ traders: [person(1, { rank: 1 })], total: 1, next_offset: null }));
-  assert.match(text(), /Top traders could not load/);
+  assert.match(text(), /Top traders unavailable right now/);
   down = false;
   await press("Retry");
   assert.equal(rows().length, 1);
+});
+
+// Fails if a coin with too many trades to rank reads as one nobody traded.
+test("a ranking an older server declined is unavailable, not empty", async t => {
+  const insights = (public_traders: unknown) => (url: URL) => url.pathname === SOCIAL_HOME_HOLDERS_PATH
+    ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, holders: [], insights: { through_ms: 1, buyers_today: null, public_traders } })
+    : Response.json({}, { status: 404 });
+  const declined = await open(t, <CoinTraders coin={coin} />, insights(null));
+  assert.match(declined.text(), /Top traders unavailable right now/);
+  assert.doesNotMatch(declined.text(), /No trades yet/);
+  assert.match((await open(t, <CoinTraders coin={coin} />, insights([]))).text(), /No trades yet/);
+});
+
+// Fails if the ranking of a coin launched elsewhere is lost, or covers swaps it does not say.
+test("a coin launched elsewhere ranks its latest swaps by volume, and says how many", async t => {
+  const swap = (n: number, trader: number, kind: string, usd: string | null) => ({ position: `${n}:1:0:0`, actor: wallet(trader), kind, volumeUsd: usd, amounts: { quote: "1", token: "1" } });
+  const trades = { rankable: [swap(5, 1, "venue_buy", "40"), swap(4, 2, "venue_sell", "100.5"), swap(3, 1, "venue_sell", "70"), swap(2, 3, "venue_buy", null), swap(1, 3, "venue_buy", "900")], recent: { rows: [] }, pending: false, unavailable: false, retry: () => {} };
+  const units = { quoteType: "0x9::usd::USD", quoteDecimals: 6 };
+  const { rows, text } = await open(t, <RecentTraders trades={trades as never} units={units as never} />, () => Response.json({}, { status: 404 }));
+  assert.match(text(), /By volume in the last 5 swaps/);
+  assert.equal(rows().length, 2, "a wallet with a swap of unknown worth has no place");
+  assert.match(rows()[0]!.textContent!, /Volume \$110.*Bought \$40.*Sold \$70.*Trades 2/);
+  assert.match(rows()[1]!.textContent!, /Volume \$100\.50.*Trades 1/);
 });
 
 test("a busy server is asked once more before anybody sees an error", async t => {

@@ -17,6 +17,10 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useCommitMinute } from "#web/components/social/commit/commit-clock.ts";
+import type { ActivityUnits } from "#web/components/launchpad/activity/ActivityView.tsx";
+import type { useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
+import { POOL_TRADES_LOOKBACK } from "#web/components/social/coins/indexed-pool-live.ts";
+import { recentTraders } from "./recent-traders.ts";
 import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { LAUNCH_FACTS, type HolderPnl, type HolderTrend, type PeopleSorting, type TraderPeriod } from "./coin-people.ts";
 import { EVERYBODY, orderOf, useHolderRows, useNarrowed, useOwners, useOwnTrader, usePeople, useTraderRows, type Narrowing, type PeopleCoin, type Who } from "./use-coin-people.ts";
@@ -95,6 +99,15 @@ export function CoinTraders({ coin }: Readonly<{ coin: PeopleCoin & Readonly<{ l
   </>;
 }
 
+/** Who traded the most in the latest swaps. Profit needs every trade a wallet made, and a coin launched elsewhere has older ones than ours. */
+export function RecentTraders({ trades: { rankable, recent, pending, unavailable, retry }, units }: Readonly<{ trades: ReturnType<typeof useIndexedPoolTradeView>; units: ActivityUnits }>) {
+  const [visible, observe] = useRowsInView(true);
+  const swaps = rankable.slice(0, POOL_TRADES_LOOKBACK);
+  const rows = usePeople(recentTraders(swaps, units, recent.quotes), visible);
+  const scope = swaps.length === 1 ? "By volume in the last swap" : `By volume in the last ${swaps.length} swaps`;
+  return <PeopleList kind="recent" label="Traders by volume" scope={scope} rows={rows} pending={pending} failed={unavailable} retry={() => void retry()} observe={observe} empty={swaps.length ? "No wallet’s swaps are all priced yet" : "No recent swaps"} />;
+}
+
 /**
  * What is shown and whom, and on a narrow list, which has no column names to press, its order. A choice with nobody
  * behind it is not offered. A list with more to ask (`sheet`) keeps every choice behind the funnel too.
@@ -129,26 +142,26 @@ function PeopleTools({ label, order, usual = "value", narrowing, narrow, offered
 }
 
 type ListProps = Readonly<{
-  kind: PeopleKind; label: string; rows: readonly PersonRow[]; own?: PersonRow | null; order: PeopleOrder; facts?: PeopleFacts; empty: string; openGroups?: boolean;
+  kind: PeopleKind; label: string; scope?: string; rows: readonly PersonRow[]; own?: PersonRow | null; order?: PeopleOrder; facts?: PeopleFacts; empty: string; openGroups?: boolean;
   /** Why there is nobody yet, though there will be. */
   waiting?: string;
-  pending: boolean; failed: boolean; /** Another order or filter is on its way: the last answer stays until it lands. */ changing: boolean;
-  loadingMore: boolean; moreFailed: boolean; more?: () => void; retry: () => void;
+  pending: boolean; failed: boolean; /** Another order or filter is on its way: the last answer stays until it lands. */ changing?: boolean;
+  loadingMore?: boolean; moreFailed?: boolean; more?: () => void; retry: () => void;
   observe: (row: HTMLElement | null) => (() => void) | undefined;
 }>;
 
-const NAMES: Readonly<Record<PeopleKind, string>> = { holders: "Holders", traders: "Top traders" };
+const UNAVAILABLE: Readonly<Record<PeopleKind, string>> = { holders: "Holders could not load", traders: "Top traders unavailable right now", recent: "Top traders unavailable right now" };
 
-function PeopleList({ kind, label, rows, own, order, facts, openGroups, empty, waiting, pending, failed, changing, loadingMore, moreFailed, more, retry, observe }: ListProps) {
+function PeopleList({ kind, label, scope, rows, own, order, facts, openGroups, empty, waiting, pending, failed, changing = false, loadingMore = false, moreFailed = false, more, retry, observe }: ListProps) {
   const now = useCommitMinute();
   if (pending) return <PeopleSkeleton kind={kind} facts={facts} />;
   const recovery = <KitButton variant="text" onClick={retry}>Retry</KitButton>;
-  if (failed && !rows.length) return <EmptyState role="alert" title={NAMES[kind] + " could not load"} action={recovery} />;
+  if (failed && !rows.length) return <EmptyState role="alert" title={UNAVAILABLE[kind]} action={recovery} />;
   if (waiting) return <EmptyState title={waiting} />;
   // Not found so far, with more of the list to go through.
   if (!rows.length) return <EmptyState title={empty} action={more && <KitButton loading={loadingMore} loadingLabel="Looking" onClick={more}>Look further</KitButton>} />;
   return <>
-    <PeopleTable kind={kind} label={label} rows={rows} own={own} order={order} now={now} observe={observe} facts={facts} openGroups={openGroups} stale={changing || (failed && !moreFailed)} />
+    <PeopleTable kind={kind} label={label} scope={scope} rows={rows} own={own} order={order} now={now} observe={observe} facts={facts} openGroups={openGroups} stale={changing || (failed && !moreFailed)} />
     {failed && !moreFailed
       ? <p role="status">Delayed. Showing the last update. {recovery}</p>
       : moreFailed ? <HistoryMore load={retry} label="Loading more" retry="More could not load. Retry" />

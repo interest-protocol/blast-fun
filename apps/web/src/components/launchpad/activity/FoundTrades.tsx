@@ -43,7 +43,8 @@ const WALLET = /^0x[0-9a-f]{64}$/;
  */
 export function useSearchesTrades(): boolean {
   const view = useInspection();
-  return useKeepsTrades(view?.launch) && !!view && (view.filters !== CLEAR || view.size > 1);
+  const every = useKeepsTrades(view?.launch), followed = useKeepsTrades(view?.launch, "following");
+  return every && !!view && (view.filters !== CLEAR || view.size > 1) && (followed || view.filters.cohort !== "following");
 }
 
 function foundFacts(row: PadTradeRow, { units, supply, smart, explorer, profile }: Readonly<{
@@ -126,7 +127,7 @@ function FoundList({ view, headOf, units, explorer, sample }: ListProps) {
   if (switching && !rows.length) return <TradeListSkeleton />;
   if (found.nobody) return <EmptyState compact title={`Nobody named “${view.filters.find}” shows their trades`} action={<KitButton size="sm" onClick={view.reset}>Clear filters</KitButton>} />;
   return <CompactTradeList sample={sample} side={row => row.side} usd={dollarsOf} did={row => row.action !== null}
-    visibility={{ rows, inspection: { view, matches: row => matches(row) }, hideSmallTrades: false, onlySmall: false, showSmall: () => {}, allows: row => matches(row) }}
+    visibility={{ rows, inspection: { view, naming: false, matches: row => matches(row) }, hideSmallTrades: false, onlySmall: false, showSmall: () => {}, allows: row => matches(row) }}
     switching={switching} failure={failure} columns={{ worth: tradeWorth(supply), symbol: units.symbol }}
     page={{ limit, footer: visible => <PoolHistoryMore visible={visible} limit={limit} reveal={() => setShown({ of: view.filters, limit: limit + PAGE_ROWS })}
       history={{ onReading: () => {}, scanned: pages.pages * TRADES_PAGE, budget: FILL_BUDGET, ...older }} /> }}>

@@ -92,7 +92,7 @@ function useHolding(dev: string, launchId: string | null, hidden: boolean): read
   if (data === null) return null;
   return [
     { label: "Dev holds", value: data ? shareOf(data.wallet) : null, pending },
-    { label: "Dev sold", value: data ? dollars(data.wallet ? data.wallet.sold_usd : "0") : null, pending },
+    { label: "Dev sold", value: data ? soldOf(data.wallet) : null, pending },
   ];
 }
 
@@ -119,6 +119,9 @@ function shareOf(holder: PadHolder | null): string | null {
   if (!holder || holder.balance === "0") return "0%";
   return supplyText({ shareBps: holder.share_bps === null ? null : Number(holder.share_bps) });
 }
+
+/** What they sold in all, only where every trade of theirs is known. A wallet that never had any sold none. */
+const soldOf = (holder: PadHolder | null): string | null => !holder ? "$0" : holder.history_known ? dollars(holder.sold_usd) : null;
 
 /** The dev as every tab names them. */
 function useMaker(dev: string): PersonRow {

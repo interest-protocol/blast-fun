@@ -892,7 +892,7 @@
   }
   .page[data-coin-page] .activityLists { --activity-block: min(30rem, 61svh); margin-block-start: .25rem; }
   /* The page's own tabs. A switch inside a panel, such as the map's Groups and Wallets, keeps the kit's size. */
-  .page[data-coin-page] .activityTabs.activityTabs[role="tablist"] {
+  .activityTabs.activityTabs[role="tablist"] {
     min-block-size: 3.25rem;
     margin: 0;
     gap: .25rem;
@@ -900,21 +900,21 @@
     scrollbar-width: none;
     justify-content: space-between;
   }
-  .page[data-coin-page] .activityTabs.activityTabs [role="tab"] {
+  .activityTabs.activityTabs [role="tab"] {
     flex: none;
     min-inline-size: 2.75rem;
     font-size: .9375rem;
   }
-  .page[data-coin-page] .activityTabs.activityTabs [role="tab"][aria-selected="false"] { color: var(--muted); }
+  .activityTabs.activityTabs [role="tab"][aria-selected="false"] { color: var(--muted); }
 }
 @media (max-width: 374px) {
-  .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .875rem; }
+  .activityTabs.activityTabs [role="tab"] { font-size: .875rem; }
 }
 @media (max-width: 359px) {
-  .page[data-coin-page] .activityTabs.activityTabs [role="tab"] { font-size: .8125rem; }
+  .activityTabs.activityTabs [role="tab"] { font-size: .8125rem; }
 }
 @media (max-width: 350px) {
-  .page[data-coin-page] .activityTabs.vestingTabs [role="tab"] { font-size: .75rem; }
+  .activityTabs.vestingTabs [role="tab"] { font-size: .75rem; }
 }
 .page[data-coin-page] .checkRows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
