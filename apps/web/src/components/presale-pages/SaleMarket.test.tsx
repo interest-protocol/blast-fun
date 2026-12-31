@@ -8,6 +8,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, LIVE_TICKET_PATH, liveTicket } from "../../../test/fixtures/lib/live-socket.testing.ts";
+import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { MarketExtras } from "./SalePriceChart.tsx";
 
 const { document, window: testWindow } = installTestDom();
@@ -913,6 +914,58 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   await waitFor(() => reads.market === before.market + 1 && reads.coins === before.coins + 1, "both reads on return", 5_000);
   await act(async () => socket.drop());
   await waitFor(() => timers().every((each) => each === 15_000), "the 15 s timers resume", 5_000);
+});
+
+// Reviewed at blast-infra 418fd16: a header said +50% over a block of buys and sells that said −25%.
+test("a graduated sale's move is the live message's day window, not the market read's other opening", async (t) => {
+  const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
+  const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+  const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  const listeners: MarketStreamListener[] = [];
+  t.mock.method(MarketStreamHub.prototype, "observe", () => () => {});
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ listener }: { listener: MarketStreamListener }) => {
+    listeners.push(listener);
+    return { state: () => "live", ready: () => true, stop: () => {} };
+  });
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const client = createTestQueryClient();
+  const detail = fixtureDetail("kstl");
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  const poolKey = `${pool.venue}:${pool.id}`;
+  client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket({ pool }));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    publishChartPrice(poolKey, null);
+    client.clear();
+    container.remove();
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+  });
+  await act(async () => root.render(withQueryClient(client, <LiveScreen enabled><SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} /></LiveScreen>)));
+  const publish = (price: string, checkpoint: number) => act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price,
+    provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: FIXTURE_NOW + checkpoint, observedAt: FIXTURE_NOW + checkpoint, lagMs: 0 } as never,
+  }));
+  const moves = () => [...container.querySelectorAll('[class*="priceChange"]:not([data-held])')].map((slot) => slot.textContent).join();
+  const tile = () => container.querySelector('[data-return-window="24h"]')?.textContent;
+  await publish("0.0004127", 20);
+  await waitFor(() => /\+3\.43% 24h/.test(moves()), "the market read's day before any message", 5_000);
+  const frame = (checkpoint: number, change_bps: string | null) => act(async () => {
+    for (const listener of listeners) listener.stats?.({ type: "coin_stats", coin: detail.presale.sale_token, pool_key: poolKey, checkpoint, timestamp_ms: Date.now(),
+      cursor: `${checkpoint}:0:0:0`, provenance: {}, price: "0.0004127", market: { change_24h_bps: "5000" }, windows: { "24h": { change_bps } } });
+  });
+  await frame(21, "-2500");
+  await waitFor(() => /−25\.00% 24h/.test(moves()), "the day window's own move", 5_000);
+  assert.equal(tile(), "1D−25%", "the tile says the header's");
+  await publish("0.0008254", 22);
+  await waitFor(() => /\+50\.00% 24h/.test(moves()), "the move at the next trade's price", 5_000);
+  await frame(23, null);
+  await waitFor(() => /\+106\.9% 24h/.test(moves()), "an unknown one leaves the market read's", 5_000);
 });
 
 test("on the live screen, a graduated sale keeps one socket: its trades open it and its pool joins by a set once known", async (t) => {
