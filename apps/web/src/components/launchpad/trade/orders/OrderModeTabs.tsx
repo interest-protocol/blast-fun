@@ -5,6 +5,8 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { CoinTradeVisibility, onTradeModeRequest, takeTradeModeRequest } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
+
 import { useOptionalLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
 import { sameCoin } from "./aftermath-orders.ts";
@@ -30,20 +32,22 @@ type TradedAsset = Readonly<{ symbol: string; decimals: number; coinType?: strin
  * the curve itself, never through a thin SUI pool.
  *
  * While the wallet signs an order, its tab, side and market stay: a press elsewhere on the page that
- * asks for the other side shows once the wallet has answered.
+ * asks for the other side shows once the wallet has answered. `busy`: the market ticket is being signed or sent, and
+ * keeps its place too.
  */
-export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinType?: string | null }> | null | undefined, direction: OrderSide, setDirection: (side: OrderSide) => void) {
+export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinType?: string | null }> | null | undefined, direction: OrderSide, setDirection: (side: OrderSide) => void, busy: boolean) {
   const coinType = asset?.coinType ?? known?.coinType ?? null;
   const figures = useTicketMarket(coinType);
   const [mode, setMode] = useState<TicketMode>(() => takeTradeModeRequest()?.mode ?? "market");
   const [held, setHeld] = useState<Readonly<{ market: OrderMarket; side: OrderSide }> | null>(null);
   const placed = held !== null;
+  const locked = placed || busy;
   useEffect(() => onTradeModeRequest((request) => {
     takeTradeModeRequest();
-    if (placed) return;
+    if (locked) return;
     setMode(request.mode);
     setDirection(request.side);
-  }), [placed, setDirection]);
+  }), [locked, setDirection]);
   const signers = usePublishedSigner(asset !== null);
   // The page's cap is read in its own quote, so the ticket must pay in that same coin; with no wallet session above, nothing could sign.
   const live: OrderMarket | null = signers && asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
@@ -52,21 +56,30 @@ export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinTy
   const market = held?.market ?? live;
   const side = held?.side ?? direction;
   // A coin whose live price is gone takes the ticket away once the wallet has answered.
-  const watched = useWatched(side === direction && live !== null);
+  const visit = useVisit(side === direction && live !== null);
   const hold = (next: OrderMarket | null) => setHeld(next && { market: next, side });
-  const tabs = market && <OrderModeTabs mode={mode} locked={placed} onMode={setMode} />;
-  return { mode: market ? mode : "market", market, side, tabs, locked: placed, placing: { hold, watched } } as const;
+  const tabs = market && <OrderModeTabs mode={mode} locked={locked} onMode={setMode} />;
+  return { mode: market ? mode : "market", market, side, tabs, locked: placed, placing: { hold, visit } } as const;
 }
 
-/** Whether the ticket is still in front of the trader when the wallet answers: mounted, its sheet open, on the side they want. */
-function useWatched(current: boolean): () => boolean {
+const LEFT = AbortSignal.abort();
+
+/**
+ * One visit to the ticket: it lasts while the ticket is mounted, its sheet open, on the side the trader wants and with
+ * the same wallet. Its signal ends with it, for good: a ticket opened again is another visit, so nothing pressed before
+ * goes on. It has ended already while the ticket is not in front of the trader.
+ */
+function useVisit(current: boolean): () => AbortSignal {
   const open = useContext(CoinTradeVisibility);
-  const watched = useRef(false);
+  const wallet = useActiveWallet().wallet?.address;
+  const visit = useRef(LEFT);
   useEffect(() => {
-    watched.current = open && current;
-    return () => { watched.current = false; };
-  }, [open, current]);
-  return () => watched.current;
+    if (!open || !current) return;
+    const here = new AbortController();
+    visit.current = here.signal;
+    return () => here.abort();
+  }, [open, current, wallet]);
+  return () => visit.current;
 }
 
 /** The orders card signs cancels with the ticket's wallet, so the ticket shares it while it is mounted. */

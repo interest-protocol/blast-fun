@@ -3,7 +3,7 @@ import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "../app-home/own-trades.ts";
 import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showManyEnded, showManySold, showTradeReceipt, showTradeStarted } from "../app-home/trade-receipt-toast.tsx";
-import { sentTradeCheck } from "./batch-send.ts";
+import { sentTradeCheck } from "./sent-trade-check.ts";
 import { adoptSentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
 import { followTrade, NOBODY_KNOWS } from "./trade-settlement.ts";

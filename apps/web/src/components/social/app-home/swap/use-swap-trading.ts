@@ -57,11 +57,11 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     if (!viewer.signedIn || viewer.sessionPending || tradeKit === null || address === null || ask.quote.quote_id === null || ask.quote.amount_in === null || ask.quote.min_out === null) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }), code: "blast_wallet_missing" };
     }
-    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey });
+    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, maxFeeMist: ask.maxFeeMist, idempotencyKey: ask.idempotencyKey, asked: ask.asked });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
     onEnd({ status: result.status, inCoin: ask.inCoin, outCoin: ask.outCoin, ask });
-    return { status: result.status };
+    return result;
   };
 
   const ready = identity.data !== undefined || identity.isError;
@@ -75,6 +75,7 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     findRoute: findBrowserRoute,
     listCoins,
     trade,
+    look: tradeKit?.look,
   };
   // Who pays is promised only once the wallet read says so: a placeholder while it is out, nothing without a wallet.
   return { trading, walletFee: swapWalletFeeOf(wallet?.fee ?? null, trading.sessionPending === true) };
