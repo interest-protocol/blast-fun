@@ -67,6 +67,7 @@
 @media (pointer: coarse) {
   [data-blast-ui] .art.art > .paid::after { content: ""; position: absolute; inset: -1rem -1rem -.25rem -.25rem; }
 }
+[data-blast-ui] .art.art > .paid ~ .name { margin-inline-start: 1.5rem; max-inline-size: calc(100% - 2rem); }
 /* The Presale pill, on the board's own ground so any artwork leaves it readable. */
 .presale { position: absolute; z-index: 1; inset: .5rem auto auto .5rem; display: flex; border-radius: var(--rd-xs); background: var(--bg); }
 
@@ -107,18 +108,24 @@
 }
 
 .meta { container-type: inline-size; }
-.shares {
+.foot {
   display: flex;
+  align-items: center;
   gap: .5rem;
-  overflow: hidden;
+  min-block-size: 1.375rem;
   color: var(--market-detail);
   font-size: .75rem;
   line-height: 1rem;
   white-space: nowrap;
 }
-.shares b { color: var(--ink); font-weight: 500; }
-.shares [data-sold] b { color: var(--down); }
-.shares [data-old] b { color: var(--muted); }
+.foot > * { flex: none; }
+/* The launches show whole or wrap out of sight; the creator's name is cut only when it has the room to itself. */
+.foot > .by { display: flex; flex: 1 1 0; flex-wrap: wrap; gap: 0 .5rem; min-inline-size: 0; block-size: 1.375rem; overflow: clip visible; clip-path: inset(-.25rem 0); }
+.by > .creator { max-inline-size: 100%; }
+.by > .launches { block-size: 1.375rem; margin-block-end: .5rem; pointer-events: auto; }
+.foot b { color: var(--ink); font-weight: 500; }
+.foot [data-sold] b { color: var(--down); }
+.foot [data-old] b { color: var(--muted); }
 
 /* The market cap leads at 20 px in ink; the change sits beside it in a tinted pill. */
 [data-blast-ui] .cap.cap {

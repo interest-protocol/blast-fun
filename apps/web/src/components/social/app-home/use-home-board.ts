@@ -44,7 +44,7 @@ import { useHomeFreshness } from "./use-home-freshness.ts";
 import { paidCoins, withPaidCoins } from "./paid-places";
 import { homePriceStatus, useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
-import { holdTapeName, useTapeNames, wantTapeName } from "../buy-alerts/tape-names";
+import { useTapeNames, wantTapeName } from "../buy-alerts/tape-names";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -92,9 +92,13 @@ export type HomeTickerTrade = Readonly<{
   pay: string;
   /** What it was worth in dollars, when the trade's own report says. */
   usd?: string | null;
+  /** Only seen executed so far: its figures are an estimate, and its committed report replaces them whole. */
+  early?: boolean;
   big: boolean;
   expiresAt: number;
 }>;
+/** A trade with its settled amounts: paid in more than one coin, it has no one amount. */
+export type SettledTickerTrade = Omit<HomeTickerTrade, "amount" | "pay"> & Readonly<{ amount: number | undefined; pay: string | undefined }>;
 
 /** What tells one fill from another on the tape: the trade, its side and its coin. */
 type HomeTradeIdentity = Pick<HomeTickerTrade, "id" | "side" | "coin">;
@@ -104,6 +108,24 @@ export function sameHomeTrade(a: HomeTradeIdentity, b: HomeTradeIdentity) {
   return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
 }
 
+/**
+ * What a trade is worth after another report of it. The indexed fill's figures replace a preliminary report's whole, dollars
+ * included, also when it has none, so neither a corrected amount nor an unpriced one keeps the estimate's dollars, and an
+ * estimate that comes after it says nothing. Later reports of the same amount only bring their dollars.
+ */
+function reportedQuote(current: HomeTickerTrade, incoming: HomeTickerTrade): Pick<HomeTickerTrade, "amount" | "pay" | "usd" | "early"> {
+  const { amount, pay, usd, early } = current;
+  if (early && !incoming.early) return { amount: incoming.amount, pay: incoming.pay, usd: incoming.usd, early: undefined };
+  if (incoming.early && !early) return { amount, pay, usd };
+  const first = incoming.position !== undefined && !current.position;
+  if (incoming.amount !== amount || incoming.pay !== pay) return first ? { amount: incoming.amount, pay: incoming.pay, usd: incoming.usd } : { amount, pay, usd };
+  const verified = first || (incoming.position !== undefined && incoming.position === current.position);
+  return { amount, pay, usd: verified ? incoming.usd ?? usd : usd ?? incoming.usd };
+}
+
+/** Whether the trade is a curve sell, whose own read also says what the trader made on it. */
+export const sellsOnCurve = ({ side, venue }: Pick<HomeTickerTrade, "side" | "venue">) => side === "sell" && venue === "blast_curve";
+
 export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming: HomeTickerTrade | null): HomeTickerTrade | null {
   if (!incoming) return current;
   if (!current) return incoming;
@@ -112,9 +134,10 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
     const position = incoming.position ?? current.position;
     const venue = (incoming.position ? incoming.venue : current.venue) ?? current.venue ?? incoming.venue;
     const fees = current.fees ?? incoming.fees;
-    if (actor === current.actor && position === current.position && venue === current.venue && fees === current.fees) return current;
     // The verified fill can refine the amount while the cue keeps its original animation.
-    const quote = incoming.position && !current.position ? { amount: incoming.amount, pay: incoming.pay } : {};
+    const quote = reportedQuote(current, incoming);
+    if (actor === current.actor && position === current.position && venue === current.venue && fees === current.fees
+      && quote.amount === current.amount && quote.pay === current.pay && quote.usd === current.usd && quote.early === current.early) return current;
     return { ...current, ...quote, actor, fees, position, venue };
   }
   const order = compareEventCursors(incoming.position ?? incoming.id, current.position ?? current.id);
@@ -204,20 +227,10 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   // inferred from balance changes, and such a fill has no row to name, so nothing is asked about it.
   const trader = latest?.actor ?? null;
   const tradeId = latest?.position ?? null;
-  const withReturn = latest?.side === "sell" && latest.venue === "blast_curve";
-  // Asked again on the answer's own clock while the fill is still the one on screen. An answer lapses
-  // after `ANSWER_TTL_MS` so that a trader who has gone private stops being named, but the phone keeps
-  // the last fill up after its pill goes, so without this the name would simply vanish from a row the
-  // trader is still looking at and only come back with the next trade. Asking again renews a name that
-  // is still true and drops one that is not, which is the point of the window. `wantTapeName` is a
-  // no-op while the answer is inside it, so this costs nothing until it lapses.
+  const withReturn = latest !== null && sellsOnCurve(latest);
+  // Whoever draws the fill keeps its name while it is on screen (`useShownName`).
   useEffect(() => {
-    if (trader === null || tradeId === null) return;
-    wantTapeName(tradeId, trader, undefined, withReturn);
-    // Held while it is the fill on screen, so a name that is still true is renewed in place when its
-    // answer lapses, and one that is not goes the moment the re-read says so.
-    holdTapeName(tradeId, trader, withReturn);
-    return () => holdTapeName(null);
+    if (trader !== null && tradeId !== null) wantTapeName(tradeId, trader, undefined, withReturn);
   }, [trader, tradeId, withReturn]);
   useEffect(() => {
     if (!key || expiresAt === undefined) return;
@@ -459,7 +472,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, swap = false, physical = false, indexed = false }: Readonly<{
+  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, provisional = false, swap = false, physical = false, indexed = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
@@ -469,6 +482,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     quoteType?: string;
     quoteAtoms?: string;
     actor?: string;
+    provisional?: boolean;
     swap?: boolean;
     physical?: boolean;
     /**
@@ -496,6 +510,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       ? {
         id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, usd, big: solidLarge(usd),
         expiresAt: Date.now() + BUY_TICKER_MS,
+        early: provisional,
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
@@ -528,16 +543,18 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     if (!trade?.kind || !trade.timestampMs || Math.abs(Date.now() - trade.timestampMs) > FRESH_TRADE_MS) return;
     const row = all.find((coin) => (trade.presaleId && coin.presale_id === trade.presaleId) || (trade.coinType && coinKey(coin.coin_type) === coinKey(trade.coinType)));
     if (!row) return;
-    // A native curve event has its own cursor even on indexers that omit fee details.
+    // A native curve event has its own cursor even on indexers that omit fee details. Its committed hint repeats the
+    // cursor of the early one, so what it says replaces that estimate.
     const [, , event, part] = trade.cursor.split(":");
-    const curveSale = trade.kind === "trade_sell" && trade.venue === "blast_curve" && event !== BALANCE_EVENT_SLOT && part === "0";
+    const curveFill = trade.venue === "blast_curve" && event !== BALANCE_EVENT_SLOT && part === "0";
+    const curveSale = curveFill && trade.kind === "trade_sell";
     // A card can pop without taking the tape, including the viewer's own sale or a
     // second coin selling in the same frame. The tape deduplicates reads by cursor.
     // A provisional trade's row is not committed yet, so the reader cannot name it; its committed hint can.
     if (curveSale && trade.actor && !trade.provisional) wantTapeName(trade.cursor, trade.actor, undefined, true);
     push(row, {
       ...trade, atMs: trade.timestampMs, side: trade.kind === "trade_buy" ? "buy" : "sell",
-      physical: curveSale || trade.fees !== undefined,
+      physical: curveFill || trade.fees !== undefined,
       // An activity hint is the indexer's own row, so its cursor is one the reader can be asked about.
       indexed: !trade.provisional,
     });

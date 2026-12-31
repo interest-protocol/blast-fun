@@ -35,7 +35,7 @@ const snapshot: readonly CapturedLane[] = [
   ['graduated', [
     ['JOEY', null, 296, '$439', '$16K', '+1.6%'],
     ['NOGAS', null, 677, '$528', '$52.9K', '−4.3%', '$32.4K'],
-    ['MANIFEST', null, 3238, '$690', '$172K', '−<0.1%'],
+    ['MANIFEST', null, 3238, '$690', '$172K', '−0.0%'],
     ['BCAT', null, 68, '$51', '$2.2K', '−5.8%'],
     ['BLAST', null, 2105, '$217', '$1.7K', '−43.0%'],
     ['Wheels', null, 481, null, '$4.7K', null],

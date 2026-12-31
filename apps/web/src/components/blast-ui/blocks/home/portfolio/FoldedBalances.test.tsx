@@ -22,6 +22,7 @@ async function mounted(t: test.TestContext, node: React.ReactNode) {
   });
   await act(async () => root.render(node));
   return {
+    render: (next: React.ReactNode) => act(async () => root.render(next)),
     fold: () => [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((button) => /small balances/.test(button.textContent ?? "")),
     symbols: (selector: string) => [...document.querySelectorAll(selector)].map((node) => node.textContent),
   };
@@ -58,6 +59,17 @@ test("one small balance keeps its row, as the line would take the same room", as
 test("coming back from a small balance's page finds its row again", async (t) => {
   const { symbols } = await mounted(t, phone(["DUST", "CRUMB"], held("CRUMB").key));
   assert.deepEqual(symbols(".wl-sym"), ["JOEY", "WAL", "DUST", "CRUMB"]);
+});
+
+test("coming back while the coins still load opens the fold as the row arrives, and a press then closes it for good", async (t) => {
+  const row = held("CRUMB").key;
+  const { fold, render, symbols } = await mounted(t, phone([], row));
+  assert.deepEqual(symbols(".wl-sym"), ["JOEY", "WAL"]);
+  await render(phone(["DUST", "CRUMB"], row));
+  assert.deepEqual(symbols(".wl-sym"), ["JOEY", "WAL", "DUST", "CRUMB"]);
+  await act(async () => fold()!.click());
+  await render(phone(["DUST", "CRUMB", "SPECK"], row));
+  assert.deepEqual(symbols(".wl-sym"), ["JOEY", "WAL"]);
 });
 
 /** Where Sell all and the fold's line stand in a list, by their words. */

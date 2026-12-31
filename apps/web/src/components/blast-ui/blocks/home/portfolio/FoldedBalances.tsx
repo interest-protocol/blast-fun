@@ -18,7 +18,13 @@ export type FoldedCoins<Coin extends Foldable> = Readonly<{
 
 /** Folds the small coins of a list. `openAt`: a coin the reader comes back to, so its row is there again. */
 export function useFoldedBalances<Coin extends Foldable>(coins: readonly Coin[], openAt?: string | null): FoldedCoins<Coin> {
-  const [open, setOpen] = useState(() => coins.some((coin) => coin.dust && coin.key === openAt));
+  const [open, setOpen] = useState(false);
+  // The list may still be loading when they come back, so the fold opens as the row arrives, and once.
+  const [found, setFound] = useState<string | null>(null);
+  if (openAt && found !== openAt && coins.some((coin) => coin.dust && coin.key === openAt)) {
+    setFound(openAt);
+    setOpen(true);
+  }
   const small = coins.filter((coin) => coin.dust);
   if (small.length < 2) return { shown: coins, opened: [], fold: null };
   return { shown: coins.filter((coin) => !coin.dust), opened: open ? small : [], fold: { count: small.length, open, toggle: () => setOpen(!open) } };

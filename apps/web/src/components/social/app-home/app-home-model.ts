@@ -1,6 +1,6 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTrendingWindow, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_ROLLING_WINDOWS, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_ROLLING_WINDOWS, rolledHomeLaneTrades, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
@@ -338,6 +338,8 @@ export type LiveFigures = Readonly<{
   dexAsOfMs: number | null;
   dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
   tapeTrades?: TapeTrades;
+  /** The buys and sells of the very slices a rolled `volume` sums, none included. */
+  rolledTrades?: Readonly<{ buys: number; sells: number }>;
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
   liveTradeWindow: HomeTrendingWindow | null;
   holders: number | null;
@@ -350,6 +352,10 @@ export type LiveFigures = Readonly<{
   recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
   asOfMs: number | null;
+  /** When the price itself was observed. A later figure without one moves `asOfMs` alone. */
+  priceAtMs: number | null;
+  /** `priceAtMs` is only the latest the price can be from (`capUndated`), so it never takes the place of a dated one elsewhere. */
+  priceUndated?: true | undefined;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
 }>;
@@ -384,7 +390,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
+type Figures = Readonly<{ /** The day's move did not come with the market cap, so no other one may stand in for it. */ moveApart?: true }> & Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades" | "rolledTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
   if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
@@ -392,7 +398,7 @@ function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | nul
   const priced = coinAtPrice(row as unknown as HomeCoin, price);
   // The price moves the cap with it: a newer price must never stand beside the read's older cap.
   const marketCapUsd = priced.mobile_market?.market_cap_usd ?? capFromPrice(row, priced.price_usd) ?? figures.marketCapUsd;
-  return { ...figures, priceUsd: priced.price_usd, marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms };
+  return { ...figures, priceUsd: priced.price_usd, marketCapUsd, changeBps: priced.change_24h_bps, asOfMs: price.as_of_ms, priceAtMs: price.as_of_ms };
 }
 
 /** Circulating supply at `priceUsd`, to the cent; null without a supply or a price. */
@@ -410,25 +416,50 @@ function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics
   return {
     ...figures,
     marketCapUsd: cap ?? figures.marketCapUsd,
-    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
+    ...pricedByCap(row, figures, cap, market.interval_end_ms),
     changeBps: market.change_24h_bps === null ? figures.changeBps : Number(market.change_24h_bps),
     asOfMs: market.interval_end_ms,
   };
 }
 
+/** The price a market cap observed at `atMs` gives, else the one known, with its own time. */
+function pricedByCap(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, capUsd: string | null | undefined, atMs: number, capUndated?: true): Pick<Figures, "priceUsd" | "priceAtMs" | "priceUndated"> {
+  const price = capUsd ? priceFromCap(row, capUsd) : null;
+  return price === null ? { priceUsd, priceAtMs } : { priceUsd: price, priceAtMs: atMs, ...(capUndated && { priceUndated: true }) };
+}
+
 /** A newer `coin_stats` frame updates the price-based figures. */
-function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
+function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined, nowMs = 0): Figures {
   if (!stat) return figures;
   const progressBps = currentProgress(row, stat, figures.progressBps);
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
-  const cap = stat.marketCapUsd;
-  return {
-    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
-    marketCapUsd: cap ?? figures.marketCapUsd,
-    changeBps: stat.changeBps ?? figures.changeBps,
+  // The cap and the move are each as old as they say, and only a newer one takes the place of what is shown.
+  const readAt = figures.asOfMs ?? 0;
+  const [capAt, moveAt] = [stat.capAtMs ?? stat.atMs, stat.changeAtMs ?? stat.atMs];
+  const gone = capAt > readAt && stat.capGone;
+  const cap = capAt > readAt ? stat.marketCapUsd : null;
+  // A stat with a day window answers for its move: unknown there is unknown, not the older read's.
+  const moved = moveAt > readAt && (stat.windows["24h"] !== undefined || stat.changeBps !== null);
+  const next: Figures = {
+    ...pricedByCap(row, figures, cap, capAt, stat.capUndated),
+    ...(gone && { priceUsd: null }),
+    marketCapUsd: gone ? null : cap ?? figures.marketCapUsd,
+    changeBps: moved ? stat.changeBps : figures.changeBps,
     progressBps,
     asOfMs: stat.atMs,
   };
+  const shownAt = cap === null ? readAt : capAt;
+  if (next.marketCapUsd === null || next.changeBps === null || shownAt === (moved ? moveAt : readAt)) return next;
+  return { ...next, changeBps: next.priceAtMs === shownAt ? moveSinceDayOpen(row, next, nowMs) : null, moveApart: true };
+}
+
+/** The day's move at the price shown, as the coin's header measures it: from the exact opening price, and only for a price from inside that day. */
+function moveSinceDayOpen(row: AppHomeCoin, { priceUsd, priceAtMs }: Figures, nowMs: number): number | null {
+  const inputs = row.live_inputs;
+  if (!inputs?.open_24h_usd || row.change_24h_bps === null || priceAtMs === null) return null;
+  const from = row.change_24h_from_ms ?? row.activity.to_ms - HOME_WINDOW_MS["24h"];
+  const until = Math.min((row.change_24h_from_ms ?? Infinity) + HOME_WINDOW_MS["24h"], inputs.open_24h_until_ms ?? inputs.baselines_until_ms);
+  return priceAtMs >= from && Math.max(priceAtMs, nowMs) < until + OPEN_GRACE_MS ? changeBps(priceUsd, inputs.open_24h_usd) : null;
 }
 
 /** The read's close must still be the displayed price and inside the rolling minute. */
@@ -452,7 +483,7 @@ const SHORT_OPEN_GRACE_MS = 60_000;
  */
 function moveSinceOpen(row: AppHomeCoin, figures: Figures, window: HomeTrendingWindow, nowMs: number): number | null {
   const { activity } = row;
-  const pricedAt = figures.asOfMs ?? 0;
+  const pricedAt = figures.priceAtMs ?? 0;
   const until = activity.to_ms + (window === "5m" ? SHORT_OPEN_GRACE_MS : OPEN_GRACE_MS);
   const current = activity.window === window && pricedAt > activity.from_ms && Math.max(pricedAt, nowMs) < until;
   return current ? changeBps(figures.priceUsd, row.live_inputs?.open_window_usd ?? null) : null;
@@ -463,11 +494,13 @@ type WindowChange = Pick<LiveFigures, "changeBps" | "changeWindow">;
 /** The move over the picked window: the stream's, else the read's (`readChange`). */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): WindowChange {
   const window = live.window ?? "24h";
+  if (window === "24h" && figures.moveApart) return { changeBps: figures.changeBps, changeWindow: window };
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
   const streamed = streamedChange(live.stat, window, latest);
-  return streamed == null ? readChange(row, figures, live, window) : { changeBps: streamed, changeWindow: window };
+  const withdrawn = streamed === null && live.stat?.windows[window]?.withdrawn;
+  return streamed == null && !withdrawn ? readChange(row, figures, live, window) : { changeBps: streamed ?? null, changeWindow: window };
 }
 
 /** The read's comparison for the picked window, else the 24 h move labelled 24h. */
@@ -548,6 +581,7 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
     changeBps: row.change_24h_bps,
     progressBps: row.progress_bps,
     asOfMs: row.price_as_of_ms,
+    priceAtMs: row.price_as_of_ms,
   };
   // Socket-only rows lack supply and baselines. Their quote updates price independently
   // and must not date the old lane cap and move ahead of a newer pool observation.
@@ -555,11 +589,11 @@ function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   const priceOnly = !row.live_inputs && quoted !== figures;
   figures = withMetric(row, priceOnly ? figures : quoted, live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
-  figures = withStat(row, figures, live.stat);
+  figures = withStat(row, figures, live.stat, live.nowMs);
   const change = windowChange(row, figures, live);
-  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
+  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, priceAtMs: quoted.priceAtMs, priceUndated: undefined, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
   if (live.price === null && row.lifecycle === "migrated") {
-    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, changeBps: null };
+    return { ...figures, ...change, priceUsd: null, marketCapUsd: null, asOfMs: null, priceAtMs: null, changeBps: null };
   }
   return { ...figures, ...change };
 }
@@ -646,7 +680,23 @@ function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeTrend
   return nowMs - tape.atMs < TAPE_TRADES_FRESH_MS ? tape : undefined;
 }
 
-function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"], sinceRead: number): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "tradedSinceMs"> {
+/** The count of the slices a rolled volume sums, so the two are of the same trades. */
+function rolledTradesOf(flow: LiveStat["windows"][HomeTrendingWindow], nowMs: number | undefined) {
+  return flow?.rolled && flow.buckets ? rolledHomeLaneTrades(flow.buckets, nowMs ?? flow.atMs ?? 0) : null;
+}
+
+/** The rank's own figures while they are of the same activity as the read's and no older. */
+function activityRank(row: AppHomeCoin, rank: LiveInputs["rank"]): HomeRankRow | null {
+  return rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null;
+}
+
+/** Whether a rank's day is as new as the stream's and as complete. */
+function rankCovers(rank: NonNullable<LiveInputs["rank"]>, day: LiveStat["dayVolume"]): boolean {
+  return !day || (rank.dexClockMs !== null && rank.marketCheckpoint >= day.checkpoint && rank.dexClockMs >= day.atMs
+    && (rank.metrics.volume_complete || !day.complete));
+}
+
+function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"], sinceRead: number): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "rolledTrades" | "tradedSinceMs"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
   const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
@@ -656,18 +706,15 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   const currentFlow = windowFlow(live.stat, window, row.activity.to_ms, live.nowMs);
   const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
   const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
-  const rankCoversDayVolume = !dayVolume || (dexRank?.dexClockMs != null
-    && dexRank.marketCheckpoint >= dayVolume.checkpoint && dexRank.dexClockMs >= dayVolume.atMs
-    && (dexRank.metrics.volume_complete || !dayVolume.complete));
-  const volume = dexRank?.metrics.volume_source === "dex_volume" && rankCoversDayVolume
-    ? rankVolume(dexRank.metrics, window)
-    : activityWindowVolume(row, window, {
-      rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
-      currentFlow, dayVolume, hasDexRead, sameWindow, feedLive: live.feedLive !== false, nowMs: live.nowMs,
-    });
+  const ranked = dexRank?.metrics.volume_source === "dex_volume" && rankCovers(dexRank, dayVolume) ? dexRank : undefined;
+  const feedLive = live.feedLive !== false;
+  const volume = ranked
+    ? rankVolume(ranked.metrics, window)
+    : activityWindowVolume(row, window, { rank: activityRank(row, rank), currentFlow, dayVolume, hasDexRead, sameWindow, feedLive, nowMs: live.nowMs });
   // The stream's exact roll emptied a 1m or 5m window: the frame's trade tallies predate that and prove nothing now.
   const emptied = rolledEmpty(currentFlow, live.nowMs);
   const tape = emptied ? undefined : currentTapeTrades(row, live, window);
+  const rolledTrades = ranked || !feedLive ? null : rolledTradesOf(currentFlow, live.nowMs);
   const provenVolume = row.venue === "blast_curve" ? undefined : recentVolume;
   const traded = !emptied && ((tape && tape.buys + tape.sells > 0)
     || tradedIn(live.stat, provenVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0), sinceRead));
@@ -677,6 +724,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
     ...dex,
     tradedSinceMs: Math.max(sinceRead, live.stat?.tradedSinceMs ?? 0, tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
     tapeTrades: tape,
+    ...(rolledTrades && { rolledTrades }),
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
 }
@@ -820,7 +868,7 @@ function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][Ho
   if (rolledEmpty(flow, nowMs)) return noTradesVolume(window);
   // A slice still to leave holds a trade, even one worth $0 ("0" or "0.00").
   if (flow?.rolled && flow.volumeUsd != null && Number(flow.volumeUsd) === 0) return volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
-  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
+  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: flow.priced === true }, "pool");
   // The roll is newer than any read: an older read's sum would bring back trades that have left the window.
   if (flow?.rolled) return volumeFigure(window, null);
   return undefined;

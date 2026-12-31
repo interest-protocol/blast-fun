@@ -115,7 +115,7 @@ function CoinRow({ holderId, pop, buyMode, coin, before, lane, firstBuy }: RowPr
   const paid = usePaidCoin(coin.key);
   const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return (
-    <div className={clsx("k-row lr2", styles.row)} data-first-buy={firstBuy ? true : undefined}>
+    <div className={clsx("k-row lr2", styles.row)} data-first-buy={firstBuy ? true : undefined} data-with-signals={!coin.presale || undefined}>
       <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
       <span className={clsx(styles.tile, buyModeSlots.picture)} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.address} />

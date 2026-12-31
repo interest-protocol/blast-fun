@@ -110,6 +110,10 @@
 @media (min-width:1220px) and (max-width:1279px) {
   [data-blast-ui] .toolbar.toolbar:has(> .beside) > :global(.hm-srch.md) { flex-basis:17%; }
 }
+/* The grid's filter button and the side panels' switch take their room from search too. */
+@media (min-width:1220px) {
+  [data-blast-ui] .toolbar.toolbar[data-personal] > :global(.hm-srch.md) { flex-basis:17%; }
+}
 @media (max-width:1219px) {
   [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
   [data-blast-ui] .toolbar.toolbar > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }

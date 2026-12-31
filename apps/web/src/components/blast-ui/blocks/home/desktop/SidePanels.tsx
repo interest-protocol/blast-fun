@@ -49,6 +49,8 @@ export type SidePanelsProps = Readonly<{
   coins?: Readonly<{
     /** Null while they load. */
     rows: readonly SideCoin[] | null;
+    /** The read failed and there is nothing to show. The card keeps its place, so Live never jumps up and back. */
+    failed?: boolean;
     /** What they are worth together. */
     total: string | null;
     /** Why the total is not the whole of it ("Some assets are unpriced."), behind its star. */
@@ -87,8 +89,8 @@ function YourTotal({ total, note }: Readonly<{ total: string; note?: string | nu
   return note ? <HoverTip say={note}>{figure}</HoverTip> : figure;
 }
 
-function YourCoins({ rows, total, note, more, onMore, onHide }: NonNullable<SidePanelsProps["coins"]> & Pick<SidePanelsProps, "onHide">) {
-  return <section aria-label="Your coins" className={styles.card}>
+function YourCoins({ rows, failed, total, note, more, onMore, onHide }: NonNullable<SidePanelsProps["coins"]> & Pick<SidePanelsProps, "onHide">) {
+  return <section aria-label="Your coins" className={clsx(styles.card, styles.yours)}>
     <Head onHide={onHide} title="Your coins">{total !== null && rows?.length ? <YourTotal note={note} total={total} /> : null}</Head>
     {rows === null ? <SkeletonRows count={3} label="Your coins" /> : rows.length ? <ul className={styles.coins}>
       {rows.map((coin) => <li className={styles.coin} key={coin.key}>
@@ -101,7 +103,7 @@ function YourCoins({ rows, total, note, more, onMore, onHide }: NonNullable<Side
           {coin.gain && <span data-dir={coin.gain.dir}>{SIGN[coin.gain.dir]}{coin.gain.amount}</span>}
         </span>
       </li>)}
-    </ul> : <p className={styles.none}>Coins you buy show here</p>}
+    </ul> : <p className={styles.none} data-failed={failed || undefined}>{failed ? "Your coins did not load" : "Coins you buy show here"}</p>}
     {more > 0 && <KitButton className={styles.more} onClick={onMore} size="sm" variant="text">See {more} more</KitButton>}
   </section>;
 }

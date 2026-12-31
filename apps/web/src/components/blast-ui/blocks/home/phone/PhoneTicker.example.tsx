@@ -98,7 +98,7 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-ticker-kept",
-    title: "Ticker, the last trade after its timer (dimmed, age in its label)",
+    title: "Ticker, the last trade after its timer (dimmed, with its age)",
     frame: "phone",
     height: 60,
     render: () => <PhoneTicker buy={{

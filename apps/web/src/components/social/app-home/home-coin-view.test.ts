@@ -190,8 +190,8 @@ test("view: a coin nobody traded shows no move, since only SUI moved its dollar 
   // A trade since the read: live volume says so before the next board read does.
   const traded = still();
   const live = liveFigures(traded, { window: "24h", stat: {
-    checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: null, changeBps: null,
-    holders: null, holdersAtMs: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: null } },
+    checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "21000.00", changeBps: 180,
+    holders: null, holdersAtMs: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: 180 } },
   } });
   assert.equal(live.liveTradeWindow, "24h");
   assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up", bps: 180 });
@@ -211,6 +211,11 @@ test("a trade that left the hour takes its move with it, and no coin is pink for
   const lane = [row, coin("low"), coin("mid"), coin("top")];
   const figures = lane.map((each, index) => ({ ...liveFigures(each, { window: "1h", nowMs: NOW }), changeWindow: "1h" as const, changeBps: [9_000, 100, 1_000, 2_000][index]! }));
   assert.deepEqual(laneStandouts(lane, figures).map(({ change: pink }) => Boolean(pink)), [false, false, false, true]);
+});
+
+test("only coins with the same ticker in one list ask a card for their names", () => {
+  const lane = [coin("CAT"), coin("dog"), coin("cat")];
+  assert.deepEqual(laneStandouts(lane, lane.map((row) => liveFigures(row))).map(({ sharesTicker }) => sharesTicker), [true, undefined, true]);
 });
 
 test("the price chart adds the latest price after its history and ignores an older tick", () => {
@@ -775,6 +780,11 @@ test("emphasis is a rule of every Home list: Trending and Following mark their o
   assert.equal(standouts.size, 4);
   assert.equal(standouts.has(homeCoinKey(ranked as unknown as AppHomeCoin)), false);
   assert.deepEqual(rows.map((row) => standouts.get(homeCoinKey(row))?.marketCap), [false, false, false, true]);
+  // Its ticker is known, so both coins of one ticker say their names from the first draw.
+  const twin = { ...ranked, coin_type: "0xq::c::C", symbol: rows[0]!.symbol.toLowerCase() } as unknown as AppHomeCoin;
+  const named = listStandouts([twin, ...rows], (row) => liveFigures(row));
+  assert.deepEqual([twin, ...rows].map((row) => named.get(homeCoinKey(row))?.sharesTicker), [true, true, undefined, undefined, undefined]);
+  assert.equal(named.get(homeCoinKey(rows[3]!))?.marketCap, true);
 });
 
 test("pink change follows the move the row shows: Trending's timeframe picker, not the day figure", () => {

@@ -77,6 +77,8 @@ function streamPage(board: Board) {
     id: `${90 - i}:0:${i}:0`, n: board.bySymbol(symbol).n, side, sui: worth / SUI_USD, usd: worth,
     actor: by === null ? `0x${"6".repeat(63)}${i}` : PEOPLE[by]!.wallet, atMs: now - minutes * 60_000,
   }));
+  // The indexer records a market cap with a trade; one that lands here has none yet.
+  const recorded = new Set(earlier.map(({ id }) => id));
   return checked(homeActivityStreamReadSchema, {
     window: "24h", from_ms: now - 86_400_000, to_ms: now, clock_ms: now, next_cursor: null, as_of: asOf(),
     events: [...board.trades, ...earlier].slice(0, 50).map(({ id, n, side, sui, usd: worth, actor, atMs }) => {
@@ -92,6 +94,7 @@ function streamPage(board: Board) {
           chain: "sui", network: "mainnet", coin_type: coin.coinType, presale_id: row.presale_id, lifecycle: row.lifecycle,
           decimals: row.decimals, symbol: coin.symbol, name: coin.name, icon_url: row.icon_url,
         },
+        ...(recorded.has(id) && row.market_cap_usd && { market_cap_usd: row.market_cap_usd }),
       };
     }),
   });

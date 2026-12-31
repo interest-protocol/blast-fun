@@ -22,8 +22,7 @@ export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
  * read serves every tab that saw that fill. But a second fill by the same trader is its own ask, even
  * seconds later -- an answer belongs to the fill that asked for it and settles no other, which is what
  * stops one fill's answer being pinned to a different trade. So size a tab's cost as **one read per
- * fill it shows by someone it cannot already name**, plus curve sells by people the viewer follows.
- * A follow already names their wallet but cannot tell us a particular sale’s return.
+ * fill it shows**.
  *
  * A read that fails waits `FAIL_HOLD_MS`, doubled per failure up to `FAIL_HOLD_CAP_MS` and spread, so
  * a sick endpoint is asked less and less rather than every turn. A refusal is not retried at all.
@@ -36,13 +35,14 @@ export const FAIL_HOLD_MS = 2_000;
 export const FAIL_HOLD_CAP_MS = 60_000;
 /** A turn that picks up whatever a hold, a hidden tab or a lost notification left behind. */
 export const LOOKUP_SWEEP_MS = 30_000;
+/** How long an answer is shared before the server reads it again (`s-maxage`), so how old one can be as it lands. */
+export const NAME_SHARED_MS = 10_000;
 /**
- * How often names past their window are taken off the tape. It costs nothing — no read, no request —
+ * How often names past their window are taken off the tape. It costs nothing, no read and no request,
  * and it has to be its own clock: the tape goes quiet, the phone keeps the last trade on screen, and
- * no fill then arrives to notice that a name has lapsed. Worst case a name is this much older than
- * `ANSWER_TTL_MS` when it goes.
+ * no fill then arrives to notice that a name has lapsed.
  */
-export const EXPIRE_EVERY_MS = 10_000;
+export const EXPIRE_EVERY_MS = 1_000;
 
 /**
  * How long to wait before the next read: the gap between two good ones, or a hold that doubles with

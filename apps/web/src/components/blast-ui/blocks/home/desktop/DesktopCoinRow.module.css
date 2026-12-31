@@ -156,10 +156,10 @@
 }
 @container (width < 21rem) { [data-desktop-home] .row .line :global(.lr2-hot) { display:none; } }
 
-/* Narrow lanes keep the price column fixed and move signals below the ticker. */
+/* Narrow lanes keep the price column fixed and move signals below the ticker. The row says so itself: the page can be drawn before the signals have arrived, and must not move then. */
 @media (pointer:fine) {
   @container (width < 24.75rem) {
-    [data-density="standard"] [data-desktop-home] .row:global(.lr2):has(> .main + [data-signals]) :is(.main,.tile) {
+    [data-density="standard"] [data-desktop-home] .row:global(.lr2)[data-with-signals] :is(.main,.tile) {
       margin-block-end:1rem;
     }
   }

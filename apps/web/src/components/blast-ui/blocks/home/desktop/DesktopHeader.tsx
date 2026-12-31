@@ -53,6 +53,8 @@ import { LAUNCH_PATH, profileSectionNavigate } from "../../../nav.ts";
 export type DesktopBuy = Readonly<{
   /** The trade's own id: a new id slides the pill in once and flashes it. */
   id: string;
+  /** The trade's id in the server's list of trades, which knows the amount it settled at. */
+  trade?: string;
   expiresAt?: number;
   who: Readonly<{ name: string; avatar?: string | null; tone?: AvatarTone }>;
   /** What they paid, in the coin they paid with: "37.5 SUI", "1,200 USDC". */
@@ -84,13 +86,14 @@ export type DesktopHeaderProps = Readonly<{
   /** A market event on its timer (a coin bonding, a big launch, a buy rush): it holds the pill over the buy until it runs out. */
   hint?: TickerHintView | null;
   /**
-   * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
-   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
-   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
-   * any value that stays the same object while the names do. Undefined pins until blur, which is
-   * right for a buy whose name cannot change under it.
+   * What the focused pill was drawn for: the tape's names, whether amounts hide and who is looking. That pill is a pinned
+   * copy, so it has to go when any of them changes: another tab can flip a switch, and a trader can go private, while it
+   * holds focus. Pass a value that stays the same object until then (`use-pinned-for.ts`). Undefined pins until blur, which
+   * is right for a buy that cannot change under it.
    */
-  names?: unknown;
+  pinnedFor?: unknown;
+  /** The trade with the amount it settled at, for a pinned pill that a newer trade has replaced. */
+  settle?: (pinned: DesktopBuy) => DesktopBuy;
 
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
@@ -133,12 +136,13 @@ export function DesktopHeader({
   switchingWallet = false,
   signIn,
   signInLeads = false,
-  names,
+  pinnedFor,
+  settle,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
   const notifications = useContext(DesktopNotifications);
   const menu = accountState === "signed-in" && !switchingWallet && !accountFailure ? account : null;
-  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, names);
+  const ticker = useFocusedBuy<DesktopBuy | TickerHintView>(hint ?? buy, pinnedFor, settle && ((pinned) => "kind" in pinned ? pinned : settle(pinned)));
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   const shown = ticker.current;
@@ -440,10 +444,16 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
 function describeTrade(buy: DesktopBuy) {
   const result = buy.sell && sellReturnLabel(buy.sellReturn);
   const details = [result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean);
-  const action = buy.sell
-    ? `sold ${buy.coin.name} for ${buy.amount}`
-    : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
-  return { action, details };
+  return { action: tradeAction(buy), details };
+}
+
+const buyVerb = ({ amount, presale }: DesktopBuy) => !presale ? "bought" : amount ? "put in" : "backed";
+
+/** Without the amount when nobody can say it whole. */
+function tradeAction({ amount, coin, presale, sell }: DesktopBuy) {
+  if (sell) return `sold ${coin.name}${amount && ` for ${amount}`}`;
+  if (presale) return amount ? `put ${amount} into ${coin.name}` : `backed ${coin.name}`;
+  return `bought ${amount && `${amount} of `}${coin.name}`;
 }
 
 /** The pill for what is on show: a market event or a buy. */
@@ -509,13 +519,13 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
         {buy.sell ? <>
           <span className="tk-tx"><b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
-          <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>
+          {buy.amount && <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>}
           <SellReturn value={buy.sellReturn} />
         </> : <>
           <span className="tk-tx">
             <b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b>{" "}
-            {buy.presale ? "put in" : "bought"}{" "}
-            <b className="num tk-amt">{buy.amount}</b>
+            {buyVerb(buy)}
+            {buy.amount && <>{" "}<b className="num tk-amt">{buy.amount}</b></>}
           </span>
           {token}
         </>}

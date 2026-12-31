@@ -53,8 +53,11 @@ import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
+import { useSettledLine, useSettledTrade } from "../use-last-trade.ts";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
+import { usePinnedFor } from "../use-pinned-for.ts";
+import { namedFill, useShownName } from "../use-shown-name.ts";
 import { useSideRoom } from "../use-side-room.ts";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -63,7 +66,7 @@ import { closeWallet, WalletHost } from "../wallet";
 import { HomeBlastBar } from "../buy-mode/HomeBlastBar.tsx";
 import { useAmountDraft } from "../buy-mode/use-amount-draft.ts";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
-import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, desktopPaid, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { DesktopSide } from "./DesktopSide.tsx";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -141,11 +144,16 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   useHomeMarketTicker(tradeHistory, streaming);
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
+  const pinnedFor = usePinnedFor(tapeNames);
+  useShownName(namedFill(tradeHistory.latestTrade));
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, paid, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
   useAnnounceTickerHint(announcement);
+
+  const latest = useSettledTrade(trades.latestTrade);
+  const settle = useSettledLine(desktopPaid);
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -201,9 +209,10 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   );
   usePublishHeaderExtras({
     prices: priceStatus,
-    buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
+    buy: desktopBuyOf(tickerTrade(latest, tapeNames)),
     hint,
-    names: tapeNames,
+    pinnedFor,
+    settle,
     railKeys: keys.actions,
     payKey: keys.actions.pay,
     portfolioKey: keys.actions.portfolio,
