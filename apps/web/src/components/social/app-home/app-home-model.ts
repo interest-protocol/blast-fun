@@ -72,7 +72,7 @@ const TAB_FILTER_RANGES: Readonly<Record<FilterTab, readonly string[]>> = {
 /** A tab's Filters as typed: its ranges by id (`TAB_FILTER_RANGES`), each end as typed ("10K", "1M"). */
 export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>> }>;
 export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}) });
-const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
+export const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
 
 /** Whose trades Live lists: everyone's, or the ones by the people and on the coins the viewer follows. */
 export const LIVE_BY = ["all", "following"] as const;

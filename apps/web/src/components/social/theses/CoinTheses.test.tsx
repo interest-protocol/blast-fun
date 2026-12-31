@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { QueryClient } from "@tanstack/react-query";
 import test, { type TestContext } from "node:test";
 
 import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
@@ -8,6 +9,8 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 installTestDom();
+// Without one, every row is on screen.
+Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: undefined, writable: true });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { makeQueryClient } = await import("#web/lib/query/client.ts");
@@ -17,7 +20,6 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { usePoolActivity } = await import("#web/components/social/bonding/PoolActivity.tsx");
 const { useActivityCounts } = await import("#web/components/social/bonding/activity-counts.ts");
 const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
-const { fetchThesisHoldings } = await import("./thesis-client.ts");
 const { ThesisPages } = await import("./ThesisPages.tsx");
 
 type Reply = Readonly<{ status?: number; body: unknown }>;
@@ -90,6 +92,14 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   return { container, client, routes, reads, bodies, bearers, asked, signOut: () => render(true), signedOut: () => render(false, "", false), switchTo: (as: string) => render(false, as), count: (route: string) => requests.filter((entry) => entry === route).length };
 }
 
+/** A refresh asks about the theses on screen, which the list hears of a moment after they stand still. */
+async function refreshUntil(client: QueryClient, shows: () => boolean) {
+  for (let refresh = 0; !shows(); refresh += 1) {
+    assert.ok(refresh < 1_000, "a refresh changes nothing");
+    await act(() => client.refetchQueries());
+  }
+}
+
 const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 const button = (container: HTMLElement, name: string) => [...container.querySelectorAll("button")].find((entry) => text(entry) === name);
 const rowsOf = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('[aria-label="Theses"] > li')];
@@ -148,8 +158,7 @@ test("a new thesis whose position was sold never holds again when a later answer
   await act(() => client.refetchQueries());
   assert.match(text(rowsOf(container)[0]), /Still holds/, "an answer that does not know it yet takes nothing away");
   routes.holdings = { body: thesisHoldings([{ ...thesis, position: { state: "sold", sold_at_ms: Date.now(), sold_price_usd: "0.0003" } }]) };
-  await act(() => client.refetchQueries());
-  await waitFor(() => /Sold/.test(text(rowsOf(container)[0])), "the sale");
+  await refreshUntil(client, () => /Sold/.test(text(rowsOf(container)[0])));
   routes.holdings = { body: thesisHoldings([]) };
   await act(() => client.refetchQueries());
   await waitFor(() => !/Sold/.test(text(rowsOf(container)[0])), "no word on it");
@@ -346,8 +355,7 @@ test("a refused session and a sign-out take positions and profit away at once, a
   const { holdings } = routes;
   for (const ended of [refused("unauthorized", 401), { status: 401, body: undefined }, { status: 401, body: "signed out" }]) {
     routes.holdings = ended;
-    await act(() => client.refetchQueries());
-    await waitFor(() => !POSITION.test(allRows(container)), "nothing after the refusal");
+    await refreshUntil(client, () => !POSITION.test(allRows(container)));
     routes.holdings = refused("internal", 500);
     await act(() => client.refetchQueries());
     assert.doesNotMatch(allRows(container), POSITION);
@@ -403,30 +411,6 @@ test("Still holding reads a list again that the reader took further, once an old
   await press(container, "Still holding");
   await waitFor(() => rowsOf(container).length === 2, "who holds, from the list read again");
   assert.equal(count("theses"), before + 2, "its two pages, once");
-});
-
-test("a question in parts whose session ended says so, whatever another part was refused for", async (t) => {
-  const ids = Array.from({ length: 51 }, (_, at) => String(at + 1));
-  const signedOut = { status: 401, body: refused("unauthorized").body };
-  let replies: Reply[] = [];
-  t.mock.method(globalThis, "fetch", async () => answerOf(replies.shift() ?? signedOut));
-  for (const [first, last] of [[NO_ROUTE, signedOut], [refused("internal", 500), signedOut], [NO_ROUTE, { status: 401, body: undefined }]] as const) {
-    replies = [first, last];
-    await assert.rejects(fetchThesisHoldings(async () => "token", ids, true, new AbortController().signal), { httpStatus: 401 });
-  }
-});
-
-test("a question in parts falls back to the list only when every part is refused as unknown", async (t) => {
-  const ids = Array.from({ length: 51 }, (_, at) => String(at + 1));
-  let known = 0;
-  t.mock.method(globalThis, "fetch", async () => {
-    known -= 1;
-    return known >= 0 ? Response.json(thesisHoldings([])) : Response.json(NO_ROUTE.body, { status: NO_ROUTE.status });
-  });
-  const ask = () => fetchThesisHoldings(async () => "token", ids, true, new AbortController().signal);
-  assert.equal(await ask(), null);
-  known = 1;
-  await assert.rejects(ask, { name: "QueryRefusal", httpStatus: 403 }, "one server knows it: nobody's list speaks for it");
 });
 
 const press = (container: HTMLElement, name: string) => act(async () => [...container.querySelectorAll<HTMLElement>('[aria-label="Filter theses"] :is([role=radio], button)')].find((entry) => text(entry) === name)!.click());

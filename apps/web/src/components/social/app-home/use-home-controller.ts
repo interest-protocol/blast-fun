@@ -10,7 +10,7 @@ import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import { layoutPref } from "./app-home-model";
+import { layoutPref, NO_TAB_FILTERS } from "./app-home-model";
 import type { LiveBy, AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
 /** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
@@ -142,7 +142,7 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     },
     /** The whole Top 10: Trending over the day, in its own order and with every coin. */
     openTopTen: () => {
-      update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, positions: false }));
+      update((now) => ({ ...now, tab: "trending", trendingWindow: "24h", sort: "trending", headerSort: null, following: false, positions: false, tabFilters: NO_TAB_FILTERS }));
       toPageTop();
     },
     lane: prefs.lane,

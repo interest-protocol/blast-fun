@@ -22,6 +22,8 @@ export type ThesisAction = Readonly<{
   badgeTone?: "up" | "down";
 }>;
 
+export type ThesisObserver = (node: HTMLElement | null) => void | (() => void);
+
 /** Opens the thesis in place: the action and words become the row's press target. */
 export type ThesisOpen = Readonly<{
   open: boolean;
@@ -41,7 +43,7 @@ export function ThesisPost({
   avatar, author, verified, role, time, tags, end, stamp,
   action, body, words, press, extra, position, well,
   lead, actions, buy, rockets, aside, after,
-  focusable, fresh, rowId, coin, oneLine,
+  focusable, fresh, rowId, observe, coin, oneLine,
 }: Readonly<{
   avatar: ReactNode;
   author: ReactNode;
@@ -84,6 +86,8 @@ export function ThesisPost({
   fresh?: boolean;
   /** The list's row key, for scroll restoring and opening from the rail. */
   rowId?: string;
+  /** Tells the list whether this one is on screen (`useRowsInView`), by `rowId`. */
+  observe?: ThesisObserver;
   /** The coin's ticker, for tests and analytics. */
   coin?: string;
   /** In a wide list the time stands beside the name, not under it. */
@@ -92,7 +96,7 @@ export function ThesisPost({
   const heading = useId();
   return (
     <article aria-labelledby={heading} className={clsx("hp hpp", styles.post, fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow, oneLine && styles.oneLine, words && styles.leadWords)}
-      data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
+      ref={observe} data-stat={observe && rowId} data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
       <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
       <div className={clsx("hp-main", styles.main)}>
         <ThesisHead author={author} end={end} heading={heading} role={role} stamp={stamp} tags={tags} time={time} verified={verified} />

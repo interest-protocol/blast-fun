@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { HomeActivityStreamPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
-import { installTestDom, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { UseSocialAccount } from "../../use-social-account.ts";
 import type { LiveBy } from "../app-home-model.ts";
 
@@ -18,6 +18,7 @@ const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SocialAccountContext } = await import("../../use-social-account.ts");
 const { LiveColumn } = await import("./LiveColumn.tsx");
 const { ThesesSide } = await import("./ThesesSide.tsx");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { ANSWER_TTL_MS, forgetTapeNames, learnTapeName, setTapeNamesEnabled } = await import("../../buy-alerts/tape-names.ts");
 
 // It took this process for a server, where a query sets no timer.
@@ -186,6 +187,24 @@ test("Live opens on Following when somebody they follow traded today, on All oth
     const { text } = await side(t, (path) => path.includes("following") ? Response.json({ error: "busy" }, { status: 503 }) : said(pageOf(WALLET)), "first");
     assert.match(text(), /0x77…7777/);
   });
+});
+
+test("the reader's own profit among the traders to follow hides with their balances, for the eye and the ear", async (t) => {
+  const week = { window: "7d", as_of_ms: NOW, traders: [{ actor: MOONCAT, followers: 3, pnl_usd: "812.50" }, { actor: { ...MOONCAT, callsign: "other", path: "/@other" }, followers: 1, pnl_usd: "99.00" }] };
+  t.mock.method(globalThis, "fetch", async () => Response.json(week));
+  const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
+  const container = document.body.appendChild(document.createElement("div"));
+  container.dataset.blastUi = "";
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => { setShellPref("amountsHidden", false); root.unmount(); }); container.remove(); queries.clear(); });
+  const social = { status: "ready", account: { callsign: "mooncat", wallets: [] } } as unknown as UseSocialAccount;
+  await act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+    <SocialViewerProvider signedIn={false}><SocialAccountContext value={social}><ThesesSide guest on signIn={() => undefined} /></SocialAccountContext></SocialViewerProvider>
+  </AppRouterContext>)));
+  await waitFor(() => /mooncat\+\$812/.test(container.textContent), "their own profit");
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.match(container.textContent, /mooncat••••.*other\+\$99/);
+  assert.doesNotMatch(container.innerHTML, /812/);
 });
 
 test("a trader to follow leaves with their profit when nobody has confirmed it for six minutes", async (t) => {

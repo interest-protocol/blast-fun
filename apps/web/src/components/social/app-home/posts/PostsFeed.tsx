@@ -99,7 +99,7 @@ export function PostsFeed({ frame, view, bar, write, latest, ...input }: PostsFe
       <ThesisPages read={theses.pages}>
         <PostRows grid={grid}>
           {entries.map((entry) => entry.kind === "trades" ? runOf(entry) : <TradedThesis buyCoin={buyCoin} card={entry.card}
-            coin={coins.get(boardCoinKey(entry.card.coin))} frame={frame} grid={grid} key={entry.card.thesis_id} market={market} nowMs={nowMs} />)}
+            coin={coins.get(boardCoinKey(entry.card.coin))} frame={frame} grid={grid} key={entry.card.thesis_id} market={market} nowMs={nowMs} observe={theses.observe} />)}
         </PostRows>
       </ThesisPages>
     </>;

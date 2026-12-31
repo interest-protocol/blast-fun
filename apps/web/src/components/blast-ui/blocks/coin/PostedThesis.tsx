@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { RollText } from "../../kit/Delta.tsx";
 import { PositionWell } from "./PositionWell.tsx";
-import { ThesisPost, type ThesisOpen } from "./ThesisPost.tsx";
+import { ThesisPost, type ThesisObserver, type ThesisOpen } from "./ThesisPost.tsx";
 import styles from "./PostedThesis.module.css";
 
 /** What the coin's price did since the thesis was posted. A loss is drawn as big as a win. */
@@ -39,7 +39,7 @@ export type PostedThesisView = Readonly<{
  * market cap; what they have in it now and made on it on the right edge; the words; then what the coin did since and
  * what they did.
  */
-export function PostedThesis({ thesis, avatar, author, verified, role, coin, press, actions, buy }: Readonly<{
+export function PostedThesis({ thesis, avatar, author, verified, role, coin, press, actions, buy, observe }: Readonly<{
   thesis: PostedThesisView;
   avatar: ReactNode;
   author: ReactNode;
@@ -52,12 +52,13 @@ export function PostedThesis({ thesis, avatar, author, verified, role, coin, pre
   press?: ThesisOpen;
   actions?: ReactNode;
   buy?: ReactNode;
+  observe?: ThesisObserver;
 }>) {
   const { symbol, from, to, hold } = thesis;
-  if (!coin) return <OnItsCoin thesis={thesis} avatar={avatar} author={author} verified={verified} role={role} actions={actions} />;
+  if (!coin) return <OnItsCoin thesis={thesis} avatar={avatar} author={author} verified={verified} role={role} actions={actions} observe={observe} />;
   return (
     <ThesisPost
-      words="lead" rowId={thesis.id} coin={symbol} avatar={avatar} author={author} verified={verified} role={role}
+      words="lead" rowId={thesis.id} observe={observe} coin={symbol} avatar={avatar} author={author} verified={verified} role={role}
       time={<span className={styles.when}>{thesis.ago}{hold ? <> · <span className={styles.hold} data-tone={hold.tone}>{hold.text}</span></> : null}</span>}
       stamp={<Result result={thesis.result} />}
       body={thesis.text} press={press} actions={actions} buy={buy}
@@ -83,7 +84,7 @@ function Result({ result }: Pick<PostedThesisView, "result">) {
 }
 
 function OnItsCoin({ thesis: { id, symbol, text, ago, from, bag, result, hold }, ...author }: Readonly<{
-  thesis: PostedThesisView; avatar: ReactNode; author: ReactNode; verified?: boolean; role?: string; actions?: ReactNode;
+  thesis: PostedThesisView; avatar: ReactNode; author: ReactNode; verified?: boolean; role?: string; actions?: ReactNode; observe?: ThesisObserver;
 }>) {
   return <ThesisPost {...author} rowId={id} coin={symbol} oneLine body={text}
     time={from ? `${ago} at ${from}` : ago} stamp={<Bag bag={bag} />}

@@ -59,7 +59,7 @@ test("prefs: the Top 10 strip stays closed once the reader said so, and going ba
   assert.equal(parseAppHomePrefs(JSON.stringify(APP_HOME_DEFAULT_PREFS)).top, undefined);
 });
 
-test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
+test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store), and so do they as they are; junk is the default", () => {
   const prefs: AppHomePrefs = {
     ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
@@ -72,6 +72,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   const encoded = line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";"));
   assert.deepEqual(parseAppHomePrefs(encoded), prefs);
   assert.deepEqual(parseAppHomePrefs(decodeURIComponent(encoded)), prefs);
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify(prefs)), prefs, "as the browser's history keeps them for Back from a coin");
   for (const bad of [undefined, "", "{", "%7B", "[]", "null"]) assert.deepEqual(parseAppHomePrefs(bad), APP_HOME_DEFAULT_PREFS, String(bad));
   const tampered = parseAppHomePrefs(JSON.stringify({ window: "7d", view: "table", filters: { new: { minHolders: 7 } } }));
   assert.equal("window" in tampered, false, "an old cookie's window is dropped: Launches is always the day");

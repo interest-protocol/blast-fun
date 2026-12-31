@@ -24,11 +24,11 @@ export function useHomeTheses(order: ThesisOrder) {
   const [open, setOpen] = useState({ order, count: STEP });
   const count = open.order === order ? open.count : STEP;
   const listed = useMemo(() => theses?.slice(0, count) ?? [], [theses, count]);
-  const rows = useHeldTheses(listed, read.data?.readAtMs).theses ?? listed;
+  const { theses: rows = listed, observe } = useHeldTheses(listed, read.data?.readAtMs);
   const loaded = theses?.length ?? 0;
   const guest = order === "following" && !signedIn;
   return {
-    order, rows, read,
+    order, rows, observe, read,
     guest: guest && !sessionPending,
     /** The list has said what it has to say. */
     ready: guest ? !sessionPending : theses !== undefined || hasFailed(read),

@@ -21,8 +21,9 @@ export const switchColumn = (own: OwnColumns, id: TableColumn, on: boolean): Own
 /** As kept on the device: a column that is off has a minus before it. */
 export const columnsText = (own: OwnColumns): string => own.map(({ id, on }) => on ? id : `-${id}`).join(" ");
 
-/** What was kept; null unless it names every column once and shows one. */
-export function savedTable(text: unknown): OwnColumns | null {
+/** What was kept, on the device or as it is in the browser's history; null unless it names every column once and shows one. */
+export function savedTable(kept: unknown): OwnColumns | null {
+  const text = Array.isArray(kept) && kept.every((column) => typeof column?.id === "string") ? columnsText(kept) : kept;
   if (typeof text !== "string") return null;
   const own = text.split(" ").map((word) => ({ id: word.replace(/^-/, "") as TableColumn, on: !word.startsWith("-") }));
   const whole = own.length === TABLE_COLUMNS.length && TABLE_COLUMNS.every((id) => own.some((column) => column.id === id));

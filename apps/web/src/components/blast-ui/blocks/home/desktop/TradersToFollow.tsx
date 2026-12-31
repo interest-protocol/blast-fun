@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import type { ReactNode } from "react";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { KitButtonLink } from "../../../kit/KitButton.tsx";
@@ -15,8 +16,8 @@ export type TraderToFollow = Readonly<{
   name: string;
   src?: string | null;
   href: string;
-  /** What they made in the last seven days ("$1.2K", no sign). */
-  profit: string;
+  /** What they made in the last seven days ("$1.2K", no sign). Null: the viewer's own, while they hide their balances. */
+  profit: string | null;
   /** The follow button; it can come a moment later, and its room is kept. */
   follow: ReactNode;
 }>;
@@ -34,9 +35,9 @@ export function TradersToFollow({ rows, allHref }: Readonly<{
       {rows === null ? <SkeletonRows count={5} label="Traders to follow" /> : <ul className={styles.list}>
         {rows.map(({ key, name, src, href, profit, follow }) => <li className={styles.trader} key={key}>
           <AvatarBall decorative name={name} size="sm" src={src} toneKey={key} />
-          <IntentLink aria-label={`${name}, up ${profit} in 7 days`} className={styles.open} href={href}>
+          <IntentLink aria-label={profit === null ? `${name}, amount hidden` : `${name}, up ${profit} in 7 days`} className={styles.open} href={href}>
             <b className={styles.name} dir="auto">{name}</b>
-            <span className={clsx("num", styles.profit)}>+{profit}</span>
+            <span className={clsx("num", styles.profit)}>{profit === null ? HIDDEN_AMOUNT : `+${profit}`}</span>
           </IntentLink>
           <span className={styles.follow}>{follow}</span>
         </li>)}

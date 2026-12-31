@@ -82,3 +82,17 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
   assert.equal(saved.tab, "posts");
   assert.deepEqual(scrolled, [{ top: 0, behavior: "instant" }], "a tab opens at its top");
 });
+
+test("the Top 10 opens in its own order and with every coin, whatever Trending was set to", () => {
+  let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, trendingWindow: "1h", sort: "gainers", headerSort: "net", positions: true, tabFilters: { trending: { ranges: { mc: { min: "5K" } } } } };
+  function Probe() {
+    const home = useHomeController(saved, (change) => { saved = change(saved); });
+    Object.assign(globalThis, { window: { scrollTo: () => undefined } });
+    home.openTopTen();
+    Reflect.deleteProperty(globalThis, "window");
+    return null;
+  }
+  renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
+  assert.deepEqual({ ...saved, positions: undefined }, { ...APP_HOME_DEFAULT_PREFS, tab: "trending", trendingWindow: "24h", positions: undefined });
+  assert.equal(saved.positions, false);
+});

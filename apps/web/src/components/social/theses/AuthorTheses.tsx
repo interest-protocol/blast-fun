@@ -38,7 +38,7 @@ export default function AuthorTheses({ callsign }: Readonly<{ callsign: string }
 
 /** The theses with their coins' live figures and Home's own one-tap buy. */
 function TradedTheses({ read, theses: listed }: Readonly<{ read: ThesesRead; theses: readonly ThesisCard[] }>) {
-  const theses = useHeldTheses(listed, read.data?.readAtMs).theses ?? listed;
+  const { theses = listed, observe } = useHeldTheses(listed, read.data?.readAtMs);
   const frame = usePhoneLayout() ? "phone" : "desktop";
   const nowMs = useNow(read.dataUpdatedAt, 30_000);
   const coins = useThesisCoins(theses);
@@ -52,7 +52,7 @@ function TradedTheses({ read, theses: listed }: Readonly<{ read: ThesesRead; the
   return <>
     <ThesisPages read={read}>
       <ThesisList label="Theses">
-        {theses.map((card) => <li key={card.thesis_id}><TradedThesis card={card} coin={coins.get(boardCoinKey(card.coin))} frame={frame} nowMs={nowMs} {...coinMarket} /></li>)}
+        {theses.map((card) => <li key={card.thesis_id}><TradedThesis card={card} coin={coins.get(boardCoinKey(card.coin))} frame={frame} nowMs={nowMs} observe={observe} {...coinMarket} /></li>)}
       </ThesisList>
     </ThesisPages>
   </>;

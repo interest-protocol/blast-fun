@@ -14,7 +14,9 @@ import AuthorTheses from "./AuthorTheses.tsx";
 function words(feed: ThesisFeed, answer?: ThesisHoldings) {
   const client = createTestQueryClient();
   const ids = feed.theses.map(({ thesis_id }) => thesis_id).toSorted();
-  if (answer) client.setQueryData(queryKeys.me.thesisHoldings("", false, ids), { answer, asked: new Set(ids), atMs: Date.now() });
+  if (answer) client.setQueryData(queryKeys.me.thesisHoldings("", false, ids), {
+    said: new Map(ids.map((id) => [id, { position: answer.positions?.[id], holding: answer.holdings[id], atMs: Date.now() }])), byList: false, atMs: Date.now(),
+  });
   client.setQueryData(queryKeys.home.theses("new", { author: "mika" }), { pages: [feed], pageParams: [null] });
   return renderToStaticMarkup(withQueryClient(client,
     <AppRouterContext value={{} as AppRouterInstance}>

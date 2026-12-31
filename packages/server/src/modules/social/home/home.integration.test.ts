@@ -1883,6 +1883,11 @@ test("Traders to follow: who shares and made money in the last seven days, the m
     await admin.query("INSERT INTO social_account_blocks (blocker_account_id, blocked_account_id) VALUES ($1, $2)", [stories[5]!.id, stories[1]!.id]);
     assert.deepEqual(figures(await read("second")), [["second", "20.50"]], "the one who blocked");
     assert.deepEqual(figures(await read()), figures(second), "signed out");
+
+    // A wallet taken off its account takes the figure it was part of along, before the next one is worked out.
+    await admin.query("DELETE FROM social_account_wallets WHERE account_id = $1", [stories[5]!.id]);
+    const without = await read();
+    assert.deepEqual([figures(without), without.as_of_ms], [[["holder", "1.50"]], now]);
     assert.equal((await weekTraders("Bearer expired")).status, 401, "a session that can't be checked is not a signed-out reader");
   }, { cached: true, elapsedMs: () => elapsed });
 });
