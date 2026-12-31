@@ -6,7 +6,7 @@ import { lastMoment, lookAtTrade, type Bounds, type OpenTrade } from "#web/compo
 
 import { clearSentTrade, type SentTrade } from "./sent-trades.ts";
 import type { TradeLook, TradeSettlement } from "./trade-kit.ts";
-import { readTradeSettlement } from "./trade-settlement.ts";
+import { readTradeSettlement, settledEffects } from "./trade-settlement.ts";
 
 /** How long one look at a sent trade may take. */
 export const LOOK_MS = 8_000;
@@ -35,9 +35,7 @@ export async function neverRuns(client: ClientWithCoreApi, { digest, objects = [
       const user = object.previousTransaction;
       if (object.version === version || !user || user === digest) continue;
       const result = await client.core.getTransaction({ digest: user, include: { effects: true }, signal });
-      const { effects, checkpoint } = result.Transaction ?? result.FailedTransaction;
-      if (effects.transactionDigest !== user || checkpoint === null) continue;
-      if (effects.changedObjects.some((change) => normalizeSuiAddress(change.objectId) === normalizeSuiAddress(id) && change.inputVersion === version)) return true;
+      if (settledEffects(result, user)?.changedObjects.some((change) => normalizeSuiAddress(change.objectId) === normalizeSuiAddress(id) && change.inputVersion === version)) return true;
     } catch { /* This object says nothing; another may. */ }
   }
   return false;
@@ -55,7 +53,7 @@ export async function readOpenTrade(client: ClientWithCoreApi, trade: Pick<OpenT
  */
 export function sentTradeCheck(client: ClientWithCoreApi, wallet: string, sent: SentTrade, settled: (now: Exclude<TradeLook, "pending">) => void): () => Promise<TradeLook> {
   const { sentAt, sponsored, lastEpoch } = sent;
-  const until = { untilMs: lastMoment(sentAt, sponsored), lastEpoch };
+  const until = { atMs: sentAt, untilMs: lastMoment(sentAt, sponsored), lastEpoch };
   let look: Promise<TradeLook> | null = null;
   const read = async (): Promise<TradeLook> => {
     const now = await lookAtTrade(() => readOpenTrade(client, sent), until).catch(() => "pending" as const);

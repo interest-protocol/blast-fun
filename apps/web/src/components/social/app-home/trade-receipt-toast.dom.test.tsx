@@ -93,7 +93,7 @@ test("a buy that did not happen names its coin and why, and one nobody could che
   const end = async (outcome: Extract<PressEnd, { kind: "failed" | "cancelled" }>) => {
     const toast = showTradeStarted({ coin: NOVA, side: "buy", paid: "2 SUI" }, () => true);
     let shown = false;
-    showBuyResult({ key: "nova", buy: BUY, walletAddress: "0x1", isCurrentViewer: () => true, show: () => undefined, toast }, outcome, () => { shown = true; });
+    showBuyResult({ key: "nova", buy: BUY, walletAddress: "0x1", isCurrentViewer: () => true, show: () => undefined, toast, buyBeside: () => undefined }, outcome, () => { shown = true; });
     await waitFor(() => shown, outcome.message);
     return words().filter((each) => each.includes(outcome.message));
   };
@@ -275,7 +275,7 @@ test("several buys of one coin are each told by the coin, and one nobody can spe
 test("the next clicks on a coin never take away why a buy before them failed, or that nobody can say", async (t) => {
   const { press } = await coinOnPage(t, true);
   const [first, second] = [press("buy"), press("buy")];
-  showBuyResult({ key: "nova", buy: BUY, walletAddress: "0xme", isCurrentViewer: () => true, show: first.show, toast: first.id }, { kind: "failed", message: "Price moved." }, () => first.show("failed", "Price moved."));
+  showBuyResult({ key: "nova", buy: BUY, walletAddress: "0xme", isCurrentViewer: () => true, show: first.show, toast: first.id, buyBeside: () => undefined }, { kind: "failed", message: "Price moved." }, () => first.show("failed", "Price moved."));
   await waitFor(() => says("Price moved."), "the failure");
   press("buy").show("confirmed");
   assert.ok(messages().includes(first.id), "the third click leaves it there");

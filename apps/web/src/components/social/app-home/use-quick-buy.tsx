@@ -57,6 +57,8 @@ type TapCoin = Readonly<{
   route?: Promise<RowBuy | null>;
   /** A click of Blast mode, where every click buys: it goes beside the buys of the coin on their way, unless the trader prevents double buys in Settings. */
   again?: true;
+  /** Trades of the coin that may still go through: the trader was told of them and buys once more. */
+  knows?: readonly string[];
 }>;
 
 /** How many buys are on their way, by wallet and coin: a second press on the same coin buys nothing, wherever it is made, unless it comes `again`. */
@@ -264,13 +266,15 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     const shown: ShownTrade = { side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, ...(atoms === null ? {} : { pays: { coin: pill.coin, atoms } }), iconUrl: buy.action.coin.icon_url };
     const show = showTrade(shown);
     const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
-    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
+    const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show,
+      buyBeside: (open) => { if (isCurrentViewer()) tap(buy, { ...coin, walletAddress, knows: open }); },
+    };
     dispatch({ type: "start", key: coin.key });
     if (!kit?.signedIn) return onSettled(job, { kind: "fallback" });
     warmThesisTurn();
     let going = job;
     pressTrade({
-      shown, kit, isCurrentViewer, turn: show,
+      shown, knows: coin.knows, kit, isCurrentViewer, turn: show,
       price: async () => {
         const [prices, routed] = await Promise.all([loadPrices(), coin.route ?? buy]);
         if (!routed) return { end: { kind: "fallback" } };

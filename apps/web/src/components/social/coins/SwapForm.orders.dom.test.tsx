@@ -1395,7 +1395,7 @@ test("an order whose answer was lost is kept past its ticket, so the next form o
   let landed = false;
   t.mock.method(GrpcCoreClient.prototype, "getTransaction", async ({ digest }: { digest: string }) => {
     if (!landed) throw new TypeError("Failed to fetch");
-    return { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
+    return { $kind: "Transaction", Transaction: { digest, checkpoint: "100", effects: { status: { success: true }, transactionDigest: digest } } } as never;
   });
   const kind = await limitKind();
   const { signed, signers } = orderDesk(t, async () => Response.json({ txKind: kind }));

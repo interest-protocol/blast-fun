@@ -219,7 +219,7 @@ test("a lost answer is no proof: the round stays open until Sui shows it", async
   assert.equal(world.moved, 2, "once when the wait ended, once when it settled");
 });
 
-test("a lost round is let go only when its time is over and Sui says it does not know it", async (t) => {
+test("a lost round is let go only when a node past its last moment says it does not know it", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const world = worldOf();
   world.outcome = () => null;
@@ -227,14 +227,16 @@ test("a lost round is let go only when its time is over and Sui says it does not
   const sent = { digest: "C".repeat(43), sentAt: Date.now(), sponsored: true, coins: COINS, objects: [] };
   const checkOf = (trade: Parameters<typeof sentTradeCheck>[2]) => sentTradeCheck(world.deps.client(), WALLET, trade, world.deps.moved);
   const check = checkOf(sent);
-  t.mock.timers.tick(15 * 60_000);
-  assert.equal(await check(), "pending", "it may still land");
-  t.mock.timers.tick(1);
+  const days = (count: number) => () => sent.sentAt + count * 24 * 60 * 60_000;
+  t.mock.timers.tick(9 * 24 * 60 * 60_000);
+  world.nodeMs = days(3);
+  assert.equal(await check(), "pending", "it may still land, however late it is here");
+  world.nodeMs = days(3.1);
   world.look = async () => { throw new Error("offline"); };
   assert.equal(await check(), "pending", "a look without an answer proves nothing");
   world.look = async () => undefined;
   assert.deepEqual([await check(), await check(), world.moved], ["gone", "gone", 1]);
-  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas may land for longer");
+  assert.equal(await checkOf({ ...sent, sponsored: false })(), "pending", "one on its own gas may have no end");
   world.coin = { version: "8", usedBy: "7Q8jV9wYb3kUuKZ1gkqV7mB5dXo2f4tT6hRrE9sPpNcA" };
   assert.equal(await checkOf({ ...sent, objects: [{ id: BATCH_COIN.objectId, version: BATCH_COIN.version }] })(), "failed", "its coin went elsewhere, which is proof");
 });

@@ -12,6 +12,39 @@ const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfo
 const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
 const { saleKey, unsold } = await import("./portfolio-model");
 
+test("a sale nobody can say the end of holds the coin for two minutes, then a press frees it and says so", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  t.after(() => act(() => root.unmount()));
+  let queue: ReturnType<typeof usePortfolioSales>;
+  function Surface() {
+    const current = usePortfolioSales();
+    useLayoutEffect(() => { queue = current; });
+    return null;
+  }
+  await act(() => root.render(<ToastProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Surface /></ShellPortfolioProvider></ToastProvider>));
+  const owner = saleKey("account", "signer");
+  const key = saleKey(owner, "coin");
+  const shown: string[] = [];
+  const job: SellJob = {
+    owner, isCurrentViewer: () => true, key: "coin", coin: { coin_type: "0x1::k::K", symbol: "KSTL", decimals: 0, icon_url: null },
+    atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: (how) => { shown.push(how); }, toast: "stuck",
+  };
+  await act(() => queue!.onSettled(job, { kind: "ok", sent: true, digest: "lost", recheck: async () => "pending" }));
+  const press = () => act(async () => { assert.ok(queue!.reserve(key)); await queue!.recheckPendingSale(key, () => true, queue!.pendingSale(key)!); });
+  t.mock.timers.setTime(Date.now() + 119_000);
+  await press();
+  assert.ok(queue!.pendingSale(key), "still held");
+  assert.equal(unsold("50", queue!.spent.get(key)), "30");
+  await waitFor(() => !queue!.busy.has(key), "the button is free");
+  t.mock.timers.setTime(Date.now() + 2_000);
+  await press();
+  assert.equal(queue!.pendingSale(key), undefined);
+  assert.equal(unsold("50", queue!.spent.get(key)), "50");
+  await waitFor(() => document.body.textContent!.includes("KSTL: Your last sale may still go through."), "it says so");
+  await waitFor(() => !queue!.busy.has(key) && shown.includes("unknown"), "and the button is free");
+});
+
 test("a drawer sale stays reserved across Profile navigation until settlement", async () => {
   const root = createRoot(document.createElement("div"));
   let queue: ReturnType<typeof usePortfolioSales>;

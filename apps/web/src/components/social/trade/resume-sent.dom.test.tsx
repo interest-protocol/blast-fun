@@ -61,6 +61,7 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   keepOpenTrade(place, { digest, side: "buy", sponsored: true, tapped: true }, sentAt);
   const world = batchWorld(wallet);
   world.outcome = () => null;
+  world.nodeMs = () => sentAt + 4 * 24 * 60 * 60_000;
   void resumeSentTrades({ batch: async () => world.deps });
   await waitFor(() => /LOST: Couldn’t check the trade\. See your activity before trying again\./.test(words()) && !/Buying LOST/.test(words()), "the coin's end");
   assert.doesNotMatch(words(), /LOST not bought|Bought LOST/);
@@ -96,6 +97,7 @@ test("the coins of a Sell all have one message after a reload, however many they
   const world = batchWorld(wallet);
   const known = new Map([[landed, RAN_WELL], [stopped, stoppedAt(0)]]);
   world.outcome = (digest) => known.get(digest) ?? null;
+  world.nodeMs = () => Date.now() + 4 * 24 * 60 * 60_000;
   await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
   await waitFor(() => /Sold 3 coins/.test(words()) && /The sale failed on Sui\. You still have your coins/.test(words()) && /4 coins: Couldn’t check the trade/.test(words()), "how each sale ended");
   assert.doesNotMatch(words(), /ONE|FOUR|SIX/, "no coin has a message of its own");

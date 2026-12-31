@@ -21,6 +21,8 @@ const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { createQuickBuys } = await import("./use-home-controller");
 const { dropWaitingBuys, tradeRounds } = await import("../trade/trade-rounds.ts");
+const { keepOpenTrade } = await import("#web/components/launchpad/trade/open-trade.ts");
+const { fixtureTradeQuote } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
 const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
 const { MOST_BUYS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
@@ -35,11 +37,11 @@ const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [{
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
 /** Home over the wallet in the shell, each with its own buy buttons. */
-async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]) {
+async function open(t: import("node:test").TestContext, quote: TradeKit["quote"], batch: () => Promise<unknown> = async () => ({ refused: "never sent" })) {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
   const kit = {
     signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
-    quote, batch: async () => ({ refused: "never sent" }),
+    quote, batch,
   } as unknown as TradeKit;
   const quickBuys = createQuickBuys();
   const busy = () => quickBuys.read().busy.has("nova");
@@ -229,4 +231,27 @@ test("Sign in again goes to the sign-in page where no sign-in window is there to
   await act(async () => signIn.click());
   await waitFor(() => opened.length > 0, "the sign-in page", 5_000);
   assert.deepEqual(opened.map((href) => href.split("?")[0]), ["/sign-in"]);
+});
+
+test("a last buy nobody can say the end of asks before a second one, and Buy again sends the same buy", async (t) => {
+  window.localStorage.clear();
+  t.after(() => window.localStorage.clear());
+  const signs = "0x00000000000000000000000000000000000000000000000000000000000a11ce";
+  const quote = (async (request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: { coins: [{ coin_type: request.in_coin, atoms: request.amount_in }] } as never }) })) as TradeKit["quote"];
+  let asks = 0;
+  const { busy, taps } = await open(t, quote, async () => ({
+    api: { getAccessToken: async () => "token", fetch: async () => { asks += 1; return new Response("{}", { status: 503 }); } },
+    canSubmit: () => true, stillActive: () => true, moved() {}, client: () => assert.fail("nothing is sent"),
+    wallet: async () => ({ address: signs, signer: "privy" }), embedded: () => ({ fee: "sponsored", address: signs, signTransaction: () => assert.fail("nothing is signed") }),
+  }));
+  keepOpenTrade({ coin: NOVA, address: signs }, { digest: "lost", side: "buy", sponsored: false, lastEpoch: null }, Date.now() - 60_000);
+  taps.home!(buy, { ...at, walletAddress: signs });
+  await waitFor(() => words().includes("NOVA not bought. Your last buy may still go through, so you may buy twice."), "it asks");
+  await waitFor(() => !busy(), "and the button is free");
+  assert.equal(asks, 0);
+  const again = [...document.querySelectorAll("button")].find((button) => button.textContent === "Buy again for 2 SUI");
+  assert.ok(again, "the button names what it pays");
+  await act(async () => again.click());
+  await waitFor(() => asks === 1, "the same buy goes on to the server");
+  await waitFor(() => !busy(), "and ends");
 });

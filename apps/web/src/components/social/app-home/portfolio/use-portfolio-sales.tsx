@@ -36,7 +36,9 @@ export type SellJob = Readonly<{
   toast: string;
 }>;
 
-type PendingSale = Readonly<{ job: SellJob; digest: string; recheck: () => Promise<TradeLook> }>;
+/** How long a sale that nobody can say the end of holds the coin's next one. */
+const HOLDS_MS = 2 * 60_000;
+type PendingSale = Readonly<{ job: SellJob; digest: string; atMs: number; recheck: () => Promise<TradeLook> }>;
 
 /** A Sell all under way: its page can close and open again meanwhile. `id`: its message's. */
 export type ManySale = Readonly<{ id: string; owner: string; payout: QuickPay; coins: readonly string[]; step: SellAllStep | null }>;
@@ -146,7 +148,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
     if (outcome.sent) {
-      const pending = { job, digest: outcome.digest, recheck: outcome.recheck };
+      const pending = { job, digest: outcome.digest, atMs: Date.now(), recheck: outcome.recheck };
       pendingSales.current.set(key, pending);
       const waiting = () => job.isCurrentViewer() && pendingSales.current.get(key) === pending;
       void followTrade(outcome.recheck, waiting).then((status) => {
@@ -182,7 +184,14 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     const status = await pending.recheck().catch(() => "pending" as const);
     const free = endPress(scopedKey);
     if (!isCurrentViewer() || pendingSales.current.get(scopedKey) !== pending) return free();
-    if (status === "pending") showTradeReceipt({ ...saleReceipt(pending.job, "pending", pending.digest), onShown: free });
+    // It may never have gone out, and then no node ever says so.
+    if (status === "pending" && Math.abs(Date.now() - pending.atMs) > HOLDS_MS) {
+      const { job } = pending;
+      pendingSales.current.delete(scopedKey);
+      setSpent((current) => releaseSale(current, job));
+      const message = `${job.coin.symbol}: Your last sale may still go through. Check your activity, or press again to sell more.`;
+      showToast(message, { tone: "neutral", id: job.toast, onShown: () => { free(); job.show("unknown", NOBODY_KNOWS.message); } });
+    } else if (status === "pending") showTradeReceipt({ ...saleReceipt(pending.job, "pending", pending.digest), onShown: free });
     else settlePending(scopedKey, pending, status, free);
   };
 

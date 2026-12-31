@@ -10,14 +10,14 @@ import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
-import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
+import type { TradeResult, readBuiltBytes as ReadBuiltBytes, runTrade as RunTrade } from "../trades/trade-flow";
 import { leaveOpenTrade, refuseRepeat } from "#web/components/launchpad/trade/open-trade.ts";
 import { boundsOf, sentTradeCheck } from "./sent-trade-check";
 import { isBase } from "./trade-ticket.ts";
-import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades";
+import { clearSentTrade, saveSentTrade, sentTrades, type SentTrade } from "./sent-trades";
 import type { TradeAsked, TradeLook, TradeSendInput, TradeSendResult } from "./trade-kit";
 import { NOBODY_KNOWS } from "./trade-settlement";
-import { fromBase64, normalizeStructTag } from "@mysten/sui/utils";
+import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, tradeMaxFee, type SocialTrade, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { sameCoinType } from "../coins/pay-route";
 import { amtExact, exactAtoms, ZERO_EXACT } from "@blast/core/web/exact-amount.ts";
@@ -60,7 +60,7 @@ export type TradeSendDependencies = Readonly<{
   /** A wallet session's own signer (Slush): signs, executes nothing; Blast's gas wraps it when sponsored. */
   walletSigner: (address: string) => CommitSigner;
   /** The trade path itself (`trades/trade-flow.ts`), loaded when a trade runs. */
-  flow: () => Promise<Readonly<{ runTrade: typeof RunTrade }>>;
+  flow: () => Promise<Readonly<{ runTrade: typeof RunTrade; readBuiltBytes: typeof ReadBuiltBytes }>>;
   /** A fresh UUID v4 per trade the person asked for. */
   key: () => string;
   play: (cue: Readonly<{ kind: "error" }>) => void;
@@ -113,7 +113,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
 async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, signer: SponsoredSigner, refuse: Refuse): Promise<TradeSendResult> {
   const { quote, coins } = input;
   if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
-  const { runTrade } = await deps.flow();
+  const { runTrade, readBuiltBytes } = await deps.flow();
   const client = deps.client();
   // Another wallet of the account ends a trade that was not sent yet. One that was sent still says how it ended.
   const canSubmit = () => input.canSubmit?.() !== false && deps.stillActive(signer.address);
@@ -147,7 +147,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
     },
   );
   // The digest the server gives a trade that was sent before, by an earlier press of the same quote.
-  if (result.status === "pending" && result.trade.digest !== null) sent ??= keep(result.trade.digest, result.trade.network_fee?.payer === "blast", boundsOfSent(result.trade));
+  if (result.status === "pending" && result.trade.digest !== null) sent ??= keep(result.trade.digest, result.trade.network_fee?.payer === "blast", boundsOfSent(result.trade, signer.address, readBuiltBytes));
   if (sent) {
     if (result.status === "pending") leaveOpenTrade(sent.digest);
     else clearSentTrade(signer.address, sent, result.status === "traded" ? "confirmed" : "failed");
@@ -169,9 +169,15 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   return settlementResult(result, quietly(() => tradeTitle(deps, input, result), sentToast().title));
 }
 
-/** The server gives the bytes back for as long as the trade may still be sent. */
-function boundsOfSent({ transaction_bytes }: Pick<SocialTrade, "transaction_bytes">): SentBounds {
-  return transaction_bytes === null ? { objects: [] } : boundsOf(fromBase64(transaction_bytes));
+/**
+ * The server gives the bytes back for as long as the trade may still be sent. Those of any other transaction say nothing
+ * about this one: what the press that sent it kept stays then.
+ */
+function boundsOfSent(trade: Pick<SocialTrade, "digest" | "transaction_bytes">, sender: string, read: typeof ReadBuiltBytes): SentBounds {
+  const bytes = trade.transaction_bytes === null ? null : read(trade.transaction_bytes, trade, sender);
+  if (bytes !== null) return boundsOf(bytes);
+  const { objects = [], lastEpoch } = sentTrades(sender).find(({ digest }) => digest === trade.digest) ?? {};
+  return { objects, lastEpoch };
 }
 
 /** What the trader is shown cannot change how the trade ended. */

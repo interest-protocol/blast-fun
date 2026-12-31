@@ -73,7 +73,7 @@ export function saveSentTrade(wallet: string, sent: SentTrade, press?: string): 
   const { digest, sentAt, sponsored, objects, lastEpoch } = sent;
   if (press) pressed.set(press, digest);
   followed.add(digest);
-  kept.write(prefix + wallet, [...sentTrades(wallet), sent]);
+  kept.write(prefix + wallet, [...sentTrades(wallet).filter((one) => one.digest !== digest), sent]);
   for (const { place, side } of placesOf(wallet, sent)) keepOpenTrade(place, { digest, side, sponsored, objects, lastEpoch, tapped: true }, sentAt);
   if (press && left.has(press)) lateOpenTrade(digest);
 }

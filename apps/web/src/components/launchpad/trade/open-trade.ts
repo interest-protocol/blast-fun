@@ -22,7 +22,7 @@ export type OpenTrade = Readonly<{
   digest: string;
   side: TradeDirection;
   atMs: number;
-  /** For a trade without `Bounds`: one kept before they were, or whose bytes this page never had. */
+  /** Says who pays the gas of a trade without `Bounds` (`BLAST_PAID_MS`), and when a page of an older version forgets it. */
   untilMs: number;
   /** The site says its end, also after a reload (`sent-trades.ts`), so a form stays quiet. */
   tapped?: boolean;
@@ -34,10 +34,6 @@ export type OpenTrade = Readonly<{
  */
 export type Place = Readonly<{ coin: string; address: string }>;
 
-/**
- * How long a trade whose bytes are not known can still go through. Blast's gas is held for two minutes, and Sui can be ten minutes behind; one
- * the wallet pays for itself stays valid until the next epoch ends.
- */
 const SPONSORED_MS = 15 * 60_000;
 const OWN_GAS_MS = 48 * 60 * 60_000;
 export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs + (sponsored ? SPONSORED_MS : OWN_GAS_MS);
@@ -211,25 +207,42 @@ async function lookFor(place: Place, trade: OpenTrade, ask: () => Promise<TradeS
   if (dropOpenTrade(place, trade.digest, end) && end !== "gone" && !trade.tapped) tell(trade, end);
 }
 
-/** Every answer of a Sui node names the epoch it has reached, the one that says it does not have a digest too. */
-function epochOf(error: TransactionError): bigint {
-  const epoch = (error.cause as Readonly<{ meta?: Readonly<Record<string, unknown>> }> | undefined)?.meta?.["x-sui-epoch"];
-  return typeof epoch === "string" && /^\d+$/.test(epoch) ? BigInt(epoch) : 0n;
-}
+/** The chain Blast trades on, by its first checkpoint, as every answer of a node names it. */
+const MAINNET = "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S";
+/** An epoch is a day. A node that says it is a year of them past the trade says nothing. */
+const MOST_EPOCHS_ON = 365n;
+/** Blast's gas is good for the epoch it was given in and the next one: with a day to spare, three days. */
+const BLAST_PAID_MS = 3 * 24 * 60 * 60_000;
 
 /**
- * One look at a sent trade. `gone`: a node that is past the last epoch the trade could run in does not know it, so it
- * never will be. Neither time that went by nor a look without an answer proves that: the look throws, and the trade
+ * Whether the node that does not know a trade is past the last moment it could run in. Every answer names the node's
+ * chain, its epoch and its time, the one that says it does not have a digest too. A trade whose last epoch this page
+ * does not know (kept by an older version, or its bytes never came) ends by the node's time, and only when Blast pays
+ * its gas: one the wallet pays for may have no end.
+ */
+function pastItsEnd(error: TransactionError, { atMs, untilMs, lastEpoch }: Ending): boolean {
+  const meta = (error.cause as Readonly<{ meta?: Readonly<Record<string, unknown>> }> | undefined)?.meta ?? {};
+  const count = (name: string) => typeof meta[name] === "string" && /^\d{1,20}$/.test(meta[name]) ? BigInt(meta[name]) : 0n;
+  if (meta["x-sui-chain-id"] !== MAINNET || lastEpoch === null) return false;
+  if (lastEpoch === undefined) return untilMs - atMs < OWN_GAS_MS && count("x-sui-timestamp-ms") > BigInt(atMs + BLAST_PAID_MS);
+  const past = count("x-sui-epoch") - BigInt(lastEpoch);
+  return past > 0n && past <= MOST_EPOCHS_ON;
+}
+
+type Ending = Pick<OpenTrade, "atMs" | "untilMs" | "lastEpoch">;
+
+/**
+ * One look at a sent trade. `gone`: a node that is past the last moment the trade could run in does not know it, so it
+ * never will be. Neither time that went by here nor a look without an answer proves that: the look throws, and the trade
  * stays open.
  */
-export async function lookAtTrade(ask: () => Promise<TradeSettlement>, { untilMs, lastEpoch }: Pick<OpenTrade, "untilMs" | "lastEpoch">): Promise<TradeLook> {
-  const over = Date.now() > untilMs;
+export async function lookAtTrade(ask: () => Promise<TradeSettlement>, trade: Ending): Promise<TradeLook> {
   try {
     return await ask();
   } catch (error) {
     // Only this says that Sui does not know it. A trade it is still settling answers "pending".
     if (!(error instanceof TransactionError) || error.reason !== "notFound") throw error;
-    if (lastEpoch === undefined ? over : lastEpoch !== null && epochOf(error) > BigInt(lastEpoch)) return "gone";
+    if (pastItsEnd(error, trade)) return "gone";
     throw error;
   }
 }

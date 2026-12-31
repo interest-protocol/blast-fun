@@ -3,8 +3,9 @@ import test, { type TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
-import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { defineBlastDeployment, getBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
@@ -99,7 +100,7 @@ test("a lost curve buy that the wallet paid for is over once another transaction
   const core = {
     getObject: async () => ({ object: { version, previousTransaction: other } }),
     getTransaction: async ({ digest }: { digest: string }) => digest === kept!.digest ? notFound(digest)
-      : { Transaction: { checkpoint: "9", effects: { transactionDigest: other, changedObjects: [{ objectId: coin!.id, inputVersion: coin!.version }] } } },
+      : { Transaction: { digest: other, checkpoint: "9", effects: { status: { success: true }, transactionDigest: other, changedObjects: [{ objectId: coin!.id, inputVersion: coin!.version }] } } },
   };
   const read = () => readOpenTrade({ core } as unknown as ClientWithCoreApi, kept!);
   await assert.rejects(read(), { reason: "notFound" });
@@ -227,8 +228,8 @@ function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; sid
 /** Asks a Sui that answers each look with `answer`, through the app's own read. */
 const askSui = (answer: (digest: string) => object): Ask => (digest) =>
   readTradeSettlement({ core: { getTransaction: async () => answer(digest) } } as unknown as ClientWithCoreApi, digest);
-/** How the Sui client says that no such transaction exists. */
-const notFound = (digest: string): never => { throw new TransactionError("notFound", digest); };
+/** How the Sui client says that no such transaction exists, with what the node says of itself. */
+const notFound = (digest: string, meta: Record<string, string> = {}): never => { throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", meta) }); };
 
 test("a trade past its time stays open while Sui does not answer or still settles it, and closes without a word once Sui does not know it", async (t) => {
   const wait = open(t, { digest: "past", side: "buy", minutes: 20 });
@@ -240,8 +241,12 @@ test("a trade past its time stays open while Sui does not answer or still settle
   await wait(120_000);
   assert.equal(page.last()?.now, "unsure", "executed, and not in a checkpoint yet");
   assert.equal(leftOpen(place).length, 1);
-  answer = notFound;
+  answer = (digest) => notFound(digest);
   await wait(240_000);
+  assert.equal(page.last()?.now, "unsure", "no time that goes by here ends it");
+  // It was kept without its last epoch, so the node's own time has to be past any that Blast's gas could give it.
+  answer = (digest) => notFound(digest, { "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-timestamp-ms": String(Date.now() + 3 * 24 * 60 * 60_000) });
+  await wait(600_000);
   assert.equal(page.last(), null);
   assert.deepEqual([leftOpen(place), page.ends], [[], []]);
 });
