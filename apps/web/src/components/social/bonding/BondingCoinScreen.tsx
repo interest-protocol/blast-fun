@@ -127,7 +127,7 @@ import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { marketClock } from "#web/components/social/coin-home/market-batch.ts";
 import { coinPageQuery } from "#web/components/social/coin-home/home-client.ts";
 import { useCurrentDexDay } from "#web/components/social/coin-home/use-current-dex-day.ts";
-import { frameLeadsMove, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
+import { frameLeadsMove, lastDexCount, marketValuesAt, marketValuesCheckpoint, valuesPageCheckpoint } from "#web/components/social/coin-home/market-refresh.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
@@ -1148,7 +1148,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
   const covered = coin && data ? marketClock(data, coin.presale_id ?? coin.coin_type).as_of?.checkpoint : undefined;
-  return { coin, dexDay: answered?.dex_swaps, stats, covered, ...leadingStats(data, coin, streamed), isLoading, firstLoading: isLoading && !isFetched, failed: isError, readAt: coin ? marketValuesAt(data, coin, dataUpdatedAt) : dataUpdatedAt, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  return { coin, dexDay: lastDexCount(answered), stats, covered, ...leadingStats(data, coin, streamed), isLoading, firstLoading: isLoading && !isFetched, failed: isError, readAt: coin ? marketValuesAt(data, coin, dataUpdatedAt) : dataUpdatedAt, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 /** Which figures the stream says for a coin beside Home's, whose answer is `page`. */

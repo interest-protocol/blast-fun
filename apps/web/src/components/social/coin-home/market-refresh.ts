@@ -104,26 +104,35 @@ export function frameLeadsMove(page: unknown, coin: HomeCoin, checkpoint: number
 type CoinsPage = Readonly<{ coins: readonly HomeCoin[] }>;
 const DAY_MS = 86_400_000;
 
+type DexDay = Pick<HomeCoin, "dex_volume" | "dex_swaps">;
+
+/** The day of DEX trades of an earlier answer, on a coin whose newest answer has none. It is for the block that says its time, never for a figure of today. */
+export type HeldDexDay = Readonly<{ heldDexDay?: DexDay }>;
+
+/** The last count of `coin`'s day of DEX trades, for a reader that shows its time. */
+export const lastDexCount = (coin: (HomeCoin & HeldDexDay) | null) => coin?.dex_swaps ?? coin?.heldDexDay?.dex_swaps;
+
 /** A coin's day of DEX trades is one thing: its volume, count, sides and cutoff come from one count on the server. Without a cutoff it has no time. */
-const withDexDay = (coin: HomeCoin | undefined) => coin?.dex_swaps ? { dex_volume: coin.dex_volume, dex_swaps: coin.dex_swaps } : null;
+const ownDexDay = (coin: HomeCoin): DexDay | null => coin.dex_swaps ? { dex_volume: coin.dex_volume, dex_swaps: coin.dex_swaps } : null;
 
 /** `coin` without its day of DEX trades once that is a day old: it then has no trade in common with now, so it is no volume and proves no quiet day. */
-export function currentDexDay<Coin extends Pick<HomeCoin, "dex_volume" | "dex_swaps">>(coin: Coin, nowMs: number | null): Coin {
-  if (!coin.dex_swaps || nowMs === null || nowMs - coin.dex_swaps.to_ms <= DAY_MS) return coin;
+export function currentDexDay<Coin extends DexDay>(coin: Coin, nowMs: number | null): Coin {
+  if (!coin.dex_swaps || nowMs === null || nowMs - coin.dex_swaps.to_ms < DAY_MS) return coin;
   return { ...coin, dex_volume: undefined, dex_swaps: undefined };
 }
 
 /**
- * The coin page takes each new answer whole. Only the day of DEX trades can go back between two answers, or be missing
- * from one, so the one here stays, whole, while the next page has none counted to as late a time, for a day at most.
+ * The coin page takes each new answer whole. Only the day of DEX trades can go back between two answers: the one here
+ * stays, whole, while the next is counted to an earlier time. An answer without that day says nothing of today, so the
+ * header and the Checks have none, and the one here is only held for the block that says its time (`heldDexDay`).
  */
 export function keepDexDay<Page extends CoinsPage>(old: unknown, next: Page): Page {
-  const before = new Map((old as Page | undefined)?.coins.map((coin) => [homeCoinKey(coin), coin]));
+  const before = new Map((old as Page | undefined)?.coins.map((coin: HomeCoin & HeldDexDay) => [homeCoinKey(coin), ownDexDay(coin) ?? coin.heldDexDay]));
   return { ...next, coins: next.coins.map((coin) => {
-    const held = withDexDay(before.get(homeCoinKey(coin)));
-    if (!held || newestAnswer(held, withDexDay(coin), (day) => day.dex_swaps.to_ms) !== held) return coin;
-    const clock = sourceTime(next, coin)?.clock_ms ?? null;
-    return currentDexDay(held, clock) === held ? { ...coin, ...held } : coin;
+    const [held, own] = [before.get(homeCoinKey(coin)), ownDexDay(coin)];
+    if (!held || newestAnswer(held, own, (day) => day.dex_swaps!.to_ms) !== held) return coin;
+    if (currentDexDay(held, sourceTime(next, coin)?.clock_ms ?? null) !== held) return coin;
+    return own ? { ...coin, ...held } : { ...coin, heldDexDay: held };
   }) };
 }
 
