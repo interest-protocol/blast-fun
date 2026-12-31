@@ -154,7 +154,7 @@ test("phone daily move stands under the market cap, clear of the price", async t
   assert.ok(Math.max(figure.x + figure.width, change.x + change.width) <= unit.x, "both clear the price beside them");
 });
 
-/** Home lists no such coin, so nothing counts its trades: once that is known, a desktop still has the block over the ticket. */
+/** Home lists no such coin, so nothing counts its trades: once that is known, a desktop still has the place it opened with. */
 async function blockHeld(page: Page, listedDesktop: boolean) {
   if (listedDesktop) await page.locator("[data-coin-flow]:visible").filter({ hasText: /Buys \u2014/ }).waitFor({ timeout: 30_000 });
 }
@@ -167,6 +167,8 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     });
     if (frame === "tablet") await page.setViewportSize({ width: 820, height: 1024 });
     if (pool) {
+      // As after a coin page that had the buys and sells: their place is over the ticket from the first paint.
+      await page.addInitScript(() => localStorage.setItem("blast.coinFlow", "true"));
       // The stub serves launch pools only. Give the indexed coin a completed trade.
       await page.route("**/market/pools/**/candles?*", route => {
         const now = Date.now();

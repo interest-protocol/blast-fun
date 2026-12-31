@@ -1711,16 +1711,18 @@ button.headerChecks { cursor: pointer; }
 }
 
 /* The moves and the two sides stand over the trade panel, and under the chart where that panel is a sheet. */
-.flowSlot { display: none; }
+/* Their place is there from the first paint, or not at all while the page is open: `useCoinFlow` decides it for the next coin page. */
+.flowSlot, .flowInline { display: none; }
+:global([data-coin-flow-place]) .flowInline { display: block; }
 /* Padding, not a margin: the room the chart holds for its controls is a margin, and would swallow it until they land. */
 @media (max-width: 760px) { .flowInline { padding: .5rem var(--coin-chart-heading-inset, .5rem) 0; } }
 @media (min-width: 761px) { .flowInline { padding-block-start: .75rem; } }
 @media (width >= 80rem) {
-  .flowSlot { display: block; margin-block-end: calc(.75rem - var(--card-gap, 0px)); }
-  .layout:not([data-no-trade]) .flowInline { display: none; }
+  :global([data-coin-flow-place]) .flowSlot { display: block; margin-block-end: calc(.75rem - var(--card-gap, 0px)); }
+  :global([data-coin-flow-place]) .layout:not([data-no-trade]) .flowInline { display: none; }
 }
-/* A coin nobody counts has no block, and no room for one. */
-:is(.flowSlot, .flowInline):empty { display: none; }
+/* A coin with no quote to count in has no block. */
+:global([data-coin-flow-place]) .flowSlot:empty { display: none; }
 
 .detailTabs { overflow-x: auto; scrollbar-width: none; padding-block: .25rem; }
 .page[data-coin-page] .details .detailTabs [role="tablist"],

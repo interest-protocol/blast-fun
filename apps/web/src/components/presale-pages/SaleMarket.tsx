@@ -349,9 +349,9 @@ function PoolOverview({ claim, facts, inHeader, timing, tradeId }: Readonly<{
   </>;
 }
 
-/** The pool's moves and trades by window, once the server sends them for a coin that graduated from a sale. Others can open pools for it that Blast does not follow. */
-function SaleFlow({ stats, quote }: Readonly<{ stats: LiveCoinStats | null; quote: string }>) {
-  return <CoinFlow tracked model={useCoinFlow({ stats, quote, kind: "other" })} />;
+/** The moves and trades by window of a coin that graduated from a sale. Others can open pools for it that Blast does not follow. */
+function SaleFlow({ stats, quote, joining }: Readonly<{ stats: LiveCoinStats | null; quote: string; joining: boolean }>) {
+  return <CoinFlow tracked model={useCoinFlow({ stats, quote, waiting: joining })} />;
 }
 
 /** No pool to read: every move is known to be missing, so nothing in the block waits. */
@@ -406,6 +406,7 @@ export function SaleMarketView({
   activity,
   live = null,
   latest = live,
+  joining = false,
   listening = false,
   children,
 }: Readonly<{
@@ -430,6 +431,8 @@ export function SaleMarketView({
   live?: LiveCoinStats | null;
   /** The coin's newest frame whatever its age: its holder count has its own date. */
   latest?: LiveCoinStats | null;
+  /** The stream's first answer is still on its way. */
+  joining?: boolean;
   /** The live screen hears the coin (`useLiveListening`), so the reads rest and their age is no delay. */
   listening?: boolean;
   children?: ReactNode;
@@ -448,7 +451,7 @@ export function SaleMarketView({
   const holders = <SaleHolders coin={coin} liquidity={liquidity} loading={loading} failed={failed} summary={!!activity} onRetry={onRetry} />;
   const tabs = activity && <CoinHolderCount value={holderCount ?? null}>{activity(holders)}</CoinHolderCount>;
   if (header && chart) return chart({ note, move: dayMove(market) }, { ...header, overview, activity: tabs, facts: poolFacts,
-    flow: <SaleFlow stats={latest} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
+    flow: <SaleFlow stats={latest} joining={joining} quote={(coin ?? market)?.quote.symbol ?? "quote coin"} />, recordedHigh: coin?.recorded_high, tradeId });
   return (
     <>
       {chart ? chart({ note, move: dayMove(market) }) : note}
@@ -604,6 +607,7 @@ export function SaleMarket({
       activity={activity}
       live={stats}
       latest={live.stats}
+      joining={live.joining}
       listening={listening}
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market} readAt={marketQuery.dataUpdatedAt}

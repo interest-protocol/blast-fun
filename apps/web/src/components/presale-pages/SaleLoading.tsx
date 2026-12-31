@@ -55,7 +55,7 @@ const SKELETON_CARDS = [
  * `coin` is what the pressed row already showed of it; `note` says why it takes longer than a read.
  */
 export function SaleSkeleton({ listed, coin, note }: Readonly<{ listed?: boolean; coin?: OpeningCoin; note?: string }>) {
-  if (listed) return <CoinLoading flow={false} />;
+  if (listed) return <CoinLoading />;
   return (
     <div
       aria-busy="true"

@@ -36,6 +36,8 @@ export type ShellPrefs = Readonly<{
   /** How wide that list was dragged, and how tall the table under the chart, in rem. Null until the reader drags one. */
   tradesWidth: number | null;
   tableHeight: number | null;
+  /** Not a choice: the last coin page's stream answered with buys and sells, so the next one opens with their place over the ticket. */
+  coinFlow: boolean;
 }>;
 
 /** How far each edge drags, in rem. `bootShellPrefs` repeats them. */
@@ -54,6 +56,7 @@ export const SHELL_PREF_KEYS: Readonly<Record<ShellPrefName, string>> = {
   tradesBeside: "blast.tradesBeside",
   tradesWidth: "blast.tradesWidth",
   tableHeight: "blast.tableHeight",
+  coinFlow: "blast.coinFlow",
 };
 
 /** What the server renders: nothing is known about the device yet. */
@@ -64,6 +67,7 @@ export const DEFAULT_SHELL_PREFS: ShellPrefs = Object.freeze({
   tradesBeside: false,
   tradesWidth: null,
   tableHeight: null,
+  coinFlow: false,
 });
 
 export type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -98,6 +102,7 @@ export function readShellPrefs(storage: PrefStorage | null): ShellPrefs {
     tradesBeside: stored(storage, SHELL_PREF_KEYS.tradesBeside) === true,
     tradesWidth: draggedSize("tradesWidth", stored(storage, SHELL_PREF_KEYS.tradesWidth)),
     tableHeight: draggedSize("tableHeight", stored(storage, SHELL_PREF_KEYS.tableHeight)),
+    coinFlow: stored(storage, SHELL_PREF_KEYS.coinFlow) === true,
   };
 }
 
@@ -123,6 +128,7 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
     "data-trades-beside": prefs.tradesBeside ? "" : null,
     "data-trades-width": prefs.tradesWidth === null ? null : String(prefs.tradesWidth),
     "data-table-height": prefs.tableHeight === null ? null : String(prefs.tableHeight),
+    "data-coin-flow-place": prefs.coinFlow ? "" : null,
   };
 }
 
@@ -152,6 +158,7 @@ export function shellPrefsFromAttributes(read: (name: string) => string | null):
     tradesBeside: read("data-trades-beside") !== null,
     tradesWidth: draggedSize("tradesWidth", Number(read("data-trades-width"))),
     tableHeight: draggedSize("tableHeight", Number(read("data-table-height"))),
+    coinFlow: read("data-coin-flow-place") !== null,
   };
 }
 
@@ -245,6 +252,7 @@ function bootShellPrefs(
   };
   dragged("trades-width", read("blast.tradesWidth"), 36);
   dragged("table-height", read("blast.tableHeight"), 60);
+  if (read("blast.coinFlow") === true) root.setAttribute("data-coin-flow-place", "");
 
   // A reload can paint the market before React knows whether the account has a position.
   // Consume the tab's last measurements once, never on a new visit or after a resize.

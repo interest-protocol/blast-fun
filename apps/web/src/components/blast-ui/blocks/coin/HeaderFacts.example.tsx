@@ -11,13 +11,13 @@ const examples: KitExample[] = [
   {
     id: "header-facts-missing", title: "A figure its read did not bring: a dash holds the place", frame: "both",
     render: () => <HeaderFacts facts={[
-      { label: "24h volume", value: "$27.9K" }, { label: "Liquidity", value: "$24.8K" }, { label: "Holders", value: undefined }, { label: "ATH", value: "$6.39M" }, { label: "Supply", value: "999.9M" },
+      { label: "24h volume", value: "$27.9K" }, { label: "Liquidity", value: "$24.8K" }, { label: "Holders", value: undefined }, { label: "High", place: "ATH", value: "≈$6.39M" }, { label: "Supply", value: "999.9M" },
     ]} />,
   },
   {
-    id: "header-facts-uncounted", title: "A coin whose holders nobody counts has no place for them", frame: "both",
+    id: "header-facts-uncounted", title: "A listed coin: no place for holders nobody counts, and its high is since Blast began tracking it", frame: "both",
     render: () => <HeaderFacts facts={[
-      { label: "24h volume", value: "$27.9K" }, { label: "Liquidity", value: "$24.8K" }, { label: "Holders", value: null }, { label: "ATH", value: "$6.39M" }, { label: "Supply", value: "999.9M" },
+      { label: "24h volume", value: "$27.9K" }, { label: "Liquidity", value: "$24.8K" }, { label: "Holders", value: null }, { label: "High", place: "ATH", value: "≈$6.39M" }, { label: "Supply", value: "999.9M" },
     ]} />,
   },
   {
