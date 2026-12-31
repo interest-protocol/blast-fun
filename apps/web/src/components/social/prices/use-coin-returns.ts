@@ -82,7 +82,7 @@ export const TILE_OPENS_MS = 240_000;
 
 const FIVE_MINUTES_MS = 300_000;
 /** Two reads of one price differ by less, each with its own dollar rate. */
-const MISSED_BPS = 50;
+const SAME_PRICE_BPS = 50;
 
 /** The opening prices read, and whether they still serve: they age with the clock, so one whose refresh failed, or that is too old, is not measured against. */
 function useOpens(coinType: string | null, enabled: boolean, live: LiveUsd | null) {
@@ -128,13 +128,14 @@ export function useCoinReturns({ coinType, decimals, enabled = true, day, lastDa
   const missing = reading ? undefined : null;
   const settled = (bps: number | null | undefined) => bps ?? missing;
   // The last read says which periods began before the coin had a price, even once a refresh fails; before any read, its launch does.
-  // A read with another price than the stream's last: the stream has missed trades, so its last five minutes are not these.
-  const missed = live !== null && Math.abs(changeBps(now, live.usd) ?? 0) > MISSED_BPS;
+  // A trade that neither the stream's last frame nor its last price has: its five minutes end before it.
+  const passed = data !== undefined && !(live && leads(live, data)) && (data.asOf.checkpoint ?? -1) > (latest?.checkpoint ?? -1)
+    && (live === null || Math.abs(changeBps(data.price?.price_usd ?? null, live.usd) ?? 0) > SAME_PRICE_BPS);
   const early = (window: PriceOpenWindow) => lastOpens ? lastOpens[window] === null : launchedMs != null && openedAt - launchedMs < PRICE_WINDOW_MS[window];
   return {
     ...Object.fromEntries(PRICE_OPEN_WINDOWS.map((window) => [window, settled(known[window] ?? move(opens?.[window]))])),
     // Only the stream has it, and it lasts no longer than itself.
-    "5m": settled(missed ? null : sent("5m", latest, FIVE_MINUTES_MS)),
+    "5m": settled(passed ? null : sent("5m", latest, FIVE_MINUTES_MS)),
     all: first === undefined ? undefined : settled(move(first)),
     // A young coin's header shows its move since launch, which is no 1D.
     before: PRICE_OPEN_WINDOWS.filter((window) => early(window) && (window === "24h" || known[window] == null)),

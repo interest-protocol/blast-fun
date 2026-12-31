@@ -9,6 +9,8 @@ const PLACED_MS = 500;
 /** Whether the last press took hold of one of the viewer's drawings, for the plot to leave that press to it. */
 export function drawingPointer() {
   let held = false;
+  // Until the next press: a double click tells of itself once its second press is already let go.
+  let hit = false;
   let placedAt = -Infinity;
   let drop = () => {};
   return {
@@ -16,14 +18,14 @@ export function drawingPointer() {
     breakOff() { if (held) drop(); held = false; },
     onBreakOff(tell: () => void) { drop = tell; return () => { drop = () => {}; }; },
     /** A press begins, before the library finds what is under it: a hover can be stale once the wheel moved the plot. */
-    press() { held = false; },
-    hold() { held = true; },
+    press() { held = hit = false; },
+    hold() { held = hit = true; },
     placed() { placedAt = performance.now(); },
     /** Let go, and kept where it was put. */
     release() { held = false; },
     holds: () => held,
     /** The press was on a drawing, or placed its last point. */
-    busy: () => held || performance.now() - placedAt < PLACED_MS,
+    busy: () => hit || performance.now() - placedAt < PLACED_MS,
   };
 }
 export type DrawingPointer = ReturnType<typeof drawingPointer>;

@@ -51,4 +51,5 @@
 :global([data-blast-ui]) .phone .size.size:global(.k-btn)::after, .phone > .more.more[data-ui-disclosure]::after { inline-size: 100%; }
 :global([data-blast-ui]) .phone .size.size:global(.k-btn) { inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; padding-inline: 0; font-size: .875rem; }
 .phone > .more.more[data-ui-disclosure] { inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; gap: .125rem; padding-inline: 0; border-radius: var(--rd-m); }
+.row.phone > .more.more[data-ui-disclosure] { --control-pad-start: 0rem; --control-pad-end: 0rem; }
 .long.long { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: .5rem; }

@@ -83,7 +83,7 @@ import { CandlesOnly, ChartCoin, ChartIndicators, ChartIndicatorSettings, ChartL
 import { CHART_RANGES, PRICE_HISTORY_UNAVAILABLE, LIVE_CHART_CONTROLS, controlsReaching, fitControls, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import { onPhoneTurn, useTurnedPhone } from "#web/components/charts/turned-phone.ts";
-import { applyStep, stillOurs, NO_HISTORY, stepBetween, withStep, type DrawingStep } from "./drawing-history.ts";
+import { type DrawingHistory, type DrawingStep, NO_HISTORY, retakeStep, stepBetween, withStep } from "./drawing-history.ts";
 import { PencilButton, PhoneDrawBar, PhoneFullChartHead } from "./PhoneFullChart.tsx";
 import { AllCandleSizes, CandleSizeRow } from "./CandleSizes.tsx";
 import styles from "./Chart.module.css";
@@ -1119,17 +1119,19 @@ function useDrawings(page: boolean): ChartDrawingChoice | null {
     };
     const back = history.past.at(-1);
     const [again, ...later] = history.future;
-    const retake = (step: DrawingStep, goesBack: boolean): DrawingStep[] => {
-      const taken: DrawingStep[] = [];
+    const retake = (step: DrawingStep, goesBack: boolean, next: (done: readonly DrawingStep[]) => DrawingHistory) => {
+      const done: ReturnType<typeof retakeStep>[] = [];
       save(all => {
-        const ours = stillOurs(all, step, goesBack);
-        if (ours.length) taken.push(ours);
-        return ours.length ? applyStep(all, ours, goesBack) : all;
+        const taken = retakeStep(all, step, goesBack);
+        done.push(taken);
+        return taken?.drawings ?? all;
       });
-      return taken.slice(0, 1);
+      // Null while the drawings are full: the change waits until there is room for it.
+      const [taken] = done;
+      if (taken) setHistory(next(taken.step.length ? [taken.step] : []));
     };
-    const undo = back ? () => setHistory({ coin, future: [...retake(back, true), ...history.future], past: history.past.slice(0, -1) }) : null;
-    const redo = again ? () => setHistory({ coin, past: [...history.past, ...retake(again, false)], future: later }) : null;
+    const undo = back ? () => retake(back, true, done => ({ coin, future: [...done, ...history.future], past: history.past.slice(0, -1) })) : null;
+    const redo = again ? () => retake(again, false, done => ({ coin, past: [...history.past, ...done], future: later })) : null;
     const setOpen = (next: boolean) => {
       if (!next) pick(null);
       setOpenState(next);

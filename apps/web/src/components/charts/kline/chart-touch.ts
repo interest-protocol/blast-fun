@@ -33,6 +33,18 @@ export function bindChartTouch(
   let pair: TouchPair | null = null;
   let pinchRange: AxisRange | null = null;
   let pinching = false;
+  // Where the finger that drags a drawing last was on the prices. The library ends a press only there.
+  let grip: Touch | null = null;
+  const onPrices = ({ clientX, clientY }: Touch) => {
+    const plot = chart.getDom("candle_pane", "main")?.getBoundingClientRect();
+    return !!plot && clientX >= plot.left && clientX < plot.right && clientY >= plot.top && clientY < plot.bottom;
+  };
+  /** Puts a dragged drawing back, and ends its press in the library as well: it would follow the next finger. */
+  const breakOff = () => {
+    if (!drawing?.holds()) return;
+    drawing.breakOff();
+    if (container && grip) cancelChartTouch(container, [grip]);
+  };
   // Whether this touch is scrubbing: a hold, or a drag from where the last tap left the crosshair.
   let held = false;
   const crosshair = (data?: unknown) => {
@@ -59,8 +71,11 @@ export function bindChartTouch(
   };
   const beginPinch = (event: TouchEvent) => {
     if (!container) return;
-    if (event.touches.length === 1) drawing?.press();
     const [finger] = event.touches;
+    if (event.touches.length === 1) {
+      drawing?.press();
+      grip = heldTouch(finger!);
+    }
     // The browser's way back: the chart never hears of it.
     if (event.touches.length === 1 && finger!.clientX < BACK_SWIPE) return event.stopPropagation();
     if (!pinching && event.touches.length < 2) return;
@@ -70,7 +85,7 @@ export function bindChartTouch(
     event.stopPropagation();
     if (!pinching) {
       window.clearTimeout(lifted);
-      drawing?.breakOff();
+      breakOff();
       cancelChartTouch(container, fingers);
       swipe = null;
       clear();
@@ -110,6 +125,7 @@ export function bindChartTouch(
   const move = (event: TouchEvent) => {
     if (pinching) return movePinch(event);
     const finger = event.touches[0];
+    if (finger && drawing?.holds() && onPrices(finger)) grip = heldTouch(finger);
     if (!swipe || swipe.vertical !== null || !finger || event.touches.length > 1) return;
     const dx = Math.abs(finger.clientX - swipe.x), dy = Math.abs(finger.clientY - swipe.y);
     if (dx + dy < 5 || drawing?.holds()) return;
@@ -128,9 +144,9 @@ export function bindChartTouch(
     }
     if (event.targetTouches.length) return;
     swipe = null;
-    if (event.type === "touchcancel") drawing?.breakOff();
-    // A finger lifted off the plot ends no drag in the library.
-    lifted = window.setTimeout(() => { drawing?.breakOff(); clear(); });
+    const finger = event.changedTouches[0];
+    if (event.type === "touchcancel" || (finger && !onPrices(finger))) breakOff();
+    lifted = window.setTimeout(clear);
   };
   element.addEventListener("touchstart", touch, { passive: true });
   element.addEventListener("touchstart", beginPinch, { capture: true, passive: false });
@@ -154,6 +170,9 @@ function cancelChartTouch(container: HTMLElement, fingers: readonly Touch[]) {
   // The library listens on the document root and only reads changedTouches.
   container.ownerDocument.documentElement.dispatchEvent(Object.defineProperty(new Event("touchcancel"), "changedTouches", { value: fingers }));
 }
+
+/** A touch as it is now: some browsers move the same object along with the finger. */
+const heldTouch = ({ identifier, target, clientX, clientY, pageX, pageY }: Touch) => ({ identifier, target, clientX, clientY, pageX, pageY }) as Touch;
 
 type TouchPair = Readonly<{ x: number; y: number; width: number; height: number }>;
 

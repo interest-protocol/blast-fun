@@ -27,7 +27,7 @@ const close = (price: string, checkpoint: number, more = {}): ChartPriceRead => 
 });
 
 /** One coin's period tiles on a page where only the clock moves, or the price it is given. `aged`: how long an answer waited in caches. */
-async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number } | "pending", { stats = null, latest, lastDay, currency = { rate: "1" } }: { latest?: LiveCoinStats; stats?: LiveCoinStats | null; lastDay?: DayMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf"> } = {}) {
+async function tiles(t: test.TestContext, reply: (asked: number) => Response | { aged: number; checkpoint?: number; price?: string } | "pending", { stats = null, latest, lastDay, currency = { rate: "1" } }: { latest?: LiveCoinStats; stats?: LiveCoinStats | null; lastDay?: DayMove; currency?: Pick<CoinPriceCurrency, "rate" | "rateAsOf"> } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   // Node's mocked intervals run on after they are cleared from their own callback.
   const intervals = new Map<number, ReturnType<typeof setTimeout>>();
@@ -46,8 +46,8 @@ async function tiles(t: test.TestContext, reply: (asked: number) => Response | {
     if (answer instanceof Response) return answer;
     const at = Date.now() - answer.aged;
     return Response.json({
-      window: "24h", clock_ms: at, as_of: { checkpoint: 5, timestamp_ms: at, lag_ms: 0 },
-      prices: [{ presale_id: null, coin_type: COIN, tier: "5m", from_ms: 0, points: [], price_usd: "1", price_as_of_ms: at, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+      window: "24h", clock_ms: at, as_of: { checkpoint: answer.checkpoint ?? 5, timestamp_ms: at, lag_ms: 0 },
+      prices: [{ presale_id: null, coin_type: COIN, tier: "5m", from_ms: 0, points: [], price_usd: answer.price ?? "1", price_as_of_ms: at, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
         opens: { "1h": "0.5", "6h": "0.5", "24h": "0.5", "7d": "0.5", "30d": "0.5" } }],
     });
   });
@@ -171,4 +171,20 @@ test("the last five minutes come from the newest frame whatever the reads have, 
   assert.equal(text(), "40 10000");
   await pass(15);
   assert.equal(text(), "— 10000");
+});
+
+// This fails if the last five minutes go on past a trade that only the read knows, or go although the frame is the newer one.
+test("the last five minutes end at a newer price that only the read has", async (t) => {
+  const cases: readonly (readonly [string, number, string, ChartPriceRead | null, string])[] = [
+    ["nothing newer than the read", 5, "0.98", null, "—"], ["a close from before it", 5, "0.98", close("1", 5), "—"],
+    ["a read of the same price", 5, "1", close("1", 5), "40"], ["a frame after the read", 7, "0.98", close("1", 5), "40"],
+    ["a close after the read", 5, "0.98", close("0.98", 7), "-161"],
+  ];
+  for (const [name, frame, price, read, five] of cases) await t.test(name, async (t) => {
+    const latest = { checkpoint: frame, asOfMs: NOW, price: "1", poolKey: "bluefin:0x1", quoteUsd: null, windows: { "5m": { changeBps: 40 }, "1h": { changeBps: 70 }, "6h": { changeBps: 70 } } } as unknown as LiveCoinStats;
+    const { show, pass, text } = await tiles(t, () => ({ aged: 0, checkpoint: 6, price }), { latest });
+    await show(read);
+    await pass(1);
+    assert.equal(text()!.split(" ")[0], five);
+  });
 });

@@ -1,4 +1,4 @@
-import type { ChartDrawing } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
+import { MAX_DRAWINGS, type ChartDrawing } from "#web/components/blast-ui/blocks/coin/chart-drawings.ts";
 
 /** What one change did to the drawings it touched: `before` is null for a new one, `after` for one taken away. */
 export type DrawingStep = readonly Readonly<{ id: string; before: ChartDrawing | null; after: ChartDrawing | null }>[];
@@ -22,11 +22,11 @@ export const withStep = ({ past }: DrawingHistory, coin: string | null, step: Dr
 const same = (a: ChartDrawing | null, b: ChartDrawing | null) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** What of a change can still be made again, or taken `back`: a drawing another tab has moved or removed since stays as it is there. */
-export const stillOurs = (drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): DrawingStep =>
+const stillOurs = (drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): DrawingStep =>
   step.filter(({ id, before, after }) => same(drawings.find(drawing => drawing.id === id) ?? null, back ? after : before));
 
 /** The drawings with one change made again, or taken `back`. Only the ones it touched: another tab can have drawn since. */
-export function applyStep(drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): readonly ChartDrawing[] {
+function applyStep(drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): readonly ChartDrawing[] {
   const to = new Map(step.map(({ id, before, after }) => [id, back ? before : after]));
   const kept = drawings.flatMap(drawing => {
     if (!to.has(drawing.id)) return [drawing];
@@ -35,4 +35,11 @@ export function applyStep(drawings: readonly ChartDrawing[], step: DrawingStep, 
     return next ? [next] : [];
   });
   return [...kept, ...[...to.values()].filter(drawing => drawing !== null)];
+}
+
+/** A change made again, or taken `back`, on what is drawn now, and the part of it that was. Null while there is no room for what it brings. */
+export function retakeStep(drawings: readonly ChartDrawing[], step: DrawingStep, back: boolean): Readonly<{ drawings: readonly ChartDrawing[]; step: DrawingStep }> | null {
+  const ours = stillOurs(drawings, step, back);
+  const next = ours.length ? applyStep(drawings, ours, back) : drawings;
+  return next.length > Math.max(MAX_DRAWINGS, drawings.length) ? null : { drawings: next, step: ours };
 }

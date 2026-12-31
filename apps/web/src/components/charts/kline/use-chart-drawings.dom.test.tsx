@@ -5,6 +5,7 @@ import type { ChartDrawing, DrawTool } from "#web/components/blast-ui/blocks/coi
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 import { DrawnOnChart } from "./chart-coin.ts";
+import { drawingPointer } from "./chart-mouse.ts";
 import { AllTimeHigh, type LifetimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 
 const dom = installTestDom();
@@ -399,3 +400,14 @@ for (const [name, type, touches] of [["a second finger", "touchstart", 2], ["a t
     assert.deepEqual(state().drawings, [saved], "and nothing is saved");
   });
 }
+
+// This fails if the second click of a double click on a drawing also resets the plot.
+test("a press that hit a drawing keeps the plot's double click until the next press", () => {
+  const pointer = drawingPointer();
+  pointer.press();
+  pointer.hold();
+  pointer.release();
+  assert.deepEqual([pointer.holds(), pointer.busy()], [false, true]);
+  pointer.press();
+  assert.equal(pointer.busy(), false);
+});
