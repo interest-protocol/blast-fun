@@ -157,11 +157,11 @@ type Topic = {
   /** The reader does not know the pool: its browsers were told `unavailable`. */
   missing?: boolean;
   /**
-   * The latest `coin_stats` (state, not log): sent after each fence, never in the ring. Encoded for tabs, and as
-   * received for lanes that take the topic later. `lost`: its subscription ended. The reader never replays one, so
-   * a newer one may have been missed, and the next snapshot decides whether it still holds (`settleStats`).
+   * The latest `coin_stats` (state, not log) of the running subscription: sent after each fence, never in the
+   * ring. Encoded for tabs, and as received for lanes that take the topic later. A lost subscription drops it: a
+   * newer one may have been missed, and the reader sends the current one after the next snapshot.
    */
-  stats?: { bytes: Uint8Array; frame: Frame; unsent?: boolean; lost?: boolean };
+  stats?: { bytes: Uint8Array; frame: Frame; unsent?: boolean };
   /** The newest `coin_stats` checkpoint seen, kept when `stats` is dropped: an older one never follows it. */
   statsCheckpoint?: number;
   /** Held for the app Home lanes: their coins' numbers come from it, with or without a client. */
@@ -228,19 +228,6 @@ const STAGE_FRAMES: ReadonlySet<unknown> = new Set(["lifecycle", "opening_round"
 /** Raises the topic's newest stage cursor to `cursor` when `type` is a stage frame. */
 function markUntaped(topic: Topic, cursor: string, type: unknown): void {
   if (STAGE_FRAMES.has(type) && (!topic.untaped || compareEventCursors(cursor, topic.untaped) > 0)) topic.untaped = cursor;
-}
-/**
- * Keeps the `coin_stats` of a lost subscription only while nothing says that a newer one was missed: the snapshot
- * lists no later trade (without a list, only an unchanged resume says so) and no other holder count.
- */
-function settleStats(topic: Topic, snapshot: Frame, unchanged: boolean): void {
-  const stats = topic.stats;
-  if (!stats?.lost) return;
-  const trade = Array.isArray(snapshot.trades) ? (snapshot.trades[0] as Frame | undefined) : undefined;
-  const quiet = trade ? Number(trade.checkpoint) <= Number(stats.frame.checkpoint) : unchanged;
-  const holders = (snapshot.summary as Frame | null | undefined)?.holders ?? stats.frame.holders;
-  if (quiet && holders === stats.frame.holders) stats.lost = false;
-  else topic.stats = undefined;
 }
 /** Where `cursor` sits in the topic's tape; -1 when absent or a stage frame came after it, since a tape carries trades only. */
 function tapePosition(topic: Topic, cursor: string | undefined): number {
@@ -1603,7 +1590,6 @@ export class MarketStreamRelay {
     // A rollout or a holder update can change the totals without advancing the pool cursor. The reader replays
     // no opening round frame: a bid from meanwhile is only in this snapshot.
     if (changed === true || !isDeepStrictEqual(topic.fence?.dev_health, devHealth) || !isDeepStrictEqual(topic.round, openingRound(frame))) return true;
-    settleStats(topic, frame, true);
     // Nothing happened while upstream was away. Only browsers waiting to resume need their fence.
     for (const client of topic.clients) if (client.resume.has(pool)) this.#catchUp(client, pool, topic);
     if (topic.stats?.unsent) for (const client of topic.clients) this.#send(client, topic.stats.bytes);
@@ -1612,12 +1598,10 @@ export class MarketStreamRelay {
   }
 
   /** Fences the pool at a snapshot's cursor and tells its clients. */
-  #fence(pool: string, topic: Topic, at: FencePoint, snapshot: Frame): void {
+  #fence(pool: string, topic: Topic, at: FencePoint, trades: unknown): void {
     clearTimeout(topic.retry);
     Object.assign(topic, { retry: undefined, recovering: false, missing: false, fencedAt: Date.now() });
     const previousTrade = topic.trades?.[0]?.cursor;
-    settleStats(topic, snapshot, false);
-    const trades = snapshot.trades;
     topic.trades = Array.isArray(trades) ? trades.map((trade) => object(withoutLabels(trade))) : [];
     topic.cursor = at.cursor;
     topic.fence = fenceStatus(pool, at, topic);
@@ -1641,7 +1625,7 @@ export class MarketStreamRelay {
     const at = { checkpoint: frame.checkpoint, cursor, provenance: frame.provenance };
     if (frame.type === "snapshot") {
       // Only a snapshot vouches for these totals. A later market event replaces the fence without them.
-      this.#fence(pool, topic, { ...at, devHealth }, frame);
+      this.#fence(pool, topic, { ...at, devHealth }, frame.trades);
     } else {
       topic.cursor = cursor;
       topic.fence = fenceStatus(pool, at, topic);
@@ -1808,12 +1792,11 @@ export class MarketStreamRelay {
   #unfence(pool: string): Topic | undefined {
     const topic = this.#topics.get(pool);
     if (!topic) return undefined;
-    if (topic.stats) topic.stats.lost = true;
     clearTimeout(topic.deadline);
     clearTimeout(topic.retry);
     Object.assign(topic, {
       deadline: undefined, retry: undefined, fence: undefined, cursor: undefined, floor: undefined,
-      ring: [], ringBytes: 0, trades: undefined, resuming: false, resumeChanged: false, priceMissing: undefined, fencedAt: undefined,
+      ring: [], ringBytes: 0, trades: undefined, stats: undefined, resuming: false, resumeChanged: false, priceMissing: undefined, fencedAt: undefined,
     });
     return topic;
   }
@@ -1963,7 +1946,7 @@ export class MarketStreamRelay {
       topic.deadline = undefined;
       topic.retry = undefined;
       topic.resumeChanged = false;
-      if (topic.stats) topic.stats.lost = true;
+      topic.stats = undefined;
       // A pool whose last resume never ended still needs everything from where that one started.
       if (!topic.resuming) topic.resumeFrom = this.#heldThrough(pool, topic);
       topic.resuming = topic.fence !== undefined;

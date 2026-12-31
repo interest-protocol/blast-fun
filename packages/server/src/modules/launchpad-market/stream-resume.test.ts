@@ -538,57 +538,42 @@ const coinStats = (checkpoint: number, holders: number) =>
 const holdersSent = (browser: { events: readonly { event: string; data: Record<string, unknown> }[] }) =>
   browser.events.filter(({ event }) => event === "stats").map(({ data }) => data.holders);
 
-// The reader never replays stats. This fails if stats from before a lost upstream are sent again although a newer one
-// was missed, or if a coin where nothing happened has none for the next browser.
-test("coin stats from before a lost upstream stay only while nothing newer was missed", (t) => {
+// The reader sends a coin's latest stats after each snapshot. This fails if anyone gets the ones from before a lost
+// upstream instead, or if a coin where nothing happened has none once the reader has answered.
+test("coin stats from before a lost upstream reach nobody, the reader's answer reaches everybody", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
-  const at = (trades: readonly number[], holders: number | null) =>
-    ({ ...snapshot(POOL, 1000), trades: trades.map((checkpoint) => tradeRow(POOL, checkpoint)), summary: holders === null ? null : { holders } });
-  const cases: [string, { log?: boolean; refused?: boolean }, ReturnType<typeof snapshot>, boolean][] = [
-    ["nothing changed", {}, snapshot(POOL, 1000), true],
-    ["nothing changed, with a summary", {}, at([11], 1), true],
-    ["another holder count", {}, at([11], 2), false],
-    ["the last trade's stats never came", {}, at([12], null), false],
-    ["a change without a tape", { log: true }, snapshot(POOL, 1000), false],
-    ["a change without a trade", { log: true }, at([11], 1), true],
-    ["a new fence without a tape", { refused: true }, snapshot(POOL, 1000), false],
-    ["a new fence, no later trade", { refused: true }, at([11], 1), true],
-    ["a new fence after a trade", { refused: true }, at([900, 11], 1), false],
-  ];
-  for (const [name, { log, refused }, answer, kept] of cases) {
+  for (const name of ["nothing changed", "something changed", "a refused resume"]) {
     const { sockets, join, hello } = harness();
     const browser = join(`pool=${POOL}`);
     hello(sockets[0]!);
     sockets[0]!.receive(snapshot(POOL, 10));
     sockets[0]!.receive(lifecycle(POOL, 11));
-    sockets[0]!.receive(coinStats(11, 1));
-    assert.deepEqual(holdersSent(browser), [1], name);
+    sockets[0]!.receive(coinStats(12, 1));
     sockets[0]!.drop();
     const during = join(`pool=${POOL}`);
-    assert.deepEqual(holdersSent(during), [1], `${name}: the last ones serve until the answer`);
     t.mock.timers.tick(400);
     hello(sockets[1]!);
-    if (refused) {
+    if (name === "a refused resume") {
       // The reader no longer holds what the resume asks for: the pool starts over from a new snapshot.
       sockets[1]!.receive({ type: "resync_required", reason: "too_old" });
       t.mock.timers.tick(6_000);
     } else {
-      if (log) sockets[1]!.receive(lifecycle(POOL, 900));
+      if (name === "something changed") sockets[1]!.receive(lifecycle(POOL, 900));
       sockets[1]!.receive({ type: "resume_complete", cursor: "1000:0:0:0" });
     }
-    sockets.at(-1)!.receive(answer);
-    if (!kept) assert.deepEqual(holdersSent(browser), [1], `${name}: the old stats stay behind the snapshot`);
+    sockets.at(-1)!.receive(snapshot(POOL, 1000));
     const late = join(`pool=${POOL}`);
-    assert.deepEqual(holdersSent(late), kept ? [1] : [], name);
+    assert.deepEqual([browser, during, late].map(holdersSent), [[1], [], []], `${name}: before the reader's answer`);
     sockets.at(-1)!.receive(coinStats(9, 0)); // From a reader further behind than the last one.
-    sockets.at(-1)!.receive(coinStats(1001, 2));
-    assert.deepEqual(holdersSent(late), kept ? [1, 2] : [2], name);
-    for (const client of [browser, during, late]) client.stop();
+    sockets.at(-1)!.receive(coinStats(12, 1)); // The same one: nothing happened since.
+    const after = join(`pool=${POOL}`);
+    assert.deepEqual([browser, during, late, after].map(holdersSent), [[1, 1], [1], [1], [1]], `${name}: after it`);
+    for (const client of [browser, during, late, after]) client.stop();
   }
 });
 
 // This fails if one pool's new fence keeps the stats it had: the connection stays, only that pool starts over.
-test("coin stats from before one pool's own failure are not sent again after a trade", (t) => {
+test("coin stats from before one pool's own failure are not sent again", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello } = harness();
   const browser = join(`pool=${POOL}`);
@@ -598,7 +583,7 @@ test("coin stats from before one pool's own failure are not sent again after a t
   sockets[0]!.receive({ type: "snapshot_unavailable", topic: `pool:${POOL}`, reason: "unavailable" });
   t.mock.timers.tick(6_000);
   sockets[0]!.receive(coinStats(12, 2));
-  sockets[0]!.receive({ ...snapshot(POOL, 20), trades: [tradeRow(POOL, 19)] });
+  sockets[0]!.receive(snapshot(POOL, 20));
   assert.equal(sockets.length, 1);
   assert.deepEqual(holdersSent(browser), [1]);
   assert.deepEqual(holdersSent(join(`pool=${POOL}`)), []);
