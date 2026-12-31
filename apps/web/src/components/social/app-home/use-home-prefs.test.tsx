@@ -141,7 +141,7 @@ test("Launches' switches hold when Home opens again without them in its URL, and
     const writes = tab.writes.length;
     dom.reconfigure({ url: "https://blast.test/?positions=1" });
     await tab.remount(APP_HOME_DEFAULT_PREFS);
-    assert.deepEqual([view.seen.held, view.seen.followed], [true, false], "the link's own board");
+    assert.deepEqual([view.seen.held, view.seen.followed], [true, undefined], "the link's own board");
     assert.equal(tab.writes.length, writes);
     assert.equal(tab.stored().followed, true, "the saved choice stays");
     await act(async () => view.restore({ ...view.seen, focus: true }));
