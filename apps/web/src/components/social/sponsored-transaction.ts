@@ -12,7 +12,7 @@ import {
 } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
-import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, isUnsent, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { whileBusy } from "#web/components/social/while-busy.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
@@ -201,12 +201,15 @@ const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
  * `reservation_expired` can be the answer, while the server is replaced, for a
  * reservation whose first request is still on its way. So `onBusy`, whose
  * callers say that nothing was sent, isn't called any more either.
+ *
+ * `api.leave` ends it while nothing has gone out, also between two `busy` answers: `refused`. Once an answer was
+ * unclear it ends nothing.
  */
 export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
   let unsure = false;
   let repeats = 0;
   const answer = await whileBusy(async () => {
-    const answered = await executeSponsored({ ...api, busyWaitsMs: [] }, reservationId, signature);
+    const answered = await executeSponsored({ ...api, busyWaitsMs: [], leave: unsure ? undefined : api.leave }, reservationId, signature);
     unsure ||= isUnavailable(answered);
     return answered;
   }, {
@@ -220,7 +223,7 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  if (!unsure && answer.status === "refused" && provesUnsent(answer)) {
+  if (!unsure && answer.status === "refused" && (isUnsent(answer) || provesUnsent(answer))) {
     return { status: "refused", refusal: answer };
   }
 

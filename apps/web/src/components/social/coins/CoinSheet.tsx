@@ -9,6 +9,7 @@ import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useFormPress } from "./use-form-press.ts";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -39,7 +40,6 @@ import {
   coinValue,
   EMPTY_COIN_BROWSER,
   maxWithdrawAtoms,
-  numIn,
   PUBLIC_BASE_COINS,
   publicPreferredCoins,
   rowMarks,
@@ -115,7 +115,7 @@ export type CoinSheetWallet =
   | Readonly<{ status: "ready"; address: string; fee: SocialTransferFee; coins: readonly WalletCoinView[]; total?: number; value?: string | null }>;
 
 /** A withdrawal the sheet asks for, already checked. */
-export type WithdrawAsk = Readonly<{ coin: WalletCoinView; atoms: bigint; amount: number; recipient: string }>;
+export type WithdrawAsk = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string }>;
 
 export type CoinSheetProps = Readonly<{
   open: boolean;
@@ -134,7 +134,7 @@ export type CoinSheetProps = Readonly<{
   onCopy: (address: string) => boolean | void | Promise<boolean | void>;
   onRetry: () => void;
   /** True on confirmation, the attempt while nobody knows how it ended. With that attempt as `check` it never sends, only asks after it. */
-  onWithdraw: (ask: WithdrawAsk, check?: SentWithdrawal) => Promise<boolean | SentWithdrawal>;
+  onWithdraw: (ask: WithdrawAsk, press: AbortSignal, check?: SentWithdrawal) => Promise<boolean | SentWithdrawal>;
   /** Reports navigation changes for deposit polling; the host owns the opening screen. */
   onScreen?: (screen: CoinScreen | null) => void;
   /** R3-33: quotes, the picker's coins and the trade itself. */
@@ -210,7 +210,17 @@ function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | 
 }
 
 function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "open" | "trading" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
-  const { swap } = useSheet();
+  const sheet = useSheet();
+  // The old screen stays drawn while it slides out.
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && !props.open) setLeaving(false);
+  const swap = (change: () => void) => {
+    setLeaving(true);
+    sheet.swap(() => {
+      setLeaving(false);
+      change();
+    });
+  };
   const [stack, setStack] = useState<readonly Readonly<{ screen: CoinScreen; returnTrade: TradeState; returnFocus: string | null }>[]>(() => {
     const trade = initialTrade(props.first);
     const swapScreen: CoinScreen = { kind: "trade", key: trade.pair.in };
@@ -290,7 +300,7 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       props.onScreen?.(props.first);
     }
   };
-  return { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
+  return { screen, leaving, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock: { applied, restore } };
 }
 
 function usePickerDock(dock: ReturnType<typeof useCoinSteps>["dock"], canBack: boolean, pending: boolean) {
@@ -378,7 +388,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
   const browser = (mode: string) => ({ state: browsers[mode] ?? EMPTY_COIN_BROWSER, onState: (state: CoinBrowserState) => setBrowsers(current => ({ ...current, [mode]: state })) });
   const hidden = useShellPrefs().amountsHidden;
   const { hasOther } = useAccountWallets();
-  const { screen, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
+  const { screen, leaving, trade, setTrade, picked, setPicked, pickCoin, go, back, canBack, returnFocus, dock } = useCoinSteps(props, opensPurchase(props));
   const extraCoins = props.extraCoins ?? [];
   const [purchaseDrafts, setPurchaseDrafts] = useState<Readonly<Record<string, CommitDraft>>>({});
   // A coin page's ticket chooses its own max slippage; the wallet sheet keeps the draft's.
@@ -535,6 +545,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
         {head(`Withdraw ${coin.symbol}`)}
         <WithdrawForm
           active={props.open}
+          leaving={leaving}
           address={wallet.address}
           coin={coin}
           fee={wallet.fee}
@@ -919,8 +930,13 @@ function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, e
   return { funding, qualifies, canSwitch };
 }
 
+/** A withdrawal that may still land, and the wallet it left: only that one can ask after it. */
+type PendingAsk = Readonly<{ address: string; ask: WithdrawAsk; attempt: SentWithdrawal }>;
+const pendingOf = (pending: PendingAsk | null, address: string | null) => (pending?.address === address ? pending : null);
+
 function WithdrawForm({
   active,
+  leaving,
   coin: selectedCoin,
   fee,
   address,
@@ -933,6 +949,8 @@ function WithdrawForm({
   draftSurface,
 }: Readonly<{
   active: boolean;
+  /** Another screen is on its way in. */
+  leaving: boolean;
   coin: WalletCoinView;
   fee: SocialTransferFee;
   address: string | null;
@@ -952,8 +970,8 @@ function WithdrawForm({
   const { coin, balanceKnown, balancePending, gasKnown, gas, retryBalance } = useWithdrawBalances(selectedCoin, fee, address, enabled, listing);
   const [amount, setAmount] = useState(draft?.amount ?? "");
   const [to, setTo] = useState(draft?.recipient ?? "");
-  const [pending, setPending] = useState<Readonly<{ address: string; ask: WithdrawAsk; attempt: SentWithdrawal }> | null>(null);
-  const unconfirmed = pending !== null && pending.address === address ? pending : null;
+  const [pending, setPending] = useState<PendingAsk | null>(null);
+  const unconfirmed = pendingOf(pending, address);
   useSignInDraft(`coins:withdraw:${coin.key}`, !trading.signedIn ? { amount, to } : null, (saved) => {
     setAmount(saved.amount ?? "");
     setTo(saved.to ?? "");
@@ -965,6 +983,7 @@ function WithdrawForm({
   };
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const pressOf = useFormPress(active && !leaving, address);
   const [failed, setFailed] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas });
@@ -985,13 +1004,13 @@ function WithdrawForm({
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = unconfirmed?.ask ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: numIn(amount), recipient: to.trim().toLowerCase() });
+    const ask = unconfirmed?.ask ?? (check.atoms === null ? null : { coin, atoms: check.atoms, recipient: to.trim().toLowerCase() });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
     setFailed(null);
-    const done = await onWithdraw(ask, unconfirmed?.attempt).catch((error: unknown) => {
-      setFailed(publicErrorMessage(error, "Withdrawal could not be confirmed. Try again to check it.", "execution_unconfirmed"));
+    const done = await onWithdraw(ask, pressOf(), unconfirmed?.attempt).catch((error: unknown) => {
+      setFailed(publicErrorMessage(error, unconfirmed ? "Withdrawal could not be confirmed. Try again to check it." : "We can’t tell if this was sent. Check your wallet before trying again.", "execution_unconfirmed"));
       return unconfirmed?.attempt ?? false;
     }).finally(() => {
       sending.current = false;

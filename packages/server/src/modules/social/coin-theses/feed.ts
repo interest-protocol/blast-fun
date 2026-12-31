@@ -14,8 +14,8 @@ export type ThesisFeedQuery = Readonly<{
   coin?: string | null;
   /** A callsign. */
   author?: string | null;
-  /** An account id: only the accounts it follows. */
-  followedBy?: string;
+  /** Account ids: only theirs. */
+  authors?: readonly string[];
   before?: Readonly<{ ms: string; id: string }> | null;
 }>;
 
@@ -42,8 +42,7 @@ export function thesisFeedSql(query: ThesisFeedQuery, params: Params): string {
     ...(top ? ["t.created_at > now() - interval '30 days'"] : []),
     ...(query.coin ? [`t.coin_type = ${params.add(query.coin)}`] : []),
     ...(query.author ? [`t.author_account_id = ${accountOf(params.add(query.author))}`] : []),
-    ...(query.followedBy ? [`t.author_account_id IN (SELECT f.target_id::uuid FROM social_follows f
-      WHERE f.follower_account_id = ${params.add(query.followedBy)}::uuid AND f.target_kind = 'account')`] : []),
+    ...(query.authors ? [`t.author_account_id = ANY(${params.add(query.authors)}::uuid[])`] : []),
     ...(query.before ? [beforeSql(params.add(query.before.ms), params.add(query.before.id))] : []),
   ];
   const multiple = `least(coalesce(now_price.usd_price / nullif(p.posted_usd, 0), 1), ${THESES_TOP_MAX_MULTIPLE})`;
