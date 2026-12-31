@@ -890,21 +890,31 @@ test("another tab's buy is asked about wherever it falls between this tab's read
   assert.ok(crossed >= 6, `${crossed} moments`);
 });
 
-for (const end of ["refused", "failure"] as const) test(`a buy that ends as ${end} moved no coins, so no other tab asks about it`, async () => {
-  const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
-  const beside = await press({ signing: async () => assert.equal((await press({}, undefined, end)).sent, true) });
-  assert.deepEqual([beside.result.status, stored[LAST]], ["sent", beside.digest]);
+for (const end of ["refused", "failure"] as const) {
+  test(`a buy that ends as ${end} stays the last one, so a press that had begun asks once too often, and only once`, async () => {
+    let theirs = "";
+    const beside = await press({ signing: async () => { theirs = (await press({}, undefined, end)).digest; } });
+    assert.deepEqual([beside.result, beside.sent], [{ status: "repeat", open: [theirs] }, false]);
+    assert.equal((await press()).result.status, "sent");
+  });
 
-  await press({}, undefined, end);
-  assert.equal(stored[LAST], beside.digest, "the last buy that went through is the last one again");
-  const { promise: refused, resolve } = Promise.withResolvers<void>();
-  const slow = press({ sending: () => refused }, undefined, end);
-  while (stored[LAST] === beside.digest) await new Promise((each) => setImmediate(each));
-  const knowingly = await press({}, [stored[LAST]!]);
-  resolve();
-  await slow;
-  assert.equal(stored[LAST], knowingly.digest, "a later buy stays the last one");
-});
+  test(`a buy that ends as ${end} erases no newer one of a tab that got no lock`, async (t) => {
+    const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
+    t.after(() => { afterRead = null; });
+    await press();
+    const { result, sent } = await press({ signing: async () => {
+      let ended = false;
+      const newer = () => { stored[LAST] = "newer"; };
+      // Only this one gets the lock. The other tab sends right after this one looks which buy is the last, or once it is through.
+      afterRead = (key) => { if (ended && key === LAST) newer(); };
+      const { digest } = await press({ sending: () => { ended = true; } }, undefined, end);
+      afterRead = null;
+      if (stored[LAST] === digest) newer();
+    } });
+    assert.equal(stored[LAST], "newer");
+    assert.deepEqual([result, sent], [{ status: "repeat", open: ["newer"] }, false]);
+  });
+}
 
 test("a buy that went through is asked about, also when later ones that overlapped were turned away", async () => {
   const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
@@ -925,32 +935,8 @@ test("a buy that went through is asked about, also when later ones that overlapp
     second.resolve();
     await slower;
   } });
-  assert.notEqual(stored[LAST], undefined);
   assert.deepEqual([result.status, sent], ["repeat", false]);
 });
-
-for (const failing of ["at both ends", "only when it is sent", "only when it is turned away"] as const) {
-  test(`a buy that is turned away erases no newer one when the lock fails ${failing}`, async (t) => {
-    const LAST = `blast:last-buy:v1:${SENDER}:${PRESALE}`;
-    const earlier = (await press()).digest;
-    const lock = navigator.locks.request.bind(navigator.locks) as (key: string, step: () => unknown) => Promise<unknown>;
-    let ended = false;
-    t.mock.method(navigator.locks, "request", async (key: string, step: () => unknown) => {
-      if (failing === "at both ends" || ended === (failing === "only when it is turned away")) throw new Error("no locks here");
-      return lock(key, step);
-    });
-    t.after(() => { afterRead = null; });
-    const { digest } = await press({ sending: () => {
-      ended = true;
-      // Another tab sends one right after this tab looks which one is the last.
-      afterRead = (key) => { if (key === LAST) stored[LAST] = "newer"; };
-    } }, undefined, "refused");
-    afterRead = null;
-    assert.notEqual(stored[LAST], earlier);
-    assert.ok([digest, "newer"].includes(stored[LAST]!));
-    assert.deepEqual(couldRepeat(PLACE, "buy"), []);
-  });
-}
 
 test("without locks a press still checks, and is remembered", async (t) => {
   t.mock.method(navigator.locks, "request", async () => { throw new Error("no locks here"); });
