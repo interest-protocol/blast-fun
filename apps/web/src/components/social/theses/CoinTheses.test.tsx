@@ -17,6 +17,7 @@ const { SocialViewerProvider } = await import("#web/components/social/SignInGate
 const { usePoolActivity } = await import("#web/components/social/bonding/PoolActivity.tsx");
 const { useActivityCounts } = await import("#web/components/social/bonding/activity-counts.ts");
 const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
+const { fetchThesisHoldings } = await import("./thesis-client.ts");
 const { ThesisPages } = await import("./ThesisPages.tsx");
 
 type Reply = Readonly<{ status?: number; body: unknown }>;
@@ -116,7 +117,7 @@ test("a visitor reads every thesis with its result and what became of the positi
 });
 
 test("a holder posts, the thesis takes the top row, and the box closes until the next turn", async (t) => {
-  const thesis = thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." });
+  const thesis = { ...thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." }), position: { state: "holds" as const } };
   const { container, bodies, count } = await tab(t, { post: { status: 201, body: { thesis, next_at_ms: Date.now() + 6 * HOUR } } }, { signedIn: true });
   await box(container);
   assert.equal(said(container)[0], "Shows if you add or sell");
@@ -126,6 +127,7 @@ test("a holder posts, the thesis takes the top row, and the box closes until the
   assert.equal(bodies.length, 0, "a held Enter is no press");
   await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
   await waitFor(() => /Adding here/.test(text(rowsOf(container)[0])), "the new row");
+  assert.match(text(rowsOf(container)[0]), /Still holds/, "as the post was answered, before the private read knows it");
   assert.deepEqual(bodies, [{ coin_type: LISTED_COIN, text: "Adding here.", card: true }]);
   assert.equal(rowsOf(container).length, THESES.length + 1);
   assert.equal(container.querySelector("textarea"), null);
@@ -310,6 +312,80 @@ test("who sold and kept a thousandth stays sold, and goes with its balance after
   await act(async () => button(container, "Still holding")!.click());
   await act(() => client.refetchQueries());
   await waitFor(() => /No author here still holds/.test(text(container)), "a crumb is not held");
+});
+
+const POSITION = /Still holds|Added|Sold|Their position now/;
+const allRows = (container: HTMLElement) => rowsOf(container).map(text).join();
+
+test("a refused session and a sign-out take positions and profit away at once, and no later failure brings them back", async (t) => {
+  const { container, routes, client, signOut, switchTo } = await tab(t, { holdings: { body: thesisHoldings(THESES, { [THESES[0]!.thesis_id]: BAG }) } }, { signedIn: true });
+  const told = () => waitFor(() => /Still holds/.test(allRows(container)) && /Their position now/.test(allRows(container)), "what this viewer was told");
+  await told();
+  const { holdings } = routes;
+  routes.holdings = refused("unauthorized", 401);
+  await act(() => client.refetchQueries());
+  await waitFor(() => !POSITION.test(allRows(container)), "nothing after the refusal");
+  routes.holdings = refused("internal", 500);
+  await act(() => client.refetchQueries());
+  assert.doesNotMatch(allRows(container), POSITION);
+  assert.equal(rowsOf(container).length, THESES.length, "the words stay");
+  routes.holdings = holdings;
+  await act(() => client.refetchQueries());
+  await told();
+  await signOut();
+  assert.doesNotMatch(allRows(container), POSITION, "while the sign-out is under way");
+  routes.holdings = () => new Promise<Reply>(() => undefined);
+  await switchTo("");
+  assert.doesNotMatch(allRows(container), POSITION, "and once it is done");
+});
+
+test("a server that gets the request while the page is open takes over from its list", async (t) => {
+  const { container, routes, client } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });
+  await waitFor(() => /Still holds/.test(allRows(container)), "the list's word");
+  routes.holdings = { body: thesisHoldings([]) };
+  await act(() => client.refetchQueries());
+  await waitFor(() => !POSITION.test(allRows(container)), "the viewer's own answer");
+});
+
+test("the list's word goes six minutes after the server last said that it has no such request, however new the list is", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const { container, routes, client } = await tab(t, { holdings: NO_ROUTE, theses: LISTED });
+  await waitFor(() => /Still holds/.test(allRows(container)), "the list's word");
+  routes.holdings = refused("internal", 500);
+  await act(async () => { t.mock.timers.tick(361_000); });
+  await act(() => client.refetchQueries());
+  assert.doesNotMatch(allRows(container), POSITION);
+  await press(container, "Still holding");
+  await waitFor(() => button(container, "Retry"), "it can't be told");
+});
+
+test("Still holding reads a list again that the reader took further, once an older server's word in it is too old", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const pages = (url: URL): Reply => ({ body: url.searchParams.has("before") ? { ...thesisFeed(), theses: THESES.slice(3) } : { ...thesisFeed([], "next"), theses: THESES.slice(0, 3) } });
+  const { container, client, count } = await tab(t, { holdings: NO_ROUTE, theses: pages });
+  await act(async () => (await waitFor(() => button(container, "Show more"), "the button")).click());
+  await waitFor(() => rowsOf(container).length === THESES.length && /Still holds/.test(allRows(container)), "both pages");
+  const before = count("theses");
+  await act(async () => { t.mock.timers.tick(361_000); });
+  // The request itself is tried again by the clock, which a test does not run.
+  await act(() => client.refetchQueries({ predicate: ({ queryKey }) => queryKey.includes("thesis-holdings") }));
+  assert.equal(count("theses"), before, "nobody asked for the list");
+  await press(container, "Still holding");
+  await waitFor(() => rowsOf(container).length === 2, "who holds, from the list read again");
+  assert.equal(count("theses"), before + 2, "its two pages, once");
+});
+
+test("a question in parts falls back to the list only when every part is refused as unknown", async (t) => {
+  const ids = Array.from({ length: 51 }, (_, at) => String(at + 1));
+  let known = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    known -= 1;
+    return known >= 0 ? Response.json(thesisHoldings([])) : Response.json(NO_ROUTE.body, { status: NO_ROUTE.status });
+  });
+  const ask = () => fetchThesisHoldings(async () => "token", ids, true, new AbortController().signal);
+  assert.equal(await ask(), null);
+  known = 1;
+  await assert.rejects(ask, { name: "QueryRefusal", httpStatus: 403 }, "one server knows it: nobody's list speaks for it");
 });
 
 const press = (container: HTMLElement, name: string) => act(async () => [...container.querySelectorAll<HTMLElement>('[aria-label="Filter theses"] :is([role=radio], button)')].find((entry) => text(entry) === name)!.click());

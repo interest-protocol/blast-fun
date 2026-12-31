@@ -7,7 +7,7 @@ import { askNameAgain, useSure } from "#web/components/launchpad/activity/name-a
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { healsByItself } from "#web/lib/query/client.ts";
+import { healsByItself, QueryRefusal } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -104,38 +104,63 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
  * (`useSure`), a thesis shows no position. It is asked again as often as a name, or on a coin's own page, the one with
  * `bags`, as its list, and none is kept for a return to its list.
  *
- * One exception, while the API is older than the route and refuses it: the list's own word stands, as long after
- * `listedAtMs`. It goes with the first release of that API.
+ * A 401 and a sign-out take them away at once: they were told to somebody who is not here any more.
  *
- * `known`: who still holds can be told now. If not, `byList` says that the list has to be read again for it.
+ * The viewer's own new thesis keeps the position its post was answered with until this read has one for it.
+ *
+ * One exception, while the API is older than the route and refuses it: the list's own word stands, as long after
+ * `listedAtMs` and after the last such refusal. It goes with the first release of that API.
+ *
+ * `known`: who still holds can be told now. If not, `listOld` says that the list has to be read again for it.
  */
+type Told = Readonly<{ answer: Awaited<ReturnType<typeof fetchThesisHoldings>>; asked: ReadonlySet<string>; atMs: number }>;
+const NOTHING_TOLD: Told = { answer: { positions: {}, holdings: {} }, asked: new Set(), atMs: 0 };
+
 export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0, bags = false) {
   const viewer = useSocialViewer();
   // In one order, so a list that only moved is not a new question.
   const ids = useMemo(() => (theses ?? []).map(({ thesis_id }) => thesis_id).toSorted(), [theses]);
   const scope = scopeOf(viewer);
+  const client = useAppQueryClient();
+  const queryKey = queryKeys.me.thesisHoldings(scope, bags, ids);
   const read = useQuery({
-    queryKey: queryKeys.me.thesisHoldings(scope, bags, ids),
-    queryFn: async ({ signal }) => ({ answer: await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal), asked: new Set(ids), atMs: Date.now() }),
-    enabled: ids.length > 0 && !viewer.sessionPending,
+    queryKey,
+    queryFn: async ({ signal }): Promise<Told> => {
+      try {
+        return { answer: await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, bags, signal), asked: new Set(ids), atMs: Date.now() };
+      } catch (error) {
+        if (error instanceof QueryRefusal && error.httpStatus === 401) {
+          client.setQueryData<Told>(queryKey, (told) => told && NOTHING_TOLD);
+          changeOwn(client, scope, (own) => own.posted ? { ...own, posted: { ...own.posted, card: { ...own.posted.card, position: null } } } : own);
+        }
+        throw error;
+      }
+    },
+    enabled: ids.length > 0 && !viewer.sessionPending && !viewer.signingOut,
     // While a longer list is asked about, the rows it had keep what they said. Never what another viewer was told.
     placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
     staleTime: FEED_FRESH_MS,
     gcTime: 0,
     refetchInterval: (query) => bags && query.state.data?.answer !== null ? pollInterval(FEED_FRESH_MS, query) : askNameAgain(query),
     refetchOnWindowFocus: true,
-  }, useAppQueryClient());
+  }, client);
   const { data } = read;
   const byList = data?.answer === null;
-  const saidMs = byList ? listedAtMs : data?.atMs ?? 0;
-  const stands = useSure([saidMs])(saidMs);
+  const toldMs = data?.atMs ?? 0;
+  const { posted } = useOwnTheses(scope);
+  const postedMs = posted?.atMs ?? 0;
+  const lasts = useSure([toldMs, listedAtMs, postedMs]);
+  const sure = (atMs: number) => !viewer.signingOut && lasts(atMs);
+  const listOld = byList && !lasts(listedAtMs);
+  const stands = sure(toldMs) && !listOld;
+  const own = sure(postedMs) ? posted?.card : undefined;
   const held = useMemo(() => theses?.map((card): HeldThesis => {
     if (byList) return stands ? card : { ...card, position: null };
     const answer = stands ? data?.answer : undefined;
-    const position = answer?.positions?.[card.thesis_id] ?? null;
+    const position = answer?.positions?.[card.thesis_id] ?? (own === card ? card.position : null);
     return { ...card, position, holding: bags && position ? answer?.holdings[card.thesis_id] : undefined };
-  }), [data, byList, stands, theses, bags]);
-  return { theses: held, read, byList, known: stands && data !== undefined && ids.every((id) => data.asked.has(id)) };
+  }), [data, byList, stands, own, theses, bags]);
+  return { theses: held, read, listOld, known: stands && data !== undefined && ids.every((id) => data.asked.has(id)) };
 }
 
 /** What this viewer did to their theses on this visit. */

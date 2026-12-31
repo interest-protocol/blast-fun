@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { FilterChoices, FilterRow, FilterRule } from "#web/components/blast-ui/blocks/coin/FilterRow.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
@@ -74,9 +74,13 @@ function useOrderedTheses(coin: string, signedIn: boolean) {
  * is read, because nobody is said to have sold before it is known.
  */
 function useStillHolding(listed: readonly ThesisCard[] | undefined, list: ThesesRead) {
-  const { theses, read, byList, known } = useHeldTheses(listed, list.data?.readAtMs, true);
+  const { theses, read, listOld, known } = useHeldTheses(listed, list.data?.readAtMs, true);
   const [holding, setHolding] = useState(false);
-  const unread = byList || !theses ? list : read;
+  const { isFetching, isError, refetch } = list;
+  // A list the reader took further is not read again by itself, and an older server's word on who holds is as old as it.
+  const readAgain = holding && listOld && !isFetching && !isError;
+  useEffect(() => { if (readAgain) void refetch(); }, [readAgain, refetch]);
+  const unread = listOld || !theses ? list : read;
   const still = holding ? theses?.filter(stillIn) : theses;
   const shown = holding && !known && theses?.length && !still?.length ? undefined : still;
   return { theses, shown, unread, holding, setHolding };
