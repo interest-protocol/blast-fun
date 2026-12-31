@@ -4,7 +4,7 @@ import test from "node:test";
 import { candleBucketStart, type Candle, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue, busyTape, choseNothing, opensOnSeconds } from "./chart-model.ts";
+import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, choseAllInterval, coinChoice, coinChoices, fitControls, initialChart, intervalOffReason, keepCoinChoice, linkedInterval, linkedRange, LIVE_CHART_CONTROLS, parseChartControls, preferredChartControls, quietRange, rangeIntervals, sparseVenue, busyTape, choseNothing, controlsReaching, opensOnSeconds } from "./chart-model.ts";
 
 import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
@@ -375,4 +375,14 @@ test("a first visit is one with no candles named by a link or picked on any coin
   const fields = new URLSearchParams();
   keepCoinChoice(fields, coin, { range: "all", interval: "1h" });
   assert.equal(choseNothing(fields.toString(), "", coin), false);
+});
+
+test("a date asks for all history, at the size on screen or the next one up whose candles reach it", () => {
+  const now = Date.UTC(2026, 11, 31), day = 86_400_000;
+  // 2,000 candles of 5 minutes are just under 7 days.
+  assert.deepEqual(controlsReaching(now - 6 * day, { interval: "5m", range: "24h" }, now), { interval: "5m", range: "all" });
+  assert.equal(controlsReaching(now - 6 * day, { interval: "5m", range: "all" }, now), null, "it is on screen already");
+  assert.deepEqual(controlsReaching(now - 8 * day, { interval: "5m", range: "all" }, now), { interval: "15m", range: "all" });
+  assert.deepEqual(controlsReaching(now - 60_000, LIVE_CHART_CONTROLS, now), { interval: "15s", range: "all" }, "one-second candles are Live's alone");
+  assert.deepEqual(controlsReaching(0, { interval: "1h", range: "all" }, now), { interval: "1w", range: "all" }, "the largest size when none reaches");
 });

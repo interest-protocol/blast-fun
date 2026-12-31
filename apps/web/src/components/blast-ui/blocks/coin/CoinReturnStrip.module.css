@@ -10,3 +10,10 @@
 }
 .returns [data-direction="up"] { color: var(--up); }
 .returns [data-direction="down"] { color: var(--down); }
+
+.plain { display: flex; gap: .125rem; }
+.plain > button { min-inline-size: 2.25rem; min-block-size: 1.75rem; padding-inline: .5rem; }
+.plain > button::after { display: none; }
+@media (pointer: coarse) {
+  .plain > button { min-inline-size: 44px; min-block-size: 44px; }
+}

@@ -88,6 +88,45 @@ test("the price marker keeps its own candle's direction in any style, and the fi
   assert.equal(container.querySelectorAll("[data-kline-readout]").length, 1);
 });
 
+test("a scale respaces the axis without moving a price: percent counts from the first candle's actual close, and hand-set bounds stay", async t => {
+  const { ChartPriceAxis, ChartStyle } = await import("./chart-coin.ts");
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) t.mock.getter(dom.window.HTMLElement.prototype, side, () => size);
+  const page = history()[0]!.page;
+  const candles = [["2", "4"], ["4", "8"], ["8", "16"]].map(([open, close], i) => ({
+    ...page.candles[0]!, bucketStart: NOW - (2 - i) * 60_000, open: open!, close: close!, low: open!, high: close!,
+  }));
+  const autos: boolean[] = [];
+  const follows = (auto: boolean) => { autos.push(auto); };
+  const control: { current: ((auto: boolean) => void) | null } = { current: null };
+  const show = (scale: "plain" | "percent" | "log") => act(async () => root.render(<ChartStyle value="heikin-ashi"><ChartPriceAxis value={{ scale, follows, control }}>
+    <KLineCoinChart sources={[{ source: "venue", page: { ...page, candles } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+  </ChartPriceAxis></ChartStyle>));
+  await show("plain");
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length === 3, "three candles", 2_000);
+  const range = () => chart.getYAxes({ paneId: "candle_pane" })[0]!.getRange();
+  const real = (price: number) => range().realFrom + (price - range().from) / range().range * range().realRange;
+  await show("percent");
+  await waitFor(() => Math.abs(real(4)) < 1e-6 || null, "0% at the first close, not at the averaged one", 2_000);
+  assert.ok(Math.abs(real(16) - 300) < 1e-6);
+  await show("log");
+  await waitFor(() => Math.abs(range().realFrom - Math.log10(range().from)) < 1e-6 || null, "the log axis", 2_000);
+  assert.equal(chart.getOverlays({ name: "blastPriceNow" })[0]!.points[0]!.value, 16, "the marker is the actual price on every scale");
+  assert.equal(autos.at(-1), true);
+  await act(async () => control.current!(false));
+  assert.equal(autos.at(-1), false);
+  const { from, to } = range();
+  await show("plain");
+  await waitFor(() => Math.abs(range().realFrom - range().from) < 1e-6 || null, "the plain axis again", 2_000);
+  assert.ok(Math.abs(range().from - from) < 1e-6 && Math.abs(range().to - to) < 1e-6, "bounds set by hand outlive the scale");
+  await act(async () => control.current!(true));
+  assert.equal(autos.at(-1), true);
+});
+
 test("one-second candles connect across quiet time without changing either trade's dollar price", async t => {
   const { BLAST_CONTINUITY } = await import("./kline-studies.ts");
   t.mock.method(Date, "now", () => NOW);

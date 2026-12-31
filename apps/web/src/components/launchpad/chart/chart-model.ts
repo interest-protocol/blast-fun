@@ -156,6 +156,16 @@ export function linkedInterval(search: string): ChartInterval | undefined {
 
 export const LIVE_CHART_CONTROLS = { interval: "1s", range: "live" } as const satisfies ChartControls;
 
+/**
+ * All history at the candle size on screen, or the next one up that reaches back to `at` in a page of candles.
+ * Null when that is what is on screen already, so nothing older can be read.
+ */
+export function controlsReaching(at: number, { range, interval }: ChartControls, now: number): ChartControls | null {
+  const reaches = (size: ChartInterval) => now - at <= CANDLE_PAGE.max * candleIntervalMs(sourceCandleInterval(size));
+  const next = CHART_INTERVALS.find(size => candleIntervalMs(size) >= candleIntervalMs(interval) && reaches(size)) ?? "1w";
+  return range === "all" && next === interval ? null : { range: "all", interval: next };
+}
+
 /** A picked size opens on its newest candles, as close as every other: it lets go of the period that was on. */
 export function chooseCandle(interval: ChartInterval): ChartControls {
   return interval === "1s" ? LIVE_CHART_CONTROLS : { interval, range: "all" };

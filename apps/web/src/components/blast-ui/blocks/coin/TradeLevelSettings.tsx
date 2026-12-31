@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { EyeIcon, EyeOffIcon, InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
+import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { KitPopover, KitPopoverTrigger, KitPopoverPanel } from "../../kit/KitPopover.tsx";
@@ -267,7 +268,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   const label = allVenues ? `${word}, all venues` : word;
   // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
-  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={hidden ? <EyeOffIcon /> : <PeopleIcon />} aria-label={label} title={label} data-overlays-off={hidden || undefined}>{word}</DisclosureButton>;
+  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={!phone ? undefined : hidden ? <EyeOffIcon /> : <PeopleIcon />} aria-label={label} title={label}
+    data-overlays-arrow={!phone || undefined} data-overlays-off={hidden || undefined}>{word}</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} phone={phone} allVenues={allVenues} {...overlays} />;
   const footer = info ? null : <OverlayFooter visibility={visibility} reset={reset} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
@@ -279,10 +281,20 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
       <KitSheetClose render={<KitButton block size="lg" variant="primary">Done</KitButton>} />
     </KitSheetPopup>
   </KitSheet>;
-  return <KitPopover onOpenChange={onOpenChange}>
-    <KitPopoverTrigger ref={setOpener} render={trigger} />
-    <KitPopoverPanel beside anchor={anchor} sideOffset={PANEL_OFFSET} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
-  </KitPopover>;
+  const others = !hidden && overlays.wallets.on;
+  function showOthers() {
+    if (hidden) visibility?.toggle(true);
+    overlays.wallets.toggle(!others);
+  }
+  return <div className={styles.people}>
+    <IconButton tone="muted" size="sm" aria-pressed={others} title={others ? "Hide other traders" : "Show other traders"} aria-label="Other traders on the chart" onClick={showOthers}>
+      {hidden ? <EyeOffIcon /> : <PeopleIcon />}
+    </IconButton>
+    <KitPopover onOpenChange={onOpenChange}>
+      <KitPopoverTrigger ref={setOpener} render={trigger} />
+      <KitPopoverPanel beside anchor={anchor} sideOffset={PANEL_OFFSET} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
+    </KitPopover>
+  </div>;
 }
 
 /** The smallest trade the chart marks, or what that choice means in the guide. */

@@ -14,10 +14,12 @@ function shortMove(bps: number, full: string) {
   return compactReturn.format(bps / 100).replace("-", "−") + "%";
 }
 
-export function CoinReturnStrip({ active, interval, onRange, onRepick, external = false }: Readonly<{
+export function CoinReturnStrip({ active, interval, onRange, onRepick, external = false, plain = false }: Readonly<{
   active: string;
   interval?: string;
   external?: boolean;
+  /** Names alone, side by side: the row under a desktop chart, where each one's hint says its move. */
+  plain?: boolean;
   onRepick?: () => void;
   onRange?: (next: ChartPeriod) => void;
 }>) {
@@ -25,8 +27,8 @@ export function CoinReturnStrip({ active, interval, onRange, onRepick, external 
   if (!returns) return null;
   const before = returns.before && new Set(returns.before);
   const intraday = intradayMoves(returns, before);
-  const periods = [...CHART_PERIODS, { range: "all", label: external ? "All" : "Launch" } as const];
-  return <div role="group" aria-label="Chart history" data-coin-returns="" data-layout-inset="" className={styles.returns}>
+  const periods = [...CHART_PERIODS, { range: "all", label: external || plain ? "All" : "Launch" } as const];
+  return <div role="group" aria-label="Chart history" data-coin-returns="" data-layout-inset="" className={plain ? styles.plain : styles.returns}>
     {periods.map(period => {
       const { range, label } = period;
       // Navigation stays available before a coin has a full period of prices.
@@ -41,7 +43,7 @@ export function CoinReturnStrip({ active, interval, onRange, onRepick, external 
         <MetricButton size="compact" disabled={!onRange} label={label} data-return-window={range}
           aria-label={[`Show ${label}`, say, hint].filter(Boolean).join(" · ")} aria-pressed={selected}
           onClick={() => reset ? onRepick?.() : onRange?.(range)}>
-          {bps !== undefined && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
+          {!plain && bps !== undefined && <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>}
         </MetricButton>
       </HoverTip>;
     })}

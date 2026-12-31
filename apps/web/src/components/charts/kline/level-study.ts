@@ -82,11 +82,10 @@ export function keyChipRows(pixels: readonly number[], height: number, tag: numb
   return rows;
 }
 
-/** The axis ticks under the current price's tag and under the lines' values, by index: a number half behind a tag reads as another price. */
-export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: number | null, levels: readonly number[], height: number): number[] {
-  const at = tickScale(ticks);
-  const rows = at && levels.length ? keyChipRows(levels.map(at), height, now === null ? null : drawnTag(at(now), height)) : [];
-  return [...new Set([...ticksUnderTag(ticks, now, height), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
+/** The axis ticks under the current price's tag and under the lines' values, by index: a number half behind a tag reads as another price. Whole px, as the chart places them, or a level at the price now takes the other side of its tag. */
+export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: number | null, levels: readonly number[], height: number, at = tickScale(ticks)): number[] {
+  const rows = at && levels.length ? keyChipRows(levels.map(level => Math.round(at(level))), height, now === null ? null : drawnTag(at(now), height)) : [];
+  return [...new Set([...ticksUnderTag(ticks, now, height, at), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
 }
 
 /** A level beyond the view points past the edge, on its name: the axis has room for its value alone. Both share one row. */

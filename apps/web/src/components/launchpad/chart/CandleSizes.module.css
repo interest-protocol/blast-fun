@@ -1,0 +1,45 @@
+.row { display: flex; align-items: center; min-inline-size: 0; }
+.sizes { display: flex; align-items: center; gap: .125rem; }
+
+/* Words on the chart's own ground. Only the size in use has a fill. */
+:global([data-blast-ui]) .size:global(.k-btn) {
+  --control-height: 2.25rem;
+  min-inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding-inline: .5rem;
+  border-radius: var(--rd-m);
+  color: var(--ink-2);
+  font-size: .8125rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+:global([data-blast-ui]) .size.size:global(.k-btn)[aria-pressed="true"] { background: var(--toolbar-selected); box-shadow: none; color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) .size:global(.k-btn)[aria-pressed="false"]:enabled:hover { background: var(--toolbar-hover); color: var(--ink); }
+}
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .size:global(.k-btn) { min-inline-size: 44px; block-size: 44px; }
+}
+.size[data-room="wide"] { display: none; }
+
+/* A slot as wide as "30m" and its arrow, whether or not a size is named in it. */
+.more[data-ui-disclosure] {
+  inline-size: 4.25rem;
+  flex: none;
+  justify-content: flex-start;
+  padding-inline: .5rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.more.more [data-ui-label] { white-space: nowrap; }
+/* The size it names is the one in use, so it has the fill of one on the row. */
+:global([data-blast-ui]) .more.more[data-ui-disclosure] { background: var(--toolbar-selected); color: var(--ink); }
+:global([data-blast-ui]) .more.more[data-ui-disclosure][data-on-row="always"] { background: none; color: var(--ink-2); }
+.more[data-on-row="always"] [data-ui-label] { display: none; }
+
+/* The chart's own width: `.chart[data-compact-chart]` is the container. */
+@container (width >= 54rem) {
+  .size[data-room="wide"] { display: inline-flex; }
+  :global([data-blast-ui]) .more.more[data-ui-disclosure][data-on-row="wide"] { background: none; color: var(--ink-2); }
+  .more[data-on-row="wide"] [data-ui-label] { display: none; }
+}

@@ -14,6 +14,7 @@ import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fi
 import { coinOpensQuery } from "#web/components/social/prices/use-coin-returns.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { rangeMoves } from "../../../../test/fixtures/social/range-tiles.ts";
 
 /**
  * Every figure here is unlike every other, on purpose. A row wired to the wrong source does not
@@ -97,7 +98,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
 }
 
 function chips(doc: Document): readonly string[] {
-  return [...doc.querySelectorAll('[data-return-window]')].map((one) => one.textContent ?? "");
+  return rangeMoves(doc);
 }
 
 /** A fact in the desktop header's line (Liquidity, 24h volume, Holders) or the row under the chart. */

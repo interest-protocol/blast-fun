@@ -7,6 +7,7 @@ import type { ChangeDrawings } from "#web/components/launchpad/chart/coin-drawin
 import type { OlderCandles } from "#web/components/launchpad/chart/use-older-seconds.ts";
 import { createContext, type RefObject } from "react";
 import type { PersonTrade } from "./people-bubbles.ts";
+import type { PriceScale } from "./price-scale.ts";
 
 /** Live's floats, held above its chart: a coin's first trade is what draws the chart, and its row is there when it does. */
 export const LandedFloats = createContext<Readonly<{ state: FloatState; draws: (pools: readonly string[]) => void }> | null>(null);
@@ -27,6 +28,13 @@ export const AutomaticChartRange = createContext(false);
 
 /** Set while the coin has candles from before the ones drawn. */
 export const ChartOlder = createContext<OlderCandles | null>(null);
+
+/** How the price axis is spaced and who sets its range. `follows` hears whether the axis fits the candles by itself; `control` has it do so, or hold still. */
+export type PriceAxisChoice = Readonly<{ scale: PriceScale; follows: (auto: boolean) => void; control: RefObject<((auto: boolean) => void) | null> }>;
+export const ChartPriceAxis = createContext<PriceAxisChoice | null>(null);
+
+/** A moment the viewer asked to see. `older` asks for candles that reach it and says whether any are on their way. */
+export const ChartGoal = createContext<Readonly<{ goal: Readonly<{ at: number }>; older: () => boolean }> | null>(null);
 
 /** Return the mounted plot to its opening scales without replacing the selected history. */
 export const ChartReset = createContext<RefObject<(() => void) | null> | null>(null);

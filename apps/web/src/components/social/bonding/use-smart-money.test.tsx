@@ -9,6 +9,7 @@ installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { saveChartPreference } = await import("#web/components/launchpad/chart/chart-preferences.ts");
 const { useTradeLevels } = await import("#web/components/launchpad/chart/use-trade-levels.ts");
 const { CoinHoldersTape } = await import("./CoinHoldersTape.tsx");
 const { nextSmartMoneyRead, useSmartMoney } = await import("./use-smart-money.ts");
@@ -90,6 +91,8 @@ test("the chart and the Holders tab mark one wallet from one request", async t =
     observe(target: Element) { queueMicrotask(() => this.tell([{ target, isIntersecting: true }])); }
   } as unknown as typeof IntersectionObserver;
   t.after(() => { globalThis.IntersectionObserver = observer; });
+  // The chart marks nobody until its viewer asks for Smart Money.
+  saveChartPreference("smart-money", "on");
   const pool: string = TRADES.trades[0].pool_key;
   function Chart() {
     const levels = useTradeLevels({ quoteDecimals: 9, memeDecimals: 6, marketCap: false, expected: null, pool, from: null });

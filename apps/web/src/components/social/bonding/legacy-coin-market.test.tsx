@@ -17,6 +17,7 @@ import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { rangeMove, rangeMoves } from "../../../../test/fixtures/social/range-tiles.ts";
 
 const poolCoin = (symbol: string) => indexedPoolCoin(listedType(symbol))!;
 
@@ -1286,10 +1287,10 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
   assert.equal(change()?.querySelector("[data-short-period]"), null, "beside a dollar price a day needs no more words");
-  const daily = container.querySelector('[data-return-window="24h"]');
-  assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
-  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent),
-    [daily?.textContent, "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
+  const daily = () => rangeMove(container);
+  assert.equal(daily(), "1D" + change()?.textContent?.split(" ")[0]);
+  assert.deepEqual(rangeMoves(container),
+    [daily(), "1W+100%", "1M−50%", "3M—", "1Y—", "All+300%"], "a listed coin has every period too");
   // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
@@ -1304,7 +1305,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
   await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
-  assert.equal(daily?.textContent, "1D+5.26%", "1D compares with a whole day ago, never with three hours");
+  assert.equal(daily(), "1D+5.26%", "1D compares with a whole day ago, never with three hours");
   assert.ok(change()?.querySelector(":scope > [data-short-period]"), "no tile names three hours, so the narrowest phone keeps them");
   // The price in SUI: the move is still the dollar price's, and says so.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;

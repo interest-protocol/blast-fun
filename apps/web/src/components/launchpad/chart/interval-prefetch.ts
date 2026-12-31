@@ -77,8 +77,8 @@ export class IntervalPrefetch {
 function intended(target: EventTarget, controls: ChartControls, pressed: boolean): ChartControls[] {
   if (!(target instanceof Element)) return [];
   if (pressed && target.closest("[data-interval-menu]")) return neighbourControls(controls);
-  const button = target.closest("[data-interval-choices] button");
-  const interval: ChartInterval | undefined = CHART_INTERVALS.find((choice) => choice === button?.textContent);
+  const button = target.closest<HTMLElement>("[data-interval-choices] button");
+  const interval: ChartInterval | undefined = CHART_INTERVALS.find((choice) => choice === (button?.dataset.sizeChoice ?? button?.textContent));
   if (!interval || button?.matches(":disabled, [aria-disabled=true], [data-disabled]")) return [];
   if (interval === controls.interval || interval.endsWith("s")) return [];
   // The sizes beside a chart's own period buttons keep that period.

@@ -368,8 +368,8 @@ export const ticksUnderRow = (ticks: readonly AxisTick[], row: number): number[]
   ticks.flatMap((tick, index) => Math.abs(tick.coord - row) < PRICE_TAG_PX ? [index] : []);
 
 /** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
-export function ticksUnderTag(ticks: readonly AxisTick[], value: number | null, height: number): number[] {
-  const at = value === null ? null : tickScale(ticks);
+export function ticksUnderTag(ticks: readonly AxisTick[], value: number | null, height: number, place = tickScale(ticks)): number[] {
+  const at = value === null ? null : place;
   return at === null || value === null ? [] : ticksUnderRow(ticks, drawnTag(at(value), height));
 }
 
@@ -426,4 +426,11 @@ export function recentBarCount(bars: readonly Readonly<{ high: number; low: numb
   if (high === low) return null;
   const span = Math.max(high, now ?? high) - Math.min(low, now ?? low);
   return window.some(bar => bar.high - low > 5 * span) ? recent.length : null;
+}
+
+export const dailyCandles = (interval: CandleInterval) => interval === "1d" || interval === "1w";
+
+/** Daily and weekly candles start at 00:00 UTC, so their dates read in UTC; shorter ones in the viewer's own zone. */
+export function chartZone(interval: CandleInterval) {
+  return dailyCandles(interval) ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
