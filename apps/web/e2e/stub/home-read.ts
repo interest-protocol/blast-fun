@@ -73,6 +73,8 @@ function seedStats(coin: BoardCoin, i: number): Stats {
   };
 }
 
+/** A trade the stub sent, as the indexer's own list has it a moment later. */
+export type SentTrade = Readonly<{ id: string; n: number; side: "buy" | "sell"; sui: number; usd: number; actor: string; atMs: number }>;
 export type QuietCoin = Readonly<{ side: "buy" | "sell"; usd: string; agoMs: number; moneyUsd?: string }>;
 
 /** What a read says of a coin nobody traded for a day. */
@@ -93,18 +95,22 @@ export class Board {
   readonly coins = new Map<number, BoardCoin>();
   readonly lanes: Record<Lane, number[]> = { new: [], graduating: [], graduated: [] };
   readonly born = new Map<number, number>();
+  /** When a coin graduated during the test; a seeded one did ten minutes after its launch. */
+  readonly graduatedAt = new Map<number, number>();
   /** Coins whose holder snapshot went away (a `holders_unavailable` tick): their reads carry no count either. */
   readonly holdersUnavailable = new Set<number>();
   /** Coins someone paid to boost, earliest payer first, and when each boost ends. */
   readonly boosts = new Map<number, number>();
   /** Coins nobody traded for a day: their last trade, and the money left behind them. */
   readonly quiet = new Map<number, QuietCoin>();
+  /** Every trade sent since the reset, newest first. */
+  readonly trades: SentTrade[] = [];
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.quiet.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.graduatedAt.clear(); this.holdersUnavailable.clear(); this.boosts.clear(); this.quiet.clear(); this.trades.length = 0; this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];
@@ -137,6 +143,18 @@ export class Board {
     return coin;
   }
 
+  /** A bonding coin's curve fills: it leaves Bonding for the top of Graduated. */
+  graduate(symbol: string): BoardCoin {
+    const { n, ...coin } = this.bySymbol(symbol);
+    const graduated: BoardCoin = { ...coin, n, lane: "graduated", kind: KIND_OF_LANE.graduated };
+    this.lanes[coin.lane] = this.lanes[coin.lane].filter((other) => other !== n);
+    this.lanes.graduated = [n, ...this.lanes.graduated].slice(0, LANE_ROWS);
+    this.coins.set(n, graduated);
+    this.stats.get(n)!.progress = 10_000;
+    this.graduatedAt.set(n, Date.now());
+    return graduated;
+  }
+
   row(n: number, window: string, liveMetrics = false, dexSides = false) {
     const now = Date.now();
     const coin = this.coins.get(n)!;
@@ -152,7 +170,7 @@ export class Board {
       decimals: 9, lifecycle: graduated ? "migrated" : "live", venue: presale?.venue ?? (graduated ? "cetus" : "blast_curve"), tradable: true,
       opened_ms: born, launched_ms: born, launch_id: presale ? null : launchIdOf(n),
       curve: presale ? null : { lifecycle: graduated ? "migrated" : "live", progress_bps: s.progress, quote_remaining: null },
-      graduated_ms: graduated && !presale ? born + 600_000 : null,
+      graduated_ms: graduated && !presale ? this.graduatedAt.get(n) ?? born + 600_000 : null,
       quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
       price_usd: (this.freeze ? Number((s.cap / 1e9).toPrecision(2)) : s.cap / 1e9).toFixed(12), price_as_of_ms: now - 5_000, change_24h_bps: s.change,
       live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },

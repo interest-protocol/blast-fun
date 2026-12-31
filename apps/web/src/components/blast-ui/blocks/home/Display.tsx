@@ -1,9 +1,10 @@
 "use client";
 
-import { TrendIcon } from "../../Icons.tsx";
+import { PanelRightIcon, TrendIcon } from "../../Icons.tsx";
 import { Collapse } from "../../Collapse.tsx";
 import { prefersReducedMotion } from "../../use-shell-prefs.ts";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
+import { IconButton } from "../../kit/IconButton.tsx";
 
 import { HomeDisplay, type DisplaySettings } from "../../controls.ts";
 import { use, type ReactNode } from "react";
@@ -24,6 +25,16 @@ export function TopToggle() {
 export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   const display = use(HomeDisplay);
   return display && <Collapse className={styles.topPanel} open={display.top} keepMounted={false}><div>{children}</div></Collapse>;
+}
+
+/** Shows or hides the panels at Home's right side. It is on the page only while there is room for them. */
+export function SideToggle() {
+  const display = use(HomeDisplay);
+  if (!display) return null;
+  const { side, setSide } = display;
+  return <IconButton aria-expanded={side} aria-label="Side panels" className={styles.sideToggle} onClick={() => setSide(!side)} square tone="matte">
+    <PanelRightIcon paneClassName={side ? styles.pane : undefined} />
+  </IconButton>;
 }
 
 export function DisplayMenu({ children, settings }: Readonly<{ children?: ReactNode; settings?: DisplaySettings }>) {

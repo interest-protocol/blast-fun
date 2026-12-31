@@ -52,8 +52,7 @@ const statsOf = (entry: ReturnType<typeof view>) => entry.view.stats ?? {};
 test("trader stats: the eight fixture cases show what they have and nothing else", () => {
   const fresh = view({ row: coin("frog", { creator: creator({ x_handle: "frogdad", x_followers: 312 }) }) });
   assert.deepEqual(shown(fresh.view.stats), {}, "new coin: no trades, no shares, no zeros");
-  assert.deepEqual(fresh.view.creator && { name: fresh.view.creator.name, followers: fresh.view.creator.followers, launches: fresh.view.creator.launches },
-    { name: "@frogdad", followers: "312 followers", launches: undefined }, "no earlier launches draws no launches item");
+  assert.deepEqual(fresh.view.creator && [fresh.view.creator.name, fresh.view.creator.say], ["@frogdad", "by @frogdad, 312 followers"], "no earlier launches says none");
 
   const busy = view({
     row: coin("shibs", { pro_traders: 7, creator: creator({ x_handle: "shibmaxi", x_followers: 48_000, launches: 4, graduated: 1 }) }),
@@ -65,8 +64,7 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   });
   assert.equal(statsOf(busy).net?.tone, "up");
   assert.match(statsOf(busy).tx?.say ?? "", /4,100 trades in the last 24 hours: 3,000 buys, 1,100 sells/);
-  assert.equal(busy.view.creator?.followers, "48K followers");
-  assert.equal(busy.view.creator?.launches, "4 launches · 1 graduated");
+  assert.equal(busy.view.creator?.say, "by @shibmaxi, 48K followers, earlier 4 launches, 1 graduated");
   assert.deepEqual(shownStats(busy.view.stats, CARD_STAT_KEYS).map(([key]) => key), ["tx", "net", "top10", "dev"], "the card's four, in order");
 
   const quiet = view({ row: coin("ottr"), tape: { buys: 2, sells: 1 }, health: { netUsd: -120, top10Bps: 4_100, devBps: 900 } });
@@ -96,8 +94,8 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   assert.equal(view({ row: coin("anon", { creator: null }) }).view.creator, undefined, "unknown creator: no line");
   const madeFor = { x_handle: "frogdad", x_followers: 48_000, launches: 2, graduated: 1 };
   const forX = view({ row: coin("forx", { creator: null, made_for: madeFor }) }).view.creator;
-  assert.deepEqual(forX && { name: forX.name, madeFor: forX.madeFor, named: forX.named, address: forX.address, followers: forX.followers, launches: forX.launches, say: forX.say },
-    { name: "@frogdad", madeFor: true, named: true, address: undefined, followers: "48K followers", launches: "2 launches · 1 graduated",
+  assert.deepEqual(forX && { name: forX.name, madeFor: forX.madeFor, named: forX.named, address: forX.address, say: forX.say },
+    { name: "@frogdad", madeFor: true, named: true, address: undefined,
       say: "for @frogdad, 48K followers, earlier 2 launches, 1 graduated" }, "launched for an X account: \"for @handle\", never a wallet");
   assert.equal(view({ row: coin("claimed", { creator: creator({ x_handle: "frogdad" }), made_for: madeFor }) }).view.creator?.madeFor, undefined,
     "after the claim the wallet creator wins");
@@ -115,9 +113,9 @@ test("trader stats: the eight fixture cases show what they have and nothing else
     tape: { buys: 9_000, sells: 3_000 }, health: { devBps: 5, netUsd: 412_000 },
   });
   assert.deepEqual(shown(statsOf(long)), { tx: "12K", net: "+$412K", dev: "<0.1%" }, "a tiny share is <0.1%, never 0%");
-  assert.equal(long.view.creator?.followers, "1.2M followers");
-  assert.equal(view({ row: coin("one", { creator: creator({ x_handle: "solo", x_followers: 1, launches: 1 }) }) }).view.creator?.launches, "1 launch");
-  assert.equal(view({ row: coin("one", { creator: creator({ x_handle: "solo", x_followers: 1 }) }) }).view.creator?.followers, "1 follower");
+  assert.match(long.view.creator?.say ?? "", /, 1\.2M followers, /);
+  assert.equal(view({ row: coin("one", { creator: creator({ x_handle: "solo", x_followers: 1, launches: 1 }) }) }).view.creator?.say, "by @solo, 1 follower, earlier 1 launch");
+  assert.equal(view({ row: coin("one", { creator: creator({ x_handle: "solo", x_followers: 1 }) }) }).view.creator?.say, "by @solo, 1 follower");
 });
 
 test("trader stats: First buy is a lifetime fact, and TX holds when the tape lapses", () => {

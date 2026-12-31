@@ -7,6 +7,7 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { useKitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { BlastModeBar, type BlastModeBarProps } from "./BlastModeBar.tsx";
 import type { BuyModeNews } from "./buy-mode.ts";
+import styles from "./example-home.module.css";
 
 const none = () => undefined;
 const NO_ROUNDS: BlastModeBarProps["rounds"] = { out: null, next: null };
@@ -20,5 +21,5 @@ export function BlastModeBarExample({ news = null, held = null, wallet = "", rou
   const [amount, setAmount] = useState("2");
   const [draft, setDraft] = useState<string | null>(null);
   const presetTrigger = useKitPopoverTrigger();
-  return <BlastModeBar {...stores} amount={amount} balances={balances} draft={draft} onAmount={setAmount} onDraft={setDraft} onExit={none} onPay={setPay} onTakeOut={none} pay={pay} presetTrigger={presetTrigger} rounds={rounds} wallet={wallet} />;
+  return <div className={styles.dock}><BlastModeBar {...stores} amount={amount} balances={balances} draft={draft} onAmount={setAmount} onDraft={setDraft} onExit={none} onPay={setPay} onTakeOut={none} pay={pay} presetTrigger={presetTrigger} rounds={rounds} wallet={wallet} /></div>;
 }

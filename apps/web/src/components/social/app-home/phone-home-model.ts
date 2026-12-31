@@ -221,6 +221,8 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
+  /** Every coin with a holder count, the most first. Curves still filling are not in this read. */
+  mostHeld: "held",
   // The List's header-only sorts: Trending's read, ranked in the browser.
   holders: "trending",
   tx: "trending",

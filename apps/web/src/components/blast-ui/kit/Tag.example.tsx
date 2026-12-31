@@ -137,9 +137,10 @@ const examples: KitExample[] = [
   },
   {
     // Hung in front of a column's figure with its tip, and after a figure that starts its line.
+    // Only desktop rows link the mark: on a phone it is a plain sign inside the row's own link.
     id: "tag-caution-mark",
     title: "Caution mark on a market cap: before the figure, and inline",
-    frame: "both",
+    frame: "desktop",
     height: 80,
     render: () => (
       <div className={styles.row}>

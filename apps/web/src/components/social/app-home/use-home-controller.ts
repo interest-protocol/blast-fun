@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 
-import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { pickColumn, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -128,6 +129,12 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
     lane: prefs.lane,
     pickLane: (lane: AppHomeColumn) => update((now) => ({ ...now, lane })),
+    /** The desktop's Launches columns, and whether the reader changed them. */
+    columns: prefs.columns ?? APP_HOME_COLUMNS,
+    ownColumns: prefs.columns !== undefined,
+    /** Puts another list in the column at `at`. */
+    pickColumn: (at: number, pick: LaunchColumn) => update((now) => ({ ...now, columns: savedColumns(pickColumn(now.columns ?? APP_HOME_COLUMNS, at, pick)) ?? undefined })),
+    resetColumns: () => update((now) => ({ ...now, columns: undefined })),
     view: prefs.view,
     setView: (view: AppHomeView) => update((now) => ({ ...now, view })),
     /** Each lane's Filters sheet choices (one object while unchanged, so lists derived from it can memo on it). */

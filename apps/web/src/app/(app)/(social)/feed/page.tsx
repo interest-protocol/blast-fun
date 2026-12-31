@@ -84,11 +84,11 @@ async function HomeBoard({ params, phoneOnly }: Readonly<{ params: Awaited<Refer
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // A personal Launches link must not show public rows before the viewer's filters hydrate.
   const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
-  // A collapsed desktop or phone board makes no requests for Top 10.
+  // A closed strip, or a phone document, makes no requests for Top 10.
   const [{ trading }, board] = await Promise.all([
     requestLaunchFlags(),
     prefs.tab === "launches"
-      ? launchBoard(personal, Boolean(prefs.top) && !phoneOnly)
+      ? launchBoard(personal, prefs.top !== false && !phoneOnly)
       : otherBoard(prefs, phoneOnly),
   ]);
   return <AppHomeScreen {...board} publicLaunches={!personal && prefs.tab === "launches"} initialPrefs={prefs} phoneOnly={phoneOnly} trading={trading} />;

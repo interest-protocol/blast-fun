@@ -3,19 +3,17 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
-import { SellReturn } from "../../SellReturn.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, LastTrade, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
 import { figureOnTurn } from "./figure-slot.ts";
 import { useFigureTurn } from "./figure-turn.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
-  pop?: TradePop | null;
   /** Leads the line, before every figure: the ticker on a line row. */
   lead?: ReactNode;
   /**
@@ -231,57 +229,7 @@ function metaParts({ agePart, figures, lead, press, trail }: Readonly<{
   ].filter((part): part is Drawn => part !== null);
 }
 
-function tradeCueForLine(oneLine: boolean, press: boolean, pop: CoinMetaProps["pop"]) {
-  return oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null;
-}
-
-// A held phone row may leave less than 90px beside Sell. Give up the
-// redundant side word first, then fit the whole signed amount and its unit.
-// All cues of a frame are measured together, so a burst of trades lays the page out once and not once per cue.
-function fitCues(cues: readonly HTMLElement[]) {
-  const seen = cues.map((cue) => ({ cue, room: (cue.parentElement?.clientWidth ?? 0) - 1 })).filter(({ room }) => room > 0);
-  for (const { cue } of seen) cue.removeAttribute("data-tight");
-  const tight = seen.filter(({ cue, room }) => cue.offsetWidth > room);
-  for (const { cue } of tight) cue.setAttribute("data-tight", "");
-  const fits = seen.map(({ cue, room }) => Math.min(1, room / Math.max(1, cue.offsetWidth)));
-  seen.forEach(({ cue }, index) => cue.style.setProperty("--cue-fit", String(fits[index])));
-}
-
-const cueOf = new WeakMap<Element, HTMLElement>();
-let cueSizes: ResizeObserver | undefined;
-
-/** Fits the cue before its first paint, and again whenever its line or its text changes width. */
-function fitTradeCue(node: HTMLSpanElement) {
-  const line = node.parentElement;
-  if (!line) return;
-  if (typeof ResizeObserver === "undefined") return fitCues([node]);
-  const watched = [line, node];
-  const sizes = cueSizes ??= new ResizeObserver((changes) =>
-    fitCues([...new Set(changes.flatMap(({ target }) => cueOf.get(target) ?? []))]));
-  for (const element of watched) {
-    cueOf.set(element, node);
-    sizes.observe(element);
-  }
-  return () => {
-    for (const element of watched) {
-      // A newer cue on the same line keeps its own watch.
-      if (cueOf.get(element) !== node) continue;
-      cueOf.delete(element);
-      sizes.unobserve(element);
-    }
-  };
-}
-
-function TradeCue({ pop }: { pop: TradePop }) {
-  const cue = popView(pop);
-  const side = pop.side === "buy" ? "Buy" : "Sell";
-  return <span ref={fitTradeCue} className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
-    {cue.text !== side && <span>{side} </span>}{cue.text}
-    {pop.side === "sell" && pop.sellReturn && <> <SellReturn value={pop.sellReturn} /></>}
-  </span>;
-}
-
-export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+export function CoinMeta({ board, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -299,11 +247,9 @@ export function CoinMeta({ board, pop, lead, trail, age, holders, backers, holde
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
   const parts = metaParts({ agePart, figures: drawnFigures(plan, turn), lead, press, trail });
-  const cue = tradeCueForLine(oneLine, press, pop);
-  if (!parts.length && !cue) return null;
+  if (!parts.length) return null;
   return (
     <span className={clsx("k-row-sub", styles.meta)} data-board={board || undefined} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
-      {cue}
       {parts.map(({ key, node, hidden, empty }) => <span aria-hidden={hidden || undefined} className={styles.part} data-empty={empty || undefined} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>

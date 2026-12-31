@@ -23,18 +23,18 @@
 [data-blast-ui] .img:has(> .logo[data-ready]) { background: transparent; }
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* Keep the kit's square image. The letter sits above the price line. */
+/* A wide crop, so four cards fit a phone. The letter sits above the price line. */
 [data-blast-ui] .img.img {
-  margin-bottom: .25rem;
-  font-size: 2.5rem;
-  --pop-r: .5rem;
+  aspect-ratio: 2 / 1;
+  margin-bottom: 0;
+  font-size: 1.75rem;
 }
 [data-blast-ui] .img.img > :global(.lg-l) { margin-top: -12%; }
 [data-blast-ui] .img.img > :global(.k-spark) { height: 40%; }
-[data-blast-ui] .img.img > :global(.hm-pop) { top: 42%; }
 [data-blast-ui] .img.img > :global(.lg-hot) { inset-inline: auto .25rem; }
-/* The Boosted mark stands on the picture's edge under HOT, clear of the price line. A finger gets 44px of the edge. */
-[data-blast-ui] .card > .paid { inset:2.5rem .25rem auto auto; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.25rem; }
+/* The Boosted mark takes a top corner, the left one beside HOT, clear of the price line. A finger gets 44px of the edge. */
+[data-blast-ui] .card > .paid { inset:.25rem .25rem auto auto; place-items:start end; inline-size:2.75rem; block-size:2.75rem; padding:.25rem; }
+[data-blast-ui] .card:has(:global(.lg-hot)) > .paid { inset:.25rem auto auto .25rem; place-items:start; }
 [data-blast-ui] .card > .paid > svg { inline-size:1.5rem; block-size:1.5rem; padding:.25rem; }
 /* The Presale pill in the other corner from HOT, on the board's own ground so any artwork leaves it readable. */
 .presale { position: absolute; z-index: 1; inset: .25rem auto auto .25rem; display: flex; border-radius: var(--rd-xs); background: var(--bg); }
@@ -64,19 +64,58 @@
 }
 
 /* The kit's phone card lines sit 2 px in; the shared card lines follow. */
-.card { --card-pad: .125rem; isolation: isolate; }
-
-.identity { margin-block-start: .25rem; }
-.age {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--muted);
-  font-size: .75rem;
-  font-weight: 500;
+[data-blast-ui] .card:global(.lg-cw) {
+  --card-pad: .125rem;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  min-width: 0;
+  padding: .25rem;
+  border-radius: var(--rd-display);
+  container-type: inline-size;
 }
+[data-blast-ui] .card .img { border-radius: var(--rd-inset); }
+[data-blast-ui] .card > [data-one-line] { margin-inline: var(--card-pad); }
 
-/* Match the link's vertical gap when a required figure uses its own button. */
-.explained { padding-block-start: .125rem; color: var(--ink); }
+.title {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  min-block-size: 1.5rem;
+  padding-inline: var(--card-pad);
+  line-height: 1.25rem;
+}
+.symbol {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  font-size: .9375rem;
+  font-weight: var(--market-symbol-weight);
+  letter-spacing: -.012em;
+  overflow-wrap: anywhere;
+}
+.age { flex: none; margin-inline-start: auto; color: var(--muted); font-size: .75rem; }
+
+/* The link covers these lines. Only their buttons stand over it. */
+.headline { color: var(--ink); }
+.title > :is(button, a), .headline button { position: relative; z-index: 2; }
+
+/* The mark is small and its tap is 44px, reaching up over the picture and sideways, never down onto Buy. */
+[data-blast-ui] .title > .copy {
+  flex: none;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin: -1.5rem -.75rem 0;
+  padding: 0 0 .25rem;
+  color: var(--row-icon);
+}
+[data-blast-ui] .title > .copy svg { inline-size: .875rem; block-size: .875rem; }
+/* As tall as copy, up over the picture. */
+[data-blast-ui] .title > :global(.coinPostQuantumLink) { align-items: flex-end; inline-size: 2rem; block-size: 44px; margin: -1.5rem -.5rem 0 -.25rem; padding-block-end: .25rem; }
 
 /* One tap opens the coin from anywhere on the card. The separate controls sit above the link. */
 [data-blast-ui] .card > :global(.lg-card) { position: static; touch-action: manipulation; }
@@ -84,141 +123,24 @@
 [data-blast-ui] .card > :global(.lg-card):focus-visible { outline: none; }
 .card:has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: .125rem; }
 
-[data-blast-ui] .card > :global(.coinPostQuantumLink) {
-  position: absolute;
-  inset-block-start: .5rem;
-  inset-inline-start: .5rem;
-}
-
-/* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
-   inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
-   and on keyboard focus inside the card, by opacity alone, so nothing moves. Touch screens have no
-   hover: there they always show, at 44 px targets. */
+/* Buy and Sell share the card's foot, each a 44 px target. */
 .actions {
-  position: absolute;
-  top: .5rem;
-  inset-inline: .5rem;
+  position: relative;
   z-index: 2;
-  inline-size: calc(100% - 1rem);
-  aspect-ratio: 1;
   display: flex;
-  flex-wrap: wrap-reverse;
-  align-content: flex-start;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: .125rem .5rem;
-  padding: .25rem;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--t2, .2s) var(--ease-std, ease);
+  flex-flow: row-reverse wrap-reverse;
+  gap: .25rem;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin-block-start: auto;
 }
+/* Their words stay whole and they share the rest: on the smallest phone a long amount puts Buy on its own line. */
+[data-blast-ui] .actions > * { --quick-buy-min: 0; flex: 1 0 max-content; min-inline-size: 0; }
+.sell { display: flex; }
+/* The kit's compact Sell keeps its own width. Here it fills its share. */
+[data-blast-ui] .actions.actions .sell > * { flex: 1; }
 
-.card:focus-within > .actions,
-.actions:has([aria-busy="true"], [aria-expanded="true"]) {
-  opacity: 1;
-}
-
-.card:focus-within > .actions > *,
-.actions:has([aria-busy="true"], [aria-expanded="true"]) > :where(:global(.lg-qb), .sell) {
-  pointer-events: auto;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover > .actions { opacity: 1; }
-  .card:hover > .actions > * { pointer-events: auto; }
-}
-
-@media (hover: none) {
-  .actions { opacity: 1; }
-  .actions > * { pointer-events: auto; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .actions { transition: opacity var(--t1) linear; }
-}
-
-.sell { display: inline-flex; }
-.sell :global(.k-btn) { height: 2rem; }
-
-@media (hover: none) {
-  .sell :global(.k-btn) { min-block-size: 44px; height: 44px; }
-}
-
-/* Leave 8 px between the 44 px badge and trading targets when the artwork gets narrow. */
-@media (any-pointer: coarse) {
-  .card :is(.img, .actions) { min-block-size: calc(44px + 8px + 44px + .25rem); }
-}
-
-/* PortfolioSell hides a disabled card Sell on touch; drop its wrapper so Quick Buy keeps the corner. */
+/* PortfolioSell hides a disabled card Sell on touch; drop its wrapper so Quick Buy keeps the row. */
 @media (hover: none) and (pointer: coarse) {
   .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }
-
-/* Home grid keeps metrics in fixed slots. The link still covers the card. */
-[data-phone-home] .card:global(.lg-cw) {
-  display:flex;
-  flex-direction:column;
-  padding:.25rem;
-  border-radius:var(--rd-display);
-  min-width:0;
-  container-type:inline-size;
-}
-[data-phone-home] .card > :global(.lg-card) { gap:0; flex:0 0 auto; }
-[data-phone-home] .card .img { border-radius:var(--rd-inset); }
-[data-phone-home] .card .identity {
-  margin-top:.25rem;
-  font-size:.8125rem;
-  min-height:1.25rem;
-}
-.symbol {
-  display:block;
-  line-height:2.75rem;
-  padding-inline:var(--card-pad) 2rem;
-  color:var(--muted);
-  font-size:.8125rem;
-  overflow-wrap:anywhere;
-}
-[data-phone-home] .card .copy {
-  position:absolute;
-  right:.25rem;
-  top:calc(100cqw + 2rem);
-  z-index:2;
-  width:2rem;
-  height:2.5rem;
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  color:var(--muted);
-}
-.activity {
-  pointer-events:none;
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  border-top:1px solid var(--hair);
-  margin:.5rem .125rem 0;
-  padding:.5rem 0;
-  gap:.25rem;
-  text-transform:uppercase;
-  color:var(--muted);
-  font-size:.75rem;
-  line-height:1rem;
-}
-.activity > span { min-block-size:2.25rem; }
-.activity strong { display:block; min-height:1.25rem; line-height:1.25rem; font-size:.8125rem; font-weight:550; color:var(--ink); }
-.buys { color:var(--up); }
-.sells { color:var(--down); }
-[data-phone-home] .card > .actions {
-  position:relative;
-  inset:auto;
-  inline-size:100%;
-  aspect-ratio:auto;
-  margin-top:auto;
-  padding:0;
-  min-block-size:44px;
-  flex-direction:row-reverse;
-  justify-content:flex-start;
-  align-content:center;
-  gap:.25rem;
-}
-[data-phone-home] .card > .actions > * { min-width:0; max-width:100%; }
-[data-phone-home] .card .copy svg { width:.8125rem; height:.8125rem; }

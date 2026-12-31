@@ -128,6 +128,8 @@ export const queryKeys = {
     thread: (presaleId: string, window: string) => [ROOT, "public", "home", "thread", presaleId, window] as const,
     discussion: (presaleId: string) => [ROOT, "public", "home", "discussion", presaleId] as const,
     traders: (window: string) => [ROOT, "public", "home", "traders", window] as const,
+    /** `GET /api/social/home/activity-stream`: the day's newest trades across every coin. */
+    liveTrades: [ROOT, "public", "home", "live-trades"] as const,
   },
 
   /**

@@ -667,9 +667,11 @@ function latestTraderStats(current: HomeLaneStat, next: HomeLaneStat): Pick<Home
     const value = next[key] !== undefined ? next[key] : current[key];
     if (value !== undefined) out[key] = value;
   }
-  // An amount its stat did not date is dated here, before a later stat moves `t` past it.
-  const read = next.lq !== undefined ? next : current;
-  if (read.lq !== undefined) out.lqt = read.lqt ?? read.t;
+  // An amount or a flow its stat did not date is dated here, before a later stat moves `t` past it.
+  for (const [key, time] of [["lq", "lqt"], ["fl", "flt"]] as const) {
+    const read = next[key] !== undefined ? next : current;
+    if (read[key] !== undefined) out[time] = read[time] ?? read.t;
+  }
   return out as Pick<HomeLaneStat, TraderKey>;
 }
 

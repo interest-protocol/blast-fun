@@ -47,7 +47,7 @@ import { cleanTrending } from "#web/lib/clean-coins.ts";
  * throws `QueryRefusal` (never retried); a network failure or an unreadable
  * body `QueryTransientError` (retried with backoff).
  */
-function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
+export function readHomeJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal?: AbortSignal): Promise<Body> {
   return publicJson(path, what, contract, {
     signal: publicReadSignal(signal),
     networkError: () => new QueryTransientError(`${what} did not answer. Check your connection and try again.`),

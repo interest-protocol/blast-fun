@@ -267,6 +267,9 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   assert.deepEqual([undated.lq, undated.lqt], ["3", 12], "an amount that is not dated is as old as its own update");
   const kept = mergeHomeLaneStat(undated, { ...stat(0), k: 13, t: 40 });
   assert.deepEqual([kept.lq, kept.lqt, kept.t], ["3", 12, 40], "and keeps that time under a later update without it");
+  const flow = mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, fl: { "5m": [1, 0, "2.00"] } });
+  assert.deepEqual([flow.fl, flow.flt], [{ "5m": [1, 0, "2.00"] }, 12], "nor does a flow take the time of the one before it");
+  assert.equal(mergeHomeLaneStat(flow, { ...stat(0), k: 13, t: 40 }).flt, 12);
   assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, sn: null }).sn, null, "a known-unknown replaces a value");
 
   const variants = encodeHomeLaneVariants("graduated", 1, { add: [{ ...coin(0), s: { ...stat(0), t10: 1_800, fl: lane.fl } }], stat: [{ ...stat(1), lq: "1", i: 1 }] });

@@ -7,6 +7,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { BuyModeRegister } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import type { BuyModeFaceHandle, BuyModeNews } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { blastModeSwitch, claimBlastMode, turnOffBlastMode, turnOnBlastMode } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
+import { cancelCoinMotion } from "#web/components/blast-ui/coin-motion.ts";
 import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { isMac } from "#web/components/blast-ui/platform.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
@@ -21,6 +22,8 @@ function taken(target: EventTarget | null): boolean {
 
 /** Hears the mouse until the returned function runs. */
 function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: StoreApi<BuyModeNews>, aim: StoreApi<boolean | null>): () => void {
+  // A coin still on its way to another column would let a press through to the coin below it.
+  cancelCoinMotion();
   const scope = new FeelScope(window);
   const press = new BuyModePress({
     scope, events: window, clicks: document,

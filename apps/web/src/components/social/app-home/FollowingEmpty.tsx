@@ -12,11 +12,11 @@ import type { LaunchSelection } from "./LaunchFilters";
 import type { HomeController } from "./use-home-controller";
 import { FOLLOWING_FAILED } from "./use-following-rows";
 
-export function FollowingEmpty({ why, onAll }: Readonly<{ why: "none" | "quiet"; onAll: () => void }>) {
+export function FollowingEmpty({ why, onAll }: Readonly<{ why: "none" | "quiet"; onAll?: () => void }>) {
   const run = useShellActions();
   if (why === "none") return <HomeEmpty title="No coins or people followed yet"
     action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>} />;
-  return <HomeEmpty title="No recent buys from people you follow" action={<KitButton onClick={onAll} size="lg" variant="primary">All coins</KitButton>} />;
+  return <HomeEmpty title="No recent buys from people you follow" action={onAll && <KitButton onClick={onAll} size="lg" variant="primary">All coins</KitButton>} />;
 }
 
 export function LaunchEmpty({ personal, home, column, filtered }: Readonly<{

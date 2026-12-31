@@ -56,7 +56,7 @@ export function PaidLaunchesColumn() {
   return <div className={styles.lane} data-desktop-home="">
     <KitDefs />
     <PaidPlaces keys={new Set([coins[1]!.key])}>
-      <DesktopLane empty="" filter={{}} lane="new" onFilterChange={noop} title="New">
+      <DesktopLane empty="" lane="new">
         {coins.map((coin) => <DesktopCoinRow coin={coin} key={coin.key} lane="new" onQuickBuy={noop} quickBuy={null} />)}
       </DesktopLane>
     </PaidPlaces>

@@ -17,7 +17,7 @@ import type { HintSink } from "../../../../packages/server/src/lib/hint-subscrip
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { accountRoutes } from "./account-reads.ts";
-import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
+import { LANES, poolOf, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board, type QuietCoin } from "./home-read.ts";
 import { coinMarketRoutes, nextPoolTrade, setBusyChart } from "./coin-market.ts";
@@ -146,6 +146,7 @@ const live: StubLive = {
     const coin = board.bySymbol(symbol);
     checkpoint++;
     const id = activityId ?? `${checkpoint}:0:${coin.n}:0`;
+    board.trades.unshift({ id, n: coin.n, side, sui, usd: usd ?? sui * 3.2, actor, atMs: Date.now() });
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2), fees });
     return id;
   },
@@ -326,6 +327,18 @@ async function control(request: Request, path: string): Promise<Response> {
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
+    case "graduate": {
+      // As the backend does it: the curve's own frame says it closed, and the next publication, seconds later, seats the coin in Graduated.
+      const curve = poolOf(board.bySymbol(String(body.symbol)));
+      const now = Date.now(), at = ++checkpoint;
+      receive({ type: "lifecycle", cursor: `${at}:0:0:0`, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key: curve, lifecycle: "migrated" });
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      board.graduate(String(body.symbol));
+      checkpoint++;
+      lanesRevision++;
+      lanesListener?.(lanesSnapshot());
+      return json({ ok: true });
+    }
     case "boost": board.boosts.set(board.bySymbol(String(body.symbol)).n, Date.now() + Number(body.forMs)); return json({ ok: true });
     case "quiet": board.quiet.set(board.bySymbol(String(body.symbol)).n, body.coin as QuietCoin);
       lanesRevision++;

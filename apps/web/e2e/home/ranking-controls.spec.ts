@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Page } from "playwright-core";
 
 import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
@@ -321,3 +322,114 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await count(), "2");
   });
 }
+
+/** Where a row's own animation takes it from, as `translate` in its first frame; null while it only fades or stays. */
+const travelOf = (page: Page) => page.evaluate(() => {
+  const glow = document.querySelector('.blast-energy[data-cue="graduation"]');
+  const moves = glow?.parentElement?.getAnimations().flatMap((animation) => (animation.effect as KeyframeEffect).getKeyframes()) ?? [];
+  const from = moves.find((frame) => frame.zIndex === "3")?.translate;
+  return typeof from === "string" ? from.split(" ").map(Number.parseFloat) : null;
+});
+
+for (const reducedMotion of [false, true]) {
+  test(`desktop: a graduate ${reducedMotion ? "appears in Graduated without moving under Reduce Motion" : "travels in gold from Bonding to Graduated"}`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", reducedMotion, autoTicker: false });
+    const { page } = home;
+    await home.row("STONE").waitFor();
+    for (const scope of ["home:new", "home:graduating", "home:graduated"] as const) await home.live({ scope });
+    await home.live();
+    const glow = page.locator('[data-list-lane="graduated"] > .blast-energy[data-cue="graduation"]');
+    const seen = glow.waitFor({ state: "attached", timeout: 10_000 }).then(() => travelOf(page));
+    await stub.graduate("STONE");
+    const from = await seen;
+    if (reducedMotion) assert.equal(from, null, "nothing travels");
+    else assert.ok(from && from[0]! < -100, `it comes from the column on its left, not from ${from?.join(" ")}`);
+    await glow.waitFor({ state: "detached" });
+    const lanes = await page.locator("[data-list-lane]:visible", { hasText: "STONE" }).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-list-lane")));
+    assert.deepEqual(lanes, ["graduated"]);
+  });
+}
+
+/** Graduates STONE and stops it where it first lies over another coin's Buy: which, and where that is. */
+async function stopOverBuy(page: Page) {
+  await page.evaluate(() => {
+    const play = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...args) {
+      const animation = play.apply(this, args);
+      const frames = args[0] as Keyframe[];
+      if (this.classList.contains("blast-energy")) animation.pause();
+      if (Array.isArray(frames) && frames[0]?.zIndex === 3) {
+        animation.pause();
+        Object.assign(window, { crossing: { animation, row: this } });
+      }
+      return animation;
+    };
+  });
+  await stub.graduate("STONE");
+  const over = await page.waitForFunction(() => {
+    const { crossing } = window as unknown as { crossing?: { animation: Animation; row: Element } };
+    if (!crossing) return null;
+    for (let ms = 0; ms < 1000; ms += 20) {
+      crossing.animation.currentTime = ms;
+      const box = crossing.row.getBoundingClientRect();
+      for (const buy of document.querySelectorAll('[data-list-lane="graduating"] [data-quick-buy]')) {
+        const { left, top, width, height } = buy.getBoundingClientRect();
+        const [x, y] = [left + width / 2, top + height / 2];
+        if (x > box.left && x < box.right && y > box.top && y < box.bottom) return { x, y, name: buy.getAttribute("aria-label")! };
+      }
+    }
+    return null;
+  });
+  return (await over.jsonValue())!;
+}
+
+for (const pointer of ["mouse", "touch"] as const) {
+  test(`desktop: a ${pointer} press on a crossing graduate buys nothing, and the coin under it can be bought once it has passed`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true, autoTicker: false });
+    const { page } = home;
+    await home.row("STONE").waitFor();
+    for (const scope of ["home:new", "home:graduating", "home:graduated"] as const) await home.live({ scope });
+    await home.live();
+    const cdp = await page.context().newCDPSession(page);
+    const down = async (x: number, y: number) => {
+      if (pointer === "touch") return void await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    };
+    const up = () => pointer === "mouse" ? page.mouse.up() : cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const { x, y, name } = await stopOverBuy(page);
+    await page.evaluate(() => {
+      Object.assign(window, { pressed: [] });
+      document.addEventListener("click", ({ target }) => {
+        (window as unknown as { pressed: unknown[] }).pressed.push((target as Element).closest("[data-quick-buy]")?.getAttribute("aria-label"));
+      }, { capture: true });
+    });
+    const pressed = () => page.evaluate(() => (window as unknown as { pressed: unknown[] }).pressed);
+    await down(x, y);
+    await up();
+    await down(x, y);
+    await page.evaluate(() => (window as unknown as { crossing: { animation: Animation } }).crossing.animation.finish());
+    await up();
+    assert.deepEqual(await pressed(), [], `neither reaches ${name}, also when the graduate moves on before the press ends`);
+    await down(x, y);
+    await up();
+    await eventually(async () => (await pressed()).length > 0, `a press on ${name}`);
+    assert.deepEqual(await pressed(), [name]);
+  });
+}
+
+test("phone: a graduation lights the Graduated button and moves no row", async (t) => {
+  const home = await openHome(t, { frame: "phone", reducedMotion: false, autoTicker: false });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live({ scope: "home:new" });
+  await home.live({ scope: "home:graduating" });
+  await page.locator('[data-phone-home][data-feed-live="true"]').waitFor();
+  const before = await home.row("MOON").boundingBox();
+  const light = page.locator('[data-lane-sign="graduated"] .blast-lane-light');
+  const lit = light.waitFor({ state: "attached", timeout: 10_000 });
+  await stub.graduate("STONE");
+  await lit;
+  assert.deepEqual(await home.row("MOON").boundingBox(), before);
+  await light.waitFor({ state: "detached" });
+});

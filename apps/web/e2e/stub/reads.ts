@@ -12,8 +12,8 @@ import { parseCoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts
 import { socialFollowingWalletsSchema } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import { cardIdentityCallsigns, cardIdentitySchema } from "@blast/core/modules/social/contracts/card-identity.ts";
 import { socialFeedNewResponseSchema, socialFeedPageSchema } from "@blast/core/modules/social/contracts/feed.ts";
-import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, isHomeV1Window, SOCIAL_HOME_ACTIVITY_STREAM_PATH } from "@blast/core/modules/social/contracts/home.ts";
+import { homeActivityStreamReadSchema, homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialItemResponseSchema } from "@blast/core/modules/social/contracts/item-routes.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
@@ -30,7 +30,7 @@ import { SOCIAL_WATCHLIST_KEYS_PATH, socialWatchlistKeysSchema } from "@blast/co
 import { LISTED_COIN_ROWS } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { COINS, LANES, launchIdOf, ONE_OF_EACH_KIND, VIEWER, type BoardCoin } from "./board.ts";
-import type { Board } from "./home-read.ts";
+import type { Board, SentTrade } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
 /** The body, once it passes the route's contract schema; otherwise a throw naming the first five issues. */
@@ -58,6 +58,44 @@ const PEOPLE = [
   { callsign: "sable", display_name: "Sable", wallet: `0x${"8".repeat(63)}3` },
 ] as const;
 const actorOf = (i: number): FeedItemAccountActor => ({ type: "account", callsign: PEOPLE[i]!.callsign, display_name: PEOPLE[i]!.display_name, avatar_url: null, x_handle: null, verified: false, path: `/@${PEOPLE[i]!.callsign}` });
+
+/** The day's trades before a spec sends its own: a wallet with no account, then the people the viewer follows. */
+const EARLIER: readonly Readonly<{ symbol: string; side: "buy" | "sell"; usd: number; by: number | null; minutes: number }>[] = [
+  { symbol: "MOON", side: "buy", usd: 42, by: 0, minutes: 2 },
+  { symbol: "STONE", side: "buy", usd: 118, by: null, minutes: 9 },
+  { symbol: "SNOW", side: "sell", usd: 1_180, by: 1, minutes: 18 },
+  { symbol: "AUG", side: "buy", usd: 64, by: 2, minutes: 23 },
+  { symbol: "STONE", side: "sell", usd: 7.5, by: null, minutes: 64 },
+  { symbol: "AUG", side: "buy", usd: 310, by: 1, minutes: 190 },
+  { symbol: "MOON", side: "sell", usd: 25, by: null, minutes: 410 },
+  { symbol: "SNOW", side: "buy", usd: 88, by: 0, minutes: 900 },
+];
+
+function streamPage(board: Board) {
+  const now = Date.now();
+  const earlier = EARLIER.map(({ symbol, side, usd: worth, by, minutes }, i): SentTrade => ({
+    id: `${90 - i}:0:${i}:0`, n: board.bySymbol(symbol).n, side, sui: worth / SUI_USD, usd: worth,
+    actor: by === null ? `0x${"6".repeat(63)}${i}` : PEOPLE[by]!.wallet, atMs: now - minutes * 60_000,
+  }));
+  return checked(homeActivityStreamReadSchema, {
+    window: "24h", from_ms: now - 86_400_000, to_ms: now, clock_ms: now, next_cursor: null, as_of: asOf(),
+    events: [...board.trades, ...earlier].slice(0, 50).map(({ id, n, side, sui, usd: worth, actor, atMs }) => {
+      const coin = board.coins.get(n)!;
+      const row = board.row(n, "24h");
+      const person = PEOPLE.findIndex(({ wallet }) => wallet === actor);
+      return {
+        activity_id: id, entry_id: `a:${id}`, kind: side === "buy" ? "trade_buy" : "trade_sell", occurred_at_ms: atMs, digest: null,
+        quote: { quote_type: SUI_COIN_TYPE, quote_symbol: "SUI", quote_decimals: 9, atoms: String(Math.round(sui * 1e9)), usd: usd(worth), usd_complete: true },
+        tokens: String(BigInt(Math.round(worth / priceOf(board, coin))) * ATOMS), refund: null, has_why: false,
+        actor: person < 0 ? { type: "address", address: actor, short: `${actor.slice(0, 6)}…${actor.slice(-4)}` } : actorOf(person),
+        coin: {
+          chain: "sui", network: "mainnet", coin_type: coin.coinType, presale_id: row.presale_id, lifecycle: row.lifecycle,
+          decimals: row.decimals, symbol: coin.symbol, name: coin.name, icon_url: row.icon_url,
+        },
+      };
+    }),
+  });
+}
 
 let unread = new Set(["101", "102", "103"]);
 let portfolioEmpty = false;
@@ -273,6 +311,7 @@ export function readRoutes(): Route[] {
         return json(unreadBody(false));
       }),
     },
+    { method: "GET", path: SOCIAL_HOME_ACTIVITY_STREAM_PATH, handle: (r) => json(streamPage(r.live.board)) },
     // The viewer follows no coin: Following then holds only what the people below bought.
     { method: "GET", path: SOCIAL_WATCHLIST_KEYS_PATH, handle: signedIn(() => json(checked(socialWatchlistKeysSchema, { keys: [] }))) },
     // Follows: the viewer follows rho, nova_k and sable; Following lists the coins they bought (MOON, SNOW, AUG).
@@ -332,7 +371,10 @@ export function readRoutes(): Route[] {
         if (!isHomeV1Window(window)) return bad("window");
         const limit = Number(r.url.searchParams.get("limit") ?? HOME_PAGE_DEFAULT);
         if (!Number.isInteger(limit) || limit < 1 || limit > HOME_PAGE_MAX) return bad("limit");
-        const all = boardOrder(r.live.board);
+        // `held`: the most held first, and no curve still filling, as the server's holder order has it.
+        const { board } = r.live;
+        const all = r.url.searchParams.get("sort") !== "held" ? boardOrder(board)
+          : boardOrder(board).filter((coin) => coin.lane === "graduated").toSorted((a, b) => board.stats.get(b.n)!.holders - board.stats.get(a.n)!.holders);
         const pages = Math.max(1, Math.ceil(all.length / limit));
         const page = Math.min(pages, Math.max(1, Number(r.url.searchParams.get("page")) || 1));
         return json(checked(homeCoinsPageReadSchema, {

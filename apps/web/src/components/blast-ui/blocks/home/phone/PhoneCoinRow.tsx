@@ -7,7 +7,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 
 import { useConfirmedBuy } from "../use-confirmed-buy.ts";
 
-import { TradeFlash } from "../TradeFlash.tsx";
+import { TradeRise } from "../TradeRise.tsx";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -50,8 +50,6 @@ export type PhoneCoinRowProps = Readonly<{
   pop?: TradePop | null;
   /** Counts the user's own finished buys of this coin; each new count lights the bolt once. */
   bought?: number;
-  /** The lane's arrival count when this coin just landed on top; its parity replays the slide-in. */
-  arrival?: number;
   /** A row that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
   enter?: number;
   /** Only the Trending list and its Following filter show ranks and aligned activity. */
@@ -62,10 +60,9 @@ export type PhoneCoinRowProps = Readonly<{
   quickSell?: QuickSellControl;
 }>;
 
-function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
+function rowClass(lane: PhoneLane, enter?: number) {
   return clsx("k-row m", styles.row, lane !== "graduated" && "lr-rich",
-    enter !== undefined && ["k-new", styles.enter],
-    arrival && (arrival % 2 ? "arr-a" : "arr-b"));
+    enter !== undefined && ["k-new", styles.enter]);
 }
 
 function TrendingFacts({ coin, blast, id }: Readonly<{ coin: PhoneCoin; blast: boolean; id: string }>) {
@@ -76,12 +73,12 @@ function TrendingFacts({ coin, blast, id }: Readonly<{ coin: PhoneCoin; blast: b
 }
 
 /** A phone Home row. The quick buy is a separate button. */
-export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, trending, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, enter, trending, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useConfirmedBuy(wrap, bought);
   const factsId = useId();
   const { paid, rank } = useTrendingPosition(coin.key, trending?.rank);
-  const link = { coin, paid, className: rowClass(lane, enter, arrival), enter, pop, rank, factsId: trending ? factsId : undefined };
+  const link = { coin, paid, className: rowClass(lane, enter), enter, pop, rank, factsId: trending ? factsId : undefined };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); }, signs: quickBuy.signs, busy }
@@ -142,7 +139,6 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   const verificationId = coin.verified || coin.verifiedCommunity ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId), paid)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
@@ -154,11 +150,11 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <RichByline coin={coin} firstBuy={firstBuy} held={held} pop={pop} showAge={showAge} />
+        <RichByline coin={coin} firstBuy={firstBuy} held={held} showAge={showAge} />
       </span>
       {!coin.presale && <RowSignals coin={coin} phone />}
-      {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
-        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
+      {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} pop={pop} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
+        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}<TradeRise pop={pop} /></span> : <TradeRise pop={pop} />}
         {change}
       </span>}
       <RichLabel coin={coin} id={id + "-facts"} showAge={showAge || Boolean(rank)} />
@@ -166,12 +162,12 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   );
 }
 
-function RichByline({ coin, firstBuy, held, pop, showAge }: Pick<LinkProps, "coin" | "pop"> & Readonly<{
+function RichByline({ coin, firstBuy, held, showAge }: Pick<LinkProps, "coin"> & Readonly<{
   held: boolean; showAge: boolean; firstBuy?: FirstBuyPress;
 }>) {
   const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
   return <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
-    pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
+    activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
     onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }
 
@@ -182,7 +178,6 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   const verificationId = coin.verified || coin.verifiedCommunity ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <TradeFlash pop={pop} />
       <Link {...phoneCoinLink(coin)} aria-description={rowDescription(coin, pop, Boolean(factsId), paid)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts", factsId].filter(Boolean).join(" ")} className={styles.rowLink} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
@@ -195,7 +190,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it showed one figure
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
-        <CoinMeta board pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
+        <CoinMeta board activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>
       <RowSignals coin={coin} phone />
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
@@ -204,8 +199,9 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
             <span className="vh">{coin.marketCap ? "Market cap " : "Price "}</span>
             <span aria-hidden="true">{marketCap}</span>
             <span className="vh">{leadFigure(coin)?.text}</span>
+            <TradeRise pop={pop} />
           </span>
-        ) : null}
+        ) : <TradeRise pop={pop} />}
         {change}
       </span>
       <LineLabel coin={coin} id={id + "-facts"} />

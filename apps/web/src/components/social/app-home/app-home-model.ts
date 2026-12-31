@@ -5,6 +5,7 @@ import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/r
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { COLUMN_WORD, savedColumns, type LaunchColumn } from "#web/components/blast-ui/blocks/home/launch-columns.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
@@ -74,7 +75,12 @@ const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ t
 
 export type AppHomePrefs = Readonly<{
   focus?: boolean;
+  /** The Top 10 strip. Open until the reader closes it, so only a close is kept. */
   top?: boolean;
+  /** The desktop's Your coins and Live panels. Shown until the reader hides them. */
+  side?: boolean;
+  /** The desktop's Launches columns, left to right, once the reader changed one; left out, Blast's own three. */
+  columns?: readonly LaunchColumn[];
   view: AppHomeView;
   /** The tab Home opens on. */
   tab: AppHomeTab;
@@ -133,7 +139,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
 });
 
 /** Each lane's one-word title. */
-export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Bonding", graduated: "Graduated" });
+export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = COLUMN_WORD;
 
 export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   new: "No new launches",
@@ -238,7 +244,9 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   const prefs = raw as Record<string, unknown>;
   return {
     ...(prefs.focus === true && { focus: true }),
-    ...(prefs.top === true && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...(prefs.side === false && { side: false }),
+    ...columnsPref(prefs.columns),
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
@@ -252,6 +260,12 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
+}
+
+/** Blast's own order is the default, which the cookie leaves out. */
+function columnsPref(value: unknown): Pick<AppHomePrefs, "columns"> {
+  const columns = savedColumns(value);
+  return columns ? { columns } : {};
 }
 
 /** Top is the default, which the cookie leaves out. */
@@ -295,7 +309,9 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   return encodeURIComponent(JSON.stringify({
     ...(prefs.focus && { focus: true }),
-    ...(prefs.top && { top: true }),
+    ...(prefs.top === false && { top: false }),
+    ...(prefs.side === false && { side: false }),
+    ...columnsPref(prefs.columns),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),

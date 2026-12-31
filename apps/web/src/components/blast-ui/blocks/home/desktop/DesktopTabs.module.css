@@ -121,3 +121,4 @@
 [data-blast-ui] .toolbar .actions :global(.hm-view) { height:var(--toolbar-control-height); gap:0; }
 [data-blast-ui] .toolbar .actions :global(.hm-view) > [role=radio] { height:calc(var(--toolbar-control-height, 2.5rem) - 2 * var(--tab-inset)); border-radius:var(--rd-inset); }
 [data-blast-ui] .toolbar .actions :global(.hm-view) { order:1; }
+[data-blast-ui] .toolbar .actions > [aria-expanded] { order:2; }

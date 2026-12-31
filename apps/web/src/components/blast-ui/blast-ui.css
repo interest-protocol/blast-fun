@@ -749,7 +749,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
  * Generated board colors with dark-mode initial values resolve their fallback here.
  * Launchpad aliases inherit this palette inside Blast, including portal sheets. */
 [data-blast-ui] {
-  --coin-spawn-tint: color-mix(in srgb, var(--pink) 24%, transparent);
+  --coin-spawn-tint: color-mix(in srgb, var(--info) 20%, transparent);
   --coin-pulse-tint: color-mix(in srgb, var(--pink) 18%, transparent);
   --coin-graduation-tint: color-mix(in srgb, var(--warn) 24%, transparent);
   --coin-milestone-tint: color-mix(in srgb, var(--warn) 18%, transparent);
@@ -757,7 +757,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --art-85: rgba(10,10,13, 0.85);
   --art-88: rgba(10,10,13, 0.88);
   --art-edge: #2c2c36;
-  --art-glass: rgb(10 10 13 / 76%);
   --art-ground: #18181e;
   /* Pink words on dark art glass (a grid card's HOT pill): the glass is dark in both themes, so the pink is too. */
   --art-pink: #ff80b8;
@@ -770,7 +769,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-btn-lo: var(--c-btn-lo, #1a1a20);
   --board-cyan-ink: var(--c-cyan-ink, #9be5f7);
   --board-knob: var(--c-knob, #f5f5f7);
-  --board-progress-track: var(--c-track, #22222a);
   --board-shadow-30: rgba(0, 0, 0, calc(0.3 * var(--c-sh, 1)));
   --board-shadow-35: rgba(0, 0, 0, calc(0.35 * var(--c-sh, 1)));
   --board-shadow-45: rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1)));
@@ -810,11 +808,9 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --cyan-14: rgba(95,214,242, 0.14);
   --down-on-track-20: color-mix(in srgb, var(--down) 20%, var(--track));
   --down-on-track-28: color-mix(in srgb, var(--down) 28%, var(--track));
-  --down-tint-10: color-mix(in srgb, var(--down) 10%, transparent);
   --down-tint-12: color-mix(in srgb, var(--down) 12%, transparent);
   --down-tint-33: color-mix(in srgb, var(--down) 33%, transparent);
   --down-tint-57: color-mix(in srgb, var(--down) 57%, transparent);
-  --down-tint-70: color-mix(in srgb, var(--down) 70%, transparent);
   --glass-ground-tint-94: color-mix(in srgb, var(--glass-ground) 94%, transparent);
   --gold-14: rgba(244,192,99, 0.14);
   --gold-22: rgba(244,192,99, 0.22);
@@ -867,13 +863,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-fill-high: var(--c-fill-hi, var(--chip));
   --board-fill-secondary: var(--c-fill-2, var(--chip));
   --shadow-veil: #0008;
-  --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
   --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
   --up-tint-33: color-mix(in srgb, var(--up) 33%, transparent);
   --up-tint-57: color-mix(in srgb, var(--up) 57%, transparent);
-  --up-tint-70: color-mix(in srgb, var(--up) 70%, transparent);
   --violet-16: rgba(169,152,255, 0.16);
-  --warn-tint-10: color-mix(in srgb, var(--warn) 10%, transparent);
   --warn-tint-9: color-mix(in srgb, var(--warn) 9%, transparent);
   --white: #fff;
   --white-0: rgba(255,255,255, 0.0);
@@ -1103,7 +1096,7 @@ img.sw-ci[data-covered] { clip-path: circle(); }
     transition: none !important;
   }
 }
-[data-modal-background] :is([data-home-live-trade], [data-home-trade-flash], .hm-pop) {
+[data-modal-background] :is([data-home-live-trade], [data-trade-rise]) {
   visibility: hidden !important;
 }
 
@@ -1583,7 +1576,6 @@ img.sw-ci[data-covered] { clip-path: circle(); }
   --c-ball-hi: var(--c-track-hi);
   --c-ball-lo: color-mix(in srgb, var(--ink) 3%, var(--raised));
   /* Darker than a switch's track: a coin's progress reads against it. */
-  --board-progress-track: color-mix(in srgb, var(--ink) 4%, var(--raised));
 }
 
 /* Shared Home glass. The floating controls use the same material.
@@ -1776,12 +1768,8 @@ img.sw-ci[data-covered] { clip-path: circle(); }
 /* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
    A light palette's own colours are too deep for either. */
 [data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
-  & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .gc-qb { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
   & .k-art-fade ~ .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
-  /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
-  @media (prefers-reduced-motion: no-preference) {
-    & .hm-pop[data-tier="big"] { color: #fff; }
-  }
 }
 [data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
   --picker-accent: #233fbe;

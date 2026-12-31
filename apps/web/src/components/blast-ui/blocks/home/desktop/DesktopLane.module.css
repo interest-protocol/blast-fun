@@ -43,6 +43,7 @@
 
 .error { font-size: .8125rem; color: var(--down); }
 
+.header { --stage: var(--ink-2); --stage-9: transparent; }
 .header[data-stage="new"] { --stage: var(--info); --stage-9: var(--info-tint-9); }
 .header[data-stage="graduating"] { --stage: var(--pink-text); --stage-9: var(--pink-text-tint-9); }
 .header[data-stage="graduated"] { --stage: var(--warn); --stage-9: var(--warn-tint-9); }
@@ -54,6 +55,8 @@
     linear-gradient(110deg, var(--stage-9), transparent 80%);
 }
 .header .metrics { color: var(--muted-on-ink-76); }
+/* With no Filters after it, the legend ends where the figures under it do. */
+.header .metrics:last-child { margin-inline-end: .25rem; }
 .header .title { display: flex; align-items: center; gap: .5rem; }
 .title > svg { color: var(--stage); }
 /* The stage icon starts on the line of the pictures, which move in with the rows' 12px (`DesktopCoinRow.module.css`). */

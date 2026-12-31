@@ -15,7 +15,7 @@ window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEvent
 
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { DesktopLane } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx");
+const { DesktopLane, LaneFiltersPopover } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx");
 const { NO_CHOICE } = await import("../app-home-model.ts");
 const { laneFilterOf, nextLaneChoice } = await import("./desktop-home-model.ts");
 
@@ -30,8 +30,8 @@ function Lane() {
     setChoice(next);
   };
   return (
-    <DesktopLane empty="No new launches" filter={laneFilterOf("new", choice)} filtersOpen lane="new" title="New"
-      onFilterChange={(next, changed) => choose(nextLaneChoice("new", choice, next, changed))} onFiltersOpenChange={() => undefined}>
+    <DesktopLane empty="No new launches" lane="new" filters={<LaneFiltersPopover filter={laneFilterOf("new", choice)} lane="new" open place="lane"
+      onFilterChange={(next, changed) => choose(nextLaneChoice("new", choice, next, changed))} onOpenChange={() => undefined} />}>
       {null}
     </DesktopLane>
   );

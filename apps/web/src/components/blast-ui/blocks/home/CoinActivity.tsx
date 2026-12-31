@@ -1,15 +1,11 @@
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 
 import { BoltIcon } from "../../Icons.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
-import standoutStyles from "./Standout.module.css";
-import type { RecentHolderChange } from "./holder-count-text.ts";
-import { hasVolume, LAST_TRADE_WORDS } from "./card-figures.ts";
-import { countNoun } from "./desktop/coin.ts";
+import { LAST_TRADE_WORDS } from "./card-figures.ts";
 
 export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string; partial?: boolean; followed?: true }>;
@@ -42,12 +38,11 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
 
 /**
  * "Buy $12 3d": a quiet coin's last trade, its side in the trade colours, for a place that says it aloud itself.
- * `labelled` (a card's cell under `lastTradeLabel`) leaves out the side word.
  */
-export function LastTrade({ trade, labelled = false }: Readonly<{ trade: NonNullable<CoinActivityView["lastTrade"]>; labelled?: boolean }>) {
-  const { word } = LAST_TRADE_WORDS[trade.side ?? "unknown"];
-  const text = [labelled ? null : word, trade.usd].filter(Boolean).join(" ");
-  return <span className={styles.lastTrade}>{text ? <><span data-side={trade.side ?? undefined}>{text}</span> </> : null}{trade.age}</span>;
+export function LastTrade({ trade }: Readonly<{ trade: NonNullable<CoinActivityView["lastTrade"]> }>) {
+  const word = LAST_TRADE_WORDS[trade.side ?? "unknown"];
+  const text = [word, trade.usd].filter(Boolean).join(" ");
+  return <span className={styles.lastTrade}><span data-side={trade.side ?? undefined}>{text}</span>{" "}{trade.age}</span>;
 }
 
 /** What pressing `First buy` does: the card's own ⚡ press, with its spoken name. */
@@ -71,51 +66,4 @@ export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPre
   return <BoardAction surface="firstBuy" data-cursor={press.signs ? "buy" : undefined} aria-busy={press.busy || undefined} aria-label={press.label} title={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>
     <BoltIcon size={10} />First buy
   </BoardAction>;
-}
-
-/**
- * The volume line: the cue for an untraded coin (unless the surface draws it elsewhere, `cue`
- * false), else the volume; an unknown volume is spoken only, never a bar that never fills.
- * `hideEmpty` (the grid's picture card) leaves out a zero volume as well.
- */
-function VolumeLine({ volume, lastTrade, firstBuy, onFirstBuy, cue, hideEmpty, notable }: Readonly<{
-  volume: CoinActivityView["volume"]; lastTrade?: CoinActivityView["lastTrade"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean; notable: boolean;
-}>) {
-  if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
-  if (lastTrade) return <Figure label={lastTrade.label}><LastTrade trade={lastTrade} /></Figure>;
-  if (hideEmpty && !hasVolume(volume)) return null;
-  if (volume.text === null) return <span className="vh">{volume.label}</span>;
-  return <Figure label={volume.label}>Vol {volume.window} <span className={notable ? standoutStyles.emphasis : undefined}><LiveRollText key={volume.window} text={volume.text} /></span></Figure>;
-}
-
-/**
- * The activity line. `counts={false}` leaves out the trade count and the buys and sells, for a
- * surface that shows the window's trades as its own TX figure (the desktop card);
- * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card);
- * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero. `notableVolume`
- * marks a volume at the top of its Home list (`laneStandouts`).
- */
-export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, hideEmpty = false, notableVolume = false, className }: Readonly<{
-  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; hideEmpty?: boolean; notableVolume?: boolean; className?: string;
-}>) {
-  if (!activity && !holderChange) return null;
-  const period = activity?.volume.window;
-  return <span className={clsx(styles.activity, className)}>
-    <HolderChange change={holderChange} />
-    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} lastTrade={activity.lastTrade} notable={notableVolume} volume={activity.volume} /> : null}
-    {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-    {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> {countNoun(activity.trades.text, "trade", "trades")}</Figure> : null}
-    {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
-      <LiveRollText key={`buys-${period}`} text={activity.tradeSides.buys} /> {countNoun(activity.tradeSides.buys, "buy", "buys")} · <LiveRollText key={`sells-${period}`} text={activity.tradeSides.sells} /> {countNoun(activity.tradeSides.sells, "sell", "sells")}
-    </Figure> : null}
-    {activity?.liquidity ? <Figure label={activity.liquidity.label}>Liq {activity.liquidity.text}</Figure> : null}
-  </span>;
-}
-
-/** One figure: drawn for the eye, with its spoken sentence beside it. */
-function Figure({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <>
-    <span aria-hidden="true" className="num" title={label}>{children}</span>
-    <span className="vh">{label}</span>
-  </>;
 }
