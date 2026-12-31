@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { autocommitRead, autocommitWrite } from "@blast/core/modules/database/transaction.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
+import { runAsOwnWork } from "@blast/server/lib/request-work.ts";
 import type { PresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
 import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/runtime.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
@@ -113,15 +114,18 @@ export async function settleUnansweredBuys(
     pool?: Pool; clock?: () => Date; dice?: () => number; ask?: typeof chainPayment; record?: PresaleOutcomeRecorder["recordSponsoredCommit"];
   }> = {},
 ): Promise<void> {
-  const store = new PostgresSponsorExecutions(pool);
-  const unsent = await endUnsent(pool, clock());
-  if (unsent > 0) recordPresaleMetric("presale.sponsor_execute", { outcome: "unsent", intent: "commit", count: unsent });
-  const dead: string[] = [];
-  for (const buy of await readUnanswered(pool, clock(), dice())) {
-    const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
-    if (outcome === "unpaid") dead.push(buy.digest);
-    if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
-    recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
-  }
-  await closeEnded(pool, clock(), dead);
+  // No request started it, so what it asks the node and Privy is its own work.
+  await runAsOwnWork(async () => {
+    const store = new PostgresSponsorExecutions(pool);
+    const unsent = await endUnsent(pool, clock());
+    if (unsent > 0) recordPresaleMetric("presale.sponsor_execute", { outcome: "unsent", intent: "commit", count: unsent });
+    const dead: string[] = [];
+    for (const buy of await readUnanswered(pool, clock(), dice())) {
+      const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: buy });
+      if (outcome === "unpaid") dead.push(buy.digest);
+      if (outcome === "paid") await record({ presaleId: buy.presaleId, txDigest: buy.digest, privyDid: privyAccountOf(buy.accountKey) });
+      recordPresaleMetric("presale.sponsor_execute", { outcome: `unanswered_${outcome}`, intent: "commit" });
+    }
+    await closeEnded(pool, clock(), dead);
+  });
 }
