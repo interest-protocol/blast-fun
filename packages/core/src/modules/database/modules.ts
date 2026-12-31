@@ -22,6 +22,8 @@ export const MISSION_CONTROL_MODULES = [
   "launchpad-promoted",
   // Coin names: the orders that bought a coin's `blast.fun/coin/<name>` for a year, and the names nobody may have.
   "launchpad-coin-names",
+  // The transactions that paid an order of either kind back.
+  "launchpad-refunds",
   // The price of a coin name and of a boost, as the admin website set it.
   "launchpad-sale-prices",
   // Read-only: chain joins over blast-infra's `chain_read_v1` views and the replica lag probe.
@@ -137,6 +139,7 @@ export const TABLE_OWNERSHIP = {
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],
   "launchpad-coin-names": ["mission_control_coin_name", "mission_control_banned_coin_name"],
+  "launchpad-refunds": ["mission_control_order_refund"],
   "launchpad-sale-prices": ["mission_control_sale_price"],
   "chain-read": [],
   "worker-runtime": [

@@ -44,9 +44,12 @@ to give the order a free spot, and a refund is refused.
 3. **Record it:** `POST` `{ "action": "refund_sent", "promotion_id": …, "digest": … }` with
    the refund's transaction, one transaction for each order. Blast looks it up on Sui: it has
    to have succeeded after the order was made, and to have paid the buyer at least what they
-   paid, from another wallet than theirs. This one is safe to repeat, and another
-   transaction corrects a wrong one. If Sui can't be read, nothing changes: try again later,
+   paid, from another wallet than theirs. This one is safe to repeat. To correct a
+   wrong transaction, send the right one with `"replaces":` the wrong one. If Sui can't be read, nothing changes: try again later,
    and don't send the money again.
+
+The check can't tell what a payment was for: an unrelated one to the same buyer, large
+enough and made after the order, passes too. So copy the id from the refund itself.
 
 Until step 3 the order stays on top of the list with `refund_due: true`, and
 `owes_attention` is false so that nobody starts a second refund. Before sending the money of

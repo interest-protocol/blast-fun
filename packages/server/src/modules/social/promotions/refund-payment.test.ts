@@ -27,6 +27,7 @@ test("a refund counts only when Sui shows that it left the buyer with what they 
     "somebody else got it": { balanceChanges: [change(TREASURY, "25")] },
     "the buyer sent it": { sender: BUYER },
     "older than the order": { timestampMs: ORDERED - 1 },
+    "as old as the order": { timestampMs: ORDERED },
   })) assert.equal(await asked(wrong), "not_paid", why);
   assert.equal(await asked(null), "unknown", "Sui does not have it");
   assert.equal(await asked({ timestampMs: null }), "unknown", "not in a checkpoint yet");

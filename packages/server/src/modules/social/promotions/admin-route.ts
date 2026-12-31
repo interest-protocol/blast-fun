@@ -11,11 +11,10 @@ import {
   pullPromotion,
   readLivePromotions,
   readPromotionRefund,
-  recordPromotionRefund,
   startPromotionRefund,
   type PromotedOrders,
 } from "./orders.ts";
-import { refundPayment, refundProblem } from "./refund-payment.ts";
+import { recordRefundPayment, refundPayment } from "./refund-payment.ts";
 
 /**
  * The operator's view of paid promotions, and two remedies: taking a promotion
@@ -38,7 +37,8 @@ const text = z.string().trim().min(1).max(200);
 const pullSchema = z.strictObject({ promotion_id: z.uuidv4(), reason: text });
 /** `note` is for operators: who sends the refund and why. The buyer never sees it. */
 const refundSchema = z.strictObject({ action: z.literal("refund"), promotion_id: z.uuidv4(), note: text });
-const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest: z.string().refine(isValidTransactionDigest) });
+const digest = z.string().refine(isValidTransactionDigest);
+const refundSentSchema = z.strictObject({ action: z.literal("refund_sent"), promotion_id: z.uuidv4(), digest, replaces: digest.optional() });
 const actionSchema = z.union([refundSchema, refundSentSchema, pullSchema]);
 
 function invalid(message: string) {
@@ -72,12 +72,13 @@ async function list(pool: Pool): Promise<Response> {
     // -- which the route would have turned into "promotions are unavailable".
     `SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.state, o.digest,
             o.started_at, o.ends_at, o.pulled_reason,
-            o.refund_started_at, o.refund_note, o.refunded_at, o.refund_digest,
+            o.refund_started_at, o.refund_note, f.refunded_at, f.digest AS refund_digest,
             r.state AS payment_state, r.effects_status AS payment_status,
-            ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND o.refunded_at IS NULL) IS TRUE) AS owed
+            ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND f.order_id IS NULL) IS TRUE) AS owed
        FROM mission_control_promoted_coin o
        LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'promote'
-      WHERE ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND o.refunded_at IS NULL) IS TRUE)
+       LEFT JOIN mission_control_order_refund f ON f.order_id = o.id
+      WHERE ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND f.order_id IS NULL) IS TRUE)
          OR o.created_at >= (
               SELECT min(created_at) FROM (
                 SELECT created_at FROM mission_control_promoted_coin ORDER BY created_at DESC LIMIT 100
@@ -86,7 +87,7 @@ async function list(pool: Pool): Promise<Response> {
       -- IS TRUE, so an order with no payment row reads false rather than
       -- unknown: a NULL would sort ahead of the owed rows in this DESC order
       -- and bury exactly what this ordering exists to surface.
-      ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND o.refunded_at IS NULL) IS TRUE) DESC,
+      ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled') AND f.order_id IS NULL) IS TRUE) DESC,
                o.created_at DESC`,
   );
   return publicJson({
@@ -129,16 +130,11 @@ async function startRefund(pool: Pool, body: z.output<typeof refundSchema>, now:
 }
 
 /** Records the transaction that sent the money, once Sui says that it did. */
-async function recordRefund(pool: Pool, body: z.output<typeof refundSentSchema>, now: Date, paid: typeof refundPayment): Promise<Response> {
-  const { promotion_id: id, digest } = body;
-  const owed = await withTransaction(pool, (transaction) => readPromotionRefund(transaction.forModule("launchpad-promoted"), id), { label: "admin.promotion_refund_owed" });
-  if (!owed) return invalid("Nothing changed. That refund was never started: start it first, and send no money before.");
-  const problem = await refundProblem(digest, owed, paid);
-  if (problem) return publicJson({ error: { code: problem.code, message: problem.message } }, { status: problem.status, headers: HEADERS });
-  const sent = await withTransaction(pool, (transaction) => recordPromotionRefund(transaction.forModule("launchpad-promoted"), { id, digest, now }), { label: "admin.promotion_refund_sent" });
-  if (!sent) return invalid("Nothing changed. That transaction is already recorded for another order's refund.");
-  refundMetric(body.action, sent, { digest, ...(owed.recorded && owed.recorded !== digest ? { replaced: owed.recorded } : {}) });
-  return publicJson({ refund_sent: sent }, { headers: HEADERS });
+async function recordRefund(pool: Pool, { action, promotion_id: id, digest, replaces }: z.output<typeof refundSentSchema>, now: Date, paid: typeof refundPayment): Promise<Response> {
+  const sent = await recordRefundPayment(pool, { id, digest, replaces, now }, (transaction) => readPromotionRefund(transaction.forModule("launchpad-promoted"), id), paid);
+  if ("problem" in sent) return publicJson({ error: { code: sent.problem.code, message: sent.problem.message } }, { status: sent.problem.status, headers: HEADERS });
+  refundMetric(action, sent.owed.order, { digest, ...(replaces && { replaces }) });
+  return publicJson({ refund_sent: sent.owed.order }, { headers: HEADERS });
 }
 
 async function act(request: Request, pool: Pool, paid: typeof refundPayment): Promise<Response> {
@@ -146,7 +142,7 @@ async function act(request: Request, pool: Pool, paid: typeof refundPayment): Pr
     return publicJson({ error: { code: "CONTENT_TYPE_INVALID", message: "Expected JSON." } }, { status: 415, headers: HEADERS });
   }
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id and a note), or a refund_sent (promotion id and the digest). Each text is 1 to 200 characters.");
+  if (!parsed.success) return invalid("Send a promotion id and a reason, a refund (promotion id and a note), or a refund_sent (promotion id and the digest, with the one it replaces to correct a mistake). Each text is 1 to 200 characters.");
   const now = new Date();
   const body = parsed.data;
   if ("action" in body) return body.action === "refund" ? startRefund(pool, body, now) : recordRefund(pool, body, now, paid);
