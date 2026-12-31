@@ -2,6 +2,7 @@
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag, TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { PublicError, publicErrorMessage, responseError, responseDiagnostic, diagnosticMessage } from "#web/lib/errors.ts";
 
 import { useEffect, useRef, useState } from "react";
@@ -21,11 +22,13 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 async function crewCardBlob(path: string, getAccessToken: AccessTokenSource | undefined, signal: AbortSignal): Promise<Blob> {
   const auth = path === OWNER_CARD_PATH ? await socialRequestAuth(getAccessToken) : { headers: {}, credentials: "same-origin" as const };
   if (!auth) throw new PublicError("Sign in again to view your crew card.", { code: "authentication_unavailable" });
-  const response = await gatedFetch(path, { ...auth, cache: path === OWNER_CARD_PATH ? "no-store" : "default", signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) });
-  if (!response.ok) throw responseError(await response.json().catch(() => null), response);
-  const blob = await response.blob();
-  if (blob.type !== "image/png") throw new PublicError("Crew card unavailable. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
-  return blob;
+  return withAnyAbort([signal], 30_000, async (deadline) => {
+    const response = await gatedFetch(path, { ...auth, cache: path === OWNER_CARD_PATH ? "no-store" : "default", signal: deadline });
+    if (!response.ok) throw responseError(await response.json().catch(() => null), response);
+    const blob = await response.blob();
+    if (blob.type !== "image/png") throw new PublicError("Crew card unavailable. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+    return blob;
+  });
 }
 
 /** Their crew number, beside the handle. It opens the card itself when there is one to see. */

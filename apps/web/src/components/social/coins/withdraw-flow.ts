@@ -167,7 +167,7 @@ export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawR
 async function withdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   if (deps.api.signal?.aborted) return deps.knownDigest ? settledResult(null, deps.knownDigest) : cancelled();
   if (deps.knownDigest) return askAfter(deps, request, deps.knownDigest);
-  const press = anyAbort([deps.api.signal, deps.press].filter((signal) => signal !== undefined));
+  const press = anyAbort([deps.api.signal, deps.press]);
   const result = await withdrawNow(deps, request, press.signal).finally(press.release);
   // Whatever stopped it, nothing was sent, and the trader hears so.
   return press.signal.aborted && result.status === "failed" && result.digest === null ? cancelled() : result;

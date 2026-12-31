@@ -1,5 +1,6 @@
 "use client";
 
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
 
@@ -145,6 +146,6 @@ const SUMMARY_POLL_MS = 30_000;
 /** The market relay's reads through the browser's request gate, cancelled with `signal` when one is given. */
 export function marketReads(signal?: AbortSignal) {
   return browserMarketDependencies(null, (input, init) =>
-    gatedFetch(input, { ...init, signal: AbortSignal.any([...(signal ? [signal] : []), ...(init?.signal ? [init.signal] : [])]) }),
+    gatedFetch(input, { ...init, signal: anyAbort([signal, init?.signal]).signal }),
   );
 }

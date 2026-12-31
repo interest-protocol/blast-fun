@@ -1,3 +1,4 @@
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { sharePreview } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
 import type { CardImage } from "#web/components/blast-ui/blocks/profile/use-pnl-card-image.tsx";
 import { PNL_CARD_SHARE_PATH, pnlCardShareSchema } from "@blast/core/web/contracts/pnl-card-sharing.ts";
@@ -17,10 +18,7 @@ export async function sharePnlCardOnX(image: CardImage, options: SocialApiOption
     controller.signal.addEventListener("abort", () => popup?.close(), { once: true });
     const file = await sharePreview(image.url, image.file.name);
     if (controller.signal.aborted) return "";
-    const result = await publishPnlCard(file, {
-      ...options,
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
-    });
+    const result = await withAnyAbort([controller.signal], 30_000, (signal) => publishPnlCard(file, { ...options, signal }));
     if (controller.signal.aborted) return "";
     if (result.status !== "ok") throw new Error("Card link unavailable.");
     const intent = ownerCardShareIntent(new URL(result.body.path, window.location.origin).href);

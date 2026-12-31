@@ -1,6 +1,7 @@
 import { readClassifiedActivity, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { useQuery } from "@tanstack/react-query";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -69,7 +70,7 @@ export function useCreatorWithdrawal(launchId: string, expected: ExpectedDeploym
       return checkWithdrawal(client.getQueryData<Evidence>(queryKey), claimant, claimed, data?.checkpoint ?? null, async cursor => {
         signal.throwIfAborted();
         const dependencies = browserMarketDependencies(expected, (input, init) => fetch(input, {
-          ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+          ...init, signal: anyAbort([signal, init?.signal]).signal,
         }));
         const result = await readClassifiedActivity(launchId, { limit: "100", cursor }, dependencies);
         if (result.status === "unavailable" || result.data.kind === "refused") throw new Error("Claim history unavailable");

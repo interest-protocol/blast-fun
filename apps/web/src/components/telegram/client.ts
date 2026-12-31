@@ -3,6 +3,7 @@ import { exactDecimal, exactText, unitsAt } from "@blast/core/web/exact-amount.t
 import { socialDigestSchema, socialRequestIdSchema } from "@blast/core/web/contracts/primitives.ts";
 import { z } from "@blast/core/lib/zod.ts";
 
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { socialRequestAuth, type AccessTokenSource } from "#web/components/social/social-fetch.ts";
 
@@ -130,18 +131,20 @@ export function telegramClient(token: AccessTokenSource, signal: AbortSignal) {
     const auth = await socialRequestAuth(token);
     if (!auth?.headers.authorization) throw Error("unauthorized");
     signal.throwIfAborted();
-    const response = await gatedFetch("/api/social/telegram", {
-      ...auth,
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-      ...(body && {
-        method: "POST",
-        headers: { ...auth.headers, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
+    const [response, data] = await withAnyAbort([signal], 15_000, async (deadline): Promise<[Response, unknown]> => {
+      const answer = await gatedFetch("/api/social/telegram", {
+        ...auth,
+        cache: "no-store",
+        redirect: "error",
+        signal: deadline,
+        ...(body && {
+          method: "POST",
+          headers: { ...auth.headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      });
+      return [answer, await answer.json()];
     });
-    const data: unknown = await response.json();
     if (!response.ok) {
       const result = z.object({ error: z.object({ code: z.string() }) }).safeParse(data);
       throw Error(result.success ? result.data.error.code : "invalid_response");

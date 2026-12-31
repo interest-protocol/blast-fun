@@ -7,7 +7,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { PUBLIC_STALE_MS, QueryTransientError } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
-import { publicJson, publicReadSignal } from "../public-json.ts";
+import { publicJson, withinReadTime } from "../public-json.ts";
 import type { SocialResponseBody } from "../social-api.ts";
 
 const contract = appHomeSchema as unknown as SocialResponseBody<AppHome>;
@@ -22,9 +22,9 @@ const contract = appHomeSchema as unknown as SocialResponseBody<AppHome>;
 export function appHomeQuery(window: HomeWindow) {
   return queryOptions({
     queryKey: queryKeys.appHome(window),
-    queryFn: async ({ signal }) => {
+    queryFn: ({ signal: left }) => withinReadTime(left, async (signal) => {
       const options = {
-        signal: publicReadSignal(signal),
+        signal,
         networkError: () => new QueryTransientError("Home did not answer. Check your connection and try again."),
       };
       const { preferred, fallbacks, legacy } = appHomeReadPaths(window);
@@ -36,7 +36,7 @@ export function appHomeQuery(window: HomeWindow) {
         }
       }
       return cleanLaunches(await publicJson(legacy, "Home", contract, options));
-    },
+    }),
     staleTime: PUBLIC_STALE_MS,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
@@ -47,10 +47,10 @@ export function appHomeQuery(window: HomeWindow) {
 export function filteredLaunchesQuery(path: string) {
   return queryOptions({
     queryKey: [...queryKeys.appHome(APP_HOME_LAUNCHES_WINDOW), path] as const,
-    queryFn: async ({ signal }) => cleanLaunches(await publicJson(path, "Launches", contract, {
-      signal: publicReadSignal(signal),
+    queryFn: async ({ signal }) => cleanLaunches(await withinReadTime(signal, (deadline) => publicJson(path, "Launches", contract, {
+      signal: deadline,
       networkError: () => new QueryTransientError("Filters did not load. Check your connection and try again."),
-    })),
+    }))),
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: 30_000,
   });

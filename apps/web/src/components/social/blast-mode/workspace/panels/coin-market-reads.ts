@@ -15,7 +15,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketRetryDelay, readMarketWithCooldown } from "#web/components/social/coin-home/market-refresh.ts";
-import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
+import { publicJson, withinReadTime } from "#web/components/social/public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "#web/components/social/social-api.ts";
 import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
 
@@ -27,11 +27,11 @@ import type { AccessTokenSource } from "#web/components/social/social-fetch.ts";
  * viewer's own trades under the account's session.
  */
 function readMarketJson<Body>(path: string, what: string, contract: SocialResponseBody<Body>, signal: AbortSignal): Promise<Body> {
-  return publicJson(path, what, contract, {
-    signal: publicReadSignal(signal),
+  return withinReadTime(signal, (deadline) => publicJson(path, what, contract, {
+    signal: deadline,
     notFound: () => new WorkspaceDataUnavailable("Market coverage is unavailable for this asset."),
     invalidResponse: () => new Error(`${what} returned an unreadable response.`),
-  });
+  }));
 }
 
 export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<HomeCoinMarket> {

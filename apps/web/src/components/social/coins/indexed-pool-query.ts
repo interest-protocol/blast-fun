@@ -1,6 +1,7 @@
 import type { Query } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { PublicError, responseError } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay } from "#web/lib/query/client.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -9,10 +10,7 @@ export async function readIndexedPool<T>(message: string, signal: AbortSignal, r
   let refusal: PublicError | undefined;
   const market = browserMarketDependencies(null, async (url, init) => {
     signal.throwIfAborted();
-    const timeout = init?.signal;
-    // Older browsers still bound the fetch with the market client's deadline.
-    const requestSignal = timeout && typeof AbortSignal.any === "function" ? AbortSignal.any([timeout, signal]) : timeout ?? signal;
-    const response = await fetch(url, { ...init, cache: "default", signal: requestSignal });
+    const response = await fetch(url, { ...init, cache: "default", signal: anyAbort([signal, init?.signal]).signal });
     if (!response.ok) {
       refusal = responseError(await response.json().catch(() => null), response, message);
       throw refusal;

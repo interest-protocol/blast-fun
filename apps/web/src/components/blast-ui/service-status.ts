@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { browserConnectivity } from "#web/lib/live-stream/connectivity.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -45,15 +46,15 @@ export function useHealthRead(enabled = true) {
     async queryFn({ signal }): Promise<HealthRead> {
       const started = performance.now();
       const ended = browserConnectivity.asking();
-      const response = await fetch("/api/social/health", {
-        cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
-      }).catch((error: unknown) => {
-        ended(error instanceof TypeError ? false : null);
-        throw error;
+      const body = await withAnyAbort([signal], 5_000, async (deadline): Promise<unknown> => {
+        const response = await fetch("/api/social/health", { cache: "no-store", signal: deadline }).catch((error: unknown) => {
+          ended(error instanceof TypeError ? false : null);
+          throw error;
+        });
+        ended(true);
+        if (!response.ok) throw new HealthReadError(response.status);
+        return response.json();
       });
-      ended(true);
-      if (!response.ok) throw new HealthReadError(response.status);
-      const body: unknown = await response.json();
       const readMs = Math.max(0, Math.round(performance.now() - started));
       return { ...serviceHealthSchema.parse(body), readMs };
     },

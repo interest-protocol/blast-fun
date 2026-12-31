@@ -13,7 +13,7 @@ import { statsAfterRead, streamedMove, type LiveCoinStats } from "#web/component
 import { useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
 import { moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { marketRetryDelay, readMarketWithCooldown, retryMarketRead } from "#web/components/social/coin-home/market-refresh.ts";
-import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
+import { publicJson, withinReadTime } from "#web/components/social/public-json.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -28,7 +28,7 @@ export function coinOpensQuery(coinType: string) {
     queryKey: queryKeys.prices.opens(coinType),
     // A busy server's own wait is kept, as the coin's other reads keep it.
     queryFn: ({ client, queryKey, signal }): Promise<OpensRead> => readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }), async () => {
-      const answer = await publicJson(socialPricesPath({ coins: [coinType], points: 2, opens: true }), "The prices", socialPricesResponseSchema, { signal: publicReadSignal(signal) });
+      const answer = await withinReadTime(signal, (deadline) => publicJson(socialPricesPath({ coins: [coinType], points: 2, opens: true }), "The prices", socialPricesResponseSchema, { signal: deadline }));
       return { clockMs: answer.clock_ms, asOf: answer.as_of, price: answer.prices[0] ?? null };
     }),
     staleTime: PUBLIC_STALE_MS,

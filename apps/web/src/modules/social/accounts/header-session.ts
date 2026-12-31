@@ -1,3 +1,4 @@
+import { withAnyAbort } from "#web/lib/any-abort.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { SOCIAL_ME_SIGN_IN_FIELD_HEADER, privyAccountReadProofSchema, socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
 import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-in/session-cookies.ts";
@@ -85,27 +86,28 @@ async function readAccount(
   const startedMs = performance.now();
   const deadline = AbortSignal.timeout(HEADER_SESSION_TIMEOUT_MS);
   try {
-    const signal = AbortSignal.any([request.signal, deadline]);
-    const response = await readMe(new Request(request.url, { headers, signal }));
-    if (!response.ok) {
-      // The relay answers its own 503 when either signal aborts it, so the signals say why the wait ended.
-      recordHeaderRead("social.header_session", startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
-      return response.status === 401 && !privyEnabled ? SIGNED_OUT : null;
-    }
-    // The shared account schema strips the private proof. Validate that field
-    // separately below without loading a second copy of Zod in the web shell.
-    const body: unknown = await response.json();
-    const { account } = socialMeResponseSchema.parse(body);
-    signal.throwIfAborted();
-    recordHeaderRead("social.header_session", startedMs, account ? "signed_in" : "no_account");
-    // First-time account creation remains in the existing client sign-in flow.
-    if (!account) return null;
-    const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
-    const proof = sentPrivyToken && typeof body === "object" && body !== null && "privy" in body
-      ? privyAccountReadProofSchema.safeParse(body.privy).data
-      : undefined;
-    const accountSeed = proof && proof.expiresAtMs > Date.now() ? { ...proof, account } : undefined;
-    return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet), walletCount: account.wallets.length };
+    return await withAnyAbort([request.signal, deadline], undefined, async (signal) => {
+      const response = await readMe(new Request(request.url, { headers, signal }));
+      if (!response.ok) {
+        // The relay answers its own 503 when either signal aborts it, so the signals say why the wait ended.
+        recordHeaderRead("social.header_session", startedMs, cutShort(request, deadline) ?? `status_${response.status}`);
+        return response.status === 401 && !privyEnabled ? SIGNED_OUT : null;
+      }
+      // The shared account schema strips the private proof. Validate that field
+      // separately below without loading a second copy of Zod in the web shell.
+      const body: unknown = await response.json();
+      const { account } = socialMeResponseSchema.parse(body);
+      signal.throwIfAborted();
+      recordHeaderRead("social.header_session", startedMs, account ? "signed_in" : "no_account");
+      // First-time account creation remains in the existing client sign-in flow.
+      if (!account) return null;
+      const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
+      const proof = sentPrivyToken && typeof body === "object" && body !== null && "privy" in body
+        ? privyAccountReadProofSchema.safeParse(body.privy).data
+        : undefined;
+      const accountSeed = proof && proof.expiresAtMs > Date.now() ? { ...proof, account } : undefined;
+      return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet), walletCount: account.wallets.length };
+    });
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
     recordHeaderRead("social.header_session", startedMs, timedOut ? "timeout" : (cutShort(request, deadline) ?? "failed"));

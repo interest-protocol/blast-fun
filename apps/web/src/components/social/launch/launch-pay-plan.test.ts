@@ -10,6 +10,7 @@ import type { SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.t
 
 import { PublicError, splitDiagnostic } from "#web/lib/errors.ts";
 
+import { listenersOf, olderSafari } from "../../../../test/fixtures/older-safari.ts";
 import { fixtureRoutedQuote } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "../coins/coin-model";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
@@ -111,6 +112,43 @@ test("a short fee is swapped from another coin, exact-out, and the review names 
   assert.ok("refusal" in refused);
   assert.equal(refused.action, "fund");
   assert.equal(plain(refused.refusal), "No single coin covers 2 SUI ($5.00). Most: $1.98 in USDC. Nothing was sent. Add 1 SUI to continue.");
+});
+
+// Astra, 2026-12-31: in Safari 16.4 to 17.3 each quote threw before it was asked, so no payment could be routed.
+test("a payment is routed in older Safari too, until the trader leaves, and nothing listens on", async (t) => {
+  olderSafari(t);
+  const { read } = router();
+  const page = new AbortController();
+  const listening = listenersOf(t, page.signal);
+  const input = { coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, buy: 50_000_000n, signal: page.signal };
+  assert.equal(planOf(await plan({ ...input, read })).fee, "routed");
+  assert.equal(listening(), 0);
+  const hangs: TradeQuoteRead = (_, signal) => new Promise((_resolve, reject) => {
+    signal!.addEventListener("abort", () => reject(signal!.reason));
+  });
+  const left = plan({ ...input, read: hangs });
+  assert.equal(listening(), 1);
+  page.abort(new Error("left"));
+  await assert.rejects(left, /left/);
+  assert.equal(listening(), 0);
+});
+
+test("a swap price that never comes is given up after 15 seconds, and nothing can be sent", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked = Promise.withResolvers<void>();
+  const hangs: TradeQuoteRead = (_, signal) => new Promise((_resolve, reject) => {
+    signal!.addEventListener("abort", () => reject(signal!.reason));
+    asked.resolve();
+  });
+  let settled = false;
+  const planned = plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, buy: 50_000_000n, read: hangs }).finally(() => { settled = true; });
+  await asked.promise;
+  t.mock.timers.tick(14_999);
+  await new Promise(setImmediate);
+  assert.equal(settled, false);
+  t.mock.timers.tick(1);
+  const result = await planned;
+  assert.ok(!("plan" in result), JSON.stringify(result, (_, value) => typeof value === "bigint" ? String(value) : value));
 });
 
 test("a short first buy is swapped from SUI after the launch’s own SUI and gas are kept", async () => {
