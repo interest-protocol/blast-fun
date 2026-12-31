@@ -5,7 +5,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ListedCoinMarket } from "../coin-theses/coins.ts";
 import type { CoinState, CoinTurn, SavedTurn, Unread, WaitingAlert } from "./store.ts";
-import { createPriceAlertWatch, MOST_UNREAD, PRICE_ALERT_LIMITS, type WatchLimits } from "./watch.ts";
+import { createPriceAlertWatch, needed, PRICE_ALERT_LIMITS, type WatchLimits } from "./watch.ts";
 
 /**
  * The watch against the chain itself. Two processes share one store and take over from each other at random, engines are at
@@ -102,10 +102,10 @@ class Store<Stored extends Row> {
 
   number = () => String((this.numbers += 1));
 
-  put(row: Omit<Stored, "setNo" | "reachedMs" | "tradesLost">): void {
+  put(row: Omit<Stored, "setNo" | "quoteType" | "reachedMs" | "tradesLost">): void {
     const coin = this.coins.get(row.coin_type) ?? { readMs: row.armedMs, turnNo: this.number(), unread: [] };
     this.coins.set(row.coin_type, { ...coin, readMs: Math.min(coin.readMs, row.armedMs) });
-    this.rows.push({ ...row, setNo: this.number(), reachedMs: null, tradesLost: false } as unknown as Stored);
+    this.rows.push({ quoteType: row.unit === "price_quote" ? QUOTE : null, ...row, setNo: this.number(), reachedMs: null, tradesLost: false } as unknown as Stored);
   }
 
   waiting = (coin: string) => this.rows.filter(({ coin_type, reachedMs }) => coin_type === coin && reachedMs === null);
@@ -140,7 +140,7 @@ class Store<Stored extends Row> {
     if (reachedMs !== null) return { checkedMs: reachedMs, tradesLost };
     const { readMs, unread } = this.coins.get(coin_type)!;
     const own = unread.filter(({ toMs }) => toMs > armedMs);
-    return { checkedMs: Math.max(armedMs, Math.min(readMs, ...own.filter(({ tries }) => !tries).map(({ fromMs }) => fromMs))), tradesLost: own.some(({ tries }) => tries > 0) };
+    return { checkedMs: Math.max(armedMs, Math.min(readMs, ...own.filter(({ failed }) => failed === null).map(({ fromMs }) => fromMs))), tradesLost: own.some(({ failed }) => failed !== null) };
   }
 }
 
@@ -190,7 +190,7 @@ class History {
       market: () => ({ origin: "https://infra.test", fetch: async (input) => { const answer = this.answer(new URL(String(input))); await this.arrive(); return answer; }, now: () => this.now, timeoutMs: 60_000, statusCacheMs: 0, expected: null }),
       save: async (turn) => { await this.arrive(); if (this.chance(0.05)) throw new Error("not saved"); const saved = this.store.save(turn); await this.arrive(); return saved; },
       drop: async (coin) => { await this.arrive(); this.store.drop(coin); },
-      limits: { coinsAtOnce: 2, pagesATick: 11, pagesATurn: 5, firstPage: 2, page: 4 },
+      limits: { coinsAtOnce: 2, pagesATick: 11, pagesATurn: 5, firstPage: 2, page: 4, unread: 2 },
       now: () => this.now,
     });
   }
@@ -358,6 +358,8 @@ class Market {
   listed = true;
   /** Whether the replica says which coins traded. */
   replicaKnows = true;
+  /** Checkpoints that the engines are behind which answer next. Then they are up to date. */
+  lags: number[] = [];
   watch: ReturnType<typeof createPriceAlertWatch>;
 
   constructor(count: number, limits: Partial<WatchLimits> = {}) {
@@ -384,7 +386,8 @@ class Market {
           const url = new URL(String(input));
           const coin = this.coins.find((type) => decodeURIComponent(url.pathname).includes(type))!;
           this.reads.push(coin);
-          return this.failing.has(coin) ? down() : pageOf(this.tapes.get(coin)!, url.searchParams, { applied: this.times.length - 1, at: this.now, now: this.now, cut: 1, bad: this.bad });
+          const applied = this.times.length - 1 - (this.lags.shift() ?? 0);
+          return this.failing.has(coin) ? down() : pageOf(this.tapes.get(coin)!, url.searchParams, { applied, at: this.times[applied]!, now: this.now, cut: 1, bad: this.bad });
         },
       }),
       save: async (turn) => this.store.save(turn),
@@ -643,13 +646,128 @@ test("many trades that cannot be read are kept as a few stretches, and none is f
   const coin = market.coins[0]!;
   market.trade(coin, 5);
   const crossed = market.now;
-  for (let count = 0; count < 3 * MOST_UNREAD; count += 1) { market.badTrade(coin); market.trade(coin); await market.tick(); }
-  assert.equal(market.store.coins.get(coin)!.unread.length, MOST_UNREAD);
+  for (let count = 0; count < 3 * PRICE_ALERT_LIMITS.unread; count += 1) { market.badTrade(coin); market.trade(coin); await market.tick(); }
+  assert.equal(market.store.coins.get(coin)!.unread.length, PRICE_ALERT_LIMITS.unread);
   assert.deepEqual(market.told(0), [null, true]);
   market.bad.clear();
   await market.tick(3_600_000);
   assert.ok(await market.ticksUntil(() => market.reached(0) !== null, 10) < 10);
   assert.deepEqual(market.told(0), [crossed, false]);
+});
+
+test("stretches that become one keep the earliest time that any of them needs", async () => {
+  // As Astra found it: an alert that was set earlier than the first, and is stored only after a stretch was written down.
+  const market = new Market(1, TIGHT);
+  const coin = market.coins[0]!;
+  const armedMs = market.now;
+  market.times.push(market.now + 250);
+  market.trade(coin, 5);
+  const crossed = market.now;
+  market.store.rows = [];
+  market.times.push(market.now + 750);
+  market.alert(coin, 9);
+  market.store.coins.set(coin, { readMs: market.now, turnNo: "x", unread: [] });
+  for (let count = 0; count < 12; count += 1) {
+    market.badTrade(coin);
+    market.trade(coin);
+    await market.tick();
+    if (!count) market.store.put({ alertId: "late", coin_type: coin, unit: "price_quote", direction: "above", level: written(5, 6), coin_count: "1", armedMs });
+  }
+  assert.deepEqual(market.told(1), [null, true]);
+  market.bad.clear();
+  market.watch = market.start();
+  await market.tick(3_600_000);
+  await market.ticksUntil(() => market.reached(1) !== null, 10);
+  assert.deepEqual(market.told(1), [crossed, false]);
+});
+
+test("two stretches that become one cover all of both, and keep the oldest place that failed", () => {
+  const stretch = (before: number, fromMs: number, toMs: number, failed: number | null = null): Unread => ({ before: `${before}:0:0:0`, fromMs, toMs, failed: failed === null ? null : `${failed}:0:0:0`, tries: 0, askMs: 0 });
+  const newest = stretch(30, 200, 300);
+  const merged = (...some: Unread[]) => needed([newest, ...some], 0, 2);
+  assert.deepEqual(merged(stretch(10, 50, 100), stretch(20, 80, 200)), [stretch(20, 50, 200), newest]);
+  assert.deepEqual(merged(stretch(20, 20, 200, 20), stretch(10, 50, 100)), [stretch(20, 20, 200, 20), newest], "in any order, and when the later one reaches further back");
+  assert.deepEqual(merged(stretch(10, 50, 250, 9), stretch(20, 80, 200, 20)), [stretch(20, 50, 250, 9), newest], "when it is not known how late the older one ends");
+  assert.deepEqual(needed([stretch(10, 50, 100), stretch(20, 80, 200)], 100, 2), [stretch(20, 100, 200)], "nothing from before the first alert");
+});
+
+test("a place that failed is forgotten once it was read, and not before", async () => {
+  const market = new Market(1, TIGHT);
+  const coin = market.coins[0]!;
+  const fromMs = market.now;
+  market.trade(coin, 1, 200);
+  const [old, late] = [market.tapes.get(coin)!.at(-150)!, market.tapes.get(coin)!.at(-20)!];
+  const stretch = (failed: number, tries: number) => { market.store.coins.set(coin, { readMs: market.now, turnNo: "x", unread: [{ before: `${late.checkpoint + 1}:0:0:0`, fromMs, toMs: late.at + 2, failed: `${failed}:0:0:0`, tries, askMs: 0 }] }); };
+  const failed = () => { const [first] = market.store.coins.get(coin)!.unread; return first?.failed ?? null; };
+  stretch(old.checkpoint, 0);
+  market.bad.add(late.checkpoint);
+  await market.tick();
+  assert.equal(failed(), `${old.checkpoint}:0:0:0`, "another place that fails before it is reached changes nothing");
+  market.bad.clear();
+  stretch(late.checkpoint + 1, 1);
+  market.watch = market.start();
+  await market.tick();
+  assert.deepEqual([failed(), market.told(0)], [null, [null, false]]);
+  assert.ok(market.behind() > 0, "though more is still to be read");
+});
+
+test("what is found with an engine that is ahead of the one before may have come later than another", async () => {
+  const market = new Market(1);
+  const coin = market.coins[0]!;
+  const fromMs = market.now;
+  market.trade(coin, 1, 8);
+  market.trade(coin, 5);
+  const crossed = market.now;
+  market.store.coins.set(coin, { readMs: crossed + 1, turnNo: "x", unread: [{ before: `${market.times.length}:0:0:0`, fromMs, toMs: crossed + 1, failed: null, tries: 0, askMs: 0 }] });
+  market.lags = [5];
+  await market.tick();
+  assert.deepEqual(market.told(0), [crossed, true]);
+});
+
+test("an alert says that it may have missed a trade until that one was read, also when much more is still to be read", async () => {
+  const market = new Market(1, { ...TIGHT, unread: 1 });
+  const coin = market.coins[0]!;
+  market.badTrade(coin, 5);
+  const crossed = market.now;
+  market.trade(coin);
+  await market.tick();
+  market.trade(coin, 1, 1_000);
+  let ticks = 0;
+  for (; ticks < 100; ticks += 1) { await market.tick(); assert.deepEqual(market.told(0), [null, true]); }
+  market.bad.clear();
+  await market.tick(3_600_000);
+  assert.deepEqual(market.told(0), [crossed, false]);
+});
+
+test("a coin with much to catch up with does, however many others trade all the time", async () => {
+  // A tenth of the API's coins and pages. The others alone have more pages to read in each tick than there are.
+  const market = new Market(30, { pagesATick: 40, pagesATurn: 5, firstPage: 2, page: 20 });
+  const [busy, ...others] = market.coins as [string, ...string[]];
+  const go = async () => { market.trade(busy, 1, 22); others.forEach((coin) => { market.trade(coin, 1, 3); }); return market.tick(); };
+  market.trade(busy, 5);
+  const crossed = market.now;
+  market.trade(busy, 1, 12 * 22);
+  for (let count = 0; count < 12; count += 1) others.forEach((coin) => { market.trade(coin); });
+  let ticks = 0;
+  let most = 0;
+  for (; ticks < 40 && market.reached(0) === null; ticks += 1) most = Math.max(most, await go());
+  assert.ok(ticks <= 8, `${ticks} ticks`);
+  assert.deepEqual(market.told(0), [crossed, false]);
+  for (let count = 0; count < 20; count += 1) most = Math.max(most, await go());
+  assert.ok(most <= 25_000, `one waited ${most} ms`);
+});
+
+test("a level in another coin than the one it trades in now is held against nothing", async () => {
+  const market = new Market(1);
+  const coin = market.coins[0]!;
+  market.store.rows[0] = { ...market.store.rows[0]!, quoteType: `0x${"2".repeat(64)}::other::OTHER` };
+  market.trade(coin, 5);
+  await market.tick();
+  assert.deepEqual([market.reached(0), market.reads.length], [null, 0]);
+  market.alert(coin);
+  market.trade(coin, 5);
+  await market.tick();
+  assert.deepEqual([market.reached(0), market.reached(1)], [null, market.tapes.get(coin)!.at(-1)!.at]);
 });
 
 test("a coin that trades all the time is kept up with, and caught up with after a stop", async () => {

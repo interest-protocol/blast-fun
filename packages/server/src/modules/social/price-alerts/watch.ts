@@ -1,6 +1,7 @@
 import { errorLabel, observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { TRADE_PAGE, type TradeSource } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
@@ -21,8 +22,6 @@ export const PRICE_ALERT_WAIT_MS = 60_000;
 /** Trades that could not be read are asked for again after twice this, then twice as long each time, up to an hour. */
 const AGAIN_MS = 5_000;
 const LONGEST_AGAIN_MS = 3_600_000;
-/** Stretches of unread trades that are kept apart for one coin. With more, the two oldest become one, and what was read between them is read again. */
-export const MOST_UNREAD = 8;
 
 /**
  * Where the trades of a coin's chart are read. A launched coin's own list holds its curve and the pool it migrated to, which
@@ -57,10 +56,14 @@ export type WatchLimits = Readonly<{
   /** Trades in the first page back from now, and in the largest. Most coins trade less than the first between two turns. */
   firstPage: number;
   page: number;
+  /** Stretches of unread trades that are kept apart for one coin. With more, the two oldest become one, and what was read between them is read again. */
+  unread: number;
 }>;
 export const PRICE_ALERT_LIMITS: WatchLimits = {
-  coinsAtOnce: PRICE_ALERT_COINS_AT_ONCE, pagesATick: 400, pagesATurn: 20, firstPage: 10, page: TRADE_PAGE.max,
+  coinsAtOnce: PRICE_ALERT_COINS_AT_ONCE, pagesATick: 400, pagesATurn: 20, firstPage: 50, page: TRADE_PAGE.max, unread: 8,
 };
+/** Of so many turns one goes to a coin that has more to read, however many others are due. */
+const BEHIND_EVERY = 4;
 /** A turn begins no other page after this long. */
 const TURN_MS = 15_000;
 
@@ -94,6 +97,8 @@ type Place = {
   served: number;
   /** How far its newest trades were read. */
   readMs: number;
+  /** Whether it had more to read when its last turn ended. */
+  behind: boolean;
   coin: ListedCoinMarket | null;
   /** When it is looked up again. */
   lookUpMs: number;
@@ -105,12 +110,16 @@ function warnLate(waitedMs: number, due: number): void {
   } catch { /* A log sink failure must not affect the watch. */ }
 }
 
+const olderOf = (left: string | null, right: string | null) => (left === null || (right !== null && compareEventCursors(right, left) < 0) ? right : left);
+
 /** The unread trades that a coin's alerts need, the oldest first, and no more stretches of them than are kept. */
-function needed(unread: readonly Unread[], armedMs: number): readonly Unread[] {
-  const some = unread.filter(({ toMs }) => toMs > armedMs).map((each) => ({ ...each, fromMs: Math.max(each.fromMs, armedMs) }));
-  while (some.length > MOST_UNREAD) {
-    const [{ fromMs }, next] = some.splice(0, 2) as [Unread, Unread];
-    some.unshift({ ...next, fromMs });
+export function needed(unread: readonly Unread[], armedMs: number, most: number): readonly Unread[] {
+  const some = unread.filter(({ toMs }) => toMs > armedMs).map((each) => ({ ...each, fromMs: Math.max(each.fromMs, armedMs) }))
+    .toSorted((left, right) => compareEventCursors(left.before, right.before));
+  while (some.length > most) {
+    // Each begins at its own time, also an earlier one than an older stretch, when an alert was set late.
+    const [old, next] = some.splice(0, 2) as [Unread, Unread];
+    some.unshift({ ...next, toMs: Math.max(old.toMs, next.toMs), fromMs: Math.min(old.fromMs, next.fromMs), failed: olderOf(old.failed, next.failed) });
   }
   return some;
 }
@@ -118,16 +127,18 @@ function needed(unread: readonly Unread[], armedMs: number): readonly Unread[] {
 /**
  * Watches every waiting price alert.
  *
- * Coins stand in one line. A coin is due at once when it traded, and a minute after its last turn when it did not. The one that
- * has been due the longest is next, whatever happened in its last turn, so each coin waits at most until every other had
- * one turn. A tick reads at most `pagesATick` pages of trades, and what is left stays in the line.
+ * Coins stand in line. A coin is due at once when it traded, and a minute after its last turn when it did not. The one that
+ * has been due the longest is next, whatever happened in its last turn, so each coin waits at most until every other had one
+ * turn. A tick reads at most `pagesATick` pages of trades, and what is left stays in the line.
  *
  * A turn reads the coin's newest trades back to where the last turn began, and holds all its alerts against those
  * (`reach.ts`). What it does not get to, because there is too much of it or because it cannot be read, is written down as
- * unread, and the newest trades go on without it. With the pages that are left, a turn goes on with what is unread, the newest first. THE rule:
- * trades stay unread until they were read or no alert needs them, and an alert that needs one says that it may have missed
- * something. So they are asked for again and again, ever less often while that fails, and nothing is passed over in silence.
- * A coin with more to read stands in the line again at once, behind the others.
+ * unread, and the newest trades go on without it. With the pages that are left, a turn goes on with what is unread, the
+ * newest first. THE rule: trades stay unread until they were read or no alert needs them, and an alert that needs one says
+ * that it may have missed something. So they are asked for again and again, ever less often while that fails, and nothing is
+ * passed over in silence.
+ * A coin with more to read is due again at once. One turn in four is kept for those, so they catch up however many others
+ * trade, and the others hardly wait for them.
  *
  * All of this is in the store, so a process that takes over goes on where the last one was. Two that read the same coin at once
  * do no harm (`saveTurn`).
@@ -138,8 +149,9 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
   /** The coins being read, and the workers that take them from the line. */
   const running = new Set<string>();
   const workers = new Set<Promise<void>>();
-  /** The coins whose turn it is, and the pages of this tick that no turn has taken. */
+  /** The coins whose turn it is, those with more to read apart, and the pages of this tick that no turn has taken. */
   let line: string[] = [];
+  let behind: string[] = [];
   let pagesLeft = 0;
   let turns = 0;
 
@@ -153,17 +165,19 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
   }
 
   /** What a read left unread of some trades, and when that is asked for again. */
-  function leftOf({ rest, count, error }: ReadBack, fromMs: number, before = 0): readonly Unread[] {
+  function leftOf({ rest, count, error }: ReadBack, fromMs: number, before?: Unread): readonly Unread[] {
     if (!rest) return [];
-    if (error === undefined) return [{ ...rest, fromMs, tries: 0, askMs: 0 }];
+    // It got past a place where it failed before once it begins at an older one.
+    const failed = before?.failed && compareEventCursors(rest.before, before.failed) >= 0 ? before.failed : null;
+    if (error === undefined) return [{ ...rest, fromMs, failed, tries: 0, askMs: 0 }];
     observeMetric("social.price_alert_check", { outcome: "unread", error: errorLabel(error) });
-    const tries = (count ? 0 : before) + 1;
-    return [{ ...rest, fromMs, tries, askMs: now() + Math.min(LONGEST_AGAIN_MS, AGAIN_MS * 2 ** tries) }];
+    const tries = (count ? 0 : before?.tries ?? 0) + 1;
+    return [{ ...rest, fromMs, failed: failed ?? rest.before, tries, askMs: now() + Math.min(LONGEST_AGAIN_MS, AGAIN_MS * 2 ** tries) }];
   }
 
   /** Reads a coin's newest trades and goes on with the unread ones, as far as it may, and holds its alerts against them. */
-  async function read(state: CoinState, coin: ListedCoinMarket, source: TradeSource, pages: Pages): Promise<Turn> {
-    const { alerts, readMs } = state;
+  async function read(state: CoinState, alerts: CoinState["alerts"], coin: ListedCoinMarket, source: TradeSource, pages: Pages): Promise<Turn> {
+    const { readMs } = state;
     const judge = createJudge(alerts, { decimals: coin.card.decimals, quoteDecimals: coin.quote.decimals });
     const armedMs = alerts.reduce((first, alert) => Math.min(first, alert.armedMs), Infinity);
     const back = (start: Unread | null, backTo: number, first: number) =>
@@ -175,12 +189,12 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
     const { throughMs } = newest;
     const left: Unread[] = [];
     // The newest first: on a busy coin those are small and soon done, and the old ones have what is left.
-    for (const some of needed(state.unread, armedMs).toReversed()) {
+    for (const some of needed(state.unread, armedMs, limits.unread).toReversed()) {
       if (some.askMs > now() || !pages.left()) left.unshift(some);
       // One trade shows whether it can be read now.
-      else left.unshift(...leftOf(await back(some, some.fromMs, some.tries ? 1 : limits.page), some.fromMs, some.tries));
+      else left.unshift(...leftOf(await back(some, some.fromMs, some.tries ? 1 : limits.page), some.fromMs, some));
     }
-    const unread = needed([...left, ...leftOf(newest, fromMs)], armedMs);
+    const unread = needed([...left, ...leftOf(newest, fromMs)], armedMs, limits.unread);
     const reached = alerts.flatMap((alert) => {
       const reachedMs = judge.reached.get(alert.alertId);
       if (reachedMs === undefined) return [];
@@ -210,7 +224,10 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
     const coin = await lookUp(coinType, place);
     const source = coin && tradeSourceOf(coin);
     if (!source) return quietMs;
-    const turn = await read(state, coin, source, pages);
+    // A level in another coin than the one it trades in now says nothing.
+    const alerts = state.alerts.filter(({ quoteType }) => quoteType === null || quoteType === coin.quote.coinType);
+    if (!alerts.length) return quietMs;
+    const turn = await read(state, alerts, coin, source, pages);
     const readMs = await settle(turn);
     if (readMs === null) return now();
     place.readMs = readMs;
@@ -236,10 +253,14 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
     };
   }
 
-  /** Takes coins from the line, one after the other, while this tick has pages for a whole turn. */
+  /** The next coin: every so often one that has more to read, and else one from the line, as long as there are both. */
+  const next = () => (turns % BEHIND_EVERY === 0 ? behind.shift() ?? line.shift() : line.shift() ?? behind.shift());
+
+  /** Takes coins, one after the other, while this tick has pages for a whole turn. */
   async function work(signal: AbortSignal): Promise<void> {
-    while (!signal.aborted && pagesLeft >= limits.pagesATurn && line.length) {
-      const coinType = line.shift()!;
+    while (!signal.aborted && pagesLeft >= limits.pagesATurn && line.length + behind.length) {
+      const coinType = next()!;
+      turns += 1;
       const place = places.get(coinType);
       if (!place) continue;
       const pages = pagesOf(signal);
@@ -253,9 +274,10 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
       } finally {
         running.delete(coinType);
         pagesLeft += pages.unused();
-        place.served = turns += 1;
+        place.served = turns;
+        place.behind = due === "more";
         place.dueMs = due === "more" ? now() : due;
-        if (due === "more") line.push(coinType);
+        if (place.behind) behind.push(coinType);
       }
     }
   }
@@ -265,23 +287,24 @@ export function createPriceAlertWatch({ waitingCoins, coinState, coinOf, replica
     const waiting = new Map((await waitingCoins()).map(({ coinType, readMs }) => [coinType, readMs]));
     for (const coinType of places.keys()) if (!waiting.has(coinType) && !running.has(coinType)) places.delete(coinType);
     // What another process read last is due since then.
-    for (const [coinType, readMs] of waiting) if (!places.has(coinType)) places.set(coinType, { dueMs: Math.min(now(), readMs + PRICE_ALERT_SAVE_MS), served: 0, readMs, coin: null, lookUpMs: 0 });
+    for (const [coinType, readMs] of waiting) if (!places.has(coinType)) places.set(coinType, { dueMs: Math.min(now(), readMs + PRICE_ALERT_SAVE_MS), served: 0, readMs, behind: false, coin: null, lookUpMs: 0 });
     const resting = [...places].flatMap(([coinType, { dueMs, readMs }]) => (dueMs > now() && !running.has(coinType) ? [[coinType, readMs] as const] : []));
     for (const coinType of await optionalSource("price_alert_trades", () => readTradedCoins(replica(), resting), [])) places.get(coinType)!.dueMs = now();
-    line = [...places].filter(([coinType, { dueMs }]) => dueMs <= now() && !running.has(coinType))
-      .toSorted(([, left], [, right]) => left.dueMs - right.dueMs || left.served - right.served).map(([coinType]) => coinType);
+    const due = [...places].filter(([coinType, { dueMs }]) => dueMs <= now() && !running.has(coinType)).toSorted(([, left], [, right]) => left.dueMs - right.dueMs || left.served - right.served);
+    line = due.filter(([, place]) => !place.behind).map(([coinType]) => coinType);
+    behind = due.filter(([, place]) => place.behind).map(([coinType]) => coinType);
   }
 
   return {
     /** Lines the coins up and sees that workers take them. A coin whose turn is still going keeps it. */
     async tick(signal: AbortSignal) {
-      line = [];
+      [line, behind] = [[], []];
       await lineUp();
-      const due = line.length;
-      const waitedMs = due ? now() - places.get(line[0]!)!.dueMs : 0;
+      const due = line.length + behind.length;
+      const waitedMs = Math.max(0, ...[line, behind].flatMap(([first]) => (first ? now() - places.get(first)!.dueMs : [])));
       if (waitedMs > PRICE_ALERT_WAIT_MS) warnLate(waitedMs, due);
       pagesLeft = limits.pagesATick - running.size * limits.pagesATurn;
-      while (workers.size < limits.coinsAtOnce && workers.size < running.size + line.length) {
+      while (workers.size < limits.coinsAtOnce && workers.size < running.size + line.length + behind.length) {
         const worker: Promise<void> = work(signal).finally(() => workers.delete(worker));
         workers.add(worker);
       }

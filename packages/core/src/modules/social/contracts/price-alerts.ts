@@ -43,11 +43,10 @@ export const PRICE_ALERT_LIMIT = 50;
  */
 export const PRICE_ALERT_COIN_LIMIT = 5_000;
 /**
- * Coins that everyone's alerts together can wait on (`price_alert_coins_limit`). One process reads them all in turn, eight at a
- * time: with this many that all trade all the time each is read about every 15 s, and within a minute where a turn takes
- * half a second.
+ * Coins that everyone's alerts together can wait on (`price_alert_coins_limit`). One process reads them all. With this many
+ * that all trade all the time it still catches up with a very busy one after it stood still, as measured in PR #1893.
  */
-export const PRICE_ALERT_COINS_LIMIT = 1_000;
+export const PRICE_ALERT_COINS_LIMIT = 300;
 /** Every reached alert is listed until a page showed it, and since then this long, the newest `PRICE_ALERT_REACHED_MAX` of those. */
 export const PRICE_ALERT_REACHED_DAYS = 30;
 export const PRICE_ALERT_REACHED_MAX = 50;
@@ -91,12 +90,16 @@ export const priceAlertSchema = z.object({
   armed_ms: socialCountSchema,
   /** The time of the first trade that reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
+  /** New each time it is set or moved: with `alert_id` it names the crossing, for `PRICE_ALERTS_SEEN_PATH`. */
+  set_no: z.string().regex(/^[1-9][0-9]{0,18}$/),
   /**
    * It may have been missed. While it waits: some trades since it was set cannot be read, or were archived before Blast read
    * them. They are asked for again, and this goes away once they were read. Once it was reached: some from before `reached_ms`
    * were not read by then, so it may have been earlier. Setting it to another level starts it anew.
    */
   trades_lost: z.boolean(),
+  /** A waiting `price_quote` alert whose coin trades in another coin now. No trade reaches its level until it is set again. */
+  quote_changed: z.boolean(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
   seen: z.boolean(),
 });
@@ -110,12 +113,9 @@ export const priceAlertsSchema = z.object({
 });
 export type PriceAlerts = Readonly<z.infer<typeof priceAlertsSchema>>;
 
-/**
- * The crossings a page showed, each with its `reached_ms`: an alert that was moved and reached again since is another
- * crossing, which this leaves unseen.
- */
+/** The crossings a page showed, each with its `set_no`: an alert that was set again since has another crossing, which this leaves unseen. */
 export const priceAlertsSeenSchema = z.strictObject({
-  alerts: z.array(z.strictObject({ alert_id: socialRequestIdSchema, reached_ms: socialCountSchema })).min(1).max(PRICE_ALERT_REACHED_MAX),
+  alerts: z.array(z.strictObject({ alert_id: socialRequestIdSchema, set_no: priceAlertSchema.shape.set_no })).min(1).max(PRICE_ALERT_REACHED_MAX),
 });
 export type PriceAlertsSeen = Readonly<z.infer<typeof priceAlertsSeenSchema>>;
 

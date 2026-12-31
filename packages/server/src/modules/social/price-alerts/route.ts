@@ -43,14 +43,17 @@ function requireUnit({ unit }: PriceAlertPut, { card }: ListedCoinMarket): void 
   if (unit !== "price_quote" && card.presale_id !== null) throw new SocialRouteError("price_alert_no_dollars");
 }
 
+/** Whether a level counts in another coin than the one its coin trades in now, so no trade reaches it. */
+const isQuoteChanged = ({ quoteType, reachedMs }: StoredAlert, coin: ListedCoinMarket | undefined) => reachedMs === null && quoteType !== null && coin !== undefined && coin.quote.coinType !== quoteType;
+
 function answerOf(alert: StoredAlert, coin: ListedCoinMarket | undefined): PriceAlert {
-  const { coin_type, unit, direction, level, coin_count, alertId, armedMs, reachedMs, tradesLost, seen } = alert;
+  const { coin_type, unit, direction, level, coin_count, alertId, armedMs, reachedMs, tradesLost, setNo, seen } = alert;
   // A coin that is no longer listed keeps its alert, so its owner can still remove it.
   const { symbol, name } = coin?.card ?? coinLabel({ coinType: coin_type, symbol: null, name: null });
   return {
     alert_id: alertId,
     coin: { coin_type, presale_id: coin?.card.presale_id ?? null, symbol, name, icon_url: coin?.card.icon_url ?? null, quote_type: coin?.quote.coinType ?? null, quote_symbol: coin?.quote.symbol ?? null },
-    unit, direction, level, coin_count, armed_ms: armedMs, reached_ms: reachedMs, trades_lost: tradesLost, seen,
+    unit, direction, level, coin_count, armed_ms: armedMs, reached_ms: reachedMs, set_no: setNo, trades_lost: tradesLost, quote_changed: isQuoteChanged(alert, coin), seen,
   };
 }
 
@@ -83,7 +86,7 @@ export function createPriceAlertRoutes({ kit, database, coinsOf, circulatingNow,
         : new Map<string, ListedCoinMarket>();
       return context.json({
         alerts: alerts.toSorted(newestFirst).map((alert) => answerOf(alert, coins.get(alert.coin_type))),
-        up_to_date: alerts.every(({ reachedMs, checkedMs }) => reachedMs !== null || nowMs - checkedMs <= LATE_MS),
+        up_to_date: alerts.every((alert) => alert.reachedMs !== null || nowMs - alert.checkedMs <= LATE_MS || isQuoteChanged(alert, coins.get(alert.coin_type))),
       } satisfies PriceAlerts);
     }),
     put: kit.route(spec(`PUT ${PRICE_ALERT_PATH}`, "social_price_alert"), async (context) => {
@@ -93,8 +96,8 @@ export function createPriceAlertRoutes({ kit, database, coinsOf, circulatingNow,
       if (!coin || !tradeSourceOf(coin)) throw new SocialRouteError("not_found");
       requireUnit(put, coin);
       const accountId = context.account!.account_id;
-      const coinCount = await coinCountOf(accountId, alertId, put, coin);
-      const alert = await context.transaction((social) => putAlert(social, accountId, alertId, put, coinCount, now()), { label: "social.price_alert" });
+      const level = { coinCount: await coinCountOf(accountId, alertId, put, coin), quoteType: put.unit === "price_quote" ? coin.quote.coinType : null };
+      const alert = await context.transaction((social) => putAlert(social, accountId, alertId, put, level, now()), { label: "social.price_alert" });
       return context.json(answerOf(alert, coin));
     }),
     remove: kit.route(spec(`DELETE ${PRICE_ALERT_PATH}`, "social_price_alert"), async (context) => {

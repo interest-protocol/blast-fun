@@ -8,32 +8,34 @@ import type { Place } from "./read-back.ts";
 type Social = ModuleTransaction<"social">;
 
 /**
- * Some of a coin's trades that were not read yet: from `fromMs` up to a place. `tries` counts how often in a row that failed,
- * and it is not asked for again before `askMs`.
+ * Some of a coin's trades that were not read yet: from `fromMs` up to a place. `failed` is the place, the oldest of them if
+ * there were more, at which a read failed that has not been got past since. `tries` counts how often in a row that was so at
+ * the place where it begins, and it is not asked for again before `askMs`.
  */
-export type Unread = Place & Readonly<{ fromMs: number; tries: number; askMs: number }>;
+export type Unread = Place & Readonly<{ fromMs: number; failed: string | null; tries: number; askMs: number }>;
 
 /**
  * One alert as stored. `level` keeps the exact digits. `checkedMs` is the time up to which its trades were read, but for those
- * that cannot be: `tradesLost` says that there are, or were when it was reached.
+ * that cannot be: `tradesLost` says that there are, or were when it was reached. `quoteType` is the coin that a `price_quote`
+ * level counts in, and null for the others.
  */
-export type StoredAlert = PriceAlertPut & Readonly<{ alertId: string; coin_count: string; armedMs: number; checkedMs: number; reachedMs: number | null; tradesLost: boolean; seen: boolean }>;
+export type StoredAlert = PriceAlertPut & Readonly<{ alertId: string; coin_count: string; quoteType: string | null; setNo: string; armedMs: number; checkedMs: number; reachedMs: number | null; tradesLost: boolean; seen: boolean }>;
 
-type AlertRow = PriceAlertPut & Readonly<{ alert_id: string; coin_count: string; armed_ms: string; reached_ms: string | null; trades_lost: boolean; seen: boolean }>;
+type AlertRow = PriceAlertPut & Readonly<{ alert_id: string; coin_count: string; quote_type: string | null; set_no: string; armed_ms: string; reached_ms: string | null; trades_lost: boolean; seen: boolean }>;
 /** What was read of a coin's trades: all up to `read_ms`, but for the unread ones. */
 type CoinRow = Readonly<{ read_ms: string; unread: readonly Unread[] }>;
 
 const COLUMNS = `alert_id::text, coin_type, unit, direction, trim_scale(level)::text AS level, trim_scale(coin_count)::text AS coin_count,
-  armed_ms::text, reached_ms::text, trades_lost, seen_ms IS NOT NULL AS seen`;
+  quote_type, set_no::text, armed_ms::text, reached_ms::text, trades_lost, seen_ms IS NOT NULL AS seen`;
 
-function alertOf({ alert_id: alertId, armed_ms, reached_ms, trades_lost, read_ms, unread, ...row }: AlertRow & CoinRow): StoredAlert {
+function alertOf({ alert_id: alertId, quote_type: quoteType, set_no: setNo, armed_ms, reached_ms, trades_lost, read_ms, unread, ...row }: AlertRow & CoinRow): StoredAlert {
   const armedMs = Number(armed_ms);
-  const alert = { ...row, alertId, armedMs, reachedMs: reached_ms === null ? null : Number(reached_ms) };
+  const alert = { ...row, alertId, quoteType, setNo, armedMs, reachedMs: reached_ms === null ? null : Number(reached_ms) };
   if (alert.reachedMs !== null) return { ...alert, checkedMs: alert.reachedMs, tradesLost: trades_lost };
   const own = unread.filter(({ toMs }) => toMs > armedMs);
   return {
-    ...alert, tradesLost: own.some(({ tries }) => tries > 0),
-    checkedMs: Math.max(armedMs, Math.min(Number(read_ms), ...own.filter(({ tries }) => tries === 0).map(({ fromMs }) => fromMs))),
+    ...alert, tradesLost: own.some(({ failed }) => failed !== null),
+    checkedMs: Math.max(armedMs, Math.min(Number(read_ms), ...own.filter(({ failed }) => failed === null).map(({ fromMs }) => fromMs))),
   };
 }
 
@@ -68,33 +70,37 @@ export async function isAlertSet(db: ReadableDatabase, accountId: string, alertI
  * that the last holder did, which READ COMMITTED gives them, so never merge them into it.
  */
 const COIN_LOCK = "SELECT pg_advisory_xact_lock(hashtext('social_price_alert_coin:' || $1))";
-/** Taken after a coin's own by whoever adds a coin. */
+/** Taken after a coin's own by whoever sets the first alert on it. */
 const COINS_LOCK = "SELECT pg_advisory_xact_lock(hashtext('social_price_alert_coins'))";
 
 const countOf = async (social: Social, sql: string, values: readonly unknown[] = []) => (await social.read<{ count: number }>(`SELECT count(*)::int AS count FROM ${sql}`, [...values])).rows[0]!.count;
 
-/** Sees that a coin is watched and that all its trades since a time are read. */
-async function watchCoin(social: Social, coinType: string, sinceMs: number): Promise<CoinRow> {
-  const moved = (await social.write<CoinRow>("social_price_alert_coins",
-    "UPDATE social_price_alert_coins SET read_ms = least(read_ms, $2) WHERE coin_type = $1 RETURNING read_ms::text, unread", [coinType, sinceMs])).rows[0];
-  if (moved) return moved;
+/** Refuses an alert that goes past what one coin or all coins together may have. One that waits already has its place. */
+async function requirePlace(social: Social, coinType: string, alertId: string): Promise<void> {
+  const { count, waits } = (await social.read<{ count: number; waits: boolean }>(
+    "SELECT count(*)::int AS count, coalesce(bool_or(alert_id = $2), false) AS waits FROM social_price_alerts WHERE coin_type = $1 AND reached_ms IS NULL", [coinType, alertId])).rows[0]!;
+  if (waits) return;
+  if (count >= PRICE_ALERT_COIN_LIMIT) throw new SocialRouteError("price_alert_coin_limit");
+  if (count) return;
   await social.read(COINS_LOCK);
-  if (await countOf(social, "social_price_alert_coins") >= PRICE_ALERT_COINS_LIMIT) throw new SocialRouteError("price_alert_coins_limit");
-  return (await social.write<CoinRow>("social_price_alert_coins",
-    "INSERT INTO social_price_alert_coins (coin_type, read_ms) VALUES ($1, $2) RETURNING read_ms::text, unread", [coinType, sinceMs])).rows[0]!;
+  // A coin that no alert waits on anymore takes no place, though the watch may not have left it yet.
+  if (await countOf(social, "social_price_alert_coins c WHERE EXISTS (SELECT 1 FROM social_price_alerts a WHERE a.coin_type = c.coin_type AND a.reached_ms IS NULL)") >= PRICE_ALERT_COINS_LIMIT) throw new SocialRouteError("price_alert_coins_limit");
 }
+
+/** What a level counts: how many coins it is the worth of, null when only the same values may be answered, and the `quoteType` of an alert. */
+export type LevelIn = Readonly<{ coinCount: string | null; quoteType: string | null }>;
 
 /**
  * Sets, moves or re-arms one alert, and answers it as stored. The account row is locked first, so one account's requests
  * count one at a time and the limit holds. The values it already has change nothing, reached or not: a repeated request
- * never restarts a check. `coinCount` is how many coins the level is the worth of, null when only the same values may be answered.
+ * never restarts a check.
  */
-export async function putAlert(social: Social, accountId: string, alertId: string, put: PriceAlertPut, coinCount: string | null, nowMs: number): Promise<StoredAlert> {
+export async function putAlert(social: Social, accountId: string, alertId: string, put: PriceAlertPut, { coinCount, quoteType }: LevelIn, nowMs: number): Promise<StoredAlert> {
   await lockSocialAccount(social, accountId);
   const held = (await social.read<AlertRow & CoinRow & { mine: boolean; same: boolean }>(
-    `SELECT ${COLUMNS}, c.read_ms::text, c.unread, account_id = $2 AS mine, unit = $3 AND direction = $4 AND level = $5::numeric AS same
+    `SELECT ${COLUMNS}, c.read_ms::text, c.unread, account_id = $2 AS mine, unit = $3 AND direction = $4 AND level = $5::numeric AND quote_type IS NOT DISTINCT FROM $6 AS same
      FROM social_price_alerts LEFT JOIN social_price_alert_coins c USING (coin_type) WHERE alert_id = $1`,
-    [alertId, accountId, put.unit, put.direction, put.level],
+    [alertId, accountId, put.unit, put.direction, put.level, quoteType],
   )).rows[0];
   if (held && !held.mine) throw new SocialRouteError("not_found");
   if (held && held.coin_type !== put.coin_type) throw new SocialRouteError("invalid_request");
@@ -103,19 +109,21 @@ export async function putAlert(social: Social, accountId: string, alertId: strin
   // The crossings that no page has shown count too: none is dropped, and a page shows them as soon as it is open.
   if (await countOf(social, `social_price_alerts WHERE account_id = $1 AND ${OPEN} AND alert_id <> $2`, [accountId, alertId]) >= PRICE_ALERT_LIMIT) throw new SocialRouteError("price_alert_limit");
   await social.read(COIN_LOCK, [put.coin_type]);
-  if (await countOf(social, "social_price_alerts WHERE coin_type = $1 AND reached_ms IS NULL AND alert_id <> $2", [put.coin_type, alertId]) >= PRICE_ALERT_COIN_LIMIT) throw new SocialRouteError("price_alert_coin_limit");
-  const coin = await watchCoin(social, put.coin_type, nowMs);
+  await requirePlace(social, put.coin_type, alertId);
+  const coin = (await social.write<CoinRow>("social_price_alert_coins",
+    `INSERT INTO social_price_alert_coins AS c (coin_type, read_ms) VALUES ($1, $2)
+     ON CONFLICT (coin_type) DO UPDATE SET read_ms = least(c.read_ms, EXCLUDED.read_ms) RETURNING read_ms::text, unread`, [put.coin_type, nowMs])).rows[0]!;
   await social.write("social_price_alerts",
     `DELETE FROM social_price_alerts WHERE account_id = $1 AND seen_ms IS NOT NULL AND alert_id <> $3 AND alert_id NOT IN (${RECENT})`,
     [accountId, reachedSince(nowMs), alertId]);
   const written = await social.write<AlertRow>("social_price_alerts",
-    `INSERT INTO social_price_alerts AS a (alert_id, account_id, coin_type, unit, direction, level, coin_count, armed_ms)
-     VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8)
+    `INSERT INTO social_price_alerts AS a (alert_id, account_id, coin_type, unit, direction, level, coin_count, quote_type, armed_ms)
+     VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8, $9)
      ON CONFLICT (alert_id) DO UPDATE SET set_no = EXCLUDED.set_no, unit = EXCLUDED.unit, direction = EXCLUDED.direction, level = EXCLUDED.level,
-       coin_count = EXCLUDED.coin_count, armed_ms = EXCLUDED.armed_ms, reached_ms = NULL, trades_lost = false, seen_ms = NULL
+       coin_count = EXCLUDED.coin_count, quote_type = EXCLUDED.quote_type, armed_ms = EXCLUDED.armed_ms, reached_ms = NULL, trades_lost = false, seen_ms = NULL
      WHERE a.account_id = EXCLUDED.account_id AND a.coin_type = EXCLUDED.coin_type
      RETURNING ${COLUMNS}`,
-    [alertId, accountId, put.coin_type, put.unit, put.direction, put.level, coinCount, nowMs]);
+    [alertId, accountId, put.coin_type, put.unit, put.direction, put.level, coinCount, quoteType, nowMs]);
   // Another account stored this id between the read and the insert.
   if (!written.rows[0]) throw new SocialRouteError("not_found");
   return alertOf({ ...written.rows[0], ...coin });
@@ -125,37 +133,37 @@ export async function removeAlert(social: Social, accountId: string, alertId: st
   await social.write("social_price_alerts", "DELETE FROM social_price_alerts WHERE alert_id = $1 AND account_id = $2", [alertId, accountId]);
 }
 
-/** Marks crossings as shown. One that is no longer the alert's own, because it was moved meanwhile, marks nothing. */
+/** Marks crossings as shown. One of an alert that was set again since marks nothing. */
 export async function markAlertsSeen(social: Social, accountId: string, shown: PriceAlertsSeen["alerts"], nowMs: number): Promise<void> {
   await social.write("social_price_alerts",
-    `UPDATE social_price_alerts a SET seen_ms = $4 FROM unnest($2::uuid[], $3::bigint[]) AS shown(alert_id, reached_ms)
-     WHERE a.account_id = $1 AND a.alert_id = shown.alert_id AND a.reached_ms = shown.reached_ms AND a.seen_ms IS NULL`,
-    [accountId, shown.map(({ alert_id }) => alert_id), shown.map(({ reached_ms }) => reached_ms), nowMs]);
+    `UPDATE social_price_alerts a SET seen_ms = $4 FROM unnest($2::uuid[], $3::bigint[]) AS shown(alert_id, set_no)
+     WHERE a.account_id = $1 AND a.alert_id = shown.alert_id AND a.set_no = shown.set_no AND a.reached_ms IS NOT NULL AND a.seen_ms IS NULL`,
+    [accountId, shown.map(({ alert_id }) => alert_id), shown.map(({ set_no }) => set_no), nowMs]);
 }
 
 /** A coin that alerts wait on, and the time up to which its trades were read. */
 export type WaitingCoin = Readonly<{ coinType: string; readMs: number }>;
 
-/** Every such coin, for the watch: `PRICE_ALERT_COINS_LIMIT` at most. */
+/** Every such coin, for the watch: `PRICE_ALERT_COINS_LIMIT` at most, and those it has not left yet. */
 export async function readWaitingCoins(db: ReadableDatabase): Promise<WaitingCoin[]> {
   return (await db.read<{ coin_type: string; read_ms: string }>("SELECT coin_type, read_ms::text FROM social_price_alert_coins")).rows
     .map(({ coin_type, read_ms }) => ({ coinType: coin_type, readMs: Number(read_ms) }));
 }
 
 /** An alert that waits. `setNo` grows each time that one is set on its coin, and is never the same again. */
-export type WaitingAlert = JudgedAlert & Readonly<{ setNo: string }>;
+export type WaitingAlert = JudgedAlert & Pick<StoredAlert, "setNo" | "quoteType">;
 
 /** What a turn of the watch begins from: a coin's waiting alerts, and what was read of its trades. `turnNo` is new after every save. */
 export type CoinState = WaitingCoin & Readonly<{ turnNo: string; unread: readonly Unread[]; alerts: readonly WaitingAlert[] }>;
 
 /** The alerts are read first. So what the row says was read before one that is not among them is that alert's too (`saveTurn`). */
 export async function readCoinState(db: ReadableDatabase, coinType: string): Promise<CoinState | null> {
-  const { rows } = await db.read<Omit<AlertRow, "coin_type"> & { set_no: string }>(
-    `SELECT ${COLUMNS}, set_no::text FROM social_price_alerts WHERE coin_type = $1 AND reached_ms IS NULL LIMIT ${PRICE_ALERT_COIN_LIMIT}`, [coinType]);
+  const { rows } = await db.read<AlertRow>(
+    `SELECT ${COLUMNS} FROM social_price_alerts WHERE coin_type = $1 AND reached_ms IS NULL LIMIT ${PRICE_ALERT_COIN_LIMIT}`, [coinType]);
   const coin = (await db.read<CoinRow & { turn_no: string }>("SELECT read_ms::text, unread, turn_no::text FROM social_price_alert_coins WHERE coin_type = $1", [coinType])).rows[0];
   return coin ? {
     coinType, readMs: Number(coin.read_ms), unread: coin.unread, turnNo: coin.turn_no,
-    alerts: rows.map(({ alert_id, set_no, unit, direction, level, coin_count, armed_ms }) => ({ alertId: alert_id, setNo: set_no, unit, direction, level, coin_count, armedMs: Number(armed_ms) })),
+    alerts: rows.map(({ alert_id, set_no, quote_type, unit, direction, level, coin_count, armed_ms }) => ({ alertId: alert_id, setNo: set_no, quoteType: quote_type, unit, direction, level, coin_count, armedMs: Number(armed_ms) })),
   } : null;
 }
 
