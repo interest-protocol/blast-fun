@@ -86,7 +86,10 @@ function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undef
   // the wrong sign. The net is unknown until a count made after that slice left.
   const buckets = stat.windows[window]?.buckets;
   const read: TraderHealth = readAtMs === null || !sliceLeftSince(buckets, readAtMs, nowMs) ? fromRead : { netRolled: true };
-  const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
+  const sent = lapsed || staler ? undefined : stat.flow?.[window];
+  const live = usd(sent?.[2]);
+  // The newest count knows of trades it cannot put in dollars: an older read's net, without them, is not the window's.
+  if (sent && live === null) return {};
   if (live === null) return read;
   if (!sliceLeftSince(buckets, flowAtMs, nowMs)) return { netUsd: live };
   return read.netUsd != null ? read : { netRolled: true };

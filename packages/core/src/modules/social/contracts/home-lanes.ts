@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
-import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
+import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, frameDayChange, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { marketCapUsd } from "../../launchpad-contract/market-cap-usd.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
@@ -379,28 +379,55 @@ function tapeNetQuote(bought: string | null | undefined, sold: string | null | u
   return (BigInt(bought) - BigInt(sold)).toString();
 }
 
+/** What was bought less what was sold, each in dollars of its own trades' time, cut to the cent; null unless both are known. */
+function sidesNetUsd(bought: string | null | undefined, sold: string | null | undefined): string | null {
+  if (bought == null || sold == null || !unsignedDecimal.test(bought) || !unsignedDecimal.test(sold)) return null;
+  const scale = Math.max(fractionDigits(bought), fractionDigits(sold));
+  const net = scaledUnits(bought, scale) - scaledUnits(sold, scale);
+  const cents = usdOrNull(unitsText(net < 0n ? -net : net, scale));
+  return cents !== null && net < 0n && Number(cents) !== 0 ? `-${cents}` : cents;
+}
+
+/**
+ * Whether the frame's own count of a window is of other trades than its buckets hold. A `1m` count starts with the
+ * calendar minute, its slices 60 s back, so the two agree only while nothing traded before the minute began.
+ */
+function countsOtherTrades(frame: CoinStatsFrame, window: HomeTrendingWindow, buckets: HomeLaneBuckets): boolean {
+  const held = isRolling(window) ? buckets.w[window] : undefined;
+  const each = frame.windows?.[window];
+  const rolled = held && rolledHomeLaneTrades(held, frame.timestamp_ms);
+  return !!rolled && each?.buys != null && each.sells != null && (rolled.buys !== each.buys || rolled.sells !== each.sells);
+}
+
+/** A window's net buy in dollars: of its two dollar sides once the server sends them (blast-infra#451), else of its quote. */
+function netUsdOf(frame: CoinStatsFrame, each: NonNullable<NonNullable<CoinStatsFrame["windows"]>[HomeTrendingWindow]>): string | null {
+  // Sent as null, a side holds a trade without a price: the quote would only guess at it.
+  if (each.buy_usd !== undefined || each.sell_usd !== undefined) return sidesNetUsd(each.buy_usd, each.sell_usd);
+  return quoteUsd(frame, tapeNetQuote(each.buy_quote, each.sell_quote) ?? each.net_quote_flow, true);
+}
+
 /**
  * Each window's flow the frame carries: [buyers, sellers, net buy USD]. Buyers and sellers are the launch
- * curve's. The net is the tape's quote bought less sold over every pool of the coin (blast-infra
- * `coin_stats` `buy_quote` and `sell_quote`), so a graduated coin has one too; a frame without those
- * keeps the curve's `net_quote_flow`.
+ * curve's. The net is what was bought less what was sold over every pool of the coin, so a graduated coin has one
+ * too: in dollars of each trade's time, or from a server without those the quote (`buy_quote`, `sell_quote`, else the
+ * curve's `net_quote_flow`) at its latest price. None beside a rolled volume that holds other trades.
  */
-function flowOf(frame: CoinStatsFrame): Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> {
+function flowOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets): Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> {
   const f: Partial<Record<HomeTrendingWindow, [number | null, number | null, string | null]>> = {};
   for (const window of HOME_TRENDING_WINDOWS) {
     const each = frame.windows?.[window];
-    const tape = tapeNetQuote(each?.buy_quote, each?.sell_quote);
-    if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined && tape === null)) continue;
+    const sided = each?.buy_usd !== undefined || each?.sell_usd !== undefined || tapeNetQuote(each?.buy_quote, each?.sell_quote) !== null;
+    if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined && !sided)) continue;
     const tallyOf = (value: number | null | undefined) => (value == null ? null : Math.min(value, TALLY_MAX));
-    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), quoteUsd(frame, tape ?? each.net_quote_flow, true)];
+    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), countsOtherTrades(frame, window, buckets) ? null : netUsdOf(frame, each)];
   }
   return f;
 }
 
 /** Holder health, liquidity, fees and flow, each only when the frame carries its block. */
-function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "lqt" | "fe" | "fl" | "flt"> {
+function traderStatsOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "lqt" | "fe" | "fl" | "flt"> {
   const health = frame.health;
-  const fl = flowOf(frame);
+  const fl = flowOf(frame, buckets);
   return {
     ...(health && health.top10_bps !== undefined ? { t10: health.top10_bps } : {}),
     ...(health && health.sniper_bps !== undefined ? { sn: health.sniper_bps } : {}),
@@ -416,10 +443,11 @@ function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" |
 export const HOME_ROLLING_WINDOWS = ["1m", "5m"] as const;
 export type HomeRollingWindow = (typeof HOME_ROLLING_WINDOWS)[number];
 const ROLLING_MS: Readonly<Record<HomeRollingWindow, number>> = { "1m": 60_000, "5m": 300_000 };
-/** One bucket with a trade: the last ms it counts in its window, and its USD (null when none of it is priced). */
-export type HomeLaneBucket = readonly [until: number, usd: string | null];
+/** One bucket with a trade: the last ms it counts in its window, its USD (null when a trade in it has no price), and its buys and sells when the frame counts both. */
+export type HomeLaneBucket = readonly [until: number, usd: string | null] | readonly [until: number, usd: string | null, buys: number, sells: number];
 /** A coin's buckets from its newest `coin_stats` (`k`, `t`): per rolling window, empty when it has no trade. */
 export type HomeLaneBuckets = Readonly<{ k: number; t: number; w: Readonly<Partial<Record<HomeRollingWindow, readonly HomeLaneBucket[]>>> }>;
+type BucketSums = Readonly<{ volume_usd?: string | null; unpriced?: number | null; buys?: number | null; sells?: number | null }>;
 const unsignedDecimal = /^[0-9]+(?:\.[0-9]+)?$/;
 
 /**
@@ -431,7 +459,11 @@ const unsignedDecimal = /^[0-9]+(?:\.[0-9]+)?$/;
 export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
   const w: Partial<Record<HomeRollingWindow, HomeLaneBucket[]>> = {};
   const traded = (trades: number | null | undefined) => trades == null || trades > 0;
-  const usdOf = (value: string | null | undefined) => (value != null && unsignedDecimal.test(value) ? value : null);
+  // A server between the two forms sent the priced part of a total beside `unpriced`: no total either.
+  const bucketOf = (until: number, sums: BucketSums): HomeLaneBucket => {
+    const usd = !sums.unpriced && sums.volume_usd != null && unsignedDecimal.test(sums.volume_usd) ? sums.volume_usd : null;
+    return sums.buys == null || sums.sells == null ? [until, usd] : [until, usd, sums.buys, sums.sells];
+  };
   for (const window of HOME_ROLLING_WINDOWS) {
     const each = frame.windows?.[window];
     if (!each) continue;
@@ -439,12 +471,12 @@ export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
       ? each.minutes?.map((minute) => ({ until: minute.minute_ms + ROLLING_MS["5m"], ...minute }))
       : each.slices?.map((slice) => ({ until: slice.slice_ms + ROLLING_MS["1m"] - 1, ...slice }));
     if (listed) {
-      w[window] = listed.filter((bucket) => traded(bucket.trades)).map((bucket) => [bucket.until, usdOf(bucket.volume_usd)]);
+      w[window] = listed.filter((bucket) => traded(bucket.trades)).map((bucket) => bucketOf(bucket.until, bucket));
     } else if (each.trades === 0) {
       w[window] = [];
     } else if (each.trades != null || each.volume_usd != null) {
       const minute = frame.timestamp_ms - (frame.timestamp_ms % 60_000);
-      w[window] = traded(each.trades) ? [[minute + ROLLING_MS[window], usdOf(each.volume_usd)]] : [];
+      w[window] = traded(each.trades) ? [bucketOf(minute + ROLLING_MS[window], each)] : [];
     }
   }
   return { k: frame.checkpoint, t: frame.timestamp_ms, w };
@@ -452,7 +484,7 @@ export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
 
 /**
  * Each rolling window at `nowMs`: the USD of the buckets still in it, cut to the cent after an exact sum ("0" once
- * none is left; null when none left is priced), and its last bucket's `until` (none for a window without one).
+ * none is left; null while one of them has no price), and its last bucket's `until` (none for a window without one).
  */
 function rolledVolumes(buckets: HomeLaneBuckets, nowMs: number): Partial<Record<HomeRollingWindow, Readonly<{ usd: string | null; until?: number }>>> {
   const out: Partial<Record<HomeRollingWindow, { usd: string | null; until?: number }>> = {};
@@ -467,24 +499,44 @@ function rolledVolumes(buckets: HomeLaneBuckets, nowMs: number): Partial<Record<
 
 /**
  * One rolling window's USD at `nowMs` from its buckets: the exact sum of those still in it, cut to the cent; "0"
- * once none is left (no trade in the window); null when none left is priced.
+ * once none is left (no trade in the window); null while one left holds a trade without a price, never a part of the sum.
  */
 export function rolledHomeLaneVolume(buckets: readonly HomeLaneBucket[], nowMs: number): string | null {
   const left = buckets.filter(([until]) => until >= nowMs);
   const priced = left.flatMap(([, usd]) => (usd === null ? [] : [usd]));
   if (left.length === 0) return "0";
-  return priced.length > 0 ? usdOrNull(decimalSum(priced)) : null;
+  return priced.length === left.length ? usdOrNull(decimalSum(priced)) : null;
+}
+
+/** The buys and sells of the same buckets `rolledHomeLaneVolume` sums; null when one of them does not say. */
+export function rolledHomeLaneTrades(buckets: readonly HomeLaneBucket[], nowMs: number): Readonly<{ buys: number; sells: number }> | null {
+  let buys = 0, sells = 0;
+  for (const [until, , bought, sold] of buckets) {
+    if (until < nowMs) continue;
+    if (bought === undefined || sold === undefined) return null;
+    buys += bought;
+    sells += sold;
+  }
+  return { buys, sells };
 }
 
 /** The exact sum of unsigned decimal strings. */
 function decimalSum(values: readonly string[]): string {
-  const scale = Math.max(0, ...values.map((value) => value.split(".")[1]?.length ?? 0));
-  let total = 0n;
-  for (const value of values) {
-    const [whole, fraction = ""] = value.split(".");
-    total += BigInt(`${whole}${fraction.padEnd(scale, "0")}`);
-  }
-  const digits = total.toString().padStart(scale + 1, "0");
+  const scale = Math.max(0, ...values.map(fractionDigits));
+  return unitsText(values.reduce((total, value) => total + scaledUnits(value, scale), 0n), scale);
+}
+
+const fractionDigits = (value: string) => value.split(".")[1]?.length ?? 0;
+
+/** An unsigned decimal as whole units of 10^-`scale`. */
+function scaledUnits(value: string, scale: number): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(`${whole}${fraction.padEnd(scale, "0")}`);
+}
+
+/** Whole units of 10^-`scale` as a decimal. */
+function unitsText(units: bigint, scale: number): string {
+  const digits = units.toString().padStart(scale + 1, "0");
   return scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
 }
 
@@ -536,7 +588,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets =
   const hasDev = dev?.dev_bps !== undefined || dev?.dev_sold !== undefined;
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
-    c: bpsOrNull(frame.market?.change_24h_bps), h: holders, p: frame.progress_bps ?? null, w,
+    c: bpsOrNull(frameDayChange(frame)), h: holders, p: frame.progress_bps ?? null, w,
     ...(hasHolderObservation ? { ht: frame.timestamp_ms, hk: frame.checkpoint } : {}),
     ...(frame.holders_since_checkpoint === undefined ? {} : { hs: frame.holders_since_checkpoint }),
     ...(dayUsd.success ? { dv: [dayUsd.data, volume?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
@@ -544,7 +596,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets =
     ...(Object.keys(n).length ? { n, nt: frame.timestamp_ms } : {}),
     ...(hasDev ? { dw: [dev?.dev_bps ?? null, dev?.dev_sold ?? null] } : {}),
     ...(Object.keys(wu).length ? { wu } : {}),
-    ...traderStatsOf(frame),
+    ...traderStatsOf(frame, buckets),
   };
 }
 
@@ -622,7 +674,7 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     rv: newestVolumeObservation(current.rv, next.rv),
     l,
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
-    c: next.c ?? current.c,
+    c: next.w["24h"] ? next.c : next.c ?? current.c,
     m: next.m ?? current.m,
     w,
     ...lastTrade(current.a, next.a),
@@ -637,22 +689,21 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
 const isRolling = (window: string): window is HomeRollingWindow => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
 
 /**
- * Each window of the newer stat over the held one: a window it lacks stays, and a volume or move it leaves
- * unknown keeps the last known. A rolled window (one with a `wu`) is exact, empty or unpriced included; any
- * other newer volume for it ends the roll.
+ * Each window of the newer stat over the held one: a window it lacks stays, and one it has is taken whole. The
+ * server's stats are complete, so a volume or a move that is null there is unknown now, and the older figure must not
+ * stand under the newer time. A window without a `wu` ends the roll.
  */
 function mergedWindows(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "w"> & Readonly<{ wu: NonNullable<HomeLaneStat["wu"]> }> {
   const w: Partial<Record<HomeWindow | HomeRollingWindow, [string | null, number | null]>> = { ...current.w };
   const wu: Partial<Record<HomeRollingWindow, number>> = { ...current.wu };
   for (const window of HOME_TRENDING_WINDOWS) {
-    const [volume, change] = next.w[window] ?? [null, null];
-    const known = current.w[window];
-    const until = isRolling(window) ? next.wu?.[window] : undefined;
-    if (until !== undefined) w[window] = [volume, change ?? known?.[1] ?? null];
-    else if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
+    const sent = next.w[window];
+    if (!sent) continue;
+    w[window] = sent;
     if (!isRolling(window)) continue;
-    if (until !== undefined) wu[window] = until;
-    else if (volume != null) delete wu[window];
+    const until = next.wu?.[window];
+    if (until === undefined) delete wu[window];
+    else wu[window] = until;
   }
   return { w, wu };
 }

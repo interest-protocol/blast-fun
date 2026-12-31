@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { CARD_STAT_KEYS, shareText, shownStats, statLabel, TOP10_SERVICES_WORD } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
-import { laneStat } from "./app-home-live.ts";
+import { laneStat, mergeStat } from "./app-home-live.ts";
 import { liveFigures, type LiveFigures } from "./app-home-model.ts";
 import { rankFigure } from "./desktop/trending-rows.ts";
 import { shownTrendingSort, trendingRows } from "./phone-home-model.ts";
@@ -391,6 +392,34 @@ test("trader stats: a 1m net is unknown once a slice it counted leaves, until a 
   const read = (asOf: number) => ({ trader_stats: { top10_bps: null, dev: null, net_usd: "-20.00", net_as_of_ms: asOf }, sale: null, lifecycle: "bonding", activity: { window: "1m", to_ms: asOf } }) as const;
   assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 12_000) as never).netUsd, -20, "a count made after it left");
   assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 9_000) as never).netUsd ?? null, null, "a count from before it left still holds it");
+});
+
+/** What a minute's cells show of a coin's own frame: its dollars, its count and its net. */
+function minuteOf(minute: object, nowMs: number, over: Partial<Record<keyof AppHomeCoin, unknown>> = {}, feedLive = true) {
+  const frame = { type: "coin_stats", pool_key: "blast_curve:0x1", checkpoint: 9, timestamp_ms: NOW + 1_000, lifecycle: "live", windows: { "1m": minute } } as unknown as CoinStatsFrame;
+  const read = { trader_stats: { top10_bps: null, dev: null, net_usd: "99.00", net_as_of_ms: NOW }, activity: { window: "1m", scope: "pool", bought: [], sold: [], committed: [], events: 7, to_ms: NOW }, last_trade_ms: NOW };
+  const row = coin("roll", { ...read, ...over });
+  const figures = liveFigures(row, { stat: mergeStat(undefined, frame), window: "1m", nowMs, feedLive });
+  const trades = windowTrades(row, figures, "1m");
+  return { usd: figures.volume.text, trades: trades && [trades.buys, trades.sells], net: figures.health?.netUsd ?? null };
+}
+
+test("a minute's dollars, count and net are of the same trades", () => {
+  const slice = (ago: number, buys: number, sells: number, usd: string | null) => ({ slice_ms: NOW + 1_000 - ago, buys, sells, trades: buys + sells, volume_usd: usd, unpriced: usd === null ? 1 : 0 });
+  // The calendar minute holds one sell; the 60 seconds hold the buy before it too.
+  const across = { buys: 0, sells: 1, trades: 1, volume_usd: "7", buy_usd: "0", sell_usd: "7", unpriced: 0, change_bps: null, slices: [slice(50_000, 1, 0, "10"), slice(1_000, 0, 1, "7")] };
+  assert.deepEqual(minuteOf(across, NOW + 2_000), { usd: "$17", trades: [1, 1], net: null }, "two trades beside the dollars of two, and no net of one");
+  assert.deepEqual(minuteOf(across, NOW + 12_000), { usd: "$7", trades: [0, 1], net: null }, "the buy left both");
+  assert.deepEqual(minuteOf(across, NOW + 61_000), { usd: null, trades: [0, 0], net: null }, "nothing left: no trades, not the read's seven, nor its net of them");
+  const swaps = { dex_swaps: { count: 7, to_ms: NOW, market_checkpoint: 1, sides: { buys: 4, sells: 3 } }, dex_volume: { usd: "50.00", usd_complete: true } };
+  assert.deepEqual(minuteOf(across, NOW + 2_000, swaps).trades, [1, 1], "the read's count goes with the read's dollars");
+  assert.deepEqual([minuteOf(across, NOW + 2_000, swaps, false).usd, minuteOf(across, NOW + 2_000, swaps, false).trades], ["$50", [4, 3]], "a feed that is down: both are the read's");
+
+  const within = { ...across, buys: 1, trades: 2, volume_usd: "17", buy_usd: "10", slices: [slice(20_000, 1, 0, "10"), slice(1_000, 0, 1, "7")] };
+  assert.deepEqual(minuteOf(within, NOW + 2_000), { usd: "$17", trades: [1, 1], net: 3 }, "all in one minute: the net is of the same two");
+  const unpriced = { ...within, volume_usd: null, buy_usd: null, unpriced: 1, slices: [slice(20_000, 1, 0, null), slice(1_000, 0, 1, "7")] };
+  assert.deepEqual(minuteOf(unpriced, NOW + 2_000), { usd: null, trades: [1, 1], net: null }, "a trade without a price: counted, no dollars, and never the read's older net");
+  assert.deepEqual(minuteOf(unpriced, NOW + 42_000), { usd: "$7", trades: [0, 1], net: null }, "its slice left: dollars again");
 });
 
 test("trader stats: Top 10 states it leaves out service wallets only when the read says so, and a frame's figure keeps the rule", () => {

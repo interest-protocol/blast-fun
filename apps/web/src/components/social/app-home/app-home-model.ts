@@ -1,6 +1,6 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTrendingWindow, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_ROLLING_WINDOWS, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_ROLLING_WINDOWS, rolledHomeLaneTrades, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
@@ -338,6 +338,8 @@ export type LiveFigures = Readonly<{
   dexAsOfMs: number | null;
   dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
   tapeTrades?: TapeTrades;
+  /** The buys and sells of the very slices a rolled `volume` sums, none included. */
+  rolledTrades?: Readonly<{ buys: number; sells: number }>;
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
   liveTradeWindow: HomeTrendingWindow | null;
   holders: number | null;
@@ -384,7 +386,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
+type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades" | "rolledTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | null | undefined): Figures {
   if (!price || (price.fresh_until_ms === undefined && price.as_of_ms <= (row.price_as_of_ms ?? 0))) return figures;
@@ -425,7 +427,8 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
   return {
     priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
     marketCapUsd: cap ?? figures.marketCapUsd,
-    changeBps: stat.changeBps ?? figures.changeBps,
+    // A stat with a day window answers for its move: unknown there is unknown, not the older read's.
+    changeBps: stat.windows["24h"] ? stat.changeBps : stat.changeBps ?? figures.changeBps,
     progressBps,
     asOfMs: stat.atMs,
   };
@@ -646,7 +649,23 @@ function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeTrend
   return nowMs - tape.atMs < TAPE_TRADES_FRESH_MS ? tape : undefined;
 }
 
-function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"], sinceRead: number): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "tradedSinceMs"> {
+/** The count of the slices a rolled volume sums, so the two are of the same trades. */
+function rolledTradesOf(flow: LiveStat["windows"][HomeTrendingWindow], nowMs: number | undefined) {
+  return flow?.rolled && flow.buckets ? rolledHomeLaneTrades(flow.buckets, nowMs ?? flow.atMs ?? 0) : null;
+}
+
+/** The rank's own figures while they are of the same activity as the read's and no older. */
+function activityRank(row: AppHomeCoin, rank: LiveInputs["rank"]): HomeRankRow | null {
+  return rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null;
+}
+
+/** Whether a rank's day is as new as the stream's and as complete. */
+function rankCovers(rank: NonNullable<LiveInputs["rank"]>, day: LiveStat["dayVolume"]): boolean {
+  return !day || (rank.dexClockMs !== null && rank.marketCheckpoint >= day.checkpoint && rank.dexClockMs >= day.atMs
+    && (rank.metrics.volume_complete || !day.complete));
+}
+
+function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"], sinceRead: number): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades" | "rolledTrades" | "tradedSinceMs"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
   const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
@@ -656,18 +675,15 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   const currentFlow = windowFlow(live.stat, window, row.activity.to_ms, live.nowMs);
   const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
   const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
-  const rankCoversDayVolume = !dayVolume || (dexRank?.dexClockMs != null
-    && dexRank.marketCheckpoint >= dayVolume.checkpoint && dexRank.dexClockMs >= dayVolume.atMs
-    && (dexRank.metrics.volume_complete || !dayVolume.complete));
-  const volume = dexRank?.metrics.volume_source === "dex_volume" && rankCoversDayVolume
-    ? rankVolume(dexRank.metrics, window)
-    : activityWindowVolume(row, window, {
-      rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
-      currentFlow, dayVolume, hasDexRead, sameWindow, feedLive: live.feedLive !== false, nowMs: live.nowMs,
-    });
+  const ranked = dexRank?.metrics.volume_source === "dex_volume" && rankCovers(dexRank, dayVolume) ? dexRank : undefined;
+  const feedLive = live.feedLive !== false;
+  const volume = ranked
+    ? rankVolume(ranked.metrics, window)
+    : activityWindowVolume(row, window, { rank: activityRank(row, rank), currentFlow, dayVolume, hasDexRead, sameWindow, feedLive, nowMs: live.nowMs });
   // The stream's exact roll emptied a 1m or 5m window: the frame's trade tallies predate that and prove nothing now.
   const emptied = rolledEmpty(currentFlow, live.nowMs);
   const tape = emptied ? undefined : currentTapeTrades(row, live, window);
+  const rolledTrades = ranked || !feedLive ? null : rolledTradesOf(currentFlow, live.nowMs);
   const provenVolume = row.venue === "blast_curve" ? undefined : recentVolume;
   const traded = !emptied && ((tape && tape.buys + tape.sells > 0)
     || tradedIn(live.stat, provenVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0), sinceRead));
@@ -677,6 +693,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
     ...dex,
     tradedSinceMs: Math.max(sinceRead, live.stat?.tradedSinceMs ?? 0, tradedSince(live.stat, provenVolume, "24h"), countedSince(dex, live.stat?.dayVolume, window)),
     tapeTrades: tape,
+    ...(rolledTrades && { rolledTrades }),
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
 }
