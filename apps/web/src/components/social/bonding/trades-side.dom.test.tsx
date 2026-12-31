@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act, useContext } = await import("react");
@@ -30,7 +30,11 @@ async function open({ wide = true } = {}) {
   return {
     page,
     tabs: () => [...page.querySelectorAll('[role="tab"]')].map(tab => tab.textContent),
-    press: (label: string) => act(async () => { page.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click(); await new Promise(resolve => setTimeout(resolve, 20)); }),
+    /** Presses a control that gives its place to another, and waits for that one to have the focus. */
+    press: async (label: string, next: string) => {
+      await act(async () => page.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
+      await waitFor(() => dom.document.activeElement?.getAttribute("aria-label") === next, `the focus on ${next}`);
+    },
     edge: (label: string) => page.querySelector<HTMLElement>(`[role="separator"][aria-label="${label}"]`)!,
     async close() { await act(async () => root.unmount()); client.clear(); page.remove(); },
   };
@@ -39,13 +43,13 @@ async function open({ wide = true } = {}) {
 test("trades move beside the chart and back, once on the page, and the device remembers it", async () => {
   const { page, tabs, press, close } = await open();
   assert.deepEqual(tabs(), ["Trades", "Top traders", "Holders"]);
-  await press("Move trades beside the chart");
+  await press("Move trades beside the chart", "Move trades under the chart");
   assert.deepEqual(tabs(), ["Top traders", "Holders"], "the table keeps the other tabs");
   assert.equal(page.querySelector('[data-coin-chart] [aria-label="Trades"] [data-activity-panel]')?.textContent, "A trade");
   assert.equal(page.textContent!.split("A trade").length - 1, 1 + page.textContent!.split("A trader").length - 1);
   assert.equal(localStorage.getItem("blast.tradesBeside"), "true");
   assert.equal(dom.document.activeElement?.getAttribute("aria-label"), "Move trades under the chart", "the focus moves with them");
-  await press("Move trades under the chart");
+  await press("Move trades under the chart", "Move trades beside the chart");
   assert.deepEqual(tabs(), ["Trades", "Top traders", "Holders"]);
   assert.equal(page.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Trades");
   assert.equal(localStorage.getItem("blast.tradesBeside"), "false");
@@ -61,7 +65,7 @@ test("a window with no room for both keeps the trades in the table", async () =>
 
 test("an edge resizes by drag and by key, keeps the size on release, and a double click gives the page's own back", async () => {
   const { page, press, edge, close } = await open();
-  await press("Move trades beside the chart");
+  await press("Move trades beside the chart", "Move trades under the chart");
   const list = page.querySelector<HTMLElement>('[aria-label="Trades"]')!;
   list.getBoundingClientRect = () => ({ width: 320, height: 500 }) as DOMRect;
   const grip = edge("Resize the trades");
@@ -114,8 +118,8 @@ test("a phone's table opens from the tabs in the dock, and Chart or Esc puts it 
   assert.equal(page.dataset.coinTable, undefined);
   await act(async () => tab("Trades").click());
   const filters = page.querySelector<HTMLElement>('[aria-label="Filters"]')!;
-  await act(async () => { filters.focus(); filters.click(); await new Promise(resolve => setTimeout(resolve, 60)); });
-  assert.ok(dom.document.querySelector("[role=dialog]"));
+  await act(async () => { filters.focus(); filters.click(); });
+  await waitFor(() => dom.document.querySelector("[role=dialog]"), "the filters' own sheet");
   await act(async () => { filters.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
   assert.equal(page.dataset.coinTable, "open", "Esc under the filters' own sheet closes only that");
   await act(async () => page.querySelector<HTMLElement>("[data-show]")!.click());

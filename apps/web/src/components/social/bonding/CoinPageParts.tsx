@@ -233,7 +233,6 @@ function CheckValue({ text }: Readonly<{ text: string }>) {
   return <span className={styles.checkParts}>{parts.map((part, i) => {
     const [figure, ...basis] = part.split(" of ");
     return <Fragment key={part}>{i > 0 && " "}<span>
-      {i > 0 && <><span className={styles.checkDot}>{"\u00b7"}</span>{" "}</>}
       <span className={styles.checkPart}>{figure}</span>
       {basis.length > 0 && <> <span className={styles.checkPart}>of {basis.join(" of ")}</span></>}
     </span></Fragment>;

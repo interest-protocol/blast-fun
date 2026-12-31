@@ -1733,7 +1733,7 @@ button.headerChecks { cursor: pointer; }
    back by that room, so the dot of a part that starts a line falls outside the figure's clipped edge. */
 .checkParts { --dot: .875em; display: flex; flex-wrap: wrap; margin-inline-start: calc(-1 * var(--dot)); }
 .checkParts > span { position: relative; padding-inline-start: var(--dot); }
-.checkDot { position: absolute; inset-inline-start: .25em; }
+.checkParts > span + span::before { content: "\00b7"; position: absolute; inset-inline-start: .25em; }
 .checkPart { white-space: nowrap; }
 .activityHead {
   display: flex;

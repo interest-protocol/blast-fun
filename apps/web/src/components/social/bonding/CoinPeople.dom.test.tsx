@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
 import { SMART_MONEY_PATH } from "@blast/core/web/contracts/smart-money.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -39,15 +39,14 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   await act(async () => settleQueries(client));
   return {
     asked, text: () => page.textContent!.replace(/\s+/g, " "), rows: () => [...page.querySelectorAll("ol li")],
-    type: async (text: string) => {
+    /** Types a name, and waits for `found`: who has the name, then what each of their wallets holds. */
+    type: async (text: string, found: () => boolean) => {
       await act(async () => {
         const field = page.querySelector<HTMLInputElement>('input[type="search"]')!;
         Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(field, text);
         field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-        await new Promise(resolve => setTimeout(resolve, 260));
       });
-      // Who has the name, then what each of their wallets holds.
-      for (let read = 0; read < 3; read++) await act(async () => settleQueries(client));
+      await waitFor(found, `what looking for ${text} finds`);
     },
     press: (name: string) => act(async () => {
       [...page.querySelectorAll<HTMLElement>("button")].find(button => (button.getAttribute("aria-label") ?? button.textContent)!.startsWith(name))!.click();
@@ -144,11 +143,11 @@ test("a name finds its wallets wherever they stand, and says when nobody has it"
   const { asked, press, rows, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(
     url.pathname.includes("/wallets/") ? { wallet: person(9) } : { holders: [person(1)], total: 900, next_offset: 50 }));
   await press("Find a wallet");
-  await type("nova");
+  await type("nova", () => /\$991/.test(text()));
   assert.equal(asked.at(-1), wallet(9));
   assert.equal(rows().length, 1);
   assert.match(text(), /\$991/);
-  await type("nobody_here");
+  await type("nobody_here", () => /Nobody found/.test(text()));
   assert.match(text(), /Nobody found for “nobody_here”/);
   await press("Clear the search");
   assert.match(text(), /\$999/);

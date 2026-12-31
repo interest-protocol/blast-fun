@@ -419,7 +419,7 @@ const PAD_DEV_COINS = [
 
 /** Every coin a wallet launched: this board's own busy coin and the four above, for its dev alone. */
 function padCoins(request: RouteRequest): Response {
-  const now = Date.now(), busy = [...request.live.board.coins.values()].find(coin => coin.symbol === "AUG");
+  const now = Date.now(), busy = [...request.live.board.coins.values()].find(coin => coin.symbol === POOL_COIN);
   if (!busy || request.url.searchParams.get("creator") !== COIN_FIXTURE.creator) return json(stamped({ coins: [], next_offset: null }));
   const cap = request.live.board.stats.get(busy.n)!.cap;
   const others = PAD_DEV_COINS.map(({ symbol, days, status, cap, high, dev: { sellAfter, ...dev } }, i) => ({

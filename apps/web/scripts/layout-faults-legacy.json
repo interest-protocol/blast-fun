@@ -113,10 +113,6 @@
   "coin-fullscreen": [
     "1440px, a pressed choice moves: button \"Full screen\""
   ],
-  "coin-holders-pending": [
-    "320px, the page scrolls sideways: span.box",
-    "390px, the page scrolls sideways: span.box"
-  ],
   "coin-metric": [
     "1440px, words touch the edge of their button: button.metric \"1D +3.8%\"",
     "320px, words touch the edge of their button: button.metric \"1D +3.8%\"",

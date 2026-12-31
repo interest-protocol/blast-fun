@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act, useEffect } = await import("react");
@@ -117,7 +117,7 @@ test("the trades are read again with the wallet, one page of them, so a full sal
   sold = true;
   asked.length = 0;
   await act(async () => { await client.refetchQueries({ queryKey: walletPageQuery(me).queryKey }); });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); await settleQueries(client); });
+  await waitFor(() => figure("Sold") === "$120", "the sale among the trades");
   assert.deepEqual(["You hold", "Sold"].map(figure), ["$0", "$120"]);
   assert.equal(page.querySelectorAll("ol li").length, 3);
   assert.equal(asked.filter(path => path.endsWith("/trades")).length, 1);
@@ -125,17 +125,18 @@ test("the trades are read again with the wallet, one page of them, so a full sal
 
 test("a failed page of trades waits for a press, and is the only one read again", async t => {
   let fails = true;
-  const { page, asked } = await open(t, true, (path: string, params) => !path.endsWith("/trades") ? null
+  const { page, client, asked } = await open(t, true, (path: string, params) => !path.endsWith("/trades") ? null
     : !params.has("before") ? { ...history, next: "coin_1" } : fails ? Response.json({}, { status: 503 }) : { ...history, trades: [fill("0", "trade_buy", "1", "1.00")] });
   const button = (name: string) => [...page.querySelectorAll("button")].find(node => node.textContent === name);
-  const press = async (name: string) => { await act(async () => button(name)!.click()); await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); };
+  const press = async (name: string) => { await act(async () => button(name)!.click()); await act(async () => settleQueries(client)); };
   if (!button("Try again")) await press("Show more");
-  assert.ok(button("Try again"));
+  await waitFor(() => button("Try again"), "the failed page's own button");
   asked.length = 0;
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  await act(async () => settleQueries(client));
   assert.equal(asked.length, 0);
   fails = false;
   await press("Try again");
+  await waitFor(() => page.querySelectorAll("ol li").length === 3, "the page that failed");
   assert.deepEqual(asked.filter(path => path.endsWith("/trades")).length, 1);
   assert.equal(page.querySelectorAll("ol li").length, 3);
 });
