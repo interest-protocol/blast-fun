@@ -5,7 +5,7 @@ import { appHomeFilterFacts, matchesAppHomeLaneFilter, type AppHomeFilters } fro
 import { HOME_NEW_SPAN_MS, HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
-  HOME_ROLLING_WINDOWS, bpsOrNull, homeLaneBucketsOf, homeLaneLaunchId, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rolledHomeLaneTrades, withHomeLaneObservations,
+  HOME_ROLLING_WINDOWS, bpsOrNull, homeLaneBucketsOf, isCalendarMinute, homeLaneLaunchId, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, rolledHomeLaneTrades, withHomeLaneObservations,
   type HomeLaneBucket, type HomeLaneBuckets, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -108,6 +108,8 @@ export type LiveWindow = Readonly<{
   volumeUsd: string | null; changeBps: number | null; atMs?: number; untilMs?: number; buckets?: readonly HomeLaneBucket[]; rolled?: true;
   /** When a block with only the price change set `changeBps`; `atMs` stays the volume's time. */
   changeAtMs?: number;
+  /** The stream had this window and said at `atMs` that it no longer knows it, so nothing older answers for it. */
+  withdrawn?: true;
 }>;
 type LiveVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
 export type TapeTrades = Readonly<{ buys: number; sells: number; atMs: number }>;
@@ -118,6 +120,8 @@ export type LiveStat = Readonly<{
   atMs: number;
   lifecycle: string | null;
   marketCapUsd: string | null;
+  /** The stream had a market cap and no longer knows it, so an older one does not stand in. */
+  capGone?: true;
   /** The market cap's 24 h move, in basis points. */
   changeBps: number | null;
   holders: number | null;
@@ -175,9 +179,10 @@ export function laneTrader(stat: Pick<HomeLaneStat, "t" | "t10" | "sn" | "ib" | 
 const TRADER_FIELDS = ["top10Bps", "sniperBps", "insiderBps", "bundledBps", "liquidityUsd", "liquidityAtMs", "feesUsd", "flow", "flowAtMs"] as const;
 
 /** The trader stats `stat` holds, to carry forward under a frame that lacks them. */
-function heldTrader(stat: LiveTrader | undefined): LiveTrader {
+function heldTrader(stat: LiveTrader | undefined, frame: CoinStatsFrame): LiveTrader {
   if (!stat) return {};
-  return Object.fromEntries(TRADER_FIELDS.flatMap((field) => stat[field] === undefined ? [] : [[field, stat[field]]])) as LiveTrader;
+  const held: LiveTrader = { ...stat, flow: withoutWithdrawn(stat.flow, frame) };
+  return Object.fromEntries(TRADER_FIELDS.flatMap((field) => held[field] === undefined ? [] : [[field, held[field]]])) as LiveTrader;
 }
 
 export type LiveStats = ReadonlyMap<string, LiveStat>;
@@ -211,6 +216,7 @@ const isRolling = (window: HomeTrendingWindow): window is (typeof HOME_ROLLING_W
 function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame, buckets: HomeLaneBuckets): LiveStat["tapeTrades"] {
   let updated: Partial<Record<HomeTrendingWindow, TapeTrades>> | undefined;
   for (const window of HOME_TRENDING_WINDOWS) {
+    if (isCalendarMinute(frame, window)) continue;
     const flow = frame.windows?.[window];
     // A rolling window counts the trades its volume sums: a `1m` total starts with the calendar minute, its slices 60 s back.
     const held = flow && isRolling(window) ? buckets.w[window] : undefined;
@@ -226,16 +232,26 @@ function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame,
 /**
  * Each window the frame carries. A rolling window takes the frame's buckets: its volume is their exact roll at the
  * frame's time, and the tab rolls it on (`windowFlow`). One whose trades the frame does not say keeps its total,
- * a block with only the price change keeps the volume it had, roll and all, and a null block is a window unknown now.
+ * a block with only the price change keeps the volume it had, roll and all. A window the stream had and now sends as
+ * null, alone or with all of them, is unknown now.
  */
 function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame, stat: HomeLaneStat, buckets: HomeLaneBuckets): LiveStat["windows"] {
   const windows: Partial<Record<HomeTrendingWindow, LiveWindow>> = { ...current };
   for (const window of HOME_TRENDING_WINDOWS) {
     const flow = frame.windows?.[window];
-    if (flow === null) delete windows[window];
+    if (windows[window] && isWithdrawn(frame, window)) windows[window] = { volumeUsd: null, changeBps: null, atMs: frame.timestamp_ms, withdrawn: true };
     if (flow) windows[window] = liveWindowOf(windows[window], window, flow, frame.timestamp_ms, stat, buckets);
   }
   return windows;
+}
+
+/** Whether the frame says it no longer knows a window. One that sends no windows at all says nothing. */
+const isWithdrawn = (frame: CoinStatsFrame, window: HomeTrendingWindow) => frame.windows === null || frame.windows?.[window] === null;
+
+/** What is left of a record by window once the frame's withdrawn ones are gone. */
+function withoutWithdrawn<Each>(held: Readonly<Partial<Record<HomeTrendingWindow, Each>>> | undefined, frame: CoinStatsFrame) {
+  if (!held || !HOME_TRENDING_WINDOWS.some((window) => held[window] && isWithdrawn(frame, window))) return held;
+  return Object.fromEntries(Object.entries(held).filter(([window]) => !isWithdrawn(frame, window as HomeTrendingWindow))) as typeof held;
 }
 
 type FrameFlow = NonNullable<NonNullable<CoinStatsFrame["windows"]>[HomeTrendingWindow]>;
@@ -250,9 +266,11 @@ function liveWindowOf(before: LiveWindow | undefined, window: HomeTrendingWindow
     return { volumeUsd: stat.w[window]?.[0] ?? null, changeBps, atMs, buckets: held, rolled: true, ...(untilMs !== undefined && { untilMs }) };
   }
   // A block with only the price change says nothing of trades: the volume, its time and its roll stand.
-  const changeOnly = flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null;
-  if (before && changeOnly) return { ...before, changeBps, changeAtMs: atMs };
-  return { volumeUsd: flow.volume_usd ?? null, changeBps, atMs };
+  // A calendar minute says it of other trades than the last 60 s.
+  const calendar = window === "1m" && listed === undefined;
+  const changeOnly = calendar || (flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null);
+  if (before && !before.withdrawn && changeOnly) return { ...before, changeBps, changeAtMs: atMs };
+  return { volumeUsd: calendar ? null : flow.volume_usd ?? null, changeBps, atMs };
 }
 
 function newerRecentVolume(current: LiveStat["recentVolume"], frame: CoinStatsFrame): LiveStat["recentVolume"] {
@@ -278,12 +296,21 @@ function poolFrameProgress(current: LiveStat | undefined, frame: CoinStatsFrame)
   return { progressBps: current?.progressBps ?? null, ...(progressAtMs === undefined ? {} : { progressAtMs }) };
 }
 
+const isPast = ({ checkpoint, atMs }: LiveStat, frame: CoinStatsFrame) => checkpoint > frame.checkpoint || (checkpoint === frame.checkpoint && atMs > frame.timestamp_ms);
+
+/** The cap after a frame that sent `cap`: null once the stream had one takes it back, and no word keeps it. */
+function frameCap(current: LiveStat | undefined, cap: string | null | undefined): Pick<LiveStat, "marketCapUsd" | "capGone"> {
+  const known = current?.marketCapUsd ?? null;
+  if (cap == null && (current?.capGone || (cap === null && known !== null))) return { marketCapUsd: null, capGone: true };
+  return { marketCapUsd: cap ?? known };
+}
+
 /**
  * The newer of what is known and a `coin_stats` frame (the pool fallback). The newest checkpoint wins; a frame
  * without holders keeps the last known count, and a lifecycle never goes back.
  */
 export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame): LiveStat {
-  if (current && current.checkpoint > frame.checkpoint) return current;
+  if (current && isPast(current, frame)) return current;
   const day = frame.volume_24h;
   const dayVolume = day?.usd === undefined ? current?.dayVolume : {
     usd: day.usd, complete: day.usd_complete ?? false, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
@@ -297,13 +324,13 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const change = frameDayChange(frame);
   const dev = frameDev(frame) ?? current?.dev;
   const buckets = homeLaneBucketsOf(frame);
-  const tapeTrades = mergeTapeTrades(current?.tapeTrades, frame, buckets);
+  const tapeTrades = mergeTapeTrades(withoutWithdrawn(current?.tapeTrades, frame), frame, buckets);
   const stat = homeLaneStatOf(frame, buckets);
   return {
     checkpoint: frame.checkpoint,
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
-    marketCapUsd: cap ?? current?.marketCapUsd ?? null,
+    ...frameCap(current, cap),
     changeBps: change === undefined ? current?.changeBps ?? null : bpsOrNull(change),
     holders: (counted ?? current)?.holders ?? null,
     holdersAtMs: counted ? frame.timestamp_ms : current?.holdersAtMs ?? null,
@@ -317,7 +344,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     ...(recentVolume === undefined ? {} : { recentVolume }),
     ...(tradedSinceMs > 0 && { tradedSinceMs }),
     // A field the frame lacks keeps the last known; the frame's flow set replaces the held one whole.
-    ...heldTrader(current),
+    ...heldTrader(current, frame),
     ...laneTrader(stat),
   };
 }
@@ -468,6 +495,8 @@ function laneTapeTrades(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, 
   return tapeTrades;
 }
 
+const laneCap = ({ m, gone }: HomeLaneStat): Pick<LiveStat, "marketCapUsd" | "capGone"> => gone ? { marketCapUsd: null, capGone: true } : { marketCapUsd: m };
+
 /** An indexed lane snapshot can carry dated observations even before the first live price. */
 export function laneStat(stat: HomeLaneStat): LiveStat | null {
   const marketLive = stat.k !== 0;
@@ -481,7 +510,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
   const recentVolume = stat.rv && { usd: stat.rv[0], complete: stat.rv[1], checkpoint: stat.rv[2], atMs: stat.rv[3] };
   const tapeTrades = laneTapeTrades(stat);
   const market = marketLive
-    ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
+    ? { atMs: stat.t, lifecycle: stat.l, ...laneCap(stat), changeBps: stat.c, progressBps: stat.p }
     : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
   return {
     checkpoint: stat.k, ...market, holders: marketLive || stat.ht !== undefined ? stat.h : null, holdersAtMs: stat.ht ?? null, windows,
@@ -576,7 +605,9 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
     ...(newer && {
       checkpoint: pool.checkpoint, atMs: pool.atMs,
       progressAtMs: lane.progressAtMs ?? lane.atMs,
-      marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.windows["24h"] ? pool.changeBps : pool.changeBps ?? lane.changeBps,
+      marketCapUsd: pool.capGone ? null : pool.marketCapUsd ?? lane.marketCapUsd,
+      capGone: pool.capGone ?? (pool.marketCapUsd === null ? lane.capGone : undefined),
+      changeBps: pool.windows["24h"] ? pool.changeBps : pool.changeBps ?? lane.changeBps,
       windows: pool.windows,
     }),
     ...progress,

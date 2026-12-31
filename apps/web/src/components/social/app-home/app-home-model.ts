@@ -425,8 +425,8 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
   const cap = stat.marketCapUsd;
   return {
-    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
-    marketCapUsd: cap ?? figures.marketCapUsd,
+    priceUsd: stat.capGone ? null : (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
+    marketCapUsd: stat.capGone ? null : cap ?? figures.marketCapUsd,
     // A stat with a day window answers for its move: unknown there is unknown, not the older read's.
     changeBps: stat.windows["24h"] ? stat.changeBps : stat.changeBps ?? figures.changeBps,
     progressBps,
@@ -470,7 +470,8 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Win
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
   const streamed = streamedChange(live.stat, window, latest);
-  return streamed == null ? readChange(row, figures, live, window) : { changeBps: streamed, changeWindow: window };
+  const withdrawn = streamed === null && live.stat?.windows[window]?.withdrawn;
+  return streamed == null && !withdrawn ? readChange(row, figures, live, window) : { changeBps: streamed ?? null, changeWindow: window };
 }
 
 /** The read's comparison for the picked window, else the 24 h move labelled 24h. */
@@ -837,7 +838,7 @@ function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][Ho
   if (rolledEmpty(flow, nowMs)) return noTradesVolume(window);
   // A slice still to leave holds a trade, even one worth $0 ("0" or "0.00").
   if (flow?.rolled && flow.volumeUsd != null && Number(flow.volumeUsd) === 0) return volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
-  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
+  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: flow.rolled === true }, "pool");
   // The roll is newer than any read: an older read's sum would bring back trades that have left the window.
   if (flow?.rolled) return volumeFigure(window, null);
   return undefined;

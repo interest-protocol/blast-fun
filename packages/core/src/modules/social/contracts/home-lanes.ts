@@ -145,7 +145,8 @@ export const homeLaneStatSchema = z.object({
   /** When `fl` was counted (ms). */
   flt: ms.optional(),
 });
-export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
+/** `gone`: the lane had a market cap and a newer whole coin has none. Only the tab that saw both sets it. */
+export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema> & { gone?: true }>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
@@ -189,7 +190,7 @@ export const homeLaneCoinSchema = z.object({
   cl: z.enum(CURVE_STAGES).nullable(),
   s: homeLaneStatSchema,
 });
-export type HomeLaneCoin = Readonly<z.infer<typeof homeLaneCoinSchema>>;
+export type HomeLaneCoin = Readonly<Omit<z.infer<typeof homeLaneCoinSchema>, "s"> & { s: HomeLaneStat }>;
 
 const order = z.array(z.number().int().min(0).max(65_535)).max(APP_HOME_COLUMN_ROWS);
 const windowsOrder = z.object({ "5m": order, "1h": order, "6h": order, "24h": order });
@@ -393,10 +394,16 @@ function sidesNetUsd(bought: string | null | undefined, sold: string | null | un
  * calendar minute, its slices 60 s back, so the two agree only while nothing traded before the minute began.
  */
 function countsOtherTrades(frame: CoinStatsFrame, window: HomeTrendingWindow, buckets: HomeLaneBuckets): boolean {
+  if (isCalendarMinute(frame, window)) return true;
   const held = isRolling(window) ? buckets.w[window] : undefined;
   const each = frame.windows?.[window];
   const rolled = held && rolledHomeLaneTrades(held, frame.timestamp_ms);
   return !!rolled && each?.buys != null && each.sells != null && (rolled.buys !== each.buys || rolled.sells !== each.sells);
+}
+
+/** Whether a `1m` total comes without its slices: it counts from the start of the clock's minute, so it is not the last 60 s, and none in it proves nothing. */
+export function isCalendarMinute(frame: Pick<CoinStatsFrame, "windows">, window: HomeTrendingWindow): boolean {
+  return window === "1m" && frame.windows?.["1m"]?.slices === undefined;
 }
 
 /** A window's net buy in dollars: of its two dollar sides once the server sends them (blast-infra#451), else of its quote. */
@@ -455,7 +462,7 @@ const unsignedDecimal = /^[0-9]+(?:\.[0-9]+)?$/;
  * The frame's buckets (blast-infra docs/api.md `coin_stats`). A `5m` minute counts through `minute_ms + 300000`
  * and a `1m` slice while `slice_ms + 60000` is after the clock. A frame without the list (an older indexer) holds
  * the window's total in one bucket through the end the docs give a quiet window: its minute `m` plus the length.
- * A window that counts no trade has none; one that says nothing of its trades is left out.
+ * A window that counts no trade has none; one that says nothing of its trades is left out, as is a calendar minute.
  */
 export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
   const w: Partial<Record<HomeRollingWindow, HomeLaneBucket[]>> = {};
@@ -467,7 +474,7 @@ export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
   };
   for (const window of HOME_ROLLING_WINDOWS) {
     const each = frame.windows?.[window];
-    if (!each) continue;
+    if (!each || isCalendarMinute(frame, window)) continue;
     const listed = window === "5m"
       ? each.minutes?.map((minute) => ({ until: minute.minute_ms + ROLLING_MS["5m"], ...minute }))
       : each.slices?.map((slice) => ({ until: slice.slice_ms + ROLLING_MS["1m"] - 1, ...slice }));
@@ -682,6 +689,7 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
   const counted = next.n && (!current.n || (next.nt ?? -1) >= (current.nt ?? -1)) ? next : current;
   const newer = { ...withHomeLaneObservations(next, current) };
   delete newer.wu;
+  delete newer.gone;
   return {
     ...newer,
     ...(Object.keys(wu).length ? { wu } : {}),
@@ -690,7 +698,7 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     l,
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
     c: next.w["24h"] ? next.c : next.c ?? current.c,
-    m: next.m ?? current.m,
+    ...capOf(current, next),
     w,
     ...lastTrade(current.a, next.a),
     ...(counted.n ? { n: counted.n, nt: counted.nt } : {}),
@@ -699,6 +707,18 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
       : next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
     ...latestTraderStats(current, next),
   };
+}
+
+/** The newer cap. A stat without one keeps the last known, unless the server took it back. */
+function capOf(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "m" | "gone"> {
+  if (next.gone || (next.m === null && current.gone)) return { m: null, gone: true };
+  return { m: next.m ?? current.m };
+}
+
+/** A coin sent whole replaces the one the tab held, and a figure it lacks is unknown now. */
+function replacedCoin(held: HomeLaneCoin | undefined, coin: HomeLaneCoin): HomeLaneCoin {
+  const known = held?.coin === coin.coin && held.pool === coin.pool && (held.s.m !== null || held.s.gone);
+  return known && coin.s.k !== 0 && coin.s.m === null ? { ...coin, s: { ...coin.s, gone: true } } : coin;
 }
 
 const isRolling = (window: string): window is HomeRollingWindow => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
@@ -953,7 +973,7 @@ export function applyHomeLaneFrame(state: HomeLaneState, frame: HomeLaneFrame): 
   if (!view || state.pending || frame.seq !== view.seq + 1) return null;
   const coins = new Map(view.coins);
   for (const i of frame.drop ?? []) coins.delete(i);
-  for (const coin of frame.add ?? []) coins.set(coin.i, coin);
+  for (const coin of frame.add ?? []) coins.set(coin.i, replacedCoin(coins.get(coin.i), coin));
   for (const { i, ...stat } of frame.stat ?? []) {
     const coin = coins.get(i);
     if (coin) coins.set(i, { ...coin, s: mergeHomeLaneStat(coin.s, stat) });

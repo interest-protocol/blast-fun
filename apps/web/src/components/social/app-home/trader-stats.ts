@@ -96,8 +96,7 @@ function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undef
   // The newest count knows of trades it cannot put in dollars: an older read's net, without them, is not the window's.
   if (sent && live === null) return {};
   if (live !== null) return read.netUsd != null ? read : { netRolled: true };
-  // The slices hold a trade the read came too early for.
-  return tradedSince(buckets, window, readAtMs, countedAtMs) ? {} : read;
+  return isOutdated(stat.windows[window], window, readAtMs) ? {} : read;
 }
 
 /** The frame's own count of a window; undefined once the window has rolled past the whole of it. */
@@ -116,10 +115,10 @@ function netOfSlices(buckets: LiveWindow["buckets"], countedAtMs: number | undef
   return usd(rolledHomeLaneNet(buckets, nowMs ?? countedAtMs));
 }
 
-/** Whether a slice counted at `countedAtMs` may hold a trade from after `readAtMs`: it ended later than that. */
-function tradedSince(buckets: LiveWindow["buckets"], window: HomeTrendingWindow, readAtMs: number | null, countedAtMs: number | undefined): boolean {
-  if (!buckets || readAtMs === null || countedAtMs === undefined || countedAtMs <= readAtMs) return false;
-  return buckets.some(([until]) => until - HOME_WINDOW_MS[window] > readAtMs);
+/** Whether a net read at `readAtMs` is older than what the stream says since: that it lost the window, or a slice with a later trade. */
+function isOutdated(live: LiveWindow | undefined, window: HomeTrendingWindow, readAtMs: number | null): boolean {
+  if (live?.atMs === undefined || readAtMs === null || live.atMs <= readAtMs) return false;
+  return live.withdrawn === true || live.buckets?.some(([until]) => until - HOME_WINDOW_MS[window] > readAtMs) === true;
 }
 
 /** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */

@@ -377,14 +377,12 @@ test("the net is of the dollars of each trade's own time, unknown while a side h
     "the calendar minute's net is not of the 60 s the volume beside it sums");
 });
 
-test("a frame without minutes or slices holds its totals until its minute plus the window", () => {
+test("a frame without minutes holds its 5m total until its minute plus the window, and one without slices has no last minute", () => {
   const frame = rolling({ windows: { "1m": { ...sums("6.9042"), change_bps: null }, "5m": { ...sums("41.4252", 4), change_bps: "412" } } });
   const stat = homeLaneStatOf(frame);
   const buckets = homeLaneBucketsOf(frame);
-  assert.deepEqual([stat.w["5m"], stat.w["1m"]], [["41.42", 412], ["6.90", null]]);
-  assert.deepEqual(stat.wu, { "5m": MINUTE + 300_000, "1m": MINUTE + 60_000 }, "the docs: a quiet window has no trades once the clock passes m + L");
-  assert.deepEqual(rollHomeLaneStat(stat, buckets, MINUTE + 60_000).w["1m"], ["6.90", null]);
-  assert.deepEqual(rollHomeLaneStat(stat, buckets, MINUTE + 60_001).w["1m"], ["0", null]);
+  assert.deepEqual([stat.w["5m"], stat.w["1m"]], [["41.42", 412], undefined], "the clock's minute is not the last 60 s");
+  assert.deepEqual(stat.wu, { "5m": MINUTE + 300_000 }, "the docs: a quiet window has no trades once the clock passes m + L");
   assert.deepEqual(rollHomeLaneStat(stat, buckets, MINUTE + 300_001).w["5m"], ["0", 412]);
   const quiet = homeLaneStatOf(rolling({ windows: { "5m": { ...sums(null, 0), change_bps: "-5" } } }));
   assert.deepEqual([quiet.w["5m"], quiet.wu, quiet.w["1m"]], [["0", -5], undefined, undefined], "a window that counts no trade is zero; one the frame lacks stays out");
@@ -394,6 +392,21 @@ test("a frame without minutes or slices holds its totals until its minute plus t
   assert.deepEqual(homeLaneStatOf(badList).w["5m"], ["41.42", 412], "a list that does not parse drops alone and the totals stand");
   const badMinute = coinStatsFrameSchema.parse({ ...frame, windows: { ...frame.windows, "1m": { slices: "x", trades: "one" } } });
   assert.deepEqual(homeLaneStatOf(badMinute).w["5m"], ["41.42", 412], "a 1m block that does not parse never costs the other windows");
+});
+
+test("a coin sent whole without a market cap clears the one the lane had, and an older server's stat without one doesn't", () => {
+  const held = { ...coin(0), s: { ...stat(0), k: 10, t: MINUTE, m: "80.00" } };
+  const frame = (seq: number, body: object) => ({ lane: "new", seq, ...body }) as unknown as Parameters<typeof applyHomeLaneFrame>[1];
+  const lane = applyHomeLaneFrame(EMPTY_HOME_LANE, frame(1, { part: [0, 1], add: [held], order }))!;
+  const cap = (state: ReturnType<typeof applyHomeLaneFrame>) => { const { m, gone } = state!.view!.coins.get(0)!.s; return [m, gone]; };
+  const later = (k: number, m: string | null) => ({ ...held.s, k, t: MINUTE + k, m });
+  assert.deepEqual(cap(applyHomeLaneFrame(lane, frame(2, { stat: [{ i: 0, ...later(11, null) }] }))), ["80.00", undefined]);
+  const lost = applyHomeLaneFrame(lane, frame(2, { add: [{ ...held, s: later(11, null) }] }))!;
+  assert.deepEqual(cap(lost), [null, true]);
+  assert.deepEqual(cap(applyHomeLaneFrame(lost, frame(3, { stat: [{ i: 0, ...later(12, null) }] }))), [null, true]);
+  assert.deepEqual(cap(applyHomeLaneFrame(lost, frame(3, { stat: [{ i: 0, ...later(12, "81.00") }] }))), ["81.00", undefined]);
+  const never = applyHomeLaneFrame(EMPTY_HOME_LANE, frame(1, { part: [0, 1], add: [{ ...held, s: later(10, null) }], order }))!;
+  assert.deepEqual(cap(applyHomeLaneFrame(never, frame(2, { add: [{ ...held, s: later(11, null) }] }))), [null, undefined], "a lane that never had one says nothing of the read's");
 });
 
 test("a newer rolled window replaces the held one, an older one never does, and another newer volume ends the roll", () => {

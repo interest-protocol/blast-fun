@@ -431,6 +431,12 @@ test("a minute's net stays while the seconds pass, and a slice that holds both s
   assert.equal(minuteOf(frame([slice(40_000, 1, 0, "10"), slice(20_000, 1, 1, "17")]), NOW + 30_000).net, null, "one sum of both sides says no net");
 });
 
+test("a minute whose every trade has a price is its whole sum, however small", () => {
+  const slice = (ago: number, usd: string) => ({ slice_ms: NOW + 1_000 - ago, buys: 1, sells: 0, trades: 1, volume_usd: usd, unpriced: 0 });
+  const small = { buys: 2, sells: 0, trades: 2, volume_usd: "0.25", buy_usd: "0.25", sell_usd: "0", unpriced: 0, change_bps: null, slices: [slice(20_000, "0.1"), slice(10_000, "0.15")] };
+  assert.equal(minuteOf(small, NOW + 2_000).usd, "<$1", "not \"being priced\"");
+});
+
 test("trader stats: Top 10 states it leaves out service wallets only when the read says so, and a frame's figure keeps the rule", () => {
   const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "1250.00", net_as_of_ms: NOW };
   const plain = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("plain", { venue: "cetus", trader_stats: stats })) }).top10;

@@ -907,10 +907,47 @@ test("a newer frame that does not know a move or a window clears the older one, 
   const known = mergeStat(undefined, frame(1, { market: { market_cap_usd: "9000.00", change_24h_bps: "5000" }, windows: { "5m": { volume_usd: "7.00", trades: 1, change_bps: "2000" }, "6h": { volume_usd: "9.00", trades: 2, change_bps: "10" }, "24h": { volume_usd: "40.00", trades: 3, change_bps: "-2500" } } } as Partial<CoinStatsFrame>));
   assert.deepEqual([known.changeBps, known.windows["24h"]!.changeBps], [-2_500, -2_500], "the window's own move, not the market's of an earlier start");
   const lost = mergeStat(known, frame(2, { market: { market_cap_usd: "9000.00", change_24h_bps: "5000" }, windows: { "5m": { volume_usd: null, trades: 2, change_bps: null }, "6h": null, "24h": { volume_usd: null, trades: 4, change_bps: null } } } as Partial<CoinStatsFrame>));
-  assert.deepEqual([lost.changeBps, lost.windows["6h"], lost.windows["5m"]!.changeBps, lost.windows["24h"]!.volumeUsd], [null, undefined, null, null]);
+  assert.deepEqual([lost.changeBps, lost.windows["6h"], lost.windows["5m"]!.changeBps, lost.windows["24h"]!.volumeUsd], [null, { volumeUsd: null, changeBps: null, atMs: NOW, withdrawn: true }, null, null]);
   const row = { ...laneRowOf(laneCoin(3, 0), "24h")!, change_24h_bps: 5_000, price_as_of_ms: NOW - 60_000 };
   assert.equal(liveFigures(row, { window: "24h", stat: lost }).changeBps, null, "nor does the read's older move come back");
   assert.equal(liveFigures(row, { window: "24h", stat: known }).changeBps, -2_500);
+});
+
+test("a window the stream takes back takes its move, counts and net along, and no older read answers for it", () => {
+  const known = mergeStat(undefined, frame(1, { windows: { "24h": { volume_usd: "17.00", trades: 2, buys: 1, sells: 1, buy_usd: "10", sell_usd: "7", change_bps: "-2500" } } } as Partial<CoinStatsFrame>));
+  const read = { ...laneRowOf(laneCoin(3, 0), "24h")!, change_24h_bps: 5_000, price_as_of_ms: NOW - 60_000, trader_stats: { top10_bps: null, dev: null, net_usd: "99.00", net_as_of_ms: NOW - 60_000 } } as unknown as AppHomeCoin;
+  assert.deepEqual([known.tapeTrades?.["24h"]?.buys, liveFigures(read, { window: "24h", stat: known }).health?.netUsd], [1, 3]);
+  for (const windows of [{ "24h": null }, null]) {
+    const lost = mergeStat(known, frame(2, { windows } as Partial<CoinStatsFrame>));
+    const { changeBps, health } = liveFigures(read, { window: "24h", stat: lost });
+    assert.deepEqual([changeBps, health?.netUsd ?? null, lost.tapeTrades?.["24h"]], [null, null, undefined]);
+    const newer = { ...read, trader_stats: { ...read.trader_stats, net_as_of_ms: NOW + 1_000 } } as AppHomeCoin;
+    assert.equal(liveFigures(newer, { window: "24h", stat: lost }).health?.netUsd, 99, "a read made since does");
+  }
+  const outside = mergeStat(undefined, frame(1, { market: undefined, windows: null } as Partial<CoinStatsFrame>));
+  assert.equal(liveFigures(read, { window: "24h", stat: outside }).changeBps, 5_000, "a coin the stream never had windows for keeps the read's");
+});
+
+test("a market cap the stream takes back leaves the row without one until a newer figure", () => {
+  const row = { ...laneRowOf(laneCoin(3, 0), "24h")!, market_cap_usd: "80.00", price_usd: "0.01", price_as_of_ms: NOW - 60_000 };
+  const cap = (stat: LiveStat) => liveFigures(row, { window: "24h", stat }).marketCapUsd;
+  const market = (market_cap_usd: string | null) => ({ market: { market_cap_usd, change_24h_bps: null } }) as Partial<CoinStatsFrame>;
+  const lost = mergeStat(mergeStat(undefined, frame(1, market("81.00"))), frame(2, market(null)));
+  assert.equal(cap(lost), null);
+  assert.equal(cap(mergeStat(lost, frame(3, { market: undefined }))), null, "a frame that says nothing of it changes nothing");
+  assert.equal(cap(mergeStat(lost, frame(3, market("82.00")))), "82.00");
+  assert.equal(cap(mergeStat(undefined, frame(1, market(null)))), "80.00", "never known to the stream: the read's");
+});
+
+test("the clock's minute replaces neither the last 60 s nor its trades, also when it is empty", () => {
+  const rolling = mergeStat(undefined, frame(1, { windows: { "1m": { volume_usd: "17.00", change_bps: "10", trades: 2, buys: 1, sells: 1, buy_usd: "10", sell_usd: "7", slices: [
+    { slice_ms: NOW - 40_000, trades: 1, buys: 1, sells: 0, volume_usd: "10" }, { slice_ms: NOW - 10_000, trades: 1, buys: 0, sells: 1, volume_usd: "7" },
+  ] } } } as Partial<CoinStatsFrame>));
+  for (const minute of [{ volume_usd: "7", trades: 1, buys: 0, sells: 1, buy_usd: "0", sell_usd: "7" }, { volume_usd: "0", trades: 0, buys: 0, sells: 0, buy_usd: "0", sell_usd: "0" }]) {
+    const next = mergeStat(rolling, frame(2, { windows: { "1m": { ...minute, change_bps: "25" } } } as Partial<CoinStatsFrame>));
+    assert.deepEqual([next.windows["1m"]!.volumeUsd, next.windows["1m"]!.changeBps, next.tapeTrades?.["1m"]?.buys], ["17", 25, 1]);
+    assert.equal(liveFigures(coin(1, { activity: { window: "1m", to_ms: NOW - 1_000 } }), { window: "1m", stat: next, nowMs: NOW }).health?.netUsd, 3);
+  }
 });
 
 test("a coin's own frame hands its rolling windows their buckets, so the tab rolls them by the clock", () => {
