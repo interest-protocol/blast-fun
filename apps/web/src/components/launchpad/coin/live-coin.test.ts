@@ -67,7 +67,7 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   assert.equal(stats.windows["5m"].changeBps, 180);
   assert.deepEqual(stats, {
     poolKey: POOL, checkpoint: 7, asOfMs: 1, price: "0.5", lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
-    holderRead: { holders: 1_204, checkpoint: 7, atMs: 1 }, tradedSinceMs: 0,
+    holderRead: { holders: 1_204, checkpoint: 7, atMs: 1 }, tradedSinceMs: 0, quoteUsd: null,
     fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200, curveUsd: null,
     health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
@@ -80,19 +80,27 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   });
 });
 
-// This fails if the stream's move stands for ever, or is worked out again: a frame does not say what its period opened at.
-test("the stream's move over a period is the server's own and ends two minutes after its frame", () => {
-  // Reviewed at 61fb0238f: from $1 to $0.30004, sent as −70.00%. Worked out from that, $1.00006 was −0.01%, not +0.01%.
-  const stats = liveCoinStats(frame(7, { price: "0.30004", market: { change_24h_bps: "-7000" } }));
-  const price = (checkpoint: number, price: string, more = {}) => ({ poolKey: POOL, price, cursor: null, provenance: { checkpoint, timestampMs: 1 }, ...more }) as never;
-  const move = (shown: Parameters<typeof streamedMove>[2], now = 1) => streamedMove(stats, stats.changeBps, shown, now);
-  for (const shown of [null, price(7, "0.4"), price(8, "0.30004")]) assert.equal(move(shown), -7_000);
-  // Reviewed at c0a4848b6: +10% stood beside a trade that made it −10%, until the message that counts it.
-  assert.equal(move(price(8, "1.00006")), null, "a trade that the frame does not count");
-  for (const at of [7, 8]) assert.equal(move(price(at, "0.30004", { poolKey: "cetus:0x2" })), null, "another pool's price");
-  assert.equal(move(null, 120_000), -7_000);
+// This fails if the stream's move stands for ever, or is of another moment or another dollar rate than the price on screen.
+test("the stream's move over a period is taken to the price on screen and ends two minutes after its frame", () => {
+  // From $1 to 0.5 SUI at $2.02.
+  const stats = liveCoinStats(frame(7, { price: "0.5", quote_usd: { price: "202", expo: -2, publish_time: 1, age_ms: 0 }, market: { change_24h_bps: "100" } }));
+  assert.equal(stats.quoteUsd, "2.02");
+  const shown = (price: string, rate: string | null, more = {}, timestampMs = 1) => ({ rate, usd: rate, asOfMs: timestampMs, close: { poolKey: POOL, price, cursor: null, provenance: { checkpoint: 8, timestampMs }, ...more } }) as never;
+  const move = (at: Parameters<typeof streamedMove>[2], now = 1) => streamedMove(stats, stats.changeBps, at, now);
+  assert.equal(move(null), 100);
+  assert.equal(move(shown("0.5", "2.02")), 100);
+  // Reviewed at eeb7f45fd: $0.99 stood beside +1%, because the coin's price in SUI was the same.
+  assert.equal(move(shown("0.5", "1.98")), -100, "SUI fell");
+  assert.equal(move(shown("0.5", "2.06")), 300, "SUI rose");
+  assert.equal(move(shown("0.49", "2.02")), -102, "a trade");
+  assert.equal(move(shown("0.505", "2")), 100, "a trade and a rate that cancel out");
+  assert.equal(move(shown("0.5", null)), 100, "the frame's own price without a rate");
+  assert.equal(move(shown("0.4", null)), null, "another price without a rate");
+  assert.equal(move(shown("0.5", "2.02", { poolKey: "cetus:0x2" })), null, "another pool's price");
+  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, shown("0.5", "2.02"), 1), null, "a frame without its rate");
+  assert.equal(move(null, 120_000), 100);
   assert.equal(move(null, 120_001), null);
-  assert.equal(move(price(8, "0.30004", { provenance: { checkpoint: 8, timestampMs: 120_001 } })), null, "a price from two minutes later");
+  assert.equal(move(shown("0.5", "2.02", {}, 120_001)), null, "a price from two minutes later");
   assert.equal(streamedMove(stats, null, null, 1), null);
 });
 

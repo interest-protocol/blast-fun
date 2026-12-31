@@ -9,7 +9,7 @@ import { quoteValueUsd } from "@blast/core/modules/launchpad-contract/market-cap
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import { newestAnswer } from "#web/lib/newest-answer.ts";
-import type { ChartPriceUpdate } from "../chart/chart-live-price.ts";
+import { carriedMove, type ShownPrice } from "#web/components/social/prices/shown-price.ts";
 import { frameHolders, frameTradedSince, type HolderRead } from "./frame-evidence.ts";
 import { coinKey, tabMarketStream, type FenceDetail, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
@@ -69,8 +69,9 @@ export type LiveCoinStats = Readonly<{
   checkpoint: number;
   /** The checkpoint's own time: a coin without an event gets no newer frame, and its moves age. */
   asOfMs: number;
-  /** The pool's price that the moves are of, in the text its trades carry. */
+  /** The pool's price that the moves are of, in the text its trades carry, and the quote coin's dollar rate they are measured at. */
   price: string | null;
+  quoteUsd: string | null;
   lifecycle: string | null;
   holders: number | null;
   /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
@@ -139,6 +140,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     checkpoint: frame.checkpoint,
     asOfMs: frame.timestamp_ms,
     price: frame.price ?? null,
+    quoteUsd: quoteValueUsd({ n: 1n, scale: 0 }, frame.quote_usd),
     lifecycle: frame.lifecycle ?? null,
     holders: holderRead?.holders ?? null,
     holdersUnavailable: frame.holders_unavailable === true,
@@ -179,19 +181,18 @@ export function statsAfterRead(stats: LiveCoinStats | null, checkpoint: number |
   return stats && (checkpoint === null || stats.checkpoint > checkpoint) ? stats : null;
 }
 
-/** Whether a price is of a trade that the frame does not count yet: its moves are of the price before. */
-export function outrunsFrame(stats: LiveCoinStats, shown: ChartPriceUpdate | null): boolean {
-  return shown !== null && (shown.provenance.checkpoint ?? -1) > stats.checkpoint && shown.price !== stats.price;
-}
-
 /**
- * The stream's move over a period (`changeBps`, of `stats`) as the server says it: a frame does not carry the price the
- * period opened at, and one worked out from the rounded move can have the wrong sign. Null beside the price of a newer
- * trade (`outrunsFrame`) or of another pool, and once the stats are `forMs` old, since the period has rolled on.
+ * The stream's move over a period (`changeBps`, of `stats`) at the price on screen (`shown`): the server measured it at the
+ * frame's own price and rate (`carriedMove`). Null beside another pool's price, beside a price without a rate that is not the
+ * frame's, and once the stats are `forMs` old, since the period has rolled on.
  */
-export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ChartPriceUpdate | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
-  if (!stats || changeBps == null || (shown && shown.poolKey !== stats.poolKey) || outrunsFrame(stats, shown)) return null;
-  return Math.max(now ?? 0, shown?.provenance.timestampMs ?? 0) - stats.asOfMs < forMs ? changeBps : null;
+export function streamedMove(stats: LiveCoinStats | null, changeBps: number | null | undefined, shown: ShownPrice | null, now: number | null, forMs = PORTFOLIO_PRICE_MAX_AGE_MS): number | null {
+  if (!stats || changeBps == null || Math.max(now ?? 0, shown?.asOfMs ?? 0) - stats.asOfMs >= forMs) return null;
+  if (!shown) return changeBps;
+  const { close, rate } = shown;
+  if (close.poolKey !== stats.poolKey || stats.price === null) return null;
+  if (rate === null) return close.price === stats.price ? changeBps : null;
+  return carriedMove(changeBps, stats.quoteUsd === null ? null : (Number(close.price) / Number(stats.price)) * (Number(rate) / Number(stats.quoteUsd)));
 }
 
 export type LiveCoin = Readonly<{

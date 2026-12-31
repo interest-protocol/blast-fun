@@ -966,7 +966,7 @@ test("a graduated sale's move is measured from its day's exact opening, not from
   assert.equal(tile(), "1D+106%", "the tile says the header's, a digit shorter");
   // Reviewed at 61fb0238f: a price from before the day was measured from that day's later opening.
   await publish("0.0008254", 23, market.windows["24h"].from_ms - 1);
-  await waitFor(() => /\+3\.42% 24h/.test(moves()), "the market read's own", 5_000);
+  await waitFor(() => moves() === "", "no move", 5_000);
 });
 
 test("on the live screen, a graduated sale keeps one socket: its trades open it and its pool joins by a set once known", async (t) => {
