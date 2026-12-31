@@ -7,7 +7,8 @@ import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade
 
 import { BATCH_COIN, batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
-import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk } from "./batch-send.ts";
+import { askForBatch, batchSigner, BatchStopped, sendBatch, signBatch, type BatchAsk } from "./batch-send.ts";
+import { sentTradeCheck } from "./sent-trade-check.ts";
 import { adoptSentTrades, sentTrades } from "./sent-trades.ts";
 
 const WALLET = normalizeSuiAddress("0xe1");

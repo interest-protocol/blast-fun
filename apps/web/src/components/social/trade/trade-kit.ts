@@ -1,10 +1,13 @@
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { SocialTradeQuote, SocialTradeQuoteRequest, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
+import type { Place } from "#web/components/launchpad/trade/open-trade.ts";
+
 import type { TradePhase } from "../trades/trade-flow";
 import type { BatchDependencies } from "./batch-send";
 import type { TradeRouteFinder } from "./trade-estimate";
 import type { TradeQuoteAnswer } from "./trade-quotes";
+import type { TradeWord } from "./trade-settlement";
 
 /**
  * The shell's one trade module (R3-31's execution, R3-30's quote), offered to
@@ -33,16 +36,18 @@ export type TradeSendInput = Readonly<{
   coins: TradeCoins;
   /** The signer whose exact input balance the form checked. */
   walletAddress?: string;
-  /** Pay the network fee from the wallet's SUI, after `fee_required` was shown and accepted. */
-  acceptFee?: boolean;
+  /** The most the person agreed to pay from the wallet's SUI for the network fee (`tradeMaxFee` of `fee_required`). */
+  maxFeeMist?: string | null;
   /** The surface's own key for this trade (the coins sheet keeps one per quote, so a second press is the same trade); a fresh one by default. */
   idempotencyKey?: string;
   onPhase?: (phase: TradePhase) => void;
   /** Whether the account that requested the trade still authorizes submission. */
   canSubmit?: () => boolean;
-  /** Keep a status read available to the caller if the submitted transaction is still pending. */
-  trackPending?: boolean;
+  /** How the form looked for a trade it could repeat, in its own words, and those the person was asked about first (`refuseRepeat`). */
+  asked?: TradeAsked;
 }>;
+
+export type TradeAsked = Readonly<{ coin: string; side: "buy" | "sell"; word: TradeWord; beside: readonly string[] }>;
 
 export type TradeSettlement = "confirmed" | "failed" | "pending";
 /** `gone`: its time is over and Sui does not know it, so nobody can say more. */
@@ -51,9 +56,9 @@ export type TradeLook = TradeSettlement | "gone";
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
   | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
-  /** Sent, and the chain does not show it yet: the transaction log settles it. */
-  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */
+  /** Sent, and the chain does not show it yet: the forms of its coin tell of it until it settles (`open-trade.ts`). */
+  | Readonly<{ status: "pending"; title: string; digest: string | null }>
+  /** Blast will not pay this fee today: show the most it can cost, and send again with it as `maxFeeMist`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */
   | Readonly<{ status: "refused"; code: string | null; message: string }>;
@@ -68,8 +73,10 @@ export type TradeKit = Readonly<{
   route?: TradeRouteFinder;
   /** The Blast wallet (`GET /api/social/me/wallet`), shared for a few seconds; null for a visitor or a failed read. */
   wallet: () => Promise<SocialWallet | null>;
-  /** One trade, through the one trade path. */
+  /** One trade, through the one trade path. Every end but `traded` and `pending`, a throw included, means that nothing is on its way. */
   send: (input: TradeSendInput) => Promise<TradeSendResult>;
+  /** Looks for the open trades a form of the coin tells of, until they end or the viewer leaves. */
+  look: (place: Place) => void;
   /** What sends many trades as one transaction (`batch-send.ts`), for the account signed in now, or why it may not. */
   batch: () => Promise<BatchDependencies | Readonly<{ refused: string }>>;
 }>;

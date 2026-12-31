@@ -51,7 +51,7 @@ export function CoinHolderServices({ excluded, services }: Readonly<{ excluded: 
   return <div data-bonding-coin="" data-coin-page="" className={layout.page}>
     <div className={styles.activity}>
       <MarketOverview facts={facts} />
-      <ChecksPanel stats={checks(excluded, services)} />
+      <div className={layout.market}><ChecksPanel stats={checks(excluded, services)} /></div>
       <div className={layout.activityPanel} data-activity-panel="holders">
         <PeopleTable kind="holders" label="Holders" now={0} rows={positions(services).map((row, i) => countedHolderRow(row, i + 1, { atoms: "100000000000000000", decimals: 9 }, { symbol: "NOVA", decimals: 9 }))} />
       </div>

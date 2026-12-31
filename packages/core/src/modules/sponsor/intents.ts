@@ -44,10 +44,10 @@ type SponsorIntentRule = Readonly<
     /** The intent may carry a durable reservation id, which recovers its first answer. */
     recovery?: "keyed";
     /**
-     * A keyed intent counted in shared budgets of its own (`mayan_bridge_out_*`), so its one attempt at them is
-     * recorded first (`presale_sponsor_budget_attempts`). A row there must name a bridge claim (migration 0133).
+     * A keyed intent whose one attempt is recorded before its slot is claimed (`presale_sponsor_budget_attempts`),
+     * so a crash or a refusal is never retried as a second send. A row there must name a bridge claim (migration 0133).
      */
-    sharedBudgets?: true;
+    recordsAttempt?: true;
     /** A retained plan may be replaced once execute can no longer submit it. */
     replaceable?: true;
   } & (
@@ -123,13 +123,14 @@ export const SPONSOR_INTENTS = {
   },
   withdraw: { builder: "browser", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false },
   trade: { builder: "server", policy: { kind: "trusted" }, dailyLimit: false, blastContracts: true },
+  /** No daily limit (Jose 2026-12-30): the open-reservation limit and the route's per-IP rate still apply. */
   bridge_out: {
     builder: "server",
     policy: { kind: "bridge_out" },
     dailyLimit: false,
     blastContracts: false,
     recovery: "keyed",
-    sharedBudgets: true,
+    recordsAttempt: true,
   },
   create: {
     builder: "server",
@@ -229,9 +230,9 @@ export function recoversByKey(intent: SponsorIntent): intent is KeyedSponsorInte
   return rule(intent).recovery === "keyed";
 }
 
-/** Whether a keyed request records its one attempt at the shared budgets before counting them. */
+/** Whether a keyed request records its one attempt before claiming its slot. */
 export function recordsBudgetAttempt(intent: SponsorIntent): boolean {
-  return rule(intent).sharedBudgets === true;
+  return rule(intent).recordsAttempt === true;
 }
 
 /** Whether execute records a successful transaction as a presale commit. */

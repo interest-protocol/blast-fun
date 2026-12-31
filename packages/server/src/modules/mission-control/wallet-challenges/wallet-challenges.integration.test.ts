@@ -16,7 +16,9 @@ import {
   syntheticEmbeddedSigner,
   syntheticSlushSigner,
 } from "../../../../../core/test/fixtures/modules/mission-control/wallet-challenges/testing.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 import { installRuntimeConfig } from "../../../../test/fixtures/config/runtime-config.ts";
+import { aliasNode } from "../../../../test/fixtures/lib/alias-node.ts";
 
 // The default wallet verifier reads its node URL from the API runtime config.
 installRuntimeConfig();
@@ -61,8 +63,14 @@ test(
     let now = new Date(baseTime);
     let id = 1;
     let nonceByte = 1;
+    const verifier = createSuiPersonalMessageVerifier({ clients: [aliasNode()] });
+    let whileVerifying = async () => {};
     const service = new WalletChallengeService(pool, {
       rateLimiter: limiter,
+      verifyPersonalMessage: async (...proof) => {
+        await whileVerifying();
+        return verifier(...proof);
+      },
       clock: () => new Date(now),
       createId: () => `00000000-0000-4000-8000-${String(id++).padStart(12, "0")}`,
       createNonce: () => Buffer.alloc(32, nonceByte++).toString("base64url"),
@@ -169,6 +177,51 @@ test(
           rateSubject,
         ),
       );
+
+      // A slow node holds no database connection, and only one of two uses in flight counts.
+      const raced = await issueFor(syntheticSlushSigner);
+      const racedSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(raced.message));
+      const racedRequest = verificationRequest(raced, racedSignature.signature);
+      let waiting = 0;
+      let release = () => {};
+      const bothWaiting = new Promise<void>((resolve, reject) => {
+        const stuck = setTimeout(() => reject(new Error("one use blocked the other")), 3_000);
+        release = () => { clearTimeout(stuck); resolve(); };
+      });
+      whileVerifying = async () => {
+        waiting += 1;
+        if (waiting === 2) {
+          assert.equal(pool.totalCount - pool.idleCount, 0, "no connection is held while the node answers");
+          release();
+        }
+        await bothWaiting;
+      };
+      const uses = await Promise.allSettled([service.verify(racedRequest, rateSubject), service.verify(racedRequest, rateSubject)]);
+      assert.equal(uses.filter((use) => use.status === "fulfilled").length, 1);
+      const loser = uses.find((use) => use.status === "rejected");
+      assert.ok(loser?.reason instanceof WalletChallengeError);
+      assert.equal(loser.reason.code, "WALLET_PROOF_INVALID");
+
+      // A challenge that runs out while the node answers is not spent.
+      const slow = await issueFor(syntheticSlushSigner);
+      const slowSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(slow.message));
+      whileVerifying = async () => { now = new Date(baseTime.getTime() + 5 * 60 * 1_000); };
+      await assertInvalid(service.verify(verificationRequest(slow, slowSignature.signature), rateSubject));
+      now = new Date(baseTime);
+
+      // Nor is one that runs out while its last write waits for a connection.
+      const queued = await issueFor(syntheticSlushSigner);
+      const queuedSignature = await syntheticSlushSigner.signPersonalMessage(new TextEncoder().encode(queued.message));
+      whileVerifying = async () => {
+        const held = await Promise.all(Array.from({ length: 4 }, () => pool.connect()));
+        setTimeout(() => {
+          now = new Date(baseTime.getTime() + 5 * 60 * 1_000);
+          for (const client of held) client.release();
+        }, 200);
+      };
+      await assertInvalid(service.verify(verificationRequest(queued, queuedSignature.signature), rateSubject));
+      now = new Date(baseTime);
+      whileVerifying = async () => {};
 
       const expired = await issueFor(syntheticSlushSigner);
       const expiredSignature = await syntheticSlushSigner.signPersonalMessage(

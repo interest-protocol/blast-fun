@@ -1,10 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 
-import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import type { Pool } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
+import { nodeRefusedInput } from "@blast/server/lib/sui-nodes.ts";
 import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import type { PrivySession } from "@blast/core/lib/privy-adapter/types.ts";
 import type { RateLimitPort, RateLimitSubject } from "@blast/core/lib/web-security/rate-limits.ts";
@@ -67,37 +67,16 @@ export interface LaunchpadIdentityServiceDependencies {
 const encoder = new TextEncoder();
 
 /**
- * gRPC statuses with which a fullnode rejects the signature it was sent: the
- * input is wrong, so the proof is invalid. Every other status, and any error
- * without one (network, transport, abort), means the fullnode could not answer.
- */
-const FULLNODE_INVALID_INPUT = new Set(["INVALID_ARGUMENT", "FAILED_PRECONDITION", "OUT_OF_RANGE"]);
-
-/**
- * Only plain zkLogin proofs report a verifier outage to launchpad callers.
- */
-function reportFullnodeOutage(parsed: ReturnType<typeof parseSerializedSignature>): boolean {
-  return parsed.signatureScheme === "ZkLogin";
-}
-
-function fullnodeRejectedInput(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" && FULLNODE_INVALID_INPUT.has(code);
-}
-
-/**
  * Verifies a Wallet Proof signature and says only valid (true) or invalid
  * (false); it throws only when the verifier is unavailable.
  *
  * - A signature that does not decode, has the wrong length or names an
  *   unknown scheme is invalid.
- * - Ed25519, secp256k1, secp256r1, passkey and ordinary multisig verify
- *   locally. A multisig with a submitted zkLogin partial uses a fullnode.
- *   A verification failure for any of these signatures counts as invalid.
- * - A plain zkLogin signature needs a fullnode. A fullnode that rejects the
- *   input (`INVALID_ARGUMENT`,
- *   `FAILED_PRECONDITION`, `OUT_OF_RANGE`) or answers "not valid" makes it
- *   invalid; any other status or a network failure is an outage and throws.
+ * - A signature that verifies locally, or a zkLogin proof, goes to a fullnode,
+ *   which knows the keys the account has now (`createSuiSignatureVerifier`).
+ *   One that rejects the input (`INVALID_ARGUMENT`, `FAILED_PRECONDITION`,
+ *   `OUT_OF_RANGE`) or answers "not valid" makes it invalid; any other status
+ *   or a network failure is an outage and throws.
  */
 export async function verifyLaunchpadSignature(
   message: Uint8Array,
@@ -105,17 +84,11 @@ export async function verifyLaunchpadSignature(
   address: string,
   verify: WalletPersonalMessageVerifier = verifySuiPersonalMessage,
 ): Promise<boolean> {
-  let reportOutage: boolean;
-  try {
-    reportOutage = reportFullnodeOutage(parseSerializedSignature(signature));
-  } catch {
-    return false;
-  }
   try {
     return await verify(message, signature, address);
   } catch (error) {
-    if (reportOutage && !fullnodeRejectedInput(error)) throw error;
-    return false;
+    if (nodeRefusedInput(error)) return false;
+    throw error;
   }
 }
 

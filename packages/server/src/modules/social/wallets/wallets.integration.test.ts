@@ -4,7 +4,9 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
+import type { Signer } from "@mysten/sui/cryptography";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 import type { Pool } from "pg";
 
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
@@ -15,6 +17,7 @@ import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-f
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { syntheticSlushSigner } from "../../../../../core/test/fixtures/modules/mission-control/wallet-challenges/testing.ts";
 import { WalletChallengeService } from "@blast/server/modules/mission-control/wallet-challenges/index.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 import { createSocialMeRoute } from "@blast/server/modules/social/accounts/me-route.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { SOCIAL_ME_SIGN_IN_FIELD_HEADER, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
@@ -25,18 +28,15 @@ import type { SocialWalletChallenge, SocialWalletLinked, SocialWalletUnlinkReque
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialWalletRoutes } from "@blast/server/modules/social/wallets/route.ts";
 import { uuid } from "../../../../../core/test/kit.ts";
-import { installRuntimeConfig } from "../../../../test/fixtures/config/runtime-config.ts";
+import { aliasNode } from "../../../../test/fixtures/lib/alias-node.ts";
 
 /**
  * Social-feed T-017 (AC-015, AC-016, AC-126): linking an external Sui wallet
  * by signed challenge, over the migrations as the web runtime role
  * `blast_web`, with a real Privy token verifier over a fixture ES256 key,
  * the Postgres rate limiter and Mission Control's real wallet-challenge
- * service (Ed25519 fixture keypairs; their signatures never need a fullnode).
+ * service, on a fixture node that knows one account's replacement key.
  */
-
-// The default wallet verifier reads its node URL from the API runtime config.
-installRuntimeConfig();
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const MIGRATIONS = new URL("../../../../../core/src/modules/database/migrations/", import.meta.url);
@@ -58,6 +58,10 @@ const POOL_SETTINGS = {
 };
 const wallet = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const signer = (seed: number) => Ed25519Keypair.fromSecretKey(Uint8Array.from({ length: 32 }, (_, index) => (index * 7 + seed) % 256));
+
+/** An account that kept its address and moved to a quantum-safe key, as Slush's upgrade does. */
+const REKEYED = signer(91).toSuiAddress();
+const QUANTUM_KEY = MLDSA65Keypair.fromSecretKey(new Uint8Array(32).fill(92));
 
 const KAI = { id: uuid(0xb1), did: "did:privy:wallets-kai", callsign: "wal_kai" };
 const NOVA = { id: uuid(0xb2), did: "did:privy:wallets-nova", callsign: "wal_nova" };
@@ -113,6 +117,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     const challenges = new WalletChallengeService(web, {
       clock: () => new Date(clock.now),
       rateLimiter: walletChallengeRateLimiter(limiter),
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ clients: [aliasNode({ [REKEYED]: [QUANTUM_KEY.toSuiAddress()] })] }),
     });
     const accounts = new PostgresSocialAccounts(() => web);
     const kit = createSocialRouteKit({
@@ -160,7 +165,7 @@ async function challenge(routes: Fixture["routes"], did: string, address: string
   );
 }
 
-async function signed(keypair: Ed25519Keypair, issued: SocialWalletChallenge): Promise<string> {
+async function signed(keypair: Signer, issued: SocialWalletChallenge): Promise<string> {
   return (await keypair.signPersonalMessage(new TextEncoder().encode(issued.message))).signature;
 }
 
@@ -209,9 +214,9 @@ function challengeRequest(body: unknown, headers: Record<string, string>): Reque
 }
 
 /** The removed wallet's signature over an unlink challenge, as the caller (`headers`) asks for it. */
-async function unlinkProof(routes: Fixture["routes"], headers: Record<string, string>, keypair: Ed25519Keypair): Promise<UnlinkProof> {
+async function unlinkProof(routes: Fixture["routes"], headers: Record<string, string>, keypair: Signer, address = keypair.toSuiAddress()): Promise<UnlinkProof> {
   const issued = await json<SocialWalletChallenge>(
-    await routes.challenge.POST(challengeRequest({ address: keypair.toSuiAddress(), purpose: "unlink" }, headers), testClient()),
+    await routes.challenge.POST(challengeRequest({ address, purpose: "unlink" }, headers), testClient()),
     201,
     "wallet-challenge-response",
   );
@@ -380,6 +385,38 @@ test("T-017-AC-1 (AC-015): challenge, then a personal-message signature, links t
     );
     assert.equal(slushLinked.wallet.kind, "slush");
     assert.deepEqual((await meWallets(me, KAI.did)).map((w) => [w.address, w.kind]), [[address, "external"], [slush.toSuiAddress(), "slush"]]);
+  }));
+
+test("regression (Slush quantum-safe key): a wallet that replaced its key links and unlinks at its old address", { skip }, () =>
+  withDatabase(async ({ routes, me }) => {
+    const linkPath = "/api/social/me/wallets";
+    const issued = await challenge(routes, KAI.did, REKEYED);
+    const signature = await signed(QUANTUM_KEY, issued);
+    const linkRequest = post(linkPath, KAI.did, linkBody({ ...issued, address: REKEYED }, signature, { wallet: "slush" }));
+    // The bug behind the bug: the longer signature did not fit the route's 4 KiB body.
+    assert.ok((await linkRequest[0].clone().arrayBuffer()).byteLength > 4_096);
+    await json(await routes.link.POST(...linkRequest), 201, "wallet-link-response");
+    assert.deepEqual((await meWallets(me, KAI.did)).map((entry) => entry.address), [REKEYED]);
+
+    // The key it replaced neither links nor unlinks.
+    const replaced = signer(91);
+    const old = await challenge(routes, NOVA.did, REKEYED);
+    await refusal(await routes.link.POST(...post(linkPath, NOVA.did, linkBody({ ...old, address: REKEYED }, await signed(replaced, old)))), 400, "invalid_signature");
+    const oldProof = await unlinkProof(routes, { authorization: `Bearer ${token(KAI.did)}` }, replaced, REKEYED);
+    await refusal(await routes.unlink.DELETE(unlinkRequest({ account_id: KAI.id, address: REKEYED, confirm_account_deletion: false, ...oldProof },
+      { authorization: `Bearer ${token(KAI.did)}` }), testClient()), 400, "invalid_signature");
+    assert.deepEqual((await meWallets(me, KAI.did)).map((entry) => entry.address), [REKEYED]);
+
+    // The same key cannot sign for an address that never accepted it.
+    const other = signer(93).toSuiAddress();
+    const theirs = await challenge(routes, KAI.did, other);
+    await refusal(await routes.link.POST(...post(linkPath, KAI.did, linkBody(theirs, await signed(QUANTUM_KEY, theirs)))), 400, "invalid_signature");
+
+    const bearer = { authorization: `Bearer ${token(KAI.did)}` };
+    const proof = await unlinkProof(routes, bearer, QUANTUM_KEY, REKEYED);
+    const body = { account_id: KAI.id, address: REKEYED, confirm_account_deletion: false, ...proof };
+    await json(await routes.unlink.DELETE(unlinkRequest(body, bearer), testClient()), 200, "wallet-unlink-response");
+    assert.deepEqual(await meWallets(me, KAI.did), []);
   }));
 
 test("T-017-AC-2 (AC-016): a taken address is wallet_taken; a wrong, reused or expired signature links nothing", { skip }, () =>
