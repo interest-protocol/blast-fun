@@ -12,7 +12,10 @@ const LOOKED_AT = 25_000;
 const LISTS = /^\/v1\/pads\/(?:coins\/([^/]+)\/)?(trades|holders|traders)$/;
 type Asked = Readonly<Record<string, unknown>>;
 
-/** Whether a list goes through all of its coin's wallets or trades: what blast-infra itself counts as one (`src/read/committed/pad_wallets.rs`). */
+/**
+ * Whether a list goes through all of its coin's wallets or trades: what blast-infra itself counts as one (`src/read/committed/pad_wallets.rs`).
+ * Places, times and wallets of trades come from an index there, so a list by those alone looks at no more than its page.
+ */
 const WHOLE: Readonly<Record<string, (asked: Asked, wallets: number | null) => boolean>> = {
   trades: (asked, wallets) => asked.min_usd !== undefined || asked.label !== undefined
     || (asked.side !== undefined && asked.trader === undefined && wallets === null)
@@ -21,7 +24,7 @@ const WHOLE: Readonly<Record<string, (asked: Asked, wallets: number | null) => b
     if (asked.trend !== undefined) return true;
     if (wallets !== null) return false;
     const { sort = "balance", order = "desc", offset = 0 } = asked;
-    return (sort !== "balance" && sort !== "value") || order !== "desc" || asked.pnl !== undefined || Number(offset) > 1_000;
+    return (sort !== "balance" && sort !== "value") || order !== "desc" || asked.pnl !== undefined || asked.label !== undefined || Number(offset) > 1_000;
   },
   traders: () => true,
 };

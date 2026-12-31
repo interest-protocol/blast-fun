@@ -103,12 +103,13 @@ test("a wrong query never reaches blast-infra, and each failure has its own answ
 });
 
 test("a list that doesn't say how far it counts, or is unsure of a profit it tells, is not passed on", async () => {
-  const row = { address: FRIEND, history_known: true, profit_usd: "0", rank: 1 };
-  const unknown = { ...row, history_known: false, profit_usd: null, rank: null };
+  const row = { address: FRIEND, history_known: true, realized_usd: "0", unrealized_usd: "0", profit_usd: "0", profit_bps: "0", rank: 1 };
+  const unknown = { address: FRIEND, history_known: false, realized_usd: null, unrealized_usd: null, profit_usd: null, profit_bps: null, rank: null };
   const body = async (list: object) => (await world({ answer: page(list) }).get("traders")).json();
   // Zero stays zero, and unknown stays unknown.
   assert.deepEqual((await body({ traders: [row, unknown] })).traders, [row, unknown]);
-  assert.deepEqual(await (await world({ answer: () => Response.json({ wallets_checkpoint: null, holders: null }) }).get("holders")).json(), { wallets_checkpoint: null, holders: null });
+  assert.deepEqual(await (await world({ answer: () => Response.json({ wallets_checkpoint: 7, holders: null }) }).get("holders")).json(), { wallets_checkpoint: 7, holders: null });
+  await assert.rejects(world({ answer: () => Response.json({ wallets_checkpoint: null, holders: [] }) }).get("holders"), failsWith("service_unavailable"));
   for (const answer of [
     () => Response.json({ traders: [row] }),
     page({ traders: [{ ...unknown, profit_usd: "0" }] }),

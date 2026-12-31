@@ -350,13 +350,15 @@ export function candleCache(to: number | undefined, at?: number, committedMs = m
 
 /**
  * The checkpoint an answer body reflects, or null when it names none. What wallets did and made is counted a moment
- * after the trades themselves: a list that says how far that is (`wallets_checkpoint`) reflects no more than it.
+ * after the trades themselves: a list that says how far that is (`wallets_checkpoint`) reflects no more than it, and no
+ * checkpoint at all while it says `null`, that it can't tell.
  */
 export function answeredAt(body: unknown): number | null {
   const { provenance, wallets_checkpoint: wallets } = (body ?? {}) as { provenance?: { checkpoint?: unknown }; wallets_checkpoint?: unknown };
   const checkpoint = provenance?.checkpoint;
   if (typeof checkpoint !== "number") return null;
-  return typeof wallets === "number" ? Math.min(checkpoint, wallets) : checkpoint;
+  if (wallets === undefined) return checkpoint;
+  return typeof wallets === "number" ? Math.min(checkpoint, wallets) : null;
 }
 
 function reachedCheckpoint(body: unknown, at: number | undefined): boolean {
@@ -389,6 +391,7 @@ function match(segments: readonly string[], params: URLSearchParams, checkpoints
     },
     cache: (body) => (reachedCheckpoint(body, at) ? matched.cache(body) : PRIVATE_NO_STORE),
     answers: matched.answers,
+    listed: matched.listed,
     at: () => (Number.isFinite(at) ? at : undefined),
   };
 }

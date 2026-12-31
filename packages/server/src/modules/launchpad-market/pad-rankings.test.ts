@@ -26,15 +26,20 @@ test("slow rankings take their own places and never those of other reads", async
   assert.equal((await fetch(coin("c", "/traders"))).status, 503);
   assert.equal(open.length, 2);
   // What reads one place alone goes on.
-  const light = ["", "/trades?limit=200", `/trades?side=buy&trader=${hex("1")}`, "/trades?from=1&to=2", `/wallets/${hex("1")}`, "/holders?limit=100", "/candles?interval=1m"].map((rest) => fetch(coin("a", rest)));
+  const light = ["", "/trades?limit=200", `/trades?side=buy&trader=${hex("1")}`, "/trades?from=1&to=2", `/wallets/${hex("1")}`, "/holders?limit=100", "/holders?sort=value&offset=1000", "/candles?interval=1m"].map((rest) => fetch(coin("a", rest)));
   await turn();
   assert.equal(open.length, 2 + light.length);
   open.forEach(({ end }) => end(200));
   assert.deepEqual((await Promise.all([...slow, ...light])).map(({ status }) => status), Array(2 + light.length).fill(200));
-  const next = fetch(coin("c", "/trades?label=whale"));
-  await turn();
-  open.at(-1)!.end(200);
-  assert.equal((await next).status, 200, "a place is free again");
+  for (const [name, rest] of [["c", "/trades?label=whale"], ["d", "/holders?label=dev"]] as const) {
+    const [taken, waiting] = [fetch(coin("e", "/traders")), fetch(coin("f", "/traders"))];
+    await turn();
+    const reached: number = open.length;
+    assert.equal((await fetch(coin(name, rest))).status, 503, `${rest} takes a place`);
+    assert.equal(open.length, reached);
+    open.slice(-2).forEach(({ end }) => end(200));
+    assert.deepEqual((await Promise.all([taken, waiting])).map(({ status }) => status), [200, 200], "a place is free again");
+  }
 });
 
 test("the lists of some wallets count by what their body asks for", async () => {

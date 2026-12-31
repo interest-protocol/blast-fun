@@ -38,8 +38,8 @@ function infra() {
     { place: 7, trader: walletOf("cat"), timestamp_ms: LINKED - 1 },
     { place: 6, trader: walletOf("ann", 1), timestamp_ms: LINKED - 5_000 },
     { place: 5, trader: walletOf("cat"), timestamp_ms: LINKED - 9_000 },
-  ].map((trade) => ({ ...trade, history_known: true, cursor: `${trade.place}-1-2` }));
-  const ranks = [walletOf("dan"), walletOf("cat"), walletOf("ann"), walletOf("bob")].map((address, n) => ({ address, rank: n + 1, history_known: true, profit_usd: String(100 - n) }));
+  ].map((trade) => ({ ...trade, history_known: true, gain_usd: null, realized_usd: "0", cursor: `${trade.place}-1-2` }));
+  const ranks = [walletOf("dan"), walletOf("cat"), walletOf("ann"), walletOf("bob")].map((address, n) => ({ address, rank: n + 1, history_known: true, realized_usd: "0", unrealized_usd: String(100 - n), profit_usd: String(100 - n), profit_bps: "0" }));
   const bodies: Asked[] = [];
   let rankings = 0;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -113,6 +113,8 @@ export function padCoinsPath(values: ReadonlyMap<string, string>): string {
   if (values.has("coin_type") && values.has("coin_types")) throw new CursorError("coin_type and coin_types exclude each other");
   if (values.has("cursor") && (values.has("offset") || values.get("sort") !== "graduation")) throw new CursorError("cursor goes with sort=graduation and without offset");
   if (!values.has("creator")) return queryPath("/v1/pads/coins", values, LISTS);
+  // A page's cursor there names its last coin, also one that this site shows nowhere.
+  if (values.get("sort") === "graduation") throw new CursorError("creator goes without sort=graduation");
   const { pad = SHOWN.pad, ...asked } = Object.fromEntries(values);
   if (pad !== SHOWN.pad) throw new CursorError("creator is answered for Blast's coins alone");
   return queryPath("/v1/pads/coins", new Map(Object.entries(asked)), LISTS, true);
@@ -178,12 +180,14 @@ export function padAmongRead(list: PadAmong, launchId: string, wallets: readonly
     : { path: `${coin}/${list}`, body: JSON.stringify(among) };
 }
 
-const FIGURE = z.string().nullable().optional();
-/** What a wallet made, or a trade of its, all of it `null` unless its history is known. */
+const FIGURE = z.string().nullable();
+/** What a wallet made, or a trade of its: every figure is there, and all are `null` unless its history is known. */
 const sure = <Name extends string>(...figures: readonly Name[]) =>
-  z.looseObject({ history_known: z.boolean().nullable().optional(), ...(Object.fromEntries(figures.map((name) => [name, FIGURE])) as Record<Name, typeof FIGURE>) })
-    .refine((row) => row.history_known === true || figures.every((name) => ((row as Record<string, unknown>)[name] ?? null) === null));
-const MADE = sure("cost_usd", "realized_usd", "unrealized_usd", "profit_usd", "profit_bps");
+  z.looseObject({ history_known: z.boolean().nullable(), ...(Object.fromEntries(figures.map((name) => [name, FIGURE])) as Record<Name, typeof FIGURE>) })
+    .refine((row) => row.history_known === true || figures.every((name) => (row as Record<string, unknown>)[name] === null));
+const MADE = sure("realized_usd", "unrealized_usd", "profit_usd", "profit_bps");
+/** What a wallet's coins cost it is told where it holds them, not in a ranking. */
+const HELD = MADE.and(sure("cost_usd"));
 const TRADE = sure("gain_usd", "realized_usd").and(z.looseObject({ trader: z.string().nullable(), timestamp_ms: z.number() }));
 /** What each order of the top traders goes by: a wallet without it has no rank there. */
 const RANKED_BY = { profit: "profit_usd", realized: "realized_usd", bought: "bought_usd", sold: "sold_usd" } as const;
@@ -197,23 +201,19 @@ export type PadLedgerList = PadAmong | "wallet";
 const ledgerRows = {
   trades: () => ({ trades: z.array(TRADE) }),
   /** `null` for a coin whose balances are not known. */
-  holders: () => ({ holders: z.array(MADE).nullable() }),
+  holders: () => ({ holders: z.array(HELD).nullable() }),
   traders: (sort: string) => ({ traders: z.array(ranked(sort)), wallet: ranked(sort).nullable() }),
-  wallet: () => ({ wallet: MADE.nullable() }),
+  wallet: () => ({ wallet: HELD.nullable() }),
 } as const satisfies Record<PadLedgerList, (sort: string) => z.ZodRawShape>;
-const rowsOf = (page: Readonly<Record<string, unknown>>) =>
-  [page.trades, page.holders, page.traders, page.wallet].flat().filter((row) => row !== null && row !== undefined) as { history_known?: unknown }[];
 
-export type PadLedgerPage = Readonly<{ wallets_checkpoint: number | null; [field: string]: unknown }>;
+export type PadLedgerPage = Readonly<{ wallets_checkpoint: number; [field: string]: unknown }>;
 /**
- * `body` when it is `list` in the order of `sort`, from a reader that has the ledger of wallets: it says how far the ledger goes, `null`
- * when that is too far back, and tells no profit or rank it is not sure of. An older reader takes a filter it doesn't know for none and
- * answers with everybody's rows, without `wallets_checkpoint`. That would not be the list asked for, so it is `null` here.
+ * `body` when it is `list` in the order of `sort`, from a reader whose ledger of wallets is up to date: it says how far that goes, and
+ * tells no profit or rank it is not sure of. One whose ledger is too far back says `null` there. An older reader takes a filter it doesn't
+ * know for none and answers with everybody's rows, without `wallets_checkpoint`. Neither is the list asked for, so both are `null` here.
  */
 export function padLedgerPage(list: PadLedgerList, body: unknown, sort = "profit"): PadLedgerPage | null {
-  const page = z.looseObject({ wallets_checkpoint: z.number().int().nonnegative().nullable(), ...ledgerRows[list](sort) }).safeParse(body).data;
-  if (!page || (page.wallets_checkpoint === null && rowsOf(page).some((row) => row.history_known === true))) return null;
-  return page;
+  return z.looseObject({ wallets_checkpoint: z.number().int().nonnegative(), ...ledgerRows[list](sort) }).safeParse(body).data ?? null;
 }
 
 /** Whether a list holds Blast's coins of `creator` alone. A reader that knows the filter names it; an older one answers with everybody's. */

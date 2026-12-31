@@ -270,5 +270,7 @@ test("a wallet that is named is read for each viewer, and a creator's hidden lau
   }
   const coins = ["a", "c"].map((digit) => ({ pad: "blast", creator: id("d"), launch_id: id(digit) }));
   const listed = { creator: id("d"), coins, next_offset: 2 };
-  assert.deepEqual(await answer(`?creator=${id("d")}&limit=2`, listed), { ...listed, coins: [coins[0]] }, "the next page goes on after both");
+  for (const hint of ["", "&at=101"]) {
+    assert.deepEqual(await answer(`?creator=${id("d")}&limit=2${hint}`, listed), { ...listed, coins: [coins[0]] }, "the next page goes on after both");
+  }
 });
