@@ -208,7 +208,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
-  const { state, coins, readCoins, holdingsCurrent, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
+  const { state, coins, readCoins, holdingsCurrent, expired, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
@@ -453,7 +453,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     phone,
     sellAll,
     quickSell,
-    heldOf: (coinType) => heldFigures(listed(coinType) ?? held(coinType), hidden),
+    heldOf: (coinType) => {
+      const coin = listed(coinType) ?? held(coinType);
+      return heldFigures(coin, hidden, coin !== null && expired(coin));
+    },
     open,
     setOpen,
     toggle: () => setOpen(!open),
@@ -544,11 +547,15 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
-  const atReadPrices = coins?.some((coin) => atReadPrice(coin, priceOf(prices, coin))) ?? false;
+  const countsAtRead = (coin: PortfolioCoin) => atReadPrice(coin, priceOf(prices, coin));
+  const atReadPrices = coins?.some(countsAtRead) ?? false;
   // The server's time, or this device's when its clock is behind.
   const pricesFresh = useWalletReadFresh(atReadPrices && holdings?.prices_as_of_ms != null ? Math.min(holdings.prices_as_of_ms, dataUpdatedAt) : null);
+  useReadAgain(filterPositions && atReadPrices, dataUpdatedAt, readAgain);
+  /** Its price is the read's, and too old by now to say what the coin is worth. */
+  const expired = (coin: PortfolioCoin) => !pricesFresh && countsAtRead(coin);
   const suiPrice = (owned ? prices : streamed).get(coinKey(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  return { state, coins, readCoins: coinsRead ? coins : null, holdingsCurrent: holdingsReady && (!atReadPrices || pricesFresh), suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, readCoins: coinsRead ? coins : null, holdingsCurrent: holdingsReady && (!atReadPrices || pricesFresh), expired, suiPrice, liveMarks, walletAt, holdingsReady, confirmed, holdingsPending, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */
@@ -703,6 +710,16 @@ export function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | n
 }
 
 const READ_AGAIN_MS = 60_000;
+
+/** Positions on screen with a coin no live price reaches: the wallet is read again before the read's own prices are too old to show. */
+function useReadAgain(wanted: boolean, readAt: number, run: () => void) {
+  const again = useEffectEvent(() => { if (document.visibilityState === "visible") run(); });
+  useEffect(() => {
+    if (!wanted) return;
+    const timer = setTimeout(() => again(), READ_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [wanted, readAt]);
+}
 
 /**
  * Live USD prices for SUI and the held coins, on the tab's shared price stream. The tab follows a limited number

@@ -29,7 +29,7 @@ import { presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { numberDecimal, readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { liveTradeId, whoOf, worthOf, type LiveTrade } from "./live-trades-model";
-import { heldUsd, smallHolding } from "./portfolio/portfolio-model.ts";
+import { heldUsd } from "./portfolio/portfolio-model.ts";
 import type { Portfolio } from "./portfolio/use-portfolio";
 import type { HomeTickerTrade, SettledTickerTrade } from "./use-home-board";
 
@@ -109,7 +109,7 @@ export function lastTickerTrade(trade: LiveTrade | null, names: TapeNames): Phon
 
 /** What the coins add up to, and whether that is the whole of it. Coins that all lack a price have no total: it is unknown, not zero. */
 function coinsTotal({ coins, holdingsCurrent, holdingsMessage, state }: Pick<Portfolio, "coins" | "holdingsCurrent" | "holdingsMessage" | "state">): Readonly<{ usd: number | null; whole: boolean }> {
-  const worths = coins?.filter((coin) => !smallHolding(coin)).map(heldUsd) ?? [];
+  const worths = coins?.map(heldUsd) ?? [];
   const known = worths.filter((usd) => usd !== null);
   if (worths.length && !known.length) return { usd: null, whole: false };
   const outdated = !holdingsCurrent || Boolean(holdingsMessage) || (state.status === "ready" && state.summary.outdated === true);
