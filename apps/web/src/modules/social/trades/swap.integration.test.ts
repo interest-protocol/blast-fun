@@ -143,6 +143,7 @@ type Fixture = Readonly<{
   chain: ReturnType<typeof offlineTradeChain>;
   sponsorCalls: string[];
   executed: Map<string, ExecutedTrade | "lookup_fails">;
+  node: { holds: Readonly<{ fromMs: number; toMs: number }> };
   create(body: Readonly<Record<string, unknown>>, as?: "embedded" | "session"): Promise<Response>;
   settle(tradeId: string, as?: "embedded" | "session"): Promise<Response>;
   setNow(ms: number | null): void;
@@ -214,6 +215,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       },
     };
     const executed = new Map<string, ExecutedTrade | "lookup_fails">();
+    const node = { holds: { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER } };
     const routes = createSocialSwapRoutes({
       kit,
       database: () => autocommitReader(webPool, "social"),
@@ -227,6 +229,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
           if (found === "lookup_fails") throw new Error(RAW_CHAIN_ERROR);
           return found ?? null;
         },
+        holds: async () => node.holds,
       }),
       blastWallet: async (caller) => (caller.kind === "privy" ? EMBEDDED : caller.address),
       now: () => clock ?? Date.now(),
@@ -241,6 +244,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: { 
       chain,
       sponsorCalls,
       executed,
+      node,
       create: (body, as = "embedded") =>
         routes.create.POST(new Request(`${ORIGIN}${SOCIAL_TRADES_PATH}`, {
           method: "POST",
@@ -352,6 +356,11 @@ test("an embedded wallet's one-hop trade is built over the quoted pool, sponsore
 
     // Not on chain yet: still built.
     assert.equal((await tradeOf(await settle(built.trade_id), 200)).status, "built");
+    // It went through, but the answer is another wallet's, or shows less than the contract lets through: no end is stored.
+    for (const unclear of [{ ...landed(EMBEDDED, SALE_B, quote.amountOut), sender: SESSION_WALLET }, landed(EMBEDDED, SALE_B, quote.minOut - 1n), landed(EMBEDDED, SUI, quote.amountOut)]) {
+      executed.set(built.digest!, unclear);
+      assert.equal((await tradeOf(await settle(built.trade_id), 200)).status, "built");
+    }
     executed.set(built.digest!, { ...landed(EMBEDDED, SALE_B, quote.amountOut - 7n), timestampMs: 1792400000000, checkpoint: "326274009" });
     const confirmed = await tradeOf(await settle(built.trade_id), 200);
     assert.equal(confirmed.status, "confirmed");
@@ -530,7 +539,7 @@ test("X and Slush swaps stay sponsored after the old daily limit", { skip }, asy
 });
 
 test("the wallet can explicitly cover a fee when the sponsor is unavailable", { skip }, async () => {
-  await withFixture(async ({ admin, create }) => {
+  await withFixture(async ({ admin, create, settle, setNow }) => {
     const { quoteId, quote } = await offer({ account: ACCOUNT, sender: EMBEDDED });
     const body = requestFor(quoteId, quote);
     const prompt = await create(body);
@@ -548,6 +557,11 @@ test("the wallet can explicitly cover a fee when the sponsor is unavailable", { 
     assert.deepEqual([paid.status, paid.network_fee?.payer, paid.reservation_id], ["built", "wallet", null]);
     const data = bcs.TransactionData.parse(fromBase64(paid.transaction_bytes!)).V1!;
     assert.equal(normalizeSuiAddress(data.gasData.owner!), EMBEDDED);
+    // What the wallet pays for itself can still go through until the next epoch ends.
+    for (const [hours, status] of [[47, "built"], [49, "failed"]] as const) {
+      setNow(paid.expires_at_ms! + hours * 60 * 60_000);
+      assert.equal((await tradeOf(await settle(paid.trade_id), 200)).status, status);
+    }
   }, { sponsorUnavailable: true });
 });
 
@@ -558,7 +572,7 @@ test("every failure path is a failed trade with a published code, and no raw cha
   console.info = (...args: unknown[]) => lines.push(args.map(String).join(" "));
   console.error = (...args: unknown[]) => lines.push(args.map(String).join(" "));
   try {
-    await withFixture(async ({ admin, executed, create, settle, setNow }) => {
+    await withFixture(async ({ admin, executed, node, create, settle, setNow }) => {
       const answers: string[] = [];
       const body = async (response: Response) => {
         const text = await response.text();
@@ -579,10 +593,17 @@ test("every failure path is a failed trade with a published code, and no raw cha
 
       // A fullnode that cannot answer settles nothing, even past expiry.
       executed.set(pending.digest!, "lookup_fails");
-      setNow(Date.now() + 10 * 60_000);
+      const after = (minutes: number) => pending.expires_at_ms! + minutes * 60_000;
+      setNow(after(20));
       assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
-      // Once it answers that it has never seen the digest, past the bytes' expiry and grace: expired.
+      // Nor does one that does not know the digest, while the trade can still turn up, or while it does not hold the trade's whole time.
       executed.delete(pending.digest!);
+      for (const [minutes, fromMs, toMs] of [[14, 0, after(60)], [20, 0, after(15)], [20, pending.created_at_ms, after(60)]] as const) {
+        setNow(after(minutes));
+        node.holds = { fromMs, toMs };
+        assert.equal((await tradeOf(await body(await settle(pending.trade_id)), 200)).status, "built");
+      }
+      node.holds = { fromMs: 0, toMs: after(16) };
       const lapsed = await tradeOf(await body(await settle(pending.trade_id)), 200);
       assert.deepEqual([lapsed.status, lapsed.failure_code], ["failed", "expired"]);
       setNow(null);

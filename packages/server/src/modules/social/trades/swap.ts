@@ -5,7 +5,8 @@ import { socialInput } from "@blast/server/modules/social/route-kit/validation.t
 
 import { createHash, randomUUID } from "node:crypto";
 
-import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError } from "@mysten/sui/client";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { type Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
@@ -15,6 +16,7 @@ import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.t
 import {
   socialTradeInputSchema,
   SOCIAL_TRADE_BASE_COINS,
+  SOCIAL_TRADE_MAY_LAND_MS,
   walletTradeGasBudget,
   type SocialTradeBalanceFailure,
   SOCIAL_TRADE_ROUTE,
@@ -84,10 +86,12 @@ export type ExecutedTrade = Readonly<{
 export interface TradeLookup {
   /** The executed transaction, or null while the fullnode does not have it (not found yet). Other failures reject, and so does an answer about another transaction or one with no checkpoint. */
   executed(digest: string, signal?: AbortSignal): Promise<ExecutedTrade | null>;
+  /** The first and the last moment whose transactions the fullnode holds: it can be behind, and it drops old ones. */
+  holds(signal?: AbortSignal): Promise<Readonly<{ fromMs: number; toMs: number }>>;
 }
 
 /** The fullnode's view of an executed transaction, for the settle route. */
-export function fullnodeTradeLookup(client: () => Pick<ClientWithCoreApi, "core">): TradeLookup {
+export function fullnodeTradeLookup(client: () => Pick<SuiGrpcClient, "core" | "ledgerService">): TradeLookup {
   return {
     async executed(digest, signal) {
       let result;
@@ -104,6 +108,8 @@ export function fullnodeTradeLookup(client: () => Pick<ClientWithCoreApi, "core"
       if (!transaction || !effects || typeof sender !== "string" || effects.transactionDigest !== digest || transaction.checkpoint == null) {
         throw new Error("The node did not answer about this transaction.");
       }
+      // Without what it paid out nobody can say what a trade brought.
+      if (effects.status.success && !transaction.balanceChanges) throw new Error("The node left out the balance changes.");
       const used = effects.gasUsed;
       const gas = BigInt(used.computationCost) + BigInt(used.storageCost) - BigInt(used.storageRebate);
       const error = effects.status.error;
@@ -127,8 +133,22 @@ export function fullnodeTradeLookup(client: () => Pick<ClientWithCoreApi, "core"
         minimumOutFailed: minimumOutFailed(error, () => transaction.transaction?.kind.ProgrammableTransaction?.commands),
       };
     },
+    async holds(signal) {
+      const { ledgerService } = client();
+      const { response: { timestamp: last, lowestAvailableCheckpoint } } = await ledgerService.getServiceInfo({}, { abort: signal });
+      if (!last || lowestAvailableCheckpoint === undefined) throw new Error("The node did not say what it holds.");
+      const { response: { checkpoint } } = await ledgerService.getCheckpoint({
+        checkpointId: { oneofKind: "sequenceNumber", sequenceNumber: lowestAvailableCheckpoint },
+        readMask: { paths: ["summary.timestamp"] },
+      }, { abort: signal });
+      const first = checkpoint?.summary?.timestamp;
+      if (!first) throw new Error("The node did not say what it holds.");
+      return { fromMs: Number(first.seconds) * 1000, toMs: Number(last.seconds) * 1000 };
+    },
   };
 }
+
+type Settlement = Readonly<{ state: "confirmed" | "failed"; failure: SocialTradeFailure | null; filled: bigint | null }>;
 
 /** The in-process presale sponsor's one call the swap path makes (`createSponsorService`). */
 export type TradeSponsor = Readonly<{
@@ -151,8 +171,6 @@ export type SocialSwapRoutesDependencies = Readonly<{
 
 /** How long a wallet-paid trade's bytes are ours to settle: the sponsor's reservation life (120 s − 10 s). */
 export const WALLET_TRADE_TTL_MS = 110_000;
-/** Past `expires_at_ms`, how long the settle route still looks for the digest before calling it expired. */
-export const TRADE_SETTLE_GRACE_MS = 60_000;
 /** A wallet-paid trade's gas budget: the dry run's gas × 1.2, within these bounds (the sponsor's). */
 export const TRADE_MAX_GAS_BUDGET_MIST = 50_000_000n;
 
@@ -545,30 +563,32 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     return context.json(tradeBody(row), 201);
   }
 
-  function settlement(row: TradeRow, executed: ExecutedTrade | null, at: number) {
-    let state: "confirmed" | "failed";
-    let failure: SocialTradeFailure | null = null;
-    let filled: bigint | null = null;
-    if (!executed) {
-      if (at <= Number(row.expires_at_ms) + TRADE_SETTLE_GRACE_MS) return null;
-      state = "failed";
-      failure = "expired";
-    } else if (executed.success) {
-      filled = filledOut(executed, row);
-      // A fill below the minimum cannot land; were one ever reported, it is not a success.
-      if (filled >= BigInt(row.min_out)) state = "confirmed";
-      else {
-        state = "failed";
-        failure = "price_moved";
-        filled = null;
-      }
-    } else {
-      state = "failed";
-      const slippage = executed.minimumOutFailed || (executed.abort?.module === "errors" && executed.abort.code === 1);
-      failure = slippage ? "price_moved" : "execution_failed";
+  /**
+   * What a trade's end is stored as, for good: null while the evidence is missing or contradicts itself. `executed`: null
+   * once Sui can never show it (`lookUp`).
+   */
+  function settlement(row: TradeRow, executed: ExecutedTrade | null): Settlement | null {
+    if (!executed) return { state: "failed", failure: "expired", filled: null };
+    if (normalizeSuiAddress(executed.sender) !== normalizeSuiAddress(row.sender)) return null;
+    if (executed.success) {
+      const filled = filledOut(executed, row);
+      // The contract refuses less than the minimum, so an answer that shows less left something out: the trade went through.
+      return filled > 0n && filled >= BigInt(row.min_out) ? { state: "confirmed", failure: null, filled } : null;
     }
+    const slippage = executed.minimumOutFailed || (executed.abort?.module === "errors" && executed.abort.code === 1);
+    return { state: "failed", failure: slippage ? "price_moved" : "execution_failed", filled: null };
+  }
 
-    return { state, failure, filled };
+  /** The trade as Sui ran it; null once it is sure that it never will; `unknown` until then. */
+  async function lookUp(row: TradeRow & Readonly<{ digest: string }>, signal: AbortSignal): Promise<ExecutedTrade | null | "unknown"> {
+    const executed = await dependencies.transactions().executed(row.digest, signal);
+    if (executed) return executed;
+    const lastMoment = Number(row.expires_at_ms) + SOCIAL_TRADE_MAY_LAND_MS[row.fee_payer ?? "wallet"];
+    if (now() <= lastMoment) return "unknown";
+    // Its silence counts only when it holds the trade's whole time, and then it is asked once more.
+    const { fromMs, toMs } = await dependencies.transactions().holds(signal);
+    if (fromMs >= Number(row.created_at_ms) || toMs <= lastMoment) return "unknown";
+    return dependencies.transactions().executed(row.digest, signal);
   }
 
   async function settle(context: SocialRequestContext): Promise<Response> {
@@ -580,17 +600,21 @@ export function createSocialSwapRoutes(dependencies: SocialSwapRoutesDependencie
     if (!row) throw new SocialRouteError("not_found");
     if (row.state !== "built" || row.digest === null) return context.json(tradeBody(row));
 
-    let executed: ExecutedTrade | null;
+    let executed: ExecutedTrade | null | "unknown";
     try {
-      executed = await dependencies.transactions().executed(row.digest, context.request.signal);
+      executed = await lookUp({ ...row, digest: row.digest }, context.request.signal);
     } catch {
       // The fullnode could not answer: nothing is known, so nothing is settled (never `expired` on an outage).
       recordMetric("social.trade", { step: "settle", outcome: "lookup_failed" });
       return context.json(tradeBody(row));
     }
+    if (executed === "unknown") return context.json(tradeBody(row));
     const at = now();
-    const result = settlement(row, executed, at);
-    if (result === null) return context.json(tradeBody(row));
+    const result = settlement(row, executed);
+    if (result === null) {
+      recordMetric("social.trade", { step: "settle", outcome: "unclear_answer" });
+      return context.json(tradeBody(row));
+    }
     const { state, failure, filled } = result;
 
     const settled = await context.transaction(async (social) => {

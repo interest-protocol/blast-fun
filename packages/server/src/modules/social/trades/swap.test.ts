@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { QueryResult, QueryResultRow } from "pg";
 
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -18,6 +18,7 @@ import { filledOut, fullnodeTradeLookup, tradeBody, tradeLogEntry, type TradeRow
  * server's trade code holds no key and signs nothing (AC-7).
  */
 
+type NodeClient = Pick<SuiGrpcClient, "core" | "ledgerService">;
 const SENDER = "0x0000000000000000000000000000000000000000000000000000000000000e3b";
 
 const row: TradeRow = {
@@ -70,7 +71,7 @@ test("a wallet-paid SUI fill excludes storage rebates from its bought amount", a
       timestampMs: 1792400000000,
       checkpoint: "326274009",
     },
-  }) } } as unknown as ClientWithCoreApi;
+  }) } } as unknown as NodeClient;
   const executed = await fullnodeTradeLookup(() => client).executed(row.digest!);
   assert.ok(executed);
   assert.equal(executed.gasMist, -100n);
@@ -86,11 +87,38 @@ test("an answer about another transaction, or one with no checkpoint, settles no
       effects: { transactionDigest, status: { success: true, error: null }, gasUsed: { computationCost: "1", storageCost: "1", storageRebate: "1" } },
       balanceChanges: [], timestampMs: 1792400000000, checkpoint,
     },
-  }) } }) as unknown as ClientWithCoreApi;
-  const read = (client: ClientWithCoreApi) => fullnodeTradeLookup(() => client).executed(row.digest!);
+  }) } }) as unknown as NodeClient;
+  const read = (client: NodeClient) => fullnodeTradeLookup(() => client).executed(row.digest!);
   await assert.rejects(read(answer("8f7kPL6Fz4hZxVV1r7dE3nZbQnVtqcWMYrRz5p5uC2Ah", "326274009")), /did not answer about this transaction/);
   await assert.rejects(read(answer(row.digest!, null)), /did not answer about this transaction/);
   assert.equal((await read(answer(row.digest!, "326274009")))?.success, true);
+});
+
+test("a trade that went through but comes without its balance changes settles nothing", async () => {
+  const client = { core: { getTransaction: async () => ({
+    Transaction: {
+      transaction: { sender: SENDER },
+      effects: { transactionDigest: row.digest, status: { success: true, error: null }, gasUsed: { computationCost: "1", storageCost: "1", storageRebate: "1" } },
+      timestampMs: 1792400000000, checkpoint: "326274009",
+    },
+  }) } } as unknown as NodeClient;
+  await assert.rejects(fullnodeTradeLookup(() => client).executed(row.digest!), /left out the balance changes/);
+});
+
+test("the node says from when to when it holds transactions, or nothing", async () => {
+  const node = (info: object, first?: bigint) => ({ ledgerService: {
+    getServiceInfo: async () => ({ response: info }),
+    getCheckpoint: async ({ checkpointId }: { checkpointId: { sequenceNumber: bigint } }) => {
+      assert.equal(checkpointId.sequenceNumber, 7n);
+      return { response: { checkpoint: { summary: { timestamp: first === undefined ? undefined : { seconds: first, nanos: 0 } } } } };
+    },
+  } }) as unknown as NodeClient;
+  const holds = (client: NodeClient) => fullnodeTradeLookup(() => client).holds();
+  const timestamp = { seconds: 200n, nanos: 5 };
+  assert.deepEqual(await holds(node({ timestamp, lowestAvailableCheckpoint: 7n }, 100n)), { fromMs: 100_000, toMs: 200_000 });
+  await assert.rejects(holds(node({ timestamp }, 100n)), /what it holds/);
+  await assert.rejects(holds(node({ lowestAvailableCheckpoint: 7n }, 100n)), /what it holds/);
+  await assert.rejects(holds(node({ timestamp, lowestAvailableCheckpoint: 7n })), /what it holds/);
 });
 
 test("a trade's log row: trade_buy or trade_sell, what it gets as the coin and what it gives as the quote, keyed by the trade", () => {
