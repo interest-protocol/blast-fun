@@ -223,8 +223,8 @@ test("groups: nothing typed shows Recent, People, Theses and never Home's coins;
   assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Theses", 3]]);
   const coinsOnly = panelGroups({ raw: "s", topic: "coins", ...input });
   assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 4]]);
-  const people = panelGroups({ raw: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });
-  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["Recent", 1], ["People", 8]], "Recent keeps the topic's own picks");
+  const people = panelGroups({ raw: "", topic: "people", ...input, recents: [homeCoinRow(SNOW)] });
+  assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["People", 8]], "Recent holds coins only");
   assert.deepEqual(panelGroups({ raw: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [], answered: true }), [], "nothing matched");
   assert.equal(panelRowIds(idle).length, 9);
 });
@@ -285,6 +285,16 @@ test("a picked coin keeps its Buy, without its price, and only while it names th
     assert.equal(row.name, SNOW.name);
     assert.equal(row.trade, undefined);
   }
+});
+
+test("a person is never kept on the device, and one an older version kept is taken off it", () => {
+  const kai = { ...personRow({ callsign: "kai", display_name: "Kai", avatar_url: "https://pictures.example/kai.webp" }) };
+  const storage = store({ [PICKS_KEY]: JSON.stringify([kai, homeCoinRow(SNOW), { ...kai, key: "c:kai" }]) });
+  const picks = readPicks(storage);
+  assert.deepEqual(picks.map((pick) => pick.key), [homeCoinRow(SNOW).key]);
+  assert.doesNotMatch(storage.getItem(PICKS_KEY)!, /kai/i);
+  assert.deepEqual(rememberPick(storage, picks, kai), picks);
+  assert.doesNotMatch(storage.getItem(PICKS_KEY)!, /kai/i);
 });
 
 test("a picked coin shows Home's live figures, or the market read's when Home does not list it", () => {

@@ -333,9 +333,7 @@ export function coinRowLimit(topic: SearchTopic): number {
 
 /** The picked rows a topic shows. */
 export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic): SearchPanelRow[] {
-  return picks
-    .filter((row) => topic === "all" || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")))
-    .slice(0, 3);
+  return topic === "all" || topic === "coins" ? picks.slice(0, 3) : [];
 }
 
 /**
@@ -377,7 +375,10 @@ export function topicKey(event: Readonly<{ altKey: boolean; ctrlKey: boolean; me
   return match ? (["all", "coins", "people", "posts"] as const)[Number(match[1]) - 1]! : null;
 }
 
-/** The board's key for picked rows (coins and people), newest first. */
+/**
+ * The picked coins, newest first. A person is never kept: they can go private later, and this device can change hands.
+ * Older versions kept people too.
+ */
 export const PICKS_KEY = "blast.srRecent";
 export const PICKS_MAX = 5;
 
@@ -387,9 +388,9 @@ function isRow(value: unknown): value is SearchPanelRow {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Record<string, unknown>;
   const face = row.face as Record<string, unknown> | undefined;
-  return typeof row.key === "string" && /^[cp]:/.test(row.key) && typeof row.href === "string" && row.href.startsWith("/")
+  return typeof row.key === "string" && row.key.startsWith("c:") && typeof row.href === "string" && row.href.startsWith("/")
     && typeof row.name === "string" && typeof row.sub === "string" && typeof row.label === "string"
-    && typeof face === "object" && face !== null && (face.kind === "coin" || face.kind === "person");
+    && typeof face === "object" && face !== null && face.kind === "coin";
 }
 
 /** A kept coin's Buy stands only when it reads whole and names that coin. */
@@ -397,11 +398,14 @@ function keptTrade({ trade, ...row }: SearchPanelRow): SearchPanelRow {
   return isTradeCoin(trade) && row.key === `c:${trade.coin_type}` ? { ...row, trade } : row;
 }
 
-/** The picks kept on this device; anything unreadable is dropped. */
+/** The picks kept on this device. Anything else found there is dropped, from the device too. */
 export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(PICKS_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter(isRow).slice(0, PICKS_MAX).map(keptTrade) : [];
+    if (!Array.isArray(parsed)) return [];
+    const picks = parsed.filter(isRow);
+    if (picks.length < parsed.length) storage?.setItem(PICKS_KEY, JSON.stringify(picks));
+    return picks.slice(0, PICKS_MAX).map(keptTrade);
   } catch {
     return [];
   }
@@ -409,9 +413,8 @@ export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
 
 /** Puts `row` first (once) and keeps five. Figures are not kept: they are read live. */
 export function rememberPick(storage: PickStorage | null, picks: readonly SearchPanelRow[], row: SearchPanelRow): SearchPanelRow[] {
-  if (!/^[cp]:/.test(row.key)) return [...picks];
-  const label = row.key.startsWith("c:") ? `${row.name}, ${row.sub}` : row.label;
-  const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label,
+  if (!row.key.startsWith("c:")) return [...picks];
+  const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label: `${row.name}, ${row.sub}`,
     // The one stage that never changes.
     ...(row.kind === "graduated" && { kind: row.kind }),
     ...(row.trade && { trade: { ...row.trade, usd_price: null } }) };
