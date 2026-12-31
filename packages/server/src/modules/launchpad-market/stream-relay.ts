@@ -156,9 +156,14 @@ type Topic = {
   recovering?: boolean;
   /** The reader does not know the pool: its browsers were told `unavailable`. */
   missing?: boolean;
-  /** The latest `coin_stats` (state, not log): sent after each fence, never in the ring. */
-  /** The latest `coin_stats`: encoded for tabs, and as received for lanes that take the topic later. */
-  stats?: { checkpoint: number; bytes: Uint8Array; frame: Frame; unsent?: boolean };
+  /**
+   * The latest `coin_stats` (state, not log) of the running subscription: sent after each fence, never in the
+   * ring. Encoded for tabs, and as received for lanes that take the topic later. A lost subscription drops it: a
+   * newer one may have been missed, and the reader sends the current one after the next snapshot.
+   */
+  stats?: { bytes: Uint8Array; frame: Frame; unsent?: boolean };
+  /** The newest `coin_stats` checkpoint seen, kept when `stats` is dropped: an older one never follows it. */
+  statsCheckpoint?: number;
   /** Held for the app Home lanes: their coins' numbers come from it, with or without a client. */
   lane?: boolean;
 };
@@ -1153,13 +1158,17 @@ export class MarketStreamRelay {
   /** Latest wins by checkpoint; its cursor may precede trades it already counts, so it skips the cursor order. */
   #stats(topic: Topic, frame: Frame): void {
     if (typeof frame.coin !== "string" || frame.coin.length > 320) throw new Error();
-    if (topic.stats && (frame.checkpoint as number) < topic.stats.checkpoint) return;
+    // The reader answers a subscribe with a snapshot first: before it, only an ended subscription's are on their way.
+    if (!topic.fence || (!topic.resuming && this.#owed.has(marketPool(frame)))) return;
+    const checkpoint = frame.checkpoint as number;
+    if (checkpoint < (topic.statsCheckpoint ?? checkpoint)) return;
     if (topic.lane) this.#lanes?.stats(frame);
     const bytes = event("stats", stampRelay(withoutLabels(frame), Date.now()));
     if (bytes.byteLength > B.maxChunkBytes) return;
-    const send = topic.fence !== undefined && !topic.resuming;
+    const send = !topic.resuming;
     // Held during a resume: the trailing snapshot sends it, or #endResume does when nothing changed.
-    topic.stats = { checkpoint: frame.checkpoint as number, bytes, frame, unsent: !send };
+    topic.stats = { bytes, frame, unsent: !send };
+    topic.statsCheckpoint = checkpoint;
     if (send) for (const client of topic.clients) this.#send(client, bytes);
   }
 
@@ -1787,7 +1796,7 @@ export class MarketStreamRelay {
     clearTimeout(topic.retry);
     Object.assign(topic, {
       deadline: undefined, retry: undefined, fence: undefined, cursor: undefined, floor: undefined,
-      ring: [], ringBytes: 0, trades: undefined, resuming: false, resumeChanged: false, priceMissing: undefined, fencedAt: undefined,
+      ring: [], ringBytes: 0, trades: undefined, stats: undefined, resuming: false, resumeChanged: false, priceMissing: undefined, fencedAt: undefined,
     });
     return topic;
   }
@@ -1937,6 +1946,7 @@ export class MarketStreamRelay {
       topic.deadline = undefined;
       topic.retry = undefined;
       topic.resumeChanged = false;
+      topic.stats = undefined;
       // A pool whose last resume never ended still needs everything from where that one started.
       if (!topic.resuming) topic.resumeFrom = this.#heldThrough(pool, topic);
       topic.resuming = topic.fence !== undefined;

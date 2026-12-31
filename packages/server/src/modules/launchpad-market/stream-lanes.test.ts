@@ -14,6 +14,8 @@ const provenance = (checkpoint: number) => ({
   timestamp_ms: checkpoint * 1_000, observed_ms: checkpoint * 1_000, lag_ms: 0,
 });
 const envelope = (checkpoint: number, cursor: string) => ({ checkpoint, timestamp_ms: checkpoint * 1_000, cursor, provenance: provenance(checkpoint) });
+/** The reader's answer to a pool's subscribe, before any of its other frames. */
+const snapshot = (n: number) => ({ type: "snapshot", topic: `pool:${poolOf(n)}`, ...envelope(10, "10:0:0:0") });
 const stats = (n: number, checkpoint: number, cap: string) => ({
   type: "coin_stats", coin: coinOf(n), pool_key: poolOf(n), ...envelope(checkpoint, `${checkpoint}:0:9:0`),
   market: { market_cap_usd: cap, change_24h_bps: "12" }, holders: 40, progress_bps: 1_200,
@@ -86,6 +88,7 @@ test("tabs on a lane share one upstream topic per coin and the same encoded fram
     [1, 2, 3, 50, 90, 91].map((n) => `pool:${poolOf(n)}`).toSorted());
   assert.equal(a.frames("home_lane").length, 3, "each lane whole at once");
   assert.deepEqual(b.frames("home_lane").map((frame) => frame.lane), ["new"]);
+  sockets[0]!.receive(snapshot(2));
   const from = [a.chunks.length, b.chunks.length];
   for (const [checkpoint, cap] of [[20, "11.00"], [21, "12.00"], [22, "13.00"]] as const) sockets[0]!.receive(stats(2, checkpoint, cap));
   t.mock.timers.tick(HOME_LANE_FLUSH_MS);
@@ -108,6 +111,7 @@ test("a lane that takes a topic a coin page already holds gets that topic's late
   const tab = join();
   hello(sockets[0]!);
   page.sub.set({ pools: [poolOf(2)], priceCoins: [], presale: null });
+  sockets[0]!.receive(snapshot(2));
   sockets[0]!.receive(stats(2, 20, "77.00"));
   publish(membership(1, [1, 2]));
   tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
