@@ -42,7 +42,7 @@ function world({ trading = true, follows = [FRIEND], visible = true, answer = ()
 
 const failsWith = (code: string) => (error: unknown) => error instanceof SocialRouteError && error.code === code;
 
-const page = (list: object) => () => Response.json({ wallets_checkpoint: 7, ...list });
+const page = (list: object) => () => Response.json({ wallets_checkpoint: 7, trades: [], holders: [], traders: [], wallet: null, ...list });
 
 test("each list asks blast-infra for the followed wallets alone, with the public list's query", async () => {
   const { get, sent } = world({ answer: page({ total: 0 }) });
@@ -107,7 +107,7 @@ test("a list that doesn't say how far it counts, or is unsure of a profit it tel
   const unknown = { ...row, history_known: false, profit_usd: null, rank: null };
   const body = async (list: object) => (await world({ answer: page(list) }).get("traders")).json();
   // Zero stays zero, and unknown stays unknown.
-  assert.deepEqual(await body({ traders: [row, unknown] }), { wallets_checkpoint: 7, traders: [row, unknown] });
+  assert.deepEqual((await body({ traders: [row, unknown] })).traders, [row, unknown]);
   assert.deepEqual(await (await world({ answer: () => Response.json({ wallets_checkpoint: null, holders: null }) }).get("holders")).json(), { wallets_checkpoint: null, holders: null });
   for (const answer of [
     () => Response.json({ traders: [row] }),

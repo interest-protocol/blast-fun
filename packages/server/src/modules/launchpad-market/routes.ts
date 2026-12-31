@@ -26,7 +26,7 @@ import {
   walletLaunchRewardsPath,
 } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, asksLedger, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath } from "@blast/core/modules/launchpad-contract/pads.ts";
+import { PAD_COINS_QUERY, PAD_HOLDERS_QUERY, PAD_TRADERS_QUERY, PAD_TRADES_QUERY, asksLedger, padCandlesPath, padCoinPath, padCoinsOf, padCoinsPath, padHoldersPath, padLedgerPage, padTradersPath, padTradesPath, padWalletPath, type PadLedgerList } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { PAD_HOME_PADS, type PadHomeScope } from "@blast/core/modules/launchpad-contract/pad-home.ts";
 import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venues.ts";
 
@@ -245,6 +245,8 @@ type Matched = Readonly<{
   cache: (body: unknown) => string;
   /** Whether a 200's body is what was asked; one that is not is refused, never relayed. */
   answers?: (body: unknown) => boolean;
+  /** A list of pad coins that leaves out the launches this site shows nowhere. `next_offset` goes on counting them. */
+  listed?: true;
   /** The hint's checkpoint (`at`) once `path` accepted it. */
   at?: () => number | undefined;
 }>;
@@ -547,8 +549,28 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
   }
 }
 
-/** Whether a reader answered by its ledger of wallets: an older one takes a filter it doesn't know for none (`padLedgerPage`). */
-const fromLedger = (body: unknown): boolean => padLedgerPage(body) !== null;
+/** A list of pad coins without the launches this site shows nowhere. `next_offset` goes on counting them. */
+async function shownCoins<Page extends { coins: readonly { launch_id: string }[] }>(page: Page, origin: string, visible: (url: URL) => Promise<boolean>): Promise<Page> {
+  const shown = await Promise.all(page.coins.map(({ launch_id: id }) => visible(new URL(padCoinPath(id), origin))));
+  return { ...page, coins: page.coins.filter((_, index) => shown[index]) };
+}
+
+/** What of blast-infra's answer is this site's to publish. */
+async function publishedText({ route, listed }: Pick<Matched, "route" | "listed">, body: unknown, text: string, { origin, visible }: MarketUpstream): Promise<string> {
+  if (listed && visible) return JSON.stringify(await shownCoins(body as { coins: readonly { launch_id: string }[] }, origin, visible));
+  if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
+    // The published status is the writer's fields only. Review L13:
+    // `engine_id` names the engine's host (its default is the hostname); no
+    // client reads it (the status read is for provenance), so it never leaves
+    // this server. A committed reader's own diagnostics (`role`, `serveable`,
+    // …) are not part of the contract either (#575).
+    return JSON.stringify(Object.fromEntries(Object.entries(body).filter(([key]) => STATUS_FIELDS.has(key))));
+  }
+  return text;
+}
+
+/** Whether a reader answered `list` by its ledger of wallets: an older one takes a filter it doesn't know for none (`padLedgerPage`). */
+const fromLedger = (list: PadLedgerList, sort?: string | null) => ({ answers: (body: unknown): boolean => padLedgerPage(list, body, sort ?? undefined) !== null });
 
 /** Every launchpad's coins: the list, a coin, and its candles, trades, holders, top traders and one wallet's part in it. */
 function padRoute([list, launchId, sub, address, ...rest]: readonly string[], params: URLSearchParams): Matched | null {
@@ -557,23 +579,23 @@ function padRoute([list, launchId, sub, address, ...rest]: readonly string[], pa
     const creator = params.get("creator");
     return {
       route: "coin", path: () => padCoinsPath(marketQuery(params, PAD_COINS_QUERY)), cache: shortCache,
-      ...(creator === null ? {} : { answers: (body) => padCoinsOf(creator, body) }),
+      ...(creator === null ? {} : { answers: (body) => padCoinsOf(creator, body), listed: true }),
     };
   }
-  const filtered = asksLedger(new Map(params)) ? { answers: fromLedger } : {};
+  const filtered = (own: "trades" | "holders") => (asksLedger(new Map(params)) ? fromLedger(own) : {});
   switch (sub) {
   case undefined:
     return { route: "coin", path: () => (marketQuery(params, []), padCoinPath(launchId)), cache: shortCache };
   case "candles":
     return candleRoute(params, (request) => padCandlesPath(launchId, request), padsCommitted);
   case "trades":
-    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache, ...filtered };
+    return { route: "trades", path: () => padTradesPath(launchId, marketQuery(params, PAD_TRADES_QUERY)), cache: params.has("trader") ? privateCache : shortCache, ...filtered("trades") };
   case "holders":
-    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache, ...filtered };
+    return { route: "holders", path: () => padHoldersPath(launchId, marketQuery(params, PAD_HOLDERS_QUERY)), cache: shortCache, ...filtered("holders") };
   case "traders":
-    return { route: "wallets", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache, answers: fromLedger };
+    return { route: "wallets", path: () => padTradersPath(launchId, marketQuery(params, PAD_TRADERS_QUERY)), cache: params.has("wallet") ? privateCache : shortCache, ...fromLedger("traders", params.get("sort")) };
   case "wallets":
-    return { route: "wallets", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache, answers: fromLedger };
+    return { route: "wallets", path: () => (marketQuery(params, []), padWalletPath(launchId, address)), cache: privateCache, ...fromLedger("wallet") };
   default:
     return null;
   }
@@ -634,7 +656,7 @@ const MARKET_READ_SAMPLE_RATE = 0.1;
 const TIMEOUT_MS = 3_000;
 
 export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
-  return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
+  return async function relay(path: string, { route, cache, answers, listed, at }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
       upstream = dependencies.upstream();
@@ -685,13 +707,11 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       metric(route, "not_answered");
       return refusal(503, "unavailable", "This is not available yet.", { "Retry-After": String(UNAVAILABLE_RETRY_AFTER_SECONDS) });
     }
-    if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
-      // The published status is the writer's fields only. Review L13:
-      // `engine_id` names the engine's host (its default is the hostname); no
-      // client reads it (the status read is for provenance), so it never leaves
-      // this server. A committed reader's own diagnostics (`role`, `serveable`,
-      // …) are not part of the contract either (#575).
-      text = JSON.stringify(Object.fromEntries(Object.entries(body).filter(([key]) => STATUS_FIELDS.has(key))));
+    try {
+      text = await publishedText({ route, listed }, body, text, upstream);
+    } catch {
+      metric(route, "unreachable");
+      return refusal(502, "unreachable", "Market data could not be read.");
     }
     return new Response(text, {
       status,

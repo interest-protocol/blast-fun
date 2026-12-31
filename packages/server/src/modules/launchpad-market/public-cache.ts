@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
+import { namesWallet } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { answeredAt, MARKET_BODY_LIMIT_BYTES, type MarketTextResponse, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
@@ -86,7 +87,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
   function cacheKey(input: RequestInfo | URL, init?: RequestInit): string | null {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-    return method === "GET" && url.origin === origin && /^\/v1\/(?:(?:pools|coins|launches)\/|pads\/coins)/.test(url.pathname) ? url.href : null;
+    return method === "GET" && url.origin === origin && !namesWallet(url) && /^\/v1\/(?:(?:pools|coins|launches)\/|pads\/coins)/.test(url.pathname) ? url.href : null;
   }
 
   async function source(input: RequestInfo | URL, init?: RequestInit): Promise<MarketTextResponse> {

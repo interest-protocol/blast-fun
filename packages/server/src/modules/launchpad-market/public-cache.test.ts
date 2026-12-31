@@ -250,3 +250,25 @@ test("linked holders and distributions share for the public cache's ceiling, whi
   assert.deepEqual(ttls, [LINKS_SHARED_MS, LINKS_SHARED_MS, 5_000]);
   assert.ok(LINKS_SHARED_MS <= 10_000, "public-read-cache rejects a TTL above ten seconds");
 });
+
+// Fails if one viewer's read of a wallet can be answered from another's, or a creator's list can name a launch the site hides.
+test("a wallet that is named is read for each viewer, and a creator's hidden launches are left out", async () => {
+  const id = (digit: string) => `0x${digit.repeat(64)}`;
+  let reads = 0;
+  const answer = async (path: string, body: object) => {
+    const shared = cachedMarketUpstream({ origin, fetch: async () => (reads++, Response.json(body)) }, createPublicPresaleReader());
+    const visible = async (url: URL) => !url.pathname.endsWith(id("c"));
+    const routes = createMarketRoutes({ limiter: null, upstream: () => ({ ...shared, visible }) });
+    const [first] = await Promise.all([0, 1].map(() => routes.handle(new Request(`https://blast.test/api/launchpad/market/pads/coins${path}`), testClient())));
+    return first!.status === 200 ? first!.json() : first!.status;
+  };
+  const page = { wallets_checkpoint: 1, trades: [], traders: [], wallet: null };
+  for (const [path, times] of [[`trades?trader=${id("d")}`, 2], [`traders?wallet=${id("d")}`, 2], [`wallets/${id("d")}`, 2], ["traders", 1]] as const) {
+    reads = 0;
+    assert.deepEqual(await answer(`/${id("a")}/${path}`, page), page);
+    assert.equal(reads, times, path);
+  }
+  const coins = ["a", "c"].map((digit) => ({ pad: "blast", creator: id("d"), launch_id: id(digit) }));
+  const listed = { creator: id("d"), coins, next_offset: 2 };
+  assert.deepEqual(await answer(`?creator=${id("d")}&limit=2`, listed), { ...listed, coins: [coins[0]] }, "the next page goes on after both");
+});

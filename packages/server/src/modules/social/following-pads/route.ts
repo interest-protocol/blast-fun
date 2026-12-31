@@ -43,7 +43,7 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
   primary: () => ReadableDatabase;
   upstream: () => MarketUpstream;
 }>) {
-  async function read({ path, body }: Readonly<{ path: string; body: string }>, launchPath: string): Promise<PadLedgerPage> {
+  async function read(list: PadAmong, sort: string | null, { path, body }: Readonly<{ path: string; body: string }>, launchPath: string): Promise<PadLedgerPage> {
     const { origin, fetch, visible } = upstream();
     if (visible && !(await visible(new URL(launchPath, origin)))) throw new SocialRouteError("coin_not_found");
     const response = await fetch(new URL(path, origin), {
@@ -55,7 +55,7 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
       if (UNKNOWN_THERE.safeParse(said).success) throw new SocialRouteError("not_found");
       throw new SocialRouteError(response.status === 404 ? "coin_not_found" : "invalid_parameter");
     }
-    const page = response.status === 200 ? padLedgerPage(said) : null;
+    const page = response.status === 200 ? padLedgerPage(list, said, sort ?? undefined) : null;
     if (!page) throw new Error(`The coin's list answered ${response.status}.`);
     return page;
   }
@@ -76,7 +76,7 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
     if (wallets.length > PAD_WALLETS_MAX) throw new SocialRouteError("following_too_many");
     // Ranking all of a coin's traders to list none of them is work for nothing, unless a wallet's own rank is asked for.
     if (wallets.length === 0 && !url.searchParams.has("wallet")) return context.json({ wallets_checkpoint: null, ...NOBODY[list] });
-    return context.json(await read(readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
+    return context.json(await read(list, url.searchParams.get("sort"), readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
       throw error instanceof SocialRouteError ? error : new SocialRouteError("service_unavailable");
     }));
   }

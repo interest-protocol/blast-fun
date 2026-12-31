@@ -38,7 +38,7 @@ function infra() {
     { place: 7, trader: walletOf("cat"), timestamp_ms: LINKED - 1 },
     { place: 6, trader: walletOf("ann", 1), timestamp_ms: LINKED - 5_000 },
     { place: 5, trader: walletOf("cat"), timestamp_ms: LINKED - 9_000 },
-  ].map((trade) => ({ ...trade, cursor: `${trade.place}-1-2` }));
+  ].map((trade) => ({ ...trade, history_known: true, cursor: `${trade.place}-1-2` }));
   const ranks = [walletOf("dan"), walletOf("cat"), walletOf("ann"), walletOf("bob")].map((address, n) => ({ address, rank: n + 1, history_known: true, profit_usd: String(100 - n) }));
   const bodies: Asked[] = [];
   let rankings = 0;
