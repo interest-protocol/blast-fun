@@ -3,12 +3,15 @@ import test from "node:test";
 
 import { getBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { GrpcTypes } from "@mysten/sui/grpc";
+import { toBase58 } from "@mysten/sui/utils";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 
 import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 
 const OWNER = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(19));
 const MESSAGE = new TextEncoder().encode("synthetic wallet proof");
+/** Another chain in the form a node writes it. */
+const OTHER_CHAIN = toBase58(new Uint8Array(32).fill(7));
 const CURRENT = () => ({ "x-sui-chain-id": getBlastDeployment("mainnet").chainIdentifier, "x-sui-timestamp": new Date().toISOString() });
 
 /** What a node sends: HTTP 200, the message and the gRPC status, in grpc-web text. */
@@ -31,8 +34,10 @@ function answers(isValid: boolean | null, headers: Record<string, string> = CURR
 
 /** The answer to a question about the node itself. */
 function info(chainId: string, ageMs = 0): Response {
-  const seconds = BigInt(Math.floor((Date.now() - ageMs) / 1_000));
-  return grpc(GrpcTypes.GetServiceInfoResponse.toBinary(GrpcTypes.GetServiceInfoResponse.create({ chainId, timestamp: { seconds, nanos: 0 } })), {});
+  const at = Date.now() - ageMs;
+  const seconds = BigInt(Math.floor(at / 1_000));
+  const nanos = (at % 1_000) * 1e6;
+  return grpc(GrpcTypes.GetServiceInfoResponse.toBinary(GrpcTypes.GetServiceInfoResponse.create({ chainId, timestamp: { seconds, nanos } })), {});
 }
 
 const NO_INFO = () => new Response("not here", { status: 400 });
@@ -76,7 +81,7 @@ test("regression: a gateway's own HTTP error is not a wrong signature, and the s
 
 test("a node on another chain or far behind cannot decide", async () => {
   const unfit: Record<string, Record<string, string>> = {
-    "another chain": { ...CURRENT(), "x-sui-chain-id": "4c78adac" },
+    "another chain": { ...CURRENT(), "x-sui-chain-id": OTHER_CHAIN },
     behind: { ...CURRENT(), "x-sui-timestamp": new Date(Date.now() - 61_000).toISOString() },
   };
   for (const [name, headers] of Object.entries(unfit)) {
@@ -86,21 +91,50 @@ test("a node on another chain or far behind cannot decide", async () => {
   }
 });
 
-test("a node whose provider leaves a header out is asked once about itself, and then decides", async () => {
+test("a node whose provider leaves a header out, or spoils it, is asked once about itself, and then its verdict counts", async () => {
   const { "x-sui-chain-id": chain, "x-sui-timestamp": time } = CURRENT();
-  const left: Record<string, string>[] = [{}, { "x-sui-chain-id": chain }, { "x-sui-timestamp": time }];
+  const poor: Record<string, string>[] = [
+    {}, { "x-sui-chain-id": chain }, { "x-sui-timestamp": time },
+    { "x-sui-chain-id": "35834a8a", "x-sui-timestamp": time }, { "x-sui-chain-id": chain, "x-sui-timestamp": "now" }, { "x-sui-chain-id": "", "x-sui-timestamp": "" },
+  ];
   const unasked = () => assert.fail("the second node was asked");
-  for (const headers of left) {
+  for (const headers of poor) {
     for (const verdict of [true, false]) {
-      assert.deepEqual(await proves(() => answers(verdict, headers), unasked, () => info(chain)), { proved: verdict, asked: ["first", "info"] });
+      assert.deepEqual(await proves(() => answers(verdict, headers), unasked, () => info(chain, 59_000)), { proved: verdict, asked: ["first", "info"] }, JSON.stringify(headers));
     }
   }
-  const unfit: Record<string, () => Response> = {
-    "another chain": () => info("4c78adac"), behind: () => info(chain, 62_000), "a gateway's own error": NO_INFO, "nothing in it": () => grpc(new Uint8Array(), {}),
-  };
-  for (const [name, about] of Object.entries(unfit)) {
-    assert.deepEqual(await proves(() => answers(false, {}), () => answers(true), about), { proved: true, asked: ["first", "info", "second"] }, name);
+  for (const about of [
+    () => info(OTHER_CHAIN), () => info(chain, 62_000), NO_INFO, () => grpc(new Uint8Array(), {}),
+  ]) {
+    for (const headers of poor) {
+      assert.deepEqual(await proves(() => answers(false, headers), () => answers(true), about), { proved: true, asked: ["first", "info", "second"] }, `${about}`);
+    }
   }
+  await assert.rejects(proves(() => answers(false, {}), () => answers(false, {}), NO_INFO), /no service info/);
+});
+
+test("a header that did come is never overruled by what the node says about itself", async () => {
+  const good = () => info(CURRENT()["x-sui-chain-id"]);
+  const wrong: Record<string, string>[] = [{ "x-sui-chain-id": OTHER_CHAIN }, { "x-sui-timestamp": new Date(Date.now() - 120_000).toISOString() }];
+  for (const headers of wrong) {
+    assert.deepEqual(await proves(() => answers(false, headers), () => answers(true), good), { proved: true, asked: BOTH });
+  }
+});
+
+test("a node's time in milliseconds is enough", async () => {
+  const at = (ageMs: number) => ({ "x-sui-chain-id": CURRENT()["x-sui-chain-id"], "x-sui-timestamp-ms": String(Date.now() - ageMs) });
+  assert.deepEqual(await proves(() => answers(false, at(0)), () => answers(true)), { proved: false, asked: ["first"] });
+  assert.deepEqual(await proves(() => answers(false, at(61_000)), () => answers(true)), { proved: true, asked: BOTH });
+});
+
+test("regression: a refusal without Sui's own headers may be a gateway's, so the second node decides", async () => {
+  const good = () => info(CURRENT()["x-sui-chain-id"]);
+  const inHeaders = () => new Response("", { headers: { "Content-Type": "application/grpc-web-text+proto", "grpc-status": "3" } });
+  for (const refusal of [() => answers(null, {}, 3), () => answers(true, {}, 3), inHeaders]) {
+    assert.deepEqual(await proves(refusal, () => answers(true), good), { proved: true, asked: BOTH });
+  }
+  const own = () => new Response("", { headers: { "Content-Type": "application/grpc-web-text+proto", "grpc-status": "3", ...CURRENT() } });
+  assert.deepEqual(await proves(own, () => answers(true)), { proved: false, asked: ["first"] }, "the node's own refusal");
 });
 
 test("the public node written without its port is the same node", async () => {
