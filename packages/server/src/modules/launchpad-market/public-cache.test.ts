@@ -268,9 +268,23 @@ test("a wallet that is named is read for each viewer, and a creator's hidden lau
     assert.deepEqual(await answer(`/${id("a")}/${path}`, page), page);
     assert.equal(reads, times, path);
   }
-  const coins = ["a", "c"].map((digit) => ({ pad: "blast", creator: id("d"), launch_id: id(digit) }));
-  const listed = { creator: id("d"), coins, next_offset: 2 };
-  for (const hint of ["", "&at=101"]) {
-    assert.deepEqual(await answer(`?creator=${id("d")}&limit=2${hint}`, listed), { ...listed, coins: [coins[0]] }, "the next page goes on after both");
-  }
+  // Launches a, c, e, f and c of one creator, whose c is hidden: it takes no place, and each launch is in one page.
+  const coins = ["a", "c", "e", "c", "c", "f", "c"].map((digit) => ({ pad: "blast", creator: id("d"), launch_id: id(digit) }));
+  const list = async (query: string) => {
+    const fetch = async (input: RequestInfo | URL) => {
+      const { searchParams } = new URL(String(input));
+      const [limit, offset] = [Number(searchParams.get("limit") ?? 25), Number(searchParams.get("offset") ?? 0)];
+      return Response.json({ creator: id("d"), coins: coins.slice(offset, offset + limit), next_offset: offset + limit < coins.length ? offset + limit : null });
+    };
+    const upstream = { ...cachedMarketUpstream({ origin, fetch }, createPublicPresaleReader()), visible: async (url: URL) => !url.pathname.endsWith(id("c")) };
+    const response = await createMarketRoutes({ limiter: null, upstream: () => upstream }).handle(new Request(`https://blast.test/api/launchpad/market/pads/coins?creator=${id("d")}${query}`), testClient());
+    const body = await response.json();
+    return [body.coins.map(({ launch_id: launch }: { launch_id: string }) => launch[2]).join(""), body.next_offset];
+  };
+  for (const hint of ["", "&at=101"]) assert.deepEqual(await list(`&limit=2${hint}`), ["ae", 3], "the next page goes on after both");
+  assert.deepEqual(await list("&limit=2&offset=3"), ["f", null]);
+  assert.deepEqual(await list("&limit=1&offset=1"), ["e", 3]);
+  assert.deepEqual(await list("&limit=1&offset=3"), ["f", 6]);
+  assert.deepEqual(await list("&limit=1&offset=6"), ["", null]);
+  assert.deepEqual(await list(""), ["aef", null]);
 });

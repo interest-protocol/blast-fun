@@ -1,5 +1,5 @@
 import type { PadHomeReader } from "./pad-home.ts";
-import { visibleMarketPage } from "./visible-page.ts";
+import { visibleMarketPage, visiblePadCoins } from "./visible-page.ts";
 import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
@@ -245,7 +245,7 @@ type Matched = Readonly<{
   cache: (body: unknown) => string;
   /** Whether a 200's body is what was asked; one that is not is refused, never relayed. */
   answers?: (body: unknown) => boolean;
-  /** A list of pad coins that leaves out the launches this site shows nowhere. `next_offset` goes on counting them. */
+  /** A list of pad coins that leaves out the launches this site shows nowhere. */
   listed?: true;
   /** The hint's checkpoint (`at`) once `path` accepted it. */
   at?: () => number | undefined;
@@ -552,15 +552,8 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
   }
 }
 
-/** A list of pad coins without the launches this site shows nowhere. `next_offset` goes on counting them. */
-async function shownCoins<Page extends { coins: readonly { launch_id: string }[] }>(page: Page, origin: string, visible: (url: URL) => Promise<boolean>): Promise<Page> {
-  const shown = await Promise.all(page.coins.map(({ launch_id: id }) => visible(new URL(padCoinPath(id), origin))));
-  return { ...page, coins: page.coins.filter((_, index) => shown[index]) };
-}
-
 /** What of blast-infra's answer is this site's to publish. */
-async function publishedText({ route, listed }: Pick<Matched, "route" | "listed">, body: unknown, text: string, { origin, visible }: MarketUpstream): Promise<string> {
-  if (listed && visible) return JSON.stringify(await shownCoins(body as { coins: readonly { launch_id: string }[] }, origin, visible));
+function publishedText(route: MarketRouteName, body: unknown, text: string): string {
   if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
     // The published status is the writer's fields only. Review L13:
     // `engine_id` names the engine's host (its default is the hostname); no
@@ -682,13 +675,16 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
-      ({ status, text } = await visibleMarketPage(route, input, async (url) => {
+      const read = async (url: URL) => {
         if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
         const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
         return { status: response.status, text: bounded };
-      }));
+      };
+      ({ status, text } = await (listed && answers && upstream.visible
+        ? visiblePadCoins(input, upstream.visible, answers, read)
+        : visibleMarketPage(route, input, read)));
     } catch {
       metric(route, "unreachable");
       return refusal(502, "unreachable", "Market data could not be read.");
@@ -714,13 +710,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       metric(route, "not_answered");
       return refusal(503, "unavailable", "This is not available yet.", { "Retry-After": String(UNAVAILABLE_RETRY_AFTER_SECONDS) });
     }
-    try {
-      text = await publishedText({ route, listed }, body, text, upstream);
-    } catch {
-      metric(route, "unreachable");
-      return refusal(502, "unreachable", "Market data could not be read.");
-    }
-    return new Response(text, {
+    return new Response(publishedText(route, body, text), {
       status,
       headers: { "Content-Type": "application/json", "Cache-Control": status === 200 ? cache(body) : PRIVATE_NO_STORE },
     });

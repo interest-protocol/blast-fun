@@ -15,7 +15,8 @@ import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { readSentCoin } from "../coin-messages/sent-coin.ts";
 import { noteLeaderboard, resetProTraders } from "../home/pro-traders.ts";
 import type { PadReader } from "../pads/read.ts";
-import { readFollowedWallets } from "./read.ts";
+import { createReadCache, type ReadCache } from "../read-cache.ts";
+import { readFollowedWallets, type SharedKnownBuys } from "./read.ts";
 import { createKnownBuysRoute } from "./route.ts";
 
 /** Buys by followed people and known traders over the web migrations, as the web and replica roles. */
@@ -109,7 +110,7 @@ test("a coin's buys by followed people and known traders, with the cap then and 
         ].filter((trade) => launchIds.includes(trade.launch_id) && wallets.includes(trade.trader));
       },
     };
-    const routeWith = (trading: boolean) => createKnownBuysRoute({
+    const routeWith = (trading: boolean, cache?: ReadCache<SharedKnownBuys>) => createKnownBuysRoute({
       kit: createSocialRouteKit({
         tradingVisible: () => trading,
         expectedOrigin: ORIGIN,
@@ -121,9 +122,10 @@ test("a coin's buys by followed people and known traders, with the cap then and 
       database: () => autocommitReader(replica, "social", { label: "test" }),
       primary: () => autocommitReader(web, "social", { label: "test" }),
       pads,
+      cache,
       now: () => now,
     });
-    const get = (coins: readonly string[], as: string | null = "viewer", trading = true) => routeWith(trading)(new Request(
+    const get = (coins: readonly string[], as: string | null = "viewer", trading = true, cache?: ReadCache<SharedKnownBuys>) => routeWith(trading, cache)(new Request(
       `${ORIGIN}${KNOWN_BUYS_PATH}?${new URLSearchParams(coins.map((coin) => ["coin", coin]))}`,
       { headers: as ? { authorization: `Bearer ${as}` } : {} },
     ), testClient());
@@ -159,9 +161,15 @@ test("a coin's buys by followed people and known traders, with the cap then and 
     await follow("trader");
     assert.deepEqual(summary(await read([ORBIT]))[1], ["trader", "followed", ...traderBuy]);
     assert.deepEqual(summary(await read([ORBIT], "viewer", false)), []);
-    // A trader who hides their portfolio is gone at once, though the held wallets are a minute old at most.
+    // A trader who hides their portfolio is gone at once, though the held wallets are a minute old at most and the
+    // buys held for every reader of these coins still have theirs.
     await admin.query("DELETE FROM social_follows WHERE target_id = $1", [idOf("trader")]);
+    const held = createReadCache<SharedKnownBuys>(60_000, 1);
+    const shown = summary(await read([ORBIT], "other", true, held));
+    assert.deepEqual(shown[0]!.slice(0, 2), ["friend", "trader"]);
+    assert.deepEqual(shown[1], ["trader", "trader", ...traderBuy]);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [idOf("trader")]);
+    assert.deepEqual(summary(await read([ORBIT], "other", true, held)), [shown[0], shown[2]]);
     assert.deepEqual(summary(await read([ORBIT])), friends);
 
     await seedChainRead(admin, { activity: Array.from({ length: KNOWN_BUYS_PER_COIN + 5 }, (_, n) => ({ ...trade("friend", now - 3 * MINUTE - n), checkpoint: 50_000 + n })) });

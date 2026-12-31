@@ -1,4 +1,5 @@
 import { encodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { padCoinPath } from "@blast/core/modules/launchpad-contract/pads.ts";
 import { creatorClaimsCursor, partnerLaunchesCursor, walletHolderRewardsCursor, walletLaunchesCursor } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 import type { MarketRouteName, MarketTextResponse } from "./routes.ts";
@@ -55,4 +56,50 @@ export async function visibleMarketPage(route: MarketRouteName, input: URL, read
     return { status: 200, text: JSON.stringify({ ...page, [key]: kept, next_cursor: next }) };
   }
   throw new Error("Market page scan exceeded its limit");
+}
+
+type PadCoin = Readonly<{ launch_id: string }>;
+type PadCoins = Readonly<{ coins: readonly PadCoin[]; next_offset: number | null }>;
+
+/** The first `room` shown coins of a page that starts at `offset`, and where the list goes on behind the last of them. */
+async function takeShown({ coins, next_offset: end }: PadCoins, offset: number, room: number, isShown: (coin: PadCoin) => Promise<boolean>) {
+  const shown = await Promise.all(coins.map(isShown));
+  const places = [...coins.keys()].filter((place) => shown[place]).slice(0, room);
+  const behind = places.length < room ? coins.length : places.at(-1)! + 1;
+  return { taken: places.map((place) => coins[place]!), next: behind < coins.length ? offset + behind : end };
+}
+
+/**
+ * A page of pad coins without the launches this site shows nowhere: the ones after them take their places, and `next_offset`
+ * goes on behind the last coin looked at, in blast-infra's own count. `answers` tells the list that was asked for from an older
+ * reader's: any other body goes back as it came, for the caller to refuse.
+ */
+export async function visiblePadCoins(
+  input: URL,
+  visible: (url: URL) => Promise<boolean>,
+  answers: (body: unknown) => boolean,
+  read: (url: URL) => Promise<MarketTextResponse>,
+): Promise<MarketTextResponse> {
+  const url = new URL(input);
+  const limit = Number(url.searchParams.get("limit") ?? 25);
+  let next: number | null = Number(url.searchParams.get("offset") ?? 0);
+  let first: PadCoins | undefined;
+  const coins: PadCoin[] = [];
+  // All reads have the request's own deadline. A page that is still short after them says where the list goes on.
+  for (let attempt = 0; attempt < 5 && next !== null && coins.length < limit; attempt++) {
+    if (first) {
+      url.searchParams.set("offset", String(next));
+      url.searchParams.set("limit", "100");
+    }
+    const reply = await read(url);
+    if (reply.status !== 200) return reply;
+    const body: unknown = JSON.parse(reply.text);
+    if (!answers(body)) return reply;
+    const found = body as PadCoins;
+    first ??= found;
+    const page = await takeShown(found, next, limit - coins.length, ({ launch_id: id }) => visible(new URL(padCoinPath(id), input.origin)));
+    coins.push(...page.taken);
+    next = page.next;
+  }
+  return { status: 200, text: JSON.stringify({ ...first, coins, next_offset: next }) };
 }

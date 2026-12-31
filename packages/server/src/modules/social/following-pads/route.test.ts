@@ -9,18 +9,18 @@ import type { SocialRequestContext, SocialRouteKit } from "../route-kit/route.ts
 import { createFollowingPadRoutes } from "./route.ts";
 
 const LAUNCH = hex("1a");
-const [FRIEND, OTHER] = [hex("f1"), hex("f2")];
+const [FRIEND, OTHER, MINE] = [hex("f1"), hex("f2"), hex("f3")];
 
-function world({ trading = true, follows = [FRIEND], visible = true, answer = () => Response.json({ wallets_checkpoint: 7, holders: [] }) }: Partial<{ trading: boolean; follows: string[]; visible: boolean; answer: () => Response }> = {}) {
+function world({ trading = true, follows = [FRIEND], owns = [FRIEND], visible = true, answer = () => Response.json({ wallets_checkpoint: 7, holders: [] }) }: Partial<{ trading: boolean; follows: string[]; owns: string[]; visible: boolean; answer: () => Response }> = {}) {
   const sent: { path: string; body: unknown }[] = [];
   const read: unknown[] = [];
   const kit = {
     route: (_spec: unknown, handler: (context: SocialRequestContext) => Promise<Response>) => (request: Request) =>
       handler({ request, trading, account: { account_id: "viewer" }, json: (body: unknown) => Response.json(body) } as unknown as SocialRequestContext),
   } as unknown as SocialRouteKit;
-  const database = { read: async (_sql: string, [, atMost]: readonly unknown[]) => {
+  const database = { read: async (sql: string, [, atMost]: readonly unknown[]) => {
     read.push(atMost);
-    return { rows: follows.slice(0, Number(atMost)).map((address) => ({ address, account_id: "friend", named_from_ms: "1000.5", shares: true })) };
+    return { rows: (sql.includes("social_follows") ? follows : owns).slice(0, Number(atMost)).map((address) => ({ address, account_id: "friend", named_from_ms: "1000.5", shares: true })) };
   } } as unknown as ReadableDatabase;
   const routes = createFollowingPadRoutes({
     kit,
@@ -60,13 +60,16 @@ test("each list asks blast-infra for the followed wallets alone, with the public
 });
 
 test("someone who follows nobody gets an empty list without a ranking being made for it", async () => {
-  const { get, sent } = world({ follows: [], answer: page({ total: 0, traders: [], wallet: null }) });
+  const { get, sent } = world({ follows: [], owns: [MINE], answer: page({ total: 0, traders: [], wallet: null }) });
   assert.deepEqual(await (await get("holders")).json(), { wallets_checkpoint: null, total: 0, holders: [], next_offset: null });
   assert.deepEqual(await (await get("trades")).json(), { wallets_checkpoint: null, trades: [], next_before: null });
   await assert.rejects(get("trades", "?side=up"), failsWith("invalid_parameter"));
   assert.equal(sent.length, 0);
-  await get("traders", `?wallet=${OTHER}`);
-  assert.deepEqual(sent[0]!.body, { pad: "blast", wallets: [], wallet: OTHER });
+  // Only one's own rank is worth one.
+  assert.deepEqual(await (await get("traders", `?wallet=${OTHER}`)).json(), { wallets_checkpoint: null, traders: [], total: 0, next_offset: null, wallet: null });
+  assert.equal(sent.length, 0);
+  await get("traders", `?wallet=${MINE}`);
+  assert.deepEqual(sent[0]!.body, { pad: "blast", wallets: [], wallet: MINE });
 });
 
 test("more wallets than one read takes are refused, never listed in part", async () => {

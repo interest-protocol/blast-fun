@@ -228,7 +228,7 @@ const ledgerRows = {
   /** `null` for a coin whose balances are not known. */
   holders: () => ({ holders: z.array(HELD).nullable() }),
   traders: (sort: string) => ({ traders: z.array(ranked(sort)), wallet: ranked(sort).nullable() }),
-  wallet: () => ({ wallet: HELD.nullable() }),
+  wallet: () => ({ wallet: HELD.and(sure("held_bps")).nullable() }),
 } as const satisfies Record<PadLedgerList, (sort: string) => z.ZodRawShape>;
 
 export type PadLedgerPage = Readonly<{ wallets_checkpoint: number; [field: string]: unknown }>;

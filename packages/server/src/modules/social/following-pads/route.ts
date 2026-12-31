@@ -37,10 +37,12 @@ type Among = Readonly<{ list: PadAmong; path: (typeof FOLLOWING_PAD_PATHS)[PadAm
 
 /**
  * The one place every list of people passes on its way out: whoever keeps their portfolio to themselves is in it with
- * their plain trades alone.
+ * their plain trades alone. The ranking's own `wallet` row is the caller's, or that of someone in the list who shares.
  */
-function asShared(list: PadAmong, page: PadLedgerPage, wallets: readonly ListedWallet[]): PadLedgerPage {
+function asShared(list: PadAmong, answered: PadLedgerPage, wallets: readonly ListedWallet[], own: readonly string[]): PadLedgerPage {
   const sharing = new Set(wallets.filter(({ shares }) => shares).map(({ address }) => address));
+  const { wallet } = answered as { wallet?: Readonly<{ address: string }> | null };
+  const page = list !== "traders" || (wallet && (sharing.has(wallet.address) || own.includes(wallet.address))) ? answered : { ...answered, wallet: null };
   const rows = page[list] as readonly Readonly<Record<string, unknown>>[] | null;
   if (rows === null) return page;
   const shares = (address: unknown) => typeof address === "string" && sharing.has(address);
@@ -92,12 +94,14 @@ export function createFollowingPadRoutes({ kit, primary, upstream }: Readonly<{
     readOf([]);
     const wallets = await walletsOf(context.account!.account_id, tellsOfWallets(list, url.searchParams.get("label")));
     if (wallets.length > PAD_WALLETS_MAX) throw new SocialRouteError("following_too_many");
-    // Ranking all of a coin's traders to list none of them is work for nothing, unless a wallet's own rank is asked for.
-    if (wallets.length === 0 && !url.searchParams.has("wallet")) return context.json({ wallets_checkpoint: null, ...NOBODY[list] });
+    const asked = url.searchParams.get("wallet");
+    const own = asked === null ? [] : (await readOwnWallets(primary(), context.account!.account_id, PAD_WALLETS_MAX)).filter((address) => address === asked);
+    // Ranking all of a coin's traders to list none of them is work for nothing, unless the caller's own rank is asked for.
+    if (wallets.length === 0 && own.length === 0) return context.json({ wallets_checkpoint: null, ...NOBODY[list] });
     const page = await read(list, url.searchParams.get("sort"), readOf(wallets), `/v1/pads/coins/${launchId}`).catch((error: unknown) => {
       throw error instanceof SocialRouteError ? error : new SocialRouteError("service_unavailable");
     });
-    return context.json(asShared(list, page, wallets));
+    return context.json(asShared(list, page, wallets, own));
   }
 
   const route = (among: Among) => kit.route(

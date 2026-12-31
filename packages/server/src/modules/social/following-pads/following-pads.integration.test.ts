@@ -98,11 +98,13 @@ test("two people and a guest each get their own lists of a coin, and no trace of
       return { status: response.status, body: await response.json() };
     };
     const own = `?wallet=${walletOf("bob")}`;
+    const rowOf = async (as: Person, whose: Person) => (await get("traders", as, `?wallet=${walletOf(whose)}`)).body.wallet?.rank ?? null;
 
-    // The same address, asked by both at once and by nobody.
+    // The same address, asked by both at once and by nobody: a wallet's own row is for its owner.
     const [ann, bob, guest] = await Promise.all([get("traders", "ann", own), get("traders", "bob", own), get("traders", null, own)]);
     assert.deepEqual([ann, bob].map(({ body }) => body.traders.map(({ address, rank }: { address: string; rank: number }) => [address, rank])), [[[walletOf("cat"), 2]], [[walletOf("dan"), 1]]]);
-    assert.deepEqual([ann.body.wallet.rank, bob.body.wallet.rank, guest.status], [4, 4, 401]);
+    assert.deepEqual([ann.body.wallet, bob.body.wallet.rank, guest.status], [null, 4, 401]);
+    assert.deepEqual([await rowOf("ann", "ann"), await rowOf("ann", "cat"), await rowOf("ann", "dan")], [3, 2, null], "one's own, a followed one that shares, a stranger's");
     for (const list of ["trades", "holders", "mine"] as const) assert.equal((await get(list, null)).status, 401, list);
 
     // Cat's two trades from before the wallet was linked: neither they nor their places are in any page of Ann's.
@@ -123,6 +125,8 @@ test("two people and a guest each get their own lists of a coin, and no trace of
     const before = blast.bodies.length;
     assert.deepEqual((await get("traders", "ann")).body, { wallets_checkpoint: null, traders: [], total: 0, next_offset: null, wallet: null });
     assert.equal(blast.bodies.length, before, "nothing is ranked to list nobody");
+    assert.deepEqual([await rowOf("ann", "cat"), blast.bodies.length], [null, before], "nor is the wallet's row told");
+    assert.equal(await rowOf("ann", "ann"), 3, "one's own rank needs nobody else in the list");
     // There, nothing says what the wallet holds or made, a field this server doesn't know included.
     assert.deepEqual((await get("trades", "ann")).body.trades, [{
       place: null, trader: walletOf("cat"), timestamp_ms: LINKED + 5_000, cursor: "9-1-2", amount_usd: "12", labels: ["whale"],

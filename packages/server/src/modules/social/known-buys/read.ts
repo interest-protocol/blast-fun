@@ -67,8 +67,11 @@ const BUYS_SQL = throughViews(`SELECT a.* FROM unnest($1::text[]) asked(coin_typ
 /** `entry_id` ends in the trade's place on the chain: checkpoint, tx slot, event slot and part. */
 type BuyRow = Readonly<{ entry_id: string; coin_type: string; actor: string; at_ms: string; coin_atoms: string | null; usd: string | null; market_cap_usd: string | null }>;
 type FoundBuy = Readonly<{ coinType: string; buy: KnownBuy }>;
+/** Buys by wallet, not yet said whose they are. */
+type WalletBuys = Readonly<{ wallets: NamedWallets; rows: readonly BuyRow[] }>;
+const NO_BUYS: WalletBuys = { wallets: new Map(), rows: [] };
 
-/** $1 addresses: the ones a pro trader's profile still shows. The held set of wallets can be a minute old. */
+/** $1 addresses: the ones a pro trader's profile still shows. The held wallets can be a minute old and the held buys ten seconds. */
 const SHOWN_WALLETS_SQL = `SELECT n.address, n.account_id::text AS account_id, n.named_from_ms::text AS named_from_ms
   FROM (${namedWalletsOfSql("$1::text[]")}) n JOIN social_accounts a ON a.account_id = n.account_id WHERE a.portfolio_public`;
 
@@ -117,20 +120,18 @@ async function readPadBuys(pads: PadReader, coins: readonly SharedCoin[], wallet
   });
 }
 
-async function readBuys(
-  db: ReadableDatabase,
-  coins: readonly SharedCoin[],
-  wallets: NamedWallets,
-  relation: KnownBuy["relation"],
-  bounds: HomeBounds,
-  pads: PadReader,
-): Promise<readonly FoundBuy[]> {
-  if (wallets.size === 0) return [];
+async function readBuys(db: ReadableDatabase, coins: readonly SharedCoin[], wallets: NamedWallets, bounds: HomeBounds, pads: PadReader): Promise<WalletBuys> {
+  if (wallets.size === 0) return { wallets, rows: [] };
   const listed = coins.filter((coin) => coin.launchId === null).map((coin) => coin.coin_type);
-  const found = (await Promise.all([
+  const rows = (await Promise.all([
     readListedBuys(db, listed, wallets, bounds),
     readPadBuys(pads, coins, wallets, bounds),
   ])).flat();
+  return { wallets, rows };
+}
+
+/** The buys with who made them, as their privacy is now: for one answer, never held for another. */
+async function nameBuys(db: ReadableDatabase, { wallets, rows: found }: WalletBuys, relation: KnownBuy["relation"]): Promise<readonly FoundBuy[]> {
   const rows = relation === "trader" ? await stillShown(db, found, wallets) : found;
   const accountOf = (row: BuyRow) => wallets.get(row.actor)!.accountId;
   const people = await readPeople(db, rows.map(accountOf));
@@ -154,12 +155,14 @@ export type KnownBuysContext = Readonly<{ nowMs: number; tradesHidden: boolean; 
 /** A coin asked for, its cap now, and its launch when it is another launchpad's. */
 type SharedCoin = Readonly<{ coin_type: string; market_cap_usd: string | null; launchId: string | null }>;
 
-/** What every reader of these coins shares: their market caps now, and the known traders' buys. */
+/**
+ * What every reader of these coins shares: their market caps now, and the known traders' buys, null when those can't
+ * be read. Held for some seconds, so it names nobody: each answer looks up who is still shown.
+ */
 export type SharedKnownBuys = Readonly<{
   bounds: HomeBounds;
-  tradersReady: boolean;
   coins: readonly SharedCoin[];
-  buys: readonly FoundBuy[];
+  traders: WalletBuys | null;
 }>;
 
 export async function readSharedKnownBuys(db: ReadableDatabase, coinTypes: readonly string[], context: KnownBuysContext): Promise<SharedKnownBuys> {
@@ -170,11 +173,11 @@ export async function readSharedKnownBuys(db: ReadableDatabase, coinTypes: reado
     const pad = await optionalSource("pad_coin", () => context.pads.coin(coinType), null);
     return pad ? [{ coin_type: coinType, market_cap_usd: pad.market_cap_usd === null ? null : toUsd(pad.market_cap_usd), launchId: pad.launch_id }] : [];
   }))).flat();
-  const buys = context.tradesHidden ? [] : await optionalSource("known_trader_buys", async () => {
-    const traders = await readProWallets(db, context.nowMs);
-    return traders && readBuys(db, coins, traders, "trader", bounds, context.pads);
+  const traders = context.tradesHidden ? NO_BUYS : await optionalSource("known_trader_buys", async () => {
+    const wallets = await readProWallets(db, context.nowMs);
+    return wallets && readBuys(db, coins, wallets, bounds, context.pads);
   }, null);
-  return { bounds, tradersReady: buys !== null, coins, buys: buys ?? [] };
+  return { bounds, coins, traders };
 }
 
 /** `ROW_ORDER`, as an entry id spells it after its first letter: `<checkpoint>:<tx slot>:<event slot>:<part>`, a pad's trade without the part. */
@@ -191,13 +194,16 @@ export async function withFollowedBuys(
   followed: NamedWallets,
   context: KnownBuysContext,
 ): Promise<KnownBuys> {
-  const { bounds, coins } = shared;
-  const own = context.tradesHidden ? [] : await readBuys(db, coins, followed, "followed", bounds, context.pads);
-  const byEntry = new Map([...shared.buys, ...own].map((found) => [found.buy.entry_id, found]));
+  const { bounds, coins, traders } = shared;
+  const [known, own] = await Promise.all([
+    traders && optionalSource("known_trader_names", () => nameBuys(db, traders, "trader"), null),
+    context.tradesHidden ? [] : readBuys(db, coins, followed, bounds, context.pads).then((buys) => nameBuys(db, buys, "followed")),
+  ]);
+  const byEntry = new Map([...known ?? [], ...own].map((found) => [found.buy.entry_id, found]));
   const newest = [...byEntry.values()].sort(newestFirst);
   return {
     from_ms: Math.max(0, bounds.clockMs - KNOWN_BUYS_SPAN_MS),
-    traders_ready: shared.tradersReady,
+    traders_ready: known !== null,
     coins: coins.map((coin) => ({
       coin_type: coin.coin_type,
       market_cap_usd: coin.market_cap_usd,
