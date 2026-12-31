@@ -1280,8 +1280,10 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.equal(container.querySelector('a[aria-label="Open coin on Suiscan"]'), null);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
-  // The feed has no daily volume or pool depth. Nobody counted the coin's day, and that block has no place until a coin page had one (`useCoinFlow`).
-  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|[15]m|[16]h|24h|Buys |Sells |.)—/g), ["24h volume—", "Liquidity—", "5m—", "1h—", "6h—", "24h—", "Buys —", "Sells —"]);
+  // The feed has no daily volume, pool depth, 3M or 1Y open. Nobody counted its trades: that block has no place until a coin page's did (`useCoinFlow`).
+  assert.deepEqual(container.textContent?.match(/(?:24h volume|Liquidity|3M|1Y|[15]m|[16]h|24h|Bought|Sold|.)—/g), ["24h volume—", "Liquidity—", "3M—", "1Y—", "5m—", "Bought—", "Sold—"]);
+  // Reviewed at blast-infra 418fd16: a header said +50% over a block of buys and sells that said −25%. The block says the page's.
+  assert.deepEqual([...container.querySelectorAll('[data-coin-flow] [aria-label="Window"] button')].map((tab) => tab.textContent), ["5m—", "1h0.00%", "6h+25.00%", `24h${change()?.textContent?.split(" ")[0]}`]);
   // An older coin we started to record today: the move stays, without a day it does not cover.
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
@@ -1298,6 +1300,11 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.match(change()?.textContent ?? "", /% 3h price USD$/);
   assert.equal(change()?.dataset.namesDollars, "true", "a phone has no room for it beside the ticker");
   assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
+  // Reviewed at 22b0ad39f: on a first visit the day's dollars waited, unseen, for the next page.
+  assert.equal(container.querySelector("[data-under-chart]"), null);
+  const priced = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
+  await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, activity: { ...row.activity, scope: "pool" as const, window: "24h" as const, to_ms: Date.now(), buyers: 3, sellers: 1, bought: priced("30.00"), sold: priced("10.00") } })) }); });
+  await waitFor(() => /Bought\$30Net \+\$20Sold\$10$/.test(container.querySelector("[data-under-chart] [data-coin-flow]")?.textContent ?? ""), "Home's day under the chart, at once");
 });
 
 test("a coin priced in USDC has the follow icon", async () => {

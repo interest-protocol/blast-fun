@@ -79,13 +79,15 @@ export function useNarrowCoin() {
 }
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
-export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns, flow, overview, activity, recentCoins }: Readonly<{
+export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns, flow, flowUnderChart, overview, activity, recentCoins }: Readonly<{
   /** The coin as its mark draws it, for a phone's small header. */
   coin: HeaderCoin;
   identity: ReactNode; meta: CoinHeaderMeta; price: ReactNode; foot: ReactNode;
   chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
   /** The short windows' moves with their buys against sells: above the trade panel, or under the chart where that panel is a sheet. */
   flow?: ReactNode;
+  /** At every width under the chart: the panel is on screen, and has no place kept for them. */
+  flowUnderChart?: boolean;
 }>) {
   const narrow = useNarrowCoin();
   const phone = usePhoneLayout();
@@ -115,7 +117,7 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
   }, [narrow, panel, phone]);
   const [flowWindow, setFlowWindow] = useState<FlowWindow>("24h");
   const phoneFlow = useMemo(() => phone ? { window: flowWindow, pick: setFlowWindow } : null, [phone, flowWindow]);
-  const buysAndSells = flow && <CoinFlowPlacement>{flow}</CoinFlowPlacement>;
+  const buysAndSells = flow && <CoinPageRanges value={returns}><CoinFlowPlacement underChart={flowUnderChart}>{flow}</CoinFlowPlacement></CoinPageRanges>;
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   const historyBelow = narrow && !phone;
   const { side, setSlot } = useTradesSide();

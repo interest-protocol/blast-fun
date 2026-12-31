@@ -66,9 +66,9 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   assert.deepEqual([stats.health.devBps, stats.health.devSold], [250, false]);
   assert.equal(stats.windows["5m"].changeBps, 180);
   assert.deepEqual(stats, {
-    poolKey: POOL, checkpoint: 7, asOfMs: 1, price: "0.5", quoteUsd: null, lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
-    holderRead: { holders: 1_204, checkpoint: 7, atMs: 1 }, tradedSinceMs: 0,
-    fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
+    poolKey: POOL, checkpoint: 7, asOfMs: 1, price: "0.5", lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
+    holderRead: { holders: 1_204, checkpoint: 7, atMs: 1 }, tradedSinceMs: 0, quoteUsd: null,
+    fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200, curveUsd: null,
     health: { top10Bps: 1873, top25Bps: 2610, devBps: 250, devSold: false, devBoughtBps: null, devSoldBps: null, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
     windows: {
       "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", boughtUsd: null, soldUsd: null, ownRates: false, unpriced: null, changeBps: 180 },
@@ -80,36 +80,38 @@ test("a coin_stats frame gives the page its numbers, the whole frame's worth", (
   });
 });
 
-// This fails if the stream's move stands for ever, or beside a price it was not measured at.
-test("the stream's move over a period follows a newer price and ends two minutes after its frame", () => {
-  const stats = liveCoinStats(frame(7, { price: "0.5", market: { change_24h_bps: "10000" }, quote_usd: { price: "2", expo: 0, publish_time: 100, age_ms: 0 } }));
-  const price = (checkpoint: number, price: string, more = {}) => ({ poolKey: POOL, price, cursor: null, provenance: { checkpoint, timestampMs: 1 }, ...more }) as never;
-  const move = (shown: Parameters<typeof streamedMove>[2], now = 1) => streamedMove(stats, stats.changeBps, shown, null, now);
-  assert.equal(move(null), 10_000);
-  assert.equal(move(price(7, "0.4")), 10_000, "a price from before the frame");
-  assert.equal(move(price(9, "0.5")), 10_000, "the same price read later");
-  // From an open of 0.25: up 100% at 0.5, down 50% at 0.125.
-  assert.equal(move(price(8, "0.125")), -5_000);
-  assert.equal(move(price(8, "0.125", { poolKey: "cetus:0x2" })), null, "another pool's price");
-  assert.equal(streamedMove({ ...stats, price: null }, 10_000, price(8, "0.125"), null, 1), null, "a frame without its price");
-  assert.equal(move(price(7, "0.5"), 120_000), 10_000);
-  assert.equal(move(price(7, "0.5"), 120_001), null);
-  assert.equal(move(price(8, "0.5", { provenance: { checkpoint: 8, timestampMs: 120_001 } })), null, "a price from two minutes later");
-  // The move is of the price in dollars: the quote coin's rate counts where it was published after the frame's, and only then.
-  const rated = (rate: string, rateAsOf: number | null, shown = price(8, "0.25")) => streamedMove(stats, stats.changeBps, shown, { rate, rateAsOf }, 1);
-  assert.equal(rated("4", 100_001), 10_000, "half the pool's price at twice the quote's");
-  for (const asOf of [99_999, 100_000, null]) assert.equal(rated("4", asOf), 0, `a rate of ${asOf}`);
-  assert.equal(rated("4", 100_001, price(7, "0.25")), 10_000, "a price from before the frame");
-  const same = (more = {}) => price(8, "0.5", more);
-  assert.equal(rated("4", 100_001, same({ cursor: "8:0:0:0" })), 30_000, "a trade at the same pool price");
-  assert.equal(rated("4", 100_001, same()), 10_000, "the same price read again");
-  assert.equal(rated("4", 100_001, same({ cursor: "8:0:0:0", poolKey: "cetus:0x2" })), 10_000);
-  // $0.999 a day ago, 0.5005 SUI at $1.998, then 0.4995 SUI at $2.002: $0.999999 both times.
-  const exact = liveCoinStats(frame(101, { price: "0.5005", market: { change_24h_bps: "10" }, quote_usd: { price: "199800000", expo: -8, publish_time: 1_790_000_000, age_ms: 0 } }));
-  const next = (asOf: number) => streamedMove(exact, exact.changeBps, price(102, "0.4995"), { rate: "2.002", rateAsOf: asOf }, 1);
-  assert.deepEqual([next(1_790_000_001_000), next(1_789_999_999_000)], [10, -10]);
-  assert.equal(streamedMove({ ...stats, quoteUsd: liveCoinStats(frame(7)).quoteUsd }, 10_000, price(8, "0.25"), { rate: "4", rateAsOf: 100_001 }, 1), 0, "a frame without its rate");
-  assert.equal(streamedMove(stats, null, null, null, 1), null);
+// This fails if the stream's move stands for ever, or is of another moment or another dollar rate than the price on screen.
+test("the stream's move over a period is taken to the price on screen and ends two minutes after its frame", () => {
+  const DAY = 86_400_000;
+  // From $1 to 0.5 SUI at $2.02.
+  const stats = liveCoinStats(frame(7, { price: "0.5", quote_usd: { price: "202", expo: -2, publish_time: 1, age_ms: 0 }, market: { change_24h_bps: "100" } }));
+  assert.equal(stats.quoteUsd, "2.02");
+  const shown = (price: string, rate: string | null, more = {}, timestampMs = 1) => ({ rate, usd: rate, asOfMs: timestampMs, close: { poolKey: POOL, price, cursor: null, provenance: { checkpoint: 8, timestampMs }, ...more } }) as never;
+  const move = (at: Parameters<typeof streamedMove>[3], now = 1) => streamedMove(stats, stats.changeBps, DAY, at, now);
+  assert.equal(move(null), 100);
+  assert.equal(move(shown("0.5", "2.02")), 100);
+  // Reviewed at eeb7f45fd: $0.99 stood beside +1%, because the coin's price in SUI was the same.
+  assert.equal(move(shown("0.5", "1.98")), -100, "SUI fell");
+  assert.equal(move(shown("0.5", "2.06")), 300, "SUI rose");
+  assert.equal(move(shown("0.49", "2.02")), -102, "a trade");
+  assert.equal(move(shown("0.505", "2")), 100, "a trade and a rate that cancel out");
+  assert.equal(move(shown("0.5", null)), null, "no dollar rate");
+  for (const rate of ["1.98", "2.06"]) {
+    assert.equal(move(shown("0.5", rate, { behindFence: true }, -DAY)), null, `a price from before the day, at $${rate}`);
+    assert.notEqual(move(shown("0.5", rate, { behindFence: true }, 1 - DAY)), null, "one from its start");
+    assert.notEqual(move(shown("0.5", rate, {}, -DAY)), null, "a confirmed price is the price now");
+  }
+  assert.equal(move(shown("0.5", "2.02", { poolKey: "cetus:0x2" })), undefined, "another pool's price");
+  assert.equal(streamedMove({ ...stats, quoteUsd: null }, 100, DAY, shown("0.5", "2.02"), 1), undefined, "a frame without its rate");
+  assert.equal(move(null, 120_000), 100);
+  assert.equal(move(null, 120_001), undefined);
+  assert.equal(move(shown("0.5", "2.02", {}, 120_001)), undefined, "a price from two minutes later");
+  assert.equal(streamedMove(stats, null, DAY, null, 1), undefined);
+});
+
+test("a curve's money is what buyers paid in, in dollars", () => {
+  const paid = { liquidity_quote: "3000000000", quote_decimals: "9", quote_usd: { price: "2", expo: 0, publish_time: 1, age_ms: 0 } };
+  assert.equal(Number(liveCoinStats(frame(7, paid)).curveUsd), 6);
 });
 
 test("a frame that carries none of it answers null, never a zero", () => {

@@ -20,10 +20,11 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 const { publishChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+const { PriceCurrencySelect } = await import("#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx");
 const { CoinReturnStrip } = await import("#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx");
 const { SaleMarket } = await import("#web/components/presale-pages/SaleMarket.tsx");
 const { BondingCoinScreen } = await import("#web/components/social/bonding/BondingCoinScreen.tsx");
-const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
+const { coinPageQuery, coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -34,32 +35,38 @@ const { coinOpensQuery } = await import("./use-coin-returns.ts");
 // The queries tell their readers at once, so each step below is done when it returns.
 notifyManager.setScheduler((tell) => tell());
 
-/** The page's own answer: its checkpoint, that of the price in it (`market`), and the day's opening and last price in dollars. */
-type PageRead = Readonly<{ open: string; price: string; market?: number; at?: number; more?: object }>;
+/** The page's own answer: its checkpoint, that of the price in it (`market`), and the day's opening and last price in dollars. `exact`: false where the answer has the day's move, but not the price it opened at. `hour`: the price its hour opened at. `ago`: how many seconds ago it was so. */
+type PageRead = Readonly<{ open: string; price: string; market?: number; at?: number; exact?: false; hour?: string; ago?: number; more?: object }>;
 type Venue = Readonly<{
   coinType: string; poolKey: string; key: readonly unknown[];
   /** A dollar price as the pool says it, at a rate of $1. */
   raw: (usd: string) => string;
   answer: (checkpoint: number, read: PageRead) => unknown;
+  /** A sale's page has Home's row of the coin beside its own market. */
+  home?: Readonly<{ key: readonly unknown[]; answer: Venue["answer"] }>;
   screen: ReactNode;
 }>;
 
 const NEVER = () => new Promise<Response>(() => {});
-const asOf = (checkpoint: number) => ({ checkpoint, timestamp_ms: Date.now(), lag_ms: 0 });
+const HOUR_MS = 3_600_000;
+const asOf = (checkpoint: number, ago = 0) => ({ checkpoint, timestamp_ms: Date.now() - ago * 1_000, lag_ms: 0 });
+
+/** Home's row of a coin in its answer. */
+const homeAnswer = (coin: object): Venue["answer"] => (checkpoint, { open, price, market = checkpoint, at = Date.now() - 1_000, exact, hour, ago, more }) => ({
+  missing: [], clock_ms: Date.now(), window: "24h", as_of: asOf(checkpoint, ago), pool_volumes: {},
+  coins: [{ ...fixtureMarket(), ...coin, price_usd: price, price_as_of_ms: at, change_24h_bps: changeBps(price, open), live_inputs: {
+    price_checkpoint: market, total_supply: null, circulating_supply: null, open_1h_usd: hour ?? null, open_24h_usd: exact === false ? null : open, baselines_until_ms: Date.now() + 60_000, open_24h_until_ms: Date.now() + 60_000,
+  }, ...more }],
+});
 
 function coinVenue(kind: "live" | "migrated"): Venue {
   const page = { ...coinScreenFixture(kind), launchId: `day-tile-${kind}` };
   const coinType = page.coin.state === "available" ? page.coin.data.coinType : "";
-  const slots = { activity: null, chart: <CoinReturnStrip active="all" onRange={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><PriceCurrencySelect /><CoinReturnStrip active="all" onRange={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   return {
     coinType, poolKey: kind === "live" ? CURVE_POOL_KEY : VENUE_POOL_KEY, key: coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     raw: (usd) => String(Number(usd) * 1_000),
-    answer: (checkpoint, { open, price, market = checkpoint, at = Date.now() - 1_000, more }) => ({
-      missing: [], clock_ms: Date.now(), window: "24h", as_of: asOf(checkpoint), pool_volumes: {},
-      coins: [{ ...fixtureMarket(), presale_id: null, coin_type: coinType, price_usd: price, price_as_of_ms: at, change_24h_bps: changeBps(price, open), live_inputs: {
-        price_checkpoint: market, total_supply: null, circulating_supply: null, open_1h_usd: null, open_24h_usd: open, baselines_until_ms: Date.now() + 60_000, open_24h_until_ms: Date.now() + 60_000,
-      }, ...more }],
-    }),
+    answer: homeAnswer({ presale_id: null, coin_type: coinType }),
     screen: <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <LiveScreen enabled><BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} /></LiveScreen>
     </AppRouterContext>,
@@ -72,16 +79,19 @@ function saleVenue(): Venue {
   const base = fixtureCoinMarket();
   return {
     coinType: base.coin_type, poolKey: `${pool.venue}:${pool.id}`, key: [...queryKeys.home.all, "market", presale.sale_token], raw: (usd) => usd,
-    answer: (checkpoint, { open, price, at = Date.now() - 1_000 }) => ({
-      ...base, quote: { ...base.quote, type: SUI_COIN_TYPE, symbol: "SUI", decimals: base.decimals }, as_of: asOf(checkpoint), price_usd: price,
-      pool: { ...pool, as_of_ms: at, price }, windows: { ...base.windows, "24h": { ...base.windows["24h"], to_ms: Date.now(), open_usd: open, change_bps: changeBps(price, open) } },
+    home: { key: coinPageQuery({ coinType: presale.sale_token, presaleId: presale.presale_id }).queryKey, answer: homeAnswer({}) },
+    answer: (checkpoint, { open, price, at = Date.now() - 1_000, exact, hour, ago = 0 }) => ({
+      ...base, quote: { ...base.quote, type: SUI_COIN_TYPE, symbol: "SUI", decimals: base.decimals }, as_of: asOf(checkpoint, ago), price_usd: price,
+      pool: { ...pool, as_of_ms: at, price }, windows: { ...base.windows, "1h": { ...base.windows["1h"], from_ms: Date.now() - ago * 1_000 - HOUR_MS, open_usd: hour ?? null, change_bps: changeBps(price, hour ?? null) },
+        "24h": { ...base.windows["24h"], from_ms: Date.now() - ago * 1_000 - 24 * HOUR_MS, to_ms: Date.now() - ago * 1_000, open_usd: exact === false ? null : open, change_bps: changeBps(price, open) } },
     }),
-    screen: <SaleMarket nowMs={Date.now()} sale={presale} terms={terms} />,
+    screen: <LiveScreen enabled><SaleMarket nowMs={Date.now()} sale={presale} terms={terms}
+      header={{ coin: { key: "coin", iconUrl: null, symbol: "COIN" }, identity: null, meta: { addresses: null, chips: null } } as never} /></LiveScreen>,
   };
 }
 
-/** One page with its own answer, the tiles' read, the chart's price and the quote coin's rate, each set by hand. */
-async function mount(t: TestContext, venue: Venue) {
+/** One page with its own answer, the tiles' read, the chart's price and the quote coin's rate, each set by hand. `first`: false where that rate is still to come. */
+async function mount(t: TestContext, venue: Venue, first: "1" | false = "1") {
   const listeners: MarketStreamListener[] = [];
   const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
@@ -110,12 +120,14 @@ async function mount(t: TestContext, venue: Venue) {
   const state = (key: readonly unknown[], next: object) => client.getQueryCache().find({ queryKey: key, exact: true })?.setState(next);
   const control = {
     page: (checkpoint: number, read: PageRead) => step(() => void client.setQueryData(venue.key, venue.answer(checkpoint, read))),
-    /** The tiles' own read. `opens`: what came as the day's opening price, "without" where none of them came, "none" where it says there was none a day ago. */
-    tiles: (checkpoint: number, price: string | null, open: string | null, opens: "with" | "without" | "none" = "with") => step(() => void client.setQueryData<OpensRead>(opensKey, {
-      clockMs: Date.now(), asOf: asOf(checkpoint), price: price === null ? null : {
+    /** Home's row on a sale's page. */
+    home: (checkpoint: number, read: PageRead) => step(() => void client.setQueryData(venue.home!.key, venue.home!.answer(checkpoint, read))),
+    /** The tiles' own read. `opens`: what came as the day's opening price, "without" where none of them came, "none" where it says there was none a day ago. `hours`: the price its hour and its six hours opened at. */
+    tiles: (checkpoint: number, price: string | null, open: string | null, opens: "with" | "without" | "none" = "with", { hours = price, ago = 0 }: { hours?: string | null; ago?: number } = {}) => step(() => void client.setQueryData<OpensRead>(opensKey, {
+      clockMs: Date.now() - ago * 1_000, asOf: asOf(checkpoint, ago), price: price === null ? null : {
         presale_id: null, coin_type: venue.coinType, tier: "5m", from_ms: 0, points: [], price_usd: price, price_as_of_ms: Date.now() - 1_000,
         price_24h_usd: open, change_24h_bps: changeBps(price, open), day_open_usd: null, day_open_ms: null,
-        ...(opens !== "without" && { opens: { "1h": price, "6h": price, "24h": opens === "none" ? null : open, "7d": open, "30d": open } }),
+        ...(opens !== "without" && { opens: { "1h": hours, "6h": hours, "24h": opens === "none" ? null : open, "7d": open, "30d": open } }),
       },
     })),
     tilesFail: () => step(() => state(opensKey, { status: "error", error: new Error("The prices are down"), errorUpdatedAt: Date.now(), fetchStatus: "idle" })),
@@ -132,16 +144,29 @@ async function mount(t: TestContext, venue: Venue) {
     rateGone: () => tell((listener) => listener.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [], removed: [quote] })),
     frame: (checkpoint: number, bps: number, usd: string, seconds = 150) => tell((listener) => {
       listener.state("live");
-      listener.stats?.({ type: "coin_stats", coin: venue.coinType, pool_key: venue.poolKey, checkpoint, timestamp_ms: Date.now() - seconds * 1_000, cursor: `${checkpoint}:0:0:0`, provenance: {}, price: venue.raw(usd), market: { change_24h_bps: String(bps) } });
+      listener.stats?.({ type: "coin_stats", coin: venue.coinType, pool_key: venue.poolKey, checkpoint, timestamp_ms: Date.now() - seconds * 1_000, cursor: `${checkpoint}:0:0:0`, provenance: {}, price: venue.raw(usd),
+        quote_usd: { price: "100000000", expo: -8, publish_time: Math.floor(Date.now() / 1_000), age_ms: 0 }, market: { change_24h_bps: String(bps) },
+        windows: Object.fromEntries(["5m", "1h", "6h", "24h"].map((window) => [window, { change_bps: String(bps) }])) });
     }),
+    pick: (currency: "usd" | "quote") => step(() => {
+      const select = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]')!;
+      select.value = currency;
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    }),
+    /** Whether the header writes `amount` as the price. */
+    prices: (amount: string) => container.querySelector("[data-cap-price]")!.textContent!.includes(amount),
     aged: (seconds: number) => step(() => { for (const key of [venue.key, opensKey]) state(key, { dataUpdatedAt: Date.now() - seconds * 1_000 }); }),
+    /** The header's day, or null without one. */
+    header: () => /[+−]?[\d.]+%/.exec(container.querySelector('[class*="priceChange"]:not([data-held])')?.textContent ?? "")?.[0] ?? null,
+    /** The hour or six hours that the 1D tile names too, or null where it leaves them out. */
+    tile: (window: "1h" | "6h") => new RegExp(`· ${window} ([+−]?[\\d.]+%)`).exec(container.querySelector('[data-return-window="24h"]')?.getAttribute("aria-label") ?? "")?.[1] ?? null,
     hasTile: () => container.querySelector('[data-return-window="24h"]') !== null,
     /** The 1D tile's figure, or null without one. */
     day: () => /[+−]?[\d.]+%/.exec(rangeMove(container)?.replace(/^1D/, "") ?? "")?.[0] ?? null,
   };
   await control.page(1, { open: "1", price: "1" });
   await step(() => root.render(<QueryProvider client={client}>{venue.screen}</QueryProvider>));
-  await control.rate("1");
+  if (first) await control.rate(first);
   return control;
 }
 
@@ -162,7 +187,7 @@ for (const [name, venue] of PAGES) {
     await aged(PAST_HEADER);
     assert.equal(day(), "+10%");
     await chart(115, "1.10", { at, cursor: "115:0:0:0" });
-    assert.equal(day(), "+10%", "a trade from before the answer's own price, in its checkpoint");
+    assert.equal(day(), "+15.7%", "its opening price, at the price on screen");
   });
 
   // This fails if the page's older day comes back when the tiles' newer read ends, with nothing new on the page.
@@ -176,22 +201,22 @@ for (const [name, venue] of PAGES) {
     await tilesFail();
     assert.equal(day(), null);
     await tiles(130, "1.02", "1");
-    assert.equal(day(), "+2.00%");
+    assert.equal(day(), "+4.50%", "the new opening price, at the price on screen");
   });
 
-  // This fails if the page's older day comes back while the price or its dollar rate is not confirmed.
+  // This fails if the page's older day comes back while the price or its dollar rate is not confirmed, or a day stands beside a price that has no dollars.
   test(`${name} keeps the tiles' newer day while the price or its rate waits for proof`, async (t) => {
     const { page, tiles, chart, rate, rateLate, rateGone, aged, day } = await mount(t, venue());
     await page(100, TEN);
     await tiles(110, "1.045", "1.10");
     await chart(120, "1.045");
     await aged(PAST_HEADER);
-    for (const [step, change] of [
+    for (const [step, change, figure = "−5.00%"] of [
       ["confirmed", () => chart(120, "1.045")], ["marked", () => chart(120, "1.045", { behindFence: true })], ["confirmed again", () => chart(120, "1.045")],
-      ["a late rate", rateLate], ["a rate again", () => rate("1")], ["no rate", rateGone], ["a rate once more", () => rate("1")],
+      ["a late rate", rateLate], ["a rate again", () => rate("1")], ["no rate", rateGone, null], ["a rate once more", () => rate("1")],
     ] as const) {
       await change();
-      assert.equal(day(), "−5.00%", step);
+      assert.equal(day(), figure, step);
     }
     await page(115, TEN);
     await chart(120, "1.045", { behindFence: true });
@@ -207,7 +232,7 @@ for (const [name, venue] of PAGES) {
     assert.equal(day(), "+10%", "the page's, before any read of the tiles");
     await tiles(110, "1.045", "1.10");
     await aged(90);
-    assert.equal(day(), "+10%", "the header's");
+    assert.equal(day(), "−5.00%", "the newer answer's at once");
     await aged(PAST_HEADER);
     assert.equal(day(), "−5.00%");
     await tiles(100, "1.045", "1.10");
@@ -245,18 +270,127 @@ for (const [name, venue] of PAGES) {
     }
   });
 
-  // This fails if a chart price that cannot be told in dollars, or names no checkpoint, makes the page's old answer the newer.
-  test(`${name} gives way to the tiles' newer read beside a price without a rate or a checkpoint`, async (t) => {
+  // This fails if a day in dollars stands beside a price that cannot be told in them, or a chart price that names no checkpoint makes the page's old answer the newer.
+  test(`${name} has no day beside a price without a rate, and the tiles' newer one beside a price without a checkpoint`, async (t) => {
     const { page, tiles, chart, rate, rateGone, aged, day } = await mount(t, venue());
     await rateGone();
     await page(100, TEN);
     await tiles(110, "0.95", "1");
     await chart(120, "1.045");
     await aged(PAST_HEADER);
-    assert.equal(day(), "−5.00%");
+    assert.equal(day(), null);
     await rate("1");
     await chart(null, "1.045");
-    assert.equal(day(), "−5.00%");
+    assert.equal(day(), "−5.00%", "such a price is not on screen");
+  });
+
+  // Reviewed at eeb7f45fd: with the coin at one price in SUI, $0.99 stood beside +1%. This fails if the header's day is of another dollar rate than its price.
+  for (const exact of [undefined, false] as const) test(`${name}'s day follows SUI both ways while the coin's price in SUI stays, ${exact === false ? "without" : "from"} its exact opening price`, async (t) => {
+    const { page, chart, rate, rateLate, day, header } = await mount(t, venue());
+    await page(100, { open: "1", price: "1.01", exact });
+    await chart(100, "1.01");
+    const shows = (figure: string, step: string) => { assert.equal(day(), figure, step); assert.equal(header(), figure, step); };
+    shows("+1.00%", "at the read's rate");
+    await chart(101, "1.01", { cursor: "101:0:0:0" });
+    await rate("0.98");
+    shows("−1.02%", "SUI fell");
+    await rate("1.02");
+    shows("+3.02%", "SUI rose");
+    await rate("0.98");
+    await rateLate();
+    shows("−1.02%", "the last rate, which is late");
+  });
+
+  // Reviewed at 68ae7b459: until the header's time was over, an older opening price stood in the header and its tile, −6.36% where the newest one says +3.00%.
+  for (const [newest, bring] of [
+    ["a stream frame", ({ frame }) => frame(110, 200, "1.02", 1)], ["the tiles' own read", ({ tiles }) => tiles(110, "1.02", "1")],
+  ] as readonly (readonly [string, (control: Awaited<ReturnType<typeof mount>>) => Promise<void>])[]) test(`${name}'s header and tile measure from the newest opening price at once, while SUI moves: ${newest}`, async (t) => {
+    const control = await mount(t, venue());
+    const { page, tiles, tilesFail, chart, rate, day, header } = control;
+    const shows = (figure: string | null, step: string) => assert.deepEqual([header(), day()], [figure, figure], step);
+    await page(100, { open: "1.10", price: "1.045" });
+    await tiles(99, "1.045", "1.10");
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    shows("−6.36%", "nothing newer yet");
+    await bring(control);
+    for (const [usd, figure] of [["1", "+3.00%"], ["0.95", "−2.15%"], ["1.05", "+8.15%"], ["1", "+3.00%"]] as const) {
+      await rate(usd);
+      shows(figure, `SUI at ${usd}`);
+    }
+    if (newest === "a stream frame") return;
+    await tilesFail();
+    shows(null, "that read is down, and the page's opening price is still the older one");
+    await page(120, { open: "1", price: "1.03" });
+    shows("+3.00%", "the page's next answer");
+  });
+
+  // Reviewed at 9245688a6: with the newest answer unable to say a move, the older one's came back. This fails if it does for any period, whichever answer is the older.
+  for (const [newest, older] of [["the tiles' read", "page"], ["the page's answer", "tiles"]] as const) test(`${name} keeps ${newest} as the newest while a price from just before its period waits for proof`, async (t) => {
+    const { page, tiles, chart, rate, day, header, tile } = await mount(t, venue());
+    const OLD = { ago: 60 };
+    // The periods of the two began a minute apart, and the price on screen is of between them.
+    if (older === "page") {
+      await page(100, { open: "1.10", price: "1.045", hour: "1.10", ...OLD });
+      await tiles(110, "1.02", "1", "with", { hours: "1" });
+    } else {
+      await tiles(100, "1.045", "1.10", "with", { hours: "1.10", ...OLD });
+      await page(110, { open: "1", price: "1.02", hour: "1" });
+    }
+    const waits = (hours: number) => chart(90, "1.03", { behindFence: true, at: Date.now() - hours * HOUR_MS - 30_000 });
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    assert.deepEqual([header(), day(), tile("1h")], ["+3.00%", "+3.00%", "+3.00%"], "a price of now");
+    await waits(1);
+    assert.deepEqual([header(), day(), tile("1h")], ["+3.00%", "+3.00%", null], "from before the newest hour");
+    await waits(24);
+    for (const usd of ["1", "0.95", "1"]) {
+      await rate(usd);
+      assert.deepEqual([header(), day(), tile("1h")], [null, null, null], `from before the newest day, SUI at ${usd}`);
+    }
+  });
+
+  // Reviewed at 9245688a6. This fails if a refresh that failed brings the older hour or six hours back.
+  test(`${name} shows no older hour or six hours once the tiles' newer read fails`, async (t) => {
+    const { page, frame, tiles, tilesFail, chart, tile } = await mount(t, venue());
+    await page(100, { open: "1.10", price: "1.045", hour: "1.10" });
+    await frame(101, -500, "1.045", 60);
+    await tiles(110, "1.02", "1", "with", { hours: "1" });
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    assert.deepEqual([tile("1h"), tile("6h")], ["+3.00%", "+3.00%"]);
+    await chart(90, "1.03", { behindFence: true, at: Date.now() - 6 * HOUR_MS - 30_000 });
+    assert.equal(tile("6h"), null, "a price from between the two six hours");
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    await tilesFail();
+    assert.deepEqual([tile("1h"), tile("6h")], [null, null]);
+    await frame(130, 200, "1.02", 1);
+    assert.deepEqual([tile("1h"), tile("6h")], ["+3.00%", "+3.00%"], "the next frame");
+  });
+
+  // This fails if an older opening price comes back where the newest one leaves open whether the price rose: from about $0.9999 to $1.0002, where Home's says +11.1%.
+  test(`${name}'s header and tile have no day where the newest frame leaves its sign open`, async (t) => {
+    const { page, tiles, chart, frame, day, header } = await mount(t, venue());
+    await page(100, { open: "0.90", price: "1" });
+    await tiles(99, "1", "0.90");
+    await frame(110, -7_000, "0.30004", 1);
+    await chart(120, "1.00006", { cursor: "120:0:0:0" });
+    assert.deepEqual([header(), day()], [null, null]);
+  });
+
+  // Reviewed at 68ae7b459: with SUI chosen before the first dollar rate, the price was there in SUI, and the server's +2.00% beside it.
+  test(`${name} has no move beside a price in SUI while its first dollar rate is read`, async (t) => {
+    const { page, tiles, chart, frame, rate, pick, prices, day, header } = await mount(t, venue(), false);
+    await page(100, { open: "1", price: "1.02" });
+    await tiles(99, "1.02", "1");
+    await frame(110, 200, "1.02", 1);
+    await chart(120, "0.50");
+    assert.equal(prices("0.5"), false, "the dollar view waits");
+    assert.equal(day(), "+2.00%", "the server's own, with no price on screen");
+    await pick("quote");
+    assert.equal(prices("0.5"), true, "the price in SUI");
+    assert.deepEqual([header(), day()], [null, null]);
+    await rate("1");
+    assert.deepEqual([header(), day()], ["−50.00%", "−50%"]);
+    await pick("usd");
+    assert.deepEqual([header(), day()], ["−50.00%", "−50%"]);
   });
 
   // This fails if two moves at one price are not told apart by the age of their opening prices.
@@ -276,6 +410,33 @@ for (const [name, venue] of PAGES) {
   });
 }
 
+// Reviewed at 9245688a6: the page read Home's opening prices and left them out, −6.36% where they say +3.00%. This fails if Home's hour or day does not count among the sale's own.
+test("a graduated sale measures its day and hour from Home's opening prices where they are the newest", async (t) => {
+  const { page, home, tiles, tilesFail, chart, rate, aged, day, header, tile } = await mount(t, saleVenue());
+  const shows = (figure: string | null, step: string) => assert.deepEqual([header(), day(), tile("1h")], [figure, figure, figure], step);
+  const old = { open: "1.10", price: "1.045", hour: "1.10" };
+  const fresh = { open: "1", price: "1.02", hour: "1" };
+  await page(100, old);
+  await tiles(99, "1.045", "1.10", "with", { hours: "1.10" });
+  await chart(120, "1.03", { cursor: "120:0:0:0" });
+  shows("−6.36%", "nothing newer yet");
+  await home(110, fresh);
+  for (const [usd, figure] of [["1", "+3.00%"], ["0.95", "−2.15%"], ["1", "+3.00%"]] as const) {
+    await rate(usd);
+    shows(figure, `SUI at ${usd}`);
+  }
+  await tilesFail();
+  shows("+3.00%", "the tiles' older read is down");
+  await home(110, { ...fresh, exact: false });
+  shows("+3.00%", "Home's own move, taken to the price on screen");
+  await home(110, { ...fresh, open: "0.5", hour: "0.5" });
+  await page(115, old);
+  shows("−6.36%", "the market's newer answer");
+  await home(116, fresh);
+  await aged(250);
+  shows("+3.00%", "Home's next answer, once the market's is too old");
+});
+
 for (const [name, venue] of COINS) {
   // This fails if a frame counts as newer because its price was read again, or as measured at another pool's price.
   test(`${name}'s frame leads the tiles' older read only, whoever reads its price again`, async (t) => {
@@ -294,27 +455,67 @@ for (const [name, venue] of COINS) {
     assert.equal(day(), "+100%", "another pool's price does not move the frame");
   });
 
-  test(`${name}'s frame at a newer trade gives way to a newer opening price only`, async (t) => {
+  // The same for a frame's own move: this is the one Blast's launches show.
+  test(`${name}'s frame follows SUI both ways while the coin's price in SUI stays`, async (t) => {
+    const { page, chart, frame, rate, rateLate, day, header } = await mount(t, venue());
+    await page(1, { open: "0.5", price: "1", exact: false });
+    await frame(100, 100, "1.01", 1);
+    await chart(101, "1.01", { cursor: "101:0:0:0" });
+    for (const [step, change, figure] of [["the frame's rate", () => rate("1"), "+1.00%"], ["SUI fell", () => rate("0.98"), "−1.02%"], ["a late rate", rateLate, "−1.02%"], ["SUI rose", () => rate("1.02"), "+3.02%"]] as const) {
+      await change();
+      assert.equal(day(), figure, step);
+      assert.equal(header(), figure, step);
+    }
+  });
+
+  // Reviewed at 470fd9b94: after a newer trade the tiles' older day came back, −6.36% where the newer opening price says +3.00%.
+  test(`${name}'s day keeps the newest opening price after a newer trade, while SUI moves, and has none without a rate or from before the day`, async (t) => {
+    const { page, tiles, chart, frame, rate, rateGone, aged, day } = await mount(t, venue());
+    await page(1, { open: "0.5", price: "1", exact: false });
+    await tiles(100, "1.045", "1.10");
+    await frame(110, 200, "1.02");
+    await aged(PAST_HEADER);
+    await chart(120, "1.03", { cursor: "120:0:0:0" });
+    for (const [usd, figure] of [["1", "+3.00%"], ["0.95", "−2.15%"], ["1.05", "+8.15%"]] as const) {
+      await rate(usd);
+      assert.equal(day(), figure, `SUI at ${usd}`);
+    }
+    const before = Date.now() - 86_400_000 - 200_000;
+    await chart(120, "1.03", { behindFence: true, at: before });
+    assert.equal(day(), null, "a price from before the day");
+    await rate("0.95");
+    assert.equal(day(), null, "and SUI moves");
+    // The frame's own price, so that only the rate is missing.
+    await chart(120, "1.02");
+    assert.equal(day(), "−3.10%");
+    await rateGone();
+    assert.equal(day(), null, "no dollar rate");
+    await rate("1.05");
+    assert.equal(day(), "+7.10%");
+  });
+
+  // This fails if an older opening price than the frame's measures a newer trade, or a frame's move stays what it was at the frame's own price.
+  test(`${name}'s frame before a newer trade gives way to the tiles only where their opening price is the newer`, async (t) => {
     const { page, tiles, chart, frame, aged, day } = await mount(t, venue());
     await page(1, { open: "1", price: "1" });
     await tiles(4, "0.4", "0.532");
     await aged(PAST_HEADER);
-    for (const [checkpoint, figure] of [[2, "+50%"], [5, "+100%"]] as const) {
+    for (const [checkpoint, figure] of [[2, "+50%"], [5, "+100%"], [7, "+100%"]] as const) {
       await frame(checkpoint, 0, "0.399");
       await chart(7, "0.798");
       assert.equal(day(), figure, `a frame of ${checkpoint}`);
     }
   });
 
-  // This fails if Home's price, read after its page, counts as old as that page.
-  test(`${name} keeps Home's newer price before a read from after its page`, async (t) => {
+  // This fails if Home's price, read after its page, makes its older opening price lead beside a price on screen: that would be +1.00%.
+  test(`${name} measures an older price on screen from the read that came after Home's page`, async (t) => {
     const { page, tiles, chart, aged, day } = await mount(t, venue());
     const at = Date.now() - 1_000;
     await page(100, { open: "1", price: "0.90", market: 102, at });
-    await tiles(101, "1.01", "1");
+    await tiles(101, "1.01", "1.10");
     await chart(101, "1.01", { at: at - 1_000 });
     await aged(PAST_HEADER);
-    assert.equal(day(), "−10%");
+    assert.equal(day(), "−8.18%");
   });
 
   // This fails if the rule between a frame and Home changes with the one between the page and the tiles.
@@ -331,6 +532,18 @@ for (const [name, venue] of COINS) {
       await aged(PAST_HEADER);
       assert.equal(day(), figure, `a kept price of ${market}`);
     }
+  });
+
+  // This fails if the tiles' newer read, which says that the coin had no price a day ago, takes a new launch's move out of its header.
+  test(`${name} launched five hours ago keeps its move in the header beside a newer read of the tiles`, async (t) => {
+    const { page, tiles, tilesFail, chart, header } = await mount(t, venue());
+    const launched = Date.now() - 5 * HOUR_MS;
+    await page(100, { ...TEN, more: { change_24h_from_ms: launched, launched_ms: launched } });
+    await tiles(110, "1.045", null);
+    await chart(120, "1.045");
+    assert.equal(header(), "+10.00%");
+    await tilesFail();
+    assert.equal(header(), "+10.00%", "its refresh failed");
   });
 
   test(`${name}'s move since a launch five hours ago is no day`, async (t) => {

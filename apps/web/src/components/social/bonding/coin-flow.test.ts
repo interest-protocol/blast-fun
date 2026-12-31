@@ -37,13 +37,13 @@ const every = (reading: object) => Object.fromEntries(FLOW_WINDOWS.map((window) 
 const READ = every(READING);
 
 test("a launch shows its message's own windows, whole", () => {
-  const all = flow({ stats: message(LAUNCH) });
+  const all = flow({ stats: message(LAUNCH), onCurve: true });
   assert.deepEqual(Object.keys(all), [...FLOW_WINDOWS]);
   assert.deepEqual(all["5m"], {
     move: 120, trades: { buys: 5, sells: 2 }, unpriced: undefined,
     dollars: { boughtText: "$50", soldText: "$8", net: { bought: 50, sold: 8, text: "Net +$42" }, buyers: 4, sellers: 1, pricedIn: "SUI" }, asOf: clock(NOW),
   });
-  const graduated = flow({ stats: message(LAUNCH, { lifecycle: "migrated" }) })["24h"]!.dollars!;
+  const graduated = flow({ stats: message(LAUNCH) })["24h"]!.dollars!;
   assert.deepEqual([graduated.net?.bought, graduated.buyers, graduated.sellers], [50, null, null], "its wallets are the curve's alone");
 });
 
@@ -129,7 +129,7 @@ test("a launch's dollars are of each trade's own time once the server sends them
     volume_quote: "52000000000", volume_usd: "179.5092", buys: 14, sells: 4, trades: 18, net_quote_flow: "40000000000", buyers: 11, sellers: 4,
     buy_quote: "46000000000", sell_quote: "6000000000", buy_usd: "158.7966", sell_usd: "20.7126", unpriced: 0, change_bps: "1630",
   };
-  assert.deepEqual(flow({ stats: message(sent) })["1h"], {
+  assert.deepEqual(flow({ stats: message(sent), onCurve: true })["1h"], {
     move: 1630, trades: { buys: 14, sells: 4 }, unpriced: 0, asOf: clock(NOW),
     dollars: { boughtText: "$158.80", soldText: "$20.71", net: { bought: 158.7966, sold: 20.7126, text: "Net +$138.08" }, buyers: 11, sellers: 4, pricedIn: null },
   });
@@ -171,4 +171,90 @@ test("a launch nobody traded in a day has its zeros from its own answer, for no 
   assert.deepEqual(flow({ quiet, stats: message(LAUNCH) }), flow({ stats: message(LAUNCH) }), "the first trade's message is newer, and taken whole");
   assert.deepEqual(flow({ quiet: { ...quiet, checkpoint: 210 }, stats: message(LAUNCH) })["24h"]!.trades, { buys: 0, sells: 0 }, "and an answer newer than the last message leads it");
   assert.deepEqual(flow({ quiet: { ...quiet, atMs: NOW - 6 * MINUTE } })["5m"], { ...NOT_KNOWN, asOf: clock(NOW - 6 * MINUTE) });
+});
+
+/** Home's activity of a launch's day, as a server from before blast-infra#451 answers it on opening the page. */
+const paid = (usd: string | null, usd_complete = usd !== null) => ({ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete });
+const activityOf = (over: object = {}) => ({
+  scope: "pool", window: "24h", from_ms: NOW - 24 * HOUR, to_ms: NOW - MINUTE, participants: 14, events: 33, buyers: 11, sellers: 6, backers: 0, claimers: 0,
+  bought: [paid("127.29")], sold: [paid("210.66")], committed: [], latest_ms: NOW - HOUR, preview: [], ...over,
+}) as unknown as NonNullable<Parameters<typeof flowOf>[0]["activity"]>;
+const HOME_DAY = { "24h": { trades: null, asOf: clock(NOW - MINUTE), dollars: {
+  boughtText: "$127.29", soldText: "$210.66", net: { bought: 127.29, sold: 210.66, text: "Net \u2212$83.37" }, buyers: null, sellers: null, pricedIn: null,
+} } };
+
+// Reviewed at 51ab8b09c: the page lost the day's dollars that blast.fun shows, until a trade brought the first message.
+test("the day is of the later answer, and the shorter windows are the message's", () => {
+  const activity = activityOf();
+  for (const known of [{}, { waiting: true }, { stats: message(null) }]) assert.deepEqual(flow({ activity, ...known }), HOME_DAY);
+  const besides = (sent: ReturnType<typeof message>) => ({ ...flow({ stats: sent }), "24h": { ...HOME_DAY["24h"], move: sent.windows["24h"].changeBps } });
+  assert.deepEqual(flow({ activity, stats: message(LAUNCH) }), flow({ stats: message(LAUNCH) }), "a launch's message has the dollars");
+  // On a graduated launch an older server counts the pool's trades, and has no dollars for them.
+  const undollared = { ...LAUNCH, buy_quote: "0", sell_quote: "0" };
+  assert.deepEqual(flow({ activity, stats: message(undollared, { lifecycle: "migrated" }) }), besides(message(undollared)));
+  // Reviewed at 22b0ad39f: each of these took the figures Home has off the page.
+  for (const [why, sent] of [
+    ["one known side", { ...LAUNCH, buys: 1, sells: 0, buy_quote: "0", sell_quote: "0" }], ["a side without a price", { ...LISTED, sell_usd: null, unpriced: 1 }],
+    ["no day among its windows", { "5m": LAUNCH, "24h": null }],
+  ] as const) assert.deepEqual(flow({ activity, stats: message(sent) }), besides(message(sent)), why);
+  const empty = { ...LAUNCH, buys: 0, sells: 0, buy_quote: "0", sell_quote: "0" };
+  assert.deepEqual(flow({ activity, stats: message(empty, { timestamp_ms: NOW - HOUR }) }), besides(message(empty, { timestamp_ms: NOW - HOUR })), "an empty day from before the trades");
+  assert.equal(flow({ activity, stats: message(empty) })["24h"]!.trades?.buys, 0, "a newer empty day stands");
+  const short = activityOf({ sold: [paid("142.36"), paid(null)] });
+  for (const sent of [{ ...LISTED, sell_usd: null, unpriced: 1 }, undollared]) assert.equal(flow({ activity: short, stats: message(sent) })["24h"]!.dollars!.soldText, "$142.36", "also where Home lacks a price too: the day stays of one count");
+  assert.deepEqual(flow({ activity: activityOf({ to_ms: NOW }), stats: message(LAUNCH, { timestamp_ms: NOW - 25 * HOUR }) })["24h"]!.asOf, clock(NOW), "nor behind a message that is over");
+  // Reviewed at 61fb0238f: $10 bought and $15 sold went back to an older message's $10 and $1, a net of +$9.
+  const traded = activityOf({ latest_ms: NOW - HOUR + 1 });
+  assert.deepEqual(flow({ activity: traded, stats: message(LISTED, { timestamp_ms: NOW - HOUR }) }), HOME_DAY, "a trade after the message");
+  // Reviewed at c0a4848b6: a $20 buy left the day at 12:05 without a new trade, and the noon message's +$15 stood over Home's −$5.
+  const noon = message({ ...LISTED, buy_usd: "30.004", sell_usd: "15.001" }, { timestamp_ms: NOW - 5 * MINUTE });
+  const later = (bought: string, sold = "15.00", to_ms = NOW - MINUTE) => flow({ activity: activityOf({ bought: [paid(bought)], sold: [paid(sold)], to_ms }), stats: noon });
+  const rolled = later("10.00");
+  assert.deepEqual([rolled["24h"]!.dollars!.net!.text, rolled["24h"]!.asOf], ["Net \u2212$5", clock(NOW - MINUTE)]);
+  assert.deepEqual({ ...rolled, "24h": undefined }, { ...flow({ stats: noon }), "24h": undefined }, "the other windows stay, with their own time");
+  assert.deepEqual(later("10.00", "15.00", NOW - 6 * MINUTE), flow({ stats: noon }), "an earlier read of Home");
+  assert.deepEqual(flow({ activity: traded, quiet: { checkpoint: 1, atMs: NOW - HOUR } }), HOME_DAY, "traded after the launch's own empty day");
+  assert.equal(flow({ activity, quiet: { checkpoint: 1, atMs: NOW } })["24h"]!.trades?.buys, 0);
+});
+
+// Reviewed at bb56e7329: the last trade left the day, and the older message's net stood over Home's newer answer that there was none.
+test("a newer answer of Home that nobody traded the day ends an older message's net", () => {
+  const none = activityOf({ bought: [], sold: [], latest_ms: null });
+  const stats = message(LISTED, { timestamp_ms: NOW - 5 * MINUTE });
+  const swaps = { ...DAY, count: 0, sides: { buys: 0, sells: 0 }, to_ms: NOW - 2 * MINUTE };
+  const day = (known: Parameters<typeof flow>[0]) => { const { asOf, dollars, trades } = flow({ activity: none, ...known })["24h"]!; return [asOf, dollars?.net?.text, trades]; };
+  const stood = [clock(NOW - 5 * MINUTE), "Net +$99", { buys: 9, sells: 2 }];
+  const empty = (at: number) => [clock(at), "Net $0", { buys: 0, sells: 0 }];
+  assert.deepEqual(day({ stats, onCurve: true }), empty(NOW - MINUTE));
+  assert.deepEqual(day({ stats, swaps }), empty(swaps.to_ms), "a graduated launch, as of the older of Home's two counts");
+  assert.deepEqual(day({ stats, day: swaps }), empty(swaps.to_ms), "a listed coin");
+  // Home's activity can lack a DEX's trades, so alone it proves nothing off the curve.
+  for (const known of [{}, { swaps: { ...swaps, count: null } }, { swaps: DAY }, { swaps: { ...swaps, to_ms: NOW - 6 * MINUTE } }]) assert.deepEqual(day({ stats, ...known }), stood);
+  assert.deepEqual(day({ stats, onCurve: true, activity: activityOf({ bought: [], sold: [], to_ms: NOW - 6 * MINUTE }) }), stood, "an earlier read of Home");
+  assert.equal(day({ stats, onCurve: true, activity: activityOf({ bought: [paid(null)], sold: [] }) })[1], "Net +$99", "a trade without a price is a trade");
+  assert.deepEqual(flow({ activity: none, day: swaps }), { "24h": { trades: { buys: 0, sells: 0 }, asOf: clock(swaps.to_ms) } }, "a listed coin without a message has its day alone");
+});
+
+test("Home's day has a net only with a price on every trade, and is not used without a dollar", () => {
+  // Reviewed at 22b0ad39f: $10 bought, some of it without a price, and $15 sold said "Net −$5".
+  for (const [over, texts] of [
+    [{ bought: [paid("10.00", false)], sold: [paid("15.00")] }, ["$10", "$15"]], [{ sold: [paid("142.36"), paid(null)] }, ["$127.29", "$142.36"]], [{ sold: [paid(null)] }, ["$127.29", null]],
+    // An amount without dollars is not priced, whatever it says of itself.
+    [{ sold: [paid("142.36"), paid(null, true)] }, ["$127.29", "$142.36"]],
+  ] as const) {
+    const { dollars } = flow({ activity: activityOf(over) })["24h"]!;
+    assert.deepEqual([dollars!.net, dollars!.boughtText, dollars!.soldText], [null, ...texts]);
+  }
+  // Reviewed at 61fb0238f: two coins paid with, $1.0149 each, against $1.0051 and $1.0151, which Home sends in cents: "Net −$0.01" was +$0.01.
+  const net = (bought: string[], sold: string[]) => flow({ activity: activityOf({ bought: bought.map((usd) => paid(usd)), sold: sold.map((usd) => paid(usd)) }) })["24h"]!.dollars!.net!;
+  assert.deepEqual(net(["1.01", "1.01"], ["1.01", "1.02"]), { bought: 2.02, sold: 2.0300000000000002, text: "" }, "both sides, and no sign that rounding could turn");
+  assert.equal(net(["1.01", "1.01"], ["1.02", "1.02"]).text, "Net \u2212$0.02");
+  assert.equal(net(["1.01"], ["1.02"]).text, "Net \u2212$0.01");
+  const tiny = flow({ activity: activityOf({ sold: [paid("0.00")] }) })["24h"]!.dollars!;
+  assert.equal(tiny.soldText, "<$0.01", "under half a cent is not nothing");
+  const none = { bought: [], sold: [] };
+  for (const over of [{ bought: [paid(null)], sold: [paid(null)] }, none, { scope: "followed" }, { window: "1h" }, { to_ms: NOW - 25 * HOUR }]) {
+    assert.deepEqual(flow({ activity: activityOf(over) }), every(NOT_KNOWN), JSON.stringify(over));
+  }
+  assert.equal(flow({ activity: activityOf({ sold: [] }) })["24h"]!.dollars!.soldText, "$0");
 });

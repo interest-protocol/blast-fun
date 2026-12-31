@@ -154,9 +154,39 @@ test("phone daily move stands under the market cap, clear of the price", async t
   assert.ok(Math.max(figure.x + figure.width, change.x + change.width) <= unit.x, "both clear the price beside them");
 });
 
+// On a slow machine the links of a listed coin went 60px to the left once Home's answer had no launch time for it, and the box
+// of the header's buttons grew by 52px with a phone's service warning.
+for (const frame of ["phone", "desktop"] as const) {
+  test(frame + " a listed coin's header controls stay in place while late answers come", async t => {
+    const { page } = await openHome(t, { frame, path: "about:blank", reducedMotion: true });
+    const home = Promise.withResolvers<void>();
+    const health = Promise.withResolvers<void>();
+    t.after(() => { home.resolve(); health.resolve(); });
+    await page.route("**/social/home/coins?*", async route => { await home.promise; await route.continue(); });
+    await page.route("**/api/social/health", async route => { await health.promise; await route.fulfill({ status: 503, json: {} }); });
+    await page.goto(poolPath, { timeout: 60_000 });
+    const header = page.locator("[data-coin-chart-header]");
+    const places = () => Promise.all([header.getByRole("link", { name: /^Explorer/ }), header.getByRole("button", { name: /^Copy link/ }), header.locator("[data-coin-actions]")].map((one) => one.boundingBox()));
+    await header.locator("[data-coin-actions]").waitFor({ timeout: 30_000 });
+    const before = await places();
+    assert.ok(before.every(Boolean));
+    home.resolve();
+    await header.locator("[data-chip=age]").getByText("Launch time not known").waitFor({ state: "attached", timeout: 30_000 });
+    assert.deepEqual(await places(), before, "the links after an age nobody knows");
+    health.resolve();
+    if (frame === "phone") await header.getByRole("button", { name: /^Service status/ }).waitFor({ timeout: 30_000 });
+    assert.deepEqual(await places(), before, "the buttons beside a service warning");
+    if (frame === "desktop") return;
+    // The smallest phone has the ticker alone, beside the warning and two marks.
+    await page.setViewportSize({ width: 320, height: 640 });
+    const ticker = await header.locator("[data-page-head] .ticker:visible").first().evaluate((node) => [node.scrollWidth > node.clientWidth, getComputedStyle(node).textOverflow]);
+    assert.deepEqual(ticker, [true, "ellipsis"], "a ticker without room ends in dots");
+  });
+}
+
 /** Home lists no such coin, so nothing counts its trades: once that is known, a desktop still has the place it opened with. */
 async function blockHeld(page: Page, listedDesktop: boolean) {
-  if (listedDesktop) await page.locator("[data-coin-flow]:visible").filter({ hasText: /Buys \u2014/ }).waitFor({ timeout: 30_000 });
+  if (listedDesktop) await page.locator("[data-coin-flow]:visible").filter({ hasText: /Bought\s*\u2014/ }).waitFor({ timeout: 30_000 });
 }
 
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
