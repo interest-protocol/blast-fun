@@ -15,6 +15,7 @@ import {
   OTHER_DID,
   DID,
   assertError,
+  fixtureKit,
   validator,
 } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
 import {
@@ -37,6 +38,7 @@ import {
 } from "./pool-execute.ts";
 import { createPresalePlaces, PRESALE_TURN_WAIT_MS } from "./presale-places.ts";
 import { PAYMENT_SETTLES_WITHIN_MS } from "./unanswered-buys.ts";
+import { PrivyAdapterError } from "@blast/core/lib/privy-adapter/errors.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 
 /**
@@ -113,6 +115,15 @@ async function successBody(
     effects: { status: string; gas_used: string };
   };
 }
+
+test("a sign-in that can't be checked is 503 identity_unavailable, which tells the page that nothing was sent", async () => {
+  const kit = fixtureKit(new MemoryLimiter(), undefined, undefined, async () => { throw new PrivyAdapterError("PROVIDER_TIMEOUT"); });
+  const h = executeHarness({ kit });
+  const { reservation, signature } = await signedReservation();
+  h.executions.rows.push(reservation);
+  await assertError(await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient()), "identity_unavailable");
+  assert.deepEqual([h.pool.state.submissions.length, h.executions.rows[0]?.state], [0, "reserved"]);
+});
 
 test("the happy path: the pool submits once, the row settles, the budget counts and the commit is linked", async () => {
   const { h, reservation, signature } = await reserved();

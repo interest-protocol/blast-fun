@@ -186,6 +186,12 @@ const isUnavailable = (answer: ApiResult<unknown>) =>
 const provesUnsent = ({ code, httpStatus = 500 }: SponsorRefusal) =>
   httpStatus < 500 ? code !== "execution_unconfirmed" : httpStatus === 503 && (code === "busy" || code === "identity_unavailable");
 
+/** The refusal, if the call sent nothing: it never left the page, for want of a sign-in token too, or the server says so. */
+function unsentRefusal(answer: ApiResult<unknown>): SponsorRefusal | null {
+  if (answer.status === "error" && answer.code === "authentication_unavailable") return { status: "refused", code: answer.code, retryAfterSeconds: null };
+  return answer.status === "refused" && (isUnsent(answer) || provesUnsent(answer)) ? answer : null;
+}
+
 /**
  * Executes through the sponsor. A refusal before submission (no free place on
  * the server, an expired reservation, a refused signature) is final: nothing
@@ -223,9 +229,8 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
     return { status: "executed", executed: answer.body.effects.status === "success" ? "success" : "failure", digest: answer.body.digest };
   }
 
-  if (!unsure && answer.status === "refused" && (isUnsent(answer) || provesUnsent(answer))) {
-    return { status: "refused", refusal: answer };
-  }
+  const refusal = unsure ? null : unsentRefusal(answer);
+  if (refusal) return { status: "refused", refusal };
 
   return { status: "executed", executed: "unknown", ...(answer.requestId ? { requestId: answer.requestId } : {}) };
 }
