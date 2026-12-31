@@ -2,7 +2,12 @@
 --
 -- Private rows: the web runtime alone reads and writes them, on the primary, and the replica role gets nothing. The API
 -- process that watches them (`price-alerts/watch.ts`) uses that role too.
+--
+-- What was read of a coin's trades is kept once for the coin, in `social_price_alert_coins`, and not for each alert.
 SET LOCAL lock_timeout = '3s';
+
+-- Numbers the settings of alerts and the turns of coins, so none of either is ever taken for another.
+CREATE SEQUENCE social_price_alert_numbers;
 
 CREATE TABLE social_price_alerts (
   -- Made by the page, so a repeated request stores one alert.
@@ -16,23 +21,35 @@ CREATE TABLE social_price_alerts (
   coin_count numeric NOT NULL CHECK (coin_count > 0),
   -- When it was set or last moved. Only prices from then on count.
   armed_ms bigint NOT NULL,
-  -- Every trade before this is judged.
-  checked_ms bigint NOT NULL,
+  -- New each time it is set. Of two alerts on a coin the one that was set later has the higher one.
+  set_no bigint NOT NULL DEFAULT nextval('social_price_alert_numbers'),
   reached_ms bigint,
-  -- Some trades it needed were archived or could not be read, so it may have been reached earlier than it knows.
+  -- Some trades from before `reached_ms` were not read when it was reached, so that may have been earlier.
   trades_lost boolean NOT NULL DEFAULT false,
   seen_ms bigint,
   CHECK (unit = 'market_cap_usd' OR coin_count = 1),
-  CHECK (checked_ms >= armed_ms),
   CHECK (reached_ms >= armed_ms),
   CHECK (seen_ms IS NULL OR reached_ms IS NOT NULL)
 );
 CREATE INDEX social_price_alerts_account_idx ON social_price_alerts (account_id);
--- The watch asks for the coins that alerts wait on, and for the alerts of one coin, in pages.
-CREATE INDEX social_price_alerts_waiting_idx ON social_price_alerts (coin_type, alert_id) WHERE reached_ms IS NULL;
+-- The watch asks for the waiting alerts of one coin, and for those set since.
+CREATE INDEX social_price_alerts_waiting_idx ON social_price_alerts (coin_type, set_no) WHERE reached_ms IS NULL;
 
-REVOKE ALL ON social_price_alerts FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE, DELETE ON social_price_alerts TO blast_web;
+-- The coins that alerts wait on. The watch takes a coin away once none does.
+CREATE TABLE social_price_alert_coins (
+  coin_type text PRIMARY KEY CHECK (char_length(coin_type) BETWEEN 8 AND 512),
+  -- Every trade before this was held against the coin's alerts, but for the unread ones.
+  read_ms bigint NOT NULL,
+  -- The trades that were not read yet, or cannot be: `Unread` in `price-alerts/store.ts`. They are asked for again.
+  unread jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(unread) = 'array'),
+  -- New after every save, which counts only from the turn that it began from.
+  turn_no bigint NOT NULL DEFAULT nextval('social_price_alert_numbers')
+);
+
+REVOKE ALL ON SEQUENCE social_price_alert_numbers FROM PUBLIC;
+REVOKE ALL ON social_price_alerts, social_price_alert_coins FROM PUBLIC;
+GRANT USAGE ON SEQUENCE social_price_alert_numbers TO blast_web;
+GRANT SELECT, INSERT, UPDATE, DELETE ON social_price_alerts, social_price_alert_coins TO blast_web;
 
 -- A trigger of its own, so `social_erase_account` (0241) need not be replaced for each new table.
 CREATE FUNCTION social_erase_price_alerts() RETURNS trigger

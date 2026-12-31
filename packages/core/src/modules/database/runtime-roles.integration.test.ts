@@ -243,6 +243,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_watchlist: ["blast_watcher:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0246: price alerts, the web runtime's alone (private, never on the replica).
   social_price_alerts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_price_alert_coins: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   // 0240: private messages and blocks, the web runtime's alone. A message's text is written once (column grants, below).
   social_coin_messages: ["blast_web:INSERT,SELECT"],
   social_account_blocks: ["blast_web:DELETE,INSERT,SELECT"],

@@ -35,14 +35,20 @@ export const PRICE_ALERTS_SEEN_PATH = "/api/social/me/price-alerts/seen" satisfi
 export const PRICE_ALERT_PREFIX = "/api/social/me/price-alerts/";
 export const PRICE_ALERT_PATH = "/api/social/me/price-alerts/:alert_id" satisfies RoutePath;
 
-/** Alerts one account can have waiting at a time (`price_alert_limit`). */
+/** Alerts one account can have at a time that wait or that no page has shown since they were reached (`price_alert_limit`). */
 export const PRICE_ALERT_LIMIT = 50;
 /**
  * Alerts that everyone together can have waiting on one coin (`price_alert_coin_limit`). It keeps a check of the coin small:
  * that holds up to 4,000 trades in pages of 200 against all of them, which takes about a million comparisons at worst.
  */
 export const PRICE_ALERT_COIN_LIMIT = 5_000;
-/** Reached alerts are listed until a page showed them and at least this long, the newest `PRICE_ALERT_REACHED_MAX` of them. */
+/**
+ * Coins that everyone's alerts together can wait on (`price_alert_coins_limit`). One process reads them all in turn, eight at a
+ * time: with this many that all trade all the time each is read about every 15 s, and within a minute where a turn takes
+ * half a second.
+ */
+export const PRICE_ALERT_COINS_LIMIT = 1_000;
+/** Every reached alert is listed until a page showed it, and since then this long, the newest `PRICE_ALERT_REACHED_MAX` of those. */
 export const PRICE_ALERT_REACHED_DAYS = 30;
 export const PRICE_ALERT_REACHED_MAX = 50;
 
@@ -86,9 +92,9 @@ export const priceAlertSchema = z.object({
   /** The time of the first trade that reached the level; null while it waits. */
   reached_ms: socialCountSchema.nullable(),
   /**
-   * It may have been missed: some trades since it was set were archived before Blast read them, or could not be read. It goes on
-   * without them, so it may have been reached earlier than `reached_ms` says, or while it still waits. Setting it to another
-   * level starts it anew.
+   * It may have been missed. While it waits: some trades since it was set cannot be read, or were archived before Blast read
+   * them. They are asked for again, and this goes away once they were read. Once it was reached: some from before `reached_ms`
+   * were not read by then, so it may have been earlier. Setting it to another level starts it anew.
    */
   trades_lost: z.boolean(),
   /** A page showed that it was reached (`PRICE_ALERTS_SEEN_PATH`), so no other tab or device announces it again. */
@@ -99,7 +105,7 @@ export type PriceAlert = Readonly<z.infer<typeof priceAlertSchema>>;
 export const priceAlertsSchema = z.object({
   /** Newest first, by when each was reached, else set. */
   alerts: z.array(priceAlertSchema),
-  /** False while a waiting alert's coin was not checked for some minutes: a crossing shows later than usual. Read on at the usual pace. */
+  /** False while the last minutes of a waiting alert's coin, or some before them, are still to be read: a crossing shows later than usual. Read on at the usual pace. */
   up_to_date: z.boolean(),
 });
 export type PriceAlerts = Readonly<z.infer<typeof priceAlertsSchema>>;
