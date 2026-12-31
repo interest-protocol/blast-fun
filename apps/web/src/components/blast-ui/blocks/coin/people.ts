@@ -40,7 +40,7 @@ export type PersonRow = Person & Readonly<{
   recent?: Readonly<{ volumeUsd: string; trades: number }>;
   /**
    * From when the wallet must have been somebody's for this row to carry their name. Left out: it is theirs now, which is
-   * enough for what it holds. `launch`: the row tells all it did in the coin. `never`: nobody said whose those trades were.
+   * enough for what it holds. `launch`: the row tells what it did in the coin, too. `never`: nobody said whose those trades were.
    */
   namedFrom?: "launch" | "never";
   /** Wallets likely of the same owner, folded behind this one, and what they all hold together. */

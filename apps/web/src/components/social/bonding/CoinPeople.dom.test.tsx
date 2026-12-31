@@ -20,7 +20,7 @@ const wallet = (n: number) => "0x" + String(n).padStart(4, "7").repeat(16);
 const person = (n: number, more: object = {}) => ({ address: wallet(n), balance: "1000000", value_usd: String(1_000 - n), share_bps: "10", profit_usd: "5", profit_bps: "100", ...more });
 
 /** What each read of the Smart Money list, and of somebody's public wallets, answers. */
-const smart = { list: [] as string[], of: {} as Record<string, string[]>, /** Who trades in the open and keeps what they hold to themselves. */ hidden: new Set<string>() };
+const smart = { list: [] as string[], of: {} as Record<string, string[]>, /** Who trades in the open and keeps what they hold to themselves. */ hidden: new Set<string>(), /** Since when the wallets are theirs; the coin launched at 500. */ since: 0 };
 
 async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) => Response) {
   askAgain();
@@ -31,7 +31,14 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
     const about = /^\/api\/social\/wallets\/(0x\w+)$/.exec(url.pathname)?.[1];
     if (about) return Response.json({ address: about, callsign: Object.keys(smart.of).find(name => smart.of[name]!.includes(about) && !smart.hidden.has(name)) ?? null, pnl: PROFILE_PNL, coins: [] });
     if (url.pathname === "/api/social/search") return Response.json({ query: url.searchParams.get("q"), presales: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 }, people: Object.keys(smart.of).map(callsign => ({ callsign, display_name: null, avatar_url: null, verified: false })) });
-    if (url.pathname === TRADER_PROFILES_PATH) named.push(url.search);
+    if (url.pathname === TRADER_PROFILES_PATH) {
+      named.push(url.search);
+      const traders = JSON.parse(url.searchParams.get("traders")!) as { address: string; timestampMs: number }[];
+      return Response.json(Object.fromEntries(traders.map(({ address, timestampMs }) => {
+        const callsign = timestampMs >= smart.since && Object.keys(smart.of).find(name => smart.of[name]!.includes(address));
+        return [`${address}:${timestampMs}`, callsign ? { callsign, avatarUrl: null, sharesPortfolio: !smart.hidden.has(callsign) } : null];
+      })));
+    }
     if (!/\/pads\/|\/holders$/.test(url.pathname)) return Response.json({}, { status: 404 });
     asked.push(url.pathname.split("/").at(-1) + url.search);
     return answer(url);
@@ -40,7 +47,7 @@ async function open(t: TestContext, node: React.ReactNode, answer: (url: URL) =>
   dom.document.body.append(page);
   const client = createTestQueryClient(), root = createRoot(page);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); page.remove(); });
-  await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} dev={null}>{node}</TradeInspection>)));
+  await act(async () => root.render(withQueryClient(client, <TradeInspection coin={null} launchedMs={500} dev={null}>{node}</TradeInspection>)));
   await act(async () => settleQueries(client));
   return {
     asked, /** The lists' next reads, that much later. */ readAgain: async (after: number) => {
@@ -150,14 +157,30 @@ test("an API from before the traders' route still gives the older ranking, with 
   assert.match(rows()[0]!.textContent!, /Sold all/);
 });
 
-// Fails if a purchase from before a wallet was linked stands beside the name of who has it now.
-test("the older ranking never looks up today's name for a wallet it did not name", async t => {
-  // Every row is in view: only those are ever asked about.
+/** Every row is in view: only those are ever asked about. */
+function allInView(t: TestContext) {
   t.mock.property(globalThis, "IntersectionObserver", class extends IntersectionObserver {
     readonly report: IntersectionObserverCallback;
     constructor(report: IntersectionObserverCallback) { super(report); this.report = report; }
     override observe(target: Element) { queueMicrotask(() => this.report([{ target, isIntersecting: true } as IntersectionObserverEntry], this)); }
   });
+}
+
+// Fails if what a wallet last did, before it was linked, stands beside the name of who has it now, or a search says so.
+for (const [since, shown] of [[0, true], [1_000, false]] as const) test(`a holder ${shown ? "is named whose wallet it was all along" : "keeps the address of a wallet that became theirs later"}`, async t => {
+  t.after(() => { smart.of = {}; smart.since = 0; });
+  Object.assign(smart, { of: { nova: [wallet(1)] }, since });
+  allInView(t);
+  const holder = person(1, { last_action: "buy_more", last_action_ms: 900 });
+  const { named, press, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(url.pathname.includes("/wallets/") ? { wallet: holder } : { holders: [holder], total: 1, next_offset: null }));
+  await waitFor(() => named.length > 0 && /nova/.test(text()) === shown, "who it is");
+  await press("Find a wallet");
+  await type("nova", () => shown ? /\$999/.test(text()) : /Nobody found for “nova”/.test(text()));
+});
+
+// Fails if a purchase from before a wallet was linked stands beside the name of who has it now.
+test("the older ranking never looks up today's name for a wallet it did not name", async t => {
+  allInView(t);
   const { rows, named } = await open(t, <CoinTraders coin={coin} />, url => url.pathname === SOCIAL_HOME_HOLDERS_PATH
     ? Response.json({ coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, holders: [],
       insights: { through_ms: 1, buyers_today: null, public_traders: [{ actor: { type: "address", address: wallet(1), short: "0x7771…7771" }, bought_usd: "58.17", sold_usd: "0.00", holding_usd: "580.07", pnl_usd: "521.90" }] } })
@@ -228,4 +251,17 @@ test("a name finds its wallets wherever they stand, and says when nobody has it"
   await type("nobody_here", () => /Nobody found for “nobody_here”/.test(text()));
   await press("Clear the search");
   assert.match(text(), /\$999/);
+});
+
+// Fails if letters an address could have are only looked for in addresses.
+test("a name such as cafe finds its wallet, and the addresses with it", async t => {
+  t.after(() => { smart.of = {}; });
+  smart.of = { cafe: [wallet(9)] };
+  const cafe = "0x" + "1".repeat(60) + "cafe";
+  const { press, rows, text, type } = await open(t, <CoinHolders coin={coin} />, url => Response.json(
+    url.pathname.includes("/wallets/") ? { wallet: person(9) } : { holders: [person(1), person(2, { address: cafe })], total: 2, next_offset: null }));
+  await press("Find a wallet");
+  await type("cafe", () => /\$991/.test(text()));
+  assert.equal(rows().length, 2);
+  assert.match(text(), /\$998/);
 });

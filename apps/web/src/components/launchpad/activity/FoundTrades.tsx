@@ -16,7 +16,7 @@ import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { CompactTradeList } from "./CompactTradeList.tsx";
 import { goesBy, useFoundWallets } from "./found-wallets.ts";
-import { CLEAR, matchesFill } from "./inspection.ts";
+import { CLEAR, findsTrader, matchesFill } from "./inspection.ts";
 import { dollarsOf, factsOf, tradeSearch, type PadTradeRow } from "./pad-trades.ts";
 import { PAGE_ROWS, PoolHistoryMore } from "./PoolHistoryMore.tsx";
 import { tradeDid } from "./trade-did.ts";
@@ -105,7 +105,8 @@ const NO_ROWS: readonly PadTradeRow[] = [];
 
 /**
  * Of the trades that a name's wallets made, those the server says were made under it, and the viewer's own. Its wallets
- * may have traded before they were that person's, so until the server says, a trade is left out.
+ * may have traded before they were that person's, so until the server says, a trade is left out. Letters that are also part
+ * of an address find its trades as well.
  */
 function useUnderName(rows: readonly PadTradeRow[], { byName, failed, retry, pending, nobody }: ReturnType<typeof useFoundWallets>, find: string) {
   const { owns } = useOwnAmounts();
@@ -113,7 +114,7 @@ function useUnderName(rows: readonly PadTradeRow[], { byName, failed, retry, pen
   const names = useTradeNames(trades);
   const theirs = new Set(trades.filter(trade => goesBy(names.callsignOf(trade), find)).map(({ position }) => position));
   return {
-    rows: rows.filter(row => !byName || owns(row.trader) || theirs.has(row.position)),
+    rows: rows.filter(row => !byName || owns(row.trader) || theirs.has(row.position) || findsTrader(find, row.trader)),
     /** The search as a whole: who has the name, and which trades are theirs. */
     found: { nobody, failed: failed || names.failed, retry: failed ? retry : names.retry, pending: pending || names.pending },
   };

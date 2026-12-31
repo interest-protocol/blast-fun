@@ -62,6 +62,14 @@ test("coins that will stream out are told by their first day, not their first mo
   assert.deepEqual(nextRelease([later, same], now), { at: next.at, amount: 1000.01, daily: false });
 });
 
+// Fails if a stream's daily amount counts what built up while it waited: 100 coins over ten days that wait five said 59 a day.
+test("a stream that waits first frees all that built up at once, then a day's part each day", () => {
+  const waits = { ...stream, coin_decimals: 9, total: "100000000000", terms: { kind: "linear" as const, start_ms: String(now), period_ms: "1", periods: String(10 * DAY), cliff_ms: String(5 * DAY) } };
+  assert.deepEqual(nextRelease([waits], now), { at: now + 5 * DAY, amount: 50, daily: false });
+  const after = nextRelease([waits], now + 6 * DAY)!;
+  assert.deepEqual([after.at, Math.round(after.amount), after.daily], [null, 10, true]);
+});
+
 // Fails if a stream too small to free anything on its first day says that nothing comes next.
 test("a release that is coming is never zero", () => {
   const two = { ...stream, coin_decimals: 0, total: "2", terms: { kind: "linear" as const, start_ms: String(now + DAY), period_ms: "1", periods: String(4 * DAY), cliff_ms: "0" } };

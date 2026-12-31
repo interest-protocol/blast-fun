@@ -9,11 +9,12 @@ import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts"
 import { walletPageQuery, type WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { fetchWalletTrades } from "#web/components/social/profile/wallet-trades.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
-import { spreadMs } from "#web/lib/query/polling.ts";
+import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { executionUsd } from "../chart/last-trade-usd.ts";
 import { wholeAmount } from "./trade-amount.ts";
+import { NAME_MS } from "./trader-names.ts";
 import { filledAt } from "./trade-worth.ts";
 import type { TradeRowFacts } from "./TradeRow.tsx";
 
@@ -23,7 +24,7 @@ export type Totals = NonNullable<WalletTrades["summary"]>;
 /** Who a wallet is, from its public page. The figures beside it are `useWalletInCoin`'s, which reads the same page again each minute. */
 export function useWalletName(address: string) {
   const hidden = useHidesOwn()(address);
-  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: false, refetchOnWindowFocus: false }, useAppQueryClient());
+  const read = useQuery({ ...walletPageQuery(address), enabled: !hidden, networkMode: "always", refetchInterval: query => pollInterval(NAME_MS, query), refetchOnWindowFocus: false }, useAppQueryClient());
   return { pending: !hidden && read.isPending, callsign: hidden ? null : read.data?.callsign ?? null };
 }
 

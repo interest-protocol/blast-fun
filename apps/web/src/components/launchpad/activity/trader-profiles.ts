@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQuery, type Query, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
   ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
@@ -107,16 +107,37 @@ function namelessWallets(client: QueryClient): ReadonlySet<string> {
   return wallets;
 }
 
+/** The query key prefix of the names in `trader-names.ts`. */
+export const TRADER_NAMES_QUERY = "trader-names";
+
+/** The server's clock and the viewer's may differ by this much. */
+export const CLOCKS_MS = 60_000;
+
+/** The names one cached answer gives, by wallet and time: a map of them, or the one its own key asks about, which for the name a wallet has now is when it was read. */
+function namesIn({ queryKey: [kind, what, wallet], state: { data, dataUpdatedAt } }: Query): readonly (readonly [string, TraderProfile | null])[] {
+  if (kind !== TRADER_NAMES_QUERY && what !== "person") return Object.entries((data ?? {}) as TraderProfiles);
+  return [[kind === TRADER_NAMES_QUERY ? String(what) : `${String(wallet)}:${dataUpdatedAt - CLOCKS_MS}`, (data ?? null) as TraderProfile | null]];
+}
+
 /**
- * An answer of nobody says a trader took their name back, also for the earlier trades it was given for: those answers go,
- * or a chart opened later would name them again.
+ * A wallet has one name from some moment on, so an answer of nobody, or of somebody else, also ends the name its earlier
+ * trades were given: those answers go, or change to nobody where they are on screen. A new name is asked for again, and so
+ * is the one it has now.
  */
 export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
+  const cache = client.getQueryCache();
+  const known = [[TRADER_PROFILES_QUERY, "trade"], [TRADER_PROFILES_QUERY, "person"], [TRADER_NAMES_QUERY]].flatMap(queryKey => cache.findAll({ queryKey }));
   for (const [key, profile] of Object.entries(answers)) {
-    if (profile) continue;
-    const split = key.lastIndexOf(":"), wallet = key.slice(0, split), until = Number(key.slice(split + 1));
-    client.removeQueries({ queryKey: [TRADER_PROFILES_QUERY, "trade"], type: "inactive", predicate: ({ state }) =>
-      Object.entries((state.data ?? {}) as TraderProfiles).some(([known, named]) => named && known.startsWith(`${wallet}:`) && Number(known.slice(wallet.length + 1)) <= until) });
+    const split = key.lastIndexOf(":"), wallet = key.slice(0, split + 1), until = Number(key.slice(split + 1));
+    for (const query of known) {
+      const names = namesIn(query);
+      // Its own answer is on the way.
+      if (query.state.fetchStatus === "fetching" || !names.some(([ask, named]) => named && named.callsign !== profile?.callsign && ask.startsWith(wallet) && Number(ask.slice(wallet.length)) <= until)) continue;
+      if (!query.getObserversCount()) { cache.remove(query); continue; }
+      const byTrade = query.queryKey[1] === "trade";
+      client.setQueryData(query.queryKey, byTrade ? Object.fromEntries(names.map(([ask]) => [ask, null])) : null);
+      if (profile || query.queryKey[1] === "person") void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+    }
   }
 }
 
@@ -176,10 +197,16 @@ function useMayAsk(trade: TradeOfTrader, seen: boolean): boolean {
 export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null | undefined {
   const trader = traderOf(row);
   const mayAsk = useMayAsk(row, seen);
+  const client = useAppQueryClient();
   const { data } = useQuery({
-    queryKey: traderQueryKey(trader), queryFn: () => loadTraderOfTrade(row),
+    queryKey: traderQueryKey(trader),
+    queryFn: async () => {
+      const answer = await loadTraderOfTrade(row);
+      dropTakenBack(client, answer);
+      return answer;
+    },
     enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
-  }, useAppQueryClient());
+  }, client);
   return data && (data[traderProfileKey(trader)] ?? null);
 }
 
@@ -285,30 +312,4 @@ export function useTraderProfiles(launchId: string, activity: ListState<Activity
     profiles: Object.fromEntries(Object.entries(data.profiles).filter(([key]) => eligible.has(key))),
     sellReturns,
   };
-}
-
-/** A name changes rarely, and one taken back must not stay: a list of people asks again this often, for the rows in view. */
-const PERSON_MS = 300_000;
-
-/**
- * The names of a list's people as they are now, for the wallets in view, all in one read: only those who show what they
- * hold. `nameless`: the wallets that were answered and have none, which may still have a `.sui` name.
- */
-export function usePersonProfiles(wallets: readonly string[]): Readonly<{ profiles: ReadonlyMap<string, TraderProfile>; nameless: readonly string[] }> {
-  const reads = useQueries({ queries: wallets.map((address) => ({
-    queryKey: [TRADER_PROFILES_QUERY, "person", address],
-    queryFn: async () => {
-      const trader = { address, timestampMs: Date.now() };
-      return (await loadFace(trader))[traderProfileKey(trader)] ?? null;
-    },
-    staleTime: PERSON_MS, gcTime: PERSON_MS, retry: false, refetchOnWindowFocus: false,
-    refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(PERSON_MS, query),
-  })) }, useAppQueryClient());
-  const profiles = new Map<string, TraderProfile>(), nameless: string[] = [];
-  wallets.forEach((wallet, i) => {
-    const read = reads[i], profile = read?.data;
-    if (profile?.sharesPortfolio) profiles.set(wallet, profile);
-    else if (read && !read.isPending) nameless.push(wallet);
-  });
-  return { profiles, nameless };
 }

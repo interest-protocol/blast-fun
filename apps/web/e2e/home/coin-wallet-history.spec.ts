@@ -39,3 +39,21 @@ for (const frame of ["phone", "desktop"] as const) {
     }
   });
 }
+
+// Fails if a name pressed down in the table opens its trader above the screen: in a low window the trade box is not pinned.
+test("a trader opens where the viewer is, in a low window too", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path: "/coin/" + encodeURIComponent(COINS.AUG!.coinType), reducedMotion: true });
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await page.locator("[data-kline-plot] canvas").first().waitFor({ state: "attached", timeout: 30_000 });
+  const name = page.locator('[data-activity-panel="trades"] li button[aria-expanded]').first();
+  await name.evaluate(e => e.scrollIntoView({ block: "start" }));
+  const place = (await name.boundingBox())!;
+  await name.press("Enter");
+  const trader = page.getByRole("region", { name: /^Trader / });
+  const back = (await trader.getByRole("button", { name: "Back to trade" }).boundingBox())!;
+  assert.ok(back.y >= 0 && back.y + back.height <= 650, `its top is on the screen, at ${back.y}`);
+  assert.equal((await name.boundingBox())!.y, place.y, "the table stays where it was");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await trader.getByRole("button", { name: "Back to trade" }).click();
+  assert.equal((await name.boundingBox())!.y, place.y, "and again once it closes");
+});

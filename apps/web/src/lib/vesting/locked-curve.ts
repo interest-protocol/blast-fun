@@ -88,7 +88,8 @@ export type NextRelease = Readonly<{ amount: number; at: number | null; daily: b
 
 /**
  * The next release: all that comes free at that one moment, and nothing later. A stream has no such moment: it is told by
- * what comes free in a day, from now or from when it starts. Its first moment alone would read as nothing.
+ * what comes free in a day, from now or from when it starts. Its first moment alone would read as nothing. One that waits
+ * first does have it: all that built up comes free at once.
  */
 export function nextRelease(rows: readonly DirectoryRow[], nowMs: number): NextRelease | null {
   const now = BigInt(nowMs), dated = rows.filter(row => !streams(row, now));
@@ -97,7 +98,7 @@ export function nextRelease(rows: readonly DirectoryRow[], nowMs: number): NextR
     const at = releases.reduce((first, { next }) => next.time < first ? next.time : first, releases[0]!.next.time);
     const then = releases.filter(({ next }) => next.time === at), starting = then.map(({ row }) => row);
     const amount = coinsOf(rows, then.reduce((sum, { next }) => sum + next.amount, 0n));
-    const firstDay = starting.every(isContinuousSchedule) ? freed(starting, Number(at) - 1, Number(at) - 1 + DAY) : 0;
+    const firstDay = starting.every(row => isContinuousSchedule(row) && row.terms.kind === "linear" && row.terms.cliff_ms === "0") ? freed(starting, Number(at) - 1, Number(at) - 1 + DAY) : 0;
     return firstDay > amount ? { amount: firstDay, at: Number(at), daily: true } : { amount, at: Number(at), daily: false };
   }
   return dated.length < rows.length ? { amount: freed(rows, nowMs, nowMs + DAY), at: null, daily: true } : null;

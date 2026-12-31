@@ -15,11 +15,10 @@ import type { WalletConcept } from "#web/components/blast-ui/blocks/coin/wallet-
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { TooManyFollowed } from "#web/components/launchpad/activity/following-lists.ts";
-import { useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
+import { goesBy, partOfAddress, useFoundWallets } from "#web/components/launchpad/activity/found-wallets.ts";
 import { findsTrader } from "#web/components/launchpad/activity/inspection.ts";
-import { useLaunchNames } from "#web/components/launchpad/activity/trader-names.ts";
+import { NAME_MS, useLaunchNames, useNamesNow } from "#web/components/launchpad/activity/trader-names.ts";
 import { useInspection } from "#web/components/launchpad/activity/trade-view.ts";
-import { usePersonProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
@@ -208,16 +207,16 @@ function useNamed(kind: "holders" | "traders", { coinType, launchId, symbol, dec
 
 /**
  * A name finds only the wallets that may be shown holding something under it. The wallet's own page says so, by the rule
- * for a portfolio; the search itself knows everybody who trades in the open. Among traders the row is all the wallet did in
- * the coin, so it must have been theirs all along. An address or a `.sui` name names nobody here.
+ * for a portfolio; the search itself knows everybody who trades in the open. The row tells what the wallet did in the coin
+ * too, so it must have been theirs all along. An address or a `.sui` name names nobody here.
  */
-function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>, kind: "holders" | "traders") {
+function useShownByName({ wallets, byName }: ReturnType<typeof useFoundWallets>, find: string) {
   const { owns } = useOwnAmounts();
   const asked = byName ? wallets.filter(wallet => !owns(wallet)) : [];
-  const reads = useQueries({ queries: asked.map(wallet => ({ ...walletPageQuery(wallet), refetchInterval: false as const, refetchOnWindowFocus: false })) }, useAppQueryClient());
+  const reads = useQueries({ queries: asked.map(wallet => ({ ...walletPageQuery(wallet), refetchInterval: (query: Parameters<typeof pollInterval>[1]) => pollInterval(NAME_MS, query), refetchOnWindowFocus: false })) }, useAppQueryClient());
   const shown = new Set(reads.flatMap(({ data }) => data?.callsign ? [data.address] : []));
-  const launch = useLaunchNames(kind === "traders" ? asked : []);
-  const named = (wallet: string) => shown.has(wallet) && (kind === "holders" || launch.nameOf(wallet) !== null);
+  const launch = useLaunchNames(asked);
+  const named = (wallet: string) => shown.has(wallet) && goesBy(launch.nameOf(wallet)?.callsign ?? null, find);
   return {
     wallets: byName ? wallets.filter(wallet => owns(wallet) || named(wallet)) : wallets,
     ...together([launch, { pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }) }]),
@@ -234,9 +233,12 @@ function useFill({ more, loadingMore, moreFailed, rows }: List, on: boolean) {
 }
 
 /** The server looks a name or a whole address up; anything else is found in the list itself. */
-const looksUp = (find: string, who: Who, { wallets, pending, nobody, failed }: ReturnType<typeof useFoundWallets>) =>
+function looksUp(find: string, who: Who, { wallets, byName, pending, nobody, failed }: ReturnType<typeof useFoundWallets>): boolean {
+  // `cafe` is somebody's name and may be part of an address, so the list is gone through as well.
+  if (byName && partOfAddress(find)) return false;
   // The people followed are one short list, which is searched itself.
-  find !== "" && who !== "following" && (wallets.length > 0 || pending || nobody || failed);
+  return find !== "" && who !== "following" && (wallets.length > 0 || pending || nobody || failed);
+}
 
 const hasWallet = (wallets: ReadonlySet<string>, wallet: string | null) => wallet !== null && wallets.has(wallet);
 
@@ -256,12 +258,12 @@ export function useNarrowed<L extends List>(kind: "holders" | "traders", coin: P
   // A server that can only list everybody offers no choice, so one kept from before narrows nothing.
   const { who, find } = list.whole ? narrowing : EVERYBODY;
   const found = useFoundWallets(find);
-  const shown = useShownByName(found, kind);
+  const shown = useShownByName(found, find);
   const named = useNamed(kind, coin, sorting, period, shown.wallets, filter);
   const looks = looksUp(find, who, found);
   // Snipers are the server's own answer. So are the people followed, but a list read before an unfollow still has them.
   const among = who === "smart" || who === "following" ? audience?.[who] : null, sought = new Set(shown.wallets);
-  const rows = (looks ? named.rows : list.rows).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
+  const rows = once(looks ? named.rows : [...named.rows, ...list.rows]).filter(({ wallet }) => (!among || hasWallet(among, wallet)) && (looks || findsTrader(find, wallet) || hasWallet(sought, wallet)));
   const picks = !looks && (find !== "" || who === "smart");
   const { fill, further } = useFill(list, picks && rows.length < FILL);
   if (looks) return { ...list, rows, ...together([found, shown, named]), changing: false, loadingMore: false, moreFailed: false, more: undefined };
@@ -281,14 +283,15 @@ export function usePeople(rows: readonly PersonRow[], visible: ReadonlySet<strin
     const asked = rows.filter(row => row.wallet && !row.profile && !row.service && visible?.has(row.key)), of = (from: PersonRow["namedFrom"]) => asked.flatMap(row => row.wallet && row.namedFrom === from ? [row.wallet] : []);
     return [of(undefined), of("launch")];
   }, [rows, visible]);
-  const { profiles, nameless } = usePersonProfiles(now), all = useLaunchNames(launch);
-  const allAlong = (wallet: string) => { const name = all.nameOf(wallet); return name?.sharesPortfolio ? name : null; };
-  const suiNames = useSuiNames([...nameless, ...all.pending ? [] : launch.filter(wallet => !allAlong(wallet))]);
+  const today = useNamesNow(now), all = useLaunchNames(launch);
+  // Only those who show what they hold.
+  const nameIn = ({ nameOf }: Pick<typeof all, "nameOf">, wallet: string) => { const name = nameOf(wallet); return name?.sharesPortfolio ? name : null; };
+  const suiNames = useSuiNames([...now.filter(wallet => !nameIn(today, wallet) && (today.known(wallet) || today.failed)), ...all.pending ? [] : launch.filter(wallet => !nameIn(all, wallet))]);
   const own = ownKeys(viewer), account = viewer?.account;
   return rows.map(row => {
     const { wallet, namedFrom } = row;
     const mine = wallet !== null && namedFrom !== "never" && account?.wallets.some(({ address }) => address === wallet);
-    const profile = row.profile ?? (wallet && (namedFrom === undefined ? profiles.get(wallet) : namedFrom === "launch" && allAlong(wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
+    const profile = row.profile ?? (wallet && (namedFrom === undefined ? nameIn(today, wallet) : namedFrom === "launch" && nameIn(all, wallet))) ?? (mine ? { callsign: account!.callsign, avatarUrl: account!.avatar_url } : null);
     const tags = new Set<WalletConcept>(row.tags);
     if (wallet && audience?.dev === wallet) tags.add("deployer");
     if (wallet && audience?.smart.has(wallet)) tags.add("smart-money");

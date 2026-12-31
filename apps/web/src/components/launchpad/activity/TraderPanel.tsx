@@ -26,7 +26,7 @@ import { TradeColumns } from "./trade-columns.ts";
 import rowStyles from "./TradeRow.module.css";
 import { TradeHead, TradeListSkeleton, TradeRow, TradeRows, type TradeRowFacts } from "./TradeRow.tsx";
 import { useInspection, type OpenTrader } from "./trade-view.ts";
-import { useLaunchNames, useTradeNames } from "./trader-names.ts";
+import { useLaunchNames, useNamesNow, useTradeNames } from "./trader-names.ts";
 import { averageUsd, averageWorth, fillFacts, holdingOf, sideUsd, useWalletInCoin, useWalletName, type Totals, type WalletInCoin } from "./wallet-in-coin.ts";
 import styles from "./TraderPanel.module.css";
 
@@ -42,21 +42,23 @@ const NO_ROWS: readonly TradeRowFacts[] = [];
 type Tells = "all" | "since" | "page";
 const tellsOf = (shares: boolean, allAlong: boolean): Tells => shares ? allAlong ? "all" : "since" : "page";
 
-/** The name the wallet was opened under, if any, and what may be told under it. */
+/** The name the wallet was opened under, if any, and what may be told under it. Once the wallet is no longer theirs, the panel is about its address. */
 function useOpenName({ address, name }: OpenTrader) {
-  const mine = useOwnAmounts().owns(address), callsign = isSocialCallsign(name) ? name : null, asks = callsign !== null && !mine;
-  const now = useWalletName(address), launch = useLaunchNames(asks ? [address] : []), named = launch.nameOf(address), allAlong = named?.callsign === callsign ? named : null;
-  return { callsign, asks, allAlong, tells: asks ? tellsOf(now.callsign === callsign, allAlong !== null) : "all", asking: asks && (now.pending || launch.pending) } as const;
+  const mine = useOwnAmounts().owns(address), given = isSocialCallsign(name) ? name : null, named = given !== null && !mine;
+  const today = useNamesNow(named ? [address] : []), lost = named && today.known(address) && today.nameOf(address)?.callsign !== given;
+  const callsign = lost ? null : given, asks = named && !lost;
+  const now = useWalletName(address), launch = useLaunchNames(asks ? [address] : []), first = launch.nameOf(address), allAlong = first?.callsign === callsign ? first : null;
+  return { name: lost ? shortAddress(address) : name, callsign, asks, allAlong, tells: asks ? tellsOf(now.callsign === callsign, allAlong !== null) : "all", asking: asks && (now.pending || launch.pending) } as const;
 }
 
 function useTraderIdentity(trader: OpenTrader) {
   const loaded = useInspection()?.loaded;
   const own = loaded?.address === trader.address ? loaded : null, rows = own?.rows ?? NO_ROWS;
-  const { callsign, asks, allAlong, tells, asking } = useOpenName(trader);
+  const { name, callsign, asks, allAlong, tells, asking } = useOpenName(trader);
   const { callsignOf } = useTradeNames(asks ? rows : NO_ROWS);
   const onPage = asks ? rows.filter(row => callsignOf(row) === callsign) : rows;
   const face = allAlong ?? onPage.find(row => row.profile)?.profile;
-  return { callsign, name: trader.name, avatarUrl: (callsign && face?.avatarUrl) || null, tells, asking, tags: own?.tags ?? [], tagged: own?.tagged, onPage };
+  return { callsign, name, asks, avatarUrl: (callsign && face?.avatarUrl) || null, tells, asking, tags: own?.tags ?? [], tagged: own?.tagged, onPage };
 }
 
 /** Their face, tags and name: the same three as in every row they are in. */
@@ -161,12 +163,12 @@ function Position({ coin, since, callsign, wallet, pending, supply }: Readonly<{
   </>;
 }
 
-/** The wallet's trades that were made under the open name, and whether they go on: older ones than one that wasn't are not theirs either. */
-function useHistory({ trades }: WalletInCoin, address: string, callsign: string | null, on: boolean) {
+/** The wallet's trades that were made under the open name, and whether they go on: older ones than one that wasn't are not theirs either. `asks`: it is open under one that is not the viewer's. */
+function useHistory({ trades }: WalletInCoin, address: string, callsign: string | null, asks: boolean) {
   const supply = useInspection()?.supply, { explorer } = useDevicePrefs();
   const history = trades?.fills.map(fill => fillFacts(fill, address, supply, explorer)) ?? NO_ROWS;
-  const { callsignOf, pending, failed, retry } = useTradeNames(on ? history : NO_ROWS), last = history.at(-1);
-  if (!on) return { rows: history, pending: false, goesOn: true, failed: false, retry };
+  const { callsignOf, pending, failed, retry } = useTradeNames(asks ? history : NO_ROWS), last = history.at(-1);
+  if (!asks) return { rows: history, pending: false, goesOn: true, failed: false, retry };
   return { failed, retry, rows: history.filter(row => callsignOf(row) === callsign), pending, goesOn: !!last && callsignOf(last) === callsign };
 }
 
@@ -180,24 +182,24 @@ export function TraderBody({ trader }: Readonly<{ trader: OpenTrader }>) {
   const { address } = trader;
   const view = useInspection();
   const supply = view?.supply;
-  const { callsign, tagged, onPage, tells, asking } = useTraderIdentity(trader);
+  const { name, callsign, asks, tagged, onPage, tells, asking } = useTraderIdentity(trader);
   const coin = tells === "page" ? null : view?.coin ?? null, since = tells === "since";
   const wallet = useWalletInCoin(address, coin);
   const bought = since ? undefined : wallet.trades?.totals?.find(total => total.kind === "trade_buy");
-  const history = useHistory(wallet, address, callsign, since), rows = coin ? history.rows : onPage;
+  const history = useHistory(wallet, address, callsign, asks), rows = coin ? history.rows : onPage;
   const reading = asking || (coin !== null && wallet.pending) || (history.pending && !rows.length);
-  useTraderMarks(trader, rows, averageUsd(bought)?.price ?? null);
+  useTraderMarks(address, name, rows, averageUsd(bought)?.price ?? null);
   return <ChartMarketCapSupply value={supply}><div className={styles.body}>
     <Identity address={address} callsign={callsign} tagged={tagged} />
     {coin && <Position coin={coin} since={since} callsign={callsign} wallet={wallet} pending={reading} supply={supply} />}
-    {reading ? <TradeListSkeleton count={4} /> : <WalletTradeRows rows={rows} label={`Trades by ${callsign ?? trader.name}`} supply={supply} partial={missing(coin, view?.coin, tells)} />}
+    {reading ? <TradeListSkeleton count={4} /> : <WalletTradeRows rows={rows} label={`Trades by ${name}`} supply={supply} partial={missing(coin, view?.coin, tells)} />}
     {coin && <WalletTradesEnd wallet={ended(wallet, history)} whose="Their" />}
     <KitButtonLink className={styles.profile} href={callsign ? profilePagePath(callsign) : walletPagePath(address)} size="sm" variant="text">See the full profile</KitButtonLink>
   </div></ChartMarketCapSupply>;
 }
 
 /** Hands the open trader's buys, sells and average to the chart, and takes them back on the way out. */
-function useTraderMarks({ address, name }: OpenTrader, rows: readonly TradeRowFacts[], averageBuyUsd: string | null) {
+function useTraderMarks(address: string, name: string, rows: readonly TradeRowFacts[], averageBuyUsd: string | null) {
   const mark = useInspection()?.mark;
   const key = rows.map(row => row.position).join();
   useEffect(() => {
@@ -214,7 +216,7 @@ function useTraderMarks({ address, name }: OpenTrader, rows: readonly TradeRowFa
 /** The trader in the trade box's place. One way back at the top; Esc does the same. */
 export function TraderSidePanel({ trader }: Readonly<{ trader: OpenTrader }>) {
   const close = useInspection()?.closeTrader;
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null), { name } = useTraderIdentity(trader);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
@@ -224,7 +226,7 @@ export function TraderSidePanel({ trader }: Readonly<{ trader: OpenTrader }>) {
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, [close]);
-  return <section aria-label={`Trader ${trader.name}`} className={styles.panel}>
+  return <section aria-label={`Trader ${name}`} className={styles.panel}>
     <BackButton ref={back} label="Back to trade" aria-label="Back to trade" className={styles.back} onClick={close} />
     <TraderName trader={trader} />
     <TraderBody trader={trader} />

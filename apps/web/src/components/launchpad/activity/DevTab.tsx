@@ -127,9 +127,9 @@ function shareOf(holder: PadHolder | null): string | null {
 /** What they sold in all, only where every trade of theirs is known. A wallet that never had any sold none. */
 const soldOf = (holder: PadHolder | null): string | null => !holder ? "$0" : holder.history_known ? dollars(holder.sold_usd) : null;
 
-/** The dev as every tab names them. */
+/** The dev as every tab names them. What they sold since the launch stands beside it, so the wallet must have been theirs then. */
 function useMaker(dev: string): PersonRow {
-  const asked = useMemo(() => [{ ...UNKNOWN_PERSON, key: dev, wallet: dev, rank: null, profile: null, tags: ["deployer" as const] }], [dev]);
+  const asked = useMemo(() => [{ ...UNKNOWN_PERSON, key: dev, wallet: dev, rank: null, profile: null, namedFrom: "launch" as const, tags: ["deployer" as const] }], [dev]);
   const seen = useMemo(() => new Set([dev]), [dev]);
   return usePeople(asked, seen)[0]!;
 }

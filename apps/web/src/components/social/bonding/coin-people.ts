@@ -109,11 +109,14 @@ function lastAction({ last_action: action, history_known: known, balance }: PadH
   return action === "sell_all" && balance !== "0" ? "sell_part" : action;
 }
 
-/** Every figure over a wallet's whole history is left out when a part of it is not known. */
+/**
+ * Every figure over a wallet's whole history is left out when a part of it is not known. Each row says what the wallet did,
+ * its last trade at least, so it names only somebody who had the wallet all along.
+ */
 function fromPad(row: PadHolder | PadTrader, units: Units) {
   const known = row.history_known;
   return {
-    key: row.address, wallet: row.address, profile: null, tags: walletTags(row.labels), service: row.service,
+    key: row.address, wallet: row.address, profile: null, namedFrom: "launch" as const, tags: walletTags(row.labels), service: row.service,
     amount: amountText(row.balance, units),
     profitUsd: known ? row.profit_usd : null, profitBps: known && row.profit_bps !== null ? Number(row.profit_bps) : null,
     partial: !known, boughtUsd: known ? row.bought_usd : null, soldUsd: known ? row.sold_usd : null, buyCapUsd: known ? row.avg_buy_market_cap_usd : null,
@@ -145,7 +148,7 @@ export function passes({ profit_usd: profit, history_known: known, trend, labels
 
 export function padTraderRow(row: PadTrader, units: Units): PersonRow {
   return {
-    ...fromPad(row, units), namedFrom: "launch", rank: row.rank, valueUsd: null, shareBps: null, received: false,
+    ...fromPad(row, units), rank: row.rank, valueUsd: null, shareBps: null, received: false,
     sellCapUsd: row.history_known ? row.avg_sell_market_cap_usd : null, heldSinceMs: null, heldBps: heldOf(row),
   };
 }
