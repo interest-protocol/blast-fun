@@ -104,6 +104,8 @@ export type ThesesRead = ReturnType<typeof useThesisFeed>["read"];
  * time, and again as often as a coin's own list, because an author can stop sharing it at any moment. So it stands as
  * long as a name does after the server last said it (`useSure`). What the list said of the position stands as long after
  * its own answer, `listedAtMs`: a fresh holding says nothing of the words, and "still holds" must not outlive a sale.
+ * A thesis the viewer's own answer leaves out shows neither: its author blocked them or stopped sharing, which the list
+ * everybody shares can't say.
  */
 export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedAtMs = 0): readonly HeldThesis[] | undefined {
   const viewer = useSocialViewer();
@@ -112,11 +114,13 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
   const scope = scopeOf(viewer);
   const { data } = useQuery({
     queryKey: queryKeys.me.thesisHoldings(scope, ids),
-    queryFn: async ({ signal }) => ({ holdings: await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, signal), atMs: Date.now() }),
+    queryFn: async ({ signal }) => ({ holdings: await fetchThesisHoldings(viewer.getAccessToken ?? signedOut, ids, signal), asked: new Set(ids), atMs: Date.now() }),
     enabled: ids.length > 0 && !viewer.sessionPending,
     // While a longer list is asked about, the rows it had keep what they said. Never what another viewer was told.
     placeholderData: (previous, query) => query?.queryKey.includes(scope) ? previous : undefined,
     staleTime: FEED_FRESH_MS,
+    // An answer goes with its list, so going back to that list never shows what a newer answer took away.
+    gcTime: 0,
     refetchInterval: (query) => !(query.state.error instanceof PublicError && refusesRoute(query.state.error.code)) && pollInterval(FEED_FRESH_MS, query),
     refetchOnWindowFocus: true,
   }, useAppQueryClient());
@@ -126,8 +130,9 @@ export function useHeldTheses(theses: readonly ThesisCard[] | undefined, listedA
   return useMemo(() => theses?.map((card) => {
     // Without a position on the list the author shares none, whatever an earlier answer said.
     const holding = card.position ? held?.[card.thesis_id] : undefined;
-    return { ...card, holding, position: listed ? card.position : null };
-  }), [held, listed, theses]);
+    const leftOut = data?.asked.has(card.thesis_id) && !data.holdings[card.thesis_id];
+    return { ...card, holding, position: listed && !leftOut ? card.position : null };
+  }), [data, held, listed, theses]);
 }
 
 /** What this viewer did to their theses on this visit. */

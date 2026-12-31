@@ -11,6 +11,7 @@ import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import { LIVE_SQL } from "./live.ts";
+import { POSITIONS_SQL } from "./position.ts";
 import { createSocialCoinThesesRoutes } from "./route.ts";
 import { SHARED_WALLETS_SQL } from "./shared-wallets.ts";
 import { STAMP_SQL, TRADED_SQL, walletsDigest } from "./stamp.ts";
@@ -36,6 +37,8 @@ type Chain = Readonly<{
   theses?: readonly Record<string, unknown>[];
   /** Whether the wallets are shared now; they are unless told otherwise. */
   shared?: boolean;
+  /** A statement that fails. */
+  down?: string;
 }>;
 
 const thesisRow = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -78,6 +81,7 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
         statements.push("shared");
         return result<Row>(chain.shared === false ? [] : [ACCOUNT_ID, AUTHOR_ID].map((account_id) => ({ account_id, address: A })));
       }
+      if (sql === chain.down) throw new Error("down");
       if (sql === LIVE_SQL) {
         statements.push("live");
         return result<Row>([{ author: AUTHOR_ID, ready: true, balance: "960" }]);
@@ -176,6 +180,16 @@ test("holdings are asked for by one to fifty thesis ids", async () => {
   }
   assert.equal((await fixture.holdings("/api/social/home/theses/holdings")).status, 400);
   assert.deepEqual(fixture.statements, []);
+});
+
+test("a reader's holdings fail when the positions can't be read, and are empty only when nobody shares with them", async () => {
+  const held = { theses: [{ ...thesisRow(1), coin_type: COIN, presale_id: null }] };
+  const asked = socialThesisHoldingsPath([held.theses[0]!.thesis_id]);
+  const failed = await routes({ ...held, down: POSITIONS_SQL }).holdings(asked);
+  assert.equal(failed.status, 503, "an empty answer would take every position off the page");
+  assert.match(failed.headers.get("cache-control")!, /no-store/);
+  const unshared = await routes({ ...held, down: POSITIONS_SQL, shared: false }).holdings(asked);
+  assert.deepEqual([unshared.status, await unshared.json()], [200, { holdings: {} }]);
 });
 
 test("the list refuses bad parameters and a coin that is not a tracked pool's", async () => {
