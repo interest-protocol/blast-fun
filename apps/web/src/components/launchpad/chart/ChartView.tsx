@@ -852,6 +852,8 @@ function useMinTradeChoice(): MinTradeChoice {
   };
 }
 
+const atomsPerCoin = (decimals: number) => 10n ** BigInt(decimals);
+
 /** The reference lines with data on this coin, each with its switch, and the ones switched on for the chart. */
 function useKeyLevels(view: ChartViewControls) {
   const coin = useContext(ChartCoin);
@@ -877,7 +879,7 @@ function useKeyLevels(view: ChartViewControls) {
   // Only while a trader's trades are open beside the chart, and with no switch: their own average.
   const opened = useContext(ChartTrader)?.averageBuyUsd;
   const { memeDecimals, quoteDecimals } = view.source;
-  const theirPrice = memeDecimals === null ? null : entryPrice(opened, 10n ** BigInt(memeDecimals), view.tradeUsd, quoteDecimals);
+  const theirPrice = memeDecimals === null ? null : entryPrice(opened, atomsPerCoin(memeDecimals), view.tradeUsd, quoteDecimals);
   const theirUsd = memeDecimals === null || !opened ? null : Number(opened) / 10 ** memeDecimals;
   const lines: KeyLine[] = KEY_LEVEL_IDS.filter(id => known[id])
     .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
