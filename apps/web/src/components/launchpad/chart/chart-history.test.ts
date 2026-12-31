@@ -3,7 +3,8 @@ import test from "node:test";
 import { candleBucketStart, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { StreamChartPage } from "./chart-client.ts";
-import { ChartHistory, joinInterval } from "./chart-history.ts";
+import { ChartHistory } from "./chart-history.ts";
+import { joinInterval } from "./join-candles.ts";
 import { CHART_INTERVALS, type ChartInterval } from "./chart-model.ts";
 
 const MINUTE = 60_000;

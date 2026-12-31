@@ -190,7 +190,6 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
   const { page, row, live } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 844 });
   const coin = row("PICO");
-  const count = coin.locator('[title*=" holders"]').filter({ visible: true }).first();
   await coin.waitFor();
   assert.ok(await coin.locator('[title*=" holders"]').first().evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 12));
   for (const ticker of ["PICO", "MOON"]) {
@@ -221,9 +220,11 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
   assert.deepEqual(await geometry(), before);
   await stub.tick({ symbol: "PICO", capPct: 0, holders: 1200 });
   await coin.getByRole("link", { name: /\b1,200 holders\b/ }).waitFor();
-  assert.equal(await count.locator(":scope > span[aria-hidden]").innerText(), "1,200");
+  // Beside an age the count shares its place with the volume and takes turns with it, so it may be the one waiting.
+  const digits = coin.locator('[title*=" holders"] > span[aria-hidden]').first();
+  assert.equal(await digits.textContent(), "1,200");
   assert.deepEqual(await geometry(), before);
-  const number = await count.locator(":scope > span[aria-hidden]").boundingBox();
+  const number = await digits.boundingBox();
   const figures = await coin.locator(".lr-end").boundingBox();
   // Trending puts holders below the cap. A side-by-side row needs horizontal clearance.
   assert.ok(number && figures && (number.y >= figures.y + figures.height || number.x + number.width <= figures.x));

@@ -5,8 +5,9 @@ import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-his
 
 import { parsePoolCandlePage, type Candle, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { StreamChartPage } from "./chart-client.ts";
-import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, livePriceMove, liveTrace, parseChartFrame, sumUsd, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
+import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, continueLive, livePriceMove, liveTrace, parseChartFrame, wholeSeconds, type ChartFrame } from "./chart-live-model.ts";
 import { chartRequest, parseChartControls, parseLiveChartControls, type ChartCandle } from "./chart-model.ts";
+import { joinedPage, sumUsd } from "./join-candles.ts";
 
 const POOL = `blast_curve:0x${"11".repeat(32)}`;
 const DEPLOYMENT = "ab".repeat(32);
@@ -139,26 +140,36 @@ test("candle_closed replaces the engine interval authoritatively without adding 
   assert.throws(() => parseChartFrame({ ...closed, interval: "1s" }, POOL, expected, null));
 });
 
-test("a shorter candle the server closed corrects the one joined from it", () => {
-  const PART = 900_000, at = Math.floor(NOW / (2 * PART)) * 2 * PART;
-  const settings = { interval: "30m", capped: true, limit: 10 } as const;
-  const close = (start: number, high: string, end: string, trades = 1, interval = "15m") => {
-    const checkpoint = 12, now = start + PART;
-    return parseChartFrame({ type: "candle_closed", cursor: `${checkpoint}:0:0:0`, checkpoint, timestamp_ms: now, provenance: { ...wire(checkpoint, now).provenance }, pool_key: POOL, interval,
-      candle: { bucket_start: start, interval, open: "1", high, low: "1", close: end, volume_quote: "7", volume_meme: "9", volume_usd: null, buys: trades, sells: 0, trades } }, POOL, expected, null);
-  };
-  const half: StreamChartPage = { ...page([candle(at)]), interval: "30m" };
-  const [first] = applyChartFrame(half, close(at, "3", "2"), settings).candles;
-  assert.deepEqual([first!.high, first!.low, first!.close, first!.trades], ["3", "1", "1", 1], "it reaches as far, and its close waits for its last part");
-  const [whole] = applyChartFrame(half, close(at + PART, "3", "2"), settings).candles;
-  assert.deepEqual([whole!.high, whole!.close], ["3", "2"]);
-  assert.equal(applyChartFrame(half, close(at, "1", "1"), settings).candles[0], half.candles[0], "the same prices change nothing");
-  const joined: Candle & Pick<ChartCandle, "traded"> = { ...candle(at), high: "2", traded: { high: "1", low: "1" } };
-  const told: StreamChartPage = { ...half, candles: [joined] };
-  assert.deepEqual((applyChartFrame(told, close(at, "3", "1"), settings).candles[0] as ChartCandle).traded, { high: "3", low: "1" });
-  assert.throws(() => applyChartFrame(half, close(at + 2 * PART, "3", "2"), settings), ChartBackfillRequired, "trades nobody here saw");
-  assert.deepEqual(applyChartFrame(half, close(at - 2 * PART, "3", "2"), settings).candles, half.candles, "older than what is drawn");
-  assert.equal(applyChartFrame(half, close(at, "3", "2", 1, "5m"), settings), half, "another size says nothing here");
+// This fails if a joined candle keeps a high, a low or money that its corrected part no longer has.
+test("a shorter candle the server closes, or closes again, makes the one joined from it anew", () => {
+  for (const [interval, part, width] of [["30m", "15m", 900_000], ["12h", "4h", 14_400_000]] as const) {
+    const whole = interval === "30m" ? 2 * width : 3 * width, at = Math.floor(NOW / whole) * whole;
+    const settings = { interval, capped: true, limit: 10 } as const;
+    const close = (start: number, high: string, end: string, more: Readonly<{ volume?: string; interval?: string }> = {}) => {
+      const { volume = "7" } = more, checkpoint = 12, now = start + width;
+      return parseChartFrame({ type: "candle_closed", cursor: `${checkpoint}:0:0:0`, checkpoint, timestamp_ms: now, provenance: { ...wire(checkpoint, now).provenance }, pool_key: POOL, interval: more.interval ?? part,
+        candle: { bucket_start: start, interval: more.interval ?? part, open: "1", high, low: "1", close: end, volume_quote: volume, volume_meme: "9", volume_usd: null, buys: 1, sells: 0, trades: 1 } }, POOL, expected, null);
+    };
+    const read = joinedPage({ ...page([candle(at)]), interval: part }, interval);
+    const first = applyChartFrame(read, close(at, "3", "1", { volume: "10" }), settings);
+    const drawn = ({ candles }: StreamChartPage) => candles.map((c) => [c.bucketStart, c.open, c.high, c.low, c.close, c.volumeQuote, c.trades]);
+    assert.deepEqual(drawn(first), [[at, "1", "3", "1", "1", 10n, 1]]);
+    const second = applyChartFrame(first, parseChartFrame(wire(13, at + width, "2"), POOL, expected, null), settings);
+    assert.deepEqual(drawn(second), [[at, "1", "3", "1", "2", 18446744073709551625n, 2]], "a trade in its next part is counted once");
+    const corrected = applyChartFrame(second, close(at, "2", "1", { volume: "20" }), settings);
+    assert.deepEqual(drawn(corrected), [[at, "1", "2", "1", "2", 18446744073709551635n, 2]], "the corrected high and money, and the trade after it");
+    const bought = { ...candle(at + width, "2"), open: "1", low: "1", volumeQuote: 18446744073709551615n, volumeMeme: 3n, volumeUsd: "0.000000000000000001" };
+    const again = joinedPage({ ...page([{ ...candle(at), high: "2", volumeQuote: 20n }, bought]), interval: part }, interval);
+    assert.deepEqual(drawn(corrected), drawn(again), "what a new read would draw");
+    assert.throws(() => applyChartFrame(second, close(at, "3", "3"), settings), ChartBackfillRequired, "the next part opened elsewhere");
+    assert.equal(applyChartFrame(second, close(at - whole, "3", "2"), settings), second, "older than what is drawn");
+    assert.equal(applyChartFrame(second, close(at, "3", "2", { interval: "5m" }), settings), second, "another size says nothing here");
+    assert.throws(() => applyChartFrame(second, close(at + whole, "2", "1"), settings), ChartBackfillRequired, "trades nobody here saw");
+    assert.throws(() => applyChartFrame(first, close(at + width, "1", "1"), settings), ChartBackfillRequired, "nor inside the newest candle");
+    const kept = applyChartFrame(second, parseChartFrame(wire(14, at + whole, "2"), POOL, expected, null), { ...settings, limit: 1 });
+    assert.deepEqual([kept.candles.length, kept.parts!.length], [1, 1], "parts leave with their candle");
+    assert.throws(() => applyChartFrame({ ...page([candle(at)]), interval }, close(at, "3", "1"), settings), ChartBackfillRequired, "a page without its parts is read again");
+  }
 });
 
 test("money that moved for no dollars leaves the dollars of a sum unknown", () => {
