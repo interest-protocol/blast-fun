@@ -9,7 +9,8 @@ import { TradeDockLoading } from "./CoinLoading.tsx";
 import { CoinDetailsRow, CoinHeaderRow, type CoinHeaderMeta } from "./CoinMetadataRow.tsx";
 import { CoinScrollHeader } from "./CoinScrollHeader.tsx";
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
-import { CoinChartToolsOpen, CoinPageRanges, type CoinReturns } from "./coin-returns.ts";
+import type { FlowWindow } from "./flow-windows.ts";
+import { CoinChartToolsOpen, CoinPageRanges, PhoneFlowWindow, type CoinReturns } from "./coin-returns.ts";
 import { CoinSidePanel } from "./side-panel.ts";
 import { CoinTableDock } from "./table-dock.ts";
 import { CoinTradesSide, useTradesSide } from "./trades-side.ts";
@@ -112,18 +113,21 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
       document.removeEventListener("pointerdown", dismiss);
     };
   }, [narrow, panel, phone]);
+  const [flowWindow, setFlowWindow] = useState<FlowWindow>("24h");
+  const buysAndSells = flow && <CoinFlowPlacement>{flow}</CoinFlowPlacement>;
   const history = <CoinPageRanges value={returns}>{recentCoins}</CoinPageRanges>;
   const historyBelow = narrow && !phone;
   const { side, setSlot } = useTradesSide();
-  return <CoinTradesSide value={side}>
+  return <CoinTradesSide value={side}><PhoneFlowWindow value={phone ? { window: flowWindow, pick: setFlowWindow } : null}>
     <ChartCard head={<CoinChartHeader coin={coin} identity={identity} price={price} meta={meta} narrow={narrow} phone={phone}
       recentCoins={!historyBelow && history} />} foot={foot}>
-      <CoinChartToolsOpen value={narrow ? panel === "tools" : null}>
+      <CoinChartToolsOpen value={narrow && !phone ? panel === "tools" : null}>
         <div className={styles.plotRow} data-coin-chart="">
           <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
           {side?.beside && <div ref={setSlot} className={styles.tradesSlot} />}
         </div>
       </CoinChartToolsOpen>
+      {phone && buysAndSells}
       {narrow && <div className={styles.chartActions} data-coin-chart-actions="">
         <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
           <CoinDetailsRow meta={meta} />
@@ -131,16 +135,17 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
         <div className={styles.actionPair}>
           <DisclosureButton size="md" aria-expanded={panel === "details"}
             onClick={() => setPanel(panel === "details" ? null : "details")}>Coin details</DisclosureButton>
-          <DisclosureButton size="md" data-chart-tools-trigger="" aria-expanded={panel === "tools"}
-            onClick={() => setPanel(panel === "tools" ? null : "tools")}>Chart tools</DisclosureButton>
+          {/* A phone has them in the row right under its chart. */}
+          {!phone && <DisclosureButton size="md" data-chart-tools-trigger="" aria-expanded={panel === "tools"}
+            onClick={() => setPanel(panel === "tools" ? null : "tools")}>Chart tools</DisclosureButton>}
         </div>
         {historyBelow && history}
       </div>}
-      {flow && <CoinFlowPlacement>{flow}</CoinFlowPlacement>}
+      {!phone && buysAndSells}
       {overview}
     </ChartCard>
     {activity}
-  </CoinTradesSide>;
+  </PhoneFlowWindow></CoinTradesSide>;
 }
 
 export type CoinSheetProps = Readonly<{ open: boolean; title: string; onClose: () => void; children: ReactNode }>;

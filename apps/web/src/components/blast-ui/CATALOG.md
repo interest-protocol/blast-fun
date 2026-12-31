@@ -1967,6 +1967,17 @@ Who a row is about: face, tags and name, the same three in every tab of a coin's
 | `coin-person-wallet` | A wallet nobody named, and one with a .sui name | both |
 | `coin-person-pending` | On the way | both |
 
+### PhoneChangesRow
+
+[blocks/coin/PhoneChangesRow.tsx](blocks/coin/PhoneChangesRow.tsx) · examples [blocks/coin/PhoneChangesRow.example.tsx](blocks/coin/PhoneChangesRow.example.tsx) · `/dev/ui#blocks/coin/PhoneChangesRow`
+
+How the coin moved over each time, under a phone's chart.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `phone-changes` | From five minutes to the first price | phone |
+| `phone-changes-young` | Eight hours old, one missing price | phone |
+
 ### PlotSkeleton
 
 [blocks/coin/PlotSkeleton.tsx](blocks/coin/PlotSkeleton.tsx) · examples [blocks/coin/PlotSkeleton.example.tsx](blocks/coin/PlotSkeleton.example.tsx) · `/dev/ui#blocks/coin/PlotSkeleton`

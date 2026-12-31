@@ -276,6 +276,15 @@ function useGoal(chart: RefObject<Chart | null>, bars: readonly Bar[], interval:
   }, [chart, goal, waiting, bars, interval]);
 }
 
+/** Two lines of figures over the top of a phone's plot, in px: the candles start under them. */
+const PHONE_FIGURES = 36;
+
+/** The room a coin page's figures take over a phone's plot, in px. Elsewhere they have a row of their own. */
+function usePhoneFigures(phone: boolean): number {
+  const page = useContext(CoinPageRanges) !== null;
+  return page && phone ? PHONE_FIGURES : 0;
+}
+
 /** Put the candle that holds `at` in the middle of the plot, or the first one after it when none does, and say which that is. */
 function centreOn(chart: Chart, at: number, interval: CandleInterval): number {
   const bars = chart.getDataList();
@@ -286,15 +295,16 @@ function centreOn(chart: Chart, at: number, interval: CandleInterval): number {
   return bars[index]!.timestamp;
 }
 
-function chartSpacing({ phone, touch, volumePane, priceHeight, showPrint }: Readonly<{
-  phone: boolean; touch: boolean; volumePane: boolean; priceHeight: number; showPrint: boolean;
+function chartSpacing({ phone, figures, touch, volumePane, priceHeight, showPrint }: Readonly<{
+  /** `figures`: px the prices written over a phone's plot take. */
+  phone: boolean; figures: number; touch: boolean; volumePane: boolean; priceHeight: number; showPrint: boolean;
 }>) {
   // Room at both ends of the prices for a trader's bubble and its gap, held whether or not one is drawn: turning an
   // overlay on, or a trade arriving, never moves a candle (Jose, 2026-12-23). So a sell stands over its candle and a buy
   // under it; only a dragged or zoomed price axis leaves a bubble its candle's other side (`layoutBubbles`).
   // A phone's floor volume bars keep their own room under the lowest price, and its buys stand in it.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
-  // OHLC has its own row outside the canvas. Only the last trade and graduation sit over the plot.
+  // OHLC has its own row outside the canvas, except on a phone's coin page. Else only the last trade and graduation sit over the plot.
   const face = phone ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
   const room = bubbleHeadroom(face, touch ? 44 : face);
   const foot = phone ? Math.max(10, bubbleFootroom(face, touch ? 44 : face) - floor) : room;
@@ -303,7 +313,7 @@ function chartSpacing({ phone, touch, volumePane, priceHeight, showPrint }: Read
   const spare = Math.max(0, priceHeight * (1 - PRICE_SHARE) - EDGE - floor);
   const given = Math.min(1, spare / (Math.max(0, print - EDGE) + room + foot));
   const bubbleInset = Math.floor(print * given);
-  return { floor, under: floor + Math.floor(foot * given), top: Math.max(EDGE, bubbleInset), bubbleInset, traderRoom: Math.floor(room * given) };
+  return { floor, under: floor + Math.floor(foot * given), top: Math.max(EDGE, bubbleInset, figures - Math.floor(room * given)), bubbleInset, traderRoom: Math.floor(room * given) };
 }
 
 /** Where the last trade's chip points: the newest traded bar in view. A flat gap candle has no execution. */
@@ -387,6 +397,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const [scheme, setScheme] = useState(0);
   const theme = `${usePageTheme()} ${scheme}`;
   const mobile = useMobileChartLayout();
+  const figures = usePhoneFigures(phone);
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
@@ -773,7 +784,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [stepping, indicators, view]);
 
   const { floor, under, top, bubbleInset, traderRoom } = chartSpacing({
-    phone, touch: mobile, volumePane: Boolean(layout.pane), priceHeight, showPrint,
+    phone, figures, touch: mobile, volumePane: Boolean(layout.pane), priceHeight, showPrint,
   });
   const coveredTicks = useEffectEvent((ticks: Parameters<typeof ticksUnderTags>[0], height: number, place?: (price: number) => number) =>
     ticksUnderTags(ticks, tag.current, keyNamesRef.current.map(({ value }) => value), height, place));

@@ -116,14 +116,14 @@ test("a return reads the opening prices again only once their minute is over", a
 // This fails if a stream frame ends before the older read behind it: with no trade at all, the tile would go back to the move from before the frame.
 test("a stream frame leads the read from before it for as long as that read serves", async (t) => {
   const move = { changeBps: 30_000 };
-  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { stats: { checkpoint: 6, asOfMs: NOW, price: "2", poolKey: "bluefin:0x1", windows: { "1h": move, "6h": move } } as unknown as LiveCoinStats });
+  const { pass, text } = await tiles(t, () => ({ aged: 0 }), { stats: { checkpoint: 6, asOfMs: NOW, price: "2", poolKey: "bluefin:0x1", windows: { "5m": move, "1h": move, "6h": move } } as unknown as LiveCoinStats });
   await pass(230, () => assert.equal(text(), "30000 30000", `after ${(Date.now() - NOW) / 1_000} s`));
 });
 
 // This fails if a frame of an hour's or six hours' move ends before the older read behind it, or outlives the four minutes both have.
 test("without a newer read, the frame's moves stay as long as the read before it, and end with it", async (t) => {
   const move = { changeBps: 30_000 };
-  const { pass, text } = await tiles(t, (count) => count === 1 ? { aged: 0 } : "pending", { stats: { checkpoint: 6, asOfMs: NOW + 1_000, price: "2", poolKey: "bluefin:0x1", windows: { "1h": move, "6h": move } } as unknown as LiveCoinStats });
+  const { pass, text } = await tiles(t, (count) => count === 1 ? { aged: 0 } : "pending", { stats: { checkpoint: 6, asOfMs: NOW + 1_000, price: "2", poolKey: "bluefin:0x1", windows: { "5m": move, "1h": move, "6h": move } } as unknown as LiveCoinStats });
   await pass(231, () => assert.equal(text(), "30000 30000", `after ${(Date.now() - NOW) / 1_000} s`));
   await pass(19);
   assert.equal(text(), "— —", "never the read's own +10000");
@@ -139,7 +139,7 @@ for (const [checkpoint, day] of [[6, 5_000], [5, 5_000], [4, 10_000]] as const) 
 // This fails if the hour's tile takes a trade's price in the quote coin alone, or a rate from before the frame.
 for (const [published, move] of [[1, "10 10"], [-1, "-10 -10"]] as const) test(`a trade newer than the frame moves a period in dollars, by a rate published ${published > 0 ? "after" : "before"} the frame's`, async (t) => {
   const { show, pass, text } = await tiles(t, (count) => count === 1 ? { aged: 0 } : "pending", {
-    stats: { checkpoint: 6, asOfMs: NOW, price: "0.5005", poolKey: "bluefin:0x1", quoteUsd: { rate: "1.998", rateAsOf: NOW }, windows: { "1h": { changeBps: 10 }, "6h": { changeBps: 10 } } } as unknown as LiveCoinStats,
+    stats: { checkpoint: 6, asOfMs: NOW, price: "0.5005", poolKey: "bluefin:0x1", quoteUsd: { rate: "1.998", rateAsOf: NOW }, windows: { "5m": { changeBps: 10 }, "1h": { changeBps: 10 }, "6h": { changeBps: 10 } } } as unknown as LiveCoinStats,
     currency: { rate: "2.002", rateAsOf: NOW + published * 1_000 },
   });
   await show(close("0.4995", 7));

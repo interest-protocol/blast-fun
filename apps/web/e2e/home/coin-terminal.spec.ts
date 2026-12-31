@@ -291,14 +291,8 @@ for (const frame of ["phone", "desktop"] as const) {
     const smoothed = row.locator("[data-heikin-ashi]");
     await smoothed.waitFor();
     const chooseStyle = async (label: string) => {
-      if (frame === "phone") {
-        await page.getByText("Chart tools", { exact: true }).first().click();
-        await page.locator('[aria-label^="Chart range and interval"]').first().click();
-      } else {
-        await page.locator('[aria-label^="Chart style:"]').first().click();
-      }
+      await page.locator('[aria-label^="Chart style:"]').first().click();
       await page.getByText(label, { exact: true }).last().click();
-      if (frame === "phone") await page.getByRole("button", { name: "Done", exact: true }).last().click();
     };
     await chooseStyle("Candles");
     await smoothed.waitFor({ state: "detached" });

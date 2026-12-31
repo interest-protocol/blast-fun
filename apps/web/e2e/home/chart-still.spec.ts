@@ -175,18 +175,14 @@ for (const [name, frame, size] of VIEWS) {
       await still("and closed by key");
     }
 
-    if (frame === "phone") {
-      // The menu is behind Chart tools, under the plot: the page stands there from here on.
-      await page.getByRole("button", { name: "Chart tools" }).click();
-      await page.getByRole("button", { name: /^Overlays/ }).first().scrollIntoViewIfNeeded();
-      before = await settled(page);
-    }
-    const menu = page.getByRole("button", { name: /^Overlays/ }).first();
+    // A phone has them as a step of the settings under its plot.
+    const menu = page.getByRole("button", { name: frame === "phone" ? "Chart settings" : /^Overlays/ }).first();
     await reach(menu);
     /** A row further down the menu's own list is scrolled to there; the page must not go with it. */
     const pick = async (target: Locator) => {
       await target.evaluate((element) => {
-        const list = element.closest<HTMLElement>("[class*=controls]");
+        let list = element.parentElement;
+        while (list && !(list.scrollHeight > list.clientHeight && /auto|scroll/.test(getComputedStyle(list).overflowY))) list = list.parentElement;
         if (list) list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
       });
       await press(target);
@@ -195,6 +191,7 @@ for (const [name, frame, size] of VIEWS) {
     const change = async (step: string, act: () => Promise<void>) => {
       await press(menu);
       await card.waitFor();
+      if (frame === "phone") await press(card.getByRole("button", { name: /^Trades on candles/ }));
       assert.equal(await outside(page, card), 0, "the menu fits the window: " + step);
       await act();
       await page.keyboard.press("Escape");
@@ -211,8 +208,8 @@ for (const [name, frame, size] of VIEWS) {
     await change("Following off", () => flip("Following"));
     assert.equal(await marks.count(), 0);
     await change("both on", async () => { await flip("Following"); await flip("All traders"); });
-    await change("overlays hidden", () => press(card.getByRole("button", { name: "Hide overlays" })));
-    await change("overlays shown", () => press(card.getByRole("button", { name: "Show overlays" })));
+    await change("overlays hidden", () => pick(card.getByRole("button", { name: "Hide overlays" })));
+    await change("overlays shown", () => pick(card.getByRole("button", { name: "Show overlays" })));
     await change("every size", () => least("All"));
     assert.ok(await marks.count() <= most, "and stays calm with every trade on it");
     await change("only the biggest", () => least("$500"));

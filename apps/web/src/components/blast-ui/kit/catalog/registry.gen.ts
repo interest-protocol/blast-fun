@@ -150,6 +150,7 @@ import blocksCoinOrderTicket from "#web/components/blast-ui/blocks/coin/OrderTic
 import blocksCoinOrdersCard from "#web/components/blast-ui/blocks/coin/OrdersCard.example.tsx";
 import blocksCoinPeopleTable from "#web/components/blast-ui/blocks/coin/PeopleTable.example.tsx";
 import blocksCoinPersonCell from "#web/components/blast-ui/blocks/coin/PersonCell.example.tsx";
+import blocksCoinPhoneChangesRow from "#web/components/blast-ui/blocks/coin/PhoneChangesRow.example.tsx";
 import blocksCoinPlotSkeleton from "#web/components/blast-ui/blocks/coin/PlotSkeleton.example.tsx";
 import blocksCoinPoolFeeSkeleton from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.example.tsx";
 import blocksCoinPositionStamp from "#web/components/blast-ui/blocks/coin/PositionStamp.example.tsx";
@@ -433,6 +434,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinOrdersCard, { component: "OrdersCard", path: "src/components/blast-ui/blocks/coin/OrdersCard.tsx", layer: 3 }),
   ...withSource(blocksCoinPeopleTable, { component: "PeopleTable", path: "src/components/blast-ui/blocks/coin/PeopleTable.tsx", layer: 3 }),
   ...withSource(blocksCoinPersonCell, { component: "PersonCell", path: "src/components/blast-ui/blocks/coin/PersonCell.tsx", layer: 3 }),
+  ...withSource(blocksCoinPhoneChangesRow, { component: "PhoneChangesRow", path: "src/components/blast-ui/blocks/coin/PhoneChangesRow.tsx", layer: 3 }),
   ...withSource(blocksCoinPlotSkeleton, { component: "PlotSkeleton", path: "src/components/blast-ui/blocks/coin/PlotSkeleton.tsx", layer: 3 }),
   ...withSource(blocksCoinPoolFeeSkeleton, { component: "PoolFeeSkeleton", path: "src/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx", layer: 3 }),
   ...withSource(blocksCoinPositionStamp, { component: "PositionStamp", path: "src/components/blast-ui/blocks/coin/PositionStamp.tsx", layer: 3 }),

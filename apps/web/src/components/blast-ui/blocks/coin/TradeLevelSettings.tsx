@@ -233,6 +233,15 @@ export type Overlays = Readonly<{
   reset?: () => void;
 }>;
 
+/** The same choices as one step of a phone's chart settings: the switches, or with `info` what each mark means. */
+export function OverlayChoices({ info, onInfo, ...overlays }: Overlays & Readonly<{ info: boolean; allVenues?: boolean; onInfo: () => void }>) {
+  return <>
+    <TraderChoices info={info} phone {...overlays} />
+    {!info && <OverlayFooter visibility={overlays.visibility} reset={overlays.reset} />}
+    {!info && <KitButton block size="lg" variant="text" icon={<InfoIcon />} onClick={onInfo}>What the marks mean</KitButton>}
+  </>;
+}
+
 function OverlayFooter({ visibility, reset }: Pick<Overlays, "visibility" | "reset">) {
   if (!visibility && !reset) return null;
   return <div className={styles.footer}>

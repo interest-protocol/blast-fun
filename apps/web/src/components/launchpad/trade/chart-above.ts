@@ -38,10 +38,11 @@ export function useChartAbove(sheet: HTMLElement | null, open: boolean): boolean
       clear();
       // Read each time: a phone on its side has a chart of another height.
       const own = plot.offsetHeight;
-      // Where the sheet rests: it may still be on its way there.
-      const layer = sheet.parentElement!.getBoundingClientRect();
+      // Where the sheet rests, with any gap under it: it may still be on its way there, which its place in the layout leaves out.
+      const layer = sheet.parentElement!;
+      const rest = sheet.offsetParent === layer ? sheet.offsetTop : layer.offsetHeight - sheet.offsetHeight;
       const top = bar?.getBoundingClientRect().height ?? 0;
-      const room = Math.floor(layer.bottom - sheet.offsetHeight - top);
+      const room = Math.floor(layer.getBoundingClientRect().top + rest - top);
       const fits = room >= LEAST_PX;
       setShown(fits);
       if (!fits) return back();

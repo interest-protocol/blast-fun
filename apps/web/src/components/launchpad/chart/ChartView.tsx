@@ -1,7 +1,7 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import clsx from "clsx";
-import { TradersMenu, type KeyLine } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
+import { TradersMenu, type KeyLine, type Overlays } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
 import { PlotSkeleton } from "#web/components/blast-ui/blocks/coin/PlotSkeleton.tsx";
@@ -43,13 +43,15 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { CHART_PERIODS } from "#web/components/blast-ui/blocks/coin/chart-periods.ts";
 import { CoinChartToolsOpen, intradayMoves } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { ChartRow, type LandedDate } from "./ChartRow.tsx";
+import { PhoneChartRow } from "./PhoneChartRow.tsx";
+import { PhoneChartSettings } from "./PhoneChartSettings.tsx";
 import { parsePriceScale, type PriceScale } from "#web/components/charts/kline/price-scale.ts";
 import { ChartCandlesIcon, ExpandIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
@@ -881,15 +883,16 @@ function useKeyLevels(view: ChartViewControls) {
   return { lines, shown, switches };
 }
 
-function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
-  phone: boolean;
+function ExpandChartButton({ expanded, trigger, toggle, phone, row }: Readonly<{
+  /** `row`: one of the even steps under a phone's chart. */
+  phone: boolean; row: boolean;
   expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void;
 }>) {
   const compact = useContext(CoinChartToolsOpen) !== null;
   if (compact) return <KitButton className={styles.fullScreenAction} ref={trigger} size="lg" aria-haspopup="dialog" onClick={toggle}>
     {expanded ? "Exit full screen" : "Full screen"}
   </KitButton>;
-  return <IconButton ref={trigger} size="sm" tone={phone ? "matte" : "muted"} className={styles.expand}
+  return <IconButton ref={trigger} size="sm" tone={phone && !row ? "matte" : "muted"} className={row ? undefined : styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
     <ExpandIcon expanded={expanded} size={18} />
@@ -1070,7 +1073,9 @@ function useCompactLayout() {
   const phone = tools !== null || small;
   const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
-  return { tools, phone, pageRanges, ranges };
+  // A phone's coin page has every control in the row under its plot, and none over it.
+  const below = small && pageRanges;
+  return { tools, phone, pageRanges, ranges, below, scaled: !phone || below };
 }
 
 /** The viewer's drawings on the page's coin. The frame of a pressed coin has no coin yet: its own chart draws them. */
@@ -1093,8 +1098,32 @@ function DrawMenu({ drawing }: Readonly<{ drawing: ChartDrawingChoice | null }>)
   return <ChartDrawMenu count={drawing?.drawings.length ?? 0} disabled={!drawing} pick={tool => drawing?.pick(tool)} clear={clear} className={styles.phoneTraders} />;
 }
 
+/** Live and history each keep the style picked for them. */
+function useChartStyles() {
+  const live = useChartStyleChoice("live-style");
+  const history = useChartStyleChoice("style");
+  return ({ range, interval }: ChartControls) => range === "live" && interval === "1s" ? live : history;
+}
+
+function CompactTools({ ranges, phone, children }: Readonly<{ ranges: boolean; phone: boolean; children: ReactNode }>) {
+  return <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>{children}</div>;
+}
+
+/** A phone's controls under its plot. Everywhere else they stand over it. */
+function PhoneControls({ below, view, onControls, expand, settings }: Readonly<{
+  below: boolean; view: ChartViewControls; onControls: (next: ChartControls, exact?: boolean) => void; expand: ReactNode;
+  settings: Omit<ComponentProps<typeof PhoneSettings>, "unit" | "sources">;
+}>) {
+  if (!below) return null;
+  return <PhoneChartRow controls={view.controls} livePreset={!!view.livePreset} onControls={onControls}>
+    <ChartStyleMenu choice={settings.chartStyle} />
+    <PhoneSettings {...settings} share={settings.scale.ready ? settings.share : undefined} unit={view.unitChoice} sources={<ChartLegend view={view} inFilters />} />
+    {expand}
+  </PhoneChartRow>;
+}
+
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
-  const { tools, phone, pageRanges, ranges } = useCompactLayout();
+  const { tools, phone, pageRanges, ranges, below, scaled } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
   const menu = groupedPool(view) !== null || creator !== undefined;
   const [visible, setVisible, drawn] = useOverlaysShown(menu);
@@ -1106,9 +1135,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const keyLevels = useKeyLevels(view);
   // Indicators are a coin page's (and its full screen's); every other chart keeps the bare candles.
   const indicators = { ...useIndicatorChoice(phone), missing: { BLAST_VWAP: vwapMissing(view) } };
-  const liveStyle = useChartStyleChoice("live-style");
-  const historyStyle = useChartStyleChoice("style");
-  const styleFor = ({ range, interval }: ChartControls) => range === "live" && interval === "1s" ? liveStyle : historyStyle;
+  const styleFor = useChartStyles();
   const drawing = useDrawings(pageRanges);
   const { source } = view;
   const { expanded, trigger, toggle, dialog, closed } = useFullscreenPanel("[data-compact-chart]");
@@ -1119,24 +1146,27 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const empty = emptyHistory(view, { pageRanges, retained });
   const { scale, axis } = usePriceScale();
   const date = useChartDate(view, retained !== null, choose);
+  const choices = { visible, setVisible, traders, dev: creator, allVenues, size: minTrade, own, following, keyLevels };
+  const expand = <ExpandChartButton phone={phone} row={below} expanded={!!expanded} trigger={trigger} toggle={toggle} />;
   return <DrawnOnChart value={drawing}><CoinChartToolsOpen value={tools}><PortalHost value={expanded}><ChartStudies view={view} visible={visible}>
-    <CompactChartFrame head={<>
+    <CompactChartFrame head={!below && <>
       <CompactChartTitle view={view} />
-      <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
+      <CompactTools ranges={ranges} phone={phone}>
         <CompactFilters view={{ ...view, onControls: date.pick }} ranges={ranges} phone={phone} indicators={indicators} chartStyle={styleFor(view.controls)} picture={picture} />
         <PageChartTools page={pageRanges} phone={phone}
           draw={<DrawMenu drawing={drawing} />}
           picture={<ChartPictureMenu download={picture.download} copy={picture.copy} disabled={!plotted.geometry} className={styles.phoneTraders} />}
-          expand={<ExpandChartButton phone={phone} expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
+          expand={expand}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
-          <ChartTradersToggle visible={visible} setVisible={setVisible} view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
-            size={minTrade} own={own} following={following} keyLevels={keyLevels} />
+          <ChartTradersToggle view={view} phone={phone} iconOnly={ranges} choices={choices} />
         </PageChartTools>
-      </div>
-    </>} footer={!empty && <ChartRow external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => date.pick({ range, interval: rangeInterval(range) }, range !== "all")}
-      scale={phone ? undefined : { ...scale, ready: plotted.geometry !== null }} shownInterval={plotted.controls.interval} landed={date.landed} onDate={date.go} />} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
+      </CompactTools>
+    </>} footer={!empty && <><PhoneControls below={below} view={view} onControls={date.pick} expand={expand} settings={{
+      choices, full: !!expanded, chartStyle: styleFor(view.controls), scale: { ...scale, ready: plotted.geometry !== null }, indicators, share: picture.share,
+    }} />{!(below && expanded) && <ChartRow external={source.curvePoolKey === null} active={view.controls.range} onRepick={() => reset.current?.()} interval={view.controls.interval} onRange={range => date.pick({ range, interval: rangeInterval(range) }, range !== "all")}
+      scale={phone ? undefined : { ...scale, ready: plotted.geometry !== null }} shownInterval={plotted.controls.interval} landed={date.landed} onDate={date.go} />}</>} notices={plotted.geometry && <CompactSourceNotices view={plotted} />} timing={view.timing}>
     <ChartLayers visible={drawn} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={pageRanges ? indicators.on : NO_INDICATORS} settings={indicators.settings} chartStyle={plottedStyle}>
-      <ChartReset value={reset}><ChartPriceAxis value={phone ? null : axis}><ChartGoal value={date.asking}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartGoal></ChartPriceAxis></ChartReset>
+      <ChartReset value={reset}><ChartPriceAxis value={scaled ? axis : null}><ChartGoal value={date.asking}><ChartPicture value={picture.plot}><FirstFullDay value={plotted.firstFullDay}><CompactChartBody view={plotted} traders={drawn && traders.on} empty={empty} /></FirstFullDay></ChartPicture></ChartGoal></ChartPriceAxis></ChartReset>
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
       state="refreshing" switching={{ from: retained.controls.interval, to: view.controls.interval }} /> : <CompactStatus view={view} />}
@@ -1199,25 +1229,37 @@ function CompactFilters({ view, ranges, phone, indicators, chartStyle, picture }
   </>;
 }
 
-function ChartTradersToggle({ visible, setVisible, view, phone, iconOnly, traders, dev, allVenues, size, own, following, keyLevels }: Readonly<{
-  visible: boolean; setVisible: (next: boolean) => void;
-  view: ChartViewControls;
-  phone: boolean; iconOnly: boolean; allVenues: boolean;
+type OverlayState = Readonly<{
+  visible: boolean; setVisible: (next: boolean) => void; allVenues: boolean;
   traders: ReturnType<typeof useShownPreference>; dev?: ReturnType<typeof useShownPreference>;
   size: MinTradeChoice; own: ReturnType<typeof useShownPreference>; following?: ReturnType<typeof useShownPreference>; keyLevels: ReturnType<typeof useKeyLevels>;
-}>) {
-  const settings = useContext(LevelControls);
-  const groups = settings?.groups;
+}>;
+
+/** What the chart can draw over its candles on this coin. A chart that nobody's groups are known for has only everyone's trades. */
+function useChartOverlays({ visible, setVisible, traders, dev, allVenues, size, own, following, keyLevels }: OverlayState): Overlays & Readonly<{ allVenues: boolean }> {
+  const levels = useContext(LevelControls);
+  const groups = levels?.groups;
   const small = usePhoneLayout();
   function reset() {
     setVisible(true);
     for (const layer of [traders, dev, groups?.smart, following]) layer?.toggle(false);
     for (const layer of [own, ...Object.values(keyLevels.switches)]) layer.toggle(!small);
-    settings?.toggle(false);
+    levels?.toggle(false);
     size.set(DEFAULT_MIN_TRADE);
   }
-  if (settings || dev) return <TradersMenu phone={small} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings}
-    size={size} own={own} following={following} lines={keyLevels.lines} visibility={{ on: visible, toggle: setVisible }} reset={reset} />;
+  if (!levels && !dev) return { wallets: traders, allVenues, levels: null };
+  return { wallets: traders, allVenues, dev, levels, size, own, following, lines: keyLevels.lines, visibility: { on: visible, toggle: setVisible }, reset };
+}
+
+function PhoneSettings({ choices, ...settings }: Omit<ComponentProps<typeof PhoneChartSettings>, "overlays"> & Readonly<{ choices: OverlayState }>) {
+  return <PhoneChartSettings overlays={useChartOverlays(choices)} {...settings} />;
+}
+
+function ChartTradersToggle({ view, phone, iconOnly, choices }: Readonly<{ view: ChartViewControls; phone: boolean; iconOnly: boolean; choices: OverlayState }>) {
+  const small = usePhoneLayout();
+  const overlays = useChartOverlays(choices);
+  const { wallets: traders, allVenues } = overlays;
+  if (overlays.visibility) return <TradersMenu phone={small} className={styles.phoneTraders} {...overlays} />;
   if (!view.geometry && !loadingBars(view)) return null;
   if (iconOnly) return <IconButton tone="matte" size={phone ? "lg" : "md"} dot={traders.on} className={styles.phoneTraders}
     aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders.on} onClick={() => traders.toggle(!traders.on)}><PeopleIcon /></IconButton>;
@@ -1287,7 +1329,6 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
   const phone = usePhoneLayout();
   const stacked = useSyncExternalStore(stackedCoinTicket.subscribe, stackedCoinTicket.snapshot, () => false);
   const saleStacked = useSyncExternalStore(stackedSale.subscribe, stackedSale.snapshot, () => false);
-  const narrow = useContext(CoinChartToolsOpen) !== null;
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- Both observers disconnect and the resize listener is removed below; nested dock attachment uses the same owned observer.
   useLayoutEffect(() => {
     const frame = chart.current;
@@ -1301,8 +1342,9 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     const property = "--coin-chart-dock-chrome";
     const strip = frame.querySelector("[data-coin-returns]");
     const actions = page.querySelector("[data-coin-chart-actions]");
-    // On the phone terminal the returns and tools follow the first screen.
-    const lastRow = phone && narrow ? null : actions ?? strip ?? toolbar;
+    // Under a phone's plot only its own controls share the first screen. The changes and what follows are a scroll away.
+    const below = () => frame.querySelector("[data-phone-chart-row]");
+    const lastRow = actions ?? strip ?? toolbar;
     const status = stage.querySelector("[data-plot-status]");
     const measure = () => {
       if (!dock || frame.closest("dialog[open]")) return;
@@ -1313,8 +1355,9 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
       // A lazy canvas replaces an equal-height placeholder without resizing the stage.
       // Measure the status directly so a warning already present at mount still fits.
-      const reserved = status && phone && narrow ? Number.parseFloat(getComputedStyle(status).minBlockSize) || 0 : 0;
-      const after = (lastRow ? Math.max(0, lastRow.getBoundingClientRect().bottom - plotBounds.bottom) : 0)
+      const row = below();
+      const reserved = status && row ? Number.parseFloat(getComputedStyle(status).minBlockSize) || 0 : 0;
+      const after = Math.max(0, (row ?? lastRow).getBoundingClientRect().bottom - plotBounds.bottom)
         + Math.max(0, (status?.getBoundingClientRect().height ?? 0) - reserved);
       frame.style.setProperty(property, `${Math.round(before + bar + bottom + after)}px`);
     };
@@ -1357,7 +1400,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       window.removeEventListener("resize", measure);
       frame.style.removeProperty(property);
     };
-  }, [chart, controls, narrow, phone, plot, saleStacked, stacked]);
+  }, [chart, controls, phone, plot, saleStacked, stacked]);
 }
 
 /** Hold the compact plot's space before its pool is known. */
@@ -1368,11 +1411,11 @@ export function CompactChartLoading({ controls, external }: Readonly<{ controls:
   const coinPage = useContext(CoinPageRanges) !== null;
   const phone = usePhoneLayout();
   const thin = coinPage && !phone;
-  const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined} data-phone-tools={(coinPage && phone) || undefined}>
+  const head = <div className={styles.compactTools} aria-hidden="true" data-range-tools={thin || undefined}>
     {thin ? <CandleSizeRow controls={controls} livePreset /> : !coinPage && <IntervalButtons controls={controls} />}
   </div>;
-  return <CompactChartFrame head={head} timing={{ "data-timing-state": "pending" }}
-    footer={coinPage && <ChartRow active={controls.range} interval={controls.interval} external={external} scale={phone ? undefined : LOADING_SCALE} />}>
+  return <CompactChartFrame head={!(coinPage && phone) && head} timing={{ "data-timing-state": "pending" }}
+    footer={coinPage && <>{phone && <PhoneChartRow controls={controls} livePreset />}<ChartRow active={controls.range} interval={controls.interval} external={external} scale={phone ? undefined : LOADING_SCALE} /></>}>
     <CompactPlotLoading />
     {coinPage && <ChartPriceStatus className={styles.alertSlot} state="ready" />}
   </CompactChartFrame>;

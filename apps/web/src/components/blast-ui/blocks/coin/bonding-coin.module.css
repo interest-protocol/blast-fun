@@ -861,7 +861,7 @@
     /* A note or a warning about the feed stands on the plot's foot, so the plot has its room too. */
     --phone-status-height: 0px;
     --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--coin-heading-height) + var(--phone-facts-height, 0px) + env(safe-area-inset-top, 0px));
-    --coin-plot-estimate: calc(var(--coin-plot-top) + var(--coin-tabs-height) + .25rem + var(--coin-dock-height) + .5rem + var(--shell-phone-nav-height, 4rem));
+    --coin-plot-estimate: calc(var(--coin-plot-top) + var(--phone-chart-row, 2.75rem) + var(--coin-tabs-height) + .25rem + var(--coin-dock-height) + .5rem + var(--shell-phone-nav-height, 4rem));
   }
   .marketChart:has(.headerPrice [data-header-facts]) { --phone-facts-height: 4.5rem; }
   .marketChart .reconnecting { line-height: 1rem; }

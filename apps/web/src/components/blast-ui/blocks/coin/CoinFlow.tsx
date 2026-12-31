@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { MetricButton } from "../../kit/MetricButton.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
+import { PhoneFlowWindow } from "./coin-returns.ts";
 import { FLOW_WINDOWS, type CoinFlowModel, type FlowDollars, type FlowReading, type FlowWindow } from "./flow-windows.ts";
 import { priceDirection, shortChange } from "./price-change.ts";
 import styles from "./CoinFlow.module.css";
@@ -90,10 +91,13 @@ function spoken(window: FlowWindow, reading: FlowReading): string {
  * How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells. Every
  * figure keeps its place while it is read and shows a dash when it is not known, so nothing around the block moves. A coin
  * with a count of its day alone has the day's name where the buttons stand, at their height. One nobody counts has no block.
+ * On a phone the row of changes over it has the buttons (`PhoneFlowWindow`), so it only says which time it shows.
  * `tracked`: the coin can trade in pools Blast does not follow, so the counts are of the ones it does.
  */
 export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowModel; tracked?: boolean }>) {
-  const [chosen, pick] = useState<FlowWindow>("24h");
+  const [own, pick] = useState<FlowWindow>("24h");
+  const phone = useContext(PhoneFlowWindow);
+  const chosen = phone?.window ?? own;
   const windows = FLOW_WINDOWS.filter((window) => model[window]);
   const picked = model[chosen] ? chosen : windows.at(-1);
   const reading = picked && model[picked];
@@ -103,15 +107,15 @@ export function CoinFlow({ model, tracked = false }: Readonly<{ model: CoinFlowM
   const share = buyShare(reading);
   const note = flowNote(picked, reading, tracked);
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
-    {windows.length > 1 ? <div className={styles.windows} role="group" aria-label="Window">
+    {windows.length > 1 && !phone ? <div className={styles.windows} role="group" aria-label="Window">
       {windows.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window]!.move} /></MetricButton>)}
-    </div> : <p className={styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
+    </div> : <p className={phone ? styles.line : styles.only}><b>Last {WINDOW_WORDS[picked]}</b><span>{time}</span></p>}
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={spoken(picked, reading)}>
         <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
         <span className={styles.middle}>
           <span>{dollars?.net ? dollars.net.text : share !== null && "By trades"}</span>
-          <span>{windows.length > 1 && time}</span>
+          <span>{windows.length > 1 && !phone && time}</span>
         </span>
         <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
         <Bar share={share} />

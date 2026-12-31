@@ -6,6 +6,7 @@ import { chartZone, dailyCandles } from "#web/components/charts/kline/kline-mode
 import type { PriceScale } from "#web/components/charts/kline/price-scale.ts";
 import { CoinPageRanges } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
+import { PhoneChangesRow, type PhoneRange } from "#web/components/blast-ui/blocks/coin/PhoneChangesRow.tsx";
 import { CalendarIcon } from "#web/components/blast-ui/Icons.tsx";
 import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
@@ -23,12 +24,13 @@ export type ScaleChoice = Readonly<{ value: PriceScale; set: (next: PriceScale) 
 /** The date the viewer asked for and the candle the chart went to. */
 export type LandedDate = Readonly<{ asked: number; candle: number }>;
 
-/** The row under a coin page's chart: how far back it looks, a date to go to, the time, and the price axis. `scale` is absent on phones, which have only the ranges. `shownInterval`: the candles still on screen while others load. */
-export function ChartRow({ scale, onDate, interval, shownInterval = interval, landed = null, ...ranges }: Omit<ComponentProps<typeof CoinReturnStrip>, "interval"> & Readonly<{
+/** The row under a coin page's chart: how far back it looks, a date to go to, the time, and the price axis. `scale` is absent on phones, which have their row of changes instead. `shownInterval`: the candles still on screen while others load. */
+export function ChartRow({ scale, onDate, interval, shownInterval = interval, landed = null, ...ranges }: Omit<ComponentProps<typeof CoinReturnStrip>, "interval" | "onRange"> & Readonly<{
+  onRange?: (next: PhoneRange) => void;
   interval: ChartInterval; shownInterval?: ChartInterval; scale?: ScaleChoice; onDate?: (at: number) => void; landed?: LandedDate | null;
 }>) {
   if (useContext(CoinPageRanges) === null) return null;
-  if (!scale) return <CoinReturnStrip interval={interval} {...ranges} />;
+  if (!scale) return <PhoneChangesRow interval={interval} active={ranges.active} onRange={ranges.onRange} onRepick={ranges.onRepick} />;
   const toggle = (name: PriceScale) => () => scale.set(scale.value === name ? "plain" : name);
   return <div className={styles.row} data-chart-row="">
     <CoinReturnStrip interval={interval} plain {...ranges} />

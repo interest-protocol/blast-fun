@@ -2,6 +2,9 @@
 .windows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
 /* The day alone, at the height of the window buttons, so they can come without moving what is under the block. */
 .only { display: grid; grid-template-rows: 1rem 1rem; align-content: center; justify-items: center; gap: .125rem; min-block-size: max(48px, 3.25rem); margin: 0; color: var(--muted); font-size: .75rem; line-height: 1rem; }
+/* Under a phone's changes, which name the time already: one quiet line. */
+.line { display: flex; justify-content: space-between; gap: .5rem; margin: 0; padding-inline: .5rem; color: var(--muted); font-size: .75rem; line-height: 1rem; }
+.line b { color: var(--ink-2); font-weight: 500; }
 .only b { color: var(--ink); font-size: .875rem; font-weight: 600; }
 .move { white-space: nowrap; font-size: .875rem; }
 .move[data-direction="up"], .side[data-side="up"] b { color: var(--up); }

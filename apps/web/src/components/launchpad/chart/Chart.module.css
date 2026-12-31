@@ -358,6 +358,16 @@
   .tradersToggle { gap: .25rem; }
 }
 
+/* A phone's coin page: nothing over the plot, and its controls right under it. */
+.compactHead:empty { display: none; }
+.chart[data-compact-chart]:has(> [data-phone-chart-row]) { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+.chart > [data-phone-chart-row] ~ [data-coin-returns] { margin-block-start: .5rem; }
+.chart:has(> [data-phone-chart-row]) .alertCard { --alert-button: 44px; box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
+@media (max-width: 760px) {
+  /* The server's page has the desktop row, which cannot be pressed yet: blank, at the height of the phone's own. */
+  :global([data-coin-page]) .chart > [data-chart-row] { block-size: 2.75rem; border-color: transparent; overflow: hidden; visibility: hidden; }
+}
+
 /* The phone coin row holds 36 px faces (their taps reach 44 px), so it is held at that height before data shows them. */
 .compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; min-block-size: 2.25rem; }
 .compactHead .compactTools[data-phone-tools] { padding-block: 0; gap: .5rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
@@ -559,6 +569,8 @@
 .compactTools[data-phone-tools] [data-currency-mark],
 .compactTools[data-phone-tools] .expand { margin-inline-start: auto; }
 .compactTools[data-phone-tools] [data-currency-mark] + .expand { margin-inline-start: 0; }
+/* A phone's full screen is the plot and its one row of controls. */
+.fullChart .chart:has([data-phone-chart-row]) { --full-chart-chrome: 4rem; }
 .fullChart .chart:has([data-coin-returns]) { --full-chart-chrome: 9.25rem; }
 .fullChart .chart:has([data-coin-returns]) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 14.25rem; }
 

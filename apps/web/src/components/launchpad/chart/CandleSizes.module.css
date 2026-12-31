@@ -43,3 +43,10 @@
   :global([data-blast-ui]) .more.more[data-ui-disclosure][data-on-row="wide"] { background: none; color: var(--ink-2); }
   .more[data-on-row="wide"] [data-ui-label] { display: none; }
 }
+
+/* Under a phone's chart: six even steps, each as tall as a finger. */
+.row.phone { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 1fr); }
+.phone > .sizes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+:global([data-blast-ui]) .phone .size.size:global(.k-btn) { inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; padding-inline: 0; font-size: .875rem; }
+.phone > .more.more[data-ui-disclosure] { inline-size: 100%; min-inline-size: 0; block-size: 2.75rem; min-block-size: 2.75rem; justify-content: center; gap: .125rem; padding-inline: 0; border-radius: var(--rd-m); }
+.long.long { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: .5rem; }

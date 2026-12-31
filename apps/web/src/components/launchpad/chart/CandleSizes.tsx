@@ -1,17 +1,22 @@
 "use client";
 
+import clsx from "clsx";
 import { useRef, useState, type RefObject } from "react";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { CHART_INTERVALS, chooseCandle, LIVE_CHART_INTERVALS, type ChartControls, type ChartInterval } from "./chart-model.ts";
+import { CHART_PERIODS } from "#web/components/blast-ui/blocks/coin/chart-periods.ts";
 import chartStyles from "./Chart.module.css";
 import styles from "./CandleSizes.module.css";
 
-type CandleSizeProps = Readonly<{
+export type CandleSizeProps = Readonly<{
   controls: ChartControls; livePreset: boolean; onControls?: (next: ChartControls, exact?: boolean) => void;
 }>;
+
+/** Ranges with no place in a phone's row of changes. */
+const LONG_PERIODS = CHART_PERIODS.filter(({ range }) => range === "90d" || range === "365d");
 
 /** The sizes one tap away on the chart's row (Jose, 30 December). A `wide` one is there only where the row has the room. */
 const ROW_SIZES: Readonly<Partial<Record<ChartInterval, "always" | "wide">>> = {
@@ -37,13 +42,18 @@ export function AllCandleSizes({ controls, onControls, livePreset, phone, curren
 /**
  * The candle sizes of a coin's chart: the common ones side by side, all twelve behind the arrow. The arrow names the size
  * in use when it is not on the row, in a slot kept for it, so no pick moves the tools beside it. Pressing the size in use
- * goes back to the newest candles.
+ * goes back to the newest candles. `phone`: the same choice in even steps under the thumb, with the longest ranges behind
+ * the arrow too.
  */
-export function CandleSizeRow({ controls, onControls, livePreset }: CandleSizeProps) {
+export function CandleSizeRow({ controls, onControls, livePreset, phone = false }: CandleSizeProps & Readonly<{ phone?: boolean }>) {
   const current = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const { interval } = controls;
-  return <div className={styles.row}>
+  function choose(next: ChartControls, exact?: boolean) {
+    setOpen(false);
+    onControls?.(next, exact);
+  }
+  return <div className={clsx(styles.row, phone && styles.phone)}>
     <div className={styles.sizes} role="group" aria-label="Candle size" data-interval-choices="">
       {offered(livePreset).map(size => ROW_SIZES[size] && <KitButton key={size} variant="text" size="sm" className={styles.size}
         data-size-choice={size} data-room={ROW_SIZES[size]} aria-pressed={interval === size} disabled={!onControls}
@@ -54,10 +64,11 @@ export function CandleSizeRow({ controls, onControls, livePreset }: CandleSizePr
         variant="ghost" size="chip" title="All candle sizes" aria-label={`Candle interval: ${sizeLabel(interval)}`}>{sizeLabel(interval)}</DisclosureButton>} />
       <PopoverSurface positioner={{ align: "start", sideOffset: 4, collisionPadding: 8, className: chartStyles.filterLayer }}
         popup={{ className: chartStyles.intervalMenu, "aria-label": "Candle interval", initialFocus: current }}>
-        <AllCandleSizes current={current} controls={controls} livePreset={livePreset} onControls={(next, exact) => {
-          setOpen(false);
-          onControls?.(next, exact);
-        }} />
+        <AllCandleSizes current={current} controls={controls} livePreset={livePreset} phone={phone} onControls={choose} />
+        {phone && <div className={clsx(chartStyles.choices, styles.long)} role="group" aria-label="Longer ranges">
+          {LONG_PERIODS.map(({ range, interval: size, duration, candles }) => <KitButton key={range} size="lg" className={toolbar.filter} aria-pressed={controls.range === range}
+            aria-label={`Show ${duration} · ${candles} candles`} onClick={() => choose({ range, interval: size }, true)}>{duration}</KitButton>)}
+        </div>}
       </PopoverSurface>
     </Popover.Root>
   </div>;
