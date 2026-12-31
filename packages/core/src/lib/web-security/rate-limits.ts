@@ -523,7 +523,7 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
   presale_sponsor_bad_signature: presalePolicy("presale_sponsor_bad_signature", "attempt", 2, 3_600),
   // A reservation counts once toward the failed-sponsorship alerts, however
   // often it is retried.
-  presale_sponsor_failure: presalePolicy("presale_sponsor_failure", "attempt", 1, 3_600),
+  presale_sponsor_failure: presalePolicy("presale_sponsor_failure", "attempt", 1, 86_400),
   // Agent API key lookups per client IP (review M2), counted in memory before
   // the key is read from the primary: a forged key of the right shape passes
   // the API gate. Above an agent's allowlist reads (120 / min per key).

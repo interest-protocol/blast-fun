@@ -366,9 +366,11 @@ test("three failed sponsored transactions within this hour and the last alert, r
   withDatabase(async (admin, watcher) => {
     let clock = Date.parse("2026-12-31T02:40:00.000Z");
     const posted: string[] = [];
+    let delivers = true;
     const worker = workerOn(admin, watcher, "sponsor-failures", [], [], {
       now: () => clock,
       webhook: async (_url, init) => {
+        if (!delivers) return new Response(null, { status: 500 });
         const body = JSON.parse(String(init?.body)) as { alert: string; details: Record<string, unknown> };
         if (body.alert.startsWith("sponsor_")) posted.push(`${body.alert} ${body.details.count} ${body.details.topReason}`);
         return new Response(null, { status: 200 });
@@ -410,5 +412,15 @@ test("three failed sponsored transactions within this hour and the last alert, r
     await fail("2026-12-31T03:00:00Z", sponsorFailureReason("invalid_signature", "trade"), 1);
     await pass();
     assert.deepEqual(posted.slice(2), ["sponsor_signatures_refused 3 execute:invalid_signature:trade"]);
+
+    // Three failures just before the hour, first seen just after it, and the first delivery fails: still sent, once.
+    clock = Date.parse("2026-12-31T05:59:10.000Z");
+    await fail("2026-12-31T05:00:00Z", sponsorFailureReason("pool_not_reached", "trade"), 3);
+    delivers = false;
+    await pass();
+    delivers = true;
+    await pass();
+    await pass();
+    assert.deepEqual(posted.slice(3), ["sponsor_executions_failing 3 execute:pool_not_reached:trade"]);
     await worker.release();
   }));

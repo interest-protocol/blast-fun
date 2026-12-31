@@ -35,6 +35,6 @@ async function raiseOrClear(alerts: SocialAlerts, key: string, rows: readonly Fa
   const count = rows.reduce((total, row) => total + row.count, 0);
   if (count < SPONSOR_FAILURES_ALERT_AT) return alerts.clear(key);
   // Last hour's failures alone never repeat an alert: the trouble may be over.
-  if (rows.every((row) => row.this_hour === 0)) return;
-  await alerts.raise(key, { count, topReason: rows[0]!.reason });
+  const repeat = rows.some((row) => row.this_hour > 0);
+  await alerts.raise(key, { count, topReason: rows[0]!.reason }, { repeat });
 }

@@ -132,7 +132,7 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
     case "sponsor_signatures_refused":
       return [
         "Blast is refusing users' signatures",
-        "At least 3 sponsored transactions (swaps, buys or withdrawals) were refused in the last two hours because Blast did not accept the wallet's signature. Those users cannot trade.",
+        "At least 3 sponsored transactions (swaps, buys or withdrawals) were refused in the last two hours because Blast did not accept the wallet's signature. Affected users may be unable to trade.",
         "Search blast-backend-api's logs for invalid_signature to find the times. If one wallet repeats, check on chain how it signs: a new key type or a replaced key is the likely cause.",
         "Warning",
       ];

@@ -355,7 +355,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       presale_sponsor_account_daily: { scope: "account", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
       presale_sponsor_bad_signature: { scope: "attempt", version: 1, windows: [{ limit: 2, windowSeconds: 3_600 }] },
       // A reservation counts once toward the failed-sponsorship alerts.
-      presale_sponsor_failure: { scope: "attempt", version: 1, windows: [{ limit: 1, windowSeconds: 3_600 }] },
+      presale_sponsor_failure: { scope: "attempt", version: 1, windows: [{ limit: 1, windowSeconds: 86_400 }] },
       // Review M2: agent API key lookups per client IP (in memory).
       presale_api_key_ip: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
       // Social routes (social-feed T-002): account buckets are keyed by Privy DID.

@@ -252,6 +252,12 @@ test("each failed execution is counted for the alert, a success is not, and a fa
     await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
     assert.deepEqual(h.failures, failures, mode);
   }
+  // An unconfirmed execution that later turns out to have failed was already counted.
+  const late = await reserved({}, { intent: "trade", presaleId: null, state: "unconfirmed" });
+  late.h.pool.state.chain.set(late.reservation.digest, { digest: late.reservation.digest, status: "failure", gasUsed: 1n });
+  await late.h.route(executeRequest(late.reservation.id, { user_signature: late.signature }), testClient());
+  assert.equal(late.h.executions.rows[0]?.state, "failed_execution");
+  assert.deepEqual(late.h.failures, []);
   const h = executeHarness({
     failures: { countRefusal: () => Promise.reject(new Error("database down")) },
   });

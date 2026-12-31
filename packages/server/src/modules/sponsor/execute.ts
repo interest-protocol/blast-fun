@@ -331,6 +331,8 @@ export function createPresaleSponsorExecuteRoute(
       intent: row.intent,
       ...(cause ? { cause } : {}),
     });
+    // It was counted when it became unconfirmed.
+    if (row.state === "unconfirmed") return;
     try {
       const first = await dependencies.limits.consume(
         "presale_sponsor_failure",
