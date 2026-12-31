@@ -332,6 +332,8 @@ for (const frame of ["phone", "desktop"] as const) test(frame + " the newest tra
     await release.promise;
     await route.fallback();
   });
+  // The first load may have read the older ones already; this one waits for them.
+  await page.reload({ waitUntil: "domcontentloaded" });
   const panel = page.locator('[data-activity-panel="trades"]'), rows = panel.locator('[aria-label="Recent trades"] > li');
   if (frame === "phone") {
     await drawn(page);
