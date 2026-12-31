@@ -3,7 +3,7 @@ import test from "node:test";
 import type { SuiGraphQLClient } from "@mysten/sui/graphql";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
-import { AFTERMATH_DAO, AFTERMATH_DAO_PACKAGE, AFTERMATH_DAO_SWAP_CALL } from "../sponsor/aftermath-dao.ts";
+import { AFTERMATH_DAO_PACKAGE, AFTERMATH_DAO_PACKAGES, AFTERMATH_DAO_SWAP_CALL } from "../sponsor/aftermath-dao.ts";
 import { DefillamaAccounting } from "./accounting.ts";
 import { parseFrontendFeeHistory, type FrontendFeePolicy } from "./contracts.ts";
 import { objectId, end, meme, profile, quote, start } from "./fixtures.test.ts";
@@ -29,7 +29,7 @@ const overlay = {
   },
 };
 
-async function aftermath(options: { sponsor?: boolean; suffix?: boolean; wrongSource?: boolean; suffixFee?: number; unrelated?: boolean } = {}) {
+async function aftermath(options: { sponsor?: boolean; suffix?: boolean; wrongSource?: boolean; suffixFee?: number; unrelated?: boolean; package?: string } = {}) {
   const tx = new Transaction();
   tx.setSender(objectId("1"));
   tx.setGasOwner(objectId(options.sponsor ? "2" : "1"));
@@ -40,7 +40,7 @@ async function aftermath(options: { sponsor?: boolean; suffix?: boolean; wrongSo
   const shared = AFTERMATH_DAO_SWAP_CALL.sharedObjects.map(({ objectId: id }) =>
     tx.sharedObjectRef({ objectId: id ?? objectId("5"), initialSharedVersion: 1, mutable: true }));
   const dao = tx.moveCall({
-    target: `${AFTERMATH_DAO_PACKAGE}::${AFTERMATH_DAO_SWAP_CALL.target}`,
+    target: `${options.package ?? AFTERMATH_DAO_PACKAGE}::${AFTERMATH_DAO_SWAP_CALL.target}`,
     typeArguments: [`${objectId("6")}::lp::LP`, quote, meme],
     arguments: [...shared, coin, tx.pure.u64(900), tx.pure.u64(0)],
   });
@@ -84,6 +84,14 @@ test("counts only Aftermath's exact output split for wallet-paid and sponsored s
     assert.deepEqual(readAftermathFees(receipt.digest, receipt.transactionBcs, policy), []);
     assert.throws(() => readAftermathFees("bad-digest", receipt.transactionBcs, policy), /digest/);
   }
+});
+
+test("a window counts swaps of both Aftermath versions, whichever it names, and of no other package", async () => {
+  const receipts = await Promise.all([...AFTERMATH_DAO_PACKAGES, objectId("9")].map((id) => aftermath({ package: id })));
+  const counted = (aftermath_package: FrontendFeePolicy["aftermath_package"]) =>
+    receipts.map((receipt) => readAftermathFees(receipt.digest, receipt.transactionBcs, { ...policy, aftermath_package }).length);
+  for (const named of AFTERMATH_DAO_PACKAGES) assert.deepEqual(counted(named), [1, 1, 0]);
+  assert.deepEqual(counted(null), [0, 0, 0]);
 });
 
 test("Cetus uses the settled overlay amount and checks recipient and emitter", () => {
@@ -176,7 +184,7 @@ test("gaps, pruned indexes, wrong cuts and incomplete pagination never turn into
 });
 
 test("a fee window recorded under an earlier Aftermath version stays readable; an unknown package is refused", () => {
-  for (const aftermath_package of [AFTERMATH_DAO.earlierPackage, AFTERMATH_DAO.package]) {
+  for (const aftermath_package of AFTERMATH_DAO_PACKAGES) {
     assert.equal(parseFrontendFeeHistory([{ ...policy, aftermath_package }])[0]!.aftermath_package, aftermath_package);
   }
   assert.throws(() => parseFrontendFeeHistory([{ ...policy, aftermath_package: objectId("9") }]));

@@ -11,7 +11,7 @@ import { listedType } from "../../../../../core/test/fixtures/modules/social/lis
 import { COIN_METADATA_SQL } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { readTradeCoins } from "@blast/server/modules/social/trades/coins.ts";
 import { SALE_B, SUI } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
-import { filledOut, fullnodeTradeLookup, tradeBody, tradeLogEntry, type ExecutedTrade, type TradeRow } from "@blast/server/modules/social/trades/swap.ts";
+import { failureOf, filledOut, fullnodeTradeLookup, tradeBody, tradeLogEntry, type ExecutedTrade, type TradeRow } from "@blast/server/modules/social/trades/swap.ts";
 
 /**
  * Social feed R3-31: the swap path's pure parts — what filled, the trade's
@@ -60,6 +60,17 @@ test("what filled is the sender's gain in the coin; a SUI fill the wallet paid g
   const sold = [{ coinType: SUI, address: SENDER, amount: "3982156" }];
   assert.equal(filledOut({ success: true, sender: SENDER, balanceChanges: sold, gasMist: 1_500_000n, abort: null }, sell), 5_482_156n);
   assert.equal(filledOut({ success: true, sender: SENDER, balanceChanges: sold, gasMist: 1_500_000n, abort: null }, { ...sell, fee_payer: "blast" }), 3_982_156n);
+});
+
+test("a trade that failed on its minimum says the price moved, for Cetus and both versions of Aftermath's AMM", () => {
+  const failed = (packageId: string, module: string, code: number) =>
+    failureOf({ success: false, sender: SENDER, balanceChanges: [], gasMist: 0n, abort: { packageId, module, code } });
+  const amm = "0xe52057ba34734150ec14b6be4c7710a2ddf46dae5a962333617cf5cba8f8b9cf";
+  assert.equal(failed("0x3", "errors", 1), "price_moved");
+  assert.equal(failed(amm, "swap", 48), "price_moved");
+  assert.equal(failed("0xf948935b111990c2b604900c9b2eeb8f24dcf9868a45d1ea1653a5f282c10e29", "swap", 48), "price_moved");
+  assert.equal(failed(amm, "swap", 47), "execution_failed");
+  assert.equal(failed("0x3", "swap", 48), "execution_failed", "another package's code 48 is its own");
 });
 
 test("a wallet-paid SUI fill excludes storage rebates from its bought amount", async () => {

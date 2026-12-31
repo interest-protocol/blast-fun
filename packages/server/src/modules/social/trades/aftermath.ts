@@ -4,7 +4,7 @@ import type { Transaction, TransactionObjectArgument } from "@mysten/sui/transac
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { blastTradeFeeAtoms, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
-import { AFTERMATH_DAO, AFTERMATH_DAO_SWAP } from "@blast/core/modules/sponsor/aftermath-dao.ts";
+import { AFTERMATH_AMM_PACKAGES, AFTERMATH_DAO, AFTERMATH_DAO_PACKAGES, AFTERMATH_DAO_QUOTE_PACKAGE, AFTERMATH_DAO_SWAP } from "@blast/core/modules/sponsor/aftermath-dao.ts";
 import { grossForNetOut, TRADE_ROUTE_MAX_PATHS, type TradePath, type TradeRoute, type TradeRouteAnswer, type TradeRouter, type TradeRouteRequest } from "@blast/server/modules/social/trades/aggregator.ts";
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 
@@ -32,8 +32,10 @@ import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 
 /** A route leg through a DAO-fee pool. Its `poolId` is the `DaoFeePool` wrapper. */
 export const AFTERMATH_DAO_PROVIDER = "AFTERMATH_DAO";
-/** The AMM's abort for a fill below `expected_coin_out × (1 − allowable_slippage)`. */
-export const AFTERMATH_SLIPPAGE_ABORT = Object.freeze({ package: AFTERMATH_DAO.ammPackage, module: "swap", code: 48 });
+/** Whether an abort is the AMM's own for a fill below `expected_coin_out × (1 − allowable_slippage)`. */
+export function isAftermathSlippageAbort(abort: Readonly<{ packageId: string | null; module: string | null | undefined; code: number | null }>): boolean {
+  return AFTERMATH_AMM_PACKAGES.some((reviewed) => reviewed === abort.packageId) && abort.module === "swap" && abort.code === 48;
+}
 
 /** Aftermath's fixed-point one: weights, fees and the protocol fee are fractions of it. */
 const FIXED_ONE = 10n ** 18n;
@@ -271,11 +273,6 @@ export function isAftermathDaoRoute(route: TradeRoute): boolean {
   return route.paths.some((path) => path.provider === AFTERMATH_DAO_PROVIDER);
 }
 
-/** Whether a sealed route names another DAO-fee package than this server builds with: it was priced before Aftermath's upgrade, or before ours. */
-export function isStaleDaoRoute(route: TradeRoute): boolean {
-  return route.paths.some((path) => path.provider === AFTERMATH_DAO_PROVIDER && normalizeSuiAddress(path.publishedAt) !== AFTERMATH_DAO.package);
-}
-
 /**
  * The router for sale coins in DAO-fee pools. `base` routes the USDC or SUI
  * leg that is not the pool's own quote coin; it must charge no fee (Blast's
@@ -324,7 +321,7 @@ export function createAftermathDaoRouter(input: Readonly<{
       feeRate: aftermathDaoFeeRate(pool, from),
       amountIn: daoIn,
       amountOut: daoOut,
-      publishedAt: AFTERMATH_DAO.package,
+      publishedAt: AFTERMATH_DAO_QUOTE_PACKAGE,
       lpType: pool.lpType,
     };
     const cetus = prefix ?? suffix;
@@ -421,7 +418,8 @@ export function createAftermathDaoRouter(input: Readonly<{
       if (!leg || route.paths.findLastIndex((path) => path.provider === AFTERMATH_DAO_PROVIDER) !== at) {
         throw new Error("An Aftermath route has exactly one DAO-fee leg.");
       }
-      if (!leg.lpType || normalizeSuiAddress(leg.publishedAt) !== AFTERMATH_DAO.package) throw new Error("The DAO-fee leg is not Aftermath's pinned swap.");
+      const named = normalizeSuiAddress(leg.publishedAt);
+      if (!leg.lpType || !AFTERMATH_DAO_PACKAGES.some((reviewed) => reviewed === named)) throw new Error("The DAO-fee leg is not Aftermath's pinned swap.");
       const prefix = route.paths.slice(0, at);
       const suffix = route.paths.slice(at + 1);
       const minimum = minOut(route.amountOut, slippageBps);

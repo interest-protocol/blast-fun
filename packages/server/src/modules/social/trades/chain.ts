@@ -5,7 +5,7 @@ import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeRoute, TradeRouter } from "@blast/server/modules/social/trades/aggregator.ts";
-import { AFTERMATH_SLIPPAGE_ABORT } from "@blast/server/modules/social/trades/aftermath.ts";
+import { isAftermathSlippageAbort } from "@blast/server/modules/social/trades/aftermath.ts";
 import { payoutCheckFailed, type BuiltCommand } from "@blast/core/modules/social/trades/payout-check.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
@@ -189,7 +189,7 @@ export function dryRunVerdict(
     const pkg = abort.location?.package ? normalizeSuiAddress(abort.location.package) : null;
     const code = abortCode(abort);
     const slippage = (pkg === normalizeSuiAddress(context.aggregatorPackage) && abort.location?.module === SLIPPAGE_ABORT.module && code === SLIPPAGE_ABORT.code) ||
-      (pkg === AFTERMATH_SLIPPAGE_ABORT.package && abort.location?.module === AFTERMATH_SLIPPAGE_ABORT.module && code === AFTERMATH_SLIPPAGE_ABORT.code);
+      isAftermathSlippageAbort({ packageId: pkg, module: abort.location?.module, code });
     return { status: "failed", failure: slippage ? "slippage" : "abort", gasMist };
   }
   if (bytes && minimumOutFailed(error, () => bcs.TransactionData.parse(bytes).V1?.kind.ProgrammableTransaction?.commands)) {

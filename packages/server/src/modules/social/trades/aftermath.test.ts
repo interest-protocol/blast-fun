@@ -14,7 +14,6 @@ import {
   aftermathDaoSwapOut,
   createAftermathDaoRouter,
   isAftermathDaoRoute,
-  isStaleDaoRoute,
   parseAftermathDaoPool,
   routeByVenue,
 } from "@blast/server/modules/social/trades/aftermath.ts";
@@ -71,6 +70,12 @@ async function commandsOf(router: TradeRouter, built: TradeRoute, inCoin: string
     argument?.$kind === "Input" ? inputs[argument.Input!]?.Object?.SharedObject?.objectId : undefined;
   return { commands, pure, u32, address, shared, names: commands.map((command) => (command.$kind === "MoveCall" ? `${command.MoveCall.module}::${command.MoveCall.function}` : command.$kind)) };
 }
+
+/** Aftermath's published packages, written out here so that a changed pin fails a test. */
+const EARLIER_PACKAGE = "0x5ad6890968efcf3d20899e0cec735214f1067b96e77e77d86408989998468bb2";
+const CURRENT_PACKAGE = "0x0fb6a41e8bfc63d729b059e05ebc3f5720646a4af381a8a104d2de25064ed8c6";
+const EARLIER_AMM = "0xf948935b111990c2b604900c9b2eeb8f24dcf9868a45d1ea1653a5f282c10e29";
+const CURRENT_AMM = "0xe52057ba34734150ec14b6be4c7710a2ddf46dae5a962333617cf5cba8f8b9cf";
 
 test("the recorded pool parses: its wrapper, LP type, coins, DAO fee and the protocol fee's shares", () => {
   const pool = recordedPool();
@@ -130,9 +135,6 @@ test("route selection: a request with an Aftermath binding goes to the DAO-fee r
   const built = await route(router, SUI, YUM, 1_000_000_000n);
   assert.ok(isAftermathDaoRoute(built));
   assert.deepEqual(asked, ["cetus"], "the aggregator is not asked for a DAO-fee coin");
-  assert.equal(isStaleDaoRoute(built), false);
-  const earlier = { ...built, paths: built.paths.map((path) => ({ ...path, publishedAt: AFTERMATH_DAO.earlierPackage })) };
-  assert.equal(isStaleDaoRoute(earlier), true, "priced over the package before the upgrade: a new quote, not a closed pool");
   assert.throws(() => routeByVenue(cetus, recordedAftermathRouter(null)), /same Blast fee/);
   assert.throws(() => createAftermathDaoRouter({ pools: recordedPools(), base: cetus, fee: TEST_BLAST_FEE }), /charge no fee/);
 });
@@ -148,7 +150,7 @@ test("buying with the pool's own quote coin is one DAO-fee leg, Blast's fee take
   const [leg] = built.paths;
   assert.deepEqual(
     { ...leg },
-    { poolId: YUM_WRAPPER, provider: AFTERMATH_DAO_PROVIDER, direction: true, from: SUI, target: YUM, feeRate: "0.033393545", amountIn: 1_000_000_000n, amountOut: gross, publishedAt: AFTERMATH_DAO.package, lpType: recordedPool().lpType },
+    { poolId: YUM_WRAPPER, provider: AFTERMATH_DAO_PROVIDER, direction: true, from: SUI, target: YUM, feeRate: "0.033393545", amountIn: 1_000_000_000n, amountOut: gross, publishedAt: EARLIER_PACKAGE, lpType: recordedPool().lpType },
   );
   assert.equal(built.aggregatorPackage, AFTERMATH_DAO.package);
   assert.equal(built.deviationRatio, null, "no market price: the impact is measured by the reference dry run (OA-29)");
@@ -161,7 +163,7 @@ test("PTB shape: the coin, the pinned DAO-fee swap expecting the minimum plus th
   const { commands, names, pure, address, shared } = await commandsOf(router, built, SUI);
   assert.deepEqual(names, ["SplitCoins", "swap::swap_exact_in", "SplitCoins", "TransferObjects", "SplitCoins", "MergeCoins", "TransferObjects"]);
   const call = commands[1]!.MoveCall!;
-  assert.equal(normalizeSuiAddress(call.package), AFTERMATH_DAO.package);
+  assert.equal(normalizeSuiAddress(call.package), CURRENT_PACKAGE);
   assert.deepEqual(call.typeArguments.map((type) => normalizeStructTag(type)), [recordedPool().lpType, SUI, YUM]);
   assert.deepEqual(
     call.arguments.slice(0, 7).map((argument) => normalizeSuiAddress(shared(argument)!)),
@@ -285,6 +287,21 @@ test("no route, never a guess: an unbound pair, the pool unreadable or not a DAO
   assert.deepEqual(await router.findRoute({ from: SUI, target: YUM, amount: 10n ** 19n, byAmountIn: false, aftermath: YUM_BINDING }), { status: "no_route" }, "more than the pool holds");
 });
 
+test("during a release, old and new servers build each other's quotes, each on its own package", async () => {
+  const router = recordedAftermathRouter(TEST_BLAST_FEE);
+  for (const [from, target, amount] of [[SUI, YUM, 1_000_000_000n], [USDC, YUM, 3_000_000n], [YUM, USDC, 2_000_000_000_000n]] as const) {
+    const quoted = await route(router, from, target, amount);
+    const leg = quoted.paths.find((path) => path.provider === AFTERMATH_DAO_PROVIDER)!;
+    assert.equal(leg.publishedAt, EARLIER_PACKAGE, "a server from before the move builds no quote that names another");
+    for (const publishedAt of [EARLIER_PACKAGE, CURRENT_PACKAGE]) {
+      const paths = quoted.paths.map((path) => (path === leg ? { ...path, publishedAt } : path));
+      const { commands } = await commandsOf(router, { ...quoted, paths }, from);
+      const called = commands.flatMap((command) => (command.MoveCall?.function === "swap_exact_in" ? [normalizeSuiAddress(command.MoveCall.package)] : []));
+      assert.deepEqual(called, [CURRENT_PACKAGE]);
+    }
+  }
+});
+
 test("a route priced at another fee, or with no single pinned DAO-fee leg, is never built", async () => {
   const router = recordedAftermathRouter(TEST_BLAST_FEE);
   const built = await route(router, SUI, YUM, 1_000_000_000n);
@@ -298,11 +315,12 @@ test("a route priced at another fee, or with no single pinned DAO-fee leg, is ne
 
 test("the dry run reads the AMM's slippage abort as slippage, wherever the route's aggregator is", () => {
   const context = { aggregatorPackage: AFTERMATH_DAO.package, sender: SENDER, outCoin: YUM };
-  assert.equal(dryRunVerdict(simulationAbort(AFTERMATH_DAO.ammPackage, "swap", 48), context).status, "failed");
-  assert.deepEqual(dryRunVerdict(simulationAbort(AFTERMATH_DAO.ammPackage, "swap", 48), context), { status: "failed", failure: "slippage", gasMist: 1_000_000n });
-  assert.equal((dryRunVerdict(simulationAbort(AFTERMATH_DAO.ammPackage, "swap", 47), context) as { failure: string }).failure, "abort");
+  assert.equal(dryRunVerdict(simulationAbort(CURRENT_AMM, "swap", 48), context).status, "failed");
+  assert.deepEqual(dryRunVerdict(simulationAbort(CURRENT_AMM, "swap", 48), context), { status: "failed", failure: "slippage", gasMist: 1_000_000n });
+  assert.equal((dryRunVerdict(simulationAbort(CURRENT_AMM, "swap", 47), context) as { failure: string }).failure, "abort");
   assert.equal((dryRunVerdict(simulationAbort(normalizeSuiAddress("0x77"), "swap", 48), context) as { failure: string }).failure, "abort");
-  assert.equal((dryRunVerdict(simulationAbort(AFTERMATH_DAO.ammPackage, "swap", 48), { ...context, aggregatorPackage: AGGREGATOR_PACKAGE }) as { failure: string }).failure, "slippage");
+  assert.equal((dryRunVerdict(simulationAbort(CURRENT_AMM, "swap", 48), { ...context, aggregatorPackage: AGGREGATOR_PACKAGE }) as { failure: string }).failure, "slippage");
+  assert.equal((dryRunVerdict(simulationAbort(EARLIER_AMM, "swap", 48), context) as { failure: string }).failure, "slippage", "bytes built before the move");
 });
 
 test("a quote id carries the DAO-fee leg's LP type, and a quote sealed with nine-field legs still opens", async () => {
