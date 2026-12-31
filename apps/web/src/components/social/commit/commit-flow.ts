@@ -13,7 +13,7 @@ import {
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
-import { couldRepeat, dropOpenTrade, keepOpenTrade, lookAtTrade, type Place } from "#web/components/launchpad/trade/open-trade.ts";
+import { couldRepeat, dropOpenTrade, keepOpenTrade, lookAtTrade, onOpenTrade, type Place } from "#web/components/launchpad/trade/open-trade.ts";
 import { boundsOf, readOpenTrade } from "#web/components/social/trade/sent-trade-check.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 import { followTrade, lastMayLand, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
@@ -226,27 +226,53 @@ async function settledBuy({ api, onPhase, client = createMainnetClient }: Commit
 /** An earlier buy landed after its form had given up on it. The trader hears of it before they buy more. */
 export const COMMIT_LAST_LANDED = "Your last buy went through. Nothing new was sent. Press again to buy more.";
 
-/** Stops a buy while an earlier one of the sale may still go through, one the trader wasn't asked about (`beside`). */
-function stopForOpenBuys(place: Place, beside: readonly string[] | undefined): CommitResult | null {
-  if (couldRepeat(place, "buy", beside).length === 0) return null;
-  return { status: "repeat", open: couldRepeat(place, "buy").map(({ digest }) => digest) };
+/**
+ * The sale's buys that may still go through, from any tab, and that the trader wasn't asked about (`beside`). One that
+ * was seen stays: another tab takes it off the shared list once it knows the end, and only that tab tells the trader.
+ */
+type OtherBuys = Readonly<{ place: Place; beside: readonly string[] | undefined; seen: Set<string>; leave: () => void }>;
+
+function watchOtherBuys(place: Place, beside: readonly string[] | undefined): OtherBuys {
+  const seen = new Set<string>();
+  const look = () => { for (const { digest } of couldRepeat(place, "buy", beside)) seen.add(digest); };
+  look();
+  return { place, beside, seen, leave: onOpenTrade(look) };
 }
 
-/** The same, once Sui was asked how those buys ended: from any tab, and also from before a reload. */
-async function lookAtOpenBuys({ client = createMainnetClient, onPhase }: CommitDependencies, place: Place, beside: readonly string[] | undefined): Promise<CommitResult | null> {
+/** Stops a buy that could be the second one. */
+function stopForOtherBuys({ place, beside, seen }: OtherBuys): CommitResult | null {
+  const open = new Set([...seen, ...couldRepeat(place, "buy", beside).map(({ digest }) => digest)]);
+  if (open.size === 0) return null;
+  return { status: "repeat", open: [...new Set([...open, ...couldRepeat(place, "buy").map(({ digest }) => digest)])] };
+}
+
+/** The same, once Sui was asked how those buys ended, also ones from before a reload. */
+async function lookAtOtherBuys({ client = createMainnetClient, onPhase }: CommitDependencies, others: OtherBuys): Promise<CommitResult | null> {
+  const { place, beside, seen } = others;
   const open = couldRepeat(place, "buy", beside);
   if (open.length === 0) return null;
   onPhase?.("checking");
   const sui = client();
   const ends = await Promise.all(open.map(async (trade) => {
     const end = await lookAtTrade(() => readOpenTrade(sui, trade), trade).catch(() => "pending" as const);
-    if (end !== "pending") dropOpenTrade(place, trade.digest, end);
+    if (end === "pending") return end;
+    dropOpenTrade(place, trade.digest, end);
+    seen.delete(trade.digest);
     return end;
   }));
-  return ends.includes("confirmed") ? { status: "failed", message: COMMIT_LAST_LANDED, digest: null } : stopForOpenBuys(place, beside);
+  return ends.includes("confirmed") ? { status: "failed", message: COMMIT_LAST_LANDED, digest: null } : stopForOtherBuys(others);
 }
 
 export async function runCommit(deps: CommitDependencies, request: CommitRequest): Promise<CommitResult> {
+  const others = watchOtherBuys({ coin: request.presaleId, address: deps.signer.address }, request.beside);
+  try {
+    return await commitOnce(deps, request, others);
+  } finally {
+    others.leave();
+  }
+}
+
+async function commitOnce(deps: CommitDependencies, request: CommitRequest, others: OtherBuys): Promise<CommitResult> {
   const blockers = deps.blockers ?? [];
   // Checked again here, not only when the dialog opened: a manifest can stop
   // being readable, and a sale can close, while the dialog is open.
@@ -254,8 +280,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
 
   if (!await beforeTransaction("Commit", deps.api.signal)) return notSigned({ status: "unsigned", reason: "rejected" });
   const { signer } = deps;
-  const place: Place = { coin: request.presaleId, address: signer.address };
-  const stopped = await lookAtOpenBuys(deps, place, request.beside);
+  const stopped = await lookAtOtherBuys(deps, others);
   if (stopped) return stopped;
   /** `phase` shows again as soon as a repeat is on its way: it may send the buy. */
   const inLine = (phase: CommitPhase): SocialApiOptions => ({
@@ -325,7 +350,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   if (signed.status === "unsigned") return notSigned(signed);
 
   // Another tab may have sent one meanwhile.
-  return stopForOpenBuys(place, request.beside) ?? sendBuy(deps, place, bytes, {
+  return stopForOtherBuys(others) ?? sendBuy(deps, others.place, bytes, {
     digest,
     amount: order.amount,
     recorded,

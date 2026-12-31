@@ -16,7 +16,7 @@ BEGIN
   IF there IS NOT NULL THEN
     IF NOT EXISTS (
       SELECT 1 FROM pg_index
-       WHERE indexrelid = there AND indrelid = 'presale_sponsor_reservations'::regclass AND indisvalid AND indisready
+       WHERE indexrelid = there AND indrelid = 'presale_sponsor_reservations'::regclass AND indisvalid AND indisready AND NOT indisunique
          AND pg_get_indexdef(indexrelid) LIKE '% USING btree (completed_at) WHERE %'
          AND pg_get_expr(indpred, indrelid) = '((intent = ''commit''::text) AND (state = ''executed''::text))'
     ) THEN

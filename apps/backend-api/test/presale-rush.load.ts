@@ -136,6 +136,8 @@ const nonces = new Set<string>();
 /** When each transaction landed on the stand-in for Sui, and when a node can show it. */
 const landed = new Map<string, { sender: string; shownAt: number }>();
 let sentTwice = 0;
+/** The page listens for what other tabs write. Each buyer here has one. */
+Object.assign(globalThis, { window: new EventTarget() });
 const wallets = new Map<string, string>();
 const refusals = new Map<string, number>();
 const count = (what: Map<string, number>, key: string) => what.set(key, (what.get(key) ?? 0) + 1);
@@ -470,6 +472,11 @@ await Promise.all([others, ...Array.from({ length: BUYERS }, (_, n) => buyer(n))
 const took = (performance.now() - started) / 1_000;
 
 const bought = [...landed.keys()].length - trades.ok;
+const buysOf = new Map<string, number>();
+for (const { sender } of landed.values()) {
+  count(buysOf, sender);
+}
+const boughtTwice = [...buysOf.values()].filter((buys) => buys > 1).length;
 const spread = (times: readonly number[]) => {
   const sorted = times.toSorted((a, b) => a - b);
   const at = (share: number) =>
@@ -480,7 +487,7 @@ console.log(
   `all answered after ${took.toFixed(0)} s; the process stood still for ${lag.toFixed(0)} ms at most`,
 );
 console.log(
-  `bought: ${bought} of ${BUYERS}; sent twice: ${sentTwice}; told something that is not so: ${toldWrong}`,
+  `bought: ${bought} of ${BUYERS}; sent twice: ${sentTwice}; buyers with two buys: ${boughtTwice}; told something that is not so: ${toldWrong}`,
 );
 console.log(`press to bought: ${spread(seconds)}`);
 console.log(`of that in line: ${spread(waits)}; saw "trying again": ${toldToWait}`);

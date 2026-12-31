@@ -1,12 +1,22 @@
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
+import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
 import { presalePlacesOf } from "@blast/server/modules/sponsor/presale-places.ts";
+import { createTransportAdmission } from "../src/transport/admission.ts";
+import type { RequestTarget } from "../src/transport/request.ts";
 import { createPrivateAdmission } from "../src/transport/private-admission.ts";
 
 const ORDINARY = 64;
 const never = new AbortController().signal;
+const unused = {
+  namespace: quotaNamespace("local-waiting-lines", { target: "local", branch: null }),
+  gatewaySecret: "synthetic",
+  redis: { execute: async () => "OK" },
+  ready: async () => true,
+  handle: async () => new Response(),
+};
 const route = (path: string, method = "POST") => {
   const found = privateRoute(method, path, "browser");
   assert.ok(found, path);
@@ -105,21 +115,36 @@ test("a server with almost no places still works, without a line", async () => {
 });
 
 for (const ordinary of [32, 64]) {
-  test(`with ${ordinary} places, a presale at its fullest leaves room to trade, claim, send and read`, async () => {
-    const admit = createPrivateAdmission(ordinary);
-    const { sends } = presalePlacesOf(ordinary, 12);
+  test(`with ${ordinary} places in all, a presale at its fullest leaves room to trade, claim, send and read`, async () => {
+    const admission = createTransportAdmission({ ...unused, maxInflight: ordinary });
+    /** As a request does: one of the server's places first, then one of its kind of work. */
+    const enter = (on?: typeof presale) => {
+      admission.reserveOrdinary({ kind: "private" } as RequestTarget, 0);
+      return on && take(admission.reservePrivate, on);
+    };
+    const { sends, preparations } = presalePlacesOf(ordinary, 12);
     for (let n = 0; n < sends.held; n++) {
-      await take(admit, execute);
+      await enter(execute);
+    }
+    for (let n = 0; n < preparations.held; n++) {
+      enter();
     }
     for (let n = 0; n < ordinary / 8; n++) {
-      await take(admit, presale);
+      await enter(presale);
     }
+    const gone = new AbortController();
+    const inLine = Array.from({ length: ordinary / 16 }, () => {
+      enter();
+      return admission.reservePrivate(presale, gone.signal);
+    });
     const kept = (ordinary / 2) * (3 / 8);
     for (let n = 0; n < kept; n++) {
-      await take(admit, execute);
+      await enter(execute);
     }
     for (const other of [trade, curveBuy, claim, walletRead]) {
-      await take(admit, other);
+      await enter(other);
     }
+    gone.abort();
+    await Promise.allSettled(inLine);
   });
 }

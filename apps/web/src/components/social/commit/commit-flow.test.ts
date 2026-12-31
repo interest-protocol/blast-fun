@@ -2,6 +2,19 @@ import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, mock, type TestContext } from "node:test";
 import { fastTimeouts } from "../../../../test/fixtures/social/fast-timeouts.ts";
 import { INTENT_REGISTER_TIMEOUT_MS } from "@blast/core/web/contracts/intents.ts";
+/** What the tabs of one browser share: its storage, and the news of what another tab wrote there. */
+const stored = new Map<string, string>();
+Object.assign(globalThis, {
+  window: Object.assign(new EventTarget(), {
+    localStorage: {
+      get length() { return stored.size; },
+      key: (at: number) => [...stored.keys()][at] ?? null,
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value); },
+      removeItem: (key: string) => { stored.delete(key); },
+    },
+  }),
+});
 beforeEach(() => fastTimeouts());
 afterEach(() => {
   mock.restoreAll();
@@ -777,6 +790,61 @@ test("a buy that another tab sends while this one is signed stops this one", asy
   }, { presaleId: PRESALE, order: ORDER });
   assert.deepEqual(result, { status: "repeat", open: ["other"] });
   assert.ok(!paths().some((path) => path.endsWith("/execute")));
+});
+
+/** Another tab of the browser, or this one before a reload: the same code with a memory of its own. */
+async function otherTab() {
+  const url = new URL("../../launchpad/trade/open-trade.ts?another-tab", import.meta.url).href;
+  const tab = await import(url) as typeof import("#web/components/launchpad/trade/open-trade.ts");
+  assert.notEqual(tab.keepOpenTrade, keepOpenTrade);
+  const news = () => window.dispatchEvent(new Event("storage"));
+  return {
+    sends: (digest: string) => { tab.keepOpenTrade(PLACE, { digest, side: "buy", sponsored: true }); news(); },
+    hearsTheEnd: (digest: string) => { tab.dropOpenTrade(PLACE, digest, "confirmed"); news(); },
+    open: () => tab.couldRepeat(PLACE, "buy").map(({ digest }) => digest),
+  };
+}
+
+/** A press in this tab while another tab buys: `during` runs while this one asks Sui, and while the wallet signs. */
+async function besideAnotherTab(during: Partial<Record<"asking" | "signing", () => void>>, beside?: readonly string[]) {
+  const { kind, full } = await offlineCommit();
+  const digest = TransactionDataBuilder.getDigestFromBytes(full);
+  const { fetcher, paths } = transport({
+    [COMMITS]: () => json(built(kind)),
+    [`${SPONSOR}/`]: () => json({ digest, effects: { status: "success", gas_used: "1000" } }),
+    [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), expires_at_ms: 1 }),
+    [INTENT]: () => json({ status: "recorded", why: "accepted" }, 201),
+  });
+  const client = { core: {
+    getTransaction: async () => { during.asking?.(); throw new Error("not found"); },
+    getObject: async () => { throw new Error("no answer"); },
+  } } as unknown as ClientWithCoreApi;
+  const result = await runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher }, client: () => client,
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { during.signing?.(); return "sig"; } },
+  }, { presaleId: PRESALE, order: ORDER, beside });
+  return { result, sent: paths().some((path) => path.endsWith("/execute")) };
+}
+
+test("a buy of another tab stops this one, also when that tab hears its end and forgets it meanwhile", async () => {
+  const tab = await otherTab();
+  tab.sends("theirs");
+  const whileAsking = await besideAnotherTab({ asking: () => tab.hearsTheEnd("theirs") });
+  assert.deepEqual(whileAsking, { result: { status: "repeat", open: ["theirs"] }, sent: false }, "it went through while this tab asked about it");
+  assert.deepEqual(tab.open(), []);
+
+  const whileSigning = await besideAnotherTab({ signing: () => { tab.sends("second"); tab.hearsTheEnd("second"); } });
+  assert.deepEqual(whileSigning, { result: { status: "repeat", open: ["second"] }, sent: false }, "it began and ended while this tab signed");
+
+  const agreed = await besideAnotherTab({}, ["theirs", "second"]);
+  assert.deepEqual([agreed.result.status, agreed.sent], ["sent", true], "the trader was asked, and buys again");
+  assert.deepEqual(tab.open(), []);
+});
+
+test("a buy that was open before a reload is asked about after it", async () => {
+  const before = await otherTab();
+  before.sends("before the reload");
+  assert.deepEqual(await besideAnotherTab({}), { result: { status: "repeat", open: ["before the reload"] }, sent: false });
 });
 
 const onSui = (digest: string, success: boolean) => {

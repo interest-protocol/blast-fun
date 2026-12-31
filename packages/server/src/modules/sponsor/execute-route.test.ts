@@ -1051,11 +1051,12 @@ test("Q-001/B-002: after a lost submit, an expire that loses too answers from th
 
 test("a pool without settings is busy before anything is submitted", async () => {
   const { reservation, signature } = await signedReservation();
+  const limiter = new MemoryLimiter();
   const h = executeHarness({
     pool: () => {
       throw new PresaleRouteError("service_unavailable");
     },
-  });
+  }, { limiter });
   h.executions.rows.push(reservation);
   await assertError(
     await h.route(
@@ -1064,6 +1065,7 @@ test("a pool without settings is busy before anything is submitted", async () =>
     "busy",
   );
   assert.equal(h.executions.rows[0]?.state, "reserved");
+  assert.ok(!limiter.calls.includes("presale_sponsor_exec_global"), "and it spends none of the day's budget");
   // This fails if a missing URL or token reaches the pool instead of answering busy.
   assert.throws(() => gasPoolExecutor(gasPoolSettings({})), /temporarily unavailable/);
   assert.throws(
@@ -1405,6 +1407,31 @@ test("a repeat of a send never takes a place that is kept for trades, and never 
   const full = presaleSends.take()!;
   await successBody(await repeat());
   full();
+});
+
+test("of one trade sent many times in the same moment, only as many follow the send as repeats have places", async () => {
+  const presaleSends = createPresalePlaces({ atOnce: 1, held: 2 });
+  const { reservation, signature } = await signedReservation();
+  const answered = Promise.withResolvers<void>();
+  const h = executeHarness({ presaleSends, pool: () => ({
+    execute: async () => {
+      await answered.promise;
+      return { status: "executed", effects: { digest: reservation.digest, status: "success", gasUsed: 1n } };
+    },
+  }) });
+  h.executions.rows.push({ ...reservation, intent: "trade", presaleId: null });
+  let refused = 0;
+  const answers = Array.from({ length: 10 }, async () => {
+    const response = await h.route(executeRequest(reservation.id, { user_signature: signature }), testClient());
+    if (response.status !== 200) refused++;
+    return response;
+  });
+  while (refused < 7) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(presaleSends.held, 2);
+  answered.resolve();
+  const statuses = (await Promise.all(answers)).map(({ status }) => status).toSorted();
+  assert.deepEqual(statuses, [200, 200, 200, ...Array.from({ length: 7 }, () => 504)], "the send itself, two that followed it, and none told that nothing was sent");
+  assert.equal(presaleSends.held, 0);
 });
 
 test("a buy whose turn does not come is busy and still reserved, one who leaves gives up the place, and every end gives the turn back", async (t) => {

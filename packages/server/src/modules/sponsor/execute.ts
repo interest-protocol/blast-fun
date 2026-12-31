@@ -1,6 +1,7 @@
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { PRESALE_SPONSOR_EXECUTE_PATH } from "@blast/core/modules/backend-api/private/presale-contracts.ts";
+import type { Release } from "@blast/server/lib/concurrency.ts";
 import type { AfterResponseReservation } from "@blast/server/lib/request-work.ts";
 
 import { errorLabel } from "@blast/core/lib/metrics.ts";
@@ -113,6 +114,9 @@ function unsent(error: unknown): PresaleRouteError {
   recordPresaleMetric(METRIC, { outcome: "stopped_before_sending", cause: errorLabel(error) });
   return new PresaleRouteError("busy");
 }
+
+/** How far one request has come. `done` gives back its place among the sends (`presaleSends`), if it holds one. */
+type Progress = { maySend: boolean; done?: Release };
 
 const unconfirmed = (digest: string) =>
   new PresaleRouteError("execution_unconfirmed", { extra: { digest } });
@@ -313,13 +317,14 @@ export function createPresaleSponsorExecuteRoute(
   async function expired(
     context: PresaleRequestContext,
     row: SponsorExecutionRow,
+    progress: Progress,
     end: () => Promise<boolean>,
   ): Promise<Response> {
     if (await end())
       throw new PresaleRouteError("reservation_expired");
     const current = await executions.find(row.id, row.privyDid);
     if (!current) throw new PresaleRouteError("not_found");
-    return answer(context, current);
+    return repeat(context, current, progress);
   }
 
   /**
@@ -435,11 +440,11 @@ export function createPresaleSponsorExecuteRoute(
     context: PresaleRequestContext,
     row: SponsorExecutionRow,
     userSignature: string,
-    progress: { maySend: boolean },
+    progress: Progress,
   ): Promise<Response> {
     const now = clock();
     if (now.getTime() >= row.expiresAt.getTime())
-      return expired(context, row, () => executions.expire(row.id, row.privyDid, now));
+      return expired(context, row, progress, () => executions.expire(row.id, row.privyDid, now));
     // A key allowed to sign for the reservation's exact sender must sign its
     // exact bytes. A node that cannot answer is not a wrong signature: it is
     // not counted.
@@ -457,10 +462,12 @@ export function createPresaleSponsorExecuteRoute(
     // The node may have taken seconds: an expired reservation spends no budget.
     const checkedAt = clock();
     if (checkedAt.getTime() >= row.expiresAt.getTime())
-      return expired(context, row, () => executions.expire(row.id, row.privyDid, checkedAt));
+      return expired(context, row, progress, () => executions.expire(row.id, row.privyDid, checkedAt));
     if ((await dependencies.authorizeSubmission?.(row, context.request.signal)) === false)
-      return expired(context, row, () => executions.revoke(row.id, row.privyDid));
+      return expired(context, row, progress, () => executions.revoke(row.id, row.privyDid));
     const buy = await requireAnsweredBuys(executions, dependencies.transactions, row, now);
+    // Before the budget: a send that can't go spends none.
+    const pool = dependencies.pool();
     // Only capped intents consume the platform daily budget, after signature verification.
     if (hasDailySponsorshipLimit(row.intent)) {
       const global = await context.consume("presale_sponsor_exec_global");
@@ -470,17 +477,29 @@ export function createPresaleSponsorExecuteRoute(
         });
       }
     }
-    const pool = dependencies.pool();
     progress.maySend = true;
     if (!(await executions.submit(row.id, row.privyDid, clock(), buy))) {
       // Another request won the row, or it expired in between: answer from its current state.
       const current = await executions.find(row.id, row.privyDid);
       if (!current) throw new PresaleRouteError("not_found");
       if (current.state === "reserved")
-        return expired(context, current, () => executions.expire(row.id, row.privyDid, clock()));
-      return answer(context, current);
+        return expired(context, current, progress, () => executions.expire(row.id, row.privyDid, clock()));
+      return repeat(context, current, progress);
     }
     return send(context, row, pool, userSignature);
+  }
+
+  /**
+   * Step 2 for a request that sends nothing itself, because another one changed the row before it or in the same moment.
+   * Following a send takes a repeat's place, so repeats never fill the places that are kept for trades.
+   */
+  async function repeat(context: PresaleRequestContext, row: SponsorExecutionRow, progress: Progress): Promise<Response> {
+    if (!progress.done && (row.state === "submitted" || row.state === "unconfirmed")) {
+      const place = dependencies.presaleSends.take();
+      if (!place) throw unconfirmed(row.digest);
+      progress.done = place;
+    }
+    return answer(context, row);
   }
 
   /**
@@ -524,8 +543,7 @@ export function createPresaleSponsorExecuteRoute(
       deployment: "none",
     },
     async (context) => {
-      const progress = { maySend: false };
-      let done = () => {};
+      const progress: Progress = { maySend: false };
       try {
         // The reservation's owner: the Privy DID, or `sui:<address>` for a wallet session (`sponsorAccountKey`).
         const caller = routeSponsorCaller(context);
@@ -547,20 +565,15 @@ export function createPresaleSponsorExecuteRoute(
         }
         if (row.state !== "reserved") {
           progress.maySend = true;
-          if (row.state === "submitted" || row.state === "unconfirmed") {
-            const place = dependencies.presaleSends.take();
-            if (!place) throw unconfirmed(row.digest);
-            done = place;
-          }
-          return await answer(context, row);
+          return await repeat(context, row, progress);
         }
         // A presale buy waits its turn. Anything else goes at once.
-        if (recordsCommit(row.intent)) done = await dependencies.presaleSends.turn(context.request.signal);
+        if (recordsCommit(row.intent)) progress.done = await dependencies.presaleSends.turn(context.request.signal);
         return await submit(context, row, userSignature, progress);
       } catch (error) {
         throw progress.maySend ? error : unsent(error);
       } finally {
-        done();
+        progress.done?.();
       }
     },
   );
