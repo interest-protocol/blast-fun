@@ -74,9 +74,12 @@ async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]
 /** What the browser reports for a pointer. Letting go on a button is a pointerup, then its click. */
 const point = (type: "pointerdown" | "pointerup" | "pointercancel", on: Element, pointerId = 1) =>
   on.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerId }));
+/** The click of a pointer. Not every browser says which one: `null`. */
+const pointerClick = (on: Element, pointerId: number | null = 1) =>
+  on.dispatchEvent(Object.assign(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }), pointerId === null ? {} : { pointerId }));
 const letGo = (on: Element, pointerId = 1) => {
   point("pointerup", on, pointerId);
-  on.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  pointerClick(on, pointerId);
 };
 const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
 
@@ -339,14 +342,15 @@ test("regression: letting go of a Buy buys only the coin and amount that were on
   let quotes = 0;
   await open(t, async () => { quotes += 1; throw new Error("offline"); }, <PresetPrefsProvider initial={preset("sui")}><Row /></PresetPrefsProvider>);
   // One moment for everything: which press began first is known without a clock.
-  t.mock.method(performance, "now", () => 1_000_000);
+  let now = 1_000_000;
+  t.mock.method(performance, "now", () => now);
   const button = (name = "buy") => document.querySelector<HTMLButtonElement>(`[data-testid=${name}]`)!;
   const down = (id = 1, name = "buy") => act(async () => { point("pointerdown", button(name), id); });
   const up = (id = 1, name = "buy") => act(async () => letGo(button(name), id));
-  const type = (kind: "keydown" | "keyup", key: string) => button().dispatchEvent(new window.KeyboardEvent(kind, { key, bubbles: true }));
+  const type = (kind: "keydown" | "keyup", key: string, repeat = false) => button().dispatchEvent(new window.KeyboardEvent(kind, { key, bubbles: true, repeat }));
   const key = (kind: "keydown" | "keyup", name: string) => act(async () => { type(kind, name); });
   // The browser clicks the focused button in the same turn: on Enter going down, and on the space bar coming up.
-  const enter = () => act(async () => { type("keydown", "Enter"); button().click(); });
+  const enter = (repeat = false) => act(async () => { type("keydown", "Enter", repeat); button().click(); });
   const spaceUp = () => act(async () => { type("keyup", " "); button().click(); });
   const stopped = async (release: () => Promise<void>, why: string) => {
     dismissToast("quick-buy-amount");
@@ -407,4 +411,46 @@ test("regression: letting go of a Buy buys only the coin and amount that were on
   await buys(() => act(async () => button().click()), "a click alone after a canceled press");
   await act(async () => button("pay").click());
   await buys(() => act(async () => button().click()), "clicks alone");
+
+  // The click of a press can come after another press, and still answers for its own.
+  const click = (id: number | null = 1, name = "buy") => act(async () => { pointerClick(button(name), id); });
+  await down(1);
+  await act(async () => { point("pointerup", button(), 1); });
+  await key("keydown", "u");
+  await down(2);
+  await act(async () => { point("pointerup", button(), 2); });
+  await stopped(() => click(1), "a late click");
+  await buys(() => click(2), "the press after the change");
+
+  // Where the click doesn't name its pointer, one new press still buys once.
+  await down(1);
+  await act(async () => { point("pointerup", button(), 1); });
+  await key("keydown", "u");
+  await down(2);
+  await act(async () => { point("pointerup", button(), 2); });
+  await buys(() => click(null), "one press on the new amount");
+  await stopped(() => click(null), "and the old one buys nothing");
+
+  await buys(() => enter(), "Enter");
+  await key("keydown", "u");
+  await stopped(() => enter(true), "Enter still held after a change");
+  await key("keyup", "Enter");
+
+  // Presses that began before the page ran.
+  await stopped(up, "a finger let go");
+  await stopped(up, "again at once");
+  await stopped(spaceUp, "a space bar let go");
+  now += 1_000;
+  // An assistive tool can click as a pointer does, with no press: once to hear why, then to buy.
+  await stopped(() => click(1, "signal"), "a click with no press");
+  now += 999;
+  await stopped(() => click(1, "signal"), "the same one before the words could be read");
+  now += 1;
+  await key("keydown", "u");
+  await stopped(() => click(1, "signal"), "a change meanwhile starts over");
+  now += 1_000;
+  await stopped(() => click(), "and so does another button");
+  now += 1_000;
+  await buys(() => click(), "the same click a second later");
+  await stopped(() => click(), "which counts for one buy");
 });
