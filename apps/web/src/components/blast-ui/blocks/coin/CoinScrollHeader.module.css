@@ -16,6 +16,7 @@
   .shown { opacity: 1; visibility: visible; transform: none; }
   .name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
   .figures { display: flex; flex: none; align-items: baseline; gap: .5rem; margin-inline-start: auto; color: var(--market-value); font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; white-space: nowrap; }
+  .delayed { display: inline-flex; align-self: center; }
   @media (prefers-reduced-motion: reduce) { .bar { transform: none; transition: none; } }
   /* A page that keeps the app's bars has its way back there. */
   :global([data-coin-page][data-keep-top-bar]) :is(.back, .bar) { display: none; }

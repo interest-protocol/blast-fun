@@ -1,14 +1,13 @@
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { COIN_SWAP_TAPE_LIMIT } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { cursorCheckpoint } from "#web/components/launchpad/market-stream-hub.ts";
 import type { Pressure } from "./CoinPageParts.tsx";
-import { PRESSURE_SERVES_MS, tapePressure } from "./coin-market-facts.ts";
+import { tapePressure } from "./coin-market-facts.ts";
 
 type Swap = Parameters<typeof tapePressure>[0][number] & { cursor?: string; checkpoint?: number };
 export type TradeCounts = Readonly<{ buys: number; sells: number }>;
-/** The day's counts, and when it was counted to. */
-export type DayCounts = TradeCounts & Readonly<{ atMs: number }>;
+/** The day's counts, and the time and checkpoint they were counted to. */
+export type DayCounts = Readonly<{ trades: TradeCounts; atMs: number; checkpoint: number }>;
 /** The newest trades with none missing between them. `live`: the stream still adds to them. */
 export type RecentTape = Readonly<{ swaps: readonly Swap[]; live: boolean }>;
 
@@ -22,11 +21,9 @@ export function poolPressureSwaps(rows: readonly Pick<ActivityRow, "kind" | "tim
   return swaps;
 }
 
-/** The DEX's own count of a listed coin's day, while no trade has landed that it does not hold. */
-export function listedDayCounts(day: HomeCoin["dex_swaps"], [newest]: readonly Swap[], now: number | null): DayCounts | null {
-  if (!day?.sides || !day.count || (now !== null && now - day.to_ms > PRESSURE_SERVES_MS)) return null;
-  const checkpoint = newest?.checkpoint ?? cursorCheckpoint(newest?.cursor);
-  return !newest || (newest.timestamp_ms <= day.to_ms && (checkpoint === null || checkpoint <= day.market_checkpoint)) ? { ...day.sides, atMs: day.to_ms } : null;
+/** The DEXes' own count of a listed coin's day. One without a trade is a coin they do not count. */
+export function listedDayCounts(day: HomeCoin["dex_swaps"]): DayCounts | null {
+  return day?.sides && day.count ? { trades: day.sides, atMs: day.to_ms, checkpoint: day.market_checkpoint } : null;
 }
 
 export type RecentTrades = Readonly<{ trades: TradeCounts; pressure: Pressure | null; count: number; at: number | null; live: boolean }>;

@@ -108,9 +108,13 @@ function blockOf(story: Story, amount: string, { recipient }: DcaTicket, setAmou
   return null;
 }
 
-const network = (amount: string) => ({ label: "Network fee", value: <CoinAmount named amount={`≈ ${amount}`} symbol="SUI" coinType={SUI_TYPE} /> });
-
 const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
+
+/** The network's part, then what the keeper that trades for the order gets: a DCA's comes back, less what it used. */
+const networkOf = (isDca: boolean) => [
+  { label: "Network fee", value: sui("≈ 0.03") },
+  isDca ? { label: "Refundable gas", value: sui("≈ 0.25") } : { label: "Fill fee", value: sui("0.05") },
+];
 
 function limitFacts({ target, stop, expiry }: LimitTicket, sell: boolean, amount: number): FormFact[] {
   const gets = (cap: string) => {
@@ -189,8 +193,8 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     limit={isDca ? null : limit}
     dca={isDca ? dca : null}
     facts={isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))}
-    costs={[...costsOf(story), network(isDca ? "0.28" : "0.08")]}
-    fees={amount ? feesOf(read(amount) * 0.56 / (sells(kind) ? JOEY_PER_SUI : 1), story === "limit-swap", isDca ? 0.28 : 0.08) : null}
+    costs={[...costsOf(story), ...networkOf(isDca)]}
+    fees={amount ? feesOf(read(amount) * 0.56 / (sells(kind) ? JOEY_PER_SUI : 1), story === "limit-swap", isDca ? 0.03 : 0.08) : null}
     failure={story === "failure" ? "The order could not be placed. Nothing was sent. Try again." : null}
     action={{
       terms: amount,

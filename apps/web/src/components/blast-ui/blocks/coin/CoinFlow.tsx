@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
+import { fieldNumber, NO_VALUE, qty, shortQty } from "@blast/core/lib/format.ts";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { MetricButton } from "../../kit/MetricButton.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
@@ -15,9 +15,16 @@ const count = (trades: number) => trades < 10_000 ? qty(trades) : shortQty(trade
 
 const WINDOW_WORDS: Readonly<Record<FlowWindow, string>> = { "5m": "5 minutes", "1h": "hour", "6h": "6 hours", "24h": "24 hours" };
 
+/** Seven characters at most, or it would not fit a tile on a small phone: +12.34%, +123.4%, +1,234%, +12.3K%. */
+function shortChange(bps: number): string {
+  const percent = Math.abs(bps) / 100;
+  if (percent < 100) return formatChange(bps);
+  return `${bps > 0 ? "+" : "\u2212"}${percent < 999.95 ? fieldNumber(percent, 1) : count(Math.round(percent))}%`;
+}
+
 function Move({ move }: Readonly<{ move: FlowReading["move"] }>) {
   if (move === undefined) return <SkeletonText>+0.0%</SkeletonText>;
-  return <span className={styles.move} data-direction={move === null ? undefined : priceDirection(move)}>{move === null ? NO_VALUE : formatChange(move)}</span>;
+  return <span className={styles.move} data-direction={move === null ? undefined : priceDirection(move)}>{move === null ? NO_VALUE : shortChange(move)}</span>;
 }
 
 /** Buys' share of the window: of its dollars when they are known, of its trades otherwise. Null with nothing to weigh. */
@@ -26,12 +33,12 @@ function buyShare({ trades, dollars }: FlowReading): number | null {
   return buy + sell > 0 ? (buy / (buy + sell)) * 100 : null;
 }
 
-/** The two sides mirror each other: each label stands at its own edge, and what is known of it is added toward the middle: a dash when that is nothing. */
+/** The two sides mirror each other: each label stands at its own edge, then its trades and their dollars toward the middle. One dash says both when neither is known. */
 function Side({ label, trades, dollars, side }: Readonly<{ label: string; trades: number | null | undefined; dollars?: string; side: "up" | "down" }>) {
   return <span className={styles.side} data-side={side}>
     <span>{label}</span>
-    {trades === undefined ? <SkeletonText>000</SkeletonText> : (trades !== null || !dollars) && <b>{trades === null ? NO_VALUE : count(trades)}</b>}
-    {dollars && <span>{dollars}</span>}
+    {trades === undefined ? <SkeletonText>000</SkeletonText> : <b>{trades === null ? NO_VALUE : count(trades)}</b>}
+    {trades != null && <span>{dollars ?? NO_VALUE}</span>}
   </span>;
 }
 
@@ -39,12 +46,12 @@ const span = (window: FlowWindow, lastTrades?: number) => lastTrades === undefin
 
 /** What the line counts, in a sentence each. */
 function flowNote(window: FlowWindow, { trades, dollars, lastTrades, upTo }: FlowReading, tracked: boolean): string {
-  if (trades === undefined && !dollars) return "Reading buys and sells.";
-  if (!trades && !dollars) return `Blast does not have every trade of the last ${WINDOW_WORDS[window]} right now, so buys and sells are not shown.`;
-  const share = dollars ? "The bar compares dollars bought with dollars sold." : "The bar compares the number of trades.";
+  if (trades === undefined) return "Reading buys and sells.";
+  if (!trades) return `Blast has no count of the last ${WINDOW_WORDS[window]} right now, so buys and sells are not shown.`;
+  const share = dollars ? "The bar compares dollars bought with dollars sold." : "The dollars on each side are not known, so the bar compares the number of trades.";
   if (lastTrades !== undefined) return `${span(window, lastTrades)}. Nobody has counted this coin's last ${WINDOW_WORDS[window]}. ${share}`;
-  const over = upTo === undefined ? `the last ${WINDOW_WORDS[window]}` : `the ${WINDOW_WORDS[window]} up to ${upTo}, as later trades may be missing`;
-  return `Buys and sells over ${over}${tracked ? `${upTo === undefined ? "" : ","} in the pools Blast tracks` : ""}. ${share}${trades ? "" : " How many trades they were is not known right now."}`;
+  const over = upTo === undefined ? `the last ${WINDOW_WORDS[window]}` : `the ${WINDOW_WORDS[window]} up to ${upTo}, the time Blast counted to`;
+  return `Buys and sells over ${over}${tracked ? `${upTo === undefined ? "" : ","} in the pools Blast tracks` : ""}. ${share}`;
 }
 
 const wallets = (count: number, did: string) => `${qty(count)} ${count === 1 ? "wallet" : "wallets"} ${did}`;
@@ -54,7 +61,7 @@ function dollarFacts({ netText, buyers, sellers, unpriced }: FlowDollars): reado
   return [
     netText,
     [buyers !== null && wallets(buyers, "bought"), sellers !== null && wallets(sellers, "sold")].filter(Boolean).join(", "),
-    unpriced === true ? "Some trades left out: no price" : unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade" : "trades"} left out: no price` : "",
+    unpriced ? `${qty(unpriced)} ${unpriced === 1 ? "trade" : "trades"} left out: no price` : "",
   ].filter(Boolean);
 }
 
@@ -71,7 +78,7 @@ function Bar({ share }: Readonly<{ share: number | null }>) {
 /**
  * How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked window's buys against its sells. Every
  * figure keeps its place while it is read and shows a dash when it is not known, so nothing around the block moves.
- * `tracked`: the coin trades in pools Blast does not follow, so the counts are of the ones it does. `lastTrade`: when the
+ * `tracked`: the coin can trade in pools Blast does not follow, so the counts are of the ones it does. `lastTrade`: when the
  * newest of them was made, for figures that are of the last trades and not of a window.
  */
 export function CoinFlow({ model, tracked = false, lastTrade }: Readonly<{ model: CoinFlowModel; tracked?: boolean; lastTrade?: ReactNode }>) {
@@ -80,20 +87,19 @@ export function CoinFlow({ model, tracked = false, lastTrade }: Readonly<{ model
   const { trades, dollars, lastTrades, upTo } = reading;
   const share = buyShare(reading);
   const named = upTo === undefined ? span(picked, lastTrades) : `${span(picked)} up to ${upTo}`;
-  const said = (["buys", "sells"] as const).flatMap((side) => {
+  const said = trades ? (["buys", "sells"] as const).map((side) => {
     const text = side === "buys" ? dollars?.boughtText : dollars?.soldText;
-    const counted = trades ? `${qty(trades[side])} ${side}` : text && side;
-    return counted ? [text ? `${counted}, ${text}` : counted] : [];
-  });
+    return `${qty(trades[side])} ${side}${text ? `, ${text}` : ""}`;
+  }) : [];
   return <section className={styles.flow} aria-label="Price change and trades" data-coin-surface="" data-coin-flow="">
     <div className={styles.windows} role="group" aria-label="Window">
-      {FLOW_WINDOWS.map((window) => <MetricButton key={window} label={model[window].moveIn ? `${window} in ${model[window].moveIn}` : window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window].move} /></MetricButton>)}
+      {FLOW_WINDOWS.map((window) => <MetricButton key={window} label={window} aria-pressed={window === picked} onClick={() => pick(window)}><Move move={model[window].move} /></MetricButton>)}
     </div>
     <KitPopover>
       <KitPopoverTrigger className={styles.sides} openOnHover aria-label={said.length ? `${named}: ${[...said, ...dollars ? [dollars.netText] : []].join(", ")}` : trades === undefined ? "Reading buys and sells" : "Buys and sells not known"}>
         <Side label="Buys" side="up" trades={trades && trades.buys} dollars={dollars?.boughtText} />
         {lastTrades !== undefined ? <span className={styles.last}>{span(picked, lastTrades)}</span>
-          : upTo !== undefined ? <span className={styles.last}>Up to {upTo}</span>
+          : upTo !== undefined ? <span className={styles.last}><span className={styles.upTo}>Up to </span>{upTo}</span>
           : <span className={styles.net}>{dollars?.netText}</span>}
         <Side label="Sells" side="down" trades={trades && trades.sells} dollars={dollars?.soldText} />
         <Bar share={share} />

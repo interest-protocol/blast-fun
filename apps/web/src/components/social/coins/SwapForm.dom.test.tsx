@@ -42,7 +42,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
     let unmounted = false;
     let balance = inCoin.atoms;
     function Screen({ active }: { active: boolean }) {
-      const [field, setField] = useState<TradeAmount>(() => ending === "reset" ? sellPresetAmount("max", inCoin) : typedAmount("100", inCoin.decimals));
+      const [field, setField] = useState<TradeAmount>(() => ending === "reset" ? sellPresetAmount("max", inCoin) : typedAmount("100"));
       const [detail, setDetail] = useState(true);
       return <SwapForm active={active}
         inCoin={{ ...inCoin, atoms: balance }} outCoin={outCoin} field={field}
@@ -268,7 +268,7 @@ test("the pay balance keeps one slot through session restore, signer resolution 
   const render = (signedIn: boolean, sessionPending: boolean, walletAddress: string | null, inCoin = FIXTURE_COINS[1]!) =>
     act(async () => root.render(withQueryClient(client,
       <SocialViewerProvider signedIn={signedIn} callsign={null} getAccessToken={async () => "fixture"}>
-        <SwapForm active persistent inCoin={inCoin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("", inCoin.decimals)}
+        <SwapForm active persistent inCoin={inCoin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("")}
           onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}}
           trading={{ signedIn, sessionPending, walletAddress, onSignIn() {}, listCoins: async () => [],
             requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "traded" }) }}
@@ -330,7 +330,7 @@ test("after the trader's own trade the form reports a balance only once it has r
   try {
     await act(async () => { root.render(withQueryClient(client,
       <SocialViewerProvider signedIn callsign="me" getAccessToken={async () => "fixture"}><HeldBalanceProvider>
-        <SwapForm active persistent inCoin={coin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("", coin.decimals)}
+        <SwapForm active persistent inCoin={coin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("")}
           onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}}
           trading={{ signedIn: true, sessionPending: false, walletAddress: address, onSignIn() {}, listCoins: async () => [],
             requestQuote: async () => ({ status: "error" }), trade: async () => ({ status: "traded" }) }}
@@ -367,7 +367,7 @@ test("a rejected trade releases the busy controls and asks the person to check t
     await act(async () => root.render(withQueryClient(client,
       <SwapForm
         active
-        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
+        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100")}
         onField={() => undefined} detail={false} onDetail={() => undefined}
         onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
         trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { calls += 1; throw new Error("Transport interrupted"); } }}
@@ -402,7 +402,7 @@ for (const [code, message] of [["rejected", "You didn’t confirm it. Nothing wa
     await act(async () => root.render(withQueryClient(client,
       <SwapForm
         active
-        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
+        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100")}
         onField={() => undefined} detail={false} onDetail={() => undefined}
         onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
         trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { calls += 1; return { status: "failed", code, message }; } }}
@@ -438,7 +438,7 @@ test("the estimate stays on past the server quote's expiry; a press whose sealed
     await act(async () => root.render(withQueryClient(client,
       <SwapForm
         active
-        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
+        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100")}
         onField={() => undefined} detail={false} onDetail={() => undefined}
         onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
         trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => { asks += 1; return { status: "ok", body: quote, httpStatus: 200 }; }, trade: async () => { trades += 1; return { status: "traded" }; } }}
@@ -478,7 +478,7 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
     await act(async () => root.render(withQueryClient(client,
       <SwapForm
         active
-        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
+        inCoin={inCoin} outCoin={outCoin} field={typedAmount("100")}
         onField={() => undefined} detail={false} onDetail={() => undefined}
         onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
         trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => { asks += 1; return answers.shift() ?? { status: "ok", body: { ...quote, quote_id: null }, httpStatus: 200 }; }, trade: async () => { trades += 1; return { status: "traded" }; } }}
@@ -583,8 +583,13 @@ test("a press on a reason goes where it is solved, comes back to that control, a
   await press();
   assert.equal(dom.document.activeElement, input());
 
+  // Pasted, it stays as it is and says why it cannot trade: it never becomes 5.
+  await act(async () => { setInputValue(input(), "-5"); input().dispatchEvent(testEvent("input")); });
+  assert.deepEqual([input().value, input().getAttribute("aria-invalid"), action().textContent], ["-5", "true", "Enter an amount above zero"]);
+
   await act(async () => { setInputValue(input(), "5"); input().dispatchEvent(testEvent("input")); });
   await waitFor(() => action().nextElementSibling!.textContent === "Finding the best price", "the wait to be read out");
+  assert.equal(input().getAttribute("aria-invalid"), "false");
   assert.equal(action().textContent, "Swap", "the verb stays while the price is read");
   await press();
   assert.equal(dom.document.activeElement, action(), "nothing to solve yet");
@@ -616,7 +621,7 @@ test("a balance that did not load stands on the button, and the press reads only
   const requestQuote = t.mock.fn(async () => ({ status: "error" as const }));
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign={null} getAccessToken={async () => "fixture"}>
-      <SwapForm active persistent inCoin={inCoin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("", inCoin.decimals)}
+      <SwapForm active persistent inCoin={inCoin} outCoin={FIXTURE_COINS[2]!} field={typedAmount("")}
         onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}}
         trading={{ signedIn: true, walletAddress: address, onSignIn() {}, listCoins: async () => [], requestQuote, trade }}
         walletFee="sponsored" hidden={false} />
@@ -638,7 +643,7 @@ test("an amount over the balance is said once, on the button: the price server's
   const requestQuote = t.mock.fn(async () => ({ status: "refused" as const, code: "invalid_request", httpStatus: 400, retryAfterSeconds: null }));
   const show = async (typed: string) => {
     await act(async () => root.render(withQueryClient(client,
-      <SwapForm active inCoin={inCoin} outCoin={outCoin} field={typedAmount(typed, inCoin.decimals)}
+      <SwapForm active inCoin={inCoin} outCoin={outCoin} field={typedAmount(typed)}
         onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}} walletFee="sponsored" hidden={false}
         trading={{ signedIn: true, onSignIn() {}, listCoins: async () => [], requestQuote, trade: async () => ({ status: "traded" }) }} />,
     )));
@@ -717,7 +722,7 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
   let reset = false;
   try {
     const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <SwapForm active={active} persistent dock={dock}
-      inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
+      inCoin={inCoin} outCoin={outCoin} field={typedAmount("100")}
       onField={next => { reset = next.typed === ""; }} detail={false} onDetail={() => undefined}
       onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
       trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => {
@@ -770,7 +775,7 @@ test("a remounted form with a retained quote cache requires a new answer on retu
   let holdAnswer = false;
   let answer: (() => void) | null = null;
   function Screen({ active }: Readonly<{ active: boolean }>) {
-    const [field, setField] = useState(() => typedAmount("100", inCoin.decimals));
+    const [field, setField] = useState(() => typedAmount("100"));
     return <SwapForm active={active} inCoin={inCoin} outCoin={outCoin} field={field} onField={setField}
       detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}} hidden={false} walletFee="sponsored"
       trading={{ signedIn: true, onSignIn() {}, listCoins: async () => [],
@@ -860,7 +865,7 @@ for (const side of ["buy", "sell"] as const) {
     function Ticket({ amount }: Readonly<{ amount: string }>) {
       const [open, setOpen] = useState(false);
       return <SwapForm active persistent focus={coin.key} inCoin={inCoin} outCoin={outCoin}
-        field={typedAmount(amount, inCoin.decimals)} onField={() => undefined} detail={open} onDetail={setOpen}
+        field={typedAmount(amount)} onField={() => undefined} detail={open} onDetail={setOpen}
         onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
         trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
           requestQuote: async body => {

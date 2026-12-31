@@ -196,12 +196,12 @@ export function SwapSession(props: SwapSessionProps) {
       setPair(next);
       if (next.pay.coinType !== pair.pay.coinType) {
         const opens = switchedAmount(next, route.direction);
-        setField(typedAmount(opens, next.pay.decimals), opens !== "");
+        setField(typedAmount(opens), opens !== "");
       }
     };
     return (
       <Suspense fallback={<SwapLoading state={state} />}>
-        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${turn}:${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${turn}:${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount(""))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
           {(controls) => <SwapView controls={controls} state={state} />}
         </CurveSwap>
       </Suspense>
@@ -237,7 +237,7 @@ function useSuggestion({ starts, paysSui, address, active, held, known }: Readon
 /** The two coins and the amount. The trader sets them; a sale that starts trading and a wallet that leaves change them too. */
 function usePair({ request, held, known, active, ...trader }: Pick<ViewState, "request" | "held" | "active"> & Trader & Readonly<{ /** The wallet's coins are read. */ known: boolean }>) {
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
-  const [field, showField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  const [field, showField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : ""));
   const { suggest, tooMuch } = useSuggestion({ starts: field.typed === OPEN_AMOUNT, paysSui: chosen.pay.coinType === SUI_COIN_TYPE, address: trader.address, active, held, known });
   if (tooMuch) showField(EMPTY_TRADE_AMOUNT);
   const [buyingSale, setBuyingSale] = useState(false);
@@ -246,12 +246,12 @@ function usePair({ request, held, known, active, ...trader }: Pick<ViewState, "r
     // The coin trades now, and the pair is an ordinary one.
     setPair(pair);
     // The trader was typing in the presale's form: an older amount of Swap's own must not appear under a live button.
-    showField(typedAmount("", pair.pay.decimals));
+    showField(typedAmount(""));
   }
   const { left, another, turn } = useWalletTurn(trader, active);
   // The coins stay. What the last wallet held, and a Max of it, say nothing about the next one.
   if (left) setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
-  if (another || (left && field.mode !== "typed")) showField(typedAmount("", pair.pay.decimals));
+  if (another || (left && field.mode !== "typed")) showField(typedAmount(""));
   /** `opens`: the amount is the board's, not the trader's. */
   const setField = (next: TradeAmount, opens = false) => {
     showField(next);
@@ -491,7 +491,7 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
     if (coin === null) return;
     const next = choosePair(pair, side, coin);
     setPair(next.pair);
-    if (next.clear) setField(typedAmount("", next.pair.pay.decimals));
+    if (next.clear) setField(typedAmount(""));
     onRecent(coin);
     setPicking(null);
   };
@@ -529,7 +529,7 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
   return state.children({
     view,
     form: sale && <SwapPresale sale={sale} state={state} />,
-    onAmount: (text) => setField(typedAmount(text, controls.inCoin.decimals)),
+    onAmount: (text) => setField(typedAmount(text)),
     onBack: () => setPicking(null),
     onChoose: choose,
     onFlip: () => { if (!view.flip.off) controls.flip(); },

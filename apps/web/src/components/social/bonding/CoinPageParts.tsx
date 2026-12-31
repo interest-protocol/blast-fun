@@ -113,7 +113,7 @@ export function MarketOverview({
 }
 
 /** The window's buying against its selling, for `CoinFlow`'s dollars. Wallets are null where nobody counted them. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; partial?: boolean; window: string }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number | null; sellers: number | null; unpriced: number; window: string }>;
 
 import { RISK_WORD, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 

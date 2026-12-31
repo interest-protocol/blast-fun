@@ -20,15 +20,17 @@
 .side[data-side="down"] > :nth-child(3) { grid-column: 5; }
 .side b { font-weight: 600; }
 /* The middle is free: the net, once both sides leave it room, or the name of a sample that is no window. */
-.net, .last { grid-area: 1 / 4; margin-inline: .5rem; text-align: center; }
-.net { visibility: hidden; }
+.net, .last { grid-area: 1 / 4; text-align: center; }
+/* In a narrow block the time stands alone, and what it is opens with the line. */
+.net, .upTo { display: none; }
 .note { display: grid; gap: .5rem; }
 .note p { margin: 0; }
 .bar { grid-column: 1 / -1; display: block; inline-size: 100%; block-size: .25rem; border-radius: var(--rd-f); background: var(--track); overflow: hidden; }
 .buy { fill: var(--up); }
 .sell { fill: var(--down); }
 @container (min-width: 20rem) {
-  .net { visibility: visible; }
+  .net, .last { margin-inline: .5rem; }
+  .net, .upTo { display: inline; }
 }
 @media (pointer: coarse) {
   .sides { min-block-size: 2.75rem; }

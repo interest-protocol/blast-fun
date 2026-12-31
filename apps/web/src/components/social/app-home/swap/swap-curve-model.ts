@@ -116,13 +116,13 @@ export function switchedAmount(pair: SwapPair, direction: CurveDirection): strin
   return direction === "buy" && pair.pay.coinType === SUI_COIN_TYPE ? OPEN_AMOUNT : "";
 }
 
-/** What the curve trades: every atom of a Max, whose field shows fewer digits, also one picked before the curve was read; otherwise what is typed. */
+/** What the curve trades: every atom of a Max, also one picked before the curve or a newer balance was read; otherwise what is typed. */
 export function curveAmount(field: TradeAmount, pay: Readonly<{ atoms: bigint; decimals: number }>): string {
   const atoms = field.mode === "typed" ? null : tokenAmountAtoms(field, pay);
   return atoms === null ? field.typed : atomsGrouped(atoms, pay.decimals);
 }
 
-/** Every digit of what goes in, when its field shows fewer than the curve trades (a Max); null when the field says it all. A buy that fills the curve gets part of it back, so it is sent, not paid. */
+/** Every digit of what goes in, when its field says another amount than the curve trades (a Max over a balance that moved); null when the field says it all. A buy that fills the curve gets part of it back, so it is sent, not paid. */
 export function curvePays(field: TradeAmount, amount: string, direction: CurveDirection, symbol: string): QuoteRows["pays"] {
   return field.mode === "typed" || amount === field.typed ? null : { label: direction === "buy" ? "You send" : "You sell", exact: `${amount} ${symbol}` };
 }

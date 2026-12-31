@@ -482,8 +482,8 @@ function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, 
     { label: "Swap first", value: <SwapPair pay={pay} market={market} /> },
     ...(fee ? [{ label: "Swap fee", value: fee }, { label: "Order fee", value: fee }] : []),
     ...network,
-    // Two transactions keep more back than they use.
-    { label: "Unused network fee", value: "Stays in your wallet" },
+    // Two transactions keep more back than they use. A swap into SUI leaves its part in what it brings, which the order takes.
+    { label: "Unused network fee", value: sameCoin(market.quoteType, SUI_TYPE) ? "Goes to your order or wallet" : "Stays in your wallet" },
   ];
 }
 
