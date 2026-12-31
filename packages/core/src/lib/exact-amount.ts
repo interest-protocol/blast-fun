@@ -121,39 +121,45 @@ export function atLeastPow10(value: Exact, k: number): boolean {
   return compareExact(value, { n: pow10(Math.max(0, k)), scale: Math.max(0, -k) }) >= 0;
 }
 
-/** Whole digits grouped in complete thousands after a non-zero lead: `1,000`, `12,345,678`; never `0,500` or `12,50`. */
-const THOUSANDS = /^[1-9]\d{0,2}(?:,\d{3})+$/;
+/** Whole digits grouped in complete thousands after a non-zero lead, `1,000` or `12,345,678.9`; never `0,500` or `12,50`. */
+const GROUPED = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/;
+/** The same with the marks the other way round: `1.234,5`. */
+const POINT_GROUPED = /^[1-9]\d{0,2}(?:\.\d{3})+,\d*$/;
+
+/** One comma before three digits, whatever stands around it: 1234 to one trader, and 1.234 to the one whose keyboard has a decimal comma. */
+export const readsTwoWays = (text: string): boolean => /^[^\d.,]*[1-9]\d{0,2},\d{3}[^\d.,]*$/.test(text);
+
+/** Whether the commas in `text` are thousands grouping and nothing else. */
+export const isGrouped = (text: string): boolean => GROUPED.test(text);
 
 /**
- * Reads a comma that is a decimal mark as a point, so a comma-decimal keypad's
- * `0,5` is half, never five. Commas are grouping only when a point follows them
- * (`1,000.5`) or they group whole thousands (`1,000`); a comma after the last
- * point is the decimal mark of a point-grouped number (`1.234,5`). Any other
- * last comma is the decimal mark (`0,5`, `1,5`, `12,50`), and the commas before
- * it are grouping. Other characters are left for the caller's own cleaning.
+ * A typed, pasted or dropped number with its marks read: grouping goes, and a decimal comma becomes the point, so
+ * `0,5` is half, never five. Only a number that reads one way is changed. Any other, such as `1,2,3`, `1,2.3` or
+ * `1 234,56`, comes back as it is, commas included, for the field to refuse. `1,234` is read as grouping: a field that
+ * pays asks `readsTwoWays` first. A currency mark or unit around it stays.
  */
 export function decimalPoint(text: string): string {
-  const comma = text.lastIndexOf(",");
-  if (comma < 0) return text;
-  const point = text.lastIndexOf(".");
-  if (point > comma) return text.replaceAll(",", "");
-  if (point >= 0) return `${text.slice(0, comma).replaceAll(".", "")}.${text.slice(comma + 1)}`;
-  if (THOUSANDS.test(text.replace(/[^\d,]/g, ""))) return text.replaceAll(",", "");
-  return `${text.slice(0, comma).replaceAll(",", "")}.${text.slice(comma + 1)}`;
+  const [, lead = "", number = "", tail = ""] = /^([^\d.,]*)([\d.,]*)([^\d.,]*)$/.exec(text) ?? [];
+  if (GROUPED.test(number)) return lead + number.replaceAll(",", "") + tail;
+  if (POINT_GROUPED.test(number)) return lead + number.replaceAll(".", "").replace(",", ".") + tail;
+  return /^\d*,\d*$/.test(number) ? lead + number.replace(",", ".") + tail : text;
 }
 
+/** A field's text around what was typed or pasted, and that, each with its commas read. */
+export type DecimalEdit = Readonly<{ before: string; read: string; after: string }>;
+
 /**
- * `value` with `inserted` (what was typed or pasted) in place of `value[start, end)`,
- * the inserted text read by `decimalPoint`. Only the inserted text is read: the
- * commas the field already showed stay grouping, so typing `5` after `1,000`
- * leaves `1,0005` for the field to regroup (`10,005`). A typed comma is the
- * decimal mark, or is dropped when the rest of the field already has a point.
+ * `inserted` in place of `value[start, end)`. The field's own grouping goes, for the field to group again; commas
+ * that were never grouping stay and are refused. A typed comma is the decimal mark, or nothing where there is one.
+ * A pasted `1,5` beside a point makes `1.5.00`, which is no number, and never `15.00`. A space beside other digits
+ * stays, or `1 2` typed key by key would pay 12.
  */
-export function insertDecimal(value: string, start: number, end: number, inserted: string): string {
-  const before = value.slice(0, start);
-  const after = value.slice(end);
-  const read = (before + after).includes(".") ? inserted.replaceAll(",", "") : decimalPoint(inserted);
-  return before + read + after;
+export function insertDecimal(value: string, start: number, end: number, inserted: string): DecimalEdit {
+  const own = (part: string) => (isGrouped(value) ? part.replaceAll(",", "") : part);
+  const before = own(value.slice(0, start));
+  const after = own(value.slice(end));
+  if (inserted === ",") return { before, read: (before + after).includes(".") ? "" : ".", after };
+  return { before, read: decimalPoint(before + after === "" ? inserted.trim() : inserted), after };
 }
 
 /** en-US thousands grouping of a plain decimal's whole part: `1234567.891` → `1,234,567.891`. */

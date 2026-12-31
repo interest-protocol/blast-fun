@@ -85,7 +85,7 @@ async function openSwap(t: TestContext, pair: readonly [WalletCoinView, WalletCo
     host.list = setCoins;
     const [viewer, setViewer] = useState(first);
     host.viewer = setViewer;
-    const [field, setField] = useState(() => typedAmount("", pair[0].decimals));
+    const [field, setField] = useState(() => typedAmount(""));
     return <SwapForm active={viewer.active} inCoin={coins[0]} outCoin={coins[1]} field={field} onField={setField} detail={false} onDetail={() => {}}
       onFlip={(next) => { setCoins([coins[1], coins[0]]); setField(next); }} onPick={() => {}} hidden={false} walletFee="sponsored"
       // The host says it holds no coin list yet, as it does when Trade is opened directly.

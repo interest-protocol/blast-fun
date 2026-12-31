@@ -1,0 +1,24 @@
+/* Twelve keys in the order of a phone's own dial. Taller sheets give the keys the extra room. */
+.keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(2.75rem, 1fr); }
+[data-blast-ui] .key.key {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  border-radius: var(--rd-m);
+  color: var(--ink);
+  background: none;
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  /* A pull that starts on a key still moves the sheet, and two quick taps never zoom. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color var(--t1) var(--ease-std);
+}
+.key svg { inline-size: 1.5rem; block-size: 1.5rem; }
+/* The fill lands with the finger and leaves after it, so quick typing still shows each key. */
+[data-blast-ui] .key.key:active:not([aria-disabled="true"]) { background: var(--board-tint-10); transition-duration: 0s; }
+@media (hover: hover) and (pointer: fine) { [data-blast-ui] .key.key:hover:not([aria-disabled="true"]) { background: var(--board-tint-6); } }
+[data-blast-ui] .key.key[aria-disabled="true"] { opacity: .4; }

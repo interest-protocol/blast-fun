@@ -19,6 +19,12 @@ export function isQuickAmount(value: string): boolean {
   return QUICK_AMOUNT.test(value);
 }
 
+/**
+ * The amount a buy would spend with `draft` in the field, for whoever saves it and whoever says what it costs; null for
+ * "2.", which is on its way to 2.5: saved now, it would come back as "2" under the caret.
+ */
+export const quickAmount = (draft: string): string | null => (draft.trim().endsWith(".") ? null : customPresetAmount(draft));
+
 /** Read whole groups such as `1,000` and decimal commas such as `2,5` without rounding or truncating. */
 export function customPresetAmount(draft: string): string | null {
   const text = draft.trim();

@@ -132,7 +132,7 @@ function MoneyInput({ id, errorId, inputRef, label, onChange, placeholder, value
           setEditing(typed);
           const text = rangeInputText(typed);
           if (text !== null && text !== value) onChange(text);
-        })}
+        }, { filter: true })}
         value={editing ?? value}
       />
     </FieldGroup>

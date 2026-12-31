@@ -395,7 +395,6 @@ export type SwapControls = ControlsState & Readonly<{
   shownCoin?: WalletCoinView;
   inBalanceShown: boolean;
   inBalancePending: boolean;
-  usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
   press: (acceptedMinimumOut?: bigint) => void;
   flip: () => void;

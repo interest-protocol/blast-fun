@@ -247,7 +247,7 @@ export function tradeRoutes(): Route[] {
         return json(checked(socialTradeQuoteSchema, coin ? {
           balance_failure: null, quote_id: quoteId, expires_at_ms: now + QUOTE_TTL_MS, quoted_at_ms: now, side: body.side,
           in_coin: body.in_coin, out_coin: body.out_coin, amount_in: inAtoms.toString(), amount_out: outAtoms.toString(), min_out: minOut.toString(),
-          slippage_bps: slippage, price_impact_bps: 12, price_impact_unavailable: null, fee_bps: 25, fee_amount: ((outAtoms * 25n) / 10_000n).toString(),
+          slippage_bps: slippage, price_impact_bps: 12, price_impact_unavailable: null, fee_bps: 25, fee_amount: ((inAtoms * 25n) / 10_000n).toString(),
           blast_fee_bps: 0, blast_fee_amount: "0", route: [], route_label: "Cetus", price_per_out: coin.perCoin.toPrecision(6),
           amount_in_usd: usdIn, amount_out_usd: usdIn, network_fee: { payer: "blast", label: "Paid by Blast", estimate_mist: "2000000" },
           dry_run: "passed", offer_refused: null, unavailable_reason: null,

@@ -27,11 +27,11 @@ const SENDER = `0x${"7a3f".repeat(16)}`;
 
 /**
  * Every page the phone's Profile menu opens, windows with a line under their title, one with an action on the right,
- * a step that draws its own head, the coin page's trade sheet, which is the older `Sheet`, and Withdraw from an empty
- * form to one ready to send. On a desktop the same Withdraw stands in the portfolio drawer and in the wallet dialog.
+ * a step that draws its own head, and Withdraw from an empty form to one ready to send. The coin page's trade sheet is
+ * not here: its title takes no row, and it has its own test below. On a desktop the same Withdraw stands in the portfolio drawer and in the wallet dialog.
  */
 async function loadSheets() {
-  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow, portfolio] = await Promise.all([
+  const [appearance, audio, controls, display, quickBuy, status, sheet, kitWindow, health, swap, review, button, bridge, trade, wallet, flow, portfolio, card] = await Promise.all([
     import("../src/components/blast-ui/Appearance.tsx"),
     import("../src/components/blast-ui/AudioMenu.tsx"),
     import("../src/components/blast-ui/controls.ts"),
@@ -49,6 +49,7 @@ async function loadSheets() {
     import("../src/components/blast-ui/blocks/home/wallet/example-wallet.tsx"),
     import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx"),
     import("../src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx"),
+    import("../src/components/blast-ui/blocks/coin/CoinTradeCard.tsx"),
   ]);
   const { HomeAppearanceMenu } = controls;
   const { KitWindow, KitWindowPopup } = kitWindow;
@@ -83,7 +84,6 @@ async function loadSheets() {
     "Bridge coins": <flow.PhoneWalletFlowSheet activeWallet={null} onOpenChange={noop} open tab="bridge">
       <bridge.BridgeDemoExample frame="bare" start={{ pick: "ext" }} />
     </flow.PhoneWalletFlowSheet>,
-    Trade: <trade.TradeSheet onClose={noop} open title="Trade">Amount</trade.TradeSheet>,
     "Withdraw empty": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="form" />,
     "Withdraw cut address": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="address" />,
     "Withdraw lookup": <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="lookup" />,
@@ -91,7 +91,8 @@ async function loadSheets() {
     Withdraw: <wallet.PhoneWalletFlowExample tab="withdraw" withdraw="ready" />,
   };
   const bridging = (frame: "desktop" | "phone", amount: string) => <bridge.BridgeDemoExample frame={frame} start={{ amount, wallet: { name: "MetaMask", family: "evm", net: "base" } }} />;
-  return { phones, desktop, bridging };
+  const tradeSheet = <trade.TradeSheet onClose={noop} open title="Trade"><card.CoinTradeCard id="sheet" modes={null} onSide={noop} side="buy">Amount</card.CoinTradeCard></trade.TradeSheet>;
+  return { phones, desktop, bridging, tradeSheet };
 }
 
 const load = () => withStyles(loadSheets);
@@ -102,7 +103,7 @@ const styledSheets = () => (loaded ??= load());
 /** What each head offers: Close, one way back, or both on a step inside a window. */
 const BUTTONS: Readonly<Record<string, readonly string[]>> = {
   "Quick buy": ["Back", "Close"], Theme: ["Back", "Close"], Sound: ["Back", "Close"], Status: ["Back", "Close"],
-  Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"], Trade: ["Close"],
+  Display: ["Close"], Swap: ["Close"], Review: ["Close"], Overlays: ["Close"],
   "Bridge coins": ["Back"], Withdraw: ["Back"],
   "Withdraw empty": ["Back"], "Withdraw cut address": ["Back"], "Withdraw lookup": ["Back"], "Withdraw name": ["Back"],
 };
@@ -153,6 +154,38 @@ test("every phone sheet has its handle, title and buttons in one place, and With
       const { field, dock, button } = await readWithdraw(page);
       assert.ok(field <= dock, `the address stays above Withdraw at ${width} px: ${field} over ${dock}`);
       assert.ok(button < keyboard, `Withdraw stays above the keyboard at ${width} px: ${button} of ${keyboard}`);
+    }
+  }
+});
+
+/** How the sheet closes must be plain to see. The title has no row, so Close shares the tabs'. */
+test("a phone's trade sheet stands on the bottom edge, with Close in its corner beside the tabs", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const { parts: { tradeSheet }, styles } = await styledSheets();
+  const page = await browser.newPage({ hasTouch: true, isMobile: true });
+  const html = await draw(tradeSheet);
+  for (const [width, height] of [[390, 844], [390, 659], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const css of cssOrders(styles)) {
+      await showMarkup(page, html, css);
+      const sheet = page.getByRole("dialog", { name: "Trade" });
+      const box = (await sheet.boundingBox())!;
+      assert.deepEqual([box.x, box.width, box.y + box.height], [0, width, height], `it meets the screen's edges at ${width} px`);
+      assert.ok(box.y >= 44, `there is room to press above it at ${height} px: ${box.y} px`);
+      const { close, tabs, title, answers } = await sheet.evaluate((element) => {
+        const of = (one: Element) => { const { x, y, width, height, right } = one.getBoundingClientRect(); return { x, right, width, middle: y + height / 2 }; };
+        const button = element.querySelector('[aria-label="Close"]')!;
+        const at = of(button);
+        return {
+          close: at, tabs: of(element.querySelector('[role="tablist"]')!), title: Math.max(of(element.querySelector("h2")!).width, element.querySelector("h2")!.parentElement!.offsetHeight),
+          answers: document.elementFromPoint(at.x + at.width / 2, at.middle)?.closest("button") === button,
+        };
+      });
+      assert.ok(answers, "Close takes a press");
+      assert.equal(close.x, 16, "it has every sheet's corner");
+      assert.ok(Math.abs(close.middle - tabs.middle) <= 1 && close.right + 8 <= tabs.x, `it stands in the tabs' row: ${JSON.stringify({ close, tabs })}`);
+      assert.ok(title <= 1, "the title takes no room");
     }
   }
 });

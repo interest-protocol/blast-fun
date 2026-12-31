@@ -48,7 +48,7 @@ export const ORDER_NETWORK_FEE_ATOMS = 30_000_000n;
 /** All the SUI an order may cost: the keeper's gas and the network fees. */
 export const orderGas = (keeper: bigint) => keeper + ORDER_NETWORK_FEE_ATOMS;
 
-const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
+export const human = (atoms: bigint, decimals: number) => Number(atoms) / 10 ** decimals;
 const atomsOf = (value: number, decimals: number) => (Number.isFinite(value) && value > 0 ? BigInt(Math.floor(value * 10 ** decimals)) : 0n);
 
 /** The order's rate for a trigger at `cap`: coin per SUI for a buy, SUI per coin for a sell. */
@@ -61,12 +61,12 @@ export function capAt(market: OrderMarket, side: OrderSide, rate: number): numbe
   return side === "buy" ? market.cap / (rate * market.quotePerToken) : (market.cap * rate) / market.quotePerToken;
 }
 
-/** "20k", "$1.5M", "900" → dollars; null for anything else. */
+/** "20k", "$1.5M", "1,500,000" → dollars; null for anything else, commas that are no thousands grouping included. */
 export function parseCap(text: string): number | null {
-  const match = /^\$?\s*(\d+(?:\.\d+)?)\s*([kmb])?$/i.exec(text.trim().replaceAll(",", ""));
+  const match = /^\$?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([kmb])?$/i.exec(text.trim());
   if (!match) return null;
   const scale = { k: 1e3, m: 1e6, b: 1e9 }[(match[2] ?? "").toLowerCase() as "k" | "m" | "b"] ?? 1;
-  const value = Number(match[1]) * scale;
+  const value = Number(match[1]!.replaceAll(",", "")) * scale;
   return value > 0 ? value : null;
 }
 
@@ -99,7 +99,7 @@ export function percentAway(cap: number, target: number): string {
 
 /** The cap a typed percent away from now: below it for a buy, above it for a sell; null when that is no cap. */
 export function capAway(cap: number, side: OrderSide, percent: string): number | null {
-  const share = Number(percent) / 100;
+  const share = /^[\d.]+$/.test(percent) ? Number(percent) / 100 : 0;
   const target = cap * (side === "buy" ? 1 - share : 1 + share);
   return share > 0 && target > 0 && Number.isFinite(target) ? target : null;
 }
@@ -227,11 +227,20 @@ export type OrderFunds = Readonly<{
   feeBps: number;
 }>;
 
+/**
+ * The network fees the ticket names and keeps back, one figure for both: two transactions' for an order that swaps into
+ * SUI first, since that swap pays its own out of what it brings. It is kept, not a ceiling: what such a swap does not use
+ * goes into the order with the rest of what it brought, and what the order does not use stays in the wallet. The
+ * keeper's gas comes on top.
+ */
+export const orderNetworkFee = (market: Pick<OrderMarket, "quoteType">, swapping: boolean) =>
+  ORDER_NETWORK_FEE_ATOMS + (swapping && paysSui(market) ? SUI_FEE_RESERVE_ATOMS : 0n);
+
 /** SUI the wallet itself must hold: the order's gas, or only the swap's own fee when the SUI that swap brings pays the order's. */
 const walletGas = (market: OrderMarket, { swapping, keeper }: OrderFunds) => (swapping && paysSui(market) ? SUI_FEE_RESERVE_ATOMS : orderGas(keeper));
 
-/** What a swap is about to leave in the wallet: one into SUI also pays its own network fee, taken as one transaction's. */
-const arriving = (market: OrderMarket, brought: bigint) => (paysSui(market) ? brought - SUI_FEE_RESERVE_ATOMS : brought);
+/** What a swap is about to leave in the wallet: one into SUI also pays its own network fee (`orderNetworkFee`). */
+const arriving = (market: OrderMarket, brought: bigint) => brought - (orderNetworkFee(market, true) - ORDER_NETWORK_FEE_ATOMS);
 
 /** What reaches a swapped order at the least: `swapFloor`, less the gas SUI proceeds also pay. */
 function swappedFloor(market: OrderMarket, amount: bigint, funds: OrderFunds): bigint | null {
@@ -251,7 +260,7 @@ export function minimumPay(market: OrderMarket, side: OrderSide, funds: OrderFun
   if (market.quoteUsd === null || spentUsd === null) return null;
   if (!funds.swapping) return neatAtoms(MINIMUM_TARGET_USD / spentUsd, funds.pay.decimals);
   if (!funds.pay.price) return null;
-  const gasUsd = paysSui(market) ? human(SUI_FEE_RESERVE_ATOMS + orderGas(funds.keeper), market.quoteDecimals) * market.quoteUsd : 0;
+  const gasUsd = paysSui(market) ? human(funds.keeper + orderNetworkFee(market, true), market.quoteDecimals) * market.quoteUsd : 0;
   const kept = 1 - (SWAP_SLIPPAGE_BPS + funds.feeBps) / 10_000;
   return neatAtoms((MINIMUM_TARGET_USD + gasUsd) / kept / funds.pay.price, funds.pay.decimals);
 }
@@ -291,7 +300,8 @@ export function typedAmountBlock(text: string, typed: ParsedAmount, decimals: nu
     case "overflow": return wrong("amount", "Enter a smaller amount");
     case "negative": return wrong("amount", "Enter an amount above zero");
     case "grouping": return wrong("amount", "Remove the comma from the amount");
-    case "malformed": return /^\d*\.$/.test(text.trim()) ? null : wrong("amount", "Enter a plain number, like 12.5");
+    case "malformed": return wrong("amount", "Enter a plain number, like 12.5");
+    case "unfinished": return missing("amount", "Finish the amount");
     default: return null;
   }
 }
@@ -451,7 +461,20 @@ export function dcaBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds
   if (draft.limitOn && draft.limit === null) return missing("limit", "Set a market cap limit");
   if (draft.limit !== null && draft.side === "buy" && draft.limit <= market.cap) return wrong("limit", `Set the limit above ${now(draft.limit)}`);
   if (draft.limit !== null && draft.side === "sell" && draft.limit >= market.cap) return wrong("limit", `Set the limit below ${now(draft.limit)}`);
-  return gasBlock(market, funds) ?? dcaSizeBlock(market, draft, funds) ?? fundsBlock(draft.amount, funds, (amount) => dcaSizeBlock(market, { ...draft, amount }, funds));
+  // What a button fills in for want of gas splits evenly too, so its press is never followed by a second one.
+  const { swapping, spendable } = funds;
+  const splits = swapping || spendable === null || draft.amount <= spendable ? funds : { ...funds, spendable: evenSplit(spendable, draft.trades) };
+  const blockOf = (amount: bigint) => dcaSizeBlock(market, { ...draft, amount }, funds) ?? splitBlock({ ...draft, amount }, funds);
+  return gasBlock(market, funds) ?? dcaSizeBlock(market, draft, funds) ?? fundsBlock(draft.amount, splits, blockOf) ?? splitBlock(draft, funds);
+}
+
+/** The most of `amount` that `trades` equal trades spend: Aftermath's contract takes one figure for each of them. All of it for a count no DCA can have. */
+export const evenSplit = (amount: bigint, trades: number): bigint => (trades >= 1 && trades <= DCA_MAX_TRADES ? amount - amount % BigInt(trades) : amount);
+
+/** A total that does not split evenly would leave its rest out of the order, so one press makes it one that does. A swap is only estimated: what it brings is split once it is known, and under an atom a trade stays in the wallet. */
+function splitBlock({ side, amount, trades }: DcaDraft, { pay, swapping }: OrderFunds): OrderBlock | null {
+  const even = evenSplit(amount, trades);
+  return swapping || even === amount ? null : { reason: `Use ${exactAmount(even, pay)} for ${trades} equal ${side}s`, field: "amount", fix: even };
 }
 
 /** Under this many atoms, a whole atom more or less moves a limit by over 1%: no floor can hold the cap that was typed. */
@@ -529,7 +552,7 @@ function dcaSizeBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds): 
   const [least, expected] = funds.swapping ? [swappedFloor(market, amount, funds), swappedSpend(market, amount, funds)] : [amount, amount];
   // Another quote coin keeps all a swap brings, so without a price there is nothing to judge.
   if (least === null || expected === null) return paysSui(market) ? unpriced(funds) : null;
-  if (funds.swapping && least <= 0n && paysSui(market)) return wrong("amount", `Enter more: ${amountWithSymbol(orderGas(funds.keeper), market.quoteDecimals, market.quoteSymbol)} goes to gas`);
+  if (funds.swapping && least <= 0n && paysSui(market)) return wrong("amount", `Enter more: ${amountWithSymbol(funds.keeper + orderNetworkFee(market, true), market.quoteDecimals, market.quoteSymbol)} goes to gas`);
   if (!dcaFunded(market, draft, least)) return wrong("amount", `Each ${draft.side} is too small`);
   if (!worthTrading(market, draft, amount, funds)) return shortOfTrades(market, draft, funds) ?? wrong("amount", `Each ${draft.side} needs at least ${DCA_TRADE_MIN}`);
   return expected > dcaMost(market, draft) ? wrong("amount", "Enter a smaller amount") : null;

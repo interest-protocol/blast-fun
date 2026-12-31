@@ -80,6 +80,11 @@ export function setInputValue(element: HTMLElement, value: string): void {
   setter.call(element, value);
 }
 
+/** Text pasted over the field's selection. A browser only puts it there itself when the page did not take the event. */
+export function pasteText(input: HTMLInputElement, text: string): void {
+  if (input.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => text } }))) throw new Error("The page left the paste to the browser");
+}
+
 /** One `element.animate()` call, as `recordAnimations` keeps it: it runs until the test finishes or something cancels it. */
 export class TestAnimation {
   readonly target: TestElement;

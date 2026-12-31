@@ -1,10 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
+import { KeypadContext } from "./keypad-field.ts";
 import { SEARCH_KEYBOARD } from "./search-keyboard.ts";
 import { useStateReveal } from "./form-motion.tsx";
 
@@ -117,7 +118,9 @@ export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
 export function FieldBoxInput({ line = false, className, ...props }: FieldBoxInputProps) {
-  return <input {...(props.type === "search" && SEARCH_KEYBOARD)} {...props} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
+  // A form with a keypad of its own keeps the phone's down: `none` still takes the caret, a paste and a real keyboard.
+  const keypad = useContext(KeypadContext) && (props.inputMode === "decimal" || props.inputMode === "numeric");
+  return <input {...(props.type === "search" && SEARCH_KEYBOARD)} {...props} {...(keypad && { inputMode: "none" as const, "data-keypad": props.inputMode })} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
 }
 
 export type FieldGroupProps = {

@@ -162,7 +162,7 @@ export type SwapSteps = Readonly<{
   form?: ReactNode;
   pickerFeedback?: PickerFeedback;
   onAmount: (text: string) => void;
-  onPreset: (pick: AmountPick) => void;
+  onPreset: (pick: AmountPick | null) => void;
   onSlippage: (draft: string) => void;
   onDetailsOpen: (open: boolean) => void;
   onPick: (side: SwapSide) => void;

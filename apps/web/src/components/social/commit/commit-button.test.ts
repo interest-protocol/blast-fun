@@ -5,7 +5,8 @@ import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { commitRefusal, type CommitInput } from "@blast/core/modules/social/commit/quote.ts";
 
 import { KAI, STORY_NOW, TIDE } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
-import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
+import { ODD_AMOUNTS } from "../../../../test/fixtures/social/odd-amounts.ts";
+import { BALANCE_FAILED, plainText, typedProblem } from "../trade/trade-ticket.ts";
 import { commitButton, type CommitButtonState } from "./commit-button.ts";
 
 const SIGNED_IN = { signedIn: true };
@@ -41,6 +42,16 @@ test("an amount that cannot go through says why, and a press leads to the fix", 
   assert.deepEqual(said({ viewer: { ...KAI, usdc: 1 } }), ["Add USDC", "deposit"]);
   assert.deepEqual(said({}, { short: true, refusal: "insufficient" }), ["Add USDC", "deposit"], "the wallet's own fresh balance counts too");
 });
+
+// Fails if a presale takes 5 for "-5" or 13 for "1e-3", or hides why behind the route's or the limit's words.
+for (const [typed, reason] of ODD_AMOUNTS) {
+  test(`an amount of ${typed} commits nothing and says why`, () => {
+    const state = { problem: typedProblem(plainText(typed), 6), pays: null };
+    assert.deepEqual(said({ typed }, state), [reason, "amount"]);
+    assert.deepEqual(said({ typed }, { ...state, route: "idle", paySymbol: "WAL" }), [reason, "amount"], "paying with another coin");
+    assert.deepEqual(said({ typed, nowMs: TIDE.endMs + 1 }, state), ["Not taking commitments now", null], "a closed sale still says so first");
+  });
+}
 
 test("nothing in the form helps a sale that takes no commitment, so the press leads nowhere", () => {
   assert.deepEqual(said({ nowMs: TIDE.endMs + 1 }), ["Not taking commitments now", null]);

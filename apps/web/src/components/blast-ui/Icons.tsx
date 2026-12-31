@@ -126,6 +126,12 @@ export const UserIcon = (p: IconProps) => (
     <path d="M4.5 20c1-3.8 4.3-5.8 7.5-5.8s6.5 2 7.5 5.8" />
   </LineIcon>
 );
+export const BackspaceIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zM12 9l6 6M18 9l-6 6" />
+  </LineIcon>
+);
+
 export const PencilIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="m15.6 4.6 4 4M3.6 20.6l4.5-1L19.6 8.1a2.8 2.8 0 0 0-4-4L4.1 15.6z" /></LineIcon>
 );

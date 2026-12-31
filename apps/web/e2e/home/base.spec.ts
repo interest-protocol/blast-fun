@@ -1684,7 +1684,11 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
   await openQuickBuySettings(page);
+  // One comma before three digits is 1000 to one trader and 1.000 to another: it stays out, and the page says why.
   await custom.fill("1,000");
+  await page.locator("[data-sonner-toast]").getByText("1,000 can be read two ways").waitFor();
+  assert.equal(await custom.inputValue(), "");
+  await custom.fill("1000");
   assert.equal(await custom.inputValue(), "1000");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
@@ -1706,7 +1710,9 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.equal(await custom.inputValue(), "1000000000");
   assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
-  await custom.fill("1.2.3");
+  await custom.fill("");
+  await custom.pressSequentially("1.2.3");
+  assert.equal(await custom.inputValue(), "1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
   await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor({ state: "attached" });
