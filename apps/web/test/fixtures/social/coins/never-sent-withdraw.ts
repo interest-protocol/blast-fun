@@ -10,17 +10,24 @@ const answers: (() => WithdrawResult | Promise<WithdrawResult>)[] = [];
 const signals: AbortSignal[] = [];
 /** While on, a send hangs before it has a digest, as on a slow network or in the wallet. */
 const early = { on: false };
+/** The digest the next send gets. */
+const sent = { digest: DIGEST };
+/** Takes the newest send's digest away again, as a refusal does before its answer. */
+const refuse: { last: (() => void) | null } = { last: null };
 
 /** Import before a screen that withdraws: its send gets a digest, then turns out never to have left, unless `answers` says otherwise. `presses` is what each press asked for. */
 Object.assign(globalThis, {
   neverSentWithdraw: async (deps: WithdrawDependencies, { requestId }: WithdrawRequest): Promise<WithdrawResult> => {
     signals.push(deps.press!);
     presses.push({ requestId, knownDigest: deps.knownDigest });
-    if (!deps.knownDigest && !early.on) deps.onDigest?.(DIGEST, { id: "reservation", sendByMs: 1 });
+    if (!deps.knownDigest && !early.on) {
+      deps.onDigest?.(sent.digest, { id: "reservation", sendByMs: 1 });
+      refuse.last = () => deps.onDigest?.(null);
+    }
     return answers.shift()?.() ?? { status: "failed", message: "Not sent", digest: null, neverSent: true };
   },
 });
 const url = `data:text/javascript,${encodeURIComponent("export const runWithdraw = (...input) => globalThis.neverSentWithdraw(...input);")}`;
 registerHooks({ resolve: (specifier, context, next) => /\/withdraw-flow(\.ts)?$/.test(specifier) ? { shortCircuit: true, url } : next(specifier, context) });
 
-export { answers, DIGEST, early, presses, signals };
+export { answers, DIGEST, early, presses, refuse, sent, signals };

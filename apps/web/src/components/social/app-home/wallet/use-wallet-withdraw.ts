@@ -1,7 +1,7 @@
 "use client";
 
 import { TRANSACTION_DELAY_SECONDS } from "#web/components/social/transaction-delay.ts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
@@ -15,6 +15,7 @@ import { useCaptureViewerScope } from "../../SignInGate.tsx";
 import { useFormPress } from "../../coins/use-form-press.ts";
 import { useCoinDetails } from "../../coins/coin-details.ts";
 import { amountsUnknown, maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
+import { whenViewerLeaves } from "../../viewer-left.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { plainText } from "../../trade/trade-ticket.ts";
 import { checkForm, heldCoinMark, heldCoinNote, heldCoinRow, heldCoins, presetText, withdrawForm, type NameLookup, type WithdrawFailure, type WithdrawFormView } from "./wallet-model.ts";
@@ -27,10 +28,10 @@ export type SentAttempt = Readonly<WithdrawAttempt & { digest: string; earlier: 
 type WithdrawWaiting = Readonly<{ status: "pending"; message: string; attempt: SentAttempt }>;
 
 export type WithdrawSendResult =
-  /** `earlier`: see `SentAttempt`. */
-  | Readonly<{ status: "sent"; digest: string; earlier?: boolean }>
+  /** `earlier`: see `SentAttempt`. `told`: its toast has said so already. */
+  | Readonly<{ status: "sent"; digest: string; earlier?: boolean; told?: true }>
   /** `cancelled`: the trader said no in the wallet; the line under the form stays calm. `digest`: it failed on Sui. `neverSent`: the digest of one that never got there. */
-  | Readonly<{ status: "failed"; message: string; digest: string | null; cancelled?: true; neverSent?: string }>
+  | Readonly<{ status: "failed"; message: string; digest: string | null; cancelled?: true; neverSent?: string; told?: true }>
   | WithdrawWaiting
   /** Nobody can tell whether anything was sent. */
   | Readonly<{ status: "pending"; message: string; attempt?: undefined }>;
@@ -181,6 +182,22 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [name, lookups]);
 
+  const startOver = () => {
+    setCoinKey(null);
+    setAmount("");
+    setPreset(null);
+    setTo("");
+  };
+
+  // Another account starts with an empty form.
+  const id = useId();
+  useEffect(() => whenViewerLeaves(`withdraw-form:${id}`, () => {
+    setSent(null);
+    setDone(null);
+    setFailure(null);
+    startOver();
+  }));
+
   // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
   const unconfirmed = sent?.ready.own === own ? sent : null;
   const typed = unconfirmed?.ready ?? { coin: { key: coinKey }, amount, to };
@@ -219,13 +236,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const busy = count > 0 || sending !== null;
   const locked = busy || unconfirmed !== null;
   const max = maxWithdrawAtoms(coin, fee);
-
-  const startOver = () => {
-    setCoinKey(null);
-    setAmount("");
-    setPreset(null);
-    setTo("");
-  };
 
   const settle = (result: WithdrawSendResult, ready: Ready, seen: boolean) => {
     if (result.status !== "sent") setFailure(failureOf(result));

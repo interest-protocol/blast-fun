@@ -243,7 +243,7 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
   const requests: Parameters<Parameters<typeof CoinSheet>[0]["onWithdraw"]>[0][] = [];
   const onWithdraw: Parameters<typeof CoinSheet>[0]["onWithdraw"] = async (request) => {
     requests.push(request);
-    return requests.length === 1 ? "pending" : true;
+    return requests.length === 1 ? { key: "one", requestId: "request", digest: "digest" } : true;
   };
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={ACCESS_TOKEN}>
     <CoinSheet first={{ kind: "wd", key: "usdc" }} onClose={noop} onCopy={noop} onRetry={noop} onWithdraw={onWithdraw} open session={1} trading={{ ...trading, walletAddress: FIXTURE_WALLET_ADDRESS }} wallet={{ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: FIXTURE_COINS }} />
