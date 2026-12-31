@@ -53,7 +53,7 @@ function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
 
 const withdrawToastId = (digest: string) => `withdraw:${digest}`;
 
-/** One toast per withdrawal, by its digest: on its way, then sent or failed. What never left the browser is said on the form alone while that is `seen`. */
+/** One toast per withdrawal, by its digest: on its way, then sent or failed. What never left the browser is said on the form alone while that is `seen`; one stopped by leaving the form says so here. */
 function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean): void {
   if (result.status === "sent") {
     const { digest } = result;
@@ -68,8 +68,8 @@ function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boo
   }
   const failed = result.status === "failed" ? result : null;
   const digest = failed?.digest ?? failed?.neverSent;
-  if (failed?.cancelled || (seen && !digest)) return;
-  showToast(result.message, { id: digest && withdrawToastId(digest), tone: "error", transaction: failed?.digest ? { digest: failed.digest, status: "confirmed" } : undefined });
+  if (seen && !digest) return;
+  showToast(result.message, { id: digest && withdrawToastId(digest), tone: failed?.cancelled ? "neutral" : "error", life: failed?.cancelled ? Infinity : undefined, transaction: failed?.digest ? { digest: failed.digest, status: "confirmed" } : undefined });
 }
 
 type WalletCreation = "idle" | "created" | "failed";
@@ -217,7 +217,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     return { status: "failed", message: result.message, digest: result.digest, ...(result.neverSent && current.digest && { neverSent: current.digest }) };
   };
 
-  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt): Promise<WithdrawSendResult> => {
+  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string, press: AbortSignal, check?: SentAttempt): Promise<WithdrawSendResult> => {
     // A check that cannot run leaves the withdrawal as it is: sent, and not confirmed yet.
     const stopped = (message: string, code: string): WithdrawSendResult => check ? unconfirmed(check) : { status: "failed", message: diagnosticMessage(message, { code }), digest: null };
     const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
@@ -237,7 +237,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       // With a digest it only settles that one. Without `check` such a digest is an earlier press's, for the same coin, amount and address.
       const known = current.digest;
       const result = await runWithdraw(
-        { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(current, digest, reservation) },
+        { api: { getAccessToken, signal }, press, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(current, digest, reservation) },
         { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
       ).catch((error: unknown): WithdrawResult => {
         if (current.digest === null) throw error;

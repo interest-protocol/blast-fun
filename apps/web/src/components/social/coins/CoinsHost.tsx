@@ -29,7 +29,7 @@ import { signInHref } from "../sign-in-gate.ts";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
-import { coinAmt, coinDraftKey, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { coinDraftKey, exactCoinAmt, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { useSignInDraft } from "../sign-in-draft";
 import { accountSwitchSignal } from "../account-selection";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "./signers";
@@ -162,7 +162,7 @@ function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, view
 
 /** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
 function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: Awaited<ReturnType<typeof runWithdraw>>) {
-  const amount = coinAmt(ask.coin, ask.amount);
+  const amount = exactCoinAmt(ask.coin, ask.atoms);
   const id = result.digest ? `withdraw:${result.digest}` : undefined;
   if (result.status === "failed") {
     toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
@@ -305,7 +305,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
 
   const sheetWallet = coinSheetWallet(viewer, read, unheldKey !== null && !selectedCoin.data, selectedCoin.isPending, selectedCoin.error);
 
-  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk) => {
+  const withdraw: CoinSheetProps["onWithdraw"] = async (ask: WithdrawAsk, press: AbortSignal) => {
     if (!viewer.signedIn || viewer.sessionPending || read.status !== "ready") return false;
     const signal = walletSession.current?.signal;
     const wallet = read.wallet;
@@ -328,6 +328,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return runWithdraw(
         {
           api: { ...api, signal: accountSwitchSignal },
+          press,
           client: client.current,
           signer,
           knownDigest: current.digest,

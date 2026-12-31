@@ -385,6 +385,50 @@ test("a cancelled signature sends nothing; an aborted execution is reported as f
   assert.deepEqual(result, { status: "failed", message: "The withdrawal failed on Sui. Your coins did not move. Code: execution_failed.", digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!) });
 });
 
+// Astra, 2026-12-31: a signature that came after the sheet was closed still went out, and one that never came held the button for good.
+for (const coinType of [SUI_COIN_TYPE, USDC_COIN_TYPE]) for (const ends of ["the form is left", "it takes too long"]) {
+  test(`a wallet that has not answered when ${ends} sends nothing of ${coinType}, also when it signs after all`, async (t) => {
+    const limit = new AbortController();
+    t.mock.method(AbortSignal, "timeout", () => limit.signal);
+    const form = new AbortController();
+    const { fetch, calls } = routes({ "PUT /api/social/me/transfers/{id}": [transfer("pending", null)], "POST /api/presale/sponsor": [sponsor()] });
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<string>();
+    const executed: unknown[] = [];
+    const digests: unknown[] = [];
+    const run = runWithdraw({
+      api: { getAccessToken: async () => "t", fetch }, press: form.signal, onDigest: (digest) => digests.push(digest),
+      client: coinType === SUI_COIN_TYPE ? client : walletClient(async (input) => { executed.push(input); }),
+      signer: { fee: "sponsored", address: SENDER, signTransaction: () => { asked.resolve(); return answer.promise; } },
+    }, { ...request, coinType });
+    await asked.promise;
+    if (ends === "the form is left") form.abort();
+    else limit.abort();
+    const result = await run;
+    assert.deepEqual(result, ends === "the form is left"
+      ? { status: "failed", message: "Withdrawal cancelled. Nothing was sent.", digest: null, cancelled: true }
+      : { status: "failed", message: "Your wallet took too long to answer. Nothing was sent. Try again. Code: sign_failed.", digest: null });
+    answer.resolve("AAAA");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([executed, digests, calls.filter(({ path }) => path.includes("/execute"))], [[], [], []]);
+  });
+}
+
+test("a withdrawal already on its way when the form is left is followed to its end", async () => {
+  const form = new AbortController();
+  const signed: Uint8Array[] = [];
+  const { fetch } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("confirmed", DIGEST)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => {
+      form.abort();
+      return [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }];
+    }],
+  });
+  const result = await runWithdraw({ api: { getAccessToken: async () => "t", fetch }, press: form.signal, client, signer: sponsoredSigner(signed) }, request);
+  assert.equal(result.status, "sent");
+});
+
 test("a SUI withdrawal never takes the sponsor's gas coin", () => {
   const sui = { coinType: SUI_COIN_TYPE, atoms: 5n, recipient: RECIPIENT };
   const intent = withdrawTransaction(sui, SENDER).getData().commands.find((command) => command.$Intent)?.$Intent?.data as { type?: string } | undefined;

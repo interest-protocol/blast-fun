@@ -49,6 +49,13 @@ test("formats amounts and dollars as the board does", () => {
   assert.equal(shortAddress("0x12"), "0x12");
 });
 
+// Astra, 2026-12-31: Max of 1.0004 SUI said "Withdraw 1 SUI".
+test("the button, the line and the receipt name every digit that is sent", () => {
+  const view = form({ amount: "1.000412345", to: FRIEND });
+  assert.deepEqual([view.verb, view.line.text, view.ready!.amountText], ["Withdraw 1.000412345 SUI", "Send 1.000412345 SUI ($3.20) to", "1.000412345 SUI"]);
+  assert.equal(form({ coin: AUG, amount: "15190.5", to: FRIEND }).verb, "Withdraw 15,190.5 AUG");
+});
+
 test("lists cash first, then held coins by value, and finds them by ticker or name", () => {
   const empty = coin({ key: "x", symbol: "ZERO", atoms: 0n, value: 0 });
   const usdc = coin({ key: "usdc", coinType: "0x2::usdc::USDC", symbol: "USDC", name: "USD Coin", decimals: 6, atoms: 3_371_000n, amount: 3.371, price: 1, value: 3.37 });
@@ -89,6 +96,8 @@ test("the button names each mistake, before what is still missing, and none can 
     [{ amount: "999", to: "0x12" }, ["Not enough SUI", "wrong", "amount"]],
     [{ coin: usdc, amount: "0.001", to: "0x12" }, ["Use a 0x address or name.sui", "wrong", "to"]],
     [{ amount: "1", to: OWN }, ["That is your own address", "wrong", "to"]],
+    [{ amount: "1", to: ` 0x${"0".repeat(64)} ` }, ["That is not a wallet", "wrong", "to"]],
+    [{ amount: "1", to: "gone.sui", lookup: { name: "gone.sui", status: "resolved", address: `0x${"0".repeat(64)}` } }, ["That is not a wallet", "wrong", "to"]],
     [{ amount: "1", to: "pal.sui", lookup: lookup("missing") }, ["No wallet uses that name", "wrong", "to"]],
     [{ amount: "1", to: "pal.sui", lookup: lookup("error") }, ["That name didn’t load. Try again", "name"]],
   ] satisfies [Partial<WithdrawInput>, string[]][]) {

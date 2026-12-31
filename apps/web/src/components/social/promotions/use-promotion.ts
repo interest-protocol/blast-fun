@@ -15,7 +15,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useActiveWallet } from "../use-active-wallet.ts";
-import { useServerPayer } from "../use-server-payer.ts";
+import { PAYER_CHANGED, useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
 import { blockedBy, failedButton, failureText, purchaseFailure, readAgain, type PurchaseFailure } from "../purchase-failure.ts";
 import { BOOSTS_CLOSED, buyPromotion, PROMOTION_PLACES, promotionPrice, promotionTime, readMyPromotions, readPromotion, settledPromotion, SPOTS_TAKEN } from "./promotion-flow.ts";
@@ -178,7 +178,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt }: Pu
   const openSignIn = useOpenSignIn();
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
-  const { bridge, pay, recheck } = usePayBoost({ coin, offer, sale, payment, attempt });
+  const { bridge, payer, pay, recheck } = usePayBoost({ coin, offer, sale, payment, attempt });
   const { step, failure } = attempt;
   const { open } = payment;
   const terms = shownTerms({ offer, sale, payment, attempt });
@@ -192,6 +192,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt }: Pu
       places: PROMOTION_PLACES,
       until: endShown({ until: open ? open.until : sale.until, added: closed ? 0 : terms.hours, now: sale.now }),
       signedIn: account,
+      payer,
       step: step || (open && payment.checking ? "Confirming" : ""),
       ...(open ? CHECK_PAYMENT : payButton(closed, failedButton(failure, () => void recheck()))),
       note: closed?.note ?? "",
@@ -227,7 +228,7 @@ function payButton(closed: ReturnType<typeof closedSale>, { press, block }: Purc
 /** One press of Pay: the order, the wallet, the payment. What became of it is `useBoostPayment`'s. */
 function usePayBoost({ coin, offer, sale, payment, attempt }: Purchase) {
   const queries = useAppQueryClient();
-  const { bridge, payer } = useServerPayer();
+  const { bridge, shown, payer } = useServerPayer();
   const holds = useBalanceCheck();
   const { setAttempt } = attempt;
 
@@ -246,6 +247,7 @@ function usePayBoost({ coin, offer, sale, payment, attempt }: Purchase) {
     }
     const paying = await payer();
     if (!paying) return fail("Your Blast wallet is getting ready.", "promotion_wallet_missing");
+    if (paying === "changed") return fail(PAYER_CHANGED, "promotion_wallet_changed");
     // Another tab paid, or saw this payment through, or the card did not know this wallet yet: show what is true now, sell nothing.
     if (readSentBoost(paying.address, coin.key)?.id !== unpaid) {
       void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
@@ -282,7 +284,7 @@ function usePayBoost({ coin, offer, sale, payment, attempt }: Purchase) {
     setAttempt((now) => now === checking ? { step: "", failure: clear ? null : failure } : now);
   }
 
-  return { bridge, pay, recheck };
+  return { bridge, payer: shown, pay, recheck };
 }
 
 /** What to say about a payment whose result is not known. */

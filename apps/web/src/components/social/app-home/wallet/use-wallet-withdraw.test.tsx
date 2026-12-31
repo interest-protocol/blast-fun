@@ -36,11 +36,11 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   let view!: WalletWithdrawView;
   const sui: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
     atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
-  function Form({ preference, own, coins, fee }: Pick<WalletWithdrawInput, "preference" | "own" | "coins" | "fee">) {
-    view = useWalletWithdraw({ preference, own, coins, active: true, fee, send, onResult: told, onDone: () => undefined });
+  function Form({ active, preference, own, coins, fee }: Pick<WalletWithdrawInput, "active" | "preference" | "own" | "coins" | "fee">) {
+    view = useWalletWithdraw({ preference, own, coins, active, fee, send, onResult: told, onDone: () => undefined });
     return <WalletWithdraw view={view} />;
   }
-  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins = sui, fee: WalletWithdrawInput["fee"] = "sponsored") => act(async () => root.render(<Form coins={coins} fee={fee} own={own} preference={preference} />));
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins: WalletWithdrawInput["coins"] = sui, fee: WalletWithdrawInput["fee"] = "sponsored", active = true) => act(async () => root.render(<Form active={active} coins={coins} fee={fee} own={own} preference={preference} />));
   await render(initial);
   await act(async () => {
     assert.equal(view.step, "list");
@@ -170,7 +170,7 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
     await press();
   }
   assert.equal(view().step, "done");
-  assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to, check] }) => [atoms, to, check]),
+  assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to, , check] }) => [atoms, to, check]),
     [undefined, attempt, attempt, attempt].map((check) => [5_000_000_000n, "0x" + "b".repeat(64), check]), "every later press only asks after the one that was sent");
 });
 
@@ -242,6 +242,30 @@ test("a late opt-in and a failed settings read never start an immediate send", a
   await press();
   assert.equal(button().textContent, "Sending in 3");
   assert.equal(send.mock.callCount(), 0);
+});
+
+// Astra, 2026-12-31: the wallet was read again without the coin, Undo went with the form, and the withdrawal still went out.
+test("Undo stays, and works, when the wallet is read again without the coin", async (t) => {
+  for (const coins of [null, []]) {
+    const { form, host, press, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+    await press();
+    await render({ status: "ready", undoAccount: "alice" }, undefined, coins);
+    assert.equal(form().counting, true);
+    await act(async () => [...host.querySelectorAll("button")].find((each) => each.textContent === "Undo")!.click());
+    await render({ status: "ready", undoAccount: "alice" });
+    assert.equal(form().counting, false);
+    assert.equal(send.mock.callCount(), 0);
+  }
+});
+
+test("leaving Withdraw ends the press, so a signature that comes after sends nothing", async (t) => {
+  const { press, render, send } = await ready(t);
+  send.mock.mockImplementationOnce(() => new Promise(() => undefined));
+  await press();
+  const signal = send.mock.calls[0]!.arguments[3];
+  assert.equal(signal.aborted, false);
+  await render({ status: "ready" }, undefined, undefined, undefined, false);
+  assert.equal(signal.aborted, true);
 });
 
 test("a double tap on Undo stops the withdrawal and never starts it again", async (t) => {

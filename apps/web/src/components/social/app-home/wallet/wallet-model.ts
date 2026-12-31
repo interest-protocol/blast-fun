@@ -3,6 +3,8 @@
  * the Withdraw form's checks, labels and lines, and the Deposit QR. Pure, so the tests pin the copy.
  */
 import { HIDDEN_AMOUNT, shortAddress as cutAddress } from "@blast/core/lib/format.ts";
+import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { HeldCoinMark, HeldCoinRow } from "#web/components/blast-ui/blocks/home/wallet/HeldCoinList.tsx";
@@ -188,6 +190,8 @@ type Recipient = Readonly<{
   typed: boolean;
   recipient: string | null;
   mine: boolean;
+  /** An address nobody has: what is sent there is gone. */
+  nobody: boolean;
   toText: string;
   isHex: boolean;
   /** How far a name.sui's lookup is; null when it is not a name. */
@@ -205,6 +209,7 @@ function recipientOf(input: WithdrawInput): Recipient {
     typed: to !== "",
     recipient,
     mine: recipient !== null && recipient === input.own.toLowerCase(),
+    nobody: recipient !== null && payeeProblem(recipient) !== null,
     toText: name ?? shortAddress(to),
     isHex,
     lookup: name === null ? null : (lookup?.status ?? "pending"),
@@ -212,9 +217,10 @@ function recipientOf(input: WithdrawInput): Recipient {
 }
 
 /** Why the address typed cannot be sent to; null while it is empty, looked up or good. */
-function recipientBlock({ typed, mine, isHex, lookup }: Recipient, { focus, retryName }: WithdrawPaths): ActionBlock | null {
+function recipientBlock({ typed, mine, nobody, isHex, lookup }: Recipient, { focus, retryName }: WithdrawPaths): ActionBlock | null {
   const wrong = (reason: string): ActionBlock => ({ reason, tone: "wrong", goTo: () => focus("to") });
   if (typed && !isHex && lookup === null) return wrong(SUI_ADDRESS_WANTED);
+  if (nobody) return wrong("That is not a wallet");
   if (mine) return wrong("That is your own address");
   if (lookup === "missing") return wrong("No wallet uses that name");
   if (lookup === "error") return { reason: "That name didn’t load. Try again", fix: retryName };
@@ -256,7 +262,8 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   const to = recipientOf(input);
   const over = atoms > max;
   const tooSmall = coin.key === "usdc" && atoms > 0n && atoms < USDC_MIN_WITHDRAW_ATOMS;
-  const amountText = `${kfmt(amount)} ${coin.symbol}`;
+  // What is said to be sent is what is sent: every digit of it.
+  const amountText = `${groupDigits(exactText({ n: atoms, scale: coin.decimals }))} ${coin.symbol}`;
   const usdText = coin.price === null ? null : usd(amount * coin.price);
   const toBlock = recipientBlock(to, paths);
   const block = withdrawBlock({ symbol: coin.symbol, problem, atoms, over, tooSmall, typed: to.typed }, toBlock, paths.focus);

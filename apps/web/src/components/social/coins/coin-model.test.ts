@@ -113,7 +113,7 @@ test("typed amounts: grouped as typed, parsed to exact atoms or not at all", () 
   assert.equal(parseAtoms("1,000.123456", 6), 1_000_123_456n);
   assert.equal(parseAtoms("0.1234567", 6), null, "more places than the coin has are refused, never cut off");
   assert.equal(parseAtoms("412.38", 9), 412_380_000_000n);
-  assert.equal(parseAtoms("1.", 6), 1_000_000n);
+  assert.equal(parseAtoms("1.", 6), null, "the rest is still being typed");
   assert.equal(parseAtoms("0", 6), 0n);
   assert.equal(parseAtoms("99,999,999,999,999,999,999.5", 1), null, "more than Sui can count");
   for (const none of ["", ".", ...ODD_AMOUNTS.map(([text]) => text)]) assert.equal(parseAtoms(none, 6), null, none);

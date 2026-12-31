@@ -15,7 +15,7 @@ const price = { amount: "25", unit: { id: "sui", symbol: "SUI" } };
 const coin = { key: "0x4::x69::X69", symbol: "X69", iconUrl: null };
 const other = { ...coin, key: "0x5::x69::X69" };
 const dearer = { price: { ...price, amount: "250" } };
-const shared = { coin, price, signedIn: true, step: "", press: "pay", block: null, error: "" } as const;
+const shared = { coin, price, signedIn: true, payer: "0xa", step: "", press: "pay", block: null, error: "" } as const;
 const boost: Parameters<typeof Boost>[0] = { ...shared, hours: 24, places: "#2 to #5", until: null, note: "", onPay() {} };
 const name: Parameters<typeof Name>[0] = { ...shared, name: "moon", days: 365, problem: null, availability: "available", onName() {}, onPay() {} };
 
@@ -29,12 +29,12 @@ test("Pay pays nothing for another price, coin, time or name than the one it was
   // A Pay that just came on ignores a press for half a second.
   let now = 0;
   t.mock.method(performance, "now", () => (now += 1_000));
-  for (const change of [dearer, { coin: other }, { hours: 12 }, { until: "Sat 14:00" }]) {
+  for (const change of [dearer, { coin: other }, { hours: 12 }, { until: "Sat 14:00" }, { payer: "0xb" }]) {
     await act(async () => root.render(<BoostForm {...boost} onPay={onPay} />));
     await pressDuring(pay(), () => act(async () => root.render(<BoostForm {...boost} {...change} onPay={onPay} />)));
     assert.equal(paid, 0, JSON.stringify(change));
   }
-  for (const change of [dearer, { coin: other }, { days: 30 }, { name: "mars" }]) {
+  for (const change of [dearer, { coin: other }, { days: 30 }, { name: "mars" }, { payer: "0xb" }]) {
     await act(async () => root.render(<CoinNameForm {...name} onPay={onPay} />));
     await pressDuring(pay(), () => act(async () => root.render(<CoinNameForm {...name} {...change} onPay={onPay} />)));
     assert.equal(paid, 0, JSON.stringify(change));

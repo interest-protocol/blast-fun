@@ -241,9 +241,9 @@ for (const [how, result, words] of [
   ["is not confirmed yet", pending(), /Sending 1 SUI.*Not confirmed yet.*View transaction/],
   ["failed on Sui", { status: "failed", message: "It failed on Sui.", digest: DIGEST }, /It failed on Sui\..*View transaction/],
   ["was refused", { status: "failed", message: "Withdrawals are paused.", digest: null }, /Withdrawals are paused\./],
-  ["was cancelled by the trader", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, null],
-] as const satisfies readonly (readonly [string, WithdrawResult, RegExp | null])[]) {
-  test(`a withdrawal that ${how} after its window closed ${words ? "says so until it is read" : "stays quiet"}`, async (t) => {
+  ["was stopped by that", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, /Cancelled\./],
+] as const satisfies readonly (readonly [string, WithdrawResult, RegExp])[]) {
+  test(`a withdrawal that ${how} after its window closed says so until it is read`, async (t) => {
     const answer = Promise.withResolvers<WithdrawResult>();
     answers.push(() => answer.promise);
     const { close, press } = await withdrawal(t);
@@ -251,10 +251,6 @@ for (const [how, result, words] of [
     await close();
     const before = new Set(toasts().map(({ id }) => id));
     await act(async () => answer.resolve(result));
-    if (words === null) {
-      assert.deepEqual(toasts().filter(({ id }) => !before.has(id)), []);
-      return;
-    }
     const said = await waitFor(() => toasts().find(({ id }) => !before.has(id)), "the message");
     assert.match(renderToString(said.jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), words);
     assert.equal(said.duration, Infinity);

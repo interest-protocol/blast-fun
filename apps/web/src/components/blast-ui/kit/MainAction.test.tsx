@@ -214,6 +214,30 @@ test("a press does nothing when the amount or address it would send changed unde
   assert.deepEqual(view.ran, ["trade"], "the next press sends what it shows");
 });
 
+// Astra, 2026-12-31: Boost, coin names and Publish dropped a click that came after the press was forgotten.
+test("a button with terms still takes a click that comes late, but only its own press's", async (t) => {
+  const view = await mount(t);
+  const terms = "SUI 2 0xb";
+  for (const id of [1, 2]) for (const name of [(events: Sent[]) => events, anonymous]) {
+    const [lift, click] = up(id);
+    const go = async (between: () => Promise<unknown>, ran: string[], why: string) => {
+      await view.draw({ terms });
+      await view.send(down(id), lift!);
+      await view.settle(1_000);
+      await between();
+      await view.send(...name([["click", { ...click![1], at: 1_100 }]]));
+      assert.deepEqual(view.ran.splice(0), ran, `${why}, pointer ${id}`);
+      await view.send(["pointercancel", { pointerId: 3 }]);
+      await view.settle(1_000);
+      view.pause();
+    };
+    await go(async () => {}, ["trade"], "nothing else happened");
+    await go(() => view.draw({ terms: "SUI 5 0xb" }), [], "the amount changed");
+    await go(() => view.send(down(3, 1_050)), [], "another finger is down");
+    await go(() => view.send(down(3, 1_000), up(3, 1_050)[0]!, ["click", { ...up(3)[1]![1], at: 1_060 }]), ["trade"], "another finger tapped, and only that tap counts");
+  }
+});
+
 test("presses that overlap never trade when they began on a waiting button", async (t) => {
   const view = await mount(t);
   const overlaps: Record<string, [waiting: Sent[], ready: Sent[]]> = {

@@ -25,7 +25,7 @@ export type CoinNameAvailability = "checking" | "available" | "taken" | "uncheck
  * payment, and closes the window once it is confirmed. A name to fix is amber
  * (it needs the buyer), so the field carries no red invalid edge.
  */
-export function CoinNameForm({ coin, name, onName, problem, availability, price, days, signedIn, step, press, block, error, onPay }: Readonly<{
+export function CoinNameForm({ coin, name, onName, problem, availability, price, days, signedIn, payer, step, press, block, error, onPay }: Readonly<{
   coin: Readonly<{ key: string; symbol: string; iconUrl: string | null; coinType?: string }>;
   name: string;
   onName: (name: string) => void;
@@ -35,6 +35,8 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   price: CoinPriceValue;
   days: number;
   signedIn: boolean;
+  /** The wallet the page shows, which pays; null while it is not known. */
+  payer: string | null;
   /** What the payment is waiting for: "Approve in your wallet", "Confirming". Empty while nothing runs. */
   step: string;
   /** `check`: a payment was sent and its result is not known yet, so the name stays as it is and nothing more can be paid. */
@@ -66,7 +68,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
     <PurchaseStatus id={`${id}-status`} input={input} status={status} />
     <p className={styles.money}><CoinPrice price={price} /> for {days === 365 ? "one year" : `${days} days`}. Blast pays the network fee.</p>
     <div className={styles.actions}>
-      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} terms={[coin.key, name, days].join(" ")}
+      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} terms={[coin.key, name, days, payer].join(" ")}
         block={toFix ? { reason: toFix.reason, tone: name === "" ? "fill" : "wrong", goTo: editName } : block && { goTo: editName, ...block }}
         waiting={!checking && (availability === "checking" || availability === null)}
         onPress={onPay} aria-describedby={`${id}-status`} />

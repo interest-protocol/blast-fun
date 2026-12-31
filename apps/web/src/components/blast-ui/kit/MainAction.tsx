@@ -66,6 +66,8 @@ type Press = Readonly<{
   place: DOMRect;
   at: number;
   down: boolean;
+  /** Its click is overdue. It may still come, until the button is pressed again. */
+  late?: boolean;
 }>;
 
 const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textContent.replace(/[\d.,]+/g, "")} ${terms}`;
@@ -96,7 +98,7 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // One that lifted may still wait for its click, and the next touch can carry the same number.
-    keep((press) => press.id !== id || !press.down);
+    keep((press) => !press.late && (press.id !== id || !press.down));
     presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), place: event.currentTarget.getBoundingClientRect(), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The finger or mouse is no longer where it pressed, or the button went from under it: a way out, so its click does nothing. A finger's events stay with the button wherever it goes, and a sheet that is pulled takes the button along. */
@@ -104,12 +106,16 @@ export function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPre
     const now = event.currentTarget.getBoundingClientRect();
     presses.current = presses.current.map((press) => press.id !== event.pointerId || !press.down || (isOn(press.place, event) && isOn(now, event)) ? press : { ...press, kind: null });
   }
-  /** The click comes next, within `clickDelay`. */
+  /** The click comes next, within `clickDelay`. On a slow page it can come later: terms are compared at the click, so the last press may wait for it. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
     if (!isDown(id)) begin(id, event, false);
     const ended = { ...presses.current.find((press) => press.id === id && press.down)!, down: false };
     presses.current = [...presses.current.filter((press) => press.id !== id || !press.down), ended];
-    setTimeout(() => keep((press) => press !== ended), clickDelay);
+    const mayWait = typeof id === "number" && terms !== "" && !asPressed;
+    setTimeout(() => {
+      const waits = mayWait && presses.current.at(-1) === ended;
+      presses.current = presses.current.flatMap((press) => press !== ended ? press : waits ? { ...press, late: true } : []);
+    }, clickDelay);
   }
   /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none; a click that comes too late finds none either. */
   function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {

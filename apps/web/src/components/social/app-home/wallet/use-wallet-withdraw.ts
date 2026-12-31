@@ -10,6 +10,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
+import { useFormPress } from "../../coins/use-form-press.ts";
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import { plainText } from "../../trade/trade-ticket.ts";
@@ -51,8 +52,8 @@ export type WalletWithdrawInput = Readonly<{
   fee: SocialTransferFee;
   /** The Blast wallet's own address (sending to it is refused). */
   own: string;
-  /** Builds, signs and sends one withdrawal (the V1 flow). With `check` it never sends: it asks after that one. */
-  send: (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt) => Promise<WithdrawSendResult>;
+  /** Builds, signs and sends one withdrawal (the V1 flow), unless `press` ends before it goes out. With `check` it never sends: it asks after that one. */
+  send: (coin: WalletCoinView, atoms: bigint, recipient: string, press: AbortSignal, check?: SentAttempt) => Promise<WithdrawSendResult>;
   /** How a send or a check ended, for the toast. `seen`: the form is on screen and says it too. */
   onResult: (result: WithdrawSendResult, amountText: string, seen: boolean) => void;
   onDone: () => void;
@@ -91,11 +92,11 @@ function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormVi
   return { verb, waiting: "Checking your settings", working };
 }
 
-/** The coin on `own`'s form. A send can take all of it out of the wallet, and the form stays on it until that send has ended. */
-function formCoin(own: string, coins: readonly WalletCoinView[] | null, key: string | null, sending: Ready | null, unconfirmed: Unconfirmed | null): WalletCoinView | null {
+/** The coin on `own`'s form. A send can take all of it out of the wallet, or the wallet can be read again without it: the form, and its Undo, stay until the countdown and the send have ended. */
+function formCoin(own: string, coins: readonly WalletCoinView[] | null, key: string | null, pressed: Ready | null, unconfirmed: Unconfirmed | null): WalletCoinView | null {
   const held = coins?.find((each) => each.key === key) ?? null;
   if (unconfirmed) return held ?? { ...unconfirmed.ready.coin, atoms: 0n, amount: 0, value: 0 };
-  return sending?.own === own ? sending.coin : held;
+  return pressed?.own === own ? pressed.coin : held;
 }
 
 /**
@@ -114,12 +115,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [to, setTo] = useState("");
   const [lookup, setLookup] = useState<NameLookup | null>(null);
   const [lookups, setLookups] = useState(0);
-  const [count, setCount] = useState(0);
+  const [counting, setCounting] = useState<Readonly<{ left: number; ready: Ready }> | null>(null);
   const [sending, setSending] = useState<Ready | null>(null);
   const [failure, setFailure] = useState<WithdrawFailure | null>(null);
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const timer = useRef<number | null>(null);
+  const pressOf = useFormPress(active);
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
   const held = useRef(false);
@@ -139,7 +141,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     window.clearInterval(timer.current);
     timer.current = null;
     held.current = false;
-    setCount(0);
+    setCounting(null);
   }, []);
 
   // Leaving the form, switching senders or losing the opt-in cancels a queued send.
@@ -176,7 +178,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
   const unconfirmed = sent?.ready.own === own ? sent : null;
   const typed = unconfirmed?.ready ?? { coin: { key: coinKey }, amount, to };
-  const coin = formCoin(own, coins, typed.coin.key, sending, unconfirmed);
+  const coin = formCoin(own, coins, typed.coin.key, counting?.ready ?? sending, unconfirmed);
+  const count = counting?.left ?? 0;
   if (coin === null) {
     const rows = coins === null ? null : heldCoins(coins, query);
     const held = coins !== null && coins.some((each) => each.atoms > 0n);
@@ -228,7 +231,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     held.current = true;
     setSending(ready);
     // A check that broke off knows no more than before it.
-    const result = await send(ready.coin, ready.atoms, ready.recipient, check?.attempt).catch(() => check ?? UNKNOWN);
+    const result = await send(ready.coin, ready.atoms, ready.recipient, pressOf(), check?.attempt).catch(() => check ?? UNKNOWN);
     held.current = false;
     const here = mounted.current && shown.current.own === ready.own;
     const seen = here && shown.current.active;
@@ -249,18 +252,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       return;
     }
     let left = TRANSACTION_DELAY_SECONDS;
-    setCount(left);
+    setCounting({ left, ready });
     const interval = window.setInterval(() => {
       if (timer.current !== interval) return;
       if (document.hidden) return undo();
       left -= 1;
       if (left > 0) {
-        setCount(left);
+        setCounting({ left, ready });
         return;
       }
       if (timer.current !== null) window.clearInterval(timer.current);
       timer.current = null;
-      setCount(0);
+      setCounting(null);
       void fire(ready);
     }, 1000);
     timer.current = interval;

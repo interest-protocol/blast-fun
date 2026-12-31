@@ -335,6 +335,7 @@ test("UI-14: refusals: a malformed id or body, the Blast wallet as recipient, no
       await refused(await transfer(randomUUID(), body, { authorization: KAI }), 400, "invalid_request");
     }
     await refused(await transfer(randomUUID(), withdrawal({ recipient: W.kai }), { authorization: KAI }), 422, "invalid_recipient");
+    await refused(await transfer(randomUUID(), withdrawal({ recipient: `0x${"0".repeat(64)}` }), { authorization: KAI }), 422, "invalid_recipient");
     await refused(await transfer(randomUUID(), withdrawal(), { authorization: NOVA }), 409, "blast_wallet_missing");
     await refused(await transfer(randomUUID(), withdrawal()), 401, "unauthorized");
     // A wallet session's withdrawal is sponsored too.

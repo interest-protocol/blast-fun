@@ -21,5 +21,5 @@ export function CoinNameExample({ start = "x69", availability = "available", pro
 }>) {
   const [name, setName] = useState(start);
   return <CoinNameForm coin={COIN} name={name} onName={setName} problem={problem} availability={availability} price={NAME_PRICE} days={365}
-    signedIn={signedIn} step={step} press={press} block={block} error={error} onPay={() => undefined} />;
+    signedIn={signedIn} payer={null} step={step} press={press} block={block} error={error} onPay={() => undefined} />;
 }

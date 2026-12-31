@@ -8,6 +8,8 @@ import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { useFormPress } from "./use-form-press.ts";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -30,6 +32,7 @@ import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, CheckIcon, PinIcon, SwapIcon, W
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
+  canonicalRecipient,
   coinAmt,
   coinCount,
   coinPriceLine,
@@ -112,7 +115,7 @@ export type CoinSheetWallet =
   | Readonly<{ status: "ready"; address: string; fee: SocialTransferFee; coins: readonly WalletCoinView[]; total?: number; value?: string | null }>;
 
 /** A withdrawal the sheet asks for, already checked. */
-export type WithdrawAsk = Readonly<{ coin: WalletCoinView; atoms: bigint; amount: number; recipient: string }>;
+export type WithdrawAsk = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string }>;
 
 export type CoinSheetProps = Readonly<{
   open: boolean;
@@ -130,8 +133,8 @@ export type CoinSheetProps = Readonly<{
   onClosed?: () => void;
   onCopy: (address: string) => boolean | void | Promise<boolean | void>;
   onRetry: () => void;
-  /** True on confirmation. A pending result can only check the same withdrawal. */
-  onWithdraw: (ask: WithdrawAsk) => Promise<boolean | "pending">;
+  /** True on confirmation. A pending result can only check the same withdrawal. `press` ends when the form is left: nothing goes out after that. */
+  onWithdraw: (ask: WithdrawAsk, press: AbortSignal) => Promise<boolean | "pending">;
   /** Reports navigation changes for deposit polling; the host owns the opening screen. */
   onScreen?: (screen: CoinScreen | null) => void;
   /** R3-33: quotes, the picker's coins and the trade itself. */
@@ -974,6 +977,7 @@ function WithdrawForm({
   };
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const pressOf = useFormPress(active);
   const [failed, setFailed] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas });
@@ -989,17 +993,18 @@ function WithdrawForm({
   });
   const destination = withdrawDestinationState(coin, check, funding.funding, funding.canSwitch, hidden);
   const label = withdrawLabel(check, funded, checking);
+  const recipient = canonicalRecipient(to);
   const action = authenticatedAction(trading, label, "Sign in to withdraw", !canSend, busy);
   const send = async () => {
     if (!active || trading.sessionPending || sending.current) return;
     if (!trading.signedIn) return trading.onSignIn();
     if (!canSend || busy) return;
-    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, amount: check.amount, recipient: to.trim().toLowerCase() });
+    const ask = pendingAsk ?? (check.atoms === null ? null : { coin, atoms: check.atoms, recipient });
     if (ask === null) return;
     sending.current = true;
     setBusy(true);
     setFailed(null);
-    const done = await onWithdraw(ask).catch((error: unknown) => {
+    const done = await onWithdraw(ask, pressOf()).catch((error: unknown) => {
       setFailed(publicErrorMessage(error, "Withdrawal could not be confirmed. Try again to check it.", "execution_unconfirmed"));
       return pendingAsk === null ? false : "pending";
     }).finally(() => {
@@ -1010,6 +1015,7 @@ function WithdrawForm({
   };
   const withdrawActions = <WithdrawActions
     action={action}
+    terms={[address, coin.coinType, pendingAsk?.atoms ?? check.atoms, pendingAsk?.recipient ?? recipient, fee, checking].join(" ")}
     busy={busy}
     restoringSession={trading.sessionPending === true}
     checking={checking}
@@ -1057,6 +1063,7 @@ function WithdrawForm({
 
 function WithdrawActions({
   action,
+  terms,
   busy,
   restoringSession,
   checking,
@@ -1065,6 +1072,8 @@ function WithdrawActions({
   onSend,
 }: Readonly<{
   action: ReturnType<typeof authenticatedAction>;
+  /** The withdrawal a press sends: one that began on another sends nothing. */
+  terms: string;
   busy: boolean;
   restoringSession: boolean;
   checking: boolean;
@@ -1077,8 +1086,8 @@ function WithdrawActions({
       {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
-      <KitButton block disabled={action.disabled} {...(busy ? { status: "busy" as const } : { loading: restoringSession, loadingLabel: "Restoring session" })}
-        onClick={onSend} size="xl" variant="primary" wrap>{busy ? "Sending" : action.label}</KitButton>
+      <MainAction block={action.disabled && !restoringSession ? { reason: action.label } : null} onPress={onSend} terms={terms} verb={action.label}
+        waiting={restoringSession && "Restoring session"} working={busy ? "Sending" : null} />
     </>
   );
 }
