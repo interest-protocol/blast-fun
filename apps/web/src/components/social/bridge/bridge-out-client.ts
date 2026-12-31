@@ -2,6 +2,7 @@ import { checkSdkVersionSupport, generateFetchQuoteUrlAndBody, type Quote } from
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { z } from "@blast/core/lib/zod.ts";
 
 import { mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
@@ -38,29 +39,6 @@ const result = z.discriminatedUnion("status", [
   z.object({ status: z.literal("no_route") }),
 ]);
 
-/** The supported browser floor includes versions without AbortSignal.any(). */
-export function bridgeOutAbort(signals: readonly AbortSignal[], timeoutMs?: number) {
-  const controller = new AbortController();
-  const abort = (event: Event) => controller.abort((event.currentTarget as AbortSignal).reason);
-  for (const signal of signals) {
-    if (signal.aborted) {
-      controller.abort(signal.reason);
-      break;
-    }
-    signal.addEventListener("abort", abort, { once: true });
-  }
-  const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
-    controller.abort(new DOMException("Mayan quote timed out", "TimeoutError"));
-  }, timeoutMs);
-  return {
-    signal: controller.signal,
-    release() {
-      clearTimeout(timer);
-      for (const signal of signals) signal.removeEventListener("abort", abort);
-    },
-  };
-}
-
 export class BridgeMinimumError extends Error {
   readonly minimumUsdc: number;
 
@@ -71,7 +49,7 @@ export class BridgeMinimumError extends Error {
 }
 
 async function readMayanQuotes(url: string, body: string, parent: AbortSignal) {
-  const request = bridgeOutAbort([parent], MAYAN_QUOTE_TIMEOUT_MS);
+  const request = anyAbort([parent], MAYAN_QUOTE_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       method: "POST",

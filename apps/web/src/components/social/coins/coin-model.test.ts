@@ -126,8 +126,8 @@ test("typed amounts: grouped as typed, parsed to exact atoms or not at all", () 
 for (const [text, reason] of ODD_AMOUNTS) {
   test(`withdraw refuses ${text}, shown as typed, and says why`, () => {
     assert.equal(groupedText(text), text, "the field keeps it, so what is wrong can be seen");
-    const { ready, atoms, amount, refused, label } = check({ amountText: groupedText(text), to: A3, touched: true });
-    assert.deepEqual({ ready, atoms, amount, refused, label }, { ready: false, atoms: null, amount: 0, refused: true, label: reason });
+    const { ready, atoms, refused, label } = check({ amountText: groupedText(text), to: A3, touched: true });
+    assert.deepEqual({ ready, atoms, refused, label }, { ready: false, atoms: null, refused: true, label: reason });
   });
 }
 

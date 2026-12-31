@@ -48,6 +48,7 @@ import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { readSocialJsonWithSchema, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import type { PadReader } from "../pads/read.ts";
+import { readFollowedAccounts } from "../known-buys/read.ts";
 import { readThesisCoins, type ThesisCoin } from "./coins.ts";
 import { readThesesById, readThesisFeedRows, readThesisRecord, type ThesisCardRow, type ThesisFeedQuery } from "./feed.ts";
 import { PROFITS_BUDGET_MS, thesisHoldingOf, withoutMoved } from "./holding.ts";
@@ -196,7 +197,8 @@ const addressesOf = (wallets: readonly SocialAccountWallet[]) => wallets.map((wa
  * and probe (`checkEligibility`).
  *
  * With `feed` the list, and `FOLLOWING` for one caller, answer cards (`readFeed`): the page on the replica, then the
- * coins' figures, the authors' shared wallets (on the primary) and one statement for what those did since each post.
+ * coins' figures, the authors' shared wallets (on the primary) and one statement for what those did since each post. Whom
+ * the caller follows comes from the primary too, where a block counts at once.
  *
  * `HOLDINGS`: a session if there is one, refused when it does not check out (blocks need the reader), bucket `social_read`, `private`: three statements on the replica (the theses,
  * the authors' wallets, what those hold), one on the primary (which of them are shared with this reader) and, for each
@@ -409,7 +411,7 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
         const params = new URL(ctx.request.url).searchParams;
         const before = cursorOf(beforeOf(params));
         const coin = params.has("coin") ? parseMarketCoin(params) : null;
-        return ctx.json(await readFeed({ order: "new", coin, followedBy: ctx.account!.account_id, before }, ctx.hiddenKinds));
+        return ctx.json(await readFeed({ order: "new", coin, authors: await readFollowedAccounts(primary(), ctx.account!.account_id), before }, ctx.hiddenKinds));
       },
     ),
     DELETE: kit.route({ name: SOCIAL_THESIS_DELETE_ROUTE, auth: "account", account: "required", bucket: "social_why" }, async (ctx) => {

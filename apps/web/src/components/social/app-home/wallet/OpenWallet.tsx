@@ -24,7 +24,7 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { withdrawToastId } from "../../coins/withdraw-toast.ts";
+import { failedWithdrawal, withdrawToastId } from "../../coins/withdraw-toast.ts";
 import { endOf, endWithdrawal, isSameSend, knownEnd, recordDigest, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
@@ -53,13 +53,20 @@ function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
   return { status: "pending", message: diagnosticMessage(message, { code: "execution_unconfirmed" }), attempt };
 }
 
-/** One toast per withdrawal, by its digest: on its way, then sent or failed. What never left the browser is said on the form alone while that is `seen`. */
-function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean): void {
+/** What did not go through: it failed on Sui, was on its way but never got there, or never left the browser. The last is said on the form alone while that is `seen`. */
+function failedToast(result: Exclude<WithdrawSendResult, { status: "sent" }>, amountText: string, seen: boolean, overtaken: number | null): void {
+  const failed = result.status === "failed" ? result : null;
+  if (seen && !failed?.digest && !failed?.neverSent) return;
+  showToast(...failedWithdrawal(failed ?? { status: "pending", message: result.message }, amountText, failed?.neverSent ?? null, overtaken));
+}
+
+/** One toast per withdrawal, by its digest: on its way, then sent or failed. One stopped by leaving the form says so here. `overtaken`: another has started since. */
+function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean, overtaken: number | null): void {
   // Its end was told already, also when another window heard of it.
   if (result.status === "pending" ? result.attempt && endOf(result.attempt) : result.told) return;
   if (result.status === "sent") {
     const { digest } = result;
-    showToast(result.earlier ? `Your earlier ${amountText} was sent` : `Sent ${amountText}`, { id: withdrawToastId(digest), transaction: { digest, status: "confirmed" } });
+    showToast(result.earlier || overtaken !== null ? `Your earlier ${amountText} was sent` : `Sent ${amountText}`, { id: withdrawToastId(digest), transaction: { digest, status: "confirmed" } });
     return;
   }
   if (result.status === "pending" && result.attempt) {
@@ -68,10 +75,7 @@ function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boo
     showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: "Not confirmed yet. Open it to see if it landed.", transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
     return;
   }
-  const failed = result.status === "failed" ? result : null;
-  const digest = failed?.digest ?? failed?.neverSent;
-  if (failed?.cancelled || (seen && !digest)) return;
-  showToast(result.message, { id: digest && withdrawToastId(digest), tone: "error", transaction: failed?.digest ? { digest: failed.digest, status: "confirmed" } : undefined });
+  failedToast(result, amountText, seen, overtaken);
 }
 
 type WalletCreation = "idle" | "created" | "failed";
@@ -223,7 +227,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     return { status: "failed", message: result.message, digest: result.digest, ...(result.neverSent && current.digest && { neverSent: current.digest }), ...told };
   };
 
-  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt): Promise<WithdrawSendResult> => {
+  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string, press: AbortSignal, check?: SentAttempt): Promise<WithdrawSendResult> => {
     // A check that cannot run leaves the withdrawal as it is: sent, and not confirmed yet.
     const stopped = (message: string, code: string): WithdrawSendResult => check ? unconfirmed(check) : { status: "failed", message: diagnosticMessage(message, { code }), digest: null };
     const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
@@ -243,7 +247,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       // With a digest it only settles that one. Without `check` such a digest is an earlier press's, for the same coin, amount and address.
       const known = current.digest;
       const result = await runWithdraw(
-        { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => recordDigest(attempt, current, digest, reservation) },
+        { api: { getAccessToken, signal }, press, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => recordDigest(attempt, current, digest, reservation) },
         { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
       ).catch((error: unknown): WithdrawResult => {
         if (current.digest === null) throw error;

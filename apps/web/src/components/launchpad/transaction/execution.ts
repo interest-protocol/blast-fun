@@ -1,6 +1,7 @@
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
 import { sendSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { inStep, inTime, NotSent } from "#web/components/social/trade/trade-turns.ts";
+import { anyAbort } from "#web/lib/any-abort.ts";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -115,7 +116,8 @@ async function submitReviewed(client: ClientWithCoreApi, signer: LaunchpadSigner
 }
 
 async function submitSponsoredReview(reservationId: string, signer: LaunchpadSigner, signature: string, digest: string): Promise<SubmissionResult | null> {
-  const sent = await sendSponsored({ getAccessToken: signer.accessToken ?? (async () => null), signal: AbortSignal.any([accountSwitchSignal, AbortSignal.timeout(30_000)]) }, reservationId, signature);
+  const limit = anyAbort([accountSwitchSignal], 30_000);
+  const sent = await sendSponsored({ getAccessToken: signer.accessToken ?? (async () => null), signal: limit.signal }, reservationId, signature).finally(limit.release);
   if (sent.status === "refused") {
     return { status: "signature-failed", message: diagnosticMessage("Blast could not sponsor this trade. Nothing was submitted. Review again to retry.", sent.refusal) };
   }
