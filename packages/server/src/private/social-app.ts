@@ -3,6 +3,7 @@ import { appPerpsBookRoutes, appPerpsMarketRoutes } from "../modules/social/app-
 import { appTrendingRoute } from "../modules/social/app-trending/runtime.ts";
 import { accountDeletionRoutes } from "../modules/social/account-deletion/runtime.ts";
 import { coinMessageRoutes } from "../modules/social/coin-messages/runtime.ts";
+import { followingPadRoutes } from "../modules/social/following-pads/runtime.ts";
 import { knownBuysRoute } from "../modules/social/known-buys/runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
@@ -31,6 +32,9 @@ export const SOCIAL_APP_HANDLERS = {
   "social.blocks.put": (request, { client }) => coinMessageRoutes().block(request, client),
   "social.blocks.delete": (request, { client }) => coinMessageRoutes().unblock(request, client),
   "social.reports.create": (request, { client }) => coinMessageRoutes().report(request, client),
+  "social.following.trades": (request, { client }) => followingPadRoutes().trades(request, client),
+  "social.following.holders": (request, { client }) => followingPadRoutes().holders(request, client),
+  "social.following.traders": (request, { client }) => followingPadRoutes().traders(request, client),
   "social.known-buys": (request, { client }) => knownBuysRoute()(request, client),
   "social.deletion.read": (request, { client }) => accountDeletionRoutes().read(request, client),
   "social.deletion.start": (request, { client }) => accountDeletionRoutes().start(request, client),

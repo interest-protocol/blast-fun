@@ -1,7 +1,7 @@
 "use client";
 
 import { NOBODY, useFollowedNames } from "#web/components/charts/kline/followed-traders.ts";
-import { useFillFilter, useInspection } from "#web/components/launchpad/activity/TradeInspection.tsx";
+import { useFillFilter, useInspection, usePublishTrades, useTradeSize } from "#web/components/launchpad/activity/trade-view.ts";
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { hashKey, keepPreviousData, replaceEqualDeep, useQuery, type QueryClient } from "@tanstack/react-query";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -9,27 +9,34 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRe
 import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { PresaleMarketTrade } from "@blast/core/modules/live/presale-market-frames.ts";
-import { n } from "@blast/core/modules/presale/presentation.ts";
 import { activityEntryId } from "@blast/core/modules/social/contracts/feed-entries.ts";
 import { SMALL_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { HomeThreadPage } from "@blast/core/web/contracts/home.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import type { SocialExplorer } from "@blast/core/web/contracts/settings.ts";
-import { exactDecimal, exactText } from "@blast/core/web/exact-amount.ts";
-import { shortAddress, usd } from "@blast/core/web/format.ts";
+import { exactAtoms, exactDecimal, exactText } from "@blast/core/web/exact-amount.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
+import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
+import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import { useKeepOwnTrades } from "#web/components/charts/kline/own-chart-trades.ts";
 import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, useTradeVisibility, type TradeRowState } from "#web/components/launchpad/activity/CompactTradeList.tsx";
-import { WalletAddress } from "#web/components/launchpad/activity/WalletAddress.tsx";
+import { CompactTradeList, useTradeVisibility } from "#web/components/launchpad/activity/CompactTradeList.tsx";
+import { TradeListSkeleton, TradeRow, type TradeRowFacts } from "#web/components/launchpad/activity/TradeRow.tsx";
+import { FoundTrades, useSearchesTrades } from "#web/components/launchpad/activity/FoundTrades.tsx";
+import { headsOf } from "#web/components/launchpad/activity/pad-trades.ts";
+import { tradeDid, type TradeFacts } from "#web/components/launchpad/activity/trade-did.ts";
+import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
+import { useTradeFacts } from "#web/components/launchpad/activity/use-pad-trades.ts";
+import { filledAt, tradeWorth } from "#web/components/launchpad/activity/trade-worth.ts";
+import { ChartMarketCapSupply, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { createRecentTradeTape } from "#web/components/launchpad/activity/trade-tape.ts";
 import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor } from "#web/components/launchpad/activity/small-trades.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { fetchHomeThread } from "#web/components/social/coin-home/home-client.ts";
-import { actorName } from "#web/components/social/coin-home/home-model.ts";
 import {
   browserGapTimers,
   hintedGap,
@@ -218,7 +225,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       const streamed = previous?.streamed;
       const latest = !streamed || compareEventCursors(frame.cursor, streamed) > 0 ? frame.cursor : streamed;
       // A tiny trade, or dust while filtered, never takes a row: it only marks the trade seen, so its hint asks for no read.
-      // A tiny trade never shows, even with the switch off, so only dust marks the window as traded.
+      // A tiny trade never shows, at any size, so only dust marks the window as traded.
       if (isHomeTradeUnderDollar(row.event.quote, tradeFloor(minUsd !== null))) {
         return previous && { ...previous, streamed: latest, traded: previous.traded || !isHomeTradeUnderDollar(row.event.quote, tradeFloor(false)) };
       }
@@ -284,32 +291,26 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
 }
 
 const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{
-  filter: readonly [boolean, (hide: boolean) => void];
-  /** The trader has used the controls (the switch or Try again), so a read with nothing to hold yet still waits under them. */
+  /** The trader has used the controls (the size menu or Try again), so a read with nothing to hold yet still waits under them. */
   touched: boolean;
   /** Reads again after a failure, keeping the controls on screen. */
   retry: () => void;
 }>) | null>(null);
 
-const NO_FILTER = [true, () => {}] as const;
-
 export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresaleDetail["presale"]; children: ReactNode }>) {
-  const [preference, setHideSmallTrades] = useState(true);
-  const inspection = useInspection();
-  const inspecting = !!inspection?.filters.address && !inspection.archive;
-  const hideSmallTrades = preference && !inspecting;
+  const { size } = useTradeSize();
+  const view = useInspection();
+  const hideSmallTrades = size > 0 && !view?.filters.find;
+  const [opened] = useState(hideSmallTrades);
   const [touched, setTouched] = useState(false);
-  const changeFilter = useCallback((hide: boolean) => {
-    setTouched(true);
-    setHideSmallTrades(hide);
-  }, []);
+  if (hideSmallTrades !== opened && !touched) setTouched(true);
   const feed = useSaleTradeFeed(sale, hideSmallTrades);
   const { refetch } = feed;
   const retry = useCallback(() => {
     setTouched(true);
     void refetch();
   }, [refetch]);
-  const read = useMemo(() => ({ ...feed, filter: [hideSmallTrades, changeFilter] as const, touched, retry }), [feed, hideSmallTrades, changeFilter, touched, retry]);
+  const read = useMemo(() => ({ ...feed, touched, retry }), [feed, touched, retry]);
   const { data } = read;
   const people = useMemo(() => data?.rows.filter(({ event }) => !isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))).map(chartTrade) ?? [],
     [data?.rows, hideSmallTrades]);
@@ -345,27 +346,56 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
   </SaleTradeRead>;
 }
 
-export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+/** The sale's trades as they arrive, over the page's last read of them. */
+function useSaleTape(presaleId: string) {
   const read = useContext(SaleTradeRead);
   const client = useAppQueryClient();
   const key = read?.key;
-  const tape = useMemo(() => createSaleTape(client, key ?? queryKeys.home.presaleTrades(sale.presale_id, null)), [client, key, sale.presale_id]);
-  const { rows: recent, entering, leaving, slide } = useSyncExternalStore(tape.subscribe, tape.snapshot, tape.serverSnapshot);
-  const { hold } = tape;
+  const tape = useMemo(() => createSaleTape(client, key ?? queryKeys.home.presaleTrades(presaleId, null)), [client, key, presaleId]);
+  const { rows: recent, ...motion } = useSyncExternalStore(tape.subscribe, tape.snapshot, tape.serverSnapshot);
+  const latest = read?.data?.rows;
+  const rows = useMemo(() => recent.length ? recent : latest?.slice(0, LIMIT) ?? [], [recent, latest]);
+  return { read, rows, ...motion };
+}
+
+/** Null where the feed names the trader instead. */
+const saleWallet = ({ actor }: SaleTradeEvent) => actor.type === "address" ? actor.address : null;
+
+/** What each trade was to its trader. A search reads its own. */
+function useSaleFacts(rows: readonly SaleTradeEvent[], decimals: number | null) {
+  const searching = useSearchesTrades(true), requested = useContext(TradeListRequested);
+  const head = rows[0]?.position ?? null;
+  const factsAt = useTradeFacts(useInspection()?.launch, requested && !searching, head, null, decimals);
+  return { searching, factsOf: (row: SaleTradeEvent) => factsAt({ position: row.position, digest: row.event.digest, side: saleTradeSide(row), wallet: saleWallet(row), atoms: row.event.tokens ?? null }) };
+}
+
+/** Whom the viewer follows, by the names the sale's feed gives them. */
+function useFollowedTraders() {
+  const view = useInspection();
+  return useFollowedNames(view?.audience.following ?? NOBODY, useContext(ChartPeopleTrades) ?? [], view?.filters.cohort === "following");
+}
+
+export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+  const { read, rows, entering, leaving, slide } = useSaleTape(sale.presale_id);
   const { explorer } = useDevicePrefs();
   const data = read?.data;
-  const rows = recent.length ? recent : data?.rows.slice(0, LIMIT) ?? [];
-  const viewState = useInspection();
-  const following = useFollowedNames(viewState?.audience.following ?? NOBODY, useContext(ChartPeopleTrades) ?? [], viewState?.filters.cohort === "following");
-  const inspect = useFillFilter(({ actor, event, position }: TradeRead["rows"][number]) => ({
+  const supply = useContext(ChartMarketCapSupply);
+  const decimals = sale.sale_decimals ?? null;
+  const { searching, factsOf } = useSaleFacts(rows, decimals);
+  const facts = (row: SaleTradeEvent) => saleTradeFacts(row, sale, supply, explorer, factsOf(row));
+  const following = useFollowedTraders();
+  const inspect = useFillFilter(({ actor, event, position }: SaleTradeEvent) => ({
     id: position, address: actor.type === "address" ? actor.address : null,
     callsign: actor.type === "account" ? actor.callsign : undefined,
     timestampMs: event.occurred_at_ms, side: event.kind === "trade_buy" ? "buy" : "sell",
-    usd: event.quote?.usd_complete ? event.quote.usd ?? null : null, atoms: event.tokens ?? null, decimals: sale.sale_decimals ?? null,
-  }), false, following);
-  const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER, inspect);
+    usd: event.quote?.usd_complete ? event.quote.usd ?? null : null, atoms: event.tokens ?? null, decimals,
+  }), following);
+  usePublishTrades(searching ? null : rows, facts);
+  const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), inspect);
 
   if (!read) return null;
+  if (searching) return <FoundTrades headOf={headsOf(rows, saleWallet)} explorer={explorer} sample={(data?.rows ?? rows).map(saleTradeUsd)}
+    units={{ symbol: sale.symbol, decimals, quote: { symbol: sale.quote_symbol, decimals: sale.quote_decimals } }} />;
   const { error, failed, isPending, isPlaceholderData, retry, touched } = read;
   // The first read holds the list's place; once the controls showed (a failure) or were used, even a read with
   // nothing to hold waits under them, so an automatic re-read never swaps them for the skeleton.
@@ -376,41 +406,39 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   if (view === "quiet") return <EmptyState compact icon={<ChartLineIcon />} title={NO_TRADES} />;
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
-    failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>
-    {(row, state) => <SaleTradeRow key={row.position} row={row} sale={sale} explorer={explorer} {...state} />}
+    failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide}
+    side={saleTradeSide} usd={saleTradeUsd} did={row => !!factsOf(row)?.action} sample={(data?.rows ?? rows).map(saleTradeUsd)} columns={{ worth: tradeWorth(supply), symbol: sale.symbol }}>
+    {(row, state) => <TradeRow key={row.position} {...state} {...facts(row)} />}
   </CompactTradeList>;
 });
 
 /**
- * What the Trades tab shows: the quiet window, or the list with its switch. A failed read shows under the switch,
- * which keeps focus through it; the switch also stays once the trader turned it off (it starts on), and with it on
- * in a window that traded, so its small trades are one tap away.
+ * What the Trades tab shows: the quiet window, or the list. A failed read shows in the list, with its retry. Any size
+ * keeps the list too, and so does a window whose trades are all small, which are one tap away.
  */
 function saleTradesView(data: TradeRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "quiet" | "retry" | "list" {
   if (!data) return switching ? "list" : "retry";
   return !listed && !switching && hideSmallTrades && !data.traded ? "quiet" : "list";
 }
 
-const SaleTradeRow = memo(function SaleTradeRow({ row: { actor, event }, sale, explorer, ...state }: TradeRowState & Readonly<{
-  row: TradeRead["rows"][number];
-  sale: SocialPresaleDetail["presale"];
-  explorer: SocialExplorer;
-}>) {
-  const quote = event.quote;
-  const payment = quote?.quote_symbol && quote.quote_decimals !== null
-    ? <ActivityAmount amount={BigInt(quote.atoms)} decimals={quote.quote_decimals} symbol={quote.quote_symbol} coinType={quote.quote_type} compact iconOnly />
-    : quote?.usd != null ? usd(n(quote.usd), 2) : null;
+type SaleTradeEvent = TradeRead["rows"][number];
 
-  return <CompactTradeRow
-    {...state}
-    side={event.kind === "trade_buy" ? "buy" : "sell"}
-    trader={actor.type === "address" ? <WalletAddress address={actor.address} label="trader address">{actor.short}</WalletAddress> : actorName(actor)}
-    profile={actor.type === "account" ? { callsign: actor.callsign, avatarUrl: actor.avatar_url } : null}
-    wallet={actor.type === "address" ? actor.address : null}
-    timestampMs={event.occurred_at_ms}
-    tokens={<ActivityAmount amount={event.tokens == null ? undefined : BigInt(event.tokens)} decimals={sale.sale_decimals ?? null} symbol={sale.symbol} coinType={sale.sale_token} iconUrl={sale.icon_url} compact iconOnly />}
-    quote={payment}
-    digest={event.digest}
-    explorer={explorer}
-  />;
-});
+const saleTradeSide = ({ event }: SaleTradeEvent) => event.kind === "trade_buy" ? "buy" as const : "sell" as const;
+const saleTradeUsd = ({ event: { quote } }: SaleTradeEvent) => quote?.usd_complete ? quote.usd : null;
+
+/** A home feed trade as the shared row reads it. The feed names an account or an address, never both. */
+function saleTradeFacts(row: SaleTradeEvent, sale: SocialPresaleDetail["presale"], supply: MarketCapSupply | null | undefined, explorer: SocialExplorer, known: TradeFacts | null): TradeRowFacts {
+  const { actor, event, position } = row, { quote } = event;
+  const usd = saleTradeUsd(row), dollars = exactDecimal(usd);
+  const coins = exactAtoms(event.tokens, sale.sale_decimals ?? null), paid = quote && exactAtoms(quote.atoms, quote.quote_decimals);
+  const estimate = quote?.usd != null ? readableUsd(quote.usd) : "—";
+  return {
+    position, side: saleTradeSide(row), timestampMs: event.occurred_at_ms, digest: event.digest, explorer, usd, did: tradeDid(known, { usd: dollars, coins }),
+    value: usd ? readableUsd(usd) : paid && quote.quote_symbol ? compactTradeValue(paid, quote.quote_symbol) : estimate,
+    at: dollars && coins?.n ? filledAt(dollars, coins, supply) : null,
+    coins: { atoms: event.tokens, decimals: sale.sale_decimals ?? null, symbol: sale.symbol },
+    paid: quote?.quote_symbol ? { atoms: quote.atoms, decimals: quote.quote_decimals, symbol: quote.quote_symbol } : null,
+    profile: actor.type === "account" ? { callsign: actor.callsign, avatarUrl: actor.avatar_url } : null,
+    wallet: actor.type === "address" ? actor.address : null,
+  };
+}

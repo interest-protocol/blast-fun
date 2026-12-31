@@ -28,9 +28,9 @@ export function fetchThesisFeed(order: ThesisFeedOrder, options: Readonly<{ coin
   return publicJson<ThesisFeed>(socialThesisFeedPath(order, options), "The theses", thesisFeedSchema, { signal: publicReadSignal(signal) });
 }
 
-/** A page of the theses by the people the signed-in viewer follows. */
-export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, before: string | undefined, signal: AbortSignal): Promise<ThesisFeed> {
-  return unwrapApiResult(await callSocialApi<ThesisFeed>({ getAccessToken, signal }, socialThesesFollowingPath(before), { method: "GET" }, thesisFeedSchema));
+/** A page of the theses by the people the signed-in viewer follows, over every coin or on one. */
+export async function fetchThesesFollowing(getAccessToken: AccessTokenSource, options: Readonly<{ coin?: string; before?: string }>, signal: AbortSignal): Promise<ThesisFeed> {
+  return unwrapApiResult(await callSocialApi<ThesisFeed>({ getAccessToken, signal }, socialThesesFollowingPath(options), { method: "GET" }, thesisFeedSchema));
 }
 
 /** When the signed-in viewer may post their next thesis. */

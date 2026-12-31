@@ -43,7 +43,7 @@ async function coinPage(t: TestContext, { theses = null, whys = [], next = null,
   await act(async () => root.render(withQueryClient(client, <SaleView detail={{ ...detail, team_vesting }} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
   /** Opens a tab and answers its panel's text. */
   const open = async (label: string) => {
-    const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((entry) => entry.textContent === label);
+    const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((entry) => entry.textContent?.replace(/\d+\+?$/, "") === label);
     assert.ok(tab, label);
     await act(async () => tab.dispatchEvent(testEvent("click")));
     const panel = () => document.getElementById(tab.getAttribute("aria-controls") ?? "")?.textContent ?? "";

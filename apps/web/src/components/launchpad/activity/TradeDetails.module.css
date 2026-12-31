@@ -1,0 +1,7 @@
+.details { display: grid; gap: 1rem; }
+.details dd { font-variant-numeric: tabular-nums; }
+.links { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.links > :only-child { margin-inline-start: auto; }
+@media (max-width: 760px) {
+  .details { padding: 0 1rem 1rem; }
+}

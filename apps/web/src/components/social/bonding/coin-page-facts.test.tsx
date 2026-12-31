@@ -183,7 +183,7 @@ test("Top 10 is the ten largest holders' share, not the dev's", () => {
   const doc = paint();
   assert.equal(cell(doc, "Top 10"), "Top 1012%");
   assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
-  assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% · hasn\u2019t soldThe dev holds 43.2% and has never sold");
+  assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% hasn\u2019t soldThe dev holds 43.2% and has never sold");
 });
 
 // A phone hides the rule in this narrow cell, so its name must carry it for the tap and for a screen reader.
@@ -241,12 +241,12 @@ test("the bands and their words, on the edges", () => {
   // Jose, 2026-12-19: holding first, then selling. A sale has no band of its own until the indexer
   // gives what the dev bought, so a dev holding 0.1% who sold is judged on the 0.1%.
   assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Low risk");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0.1% · soldThe dev holds 0.1% and has sold");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0% · soldThe dev holds 0% and has sold");
-  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 510, sold: false }, net_usd: null } }), "Dev"), "DevHolds 5.1% · hasn\u2019t soldThe dev holds 5.1% and has never sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0.1% soldThe dev holds 0.1% and has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 0, sold: true }, net_usd: null } }), "Dev"), "DevHolds 0% soldThe dev holds 0% and has sold");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 510, sold: false }, net_usd: null } }), "Dev"), "DevHolds 5.1% hasn\u2019t soldThe dev holds 5.1% and has never sold");
   const held = paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 3_480, sold: true }, net_usd: null } });
   assert.equal(verdictOf(held), "High risk");
-  assert.match(checkRow(held, "Dev") ?? "", /DevHolds 34\.8% · sold/);
+  assert.match(checkRow(held, "Dev") ?? "", /DevHolds 34\.8% sold/);
 });
 
 // A check with no figure is not shown (Jose's risk rules): a sale's coin has no launcher to measure,

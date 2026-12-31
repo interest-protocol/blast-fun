@@ -1,252 +1,166 @@
 "use client";
 
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
-import { compareExact, exactAtoms, exactDecimal } from "@blast/core/web/exact-amount.ts";
-import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { CheckIcon, FunnelIcon } from "#web/components/blast-ui/Icons.tsx";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { InspectWallet } from "#web/components/blast-ui/blocks/coin/inspect-wallet.ts";
-import { decimalText } from "#web/lib/decimal-input.ts";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { CoinSidePanel } from "#web/components/blast-ui/blocks/coin/side-panel.ts";
+import { CoinTableDock, useTableDock } from "#web/components/blast-ui/blocks/coin/table-dock.ts";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useOwnTrader } from "#web/components/charts/kline/own-chart-trades.ts";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
-import { ChartMarketCapSupply } from "../chart/chart-market-cap.ts";
-import { CLEAR, matchesFill, type Audience, type Fill, type Filters } from "./inspection.ts";
-import styles from "./inspection.module.css";
+import { useSmartMoney } from "#web/components/social/bonding/use-smart-money.ts";
+import { ChartCandles, ChartMoment, ChartTrader, type ChartCandlesView, type ChartMomentRequest, type ChartTraderMarks } from "../chart/chart-focus.ts";
+import { CLEAR, normalized, type Filters } from "./inspection.ts";
+import { DEFAULT_TRADE_SIZE, type TradeSize } from "./trade-size.ts";
+import { ShowOnChart } from "./trade-columns.ts";
+import { TraderBody, TraderName, TraderSidePanel } from "./TraderPanel.tsx";
+import { feedPlace, TradeViewContext, type LoadedTrader, type OpenTrader, type TradeView, type TraderCohortLabel } from "./trade-view.ts";
 
-type Inspection = {
-  filters: Filters; walletName: string; audience: Audience; coin: string | null; archive: boolean;
-  apply: (next: Filters, jump?: boolean) => void; request: number;
-  sideOpen: boolean; openSide: (open: boolean) => void;
-  editing: boolean; edit: (open: boolean) => void;
-  manual: boolean; pause: (paused: boolean) => void;
-  frozen: boolean; reportPause: (paused: boolean) => void;
-  shown: number; count: (count: number) => void;
-};
-const Scope = createContext<Inspection | null>(null);
-export const useInspection = () => useContext(Scope);
+const NO_LABELS: ReadonlySet<TraderCohortLabel> = new Set();
 
-export function TradeInspection({ coin, dev, children }: Readonly<{ coin: string | null; dev: string | null; children: ReactNode }>) {
+/** The filters and the smallest size: what the coin's trade lists show. */
+function useTradeFilters(kept: string | null) {
   const [filters, setFilters] = useState(CLEAR);
-  const [walletName, setWalletName] = useState("");
+  const [size, setSize] = useState<TradeSize>(DEFAULT_TRADE_SIZE);
   const [request, jumpToTrades] = useState(0);
-  const [manual, pause] = useState(false);
-  const [frozen, reportPause] = useState(false);
-  const [shown, count] = useState(0);
-  const [sideOpen, openSide] = useState(false);
-  const [editing, edit] = useState(false);
-  const archive = !!coin && !!filters.address;
+  const [labels, setLabels] = useState(NO_LABELS);
+  const apply = useCallback((next: Filters, jump = false) => {
+    setFilters(normalized(next));
+    if (jump) jumpToTrades(previous => previous + 1);
+  }, []);
+  const reset = useCallback(() => {
+    setFilters(CLEAR);
+    setSize(DEFAULT_TRADE_SIZE);
+  }, []);
+  // The filters come back as they were left.
+  useListContent(kept && "coin-trades:" + kept, { filters, size }, saved => {
+    setFilters(normalized(saved.filters));
+    setSize(saved.size);
+  }, { restoreOnMount: true });
+  // A label once seen keeps its filter, so the row of filters does not change as trades scroll past.
+  const seeLabels = useCallback((seen: readonly TraderCohortLabel[]) => setLabels(known =>
+    seen.every(label => known.has(label)) ? known : new Set([...known, ...seen])), []);
+  return useMemo(() => ({ filters, apply, reset, size, setSize, request, labels, seeLabels }), [filters, apply, reset, size, request, labels, seeLabels]);
+}
+
+function sameTrades(held: LoadedTrader, next: LoadedTrader) {
+  return held.address === next.address && held.tags.join() === next.tags.join() && held.rows.length === next.rows.length &&
+    held.rows.every((row, index) => row.position === next.rows[index]!.position && row.at === next.rows[index]!.at && row.profile === next.rows[index]!.profile);
+}
+
+/** A wallet whose trades on the page a tab lists by itself. */
+function useWatched() {
+  const [watched, setWatched] = useState<LoadedTrader | null>(null);
+  const watch = useCallback((address: string | null) => setWatched(address ? { address, tags: [], tagged: "", rows: [] } : null), []);
+  const publishWatched = useCallback((next: LoadedTrader) => setWatched(held => !held || held.address !== next.address || sameTrades(held, next) ? held : next), []);
+  return useMemo(() => ({ watched, watch, publishWatched }), [watched, watch, publishWatched]);
+}
+
+/** The one trader the page has open, whichever tab they were opened from. */
+function useOpenTrader() {
+  const [trader, setTrader] = useState<OpenTrader | null>(null);
+  const [loaded, setLoaded] = useState<LoadedTrader | null>(null);
+  // The list tells it on every new trade: the same trades again change nothing.
+  const publishLoaded = useCallback((next: LoadedTrader | null) => setLoaded(held => held && next && sameTrades(held, next) ? held : next), []);
+  const opener = useRef<HTMLElement | null>(null);
+  const dismiss = useCallback(() => {
+    setTrader(null);
+    publishLoaded(null);
+  }, [publishLoaded]);
+  const closeTrader = useCallback(() => {
+    dismiss();
+    // The pressed name takes focus back, unless its row has left the list.
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+    opener.current = null;
+  }, [dismiss]);
+  const select = useCallback((address: string, name: string) => {
+    if (address === trader?.address) return closeTrader();
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    publishLoaded(null);
+    setTrader({ address, name });
+  }, [trader, closeTrader, publishLoaded]);
+  return { trader, loaded, publishLoaded, dismiss, closeTrader, select };
+}
+
+/** One candle's trades: asked for from the filters, answered by a tap on the chart. */
+function useChartCandles(apply: TradeView["apply"], showChart: () => void): ChartCandlesView {
+  const [charts, setCharts] = useState(0);
+  const [asked, setAsked] = useState(false);
+  const offer = useCallback(() => {
+    setCharts(count => count + 1);
+    return () => { setCharts(count => count - 1); setAsked(false); };
+  }, []);
+  const ask = useCallback(() => { setAsked(true); showChart(); }, [showChart]);
+  const cancel = useCallback(() => setAsked(false), []);
+  const show = useCallback((since: number, until: number) => {
+    setAsked(false);
+    apply({ ...CLEAR, period: "candle", since, until }, true);
+  }, [apply]);
+  return useMemo(() => ({ offered: charts > 0, asked, offer, ask, cancel, show }), [charts, asked, offer, ask, cancel, show]);
+}
+
+/** Brings the chart into view, from under a phone's open table or a trader's sheet too, and asks it for the trade's candle. */
+function useChartMoment(uncover: () => void) {
+  const [moment, setMoment] = useState<ChartMomentRequest | null>(null);
+  const show = useCallback((trade: Omit<ChartMomentRequest, "request">) => {
+    setMoment(previous => ({ ...trade, request: (previous?.request ?? 0) + 1 }));
+    uncover();
+  }, [uncover]);
+  return [moment, show] as const;
+}
+
+/**
+ * What a coin page's chart, tabs and trade box share: the filters of its trades, the trade shown on the chart, and the
+ * trader who is open. `coin`: Blast has every wallet's whole history of it. `launch`: the launch or sale behind it.
+ * `type`: the coin itself, where `coin` is null. `page`: where a link can open on one trade.
+ */
+export function TradeInspection({ coin, type = coin, launch = null, dev, page = null, children }: Readonly<{
+  coin: string | null; type?: string | null; launch?: string | null; dev: string | null; page?: string | null; children: ReactNode;
+}>) {
+  const filters = useTradeFilters(launch ?? coin);
+  const { trader, loaded, publishLoaded, dismiss, closeTrader, select } = useOpenTrader();
+  const [supply, setSupply] = useState<TradeView["supply"]>(undefined);
+  const seeSupply = useCallback((next: TradeView["supply"]) => setSupply(held =>
+    held && next && held.atoms === next.atoms && held.decimals === next.decimals ? held : next), []);
+  const watching = useWatched(), [feed] = useState(feedPlace);
+  const [marks, mark] = useState<ChartTraderMarks | null>(null);
+  const table = useTableDock();
+  const { showChart } = table;
+  const [beside, place] = useState(false);
+  const uncover = useCallback(() => {
+    if (!beside) dismiss();
+    showChart();
+  }, [beside, dismiss, showChart]);
+  const [moment, show] = useChartMoment(uncover);
+  const candles = useChartCandles(filters.apply, uncover);
   const { wallets, profile } = useOwnTrader();
   const following = useFollowedTraders();
+  const { wallets: listed } = useSmartMoney(true);
+  const smart = useMemo(() => new Set(listed?.flatMap(({ wallet }) => wallet?.toLowerCase() ?? [])), [listed]);
   const audience = useMemo(() => ({
-    mine: profile ? new Set([...wallets, profile.callsign]) : wallets, following, dev,
-  }), [wallets, profile, following, dev]);
-  const apply = useCallback((next: Filters, jump = false, name = "") => {
-    setFilters(next);
-    if (!next.address || next.address !== filters.address) {
-      setWalletName(next.address ? name : "");
-    }
-    if (jump) jumpToTrades(previous => previous + 1);
-  }, [filters.address]);
-  const value = useMemo(() => ({ filters, walletName, audience, coin, apply, request, archive, editing, edit, sideOpen, openSide, manual, pause, frozen, reportPause, shown, count }),
-    [filters, walletName, audience, coin, apply, request, archive, editing, sideOpen, manual, frozen, shown]);
-  const inspect = useMemo(() => ({
-    address: filters.address,
-    select: (address: string, name: string) => apply(address === filters.address
-      ? normalized({ ...filters, address: "" }) : { ...CLEAR, address }, true, name),
-  }), [apply, filters]);
-  return <InspectWallet value={inspect}><Scope value={value}>{children}</Scope></InspectWallet>;
+    mine: profile ? new Set([...wallets, profile.callsign]) : wallets, following, smart, dev: dev?.toLowerCase() ?? null,
+  }), [wallets, profile, following, smart, dev]);
+  const view = useMemo(() => ({ ...filters, ...watching, audience, coin, type, launch, page, feedPlace: feed, trader, loaded, publishLoaded, closeTrader, mark, supply, seeSupply }),
+    [filters, watching, audience, coin, type, launch, page, feed, trader, loaded, publishLoaded, closeTrader, supply, seeSupply]);
+  const inspect = useMemo(() => ({ address: trader?.address ?? "", select }), [trader, select]);
+  const side = useMemo(() => ({
+    panel: trader ? <TraderSidePanel key={trader.address} trader={trader} /> : null, place, close: dismiss,
+  }), [trader, dismiss]);
+  return <InspectWallet value={inspect}><TradeViewContext value={view}><ShowOnChart value={show}>
+    <ChartCandles value={candles}><ChartMoment value={moment}><ChartTrader value={trader ? marks : null}><CoinSidePanel value={side}>
+      <CoinTableDock value={table}>{children}</CoinTableDock>
+      <TraderWindow trader={beside ? null : trader} close={closeTrader} />
+    </CoinSidePanel></ChartTrader></ChartMoment></ChartCandles>
+  </ShowOnChart></TradeViewContext></InspectWallet>;
 }
 
-export function useFillFilter<Row>(describe: (row: Row) => Fill, archive = false, following?: ReadonlySet<string>) {
-  const view = useInspection();
-  const supply = useContext(ChartMarketCapSupply);
-  if (!view || view.filters === CLEAR || view.archive !== archive) return null;
-  const units = supply && exactAtoms(supply.atoms, supply.decimals);
-  const audience = following ? { ...view.audience, following } : view.audience;
-  return { view, matches: (row: Row) => matchesFill(describe(row), view.filters, audience, units) };
-}
-
-
-const ranges = [["Usd", "USD"], ["Tokens", "Tokens"], ["Cap", "Market cap ($)"]] as const;
-function localTime(ms?: number) {
-  if (ms === undefined) return "";
-  return new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-function normalized(filters: Filters) {
-  return Object.keys(filters).every(k => filters[k as keyof Filters] === CLEAR[k as keyof Filters]) ? CLEAR : filters;
-}
-
-const sides = { both: "Both", buy: "Buys", sell: "Sells" } as const;
-const sideKeys = Object.keys(sides) as Filters["side"][];
-
-export function SideFilter() {
-  const view = useInspection();
-  if (!view) return <>Side</>;
-  const { filters } = view;
-  return <KitMenu open={view.sideOpen} onOpenChange={view.openSide}>
-    <KitMenuTrigger className={styles.side} data-active={filters.side !== "both" || undefined} aria-label="Filter by side">
-      {filters.side === "both" ? "Side" : sides[filters.side]}<FunnelIcon size={14} active={filters.side !== "both"} />
-    </KitMenuTrigger>
-    <KitMenuPopup aria-label="Trade side" placement="below-start">
-      {sideKeys.map(side => <KitMenuItem key={side} end={filters.side === side ? <CheckIcon size={14} /> : undefined}
-        onClick={() => view.apply(normalized({ ...filters, side }))}>{sides[side]}</KitMenuItem>)}
-    </KitMenuPopup>
-  </KitMenu>;
-}
-
-export function TraderFilter({ background }: Readonly<{ background: boolean }>) {
-  const view = useInspection();
-  if (!view || background) return <>Trader</>;
-  const active = !!view.filters.address;
-  return <KitButton variant="text" size="xs" className={styles.trader} data-active={active || undefined}
-    aria-label="Filter by wallet" aria-haspopup="dialog" onClick={() => view.edit(true)}>
-    Trader<FunnelIcon size={14} active={active} />
-  </KitButton>;
-}
-
-function TradeForm({ view }: Readonly<{ view: Inspection }>) {
-  const { filters } = view;
-  const supply = useContext(ChartMarketCapSupply);
-  const [side, choose] = useState(filters.side);
-  const id = useId();
-  const [error, setError] = useState("");
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const input = (name: string, initial = "", decimal = false) => ({
-    name, value: draft[name] ?? initial,
-    onChange(event: React.ChangeEvent<HTMLInputElement>) {
-      const value = decimal ? decimalText(event) : event.currentTarget.value;
-      setDraft(previous => ({ ...previous, [name]: value }));
-    },
-  });
-  return <form className={styles.tradeForm} action={data => {
-    const field = (name: string) => String(data.get(name) ?? "").trim();
-    const result = parseFilters(field, side, filters.cohort);
-    if (typeof result === "string") return setError(result);
-    view.apply(result);
-    view.edit(false);
-  }}>
-    <div className={styles.sides}>Side
-      <Seg<Filters["side"]> aria-label="Side" touch className={toolbar.choice} value={side} onValueChange={choose}
-        items={sideKeys.map(value => ({ value, label: sides[value] }))} />
-    </div>
-    <label htmlFor={id + "wallet"}>Wallet<TextField id={id + "wallet"} {...input("address", filters.address)} placeholder="0x…" autoComplete="off" /></label>
-    {ranges.filter(([key]) => key !== "Cap" || supply || filters.minCap || filters.maxCap).map(([key, name]) => <fieldset key={key}><legend>{name}</legend>
-      {(["min", "max"] as const).map(bound => <TextField key={bound} inputMode="decimal" maxLength={40}
-        pattern="(0|[1-9][0-9]*)([.][0-9]+)?" aria-label={name + " " + bound} placeholder={bound === "min" ? "Min" : "Max"}
-        {...input(bound + key, filters[`${bound}${key}`], true)} />)}
-    </fieldset>)}
-    <label htmlFor={id + "since"}>From · local time<TextField type="datetime-local" id={id + "since"} {...input("since", localTime(filters.since))} /></label>
-    <label htmlFor={id + "until"}>Through · local time<TextField type="datetime-local" id={id + "until"} {...input("until", localTime(filters.until))} /></label>
-    {error && <span role="alert">{error}</span>}
-    <KitButton type="submit" variant="primary">Apply filters</KitButton>
-  </form>;
-}
-
-export function TradeTools({ active }: Readonly<{ active: boolean }>) {
-  const view = useInspection();
-  const ref = useRef<HTMLDivElement>(null);
-  const phone = usePhoneLayout();
-  const request = view?.request ?? 0;
-  const last = useRef(0);
-  useLayoutEffect(() => {
-    if (!active || !request || request === last.current) return;
-    last.current = request;
-    ref.current?.focus({ preventScroll: true });
-    ref.current?.scrollIntoView?.({ block: "nearest" });
-  }, [active, request]);
-  if (!view) return null;
-  const { filters } = view;
-  const narrow = filters !== CLEAR;
-  const toggle = (patch: Partial<Filters>) => {
-    const changed = { ...filters, ...patch };
-    view.apply(normalized(changed));
-  };
-  return <>
-    <div ref={ref} tabIndex={-1} className={styles.tradeTools} hidden={!active}>
-    <TraderShortcuts view={view} toggle={toggle} />
-    <KitSheet open={view.editing} onOpenChange={view.edit}>
-      <KitSheetTrigger render={<KitButton className={toolbar.outline} size="xs" variant="text" data-active={narrow || undefined} icon={<FunnelIcon size={16} active={narrow} />} />}>Filters</KitSheetTrigger>
-      <KitSheetPopup layout={phone ? undefined : "dialog"}><KitSheetHeader title="Filter trades" />
-        <TradeForm view={view} />
-      </KitSheetPopup>
-    </KitSheet>
-    </div>
-    {active && narrow && <ActiveFilters view={view} toggle={toggle} />}
-  </>;
-}
-
-type FilterControl = Readonly<{ view: Inspection; toggle: (patch: Partial<Filters>) => void }>;
-
-function TraderShortcuts({ view, toggle }: FilterControl) {
-  const { filters, audience, archive } = view;
-  return <>
-    {(["mine", "following", "dev"] as const).map(cohort => (cohort === "dev" ? audience.dev : audience[cohort].size > 0) &&
-      <KitButton key={cohort} variant="text" size="xs" aria-pressed={filters.cohort === cohort} title={cohort === "mine" ? "All linked wallets" : cohort === "dev" ? "Developer wallet" : "Wallets you follow"}
-        onClick={() => toggle({ address: "", cohort: filters.cohort === cohort ? "all" : cohort })}>{cohort === "mine" ? "Mine" : cohort === "dev" ? "Dev" : "Following"}</KitButton>)}
-    {!archive && <KitButton className={styles.pause} size="xs" variant="text" data-active={view.frozen || undefined} aria-pressed={view.manual}
-      aria-label={view.manual ? "Resume trades" : "Pause trades"} onClick={() => view.pause(!view.manual)}>
-      {view.manual ? "Resume" : view.frozen ? "Paused" : "Pause"}
-    </KitButton>}
-  </>;
-}
-
-function ActiveFilters({ view, toggle }: FilterControl) {
-  const { filters, archive } = view;
-  return <div className={styles.scope}>
-      {!archive && <span>Showing {view.shown} {tradeCountLabel(filters.side, view.shown)}{filters.address && " by"}</span>}
-      {filters.address && <KitButton variant="text" size="xs" title={filters.address} aria-label={"Clear wallet " + filters.address}
-        onClick={() => toggle({ address: "" })}>{view.walletName || shortAddress(filters.address)} ×</KitButton>}
-      {archive ? <span>Blast history{view.shown > 0 && ` · ${view.shown} shown`}</span> :
-        <span>Loaded trades{filters.address && (view.frozen ? " · Paused snapshot" : " · Small trades included")}</span>}
-      <span>{filterSummary(filters)}</span>
-      <KitButton size="xs" variant="text" className={styles.reset} onClick={() => view.apply(CLEAR)}>Reset</KitButton>
-    </div>;
-}
-
-function tradeCountLabel(side: Filters["side"], count: number) {
-  const noun = side === "both" ? "trade" : side;
-  return count === 1 ? noun : noun + "s";
-}
-
-function parseFilters(field: (name: string) => string, side: Filters["side"], cohort: Filters["cohort"]): Filters | string {
-  const address = field("address").toLowerCase();
-  if (address && !isWholeSuiAddressInput(address)) return "Enter a full Sui wallet address.";
-  const since = field("since") ? Date.parse(field("since")) : undefined;
-  const until = field("until") ? Date.parse(field("until")) + 59999 : undefined;
-  if (since !== undefined && until !== undefined && since > until) return "Choose an end after the start.";
-  const bounds = rangeFilters(field);
-  if (typeof bounds === "string") return bounds;
-  return normalized({ ...CLEAR, side, cohort: address ? "all" : cohort, address, since, until, ...bounds });
-}
-
-function rangeFilters(field: (name: string) => string) {
-  const bounds: Record<string, string> = {};
-  for (const [key, name] of ranges) {
-    const min = field("min" + key), max = field("max" + key);
-    const low = exactDecimal(min), high = exactDecimal(max);
-    if ((min && !low) || (max && !high)) return "Enter a valid " + name + " amount.";
-    if (low && high && compareExact(low, high) > 0) return name + " minimum exceeds the maximum.";
-    if (min) bounds["min" + key] = min;
-    if (max) bounds["max" + key] = max;
-  }
-  return bounds;
-}
-
-function filterSummary(filters: Filters) {
-  const description: string[] = [];
-  for (const [key, name] of ranges) {
-    const min = filters[`min${key}`], max = filters[`max${key}`];
-    if (min || max) description.push(name + " " + (min && max ? min + "–" + max : min ? "≥ " + min : "≤ " + max));
-  }
-  if (filters.since !== undefined) description.push("From " + localTime(filters.since).replace("T", " "));
-  if (filters.until !== undefined) description.push("Through " + localTime(filters.until).replace("T", " "));
-  return description.join(" · ");
+/** The same trader as a sheet, where no trade box stands beside the chart. */
+function TraderWindow({ trader, close }: Readonly<{ trader: OpenTrader | null; close: () => void }>) {
+  // The sheet still says who it was while it slides away.
+  const [last, setLast] = useState(trader);
+  if (trader && trader !== last) setLast(trader);
+  const shown = trader ?? last;
+  return <KitWindow open={trader !== null} onOpenChange={open => { if (!open) close(); }}>
+    {shown && <KitWindowPopup title={<TraderName trader={shown} />}><TraderBody key={shown.address} trader={shown} /></KitWindowPopup>}
+  </KitWindow>;
 }

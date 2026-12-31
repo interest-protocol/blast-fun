@@ -1,7 +1,7 @@
 import { divideExact, exactAtoms, exactText, multiplyExact, type Exact } from "@blast/core/web/exact-amount.ts";
 import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import type { MarketCapSupply } from "../chart/chart-market-cap.ts";
-import type { TradeWorthUnit } from "./CompactTradeList.tsx";
+import type { TradeWorthUnit } from "./trade-columns.ts";
 
 /** The market cap a fill of `coins` for `usd` was made at, or its price for a coin with no supply to count. Null while the supply is read. */
 export function filledAt(usd: Exact, coins: Exact, supply: MarketCapSupply | null | undefined): string | null {

@@ -35,13 +35,17 @@ export function usePostCoins(board: ReadonlyMap<string, BoardCoin>, items: reado
   return useCoinsBeside(board, useMemo(() => new Set(board === NO_ROWS ? [] : salesOffBoard(board, items)), [board, items]));
 }
 
+/** What a coin is read and found by. */
+export type CoinKey = Pick<ThesisCard["coin"], "coin_type" | "presale_id">;
+type AboutCoin = Readonly<{ coin: CoinKey }>;
+
 /** The coins the theses are about, each under its `boardCoinKey`. */
-export function useThesisCoins(theses: readonly ThesisCard[], board: ReadonlyMap<string, BoardCoin> = NO_BOARD): ReadonlyMap<string, BoardCoin> {
+export function useThesisCoins(theses: readonly AboutCoin[], board: ReadonlyMap<string, BoardCoin> = NO_BOARD): ReadonlyMap<string, BoardCoin> {
   return useCoinsBeside(board, useMemo(() => new Set(board === NO_ROWS ? [] : theses.flatMap(({ coin }) => board.has(boardCoinKey(coin)) ? [] : [homeCoinKey(coin)])), [board, theses]));
 }
 
 /** The rows of the theses' coins, each once, for one set of live figures. */
-export function useThesisRows(theses: readonly ThesisCard[], coins: ReadonlyMap<string, BoardCoin>): readonly AppHomeCoin[] {
+export function useThesisRows(theses: readonly AboutCoin[], coins: ReadonlyMap<string, BoardCoin>): readonly AppHomeCoin[] {
   return useMemo(() => [...new Set(theses.flatMap(({ coin }) => coins.get(boardCoinKey(coin))?.row ?? []))], [theses, coins]);
 }
 

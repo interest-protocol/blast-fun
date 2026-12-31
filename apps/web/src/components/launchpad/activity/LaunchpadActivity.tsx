@@ -1,6 +1,5 @@
 "use client";
 
-import { useInspection } from "./TradeInspection.tsx";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { isActivityTrade, type ActivityRow, type WindowName } from "@blast/core/modules/launchpad-contract/activity.ts";
@@ -23,6 +22,7 @@ import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
 import { useCoinPriceCurrency } from "../chart/CoinPriceCurrency";
 import { createTradeTape } from "./trade-tape";
+import { useInspection, useTradeSize } from "./trade-view.ts";
 import { ActivityView, type ActivityUnits, type TransactionExplorer } from "./ActivityView";
 import { useLiveScreen } from "../coin/LiveScreen";
 
@@ -124,7 +124,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const activity = useMemo(() => shownActivity(state), [state]);
   // An activity permalink starts partway through the tape and cannot name its latest trade.
   // The Last-trade pill names the newest trade the chart draws: only tiny trades are skipped, whatever
-  // "Hide trades under $1" says, so the pill and the last candle agree.
+  // smallest size the list shows, so the pill and the last candle agree.
   const quoteUsd = dustQuoteUsd(source.units.quoteType, useCoinPriceCurrency(), source.units.quoteUsd);
   const isUnder = (row: ActivityRow, floor?: Exact) => isTradeUnderDollar({ usd: recordedTradeUsd(row.volumeUsd), quote: row.amounts.quote, decimals: source.units.quoteDecimals, quoteUsd }, floor);
   const shownTrade = (row: ActivityRow) => isActivityTrade(row) && !isUnder(row, tradeFloor(false));
@@ -135,22 +135,17 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   const showTape = Boolean(compact && !anchor);
   const recent = useSyncExternalStore(showTape ? subscribeTape : skipSubscription, tape.snapshot, tape.serverSnapshot);
 
-  // "Hide trades under $1": while it is on, a streamed dust trade takes no row and asks no read, so a
-  // bot's burst cannot push the real trades off the list. Turning it off reads through the newest one skipped.
-  // A tiny trade never takes a row, the switch on or off.
-  const [hideSmallTrades, setHideSmallTrades] = useState(true);
-  const inspection = useInspection();
-  const inspecting = !!inspection?.filters.address && !inspection.archive;
+  // While trades under $1 are hidden, a streamed dust trade takes no row and asks no read, so a
+  // bot's burst cannot push the real trades off the list. Showing them reads through the newest one skipped.
+  // A tiny trade never takes a row, whatever the size.
+  const showsDust = useTradeSize().size === 0;
+  const looking = !!useInspection()?.filters.find;
   const following = useRef<ReturnType<typeof followLiveTrades> | null>(null);
   // Only the table filters small Dev trades. Keep the chart and its marks in sync.
   const launcher = useLaunchWallet();
   const hidesLive = useEffectEvent((row: ActivityRow) => showTape &&
-    isUnder(row, tradeFloor(!inspecting && hideSmallTrades && (!launcher || row.actor !== launcher))));
-  useEffect(() => { if (inspecting) following.current?.showHidden(); }, [inspecting]);
-  const smallTradeFilter = useMemo(() => [hideSmallTrades, (hide: boolean) => {
-    setHideSmallTrades(hide);
-    if (!hide) following.current?.showHidden();
-  }] as const, [hideSmallTrades]);
+    isUnder(row, tradeFloor(!looking && !showsDust && (!launcher || row.actor !== launcher))));
+  useEffect(() => { if (looking || showsDust) following.current?.showHidden(); }, [looking, showsDust]);
 
   // Only the newest page follows the stream; a link's page stays on its reads.
   const pools = start === null ? [...new Set(source.livePools ?? [])].filter((pool) => POOL_KEY.test(pool)).slice(0, 2) : [];
@@ -214,7 +209,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       confirmedActivity={showTape ? state.activity : undefined}
       launchId={launchId}
       activity={activity}
-      tape={showTape ? { recent, hold: tape.hold } : undefined}
+      tape={showTape ? { recent } : undefined}
       flow={state.flow}
       window={flowWindow}
       units={source.units}
@@ -225,7 +220,6 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
       onMoreActivity={() => void feed.more()}
       onShowNewerActivity={() => feed.showNewer()}
       onWindow={setFlowWindow}
-      smallTradeFilter={smallTradeFilter}
     />
   );
 }

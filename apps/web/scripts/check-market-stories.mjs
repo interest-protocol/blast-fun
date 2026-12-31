@@ -247,7 +247,9 @@ async function checkNestedAction(page, parent, link) {
 
 const PRICE_ROW = {
   quote: '[data-bonding-coin] [data-no-price]', price: '[data-bonding-coin] [data-cap-price]',
-  header: '[data-coin-chart-header]', activity: '[data-price-row-anchor]',
+  header: '[data-coin-chart-header]',
+  // A phone keeps the activity out of sight until its tab is pressed, so the chart stands for what is under the header.
+  chart: '[data-price-row="chart"]', activity: '[data-price-row="activity"]',
 };
 
 // Pool prices count atoms (9 decimals in SUI, 6 in this coin), so each is a thousandth of itself in SUI, then times $2.
@@ -289,11 +291,11 @@ async function checkPriceRow(page) {
     await page.locator('html[data-blast-motion]').waitFor({ state: 'attached', timeout: 20000 });
     await page.evaluate(() => document.fonts.ready);
     await price.filter({ hasText: WAITING }).waitFor();
-    const activity = page.locator(PRICE_ROW.activity);
-    await activity.waitFor();
-    await activity.evaluate(node => scrollTo({ top: node.getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+    const chart = page.locator(PRICE_ROW.chart);
+    await chart.waitFor();
+    await chart.evaluate(node => scrollTo({ top: node.getBoundingClientRect().top + scrollY - 40, behavior: 'instant' }));
     const waiting = await measure();
-    assert.ok(waiting.scroll > 0 && waiting.activity[0] - waiting.scroll < 800, 'The reader is not below the header at ' + at);
+    assert.ok(waiting.scroll > 0 && waiting.chart[0] - waiting.scroll < 800, 'The reader is not below the header at ' + at);
     assert.ok([waiting.quote, waiting.price, waiting.header].every(([, height]) => height > 0), 'The header is not drawn at ' + at + ' ' + JSON.stringify(waiting));
     await play(step);
     await price.filter({ hasNotText: WAITING }).waitFor();

@@ -195,7 +195,7 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
 
 /** A holder can be a grouped account. Balance size is the only evidence on this view. */
 export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonly HomeHolderPosition[]; units: LinkedUnits }>) {
-  const rows = useMemo(() => holderRows(holders, null).map((row, i) => ({
+  const rows = useMemo(() => holderRows(holders).map((row, i) => ({
     ...row, balance: BigInt(holders[i]!.balance),
   })).filter(row => row.balance > ZERO && !row.service), [holders]);
   const bubbles = useMemo(() => rows.map((row): PlotBubble => {

@@ -21,4 +21,28 @@
 .result > b[data-tone="down"] { color: var(--down); }
 .result > small { color: var(--muted); font-size: 0.8125rem; font-weight: 400; line-height: 1.25rem; }
 
+/* On the coin's own page: what they have and made, one over the other on a phone, side by side where there is room. */
+.bag { display: grid; justify-items: end; color: var(--ink); font-size: .9375rem; line-height: 1.25rem; white-space: nowrap; }
+.bag > b { font-weight: 700; }
+.closed { color: var(--muted); }
+.profit { font-size: .8125rem; font-weight: 600; }
+.since { display: grid; min-width: 0; }
+.since > span { display: block; }
+/* A phone's row has no room to name the page's own coin again. */
+@container coin-list (width < 44rem) {
+  .named { display: none; }
+  .since > span::first-letter { text-transform: uppercase; }
+}
+.since b { font-weight: 600; }
+:is(.profit, .since b)[data-tone="up"] { color: var(--up); }
+:is(.profit, .since b)[data-tone="down"] { color: var(--down); }
+.did { color: var(--ink-2); }
+.did[data-tone="sold"] { color: var(--warn); }
+@container coin-list (min-width: 44rem) {
+  .since { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
+  .since > * + .did { padding-inline-start: .5rem; border-inline-start: 1px solid var(--hair-2); }
+  .bag { display: flex; gap: .5rem; }
+  .profit { font-size: inherit; }
+}
+
 .ticker { display: block; overflow: hidden; text-overflow: ellipsis; }

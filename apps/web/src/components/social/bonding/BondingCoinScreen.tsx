@@ -96,6 +96,8 @@ import { useCurveRecovery } from "./use-curve-recovery.ts";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
+import { DevTab } from "#web/components/launchpad/activity/DevTab.tsx";
+import { YouTab } from "#web/components/launchpad/activity/YouTab.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
@@ -135,14 +137,15 @@ import { frameMeasuredWith } from "#web/components/social/prices/day-move.ts";
 import { liveUsdPrice, TILE_OPENS_MS, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-import { CoinVesting } from "./PoolVestingPanel.tsx";
+import { CoinVesting, VestedHolders } from "./PoolVestingPanel.tsx";
 import { usePoolActivity } from "./PoolActivity.tsx";
-import { CoinTopTraders } from "./CoinTopTraders.tsx";
+import { CoinTraders } from "./CoinPeople.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { coinMarketFacts, rowFacts } from "./coin-market-facts.ts";
 import { useCoinFlow } from "./coin-flow.ts";
+import { CoinHolderCount } from "./activity-counts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -358,7 +361,7 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
-/** Open Limit and DCA orders under the position, fed the live cap. */
+/** Open Limit and DCA orders in the You tab, fed the live cap. */
 function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof useCoinOrdersLink>[0], "quoteUsd" | "quotePerToken"> & Readonly<{
   currency: ReturnType<typeof useCoinPriceCurrency>;
   price: Parameters<ReturnType<typeof poolPrices>["price"]>[0] | null | undefined;
@@ -942,13 +945,14 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
   const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.late ? null : currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
+  const holders = usePageHolders(view, live.stats);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = Boolean(chart);
   return <LiveCurveView value={view}><CoinLink value={launchLink(boughtName, page.launchId, view.identity.coinType)}>
   <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}><GraduationLevel value={graduation}>
-    <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
+    <div className={styles.market} data-under-table="" {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh initial={snapshot.lifecycle} lifecycle={lifecycle} /> : null}
-      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} joining={live.joining} chart={chart} returns={returns} activity={<LaunchActivity creator={creator} page={page} view={view} details={details} poolKey={poolKey} expected={expected}>{activity}</LaunchActivity>}
+      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} joining={live.joining} chart={chart} returns={returns} activity={<LaunchActivity creator={creator} page={page} view={view} details={details} poolKey={poolKey} expected={expected}><CoinHolderCount value={holders}>{activity}</CoinHolderCount></LaunchActivity>}
         identity={identity} meta={launchHeaderMeta({ expected, poolKey, page, view, details, share, sharePending: currency?.reading, risk })}
         price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={priceInView(price)} tradeId={tradeId} /> : null}
@@ -1590,8 +1594,8 @@ function LegacyMarketDetails({ market, decimals, symbol, name, promotions }: Rea
   }
   if (feeRate !== undefined) tabs.push({ value: "fees", label: "Fees",
     panel: <Card title="Pool fees"><dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl></Card> });
-  if (!about && !tabs.length) return promotions ? <div className={styles.details}>{promotions}</div> : null;
-  return <div className={styles.details}>
+  if (!about && !tabs.length) return promotions ? <div className={styles.details} data-under-table="">{promotions}</div> : null;
+  return <div className={styles.details} data-under-table="">
     <section className={styles.card} data-coin-surface="" aria-label="Coin details">
       {tabs.length > 1 ? <CoinDetailTabs tabs={tabs} value={selected} onChange={select} />
         : tabs[0] && <div className={styles.detailPanel} data-kind={tabs[0].value}>{tabs[0].panel}</div>}
@@ -1708,7 +1712,7 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
 }
 
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
-const NO_HOLDERS = { holders: null, holderSummary: undefined };
+const NO_HOLDERS = { holders: null };
 
 type SuiCirculation = Readonly<{ atoms: string; expiresAt: number }>;
 
@@ -1775,7 +1779,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   };
   const price = useChartPriceRead(poolKey);
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
-  const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
+  const activity = usePoolActivity(coinType, symbol, { trades, units }, dev);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const { supply, refresh } = useListedSupply(coinType, decimals, homeMarket, suiCirculation);
@@ -1800,12 +1804,12 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-keep-top-bar={trade == null ? "" : undefined} data-timed-page="coin">
     {refresh}
     <PageBack header />
-    <TradeInspection key={coinType} coin={null} dev={null}><CoinPositionProvider>
+    <TradeInspection key={coinType} coin={null} type={coinType} dev={null}><CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>
         <CoinPriceCurrencyProvider quoteType={quote.coinType} quoteSymbol={quote.symbol}>
           <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
-          <div className={styles.market}>
+          <div className={styles.market} data-under-table="">
             <ChartMarketCapSupply value={supply}>
               <PoolTerminal coin={{ key: coinType, coinType, iconUrl: logoUrl, symbol }} venue={venue} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
@@ -1821,8 +1825,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
                 overview={<LegacyOverview {...listed} inHeader={inHeader} />}
                 activity={<>
                   <LegacyPhoneChecks show={graduated} {...checkProps} />
-                  <CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}
-                    trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} cue={cue} />} />
+                  <CoinHolderCount value={homeMarket.holders ?? null}><CoinTradingActivity key={coinType} {...activity} {...(holderMap ? { holderMap } : NO_HOLDERS)}
+                    trades={<IndexedPoolTrades key={poolKeys.join()} trades={trades} units={units} cue={cue} />} /></CoinHolderCount>
                 </>}
               />
             </ChartMarketCapSupply>
@@ -1868,12 +1872,14 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
   slot: (name: keyof TerminalSlots) => ReactNode;
   anchored: boolean;
 }>) {
-  return <CoinTradingActivity coin key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
-    holders={slot("holders")}
+  const launcher = launchWallet(page), maker = devWallet(page) ?? launcher;
+  return <CoinTradingActivity coin linked={anchored} counted={{ coinType, older: { launch: page.launchId } }} key={page.launchId + ":" + anchored} visit={visit} visitKey={anchored ? null : "coin-activity:" + page.launchId}
+    holders={coinType ? <VestedHolders coinType={coinType}>{slot("holders")}</VestedHolders> : slot("holders")}
     holderMap={coinType ? { coinType, expected, units: { symbol, decimals, iconUrl }, dev: devWallet(page) } : undefined}
-    holderSummary={coinType ? (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} /> : undefined}
-    vestings={coinType ? <CoinVesting coinType={coinType} source={{ symbol }} /> : null}
-    top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
+    vestings={coinType ? <CoinVesting coinType={coinType} symbol={symbol} /> : null}
+    top={coinType ? <CoinTraders coin={{ coinType, launchId: page.launchId, symbol, decimals }} /> : null}
+    dev={coinType && maker ? <DevTab dev={maker} coinType={coinType} launchId={page.launchId} launchedByOther={launcher !== null && launcher !== maker} /> : null}
+    you={coinType ? <YouTab /> : null}
     trades={slots.activity}
     posts={slot("theses")}
     defaultTab="trades"
@@ -1913,7 +1919,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
     <CurveSplitVisit>
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.dev ?? null}>
-    <TradeInspection key={page.launchId} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
+    <TradeInspection key={page.launchId} launch={page.launchId} page={`/coin/${page.launchId}`} coin={view.identity.coinType} dev={view.coin?.dev ?? null}><CoinPositionProvider>
     <CoinPriceCurrencyProvider quoteType={quoteType} quoteSymbol={view.identity.quoteSymbol}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
@@ -1923,7 +1929,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
             activity={marketOffline ? null : <TradingActivity visit={visit} page={page} coinType={view.identity.coinType} symbol={view.identity.symbol} iconUrl={view.identity.iconUrl} decimals={view.memeDecimals} expected={expected} slots={slots} slot={slot} anchored={activityAnchored} />}
           >{ticket}</CoinMarket>
         ) : ticket}
-        <div className={styles.details} id="coin-details" tabIndex={-1}>
+        <div className={styles.details} id="coin-details" tabIndex={-1} data-under-table="">
           <CoinDetails expected={expected} key={page.launchId} launchId={page.launchId} poolFees={creator} view={view} graduated={graduated} details={details} />
           {showTheses && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           {!showMarket && fees}

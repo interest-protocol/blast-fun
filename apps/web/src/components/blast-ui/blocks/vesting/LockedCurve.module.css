@@ -1,0 +1,18 @@
+/* What stays locked: the line with its dates under it and its values on the right, as on the coin's chart. */
+.curve { display: grid; grid-template: 8.5rem 1.5rem / minmax(0, 1fr) auto; column-gap: .75rem; padding-block: .75rem .5rem; color: var(--muted); font-size: .75rem; line-height: 1rem; font-variant-numeric: tabular-nums; }
+.plot { position: relative; border-radius: var(--rd-xs); outline: none; cursor: crosshair; touch-action: pan-y; }
+.plot:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
+.curve svg { overflow: visible; }
+.drawing { display: block; inline-size: 100%; block-size: 100%; }
+.line { fill: none; stroke: var(--board-violet-ink); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.area { fill: var(--board-violet-ink); fill-opacity: .14; }
+.mark { stroke: var(--muted); stroke-dasharray: 3 3; }
+.dot { fill: var(--board-violet-ink); stroke: var(--card); stroke-width: 2; }
+.box { position: absolute; inset-block-start: 0; display: grid; margin-inline: .75rem; padding: .5rem .75rem; border-radius: var(--rd-m); background: var(--raised); color: var(--ink); font-size: .8125rem; white-space: nowrap; pointer-events: none; }
+.box small { color: var(--muted); font-size: .75rem; }
+.curve text { fill: var(--muted); dominant-baseline: middle; }
+.values { inline-size: 3.25rem; block-size: 100%; }
+.values text { text-anchor: end; }
+.dates { align-self: end; inline-size: 100%; block-size: 1rem; }
+.curve .date { text-anchor: middle; }
+@media (max-width: 760px) { .curve { grid-template-rows: 7rem 1.5rem; } }

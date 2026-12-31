@@ -96,6 +96,11 @@
 
 .stamped .tag { height: 1.25rem; }
 
+@container coin-list (min-width: 44rem) {
+  .oneLine .stamped > .who { display: flex; gap: .25rem .5rem; }
+  .oneLine .stamped > .who > .time { font-size: .875rem; }
+}
+
 .marks { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.25rem; }
 
 .tag {
@@ -328,6 +333,10 @@
 }
 
 .footer > * { flex-shrink: 0; }
+/* Beside what the thesis did, the actions stand on the right, their last icon on the edge. */
+.oneLine .tail { flex-wrap: nowrap; justify-content: space-between; }
+.oneLine .footer { flex: none; }
+.oneLine .actions { margin-inline: -.75rem; }
 
 /* They hold the left edge, their first icon on it, so Buy and then Sell arrive on the right without moving them. */
 .actions {
