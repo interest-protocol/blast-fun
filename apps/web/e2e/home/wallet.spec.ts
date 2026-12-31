@@ -176,13 +176,14 @@ test("desktop: a tab that closes before it hears that a withdrawal went through 
     sent.resolve();
   });
   await drawer(home.page).locator("#ws-wd-go").click();
+  await home.wallet.next();
   await home.wallet.approve();
   await sent.promise;
   await home.page.close();
 
   const root = drawer(second.page);
   await root.locator("#ws-wd-go").click();
-  await root.locator(".ws-stt").filter({ hasText: "Sent" }).waitFor();
+  await root.getByText("Your earlier withdrawal of 3 SUI went through, and nothing new was sent.").waitFor();
   assert.equal(home.wallet.requests().length, 1, "asked after, not sent again");
 });
 
