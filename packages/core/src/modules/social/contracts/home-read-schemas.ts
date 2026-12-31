@@ -17,11 +17,13 @@ import {
   homeActivityStreamEventSchema,
   homeActivityStreamPageSchema,
   homeCoinMarketReadModelSchema,
+  homeHoldersPageSchema,
+  homePositionHolderSchema,
   homeMarketWindowSchema,
   socialHappeningResponseSchema,
   happeningTapeEventSchema,
 } from "./home-schemas.ts";
-import { socialAsOfSchema } from "./items.ts";
+import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 
 // Indexed coin metadata uses a u8 decimal count. Published Home documents retain
 // their older 18/38 bounds; the first-party reader must accept all indexed coins.
@@ -138,6 +140,15 @@ export const homeMarketReadSchema = homeCoinMarketReadModelSchema.extend({
     "4h": marketWindow,
     "24h": marketWindow,
   }),
+});
+
+// An open page keeps its holders through a release: a field a newer server adds to a row or to the clock is left out.
+export const homeHoldersPageReadSchema = homeHoldersPageSchema.extend({
+  holders: z.array(homePositionHolderSchema.extend({
+    actor: z.xor([feedItemDefinitions.accountActor.strip(), feedItemDefinitions.addressActor.strip()]),
+    service: homePositionHolderSchema.shape.service.unwrap().strip().optional(),
+  }).strip()).max(100),
+  as_of: socialAsOfSchema.strip(),
 });
 
 // wholeUnits preserves every fractional atom of an indexed u8-decimal asset.

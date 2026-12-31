@@ -627,3 +627,18 @@ test("signed-out fees show both assets, distributions and actual burns without a
   assert.equal(await page.getByText(/Rewards & history|Events, newest first|^Events$/).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 });
+
+for (const frame of ["phone", "desktop"] as const) test(frame + " signed out: each trade action opens on its side and leads to sign-in", async t => {
+  const { page } = await openHome(t, { frame, path, signedIn: false });
+  if (frame === "phone") for (const side of ["Buy", "Sell"] as const) {
+    await page.locator("[data-coin-trade-dock]").getByRole("button", { name: side, exact: true }).click({ timeout: 30_000 });
+    const sheet = page.getByRole("dialog", { name: "Trade $AUG" });
+    await sheet.getByRole("tab", { name: side, exact: true, selected: true }).waitFor();
+    assert.equal(await sheet.getByText(/Balance|Available/).count(), 0);
+    if (side === "Sell") { await sheet.getByRole("button", { name: "Sign in", exact: true }).click(); break; }
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+  } else await page.locator("[data-coin-page]").getByRole("button", { name: "Sign in", exact: true }).first().click({ timeout: 30_000 });
+  // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
+  await page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
+});

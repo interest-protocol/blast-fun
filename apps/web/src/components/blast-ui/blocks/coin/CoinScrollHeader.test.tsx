@@ -27,8 +27,8 @@ function mount() {
   return { container, root: createRoot(container) };
 }
 
-const header = (phone: boolean) => <div data-coin-page="">
-  <CoinScrollHeader coin={{ key: "lofi", iconUrl: null, symbol: "$LOFI" }} phone={phone}>{(back) => <>{back}<CoinHeadline><b>$4.65M</b></CoinHeadline></>}</CoinScrollHeader>
+const header = (phone: boolean, delayed = false) => <div data-coin-page="">
+  <CoinScrollHeader coin={{ key: "lofi", iconUrl: null, symbol: "$LOFI" }} phone={phone}>{(back) => <>{back}<CoinHeadline delayed={delayed}><b>$4.65M</b></CoinHeadline></>}</CoinScrollHeader>
 </div>;
 
 test("a phone's small header comes once the coin's own row is gone, or while the table is open, and is out of reach until then", async () => {
@@ -47,6 +47,15 @@ test("a phone's small header comes once the coin's own row is gone, or while the
   assert.deepEqual(shown(), ["shown", false]);
   await act(async () => { delete page.dataset.coinTable; });
   assert.deepEqual(shown(), ["", true]);
+  await act(async () => root.unmount());
+});
+
+test("the small header says that prices are delayed, as the full one that scrolled away does", async () => {
+  const { container, root } = mount();
+  await act(async () => root.render(header(true, true)));
+  assert.equal(container.querySelector("[data-coin-bar] [role=img]")?.getAttribute("aria-label"), "Prices delayed");
+  await act(async () => root.render(header(true)));
+  assert.equal(container.querySelector("[data-coin-bar] [role=img]"), null);
   await act(async () => root.unmount());
 });
 

@@ -103,12 +103,8 @@ export type MarketStreamRequest = Readonly<{
  * each of those pools' own state. It never changes which pools stream.
  */
 export type CoinTradeListener = Readonly<{
-  /**
-   * `late`: the pools stream, but the market behind them stopped moving a few seconds ago.
-   * `from`: `trade` gets every trade of those pools after this checkpoint, up to now; null while one of them is not live.
-   * It rises at each new fence, as nothing says what a pool traded before one: a read must reach it to be whole.
-   */
-  live: (live: boolean, pools?: ReadonlyMap<string, MarketStreamState>, late?: boolean, from?: number | null) => void;
+  /** `late`: the pools stream, but the market behind them stopped moving a few seconds ago. */
+  live: (live: boolean, pools?: ReadonlyMap<string, MarketStreamState>, late?: boolean) => void;
   trade: (trade: MarketTrade) => void;
 }>;
 
@@ -146,8 +142,7 @@ export type MarketStreamDependencies = Readonly<{
 
 /** `pending`: its first replay (the stream's progress so far) has not run yet. */
 type Subscriber = { request: MarketStreamRequest; pools: ReadonlySet<string>; priceCoins: ReadonlySet<string>; state: MarketStreamState | null; poolStates: Map<string, MarketStreamState>; pending: boolean };
-/** `heard`: from where it was given each pool's trades, and the fence that was said at. */
-type Observer = { coin: string; listener: CoinTradeListener; seen: string | null; heard: Map<string, Readonly<{ fenceNo: number; from: number }>> };
+type Observer = { coin: string; listener: CoinTradeListener; seen: string | null };
 /**
  * `coin` survives reconnects: it names the pool, not the connection's progress through it.
  * `lastEvent`: a checkpoint after which every pool event arrives as a frame: the fence's cursor or a later frame.
@@ -158,8 +153,6 @@ type Observer = { coin: string; listener: CoinTradeListener; seen: string | null
  * its backoff, `cancelCalm` resets the count once a fence holds.
  */
 type Pool = {
-  /** Names its last fence, of all this tab had: an observer that saw another one may have missed trades. */
-  fenceNo: number;
   /** Pending activity cursors for this coin page only. Each is cancelled by its trade or the next fence. */
   hinted?: Set<string>;
   hintOverflow?: string;
@@ -650,7 +643,7 @@ function clearTradeHints(pool: Pool): void {
 }
 
 function emptyPool(coin: string | null, awaiting = false): Pool {
-  return { fenceNo: 0, fence: null, covered: 0, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, summary: null, coin, relay: "waiting", awaiting, refences: 0, cancelRefence: null, cancelCalm: null };
+  return { fence: null, covered: 0, seen: 0, lastEvent: 0, cursor: null, tradeCursor: null, summary: null, coin, relay: "waiting", awaiting, refences: 0, cancelRefence: null, cancelCalm: null };
 }
 
 /** Voids the pool's fence; the next `status: live` (or a new connection) fences it again. */
@@ -677,7 +670,6 @@ export class MarketStreamHub {
   private readonly subscribers: Subscriber[] = [];
   private readonly active = new Set<Subscriber>();
   private readonly observers = new Set<Observer>();
-  private fenceCount = 0;
   private connection: Connection | null = null;
   private hints: ReturnType<typeof beginMarketHints> | null = null;
   private attempts = 0;
@@ -819,7 +811,7 @@ export class MarketStreamHub {
     const coin = coinKey(coinType);
     // A malformed coin type never streams: its screens stay on their polls.
     if (!coin) return () => {};
-    const observer: Observer = { coin, listener, seen: null, heard: new Map() };
+    const observer: Observer = { coin, listener, seen: null };
     this.observers.add(observer);
     this.observed();
     return () => {
@@ -1476,30 +1468,13 @@ export class MarketStreamHub {
     for (const observer of [...this.observers]) {
       const pools = this.coinPools(observer.coin);
       const late = this.connection?.late === true;
-      const live = pools.size > 0 && [...pools.values()].every((state) => state === "live");
-      const from = live ? this.heardFrom(observer, pools.keys()) : null;
-      const seen = [...pools].map(([key, state]) => `${key}=${state}`).join(",") + (late ? ",late" : "") + `@${from}`;
+      const seen = [...pools].map(([key, state]) => `${key}=${state}`).join(",") + (late ? ",late" : "");
       if (observer.seen === seen || !this.observers.has(observer)) continue;
+      const live = pools.size > 0 && [...pools.values()].every((state) => state === "live");
       observer.seen = seen;
       // Every change of any pool's state is told; `live` may repeat, so listeners treat it as a level.
-      safely(() => observer.listener.live(live, pools, late, from));
+      safely(() => observer.listener.live(live, pools, late));
     }
-  }
-
-  /** The checkpoint after which `observer` gets every trade of these live pools. A replay's own trades count once it is over. */
-  private heardFrom(observer: Observer, keys: Iterable<string>): number {
-    let from = 0;
-    for (const key of keys) {
-      const pool = this.connection!.pools.get(key)!;
-      let heard = observer.heard.get(key);
-      if (heard?.fenceNo !== pool.fenceNo) {
-        const replayed = pool.replaying ? cursorCheckpoint(pool.replayThrough) ?? 0 : 0;
-        heard = { fenceNo: pool.fenceNo, from: Math.max(pool.lastEvent, replayed) };
-        observer.heard.set(key, heard);
-      }
-      from = Math.max(from, heard.from);
-    }
-    return from;
   }
 
   private publishRank(connection: Connection, snapshot: HomeRankSnapshot, catchUp: boolean): void {
@@ -2056,7 +2031,7 @@ export class MarketStreamHub {
     // A replay or a later trade can move the fence seen by late subscribers. Preserve the snapshot's own cut.
     const devHealth = poolDevHealth(status.dev_health, checkpoint);
     pool.devHealth = devHealth && { ...devHealth, asOf: checkpoint };
-    Object.assign(pool, { fenceNo: ++this.fenceCount, fence: checkpoint, covered: lastEvent, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, fencedAt: cursor, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, replaying: resumed || undefined, ...fencePrice(status.price_missing === true, replayThrough ?? cursor), relay: "waiting", cancelRefence: null });
+    Object.assign(pool, { fence: checkpoint, covered: lastEvent, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, fencedAt: cursor, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, replaying: resumed || undefined, ...fencePrice(status.price_missing === true, replayThrough ?? cursor), relay: "waiting", cancelRefence: null });
     // A bid placed while the stream was away has no frame of its own.
     if (status.opening_round && !this.narrowed) safely(() => publishChartRound({ poolKey: key, openingRound: parseOpeningRound(status.opening_round, "opening_round"), provenance }));
     this.fenced(connection, key, pool);
@@ -2081,7 +2056,6 @@ export class MarketStreamHub {
       pool.cancelRefence = null;
       if (this.connection !== connection || !connection.source || pool.fence === null) return;
       const at = Math.max(pool.fence, pool.seen);
-      pool.fenceNo = ++this.fenceCount;
       pool.fence = at;
       pool.covered = at;
       pool.seen = at;
@@ -2095,7 +2069,6 @@ export class MarketStreamHub {
       pool.replaying = undefined;
       pool.resumeTrade = undefined;
       this.fenced(connection, key, pool);
-      this.observed();
     };
     if (!wait) return refence();
     // Meanwhile the pool is `recovering`: its frames are dropped and its screens poll.

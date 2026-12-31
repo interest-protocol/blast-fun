@@ -1413,35 +1413,6 @@ test("a coin observer follows the stream's trades without opening or widening it
   assert.equal(seen.length, 1);
 });
 
-test("an observer is told from which checkpoint it gets every trade, and only a new fence moves it", async () => {
-  const s = setup();
-  const coin = `0x${"44".repeat(32)}::meme::MEME`;
-  const chart = watcher([CURVE, VENUE]);
-  s.hub.subscribe({ pools: chart.pools, expected, coin, listener: chart.listener });
-  const from: (number | null | undefined)[] = [];
-  const listen = (told: typeof from) => ({ live: (_live: boolean, _pools: unknown, _late: unknown, at?: number | null) => { if (told.at(-1) !== at) told.push(at); }, trade: () => {} });
-  s.hub.observe(coin, listen(from));
-  s.source().hello();
-  s.source().fence(10);
-  assert.deepEqual(from, [null], "one of its two pools is not live yet");
-  s.source().fence(12, VENUE);
-  assert.deepEqual(from, [null, 12]);
-  s.source().emit("market", poolTrade(CURVE, 20));
-  assert.deepEqual(from, [null, 12], "a trade it was given is no gap");
-  const late: typeof from = [];
-  s.hub.observe(coin, listen(late));
-  assert.deepEqual(late, [20], "one that comes later was not given it");
-  s.source().emit("status", { state: "recovering", pool_key: VENUE });
-  s.source().fence(30, VENUE);
-  assert.deepEqual(from, [null, 12, null, 30]);
-  s.source().emit("error");
-  s.fire(RECONNECT_MIN_MS);
-  s.source().hello();
-  s.source().fence(40);
-  s.source().fence(41, VENUE);
-  assert.deepEqual(from, [null, 12, null, 30, null, 41], "a new connection says nothing of what came between");
-});
-
 test("a pool whose subscriber names no coin learns it from its first trade's summary", async () => {
   const s = setup();
   const coinType = `0x${"44".repeat(32)}::meme::MEME`;

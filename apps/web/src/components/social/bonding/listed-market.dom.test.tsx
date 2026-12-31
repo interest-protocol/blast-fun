@@ -20,7 +20,7 @@ test("SUI's day comes from the trade block's own two reads, and nobody counts it
     reads.push(`${interval} ${url.searchParams.get("limit")}`);
     const candle = (age: number, volume_usd: string, buys: number, sells: number) => ({
       bucket_start: candleBucketStart(interval, now - age), interval, open: "1", low: "1", high: "1", close: "1",
-      volume_quote: "1000", volume_meme: "500", volume_usd, buys, sells, trades: buys + sells,
+      volume_quote: `${volume_usd}000000`, volume_meme: "500", volume_usd, buys, sells, trades: buys + sells,
     });
     return Response.json({
       provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 41, timestamp_ms: now, observed_ms: now, lag_ms: 0 },
@@ -70,6 +70,6 @@ test("SUI's day comes from the trade block's own two reads, and nobody counts it
   assert.equal(volume?.textContent, "$125");
   assert.match(volume?.getAttribute("aria-label") ?? volume?.getAttribute("aria-description") ?? "", /pools Blast tracks/);
   const flow = container.querySelector("[data-coin-flow]")!;
-  assert.match(flow.textContent!, /Buys8Sells5/, "the day has the trades inside it and not the one from two days ago");
+  assert.match(flow.textContent!, /24h0\.00%Buys8—Sells5—/, "the day has the trades inside it and not the one from two days ago");
   assert.equal(flow.querySelector("[data-flow-bar] rect")?.getAttribute("width"), String(8 / 13 * 100), "nobody splits SUI's dollars, so the bar weighs trades");
 });
