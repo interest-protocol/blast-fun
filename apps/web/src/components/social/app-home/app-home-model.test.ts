@@ -92,13 +92,13 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
     const line = appHomePrefsCookieLine(prefs, false);
     return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
   };
-  const mine = back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", myCoins: true });
-  assert.equal(mine.myCoins, true);
-  assert.equal(mine.following, false);
-  assert.equal(withFollowingLink(mine).myCoins, false);
-  assert.equal(back({ ...mine, following: true }).myCoins, undefined);
-  assert.equal(parseAppHomePrefs(JSON.stringify({ tab: "following", myCoins: true })).myCoins, undefined);
-  assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: ["private"] })).myCoins, undefined);
+  const mine = back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", positions: true });
+  assert.deepEqual([mine.positions, mine.following], [true, false], "Positions is kept apart from Following");
+  assert.equal(back({ ...mine, following: true }).positions, true, "and both can be on");
+  assert.equal(withFollowingLink(mine).positions, false);
+  // A cookie from before 2027 with My coins on, which showed followed coins, opens Following.
+  assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: true })).following, true);
+  assert.equal(parseAppHomePrefs(JSON.stringify({ myCoins: ["private"] })).following, false);
   const graduated = back({ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" });
   assert.deepEqual([graduated.view, graduated.lane], ["grid", "graduated"]);
   for (const tab of ["launches", "trending", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);

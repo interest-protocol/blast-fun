@@ -10,8 +10,8 @@ import { LAUNCHES_WINDOW, type AppHomePrefs } from "./app-home-model";
 import { readTrendingAhead } from "./home-seeds";
 import { phoneNow } from "./use-home-board";
 
-/** Open, Trending reads for itself. With Following or My coins on, it opens on another list. */
-const pressShowsList = (prefs: AppHomePrefs) => prefs.tab !== "trending" && !prefs.following && !prefs.myCoins;
+/** Open, Trending reads for itself. With Positions or Following on, it opens on another list. */
+const pressShowsList = (prefs: AppHomePrefs) => prefs.tab !== "trending" && !prefs.following && !prefs.positions;
 
 /**
  * Trending's first page, read before the trader presses the tab: once Home has its own rows and the browser is

@@ -52,6 +52,8 @@ export type CoinMetaProps = Readonly<{
    * the markup and hides it only when the line cannot fit a complete figure beside it. Without one it is the volume.
    */
   tight?: boolean;
+  /** The list is ranked by holders, so a `compact` line leads with them and never trades them for the volume. */
+  byHolders?: boolean;
 }>;
 
 /** One figure on the line: what it shows, and what a pointer's title and a screen reader say. */
@@ -154,7 +156,8 @@ function still(parts: readonly (Part | null | undefined)[]): FigurePlan {
  * whole list can be read down. A quiet coin's last trade is its volume here, turn included. A Sell button in a lane with no age keeps the volume, which every row
  * around it leads with.
  */
-function planFigures({ age, backers, compact, holderCount, quiet, tight, traded }: Readonly<{
+function planFigures({ age, backers, byHolders, compact, holderCount, quiet, tight, traded }: Readonly<{
+  byHolders: boolean;
   age?: string | null;
   backers?: number;
   compact: boolean;
@@ -170,11 +173,12 @@ function planFigures({ age, backers, compact, holderCount, quiet, tight, traded 
   // rotating a press would move a 44px target out from under a thumb (floor 3), and a cue that
   // comes and goes is an invitation nobody can rely on.
   if (traded.some((part) => part.key === "first")) return still(traded);
-  const figures = still([traded.find((part) => part.key === "volume"), holderCount]);
+  const pair = [traded.find((part) => part.key === "volume"), holderCount];
+  const figures = still(byHolders ? pair.toReversed() : pair);
   // A presale has backers and no volume, so it has nothing to take turns with.
   if (backers !== undefined || !(tight || age) || figures.figures.length === 0) return figures;
   const spoken = figures.figures.map((part) => part.speak).filter(Boolean).join(", ");
-  return age ? { ...figures, rotating: true, spoken } : { figures: figures.figures.slice(0, 1).map((part) => ({ ...part, hidden: true })), rotating: false, spoken };
+  return age && !byHolders ? { ...figures, rotating: true, spoken } : { figures: figures.figures.slice(0, 1).map((part) => ({ ...part, hidden: true })), rotating: false, spoken };
 }
 
 /**
@@ -229,7 +233,7 @@ function metaParts({ agePart, figures, lead, press, trail }: Readonly<{
   ].filter((part): part is Drawn => part !== null);
 }
 
-export function CoinMeta({ board, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+export function CoinMeta({ board, lead, trail, age, holders, backers, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false, byHolders = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -242,7 +246,7 @@ export function CoinMeta({ board, lead, trail, age, holders, backers, holderChan
   const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
   const press = compact && firstBuy;
   const holderCount = peoplePart({ backers, board, compact, holderChange, holders, standout });
-  const plan = planFigures({ age, backers, compact, holderCount, quiet: Boolean(activity?.lastTrade), tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
+  const plan = planFigures({ age, backers, byHolders, compact, holderCount, quiet: Boolean(activity?.lastTrade), tight, traded: board && !compact ? traded.filter((part) => part.key !== "sides") : traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);

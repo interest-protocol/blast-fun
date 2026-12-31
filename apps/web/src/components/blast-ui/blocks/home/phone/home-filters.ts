@@ -4,18 +4,14 @@
  * Graduated); "any" is every lane row's first chip and means the filter is off. Trending sorts.
  */
 import { compactNumber } from "../dollar-text.ts";
+import { TRENDING_SORTS } from "../trending-orders.ts";
 import type { PhoneLane } from "./coin.ts";
 
 /** Trending's Sort by chips; "trending" is the list's own order. */
 export const TRENDING_SORT: LaneFilterGroup = {
   key: "sort",
   label: "Sort by",
-  options: [
-    { value: "trending", label: "Trending" },
-    { value: "gainers", label: "Gainers" },
-    { value: "marketCap", label: "Market cap" },
-    { value: "newest", label: "Newest" },
-  ],
+  options: TRENDING_SORTS,
 };
 
 export type LaneFilterOption = Readonly<{ value: string; label: string }>;

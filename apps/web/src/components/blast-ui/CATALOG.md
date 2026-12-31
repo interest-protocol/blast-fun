@@ -243,7 +243,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Claim | both |
-| `my-coins-icon` | My coins | both |
+| `coins-icon` | Coins | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `boosted-icon` | Boosted: someone paid for the place | both |
 | `coin-sell-burn-icon` | Sell burn | both |
@@ -2224,7 +2224,7 @@ What a still touch list keeps back ("3 new coins"), docked over its first row so
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
 
-Independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
+Launches' and Trending's independent filters: the coins in this wallet, and the ones you follow or people you follow bought lately.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2289,6 +2289,20 @@ One market event on Home's live pill: the coin and a short phrase with its figur
 | --- | --- | --- |
 | `ticker-hint-lines-phone` | Ticker market events, every kind (phone) | phone |
 | `ticker-hint-lines-desktop` | Ticker market events, every kind (desktop) | desktop |
+
+### TrendingBar
+
+[blocks/home/TrendingBar.tsx](blocks/home/TrendingBar.tsx) · examples [blocks/home/TrendingBar.example.tsx](blocks/home/TrendingBar.example.tsx) · `/dev/ui#blocks/home/TrendingBar`
+
+Trending's controls over its list: the lists inside it, the timeframe, and the filters for your own coins.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `trending-bar` | Trending over its list | phone |
+| `trending-bar-1m` | Movers over one minute | phone |
+| `trending-bar-own` | Most holders with Positions and Following on: 1h and 24h only | phone |
+| `trending-bar-empty` | Following on, follows nobody | phone |
+| `trending-bar-desktop` | The desktop's one row | desktop |
 
 ### BridgeView
 
@@ -2534,11 +2548,9 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-trending-following-off` | Trending, Following chip off | desktop |
-| `desktop-trending-following-on` | Trending, Following on: only coins your traders bought | desktop |
+| `desktop-trending-bar` | Trending under its bar | desktop |
+| `desktop-trending-following-on` | Trending, Following on | desktop |
 | `desktop-trending-following-none` | Trending, Following on, follows nobody | desktop |
-| `desktop-trending-following-quiet` | Trending, Following on, traders quiet | desktop |
-| `desktop-trending-following-signed-out` | Trending, signed out: the chip signs in | desktop |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity | desktop |
@@ -2617,7 +2629,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | `phone-filter-sheet-graduating` | Graduating lane filters | phone |
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |
-| `phone-filter-sheet-trending-sorted` | Trending sorted by Gainers: Reset shows | phone |
+| `phone-filter-sheet-trending-sorted` | Trending sorted by Newest: Reset shows | phone |
 
 ### PhoneHeader
 
@@ -2750,23 +2762,6 @@ One message on the phone's strip, a trade or a market event: the coin's picture,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `strip-line` | Strip message, a short symbol and one that takes the smaller text | phone |
-
-### TrendingBar
-
-[blocks/home/phone/TrendingBar.tsx](blocks/home/phone/TrendingBar.tsx) · examples [blocks/home/phone/TrendingBar.example.tsx](blocks/home/phone/TrendingBar.example.tsx) · `/dev/ui#blocks/home/phone/TrendingBar`
-
-Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `trending-bar` | Trending bar, 1h, all coins | phone |
-| `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
-| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
-| `trending-following-off` | Trending, Following chip off | phone |
-| `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
-| `trending-following-none` | Trending, Following on, follows nobody | phone |
-| `trending-following-quiet` | Trending, Following on, traders quiet | phone |
-| `trending-following-signed-out` | Trending, signed out: the chip signs in | phone |
 
 ### BalancesEye
 

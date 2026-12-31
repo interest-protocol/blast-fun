@@ -1,0 +1,36 @@
+.lists { display: flex; flex: none; gap: .25rem; }
+[data-blast-ui] .lists > :global(.k-chip) {
+  height: var(--toolbar-control-height, 2.5rem);
+  padding-inline: .75rem;
+  border-radius: var(--rd-m);
+}
+/* Words until one is picked, so the picked list stands out and the coins below come first. */
+[data-blast-ui] .lists > :global(.k-chip):not([aria-checked="true"]) { background: none; box-shadow: none; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .lists > :global(.k-chip):not([aria-checked="true"]):hover { background: var(--toolbar-hover); color: var(--ink); }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  [data-blast-ui] .lists > :global(.k-chip) { min-height: 44px; }
+}
+
+.end { display: flex; align-items: center; gap: .75rem; margin-inline-start: auto; }
+
+.phone { display: grid; gap: .5rem; }
+[data-blast-ui] .phone > :global(.tr-bar) { margin: 0; }
+[data-blast-ui] .phone > :global(.tr-bar) > :global(.tr-tf) { flex: 1 1 auto; min-width: 0; }
+[data-blast-ui] .phone > :global(.tr-bar) > :global(.tr-tf) > button { flex: 1 1 0; min-width: 2.25rem; padding-inline: .25rem; }
+/* Longer than a phone is wide: the row slides, and its last word is cut so a reader sees there is more. */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+@media (pointer: coarse) {
+  [data-blast-ui] .phone > :global(.tr-bar) > :global(.tr-tf) > button { min-width: 44px; }
+}
+@media (max-width: 359px) and (pointer: coarse) {
+  [data-blast-ui] .phone > :global(.tr-bar) > :global(.tr-tf) { --gap: 0px; }
+}

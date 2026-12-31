@@ -175,19 +175,13 @@ function retryFirst(account: ReturnType<typeof useAccountRetry>, list: Retry): R
   return account.missing ? { fetching: account.reading, refetch: account.retry } : list;
 }
 
-/** Trending's two personal lists: My coins, and Following, which holds those coins too. Both hooks stay mounted. */
-export function useFollowingRows(window: HomeV1Window, myCoins = false) {
-  const pages = useFollowingPages(window, !myCoins);
+/** Following: the coins you follow, and the ones people you follow bought in `window`. */
+export function useFollowingRows(window: HomeV1Window, active = true) {
+  const pages = useFollowingPages(window, active);
   const { viewer, enabled } = pages;
-  const account = useAccountRetry(viewer.signedIn, viewer.sessionPending ?? false, myCoins ? viewer.callsign !== null : enabled);
-  const saved = useSavedRows(window, viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && !!viewer.callsign);
-  const joined = useJoinedRows(pages, saved, account.missing, window, !myCoins);
-  if (!myCoins) return followingList(pages, saved, account, joined);
-  return {
-    ...saved, callsign: viewer.callsign, unread: false, pending: false, retryMore: undefined, error: null,
-    gap: saved.failed && saved.all.length > 0 ? "Some of your coins couldn’t refresh." : null,
-    ...(account.missing && { state: "failed" as const, failed: true, fetching: account.reading, refetch: account.retry }),
-  };
+  const account = useAccountRetry(viewer.signedIn, viewer.sessionPending ?? false, enabled || !active);
+  const saved = useSavedRows(window, active && viewer.signedIn && !viewer.sessionPending && !viewer.signingOut && !!viewer.callsign);
+  return followingList(pages, saved, account, useJoinedRows(pages, saved, account.missing, window, active));
 }
 
 /** Following's rows once both halves have answered or failed, and which half has nothing to show. */

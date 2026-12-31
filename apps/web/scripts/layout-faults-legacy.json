@@ -256,21 +256,8 @@
   "desktop-trending-following-none": [
     "1440px, a pressed choice moves: button \"Following\""
   ],
-  "desktop-trending-following-off": [
-    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
-  ],
   "desktop-trending-following-on": [
     "1440px, a pressed choice moves: button \"Following\"",
-    "1440px, a pressed choice moves: button \"Sort by 24h change\"",
-    "1440px, a pressed choice moves: button \"Sort by market cap\"",
-    "1440px, a pressed choice moves: button \"Sort by volume 24h\""
-  ],
-  "desktop-trending-following-quiet": [
-    "1440px, a pressed choice moves: button \"Following\""
-  ],
-  "desktop-trending-following-signed-out": [
     "1440px, a pressed choice moves: button \"Sort by 24h change\"",
     "1440px, a pressed choice moves: button \"Sort by market cap\"",
     "1440px, a pressed choice moves: button \"Sort by volume 24h\""

@@ -20,7 +20,7 @@ import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/ho
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { orderLabel, TRENDING_SORTS, trendingListOf, trendingSortOf, type RankedListKey } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
@@ -252,10 +252,9 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
-  /** Every coin with a holder count, the most first. Curves still filling are not in this read. */
+  /** Most holders: every coin with a holder count, the most first. Curves still filling are not in this read. */
   mostHeld: "held",
   // The List's header-only sorts: Trending's read, ranked in the browser.
-  holders: "trending",
   tx: "trending",
   net: "trending",
   top10: "trending",
@@ -307,10 +306,15 @@ export function trendingRows<T>(rows: readonly T[], sort: string, figure: (row: 
     .map(({ row }) => row);
 }
 
-/** The phone's sort: a Filters chip. A List header's sort (Net, Holders...) has no chip there and reads as Trending. */
+/** Movers or Most holders, when that is the list a saved order names; null for Trending itself. */
+export function rankedListOf(sort: string): RankedListKey | null {
+  const list = trendingListOf(sort);
+  return list === "trending" ? null : list;
+}
+
+/** The picked order without a List header's own (Net, Trades...): Movers, Most holders, or Trending in its Sort. */
 export function chipSort(sort: string): string {
-  const shown = trendingSort(sort);
-  return TRENDING_SORT.options.some((option) => option.value === shown) ? shown : "trending";
+  return rankedListOf(sort) ?? trendingSortOf(sort);
 }
 
 /**
@@ -325,6 +329,5 @@ export function viewSort(view: "list" | "grid", sort: string, headerSort: string
 export function filterLabel(tab: "launches" | "trending", on: boolean, lane: AppHomeColumn, sort: string): string {
   if (tab === "launches") return `${LANE_WORD[lane]} filters${on ? ", set" : ""}`;
   if (!on) return "Filters";
-  const chip = chipSort(sort);
-  return `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === chip)?.label ?? "Trending"}`;
+  return `Filters: sorted by ${orderLabel(TRENDING_SORTS, trendingSortOf(sort))}`;
 }

@@ -252,9 +252,11 @@ test("phone: Trending follows Launches density, exposes held Sell and offers onl
   assert.equal((await coin.boundingBox())?.height, 56);
   const times = page.getByRole("radiogroup", { name: "Timeframe" });
   assert.equal(await times.getByRole("radio").count(), 5);
-  await page.getByRole("button", { name: /My coins/ }).first().click();
-  await times.getByRole("radio", { name: "1 minute", exact: true }).waitFor({ state: "detached" });
-  assert.deepEqual(await times.getByRole("radio").allTextContents(), ["1h", "24h"]);
+  // Your own coins have figures over an hour and a day, so the others keep their place and can't be picked.
+  await page.getByRole("group", { name: "Filter Trending" }).getByRole("button", { name: /^Positions/ }).click();
+  await times.getByRole("radio", { name: "1 minute, not with your own coins" }).waitFor();
+  assert.deepEqual(await times.getByRole("radio", { disabled: false }).allTextContents(), ["1h", "24h"]);
+  await page.getByRole("tabpanel", { name: "Positions" }).or(page.locator("[data-list-row]")).first().waitFor();
 });
 
 test("desktop: Top 10 opens on its own and remembers being hidden", async (t) => {

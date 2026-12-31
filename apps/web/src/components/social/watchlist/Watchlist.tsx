@@ -127,9 +127,9 @@ export function useWatchStar(presale: StarTarget, removeOnly = false) {
     if (removeOnly && next) return;
     void store.toggle(presale, next).then((outcome: ToggleOutcome) => {
       if (outcome === "limit") toast("Coin limit reached", { sub: "Unfollow a coin to add another.", tone: "error" });
-      else if (outcome === "failed") toast("Couldn’t update My coins", { sub: "Nothing changed. Try again.", tone: "error" });
+      else if (outcome === "failed") toast("Couldn’t update the coins you follow", { sub: "Nothing changed. Try again.", tone: "error" });
       else if (outcome === "on" || outcome === "off") {
-        toast(outcome === "on" ? "Following coin" : "Unfollowed coin", { sub: "Home · Trending · My coins" });
+        toast(outcome === "on" ? "Following coin" : "Unfollowed coin", { sub: "Home · Following" });
       }
     });
   }, [store, presale, run, retry, toast, waiting, accountMissing, account, removeOnly]);

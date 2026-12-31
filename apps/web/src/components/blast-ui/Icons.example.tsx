@@ -3,7 +3,7 @@ import { AirdropIcon, BellIcon, BoltIcon, BookIcon, BoostedIcon, BurnIcon, Camer
 
 const examples: KitExample[] = [
   { id: "coin-creator-icons", title: "Claim", frame: "both", render: () => <div><CollectIcon /> Claim</div> },
-  { id: "my-coins-icon", title: "My coins", frame: "both", render: () => <div><CoinsIcon /> My coins</div> },
+  { id: "coins-icon", title: "Coins", frame: "both", render: () => <div><CoinsIcon /> Coins</div> },
   { id: "coin-resource-icons", title: "Website, docs and audit", frame: "both", render: () => <div><GlobeIcon /> Website <BookIcon /> Docs <DocIcon /> Audit <LinkIcon /> Link</div> },
   { id: "boosted-icon", title: "Boosted: someone paid for the place", frame: "both", render: () => <div><BoostedIcon /> Boosted</div> },
   { id: "coin-sell-burn-icon", title: "Sell burn", frame: "both", render: () => <div><BurnIcon /> Sell burn</div> },

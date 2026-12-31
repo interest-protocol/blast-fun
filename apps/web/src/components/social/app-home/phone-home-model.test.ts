@@ -212,14 +212,15 @@ test("trending: Gainers sorts by the move; other sorts keep the read's order; un
 
 test("trending: a List header's sort ranks Trending's read by its figure, rows with no value last, ties in read order", () => {
   const rows = [{ id: "a", v: 2 }, { id: "b", v: null }, { id: "c", v: 9 }, { id: "d", v: null }, { id: "e", v: 2 }];
-  for (const sort of ["holders", "tx", "net", "top10", "dev"]) {
+  for (const sort of ["tx", "net", "top10", "dev"]) {
     assert.deepEqual(trendingRows(rows, sort, (row, by) => (assert.equal(by, sort), row.v)).map((row) => row.id), ["c", "a", "e", "b", "d"], sort);
   }
   assert.equal(trendingRows(rows, "trending", (row) => row.v), rows, "Trending keeps the read's order");
+  assert.equal(trendingRows(rows, "volume", (row) => row.v), rows, "the read already comes by volume");
 });
 
 test("phone: a List header's sort has no chip, so the phone reads it as Trending", () => {
-  for (const sort of ["holders", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
+  for (const sort of ["volume", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
   assert.equal(chipSort("gainers"), "gainers");
   // Grid has no headers: a List header's sort leaves it in its chip's order; the List keeps it.
   assert.equal(viewSort("grid", "gainers", "net"), "gainers", "Gainers picked in Grid survives a List Net press");

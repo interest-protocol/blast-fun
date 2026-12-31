@@ -1488,12 +1488,12 @@ test("phone: grid and list switch the Launches view", async (t) => {
   await checkLiveMoon(home);
 });
 
-test("phone: the filter sheet narrows New by launch time, and Trending's sorts by gainers", async (t) => {
+test("phone: the filter sheet narrows New by launch time, and Trending's Movers lists the biggest rises", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const page = home.page;
   await home.row("PICO").waitFor();
   await page.getByRole("button", { name: "New filters" }).click();
-  let sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
+  const sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
   const filteredRead = page.waitForResponse((response) =>
     new URL(response.url()).searchParams.get("new_age_minutes") === "5" && response.ok());
   await sheet.getByRole("radiogroup", { name: "Launched within" }).getByRole("radio", { name: "5m", exact: true }).click();
@@ -1503,18 +1503,17 @@ test("phone: the filter sheet narrows New by launch time, and Trending's sorts b
   await eventually(async () => (await home.row("PICO").count()) === 0, "PICO (6m old) filtered out");
   await home.row("MOON").waitFor();
 
-  // Gainers orders the Trending read by each coin's move, best first, in the browser.
+  // Movers orders the read by each coin's move, best first, in the browser.
   await page.getByRole("tab", { name: "Trending" }).click();
-  await page.getByRole("button", { name: "Filters" }).click();
-  sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
-  await sheet.getByRole("radiogroup", { name: "Sort by" }).getByRole("radio", { name: "Gainers" }).click();
-  await sheet.getByRole("button", { name: "Apply" }).click();
-  await sheet.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Filters: sorted by Gainers" }).waitFor();
+  await page.getByRole("radiogroup", { name: "List" }).getByRole("radio", { name: "Movers" }).click();
   const moves = async () => {
     const rows = await page.locator(".m-qbw").filter({ visible: true }).all();
     const labels = await Promise.all(rows.map(rowText));
-    return labels.map((label) => Number(/([+\-−]\d[\d.,]*)%/.exec(label)?.[1]?.replace("−", "-").replaceAll(",", "") ?? -Infinity));
+    // A coin on its curve says its move in words, "up 4.2% in 24 hours".
+    return labels.map((label) => {
+      const move = /(up |down |\+|-|−)(\d[\d.,]*)%/.exec(label);
+      return move ? Number(move[2]!.replaceAll(",", "")) * (/up |\+/.test(move[1]!) ? 1 : -1) : -Infinity;
+    });
   };
   await eventually(async () => {
     const list = await moves();

@@ -16,7 +16,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
-import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
+import { trendingListOf } from "#web/components/blast-ui/blocks/home/trending-orders.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { NEVER_BOUGHT, RECEIVED } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
@@ -144,7 +144,7 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
 
 /** The daily default mixes gain and volume, so it has no single sorted column. */
 export const HEADER_SORTS = {
-  c1: "gainers", vol: "volume", mc: "marketCap", hold: "holders", tx: "tx", net: "net", top10: "top10", dev: "dev",
+  c1: "gainers", vol: "volume", mc: "marketCap", hold: "mostHeld", tx: "tx", net: "net", top10: "top10", dev: "dev",
 } as const satisfies Partial<Record<TrendingColumn, string>>;
 export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
@@ -153,20 +153,17 @@ export function headerOfSort(sort: string): HeaderSortColumn | null {
   return (Object.keys(HEADER_SORTS) as HeaderSortColumn[]).find((key) => HEADER_SORTS[key] === sort) ?? null;
 }
 
-/** A header press: its sort, or back to Trending when that sort is already on. */
-export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
-  return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
-}
-
 /**
- * A List header press, as the two stored choices. A header that is a chip (Gainers, Market
- * cap) picks that chip, as Filters do, and clears a header's own sort; a second press goes back to
- * Trending. A header-only sort (Volume, Holders, Trades, Net, Top 10, Dev) sets the List's own sort and leaves
- * the chip as it was; a second press clears it, back to the chip's order.
+ * A List header press, as the two stored choices. The change and Holders headers open their list (Movers, Most
+ * holders), and Market cap picks Trending's own Sort: each clears a header's own sort, and a second press goes back
+ * to Trending. Every other header, and Market cap inside a ranked list, sorts the coins the list already holds and
+ * leaves the choice under it as it was; a second press clears it.
  */
 export function headerPress(sort: string, headerSort: string | null, key: HeaderSortColumn): Readonly<{ sort?: string; headerSort: string | null }> {
   const target = HEADER_SORTS[key];
-  if (TRENDING_SORTS.some((option) => option.value === target)) return { sort: headerSort === null ? sortOfHeader(sort, key) : target, headerSort: null };
+  if (trendingListOf(target) !== "trending" || (target === "marketCap" && trendingListOf(sort) === "trending")) {
+    return { sort: headerSort === null && target === sort ? "trending" : target, headerSort: null };
+  }
   return { headerSort: headerSort === target ? null : target };
 }
 

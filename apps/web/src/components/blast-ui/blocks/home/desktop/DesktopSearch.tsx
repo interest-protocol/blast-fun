@@ -22,7 +22,7 @@ import { focusForTyping } from "../focus-for-typing.ts";
 import { capNumber } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import type { MoneyRange } from "../money-range.ts";
-import type { DesktopSortOption } from "./home-filter-options.ts";
+import type { OrderOption } from "../trending-orders.ts";
 import controls from "../../../kit/Toolbar.module.css";
 import styles from "./DesktopSearch.module.css";
 import { useLandFocus } from "./land-focus.ts";
@@ -127,7 +127,7 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
 }
 
 export type DesktopSortProps<V extends string> = Readonly<{
-  options: readonly DesktopSortOption<V>[];
+  options: readonly OrderOption<V>[];
   value: V;
   onChange: (value: V) => void;
 }>;

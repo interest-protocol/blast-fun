@@ -429,6 +429,10 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     });
     ws.on("close", () => fresh.clear());
   });
+  // A reload asks for the page before the old socket says it closed, and the new page hears nothing yet.
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) fresh.clear();
+  });
   const live: Home["live"] = ({ scope = "market", timeoutMs = 20_000 } = {}) => fresh.has(scope) ? Promise.resolve() : new Promise<void>((resolve, reject) => {
     const waiting = freshWaiters.get(scope) ?? new Set<() => void>();
     const ready = () => { clearTimeout(timer); resolve(); };

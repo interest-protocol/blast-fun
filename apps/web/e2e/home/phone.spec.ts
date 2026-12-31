@@ -525,15 +525,11 @@ test("phone: returning from Trending keeps the last buy still and rolls only on 
   assert.equal(await next.count(), 1, "older activity does not replace the most recent buy");
 });
 
-test("phone: Trending by gainers takes a new timeframe's whole read, with no coin behind the pill", async (t) => {
+test("phone: Movers takes a new timeframe's whole read, with no coin behind the pill", async (t) => {
   const { page } = await openHome(t, { frame: "phone" });
   await page.getByRole("tab", { name: "Trending" }).click();
-  await page.getByRole("button", { name: "Filters" }).click();
-  const sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
-  await sheet.getByRole("radiogroup", { name: "Sort by" }).getByRole("radio", { name: "Gainers" }).click();
-  await sheet.getByRole("button", { name: "Apply" }).click();
-  await sheet.waitFor({ state: "hidden" });
-  const rows = page.getByRole("tabpanel", { name: "Trending", exact: true }).locator("[data-list-row]");
+  await page.getByRole("radiogroup", { name: "List" }).getByRole("radio", { name: "Movers" }).click();
+  const rows = page.getByRole("tabpanel", { name: "Movers", exact: true }).locator("[data-list-row]");
   // The first ten end near the bottom of the screen, so the list reads on by itself and sorts the longer read in.
   const whole = async () => (await rows.count()) > 10 && (await page.getByRole("button", { name: /^(?:\d+ new coins?|New order)$/ }).count()) === 0;
   await eventually(whole, "24 hours: the longer read is listed");
@@ -895,7 +891,9 @@ test("phone: Back in every sheet the profile menu opens returns to it, and Close
   await row("MOON").first().waitFor();
   const profile = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Your profile/ });
   const menu = page.getByRole("menu", { name: "Profile menu", exact: true });
-  await profile.tap();
+  // The menu ignores the second tap of a double tap, so each choice comes after one could.
+  const open = async () => { await profile.tap(); await passDoubleTap(page); };
+  await open();
   for (const [item, title] of [
     ["Quick buy settings", "Quick Buy Settings"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
   ] as const) {
@@ -909,7 +907,7 @@ test("phone: Back in every sheet the profile menu opens returns to it, and Close
     await sheet.getByRole("button", { name: "Close", exact: true }).tap();
     await sheet.waitFor({ state: "detached" });
     assert.equal(await menu.count(), 0);
-    await profile.tap();
+    await open();
   }
 });
 

@@ -57,7 +57,6 @@ export const kitSlots = {
   toastAction: "k-toast-act",
   trendingLink: "tr-a",
   trendingMore: "tr-more",
-  trendingScope: "tr-scp",
   trendingSort: "tr-srt",
   trendingTimeframe: "tr-tf",
   viewSwitch: "hm-view",

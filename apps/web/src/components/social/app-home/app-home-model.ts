@@ -88,10 +88,10 @@ export type AppHomePrefs = Readonly<{
   lane: AppHomeColumn;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Verified. */
   phone: PhoneChoices;
-  /** Trending's sort chip (`TRENDING_SORT`), on both boards and both views. */
+  /** Trending's list (`TRENDING_LISTS`), or its Sort (`TRENDING_SORTS`), on both boards and both views. */
   sort: string;
   /**
-   * A List header's own sort (Holders, Trades, Net, Top 10, Dev) over the chip's, in the List only;
+   * A List header's own sort (Volume, Trades, Net, Top 10, Dev) over the chip's, in the List only;
    * null uses the chip. Kept apart so a header press never loses the chip Grid and the phone show.
    */
   headerSort: string | null;
@@ -101,8 +101,8 @@ export type AppHomePrefs = Readonly<{
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
   /** Trending's Following chip: only the coins you follow and the coins people you follow bought, on both boards and both views. */
   following: boolean;
-  /** Only the choice of list is saved on the device. Membership belongs to the account. */
-  myCoins?: boolean;
+  /** Trending's Positions chip: only the coins in this wallet. Only the choice is saved on the device. */
+  positions?: boolean;
   /** The Theses tab's order; Top when it is left out. */
   theses?: ThesisOrder;
 }>;
@@ -164,8 +164,8 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 
 /** Trending's sort is a short word (`"gainers"`); anything else reads as the default. */
 const SORT = /^[a-z0-9]{1,12}$/i;
-/** The List headers that sort without a Filters chip; any other word in `headerSort` is ignored. */
-const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "holders", "tx", "net", "top10", "dev"]);
+/** The List headers that sort without a Filters chip (Market cap has one, but only for Trending itself); any other word in `headerSort` is ignored. */
+const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["volume", "marketCap", "tx", "net", "top10", "dev"]);
 /**
  * A set lane chip's value: a whole number (`"5"`, `"25000"`; a desktop market cap of `1B` is
  * `"1000000000"`). Any is the chip left out.
@@ -227,7 +227,7 @@ export function isFollowingLink(param: (key: (typeof FOLLOWING_LINK_KEYS)[number
 
 /** Prefs as an old Following link opens them: Trending with the Following chip on. */
 export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
-  return { ...prefs, tab: "trending", following: true, myCoins: false };
+  return { ...prefs, tab: "trending", following: true, positions: false };
 }
 
 /** The cookie back as choices; anything unreadable is the default, never an error. */
@@ -256,8 +256,9 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     headerSort: typeof prefs.headerSort === "string" && HEADER_ONLY_SORTS.has(prefs.headerSort) ? prefs.headerSort : null,
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
-    following: prefs.following === true || prefs.tab === "following",
-    ...(prefs.myCoins === true && prefs.following !== true && prefs.tab !== "following" && { myCoins: true }),
+    // My coins (before 2027) showed the coins you follow, which Following holds too.
+    following: prefs.following === true || prefs.tab === "following" || prefs.myCoins === true,
+    ...(prefs.positions === true && { positions: true }),
     ...savedOrder(pick(prefs.theses, THESIS_ORDERS, "top")),
   };
 }
@@ -314,7 +315,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     ...columnsPref(prefs.columns),
     view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
-    ...(prefs.following ? { following: true } : prefs.myCoins ? { myCoins: true } : {}),
+    ...(prefs.following && { following: true }), ...(prefs.positions && { positions: true }),
     ...savedOrder(prefs.theses),
   }));
 }

@@ -53,7 +53,7 @@ export type PhoneCoinRowProps = Readonly<{
   /** A row that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
   enter?: number;
   /** Only the Trending list and its Following filter show ranks and aligned activity. */
-  trending?: Readonly<{ rank: number; blast: boolean }>;
+  trending?: Readonly<{ rank: number; blast: boolean; byHolders?: boolean }>;
   detailsPending?: boolean;
   pinned?: boolean;
   /** Sell beside the bolt, as on the grid card; the row shows it only while the trader holds the coin. */
@@ -78,7 +78,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   useConfirmedBuy(wrap, bought);
   const factsId = useId();
   const { paid, rank } = useTrendingPosition(coin.key, trending?.rank);
-  const link = { coin, paid, className: rowClass(lane, enter), enter, pop, rank, factsId: trending ? factsId : undefined };
+  const link = { coin, paid, className: rowClass(lane, enter), enter, pop, rank, factsId: trending ? factsId : undefined, byHolders: trending?.byHolders };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); }, signs: quickBuy.signs, busy }
@@ -118,7 +118,7 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined, trend
   return [paid ? "Boosted" : null, price, volume, liquidity, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
-type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string }>;
+type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; enter?: number; pop?: TradePop | null; rank?: number; factsId?: string; byHolders?: boolean }>;
 
 /**
  * The rich row's link: tile with its bonding ring, the ticker, one gray meta line, and the live market
@@ -133,7 +133,7 @@ type LinkProps = Readonly<{ coin: PhoneCoin; paid: boolean; className: string; e
  * one bring them back.
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
-function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
+function RichLink({ byHolders, coin, paid, className, enter, pop, rank, factsId, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified || coin.verifiedCommunity ? id + "-verification" : undefined;
@@ -150,7 +150,7 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <RichByline coin={coin} firstBuy={firstBuy} held={held} showAge={showAge} />
+        <RichByline byHolders={byHolders} coin={coin} firstBuy={firstBuy} held={held} showAge={showAge} />
       </span>
       {!coin.presale && <RowSignals coin={coin} phone />}
       {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} pop={pop} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
@@ -162,17 +162,17 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
   );
 }
 
-function RichByline({ coin, firstBuy, held, showAge }: Pick<LinkProps, "coin"> & Readonly<{
+function RichByline({ byHolders, coin, firstBuy, held, showAge }: Pick<LinkProps, "byHolders" | "coin"> & Readonly<{
   held: boolean; showAge: boolean; firstBuy?: FirstBuyPress;
 }>) {
   const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
-  return <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
+  return <CoinMeta board byHolders={byHolders} lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
     activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
     onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }
 
 /** The graduated line row's link: ticker first, with the full name available to screen readers. */
-function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
+function LineLink({ byHolders, coin, paid, className, enter, pop, rank, factsId, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified || coin.verifiedCommunity ? id + "-verification" : undefined;
@@ -190,7 +190,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it showed one figure
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
-        <CoinMeta board activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
+        <CoinMeta board byHolders={byHolders} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>
       <RowSignals coin={coin} phone />
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
