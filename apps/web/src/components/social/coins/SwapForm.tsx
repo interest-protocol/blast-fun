@@ -760,7 +760,7 @@ function coinPageSides(controls: SwapControls, payLabel: string, onPreset: (valu
     pay: {
       label: payLabel, labelFor: `${id}-amount`, value: field.typed, symbol: inCoin.symbol, dollar: dollarCoin(inCoin.coinType),
       balance: <TradeBalance id={`${id}-balance`} pending={balancePending && !inBalanceShown} tone={payShort ? "down" : null} {...balanceParts(panels.inBalance, inCoin.symbol)} />,
-      amount: <><AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} invalid={payWrong} locked={locked} onField={onField} />{field.mode === "all" ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
+      amount: <><AmountInput id={id} field={field} inputRef={inputRef} invalid={payWrong} locked={locked} onField={onField} />{field.mode === "all" ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>,
       coin: <CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />,
       usd: <span id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>,
       presets: <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={locked || !balanceKnown} off={() => !inCoin.atoms} onPick={onPreset} />,
@@ -783,8 +783,8 @@ function balanceParts(text: string | null, symbol: string) {
 }
 
 /** The pay amount: the native field, its whole-balance mode named to screen readers. */
-function AmountInput({ id, field, inCoin, inputRef, invalid, locked, onField }: Readonly<{
-  id: string; field: TradeAmount; inCoin: WalletCoinView; inputRef: RefObject<HTMLInputElement | null>; invalid: boolean; locked: boolean; onField: (next: TradeAmount) => void;
+function AmountInput({ id, field, inputRef, invalid, locked, onField }: Readonly<{
+  id: string; field: TradeAmount; inputRef: RefObject<HTMLInputElement | null>; invalid: boolean; locked: boolean; onField: (next: TradeAmount) => void;
 }>) {
   return <TextField
     line
