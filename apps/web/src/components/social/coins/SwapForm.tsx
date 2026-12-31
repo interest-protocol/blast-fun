@@ -684,8 +684,7 @@ export function useSwapFormControls({
   };
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
-  // Only where the button has nothing else to ask for first: an amount, a wallet, a balance.
-  const retryPrice = quote === null && cta.block === CANT_TRADE && quoteGaveUp(snapshot) ? () => estimate.refresh({ cancel: true }) : null;
+  const retryPrice = priceRetry(snapshot, cta, estimate.refresh);
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
   const rows: QuoteRows = {
     facts, priceChanged: review?.priceChanged,
@@ -921,6 +920,11 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
 /** A dollar line shows a value or nothing: an unknown one keeps the line's height and reads as blank, never a dash. */
 function UsdFigure({ text }: Readonly<{ text: string }>) {
   return text === NO_VALUE ? <span aria-hidden>{"\u00a0"}</span> : text;
+}
+
+/** Asks for the price again once nothing else will, where the button has nothing to ask for first: an amount, a wallet, a balance. */
+function priceRetry(snapshot: TradeQuoteSnapshot, cta: ReturnType<typeof swapCta>, refresh: (options: Readonly<{ cancel: boolean }>) => void): (() => void) | null {
+  return cta.block === CANT_TRADE && quoteGaveUp(snapshot) ? () => refresh({ cancel: true }) : null;
 }
 
 /** What the button says while the trade is off, and where a press then leads: a failed balance or price read is asked again. */
