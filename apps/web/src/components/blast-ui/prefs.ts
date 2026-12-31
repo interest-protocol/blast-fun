@@ -31,6 +31,8 @@ export type ShellPrefs = Readonly<{
   amountsHidden: boolean;
   /** Omit holdings below one whole coin from lists, without changing totals. */
   hideSmallBalances: boolean;
+  /** Not a choice: the last listed coin's stream answered with buys and sells, so the next one's page opens with their place over the ticket. */
+  coinFlow: boolean;
 }>;
 
 export type ShellPrefName = keyof ShellPrefs;
@@ -40,6 +42,7 @@ export const SHELL_PREF_KEYS: Readonly<Record<ShellPrefName, string>> = {
   theme: "blast.theme",
   amountsHidden: "blast.hideBal",
   hideSmallBalances: "blast.hideSmallBalances",
+  coinFlow: "blast.coinFlow",
 };
 
 /** What the server renders: nothing is known about the device yet. */
@@ -47,6 +50,7 @@ export const DEFAULT_SHELL_PREFS: ShellPrefs = Object.freeze({
   theme: "dark",
   amountsHidden: false,
   hideSmallBalances: true,
+  coinFlow: false,
 });
 
 export type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -72,6 +76,7 @@ export function readShellPrefs(storage: PrefStorage | null): ShellPrefs {
     theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     amountsHidden: amountsHidden === true,
     hideSmallBalances: stored(storage, SHELL_PREF_KEYS.hideSmallBalances) !== false,
+    coinFlow: stored(storage, SHELL_PREF_KEYS.coinFlow) === true,
   };
 }
 
@@ -94,6 +99,7 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
     "data-theme-setting": prefs.theme,
     "data-amounts": prefs.amountsHidden ? "hidden" : "shown",
     "data-small-balances": prefs.hideSmallBalances ? "hidden" : "shown",
+    "data-coin-flow-place": prefs.coinFlow ? "" : null,
   };
 }
 
@@ -104,6 +110,7 @@ export function shellPrefsFromAttributes(read: (name: string) => string | null):
     theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     amountsHidden: read("data-amounts") === "hidden",
     hideSmallBalances: read("data-small-balances") !== "shown",
+    coinFlow: read("data-coin-flow-place") !== null,
   };
 }
 
@@ -188,6 +195,7 @@ function bootShellPrefs(
   applyThemeColor();
   root.setAttribute("data-amounts", read("blast.hideBal") === true ? "hidden" : "shown");
   root.setAttribute("data-small-balances", read("blast.hideSmallBalances") !== false ? "hidden" : "shown");
+  if (read("blast.coinFlow") === true) root.setAttribute("data-coin-flow-place", "");
 
   // A reload can paint the market before React knows whether the account has cards.
   // Consume the tab's last measurements once, never on a new visit or after a resize.

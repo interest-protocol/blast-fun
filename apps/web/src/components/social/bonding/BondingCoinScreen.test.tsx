@@ -302,7 +302,7 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
   assert.deepEqual([header("pending").promote, header(offer).promote, header(null).promote], ["held", "shown", null]);
-  assert.equal(header(offer, "missing").age, undefined, "a coin nobody knows the age of has no chip for it");
+  assert.equal(header(offer, "missing").age, "Launch time not known\u2014", "a dash holds the place of an age nobody knows");
   assert.match(header(offer, "listed").age!, /^\d+d|^\d+mo|^\d+y|^00d/);
   // Only a first-launchpad coin names its dev, last in the row, so a late name moves nothing.
   const dev = header(offer, "listed", { callsign: "nova", avatarUrl: null }).dev;
@@ -739,7 +739,14 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
   try {
     const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(differentTotals, false, false)))).window.document;
     const overview = doc.querySelector('[aria-label="Market overview"]')!;
-    assert.match(overview.textContent!, /24h volume\$1K/);
+    assert.match(overview.textContent!, /24h volume\$1K24h volume: \$1K \(trades with a price\)/);
+    const quiet = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "0", buys: 0, sells: 0, trades: 0 } } } } };
+    assert.match(renderToStaticMarkup(withQueryClient(client, coinScreen(quiet, false, false))).replace(/<[^>]+>/g, ""), /24h volume\$0(?!.{0,40}subtotal)/, "a day without a trade is whole");
+    // Reviewed at 51ab8b09c: $0.42 was a dash, and $1.99 was $1.
+    for (const [volumeUsd, text] of [["0.42", "$0.42"], ["1.99", "$1.99"], ["0", "\u2014"]] as const) {
+      const small = { ...differentTotals, coin: { ...page.coin, data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd } } } } };
+      assert.ok(renderToStaticMarkup(withQueryClient(client, coinScreen(small, false, false))).replace(/<[^>]+>/g, "").includes(`24h volume${text}`), volumeUsd);
+    }
     // The venue left the facts row with the board's five; a page with no chart still names it, in the
     // identity block that every lifecycle draws, so the trader is never shown a pool without its venue.
     assert.match(doc.body.textContent!, /Bluefin/);

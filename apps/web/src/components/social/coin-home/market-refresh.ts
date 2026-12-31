@@ -2,6 +2,7 @@ import { PublicError, withoutDiagnostic } from "#web/lib/errors.ts";
 import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { readAsOf } from "#web/components/social/prices/read-as-of.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { homeCoinKey } from "./home-model";
 
 export function retryMarketRead(attempt: number, error: Error): boolean {
@@ -68,14 +69,69 @@ function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
 }
 
 /**
- * When, on this device's clock, `coin`'s market values were so, for a page answered at `answeredAt`: by the page's
- * own time (`readAsOf`), and less the age of values kept from an earlier page (`retainMarketValues`), which no later answer renews.
+ * One period's opening price in one of Home's answers, with what is of that answer alone: the move it says and the price that is
+ * of, when it was so, how long it is good for, and the checkpoint of its page, never that of the price. `fromMs`: when the period
+ * began, where that is not one period before. `asOfMs` is undefined where its page does not say, and null once it is kept from such a page.
  */
-export function marketValuesAt(page: unknown, coin: HomeCoin, answeredAt: number): number {
+export type HomeOpening = Readonly<{
+  open: string | null; bps: number | null; usd: string | null; fromMs?: number | undefined; untilMs: number; asOfMs: number | null | undefined; checkpoint: number;
+}>;
+/** The checkpoint of a period that no answer has come with: any other is newer. */
+export const NONE_CAME = -1;
+export type HomeOpenings = Readonly<Record<"1h" | "24h", HomeOpening>>;
+type KeptOpenings = Readonly<{ openings?: HomeOpenings }>;
+
+/**
+ * What `coin` itself says of the two. The day of a coin with market values from an earlier page is of that page, and its hour
+ * of its own. A listed coin without a price of its own could not be read, so a period it says nothing of did not come (`NONE_CAME`).
+ */
+function sentOpenings(page: unknown, coin: HomeCoin): HomeOpenings {
+  const asOf = sourceTime(page, coin)?.as_of;
+  const inputs = coin.live_inputs;
+  const kept = "retainedMarketAsOf" in coin;
+  const unread = kept || (coin.lifecycle === "migrated" && coin.price_usd === null);
+  const own = { usd: coin.price_usd, untilMs: inputs?.open_24h_until_ms ?? inputs?.baselines_until_ms ?? Infinity };
+  const came = (open: string | null, bps: number | null, checkpoint = NONE_CAME) => ({ open, bps, checkpoint: unread && open === null && bps === null ? NONE_CAME : checkpoint });
+  return {
+    "1h": { ...own, ...came(inputs?.open_1h_usd ?? null, kept ? null : coin.mobile_market?.change_1h_bps ?? null, asOf?.checkpoint), asOfMs: asOf?.timestamp_ms },
+    "24h": { ...own, ...came(inputs?.open_24h_usd ?? null, coin.change_24h_bps, valuesPageCheckpoint(page, coin) ?? undefined), fromMs: coin.change_24h_from_ms, asOfMs: kept ? coin.retainedMarketAsOf as number | null : asOf?.timestamp_ms },
+  };
+}
+
+/** The newest opening price of each period up to this answer (`keepOpenings`), each whole. */
+export const homeOpenings = (page: unknown, coin: HomeCoin & KeptOpenings): HomeOpenings => coin.openings ?? sentOpenings(page, coin);
+
+/**
+ * Each period of a coin keeps the newest opening price Home has sent for it, with that answer's own time and checkpoint
+ * (`HomeOpening`), through an answer without it and through an older one that comes late.
+ */
+export function keepOpenings<Page extends CoinsPage>(old: unknown, next: Page): Page {
+  const before = new Map((old as Page | undefined)?.coins.map((coin) => [homeCoinKey(coin), homeOpenings(old, coin)]));
+  return { ...next, coins: next.coins.map((coin) => {
+    const [held, sent] = [before.get(homeCoinKey(coin)), sentOpenings(next, coin)];
+    const keep = (period: keyof HomeOpenings): HomeOpening => {
+      const last = held && { ...held[period], asOfMs: held[period].asOfMs ?? null };
+      return newestAnswer(last, sent[period], ({ checkpoint }) => checkpoint)!;
+    };
+    return { ...coin, openings: { "1h": keep("1h"), "24h": keep("24h") } };
+  }) };
+}
+
+/**
+ * When, on this device's clock, an opening price of `asOfMs` was so, for a page answered at `answeredAt`: by the page's
+ * own time (`readAsOf`), and less the age of one kept from an earlier page, which no later answer renews.
+ */
+export function openingReadAt(page: unknown, coin: HomeCoin, { asOfMs }: Pick<HomeOpening, "asOfMs">, answeredAt: number): number {
   const asOf = sourceTime(page, coin)?.as_of;
   const readAt = readAsOf(answeredAt, asOf);
-  if (!("retainedMarketAsOf" in coin)) return readAt;
-  return typeof coin.retainedMarketAsOf === "number" && asOf?.timestamp_ms !== undefined ? readAt - Math.max(0, asOf.timestamp_ms - coin.retainedMarketAsOf) : 0;
+  if (asOfMs === undefined) return readAt;
+  return asOfMs !== null && asOf?.timestamp_ms !== undefined ? readAt - Math.max(0, asOf.timestamp_ms - asOfMs) : 0;
+}
+
+/** The page's own checkpoint and time for `coin`. */
+export function homeAnswer(page: unknown, coin: HomeCoin): Readonly<{ checkpoint: number; asOfMs: number | undefined }> {
+  const asOf = sourceTime(page, coin)?.as_of;
+  return { checkpoint: asOf?.checkpoint ?? NONE_CAME, asOfMs: asOf?.timestamp_ms };
 }
 
 /** The checkpoint of the page that `coin`'s market values came with, which for values kept from an earlier page is that one's. */
@@ -89,15 +145,39 @@ export function marketValuesCheckpoint(page: unknown, coin: HomeCoin): number | 
   return coin.live_inputs?.price_checkpoint ?? valuesPageCheckpoint(page, coin);
 }
 
+type CoinsPage = Readonly<{ coins: readonly HomeCoin[] }>;
+const DAY_MS = 86_400_000;
+
+type DexDay = Pick<HomeCoin, "dex_volume" | "dex_swaps">;
+
+/** The day of DEX trades of an earlier answer, on a coin whose newest answer has none. It is for the block that says its time, never for a figure of today. */
+export type HeldDexDay = Readonly<{ heldDexDay?: DexDay }>;
+
+/** The last count of `coin`'s day of DEX trades, for a reader that shows its time. */
+export const lastDexCount = (coin: (HomeCoin & HeldDexDay) | null) => coin?.dex_swaps ?? coin?.heldDexDay?.dex_swaps;
+
+/** A coin's day of DEX trades is one thing: its volume, count, sides and cutoff come from one count on the server. Without a cutoff it has no time. */
+const ownDexDay = (coin: HomeCoin): DexDay | null => coin.dex_swaps ? { dex_volume: coin.dex_volume, dex_swaps: coin.dex_swaps } : null;
+
+/** `coin` without its day of DEX trades once that is a day old: it then has no trade in common with now, so it is no volume and proves no quiet day. */
+export function currentDexDay<Coin extends DexDay>(coin: Coin, nowMs: number | null): Coin {
+  if (!coin.dex_swaps || nowMs === null || nowMs - coin.dex_swaps.to_ms < DAY_MS) return coin;
+  return { ...coin, dex_volume: undefined, dex_swaps: undefined };
+}
+
 /**
- * Whether a stream frame of `checkpoint` says `coin`'s move, rather than its values here: it is newer than the page they
- * came with. The market's own checkpoint can be past that page's without a trade since the frame, and the move here is
- * then measured with the browser's rate, which can be older than the frame's. Values kept from an earlier page stay
- * behind a frame only where the market's checkpoint is not past it, so a page without this coin's price changes nothing.
+ * The coin page takes each new answer whole. Only the day of DEX trades can go back between two answers: the one here
+ * stays, whole, while the next is counted to an earlier time. An answer without that day says nothing of today, so the
+ * header and the Checks have none, and the one here is only held for the block that says its time (`heldDexDay`).
  */
-export function frameLeadsMove(page: unknown, coin: HomeCoin, checkpoint: number): boolean {
-  const kept = "retainedMarketAsOf" in coin ? coin.live_inputs?.price_checkpoint ?? -1 : -1;
-  return checkpoint > (valuesPageCheckpoint(page, coin) ?? -1) && checkpoint >= kept;
+export function keepDexDay<Page extends CoinsPage>(old: unknown, next: Page): Page {
+  const before = new Map((old as Page | undefined)?.coins.map((coin: HomeCoin & HeldDexDay) => [homeCoinKey(coin), ownDexDay(coin) ?? coin.heldDexDay]));
+  return { ...next, coins: next.coins.map((coin) => {
+    const [held, own] = [before.get(homeCoinKey(coin)), ownDexDay(coin)];
+    if (!held || newestAnswer(held, own, (day) => day.dex_swaps!.to_ms) !== held) return coin;
+    if (currentDexDay(held, sourceTime(next, coin)?.clock_ms ?? null) !== held) return coin;
+    return own ? { ...coin, ...held } : { ...coin, heldDexDay: held };
+  }) };
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */

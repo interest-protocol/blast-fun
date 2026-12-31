@@ -123,7 +123,7 @@ export function sentTradesFrame(coin: BoardCoin, { checkpoint, timestamp_ms, poo
   return {
     type: "coin_stats", coin: coin.coinType, pool_key, checkpoint, timestamp_ms, cursor: `${checkpoint}:0:0:1`, price: trades[0]?.price,
     quote_usd: { price: String(SUI_USD * 1e8), expo: -8, publish_time: Math.floor(timestamp_ms / 1_000), age_ms: 0 }, quote_decimals: "9",
-    windows: { "5m": window, "1h": window, "6h": window, "24h": window },
+    windows: { "5m": { ...window, change_bps: "250" }, "1h": window, "6h": window, "24h": window },
   };
 }
 

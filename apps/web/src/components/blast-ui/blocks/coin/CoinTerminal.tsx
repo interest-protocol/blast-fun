@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode, type TouchEvent } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { TradeDockLoading } from "./CoinLoading.tsx";
@@ -33,13 +33,21 @@ function CoinChartHeader({ coin, identity, price, meta, narrow, phone, recentCoi
 
 type HeaderCoin = Parameters<typeof CoinScrollHeader>[0]["coin"];
 
+/** Browsers publish no width for the strip where a swipe back starts; this one is a guess that costs the chart little. */
+const SCREEN_EDGE_PX = 24;
+
+/** A finger that starts at the screen's left edge goes back a page. The chart claims every sideways drag it hears of, so it never hears of this one. */
+function leaveScreenEdge(event: TouchEvent) {
+  if (event.touches.length === 1 && event.touches[0]!.clientX < SCREEN_EDGE_PX) event.stopPropagation();
+}
+
 /**
  * The price chart's card; `head` is the price row, so the price and the candles read as one block.
  * `foot` is a phone's line under the chart (the creator, the coin's address, the last trade), so only
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={styles.marketChart} aria-label="Price chart">
+  return <section className={styles.marketChart} aria-label="Price chart" onTouchStartCapture={leaveScreenEdge}>
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;
@@ -51,13 +59,15 @@ export function useNarrowCoin() {
 }
 
 /** Give the plot and trade controls the same space regardless of the coin's data source. */
-export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns, flow, overview, activity, recentCoins }: Readonly<{
+export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns, flow, flowUnderChart, overview, activity, recentCoins }: Readonly<{
   /** The coin as its mark draws it, for a phone's small header. */
   coin: HeaderCoin;
   identity: ReactNode; meta: CoinHeaderMeta; price: ReactNode; foot: ReactNode;
   chart: ReactNode; returns: CoinReturns; overview: ReactNode; activity: ReactNode; recentCoins?: ReactNode;
   /** The short windows' moves with their buys against sells: above the trade panel, or under the chart where that panel is a sheet. */
   flow?: ReactNode;
+  /** At every width under the chart: the panel is on screen, and has no place kept for them. */
+  flowUnderChart?: boolean;
 }>) {
   const narrow = useNarrowCoin();
   const phone = usePhoneLayout();
@@ -105,7 +115,7 @@ export function CoinTerminal({ coin, identity, meta, price, foot, chart, returns
         </div>
         {historyBelow && history}
       </div>}
-      {flow && <CoinFlowPlacement>{flow}</CoinFlowPlacement>}
+      {flow && <CoinPageRanges value={returns}><CoinFlowPlacement underChart={flowUnderChart}>{flow}</CoinFlowPlacement></CoinPageRanges>}
       {overview}
     </ChartCard>
     {activity}

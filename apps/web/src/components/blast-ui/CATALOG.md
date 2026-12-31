@@ -1431,12 +1431,15 @@ How the coin moved over 5 minutes, an hour, 6 and 24 hours, and the picked windo
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-flow` | Moves, with buys against sells in dollars | both |
-| `coin-flow-counted` | A listed coin: nobody splits its dollars, so the bar weighs trades | both |
-| `coin-flow-last-trades` | Nobody counted the day: the coin's last trades, by name | both |
-| `coin-flow-ended` | The last answer is late: the figures say when they were counted | both |
+| `coin-flow-day` | A listed coin with a count of its day alone | both |
+| `coin-flow-day-priced` | A launch's day in dollars, some of it without a price, until its windows are sent | both |
+| `coin-flow-day-quiet` | A listed coin nobody traded today keeps its block | both |
+| `coin-flow-unpriced` | A day with a trade without a price has no net and no bar | both |
+| `coin-flow-dated` | A quiet coin: yesterday's count says its day, and the windows it has outlived are dashes | both |
+| `coin-flow-quote` | A coin priced in another coin than SUI | both |
 | `coin-flow-large` | The largest moves and figures | both |
 | `coin-flow-quiet` | No trades in the window | both |
-| `coin-flow-unknown` | Nothing known: dashes hold every place | both |
+| `coin-flow-unknown` | A launch without an answer: dashes hold every place | both |
 | `coin-flow-waiting` | Still reading | both |
 
 ### CoinHeaderChips
@@ -1449,7 +1452,7 @@ The coin header's line under the name: how old the coin is, where it trades, its
 | --- | --- | --- |
 | `coin-header-chips` | Age, venue and links | both |
 | `coin-header-chips-checks` | The checks on their way | both |
-| `coin-header-chips-ageless` | Nobody knows its age | both |
+| `coin-header-chips-ageless` | Nobody knows its age: a dash holds its place | both |
 
 ### CoinHistoryEmpty
 
@@ -1713,7 +1716,7 @@ A coin header's market facts, beside the cap and the price: a short muted label 
 | --- | --- | --- |
 | `header-facts-graduated` | Every figure | both |
 | `header-facts-missing` | A figure its read did not bring: a dash holds the place | both |
-| `header-facts-uncounted` | A coin whose holders nobody counts has no place for them | both |
+| `header-facts-uncounted` | A listed coin: no place for holders nobody counts, and its high is since Blast began tracking it | both |
 | `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore

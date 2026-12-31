@@ -14,6 +14,7 @@ import { dayKey, isDayMap, keptDays, pastDays, type DayRange, type MapDays } fro
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useServingClock } from "#web/components/social/prices/day-open.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -87,6 +88,17 @@ export function coveredLinks(answer: RoutedRead<V1Answer<CoinLinks>>): CoinLinks
 }
 
 /**
+ * The newest count, by `newestAnswer`. An engine that is behind says nothing about now. `failed`: the last refresh
+ * failed, which only a count that replaces the held one makes good, so until then this one fails too.
+ */
+export function newerLinks(answer: RoutedRead<V1Answer<CoinLinks>>, held: CoinLinks | null, failed = false): CoinLinks | null {
+  const behind = answer.status === "stale" && answer.data.kind === "answer";
+  const links = newestAnswer(held, behind ? null : coveredLinks(answer), (count) => count.checkpoint);
+  if (held ? failed && links === held : behind) throw new Error("Linked holders are behind");
+  return links;
+}
+
+/**
  * The past days of an open map, chosen by its reader. A day is over, so it is read once and never polled; the
  * live read goes on, so now is there at once on the way back.
  */
@@ -130,10 +142,15 @@ function firstRead(read: Pick<UseQueryResult, "isPending" | "isPaused" | "isFetc
 
 export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false): LinksRead {
   const dependencies = useMemo(() => historyDependencies(expected), [expected]);
+  const queryKey = ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const;
   const read = useQuery({
     enabled,
-    queryKey: ["blast", "public", "coin-links", expected?.network ?? null, coinType] as const,
-    queryFn: async () => coveredLinks(await readCoinLinks(coinType, dependencies)),
+    queryKey,
+    queryFn: async ({ client }) => {
+      const answer = await readCoinLinks(coinType, dependencies);
+      const state = client.getQueryState<CoinLinks | null>(queryKey);
+      return newerLinks(answer, state?.data ?? null, state?.status === "error");
+    },
     staleTime: LINKS_MS,
     retry: false,
     refetchInterval: (query) => (enabled ? pollInterval(mapShown ? MAP_POLL_MS : VERDICT_POLL_MS, query) : false),

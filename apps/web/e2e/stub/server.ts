@@ -319,10 +319,10 @@ async function control(request: Request, path: string): Promise<Response> {
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "pool-trade": {
-      const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string; move?: number };
+      const { symbol, counted = true, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string; move?: number; counted?: boolean };
       const now = Date.now(), coin = board.bySymbol(symbol), trade = nextPoolTrade(coin, now, input), { cursor, checkpoint: at, pool_key } = trade;
       receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
-      receive({ ...sentTradesFrame(coin, { checkpoint: at, timestamp_ms: now, pool_key }), provenance: provenance(at, now) });
+      if (counted) receive({ ...sentTradesFrame(coin, { checkpoint: at, timestamp_ms: now, pool_key }), provenance: provenance(at, now) });
       return json({ ok: true });
     }
     case "tick": return json(live.tick(body as never));

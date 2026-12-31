@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Page } from "playwright-core";
 
+import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
 import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 
@@ -12,7 +13,7 @@ import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
 const path = `/coin/${encodeURIComponent(COINS.AUG!.coinType)}?range=live&interval=1s`;
 const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0")}`;
 
-async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full" } = {}) {
+async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, animations = "Full", counted = true } = {}) {
   const home = await openHome(t, { frame, path: "/", reducedMotion });
   const { page } = home;
   await page.evaluate((mode) => localStorage.setItem("blast.animations", JSON.stringify(mode)), animations);
@@ -39,7 +40,7 @@ async function openLive(t: TestContext, frame: Frame, { reducedMotion = false, a
   for (let tries = 0; tries < 40 && !fenced.size; tries++) await page.waitForTimeout(250);
   assert.ok(fenced.size, "the page follows the coin's pool");
   await page.waitForTimeout(500);
-  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1) });
+  await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "25", trader: wallet(1), counted });
   await page.locator("[data-side][data-tier]").first().waitFor({ timeout: 5_000 });
   assert.ok((await floats(page)).length, "a trade stands beside the candle");
   assert.ok(traded.size && [...traded].every((pool) => fenced.has(pool)), "of the pool it follows");
@@ -108,6 +109,91 @@ for (const frame of ["phone", "desktop"] as const) {
     await move("flat");
     assert.equal(sockets(), lines, "all of it on the line the page has");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "nothing reaches past the window");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: a trade the server has not counted yet adds nothing to the buys and sells, and moves nothing`, async (t) => {
+    const { page } = await openLive(t, frame, { counted: false });
+    const block = page.locator("[data-coin-flow]:visible").first();
+    const overview = page.locator('[aria-label="Launch progress"], [aria-label="Market overview"]').filter({ visible: true }).first();
+    const places = async () => [await block.boundingBox(), await overview.boundingBox()];
+    const text = await block.innerText();
+    const held = await places();
+    assert.ok(held.every(Boolean), "the block, and the overview after it");
+    assert.match(text.replaceAll(/\s+/g, " "), /^Last 24 hours as of \S+ Bought \$\S+ Net \S+ Sold \$\S+$/, "Home's day, and nothing made up from the trade");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "900", trader: wallet(2), counted: false });
+    await page.waitForFunction(() => document.querySelector("[data-side=sell][data-tier]"));
+    await page.waitForTimeout(400);
+    assert.equal(await block.innerText(), text);
+    assert.deepEqual(await places(), held);
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "100", trader: wallet(3) });
+    await block.getByRole("group", { name: "Window" }).waitFor();
+    assert.match((await block.innerText()).replaceAll(/\s+/g, " "), / Bought \$\S+ Net \S+ as of \S+ Sold \$\S+$/, "the day keeps its names when the server's count comes");
+    assert.deepEqual(await places(), held, "the server's count fills the places that were held");
+    // Reviewed at bb56e7329: after a trade the message does not count yet, the 5m move stood at the price from before it.
+    const five = (direction: string) => block.getByRole("button", { name: /^5m/ }).locator(`[data-direction=${direction}]`).waitFor();
+    await five("up");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "300", trader: wallet(4), move: 0.9, counted: false });
+    await five("down");
+    await stub.emitPoolTrade({ symbol: "AUG", side: "sell", volume_usd: "300", trader: wallet(5), move: 0.9 });
+    await five("up");
+    assert.deepEqual(await places(), held, "the move keeps its place");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  // A launch always has the block: Home's day at first, on a first visit too.
+  test(`${frame}: a launch opens with the place of its buys and sells, and they fill it without a move`, async (t) => {
+    const { page } = await openHome(t, { frame, path: "/", reducedMotion: true });
+    await page.goto(path, { waitUntil: "commit" });
+    const block = page.locator("[data-coin-flow]:visible").first();
+    const below = page.locator(frame === "phone" ? '[aria-label="Market overview"]' : '[aria-label="Trade direction"]').first();
+    await Promise.all([block, below].map((one) => one.waitFor({ timeout: 30_000 })));
+    const place = await below.boundingBox();
+    await page.waitForFunction(() => /Bought\$/.test(document.querySelector("[data-coin-flow]")?.textContent ?? ""), null, { timeout: 30_000 });
+    assert.deepEqual(await below.boundingBox(), place);
+  });
+
+  test(`${frame}: on a listed coin they never come over a ticket on screen: the first answer decides for the next page`, async (t) => {
+    const { page } = await openHome(t, { frame, path: "/", reducedMotion: true });
+    const listed = listedType("MEOW");
+    let counted = true;
+    let dollars = false;
+    await page.route("**/social/home/coins?*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("presale") !== listed) return route.fallback();
+      url.searchParams.set("presale", COINS.AUG!.coinType);
+      const data = await (await route.fetch({ url: url.href })).json();
+      const [coin] = data.coins;
+      const amount = (usd: string) => [{ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1", usd, usd_complete: true }];
+      const activity = { ...coin.activity, bought: dollars ? amount("30.00") : [], sold: dollars ? amount("10.00") : [] };
+      const dex_swaps = { scope: "cetus_bluefin", count: 28, to_ms: Date.now(), market_checkpoint: 100, sides: { buys: 21, sells: 7 } };
+      await route.fulfill({ json: { ...data, coins: [{ ...coin, activity, ...(counted && { dex_swaps }), coin_type: listed }] } });
+    });
+    const block = page.locator("[data-coin-flow]:visible");
+    const below = page.locator(frame === "phone" ? '[data-return-window="24h"]' : '[aria-label="Trade direction"]').first();
+    const remembered = (value: string) => page.waitForFunction((want) => localStorage.getItem("blast.coinFlow") === want, value, { timeout: 20_000 });
+    await page.goto(`/coin/${encodeURIComponent(listed)}`, { waitUntil: "commit" });
+    await below.waitFor({ timeout: 30_000 });
+    await remembered("true");
+    assert.equal(await block.count(), 0, "the numbers are here, and wait for the next page");
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
+    counted = false;
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
+    await remembered("false");
+    assert.ok(await block.count(), "a page without numbers keeps the place it opened with");
+    await page.reload({ waitUntil: "commit" });
+    await below.waitFor({ timeout: 30_000 });
+    assert.equal(await block.count(), 0, "and the page after it opens without");
+    // Dollars that come on such a page do not wait: they stand under the chart, and the ticket stays where it was.
+    dollars = true;
+    await page.reload({ waitUntil: "commit" });
+    await block.first().waitFor({ timeout: 30_000 });
+    assert.match(await block.first().innerText(), /Net \+\$20/);
+    assert.ok((await block.first().boundingBox())!.y > (await below.boundingBox())!.y, "under the chart's own periods, not over the ticket");
   });
 }
 

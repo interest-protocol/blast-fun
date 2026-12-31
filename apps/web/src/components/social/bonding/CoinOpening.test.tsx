@@ -28,7 +28,7 @@ test("the frame shows the row's own figures under the coin page's labels, and a 
 /** Jose, 2026-12-30: an old listed coin has no holder count, and never will, so the frame keeps no place for one. */
 test("the frame of a coin whose holders nobody counts has no place for them", () => {
   const uncounted = { ...MOON, holders: null, address: listedType("HARBOR") };
-  assert.match(text(uncounted), /Liquidity 00\.0K ATH 00\.0K/);
+  assert.match(text(uncounted), /Liquidity 00\.0K High 00\.0K/);
   assert.match(text({ ...uncounted, address: listedType("BELL") }), /Holders 00\.0K/, "one still being counted waits for it");
 });
 

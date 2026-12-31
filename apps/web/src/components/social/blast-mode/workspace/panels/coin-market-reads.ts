@@ -11,8 +11,9 @@ import {
   type HomeCoinMarket,
   type HomeHoldersPage,
 } from "@blast/core/web/contracts/coin-market.ts";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, replaceEqualDeep } from "@tanstack/react-query";
 import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
+import { newestAnswer } from "#web/lib/newest-answer.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketRetryDelay, readMarketWithCooldown } from "#web/components/social/coin-home/market-refresh.ts";
 import { publicJson, publicReadSignal } from "#web/components/social/public-json.ts";
@@ -43,6 +44,12 @@ export const coinMarketQuery = (coinType: string) => queryOptions({
   queryKey: [...queryKeys.home.all, "market", coinType],
   queryFn: ({ client, queryKey, signal }) =>
     readMarketWithCooldown(client.getQueryCache().find({ queryKey, exact: true }), () => fetchCoinMarket(coinType, signal)),
+  // An older answer that comes late changes nothing, but it does say how far behind the server is.
+  structuralSharing: (old, next) => {
+    const [held, came] = [old as HomeCoinMarket | undefined, next as HomeCoinMarket];
+    const newest = newestAnswer(held, came, ({ as_of }) => as_of.checkpoint);
+    return replaceEqualDeep(old, newest === held && held ? { ...held, as_of: { ...held.as_of, lag_ms: came.as_of.lag_ms } } : came);
+  },
   staleTime: PUBLIC_STALE_MS,
   retryDelay: marketRetryDelay,
 });
